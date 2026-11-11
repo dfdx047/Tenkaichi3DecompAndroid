@@ -27,14 +27,28 @@ import java.io.File
  *
  * The root is the app's folder on shared storage (Android/data/<package>/files), so a file manager or adb can
  * reach it too.
+ *
+ * Except BT4's gamedata/: it lives in the app's private storage (filesDir/bt4/gamedata) and the engine is told so
+ * (BT3_DATA, Bt4Activity). Its 116,686 small files went through Android's FUSE layer on shared storage, where each
+ * new file costs 2 ms in an empty folder and 9 ms once 20,000 are there (Poco X6 Pro): about 18 minutes of install,
+ * against 0.04 ms a file here. An install of 1.0.2 in <root>/gamedata is used while it is the only one.
  */
 class GamePaths(context: Context, val game: Game = Game.BT3) {
     /** The app's folder; Budokai Tenkaichi 3 lives in it, Budokai Tenkaichi 4 in its bt4/ (see Game). */
     val base: File = (context.getExternalFilesDir(null) ?: context.filesDir).also { it.mkdirs() }
     val root: File = (if (game.folder.isEmpty()) base else File(base, game.folder)).also { it.mkdirs() }
-    val gameData = File(root, "gamedata")
-    val installedMarker = File(gameData, ".installed")
-    val mods = File(gameData, "mods")
+    /** BT4 only: where its installer unpacks the disc (private storage, see above). */
+    val bt4GameData = File(context.filesDir, "bt4/gamedata")
+    /** BT4 only: where 1.0.2 unpacked it (shared storage). */
+    val bt4OldGameData = File(root, "gamedata")
+    val gameData: File
+        get() = when {
+            game != Game.BT4 -> File(root, "gamedata")
+            !File(bt4GameData, ".installed").exists() && File(bt4OldGameData, ".installed").exists() -> bt4OldGameData
+            else -> bt4GameData
+        }
+    val installedMarker: File get() = File(gameData, ".installed")
+    val mods: File get() = File(gameData, "mods")
     val textures = File(root, "textures")
     val texturesOff = File(root, "textures_off")
     val stages = File(root, "stages")

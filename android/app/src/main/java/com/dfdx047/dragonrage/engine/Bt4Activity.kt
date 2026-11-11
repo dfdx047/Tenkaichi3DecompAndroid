@@ -12,7 +12,8 @@ import com.dfdx047.dragonrage.data.GamePaths
  * libbt3.so. Its data tables (libbt3.so.dat/.rel/.mem, the names the loader and plat_mem.c read) and the files it
  * reads beside itself (fonts, tbo/ui, translations) are the APK's assets/bt4dec/.
  *
- * The game's data is the disc unpacked into bt4/gamedata (Bt4Installer): the image is not opened here.
+ * The game's data is the disc unpacked into the app's private storage (Bt4Installer, GamePaths.bt4GameData), passed
+ * to the engine as BT3_DATA: the image is not opened here.
  */
 class Bt4Activity : GameActivity() {
     override fun gamePaths(): GamePaths = GamePaths(this, Game.BT4)
@@ -22,7 +23,11 @@ class Bt4Activity : GameActivity() {
     override val engineAssets: String get() = "bt4dec/"
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ActivityLog.init(GamePaths(this, Game.BT4)) // (this process's lines in the same diary, for the exported log)
+        val bt4 = GamePaths(this, Game.BT4)
+        ActivityLog.init(bt4) // (this process's lines in the same diary, for the exported log)
+        // the unpacked disc is in private storage, not in the game folder the engine starts in (GamePaths): every
+        // file the engine reads, its mods/ and what it writes there go by BT3_DATA (plat_file.c Port_FileRoot)
+        android.system.Os.setenv("BT3_DATA", bt4.gameData.absolutePath, true)
         super.onCreate(savedInstanceState)
     }
 }
