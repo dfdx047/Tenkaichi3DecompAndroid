@@ -652,9 +652,9 @@ private fun PerformancePage(l: L, game: Game, v: MenuValues) {
         if (game == Game.BT3) {
             Choice(
                 l.t("Smooth motion", "Movimento suave", "Movimiento suave"),
-                l.t("Extra pictures between the game's 30. Costs GPU; the fight itself does not change.",
-                    "Quadros extras entre os 30 do jogo. Pesa na GPU; a luta em si não muda.",
-                    "Cuadros extra entre los 30 del juego. Pesa en la GPU; la pelea no cambia."),
+                l.t("Extra pictures between the game's 30. Costs GPU; the fight itself does not change. Vulkan only.",
+                    "Quadros extras entre os 30 do jogo. Pesa na GPU; a luta em si não muda. Só no Vulkan.",
+                    "Cuadros extra entre los 30 del juego. Pesa en la GPU; la pelea no cambia. Solo en Vulkan."),
                 listOf(l.t("Off (30)", "Desligado (30)", "Apagado (30)") to 0, "60" to 1, "120" to 2), v.get("interp", 0),
             ) { v.set("interp", it) }
         } else {

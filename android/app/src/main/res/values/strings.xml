@@ -151,7 +151,7 @@
     <string name="opacity">Opacity</string>
     <string name="performance">Performance</string>
     <string name="fps60">Smooth motion (60 FPS)</string>
-    <string name="fps60_text">The game computes a fight 30 times a second, as on the PS2; with this, pictures are drawn in between (frame interpolation), for 60 or 120 a second. The fight itself and online play are unchanged. It costs about twice the GPU work: for strong GPUs. Experimental: pictures are left out at camera cuts.</string>
+    <string name="fps60_text">The game computes a fight 30 times a second, as on the PS2; with this, pictures are drawn in between (frame interpolation), for 60 or 120 a second. The fight itself and online play are unchanged. It costs about twice the GPU work: for strong GPUs. Experimental: pictures are left out at camera cuts. Vulkan only: with OpenGL the game stays at its own 30.</string>
     <string name="off">Off</string>
     <string name="aspect_screen">Screen</string>
     <string name="aspect_hint">Screen: the phone\'s own shape, so the fight fills it. Wide shapes show more of the scene to the sides (nothing is stretched); the menus are drawn for 4:3 and are widened.</string>

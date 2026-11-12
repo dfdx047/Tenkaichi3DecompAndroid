@@ -150,7 +150,7 @@
     <string name="opacity">Opacidad</string>
     <string name="performance">Rendimiento</string>
     <string name="fps60">Movimiento fluido (60 FPS)</string>
-    <string name="fps60_text">El juego calcula la pelea 30 veces por segundo, como en PS2; con esto se dibujan imágenes intermedias (interpolación de cuadros), para 60 o 120 por segundo. La pelea en sí y el juego en línea no cambian. Cuesta cerca del doble de trabajo de GPU: para GPUs potentes. Experimental: en los cortes de cámara no hay imagen intermedia.</string>
+    <string name="fps60_text">El juego calcula la pelea 30 veces por segundo, como en PS2; con esto se dibujan imágenes intermedias (interpolación de cuadros), para 60 o 120 por segundo. La pelea en sí y el juego en línea no cambian. Cuesta cerca del doble de trabajo de GPU: para GPUs potentes. Experimental: en los cortes de cámara no hay imagen intermedia. Solo en Vulkan: con OpenGL el juego se queda en sus 30.</string>
     <string name="off">Desactivado</string>
     <string name="aspect_screen">Pantalla</string>
     <string name="aspect_hint">Pantalla: la forma del propio celular, para que la pelea la llene. Las proporciones anchas muestran más del escenario a los lados (nada se estira); los menús están hechos para 4:3 y se ensanchan.</string>
