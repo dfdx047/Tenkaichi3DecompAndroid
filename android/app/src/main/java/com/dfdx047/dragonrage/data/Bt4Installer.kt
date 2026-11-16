@@ -24,6 +24,10 @@ import kotlinx.coroutines.withContext
  * from those headers), so a damaged image stops the install instead of a game that breaks later. It goes into
  * gamedata.part first and becomes gamedata/ only once all of it is there; .bt4-language tells the engine its
  * language (game_profile.c, base_language). The image is not needed afterwards.
+ *
+ * Both are in the app's private storage (GamePaths.bt4GameData), not on shared storage: there each of the 116,686
+ * files went through FUSE and the install took about 18 minutes (GamePaths). What 1.0.2 left on shared storage is
+ * deleted once the new copy is in place.
  */
 class Bt4Installer(
     private val context: Context,
@@ -61,7 +65,8 @@ class Bt4Installer(
     suspend fun install(uri: Uri, report: (InstallState.Working) -> Unit): InstallState.Installed = withContext(Dispatchers.IO) {
         report(InstallState.Working(context.getString(R.string.step_checking), 0f, context.getString(R.string.detail_finding)))
         val pfd = resolver.openFileDescriptor(uri, "r") ?: throw GameDataInstaller.Stop(context.getString(R.string.err_open_file))
-        val part = File(paths.root, "gamedata.part")
+        val target = paths.bt4GameData
+        val part = File(target.parentFile, "gamedata.part")
         var files = 0
         var bytes = 0L
         var language = ""
@@ -121,11 +126,13 @@ class Bt4Installer(
                 if (from.size != t.size.size) throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_file, "BIN/DBZ4.BIN"))
                 val total = from.sumOf { it.second }
                 val need = (total shr 20) + 256
-                val free = paths.root.usableSpace shr 20
+                target.parentFile?.mkdirs()
+                val free = target.parentFile!!.usableSpace shr 20
                 if (free < need) throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_space, need.toInt(), free.toInt()))
 
                 part.deleteRecursively()
                 part.mkdirs()
+                val started = System.nanoTime()
                 val buf = ByteBuffer.allocate(1 shl 20)
                 val crc = CRC32()
                 val made = HashSet<String>()
@@ -161,21 +168,30 @@ class Bt4Installer(
                         report(InstallState.Working(context.getString(R.string.step_extracting), bytes.toFloat() / total, "$files / ${from.size} · ${bytes shr 20} / ${total shr 20} MB"))
                     }
                 }
+                ActivityLog.info("iso", "bt4: unpacked in ${(System.nanoTime() - started) / 1_000_000_000L} s")
             }
         }
         File(part, ".bt4-language").writeText(language + "\n")
         File(part, ".installed").writeText("files=$files\nbytes=$bytes\ngame=bt4\nlanguage=$language\n")
-        paths.gameData.deleteRecursively()
-        if (!part.renameTo(paths.gameData)) throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_file, "gamedata"))
-        paths.runtimeData.deleteRecursively() // (what the old BT4 engine of 1.0.x copied out of the image: not used any more)
+        target.deleteRecursively()
+        if (!part.renameTo(target)) throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_file, "gamedata"))
         paths.isoUri.delete()
-        ActivityLog.info("iso", "bt4: $files files, ${bytes shr 20} MB in ${paths.gameData} ($language); the image is no longer needed")
+        ActivityLog.info("iso", "bt4: $files files, ${bytes shr 20} MB in $target ($language); the image is no longer needed")
+        // what earlier versions left on shared storage: 1.0.2's gamedata (deleting its files through FUSE takes minutes,
+        // so not while the player waits; the new copy is already the one used) and 1.0.x's runtime/data
+        Thread {
+            File(paths.root, "gamedata.part").deleteRecursively()
+            paths.bt4OldGameData.deleteRecursively()
+            paths.runtimeData.deleteRecursively()
+        }.start()
         InstallState.Installed(files, bytes)
     }
 
     fun uninstall() {
-        File(paths.root, "gamedata.part").deleteRecursively()
-        paths.gameData.deleteRecursively()
+        File(paths.bt4GameData.parentFile, "gamedata.part").deleteRecursively()
+        paths.bt4GameData.deleteRecursively()
+        File(paths.root, "gamedata.part").deleteRecursively() // (1.0.2's, on shared storage)
+        paths.bt4OldGameData.deleteRecursively()
         paths.runtimeData.deleteRecursively() // (the old BT4 engine's)
         paths.isoUri.delete()
     }

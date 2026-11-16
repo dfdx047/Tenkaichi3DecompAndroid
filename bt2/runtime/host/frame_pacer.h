@@ -108,9 +108,20 @@ public:
     void fieldStarted(double factor=1.0) {
         const auto period=std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(field_seconds*std::clamp(factor,0.99,1.01)));
         const auto now=Clock::now();
-        hint_.start(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(field_seconds)).count());
-        if(field_start_!=Clock::time_point{})
-            hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(now-field_start_-field_waited_).count());
+        // The work is reported for two fields together, against four fifths of their time. Field by field, the game's
+        // computing (30 a second) fell in one field and the next had almost none: half the reports said 1 to 8 ms of
+        // 16.7, and the system kept the game thread near 780 MHz while the other half ran 35 to 130 ms (Poco X6 Pro,
+        // Dimensity 8300: 26 pictures a second and 43% speed in the demo's fight; without the hints 60 and 100%, the
+        // thread at 3 GHz). Against the whole time the clocks were lowered until the work filled it (BT3's engine,
+        // port/src/gs/gs_core.c), with nothing left for a heavier field.
+        hint_.start(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(field_seconds*2*4/5)).count());
+        if(field_start_!=Clock::time_point{}) {
+            pair_work_+=now-field_start_-field_waited_;
+            if(++pair_fields_==2) {
+                hint_.report(std::chrono::duration_cast<std::chrono::nanoseconds>(pair_work_).count());
+                pair_work_={};pair_fields_=0;
+            }
+        }
         field_start_=now;field_waited_={};
         // More than four fields behind: the debt is held at four fields (no longer burst than that to catch up
         // after a load), not dropped. Dropped, the fields after a slow one were paced as if the run were on time:
@@ -156,6 +167,6 @@ public:
 
 private:
     Clock::time_point deadline_{},last_picture_{};bool started_=false,waited_=false;
-    PerformanceHint hint_;Clock::time_point field_start_{};Clock::duration field_waited_{};
+    PerformanceHint hint_;Clock::time_point field_start_{};Clock::duration field_waited_{},pair_work_{};int pair_fields_=0;
 };
 #endif

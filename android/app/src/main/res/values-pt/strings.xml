@@ -150,7 +150,7 @@
     <string name="opacity">Opacidade</string>
     <string name="performance">Desempenho</string>
     <string name="fps60">Movimento suave (60 FPS)</string>
-    <string name="fps60_text">O jogo calcula a luta 30 vezes por segundo, como no PS2; com isto são desenhadas imagens intermediárias (interpolação de quadros), para 60 ou 120 por segundo. A luta em si e o online não mudam. Custa cerca do dobro de GPU: para GPUs fortes. Experimental: em cortes de câmera não há imagem intermediária.</string>
+    <string name="fps60_text">O jogo calcula a luta 30 vezes por segundo, como no PS2; com isto são desenhadas imagens intermediárias (interpolação de quadros), para 60 ou 120 por segundo. A luta em si e o online não mudam. Custa cerca do dobro de GPU: para GPUs fortes. Experimental: em cortes de câmera não há imagem intermediária. Só no Vulkan: com OpenGL o jogo fica nos 30 dele.</string>
     <string name="off">Desligado</string>
     <string name="aspect_screen">Tela</string>
     <string name="aspect_hint">Tela: a proporção do próprio celular, para a luta ocupar a tela toda. Proporções largas mostram mais do cenário nas laterais (nada é esticado); os menus são feitos para 4:3 e ficam alargados.</string>
