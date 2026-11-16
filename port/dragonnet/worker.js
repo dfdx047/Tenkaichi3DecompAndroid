@@ -1,6 +1,7 @@
 import {rankedFetch} from "./ranked.js";
 import {presenceFetch} from "./presence.js";
 import {chatFetch} from "./chat.js";
+import {tagFetch, tagPrune} from "./tag.js";
 import {versionAllowed, versionGateOn} from "./versions.js";
 // Matchmaking for Tenkaichi3Decomp's online play: room codes.
 //
@@ -64,6 +65,7 @@ import {versionAllowed, versionGateOn} from "./versions.js";
 //       fields, and its room is taken by a newer game as one whose place is not known (auto: after WIDEN_SECONDS;
 //       any: at once; a region: after REGION_WIDEN_SECONDS).
 //   /v1/queues {v}                     -> {waiting: {S: n, T: n, D10: n, D15: n, D20: n}}
+//   /v1/tag    {v, key, op, args}       BT4's TAG TEAM rooms (up to ten games, by code or quick match): see tag.js
 //   /v1/hello  {rel}                   -> {min, latest, now}   (the variables MIN_RELEASE and LATEST_RELEASE, 0 if not
 //       set; `now` is this Worker's clock, seconds since 1970, for the build key's time below)
 // Where players are: Cloudflare says, with each request (request.cf), roughly where it came from. A quick-match room of
@@ -676,6 +678,12 @@ export default {
             try { return await presenceFetch(env,body,now,ip); }
             catch (e) { console.error("presence: database request failed"); return reply({error:"presence unavailable"},503); }
         }
+        // BT4's TAG TEAM rooms (tag.js): admission and WebRTC negotiation for up to ten games, never gameplay
+        if (what === "tag") {
+            if (raw.byteLength > 20000) return reply({error:"bad request"},413);
+            try { return await tagFetch(env,body,now,ip); }
+            catch (e) { console.error("tag: database request failed"); return reply({error:"tag unavailable"},503); }
+        }
         if(what.startsWith("ranked/")){
             if(raw.byteLength>2048)return reply({error:"bad request"},413);
             try{return await rankedFetch(request,env,what.slice(7),body,now,ip);}
@@ -1002,5 +1010,6 @@ export default {
     // the Cron Trigger: the relay's use is measured
     async scheduled(event, env, ctx) {
         ctx.waitUntil(relayCheck(env, Math.floor(Date.now() / 1000)));
+        ctx.waitUntil(tagPrune(env, Math.floor(Date.now() / 1000)).catch(() => {})); // (TAG TEAM: old rooms and messages)
     },
 };
