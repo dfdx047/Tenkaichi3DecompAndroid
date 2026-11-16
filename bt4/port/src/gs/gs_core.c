@@ -1635,9 +1635,15 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
         uint64_t waited = (uint64_t)gPortSleptNs;
         uint64_t work = t - start > waited ? t - start - waited : 0; /* without the waiting for the vertical blank */
         gPortSleptNs = 0;
-        {   /* the system's performance hints (gs_adpf.c): this frame's work against the game's 30 a second */
+        {   /* the system's performance hints (gs_adpf.c): this tick's work against less than the tick. Against the whole
+               tick (33.4 ms) the governor lowered the clocks until the work filled it: the in-between pictures of smooth
+               motion, due at the blank in the middle, came too late and were left out (Poco X6 Pro, Dimensity 8300: 30
+               to 38 pictures a second of 60, big cores near 1.1 GHz), and at 30 a second a little more work made the
+               game itself slow down (91 to 99%). Two thirds of the tick with smooth motion, four fifths without: 59 to
+               60 pictures a second and 100% there, the cores near 1.8 GHz; a tighter target only made it hotter. */
             extern void GsAdpf_Frame(uint64_t workNs, uint64_t targetNs);
-            GsAdpf_Frame(work, 33366700ull);
+            extern int gsInterp; /* gs_draw.c: smooth motion: only the Vulkan back end draws it (GL reads the setting) */
+            GsAdpf_Frame(work, GsGpu_Enabled() && !GsGpu_BackendIsGl() && gsInterp > 0 ? 22244500ull : 26693400ull);
         }
         {   /* a frame over budget: where the time went and what was created in it (in an online match a frame of
                100 ms or more always, without BT3_GS_VERBOSE: the other player's copy waits for this one meanwhile;
