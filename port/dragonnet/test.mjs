@@ -13,6 +13,7 @@ fs.copyFileSync(new URL("./presence.js", import.meta.url),path.join(path.dirname
 fs.copyFileSync(new URL("./chat.js", import.meta.url),path.join(path.dirname(copy),"chat.js"));
 fs.copyFileSync(new URL("./versions.js", import.meta.url),path.join(path.dirname(copy),"versions.js"));
 fs.copyFileSync(new URL("./tag.js", import.meta.url),path.join(path.dirname(copy),"tag.js"));
+for (const f of ["ranked_flow.js","ranked_gateway.js","ranked_cd_route.js","ranked_authority.js"]) if (fs.existsSync(new URL("./"+f, import.meta.url))) fs.copyFileSync(new URL("./"+f, import.meta.url),path.join(path.dirname(copy),f));
 const { worker, network, sameNetwork } = await import(pathToFileURL(copy).href);
 const rooms = new Map(), used = new Map(), watchers = new Map();
 let rowids = 0;
