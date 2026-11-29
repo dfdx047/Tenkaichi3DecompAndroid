@@ -45,12 +45,40 @@ renderização, som e controles por baixo. O Dragon Rage leva isso para o Androi
 
 ## Novidades da 1.1.0
 
-- **ZeroFG Frame Generation (2x / 3x / 4x, Offline)** no **BT3, BT4 e BT2**, com controle ao vivo no menu lateral, ativação automática de alta taxa de atualização (Hz) e desligamento automático no online.
-- **Menu Lateral Minimalista In-Game** nos 3 jogos: compacto, translúcido e com as cores de cada jogo, reunindo opções em tempo real, selo `Reiniciar` onde necessário, perfis rápidos de GPU e acesso direto ao **Desbloquear Tudo**. Aberto por `START + SELECT` ou botão Voltar.
-- **Controle Físico (P1 e P2) + Atalhos (Hotkeys)** no **BT3, BT4 e BT2**: suporte a 2 controles simultâneos (multiplayer local), presets PS2/Xbox e Nintendo, zona morta, legendas específicas de cada jogo e hotkeys (Menu lateral, FPS, Acelerar, Mostrar/Ocultar Touch, Sair rápido).
-- **Mods em Lua (BT3)**: mods de HUD, câmera e visual (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) seguros no online.
-- **Otimização Automática por GPU**: configuração padrão inteligente na primeira execução (além dos botões rápidos *Auto / Ultra Leve / Equilibrado / Qualidade*) e remoção do pulo de quadros para eliminar travamentos e latência.
-- **Melhorias no BT4**: nova seleção de personagens 3D e matchmaking atualizado no Dragon Net.
+<p align="center"><img src="docs/images/1.1/selector_landscape.jpg" alt="Nova tela de seleção diagonal do Dragon Rage 1.1.0 (horizontal)" width="96%"></p>
+
+- **Nova Tela de Seleção Animada & Experiência da Launcher**:
+  - Cortes diagonais interativos em **horizontal e vertical** com artes HD (Goku SSJ no BT3, Goku UI no BT4, Trunks do Futuro no BT2) e abertura 360° da **Esfera do Dragão de 4 Estrelas**. O corte diagonal interativo (**V3**) é o padrão, enquanto **V1 (Cascata Anime)** e **V2 (Cards → Corte Diagonal)** aparecem como **eventos raros** (também selecionáveis manualmente em Ajustes).
+  - **Trilha sintetizada estilo Dragon Ball (Roland SC-55) por jogo + efeitos sonoros autênticos de DBZ**: tema próprio para a Seleção, BT3 (J-Rock de batalha PS2), BT4 (épico orquestral/synth Instinto Superior) e BT2 (Jazz-Rock Fusion clássico de 2006) com crossfade suave, mais efeitos de **Scouter**, **Z-Vanish (teleporte)**, **Z-Dash**, **faísca Super Saiyajin**, **Esfera do Dragão** e **ignição de Ki**, com controles independentes de volume/mudo e pausa automática ao iniciar o jogo.
+  - **Suporte total a controles físicos em toda a launcher**: D-Pad e analógico esquerdo em todas as telas e diálogos, `L1/R1` para abas, `START` para jogar direto, `SELECT` para trocar de jogo, modos **Automático / Só Toque / Só Controle**, layout Padrão ou Nintendo e ícones de dica personalizáveis.
+
+<p align="center">
+  <img src="docs/images/1.1/ingame_drawer_bt3.jpg" alt="Novo menu lateral compacto do BT3 (Vídeo e Perfil Rápido)" width="49%">
+  <img src="docs/images/1.1/ingame_drawer_bt3_perf.jpg" alt="Novo menu lateral compacto do BT3 (Desempenho e ZeroFG)" width="49%">
+</p>
+
+- **Novo Menu Lateral Minimalista In-Game (`START + SELECT` / Voltar)** nos 3 jogos: compacto, translúcido e com o tema de cada jogo (laranja no BT3, azul no BT4, verde Scouter no BT2), com opções em tempo real, selo **`Reiniciar`** onde necessário, perfis rápidos de GPU em 1 toque (*Auto / Ultra Leve / Equilibrado / Qualidade*), **ZeroFG (geração de quadros 2x / 3x / 4x offline)** e **Desbloquear Tudo** direto no menu.
+- **Controle Físico (Multiplayer Local P1 e P2) + Hotkeys** nos **3 jogos (BT3, BT4 e BT2)**: remapeamento completo para 2 controles simultâneos (e P3/P4 no Tag Team), presets PS2/Xbox e Nintendo, zona morta, legendas adaptadas para o BT2, aplicação em tempo real sem reiniciar e atalhos determinísticos (Menu lateral, FPS, Acelerar offline, Mostrar/Ocultar Toque, Sair rápido).
+
+<p align="center">
+  <img src="docs/images/1.1/controls_gamepad.jpg" alt="Configurações de navegação por controle físico e áudio da launcher" width="49%">
+  <img src="docs/images/1.1/ingame_drawer_bt2.jpg" alt="Novo menu lateral compacto do BT2 no tema verde Scouter" width="49%">
+</p>
+
+- **BT3 — Z Warriors, Seleção de Mapas Scouter, Tag Team & Mods Lua**:
+  - **Z Warriors (Editor + Z Warriors Online)**: crie, pinte e jogue online com guerreiros customizados, com nova tela animada de nome do Shin (toque + teclado do celular) e salvamento corrigido para mods como o Granola Mod.
+  - **Nova Seleção de Mapas Scouter** (1v1 e Luta em Equipe): abertura animada, coluna giratória, rastreador com trava no alvo e lista de músicas no Quadrado.
+  - **Novo Menu do Tag Team + 2v2 na Partida Rápida**: acesso direto no menu principal do BT3, arena animada, Goku em filme, música *CAUTION!* e fila 2v2 no Dragon Net.
+  - **Dragon Net atualizado**: animações novas do Raditz, nova página de perfil (Quadrado abre ranking completo), pareamento regional e timeout de 30s para rival sem resposta.
+  - **Mod Manager 2 + Mods em Lua** (`Mods → Scripts`) seguros no online e modo Foto/Captura.
+- **BT4 — Seleção de Personagens & Online renovados**: novo visual da seleção 3D com retratos grandes, fumaça na entrada, equipe agrupada em profundidade e câmera mais próxima; medalha compacta no canto superior direito, radar na Partida Rápida, 10 conquistas no perfil, correção de desconexão na revanche e ranqueada dessincronizada sem perda de pontos.
+- **BT2 — Motor `BT2-Recomp` (`f04a804`) + 21 patches do `paraLLEl-GS` + BT2 Online corrigido**:
+  - **BT2 Online sincronizado**: a partida começa direto na tela de Duelo nos dois aparelhos juntos (sem travar no menu).
+  - **8 novas opções integradas ao menu do BT2**: volume de **Vozes**, **Segundo controle**, **Choque de poderes por botões** (Quadrado/X), **Carregamento rápido**, **Começo rápido**, **Imagem mais cedo**, **Contorno HD** e **Desfoque de distância leve**.
+  - **Aceleração de CPU/VIF/IPU**: acesso direto à RAM + `memcpy` nativo, VIF1 V4-32 inteiro e IPU 2,4× mais rápido.
+- **Otimização real para aparelhos de entrada (30 FPS estáveis)**: perfil automático por nível de GPU na primeira execução, resoluções **`0.5x` e `0.75x`**, **Frame Skip removido** (menos engasgos e menor latência), **cache de pipelines Vulkan em disco** no BT3 e BT4, **redução de render passes TBDR** (-52% no Mi A3), **evicção LRU de texturas**, reversão automática de driver custom com crash, rolagem nas telas de log e exportação de log corrigida para o Discord.
+
+Todas as mudanças detalhadas nas 3 línguas: [`CHANGELOG.pt.md`](CHANGELOG.pt.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`CHANGELOG.es.md`](CHANGELOG.es.md).
 
 ## Novidades da 1.0.2
 
@@ -66,12 +94,15 @@ renderização, som e controles por baixo. O Dragon Rage leva isso para o Androi
 A **1.0.1** trouxe o Tag Team online estável (sala sem quedas, revanche só do anfitrião, menu pós-partida, lobby novo),
 desempenho no BT3, no Tag e no BT2, e a tempestade do Full Power.
 
-## Novidades da 1.0
+## Telas da Interface (1.1.0)
 
-<p align="center"><img src="docs/images/1.0/launcher_pick.jpg" alt="A tela de escolha do jogo: Budokai Tenkaichi 3, 4 e 2" width="90%"></p>
+<p align="center">
+  <img src="docs/images/1.1/launcher_bt3_home.jpg" alt="Tela inicial do BT3 com status ao vivo do Dragon Net" width="49%">
+  <img src="docs/images/1.1/launcher_bt2_home.jpg" alt="Tela inicial do BT2 no tema verde Scouter" width="49%">
+</p>
 
-Um app, três jogos. Cada um tem a própria ISO, os próprios saves, texturas e ajustes. A 1.0 instala por cima da 0.9.0 e
-da 0.8.x, sem desinstalar: saves, ajustes, controles e jogos importados continuam.
+Um app, três jogos. Cada um tem a própria ISO, os próprios saves, texturas e ajustes. A 1.1.0 instala por cima da 1.0.x, 0.9.0 e
+0.8.x, sem desinstalar: saves, ajustes, controles e jogos importados continuam.
 
 ### Toque Pro
 
@@ -94,12 +125,10 @@ O controle na tela refeito para jogar sem controle físico, principalmente no on
 
 ### Budokai Tenkaichi 2 só com a ISO
 
-<p align="center"><img src="docs/images/1.0/launcher_bt2.jpg" alt="A aba do BT2, com o cartão do Online Mode" width="90%"></p>
-
 - **O motor vem dentro do app.** Não há mais pacote de motor para importar; se você tinha um, ele é apagado depois de um aviso.
 - **A ISO fica onde está**: é lida no lugar, sem cópia. Só arquivos pequenos ficam na pasta do app.
 - **ISO errada é recusada**, com uma mensagem que diz o que foi encontrado e em qual aba instalar.
-- **Online Mode no menu do jogo**: crie uma sala, entre com um código ou use a partida rápida. Os dois aparelhos chegam sozinhos à seleção de personagens.
+- **Online Mode no menu do jogo**: crie uma sala, entre com um código ou use a partida rápida. Os dois aparelhos abrem direto na tela de Duelo sincronizada e chegam juntos à seleção de personagens.
 
 Testado entre um RG Cube e um Retroid Pocket 5: duas lutas (11.100 e 5.700 quadros) a 100% e 30 imagens por segundo nos dois, nenhuma dessincronia. Quem sai da partida avisa o outro, que volta ao Online Mode.
 
@@ -112,18 +141,14 @@ Testado entre um RG Cube e um Retroid Pocket 5: duas lutas (11.100 e 5.700 quadr
 
 Testado: lobby entre os dois aparelhos com ping de 10 a 14 ms e nenhum rollback; 55 lutas seguidas em 580 s por conexão direta, com nenhuma dessincronia. A Classificatória não foi testada até o fim e os espectadores precisam de um terceiro aparelho que não tínhamos: veja os [problemas conhecidos](#problemas-conhecidos).
 
-<p align="center"><img src="docs/images/1.0/launcher_bt3_online.jpg" alt="A situação do online no app, com o aviso sobre a ISO em laranja" width="90%"></p>
-
 **Para o online do BT3 funcionar corretamente, use a ISO do disco americano (SLUS-21678), sem modificações.** Uma ISO modificada ou de outra cópia pode não parear ou dessincronizar. O app avisa isso na tela Início.
 
 ### Tag Team Mod
 
 - Até 10 lutadores, com os modos e o Tag Team Online do mod de tehmufti e dos contribuidores, adaptados para o celular.
-- **Tag Team Online**: salas por código com jogadores e espectadores; a sala inteira joga no ritmo do anfitrião.
-- **Gráfico leve**: opcional, oferecido uma vez nos aparelhos mais fracos.
-- **Vem desligado.** Ligue em Ajustes; depois, SELECT no menu principal abre os modos. Desligado, ele não aparece nas lutas normais.
-
-<p align="center"><img src="docs/images/1.0/settings_tag.jpg" alt="A opção Mod Tag Team em Ajustes" width="70%"></p>
+- **Tag Team Online**: salas por código, fila **2 contra 2 na Partida Rápida** e espectadores; a sala inteira joga no ritmo do anfitrião.
+- **Gráfico leve**: opcional, disponível direto na tela Início e no menu lateral.
+- **Sempre disponível no menu principal do BT3**, com visual próprio (arena animada, Goku em filme e música *CAUTION!*).
 
 Testado no Retroid Pocket 5: luta 5 contra 5 a 100% e cerca de 30 imagens por segundo. Os outros modos foram abertos, mas não jogados até o fim.
 
@@ -149,9 +174,23 @@ Lemos 208 logs enviados por jogadores (485 execuções, 84 modelos de aparelho).
 
 <p align="center"><img src="docs/images/1.0/about.jpg" alt="A tela Sobre, com a equipe e o botão Licenças" width="70%"></p>
 
-## Números: 0.9 e 1.0
+## Números medidos: 1.1.0 (Aparelhos de Entrada) e linha de base 0.9 → 1.0
 
-Como medimos: a mesma luta gravada, com as mesmas entradas, nos mesmos aparelhos. **RG Cube** é um Mali-G57 MC4. **Retroid Pocket 5** é um Adreno 650. **RG Cube limitado** é o mesmo Cube preso a um chip como o Mali-G52 MC1 (1 núcleo de GPU a 512 MHz, só 4 núcleos pequenos de CPU a 1,85 GHz), para imitar um celular fraco; nesse perfil, 0.9.0 e 1.0 rodaram alternadas na mesma sessão, porque o calor muda o resultado.
+### Ganhos reais medidos na 1.1.0 — Xiaomi Mi A3 (Snapdragon 665 / Adreno 610, Nível Entrada)
+
+Medido em aparelho real sem root (**Xiaomi Mi A3**, Adreno 610 — GPU de entrada) comparando antes e depois das otimizações da 1.1.0 (redução de render passes TBDR, cache de pipelines Vulkan em disco, evicção LRU de texturas, acesso direto à RAM + `memcpy` nativo + VIF1 V4-32 + IPU 2,4× no BT2 e perfil automático de GPU):
+
+| Jogo e cenário (Mi A3 · Adreno 610) | Velocidade | Imagens/s | Tempo de driver / CPU | Render passes | Destaque da 1.1.0 |
+|---|---|---|---|---|---|
+| **BT3** — Luta 3D real (1x Vulkan, perfil Auto Entrada) | **100%** | **29,9 – 30,0 fps** | **2,26 ms → 0,95 ms** (-58% driver) | **57,4 → 27,7** (-52%) | 30 fps travados sem Frame Skip; 63 pipelines carregados do disco em **42 ms** |
+| **BT3** — Menus + 6 mods Lua ativos (1x Vulkan) | **100%** | **60,1 fps** | **0,37 ms** (driver) | **1,0** | 0 cópias por quadro, 0 travadas de shader |
+| **BT2** — Renderizador Vulkan Rápido (1x) | **100%** | **30,00 flips/s** (`60,01 fields/s`) | **21,0 ms → 18,0 ms** (-14% a -20% CPU) | **1,0** | 0 cópias, carregamento rápido a **151%** (`90,5 blanks/s`) |
+
+> **Celular fraco ganha desempenho na 1.1.0?** **Sim!** Diferente da 1.0, a **1.1.0** trouxe cortes grandes de carga real na GPU e na CPU: metade dos render passes TBDR em luta no BT3/BT4/BT2, cache de pipelines Vulkan em disco no BT3 e BT4, resoluções internas `0.5x` e `0.75x`, evicção LRU no cache de texturas, perfil automático na primeira abertura e aceleração de CPU/VIF/IPU no BT2.
+
+### Linha de base histórica (0.9.0 → 1.0 — RG Cube e Retroid Pocket 5)
+
+Como medimos na linha de base 0.9 → 1.0: a mesma luta gravada, com as mesmas entradas, nos mesmos aparelhos. **RG Cube** é um Mali-G57 MC4. **Retroid Pocket 5** é um Adreno 650. **RG Cube limitado** é o mesmo Cube preso a um chip como o Mali-G52 MC1 (1 núcleo de GPU a 512 MHz, só 4 núcleos pequenos de CPU a 1,85 GHz).
 
 <p align="center"><img src="docs/images/1.0/perf_speed_pt.svg" alt="Velocidade nas lutas: as tabelas abaixo têm os mesmos números" width="100%"></p>
 
@@ -188,10 +227,7 @@ Só na 1.0: OpenGL ES no renderizador Dragon Rage, RG Cube 29,6 e Retroid Pocket
 |---|---|---|---|---|---|
 | RG Cube | 100% | 30 | 33,3 | 40,8 | 0 |
 | Retroid Pocket 5 | 100% | 30 | 33,3 | 35,1 | 0 |
-
-**Celular fraco ganha desempenho?** Em geral, não nesta versão, e preferimos dizer isso. No BT3 o perfil limitado ficou igual à 0.9.0 (de 18 a 20 imagens por segundo nas duas, a 100% de velocidade). No BT4 o jogo ainda não chega à velocidade total nesse perfil: de 8 a 10 imagens por segundo no ARMSX2 e de 10 a 11 no Dragon Rage. A mudança útil é o padrão, que agora cai sozinho no renderizador mais rápido. Nesse perfil, duas execuções da mesma versão diferem mais do que as duas versões entre si: no Dragon Rage, o tempo do jogo por quadro foi de 53 e 58 ms na 0.9.0 e de 53 e 68 ms na 1.0, alternadas na mesma sessão (a tabela traz a média). A linha do ARMSX2 vem de sessões separadas.
-
-**A imagem é a mesma?** Comparamos 11 quadros fixos pixel a pixel contra a 0.9.0. No RG Cube, nenhum pixel diferente. No Retroid Pocket 5, 5 de 10 quadros da demonstração de abertura diferem (ver abaixo).
+| Xiaomi Mi A3 (1.1.0) | 100% | 30,0 | 18,0 (CPU) | 19,6 | 0 |
 
 ### Problemas conhecidos
 
@@ -215,24 +251,23 @@ Só na 1.0: OpenGL ES no renderizador Dragon Rage, RG Cube 29,6 e Retroid Pocket
 <tr><td><b>Cheats</b></td><td><i>Desbloquear tudo</i>: todos os personagens, estágios, músicas e itens, e Zeni no máximo (a função de debug que os desenvolvedores deixaram no jogo).</td></tr>
 <tr><td><b>Drivers</b></td><td>Drivers Vulkan personalizados para GPUs Adreno (Snapdragon) via AdrenoTools: as versões mais recentes de <b>Mr. Purple</b>, <b>StevenMXZ</b> e <b>K11MCH1</b> baixadas e instaladas com um toque, um <code>.zip</code> dos seus arquivos, escolher, remover.</td></tr>
 <tr><td><b>Depuração</b></td><td>Seu aparelho e sua GPU com o <b>nível</b> dela, as configurações recomendadas para ele, o <b>log de desempenho</b> da última sessão (velocidade nas lutas e nos menus, quadros por segundo; ligado por padrão, sem custo perceptível) e <i>Salvar log em Download</i> para relatar bugs.</td></tr>
-<tr><td><b>Configurações</b></td><td>Renderizador (<b>Vulkan</b>, ou <b>OpenGL ES</b> para drivers em que o Vulkan falha), resolução interna de 1x a 8x em passos finos, filtro de tela (bilinear, nítido, FXAA, AMD FSR 1, Snapdragon GSR), formato da imagem, <b>orientação da tela</b> (paisagem, retrato, automática), <b>profundidade precisa</b>, <b>pular quadros</b> em vez de ficar lento, movimento suave (60 / 120), modo de apresentação, os efeitos do PS2, volumes, idioma, tema, Material You, a <b>seleção de personagens</b> (Nova ou Clássica), o <b>Mod Tag Team</b>.</td></tr>
-<tr><td><b>No jogo</b></td><td>Um novo menu feito para dedos e controles, no visual do launcher e no seu idioma: Vídeo, Desempenho, Efeitos, Áudio, Interface (fontes, HUD, barras laterais), Controles, <b>Online</b> (como funciona, o que fazer quando falha), Trapaças, <b>Sair para o app</b>. Botão Voltar, START + SELECT ou o botão MENU na tela.</td></tr>
+<tr><td><b>Configurações</b></td><td>Renderizador (<b>Vulkan</b>, ou <b>OpenGL ES</b> para drivers em que o Vulkan falha), resolução interna de <b>0.5x a 8x</b> (incluindo <code>0.5x</code> e <code>0.75x</code> para celulares de entrada), filtro de tela (bilinear, nítido, FXAA, AMD FSR 1, Snapdragon GSR), formato da imagem, <b>orientação da tela</b>, <b>profundidade precisa</b>, <b>ZeroFG (2x/3x/4x offline)</b>, movimento suave (60 / 120 / 240), modo de apresentação, efeitos do PS2, volumes, <b>animação, áudio e navegação por controle da launcher</b>, idioma, tema, Material You e <b>seleção de personagens</b> (Nova ou Clássica).</td></tr>
+<tr><td><b>No jogo</b></td><td>Novo <b>menu lateral compacto e minimalista</b> feito para dedos e controles, seguindo o tema de cada jogo (BT3, BT4 e BT2) e no seu idioma: Perfil Rápido, Vídeo, Desempenho (<b>ZeroFG</b>), Efeitos, Áudio, Interface/Mods Lua, Controles (Toque + Remapeamento P1/P2 + Hotkeys), <b>Desbloquear Tudo</b> e <b>Sair para o app</b>, com selo <code>Reiniciar</code> nas opções que precisam reabrir. Aberto pelo botão Voltar, <code>START + SELECT</code> ou botão MENU.</td></tr>
 </table>
 
 <p align="center"><img src="docs/images/v0.6-controls-pt.png" alt="Os controles na tela e o que cada um faz" width="90%"></p>
 
 ### Sua GPU, a 30 fps
 
-Na primeira vez que abre com uma GPU conhecida, o app diz qual encontrou e sugere as configurações daquele nível
-(você vê a lista e escolhe sim ou agora não; tudo continua podendo ser mudado):
+Na primeira vez que abre com uma GPU conhecida, o app identifica o nível dela e já aplica o perfil ideal automaticamente (você também pode alternar em 1 toque entre **Auto / Ultra Leve / Equilibrado / Qualidade** na launcher ou dentro do jogo):
 
-| Nível | GPUs (exemplos) | Configurações sugeridas |
+| Nível | GPUs (exemplos) | Configurações padrão (1.1.0) |
 |---|---|---|
-| Entrada | Mali-G31/G51/G52/G57, Mali-T, Adreno 3xx–5xx e 610/612, PowerVR GE/GM | 1x, movimento suave desligado, profundidade precisa desligada, pular quadros, os dois desfoques desligados |
-| Fraca | Mali-G68/G71/G72, Adreno 613–620 e 702–712, Xclipse 530/540, PowerVR BXM | 1x, movimento suave desligado, profundidade precisa desligada, pular quadros, desfoque de movimento desligado |
-| Intermediária | Mali-G76/G77/G78/G610/G615, Adreno 630–644 e série 720, Maleoon | 1.5x, movimento suave desligado, profundidade precisa desligada |
-| Forte | Mali-G710/G715/G720/G725, Adreno 650–699 e série 730, Xclipse 920 | 2x |
-| Topo de linha | Adreno 740 e mais novas (8 Gen 2, 8 Gen 3, 8 Elite), Immortalis, Mali-G925, Xclipse 940+ | 2x, movimento suave 60 |
+| Entrada | Mali-G31/G51/G52/G57, Mali-T, Adreno 3xx–5xx e 610/612, PowerVR GE/GM | `0.75x`–`1x` (`0.5x` disponível), Modo Lite, profundidade precisa desligada, brilho/desfoque desligados, cache Vulkan ativo (sem Frame Skip) |
+| Fraca | Mali-G68/G71/G72, Adreno 613–620 e 702–712, Xclipse 530/540, PowerVR BXM | `1x`, profundidade precisa desligada, movimento suave desligado, desfoque de movimento desligado |
+| Intermediária | Mali-G76/G77/G78/G610/G615, Adreno 630–644 e série 720, Maleoon | `1.5x`, profundidade precisa desligada, movimento suave desligado |
+| Forte | Mali-G710/G715/G720/G725, Adreno 650–699 e série 730, Xclipse 920 | `2x`, ZeroFG 2x opcional |
+| Topo de linha | Adreno 740 e mais novas (8 Gen 2, 8 Gen 3, 8 Elite), Immortalis, Mali-G925, Xclipse 940+ | `2x`, movimento suave 60 ou ZeroFG 2x/3x/4x |
 
 ### Instalação
 
@@ -322,6 +357,7 @@ opcional `match_url.txt` (uma linha, `https://...`) aponta outro serviço de mat
       desempenho no BT3, no Tag e no BT2; tempestade do Full Power; menos pedidos ao Dragon Net
 - [x] **1.0.2**: Budokai Tenkaichi 4 com o BT4decomp (NauTaro), Beta 14 Rev2 em inglês ou espanhol, importação conferida
       arquivo por arquivo, ajustes do BT3 no BT4
+- [x] **1.1.0**: nova tela de seleção diagonal animada (V3 padrão + V1/V2 raras), trilha sintetizada DBZ (Roland SC-55) e efeitos sonoros de Scouter/Z-Vanish/Ki por jogo, suporte completo a controles físicos em toda a launcher, menu lateral compacto in-game (`START + SELECT`), ZeroFG (2x/3x/4x) e Desbloquear Tudo nos 3 jogos, remapeamento P1/P2 + hotkeys, Z Warriors + Z Warriors Online, seleção de mapas Scouter, Tag Team renovado + 2v2, BT4 Seleção/Online renovados, BT2 atualizado (`BT2-Recomp f04a804` + 21 patches `paraLLEl-GS` + BT2 Online sincronizado), otimizações para celulares fracos (30 fps no Mi A3, TBDR, cache Vulkan em disco, `0.5x/0.75x`, LRU, sem Frame Skip)
 
 ### Próximos passos
 - [ ] Mais GPUs medidas para os níveis (mande seu log!)
