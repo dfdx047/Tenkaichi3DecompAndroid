@@ -433,6 +433,7 @@ static TboScreen *sTb;
 /* 2 vs 2: what the quick search says this frame, the page's cursor, the frames since a room was found, and the room taken when the screens close */
 static TagQuickState sQ2;
 static s32 sQ2Cur, sQ2Found, sQ2Frames;
+static s32 sBoardFromProfile; /* the ranking was opened from the profile: back to it */
 static s32 sQk2v2;      /* Quick Match's mode is 2 vs 2 */
 static s32 sQ2At[4];    /* the frame each of the line's places was first taken (it comes in sliding) */
 static s32 sTbPop;      /* the chosen plate's jump, frames left */
@@ -1268,7 +1269,8 @@ static void Tb_BoardUpdate(s32 live) {
         DrRanked_Board();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(TB_RANKED);
+        Tb_SetMode(sBoardFromProfile ? TB_PROFILE : TB_RANKED);
+        sBoardFromProfile = 0;
     }
 }
 
@@ -1354,6 +1356,11 @@ static void Tb_HubUpdate(s32 live) {
         case HUB_PROFILE:
             Snd_PlaySe(1, 1);
             sTb->prCur = 0;
+            sBoardFromProfile = 0;
+            if (DrNet_Mode() == 0) { /* (the card and the three best, asked once as the page opens) */
+                DrRanked_Open(Port_NetNameGet());
+                DrRanked_Board();
+            }
             Tb_SetMode(TB_PROFILE);
             break;
         default:
@@ -1727,6 +1734,17 @@ static void Tb_ProfileUpdate(s32 live) {
 
     Ps_Prompt(0, "Type Name");
     Ps_Prompt(2, "Back");
+    if (DrNet_Mode() == 0) { /* the card's numbers are Ranked's (Android + Switch) */
+        DrRanked_Poll(&sTbRk);
+        Ps_Prompt(1, "Full Ranking");
+        if (live && (pad->gamePressed & PADG_SQUARE)) {
+            Snd_PlaySe(1, 1);
+            DrRanked_Board();
+            sBoardFromProfile = 1;
+            Tb_SetMode(TB_BOARD);
+            return;
+        }
+    }
     if (!live) {
         return;
     }
@@ -2557,27 +2575,98 @@ static void Tb_DrawQ22LText(void) {
     Ps_Align(0);
 }
 
-static void Tb_DrawProfile(void) {
-    Tb_Hosts(TBO_HOSTS_THUMBS_UP, 408.0f, 350.0f, 250.0f);
-    Tb_DrawRows(PR_COUNT, sTb->prCur, 110.0f);
+/* The profile as the approved template (previas-bt4/dragonnet-2v2/07-perfil.png): its 2000 x 900 laid over the window. */
+#define PF_X(v) (Ps_Left() + (f32)(v) * (512.0f - 2.0f * Ps_Left()) / 2000.0f)
+#define PF_Y(v) ((f32)(v) * 448.0f / 900.0f)
+static void Tb_PfPanel(f32 x0, f32 y0, f32 x1, f32 y1) {
+    Ps_Panel(TBO_KIT_WINDOW, PF_X(x0), PF_Y(y0), PF_X(x1), PF_Y(y1), 0x80);
 }
-
-static void Tb_DrawProfileText(void) {
-    static char value[PR_COUNT][32];
-    static char *label[PR_COUNT] = {"Name"};
-    s32 i;
-
-    Ps_Copy(value[PR_NAME], Port_NetNameGet(), 32);
-    Ps_Text(22.0f, Ps_TextTop(80.0f, 0.7f), "PLAYER CARD", 0.7f, 0.0f, 2);
-    for (i = 0; i < PR_COUNT; i++) {
-        f32 y = 110.0f + TB_ROW * (f32)i + TB_ROW_H * 0.5f;
-
-        Ps_Text(36.0f, Ps_TextTop(y, TB_ROW_LABEL), label[i], TB_ROW_LABEL, 100.0f, i == sTb->prCur ? 1 : 0);
-        Ps_Align(2);
-        Ps_Text(266.0f, Ps_TextTop(y, TB_ROW_VALUE), value[i], TB_ROW_VALUE, 140.0f, i == sTb->prCur ? 1 : 3);
-        Ps_Align(0);
+/* A bar: its track and how far it is filled (of 100). */
+static void Tb_PfBar(f32 x0, f32 x1, f32 y, s32 pct) {
+    Ps_Pill(TBO_KIT_STEEL, PF_X(x0), PF_Y(y - 9.0f), PF_X(x1), PF_Y(y + 9.0f), 0x80);
+    if (pct > 2) {
+        Ps_Pill(TBO_KIT_GOLD, PF_X(x0), PF_Y(y - 9.0f), PF_X(x0 + (x1 - x0) * (f32)pct / 100.0f), PF_Y(y + 9.0f), 0x80);
     }
 }
+static s32 Tb_PfKnown(void) {
+    return DrNet_Mode() == 0 && sTbRk.profile;
+}
+static s32 Tb_PfWinPct(void) {
+    s32 all = sTbRk.wins + sTbRk.losses + sTbRk.draws;
+
+    return Tb_PfKnown() && all > 0 ? (sTbRk.wins * 100 + all / 2) / all : 0;
+}
+static void Tb_DrawProfile(void) {
+    Tb_RaditzBust(0.0f);
+    Tb_PfPanel(30.0f, 150.0f, 1000.0f, 372.0f);
+    Ps_Pill(TBO_KIT_SEL, PF_X(46.0f), PF_Y(218.0f), PF_X(984.0f), PF_Y(292.0f), 0x80);
+    Tb_PfPanel(30.0f, 390.0f, 420.0f, 650.0f);
+    Tb_PfPanel(438.0f, 390.0f, 1000.0f, 650.0f);
+    Tb_PfBar(478.0f, 960.0f, 590.0f, Tb_PfWinPct());
+    Tb_PfPanel(30.0f, 668.0f, 1000.0f, 880.0f);
+}
+static void Tb_PfText(f32 x, f32 y, char *s, f32 scale, f32 width, s32 style, s32 align) {
+    Ps_Align(align);
+    Ps_Text(PF_X(x), Ps_TextTop(PF_Y(y), scale), s, scale, width, style);
+    Ps_Align(0);
+}
+static void Tb_DrawProfileText(void) {
+    static char name[32], pos[48], rating[16], wins[16], losses[16], draws[16], all[32], pct[32], bn[3][24], br[3][16];
+    static char *kMedal[3] = {"1.", "2.", "3."};
+    static char *kDash = "-";
+    s32 known = Tb_PfKnown(), i;
+
+    Ps_Copy(name, Port_NetNameGet(), 32);
+    Tb_PfText(70.0f, 190.0f, "PLAYER CARD", 0.7f, 0.0f, 2, 0);
+    Tb_PfText(124.0f, 256.0f, "Name", 0.96f, 100.0f, 1, 0);
+    Tb_PfText(915.0f, 256.0f, name, 0.72f, 140.0f, 1, 2);
+    if (known) {
+        Tb_PfText(80.0f, 336.0f, Tb_RkTier(sTbRk.rank), 0.86f, 150.0f, 3, 0);
+        sprintf(pos, Tb_Fmt("Position %d"), (int)sTbRk.position);
+        Tb_PfText(960.0f, 336.0f, pos, 0.72f, 130.0f, 0, 2);
+        sprintf(rating, "%d", (int)sTbRk.rating);
+        sprintf(wins, "%d", (int)sTbRk.wins);
+        sprintf(losses, "%d", (int)sTbRk.losses);
+        sprintf(draws, "%d", (int)sTbRk.draws);
+        sprintf(all, Tb_Fmt("%d MATCHES"), (int)(sTbRk.wins + sTbRk.losses + sTbRk.draws));
+        sprintf(pct, Tb_Fmt("%d%% WINS"), (int)Tb_PfWinPct());
+    } else {
+        Tb_PfText(80.0f, 336.0f, DrNet_Mode() != 0 ? "ONLY AGAINST ANDROID + SWITCH" : "LOADING...", 0.6f, 220.0f, 3, 0);
+        Ps_Copy(rating, kDash, 4), Ps_Copy(wins, kDash, 4), Ps_Copy(losses, kDash, 4), Ps_Copy(draws, kDash, 4);
+        all[0] = pct[0] = 0;
+    }
+    Tb_PfText(225.0f, 430.0f, "RATING", 0.66f, 0.0f, 2, 1);
+    Tb_PfText(225.0f, 518.0f, rating, 2.2f, 90.0f, 0, 1);
+    if (all[0] != 0) {
+        Tb_PfText(225.0f, 606.0f, all, 0.62f, 90.0f, 3, 1);
+    }
+    Tb_PfText(478.0f, 430.0f, "RECORD", 0.66f, 0.0f, 2, 0);
+    Tb_PfText(525.0f, 495.0f, wins, 1.5f, 44.0f, 5, 1);
+    Tb_PfText(715.0f, 495.0f, losses, 1.5f, 44.0f, 2, 1);
+    Tb_PfText(905.0f, 495.0f, draws, 1.5f, 44.0f, 3, 1);
+    Tb_PfText(525.0f, 545.0f, "WINS", 0.5f, 46.0f, 0, 1);
+    Tb_PfText(715.0f, 545.0f, "LOSSES", 0.5f, 46.0f, 0, 1);
+    Tb_PfText(905.0f, 545.0f, "DRAWS", 0.5f, 46.0f, 0, 1);
+    if (pct[0] != 0) {
+        Tb_PfText(719.0f, 624.0f, pct, 0.56f, 130.0f, 3, 1);
+    }
+    Tb_PfText(70.0f, 706.0f, "TOP FIGHTERS", 0.66f, 0.0f, 2, 0);
+    if (DrNet_Mode() != 0 || sTbRk.board != 2) {
+        Tb_PfText(70.0f, 778.0f, DrNet_Mode() != 0 ? "ONLY AGAINST ANDROID + SWITCH" : sTbRk.board == 1 ? "Updating the ranking..." : "-", 0.62f, 220.0f, 0, 0);
+        return;
+    }
+    for (i = 0; i < 3 && i < sTbRk.boardCount; i++) {
+        f32 y = 752.0f + 44.0f * (f32)i;
+
+        Ps_Copy(bn[i], sTbRk.boardName[i], 24);
+        sprintf(br[i], "%d", (int)sTbRk.boardRating[i]);
+        Tb_PfText(76.0f, y, kMedal[i], 0.66f, 24.0f, 2, 0);
+        Tb_PfText(126.0f, y, bn[i], 0.7f, 150.0f, 0, 0);
+        Tb_PfText(960.0f, y, br[i], 0.7f, 70.0f, 3, 2);
+    }
+}
+
+
 
 /* ---------------------------------------------------------------------------------------------- the lobby */
 #define TB_BOX_LINE 224 /* (a line of the box, in the game's 16-bit letters) */
@@ -4722,10 +4811,10 @@ static void Tb_Draw(void) {
         if (sTb->mode == TB_LOBBY && !sTb->lbChat && sTb->say <= 0) {
             box = Tb_LobbyBox();
         }
-        sTbTalk = box == NULL;
+        sTbTalk = box == NULL && sTb->mode != TB_PROFILE; /* (the profile\'s own windows fill that side) */
         if (box != NULL) { /* (a lobby's last happenings: three lines, the game's box) */
             MsgWin_PortDrawString(box);
-        } else {
+        } else if (sTb->mode != TB_PROFILE) {
             Tb_DrawTalk();
         }
     }

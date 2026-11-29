@@ -119,7 +119,53 @@
     X(ZW_T_GLOW, "zw_t_glow") \
     X(ZW_T_SHINE, "zw_t_shine") \
     X(ZW_T_RIPPLE, "zw_t_ripple") \
-    X(ZW_CLOUD, "zw_cloud") /* the search screen's flying cloud, a film (port/tools/zw_cloud_film.py) */
+    X(ZW_CLOUD, "zw_cloud") /* the search screen's flying cloud, a film (port/tools/zw_cloud_film.py) */ \
+    X(ZW_N_CARD, "zw_n_card") /* Z Warriors' name screen (port/tools/zw_name_art.py), in zw_sizes.h's order */ \
+    X(ZW_N_PANEL, "zw_n_panel") \
+    X(ZW_N_KEY, "zw_n_key") \
+    X(ZW_N_KEY_SEL, "zw_n_key_sel") \
+    X(ZW_N_BLUE, "zw_n_blue") \
+    X(ZW_N_RED, "zw_n_red") \
+    X(ZW_N_PURPLE, "zw_n_purple") \
+    X(ZW_N_GREEN, "zw_n_green") \
+    X(ZW_N_BALLOON, "zw_n_balloon") \
+    X(ZW_N_TAIL, "zw_n_tail") \
+    X(STG_SCOUTER, "stg_scouter") /* the stage select (src/menu/port_stagesel.c): the Scouter, and the 35 stages (not in git: previas-mapas-scouter/arte_jogo.py) */ \
+    X(STG_PIC_00, "stg_00") \
+    X(STG_PIC_01, "stg_01") \
+    X(STG_PIC_02, "stg_02") \
+    X(STG_PIC_03, "stg_03") \
+    X(STG_PIC_04, "stg_04") \
+    X(STG_PIC_05, "stg_05") \
+    X(STG_PIC_06, "stg_06") \
+    X(STG_PIC_07, "stg_07") \
+    X(STG_PIC_08, "stg_08") \
+    X(STG_PIC_09, "stg_09") \
+    X(STG_PIC_10, "stg_10") \
+    X(STG_PIC_11, "stg_11") \
+    X(STG_PIC_12, "stg_12") \
+    X(STG_PIC_13, "stg_13") \
+    X(STG_PIC_14, "stg_14") \
+    X(STG_PIC_15, "stg_15") \
+    X(STG_PIC_16, "stg_16") \
+    X(STG_PIC_17, "stg_17") \
+    X(STG_PIC_18, "stg_18") \
+    X(STG_PIC_19, "stg_19") \
+    X(STG_PIC_20, "stg_20") \
+    X(STG_PIC_21, "stg_21") \
+    X(STG_PIC_22, "stg_22") \
+    X(STG_PIC_23, "stg_23") \
+    X(STG_PIC_24, "stg_24") \
+    X(STG_PIC_25, "stg_25") \
+    X(STG_PIC_26, "stg_26") \
+    X(STG_PIC_27, "stg_27") \
+    X(STG_PIC_28, "stg_28") \
+    X(STG_PIC_29, "stg_29") \
+    X(STG_PIC_30, "stg_30") \
+    X(STG_PIC_31, "stg_31") \
+    X(STG_PIC_32, "stg_32") \
+    X(STG_PIC_33, "stg_33") \
+    X(STG_PIC_34, "stg_34")
 
 #define TBO_ART_ENUM(id, name) id,
 enum { TBO_ART_LIST(TBO_ART_ENUM) TBO_ART_COUNT };

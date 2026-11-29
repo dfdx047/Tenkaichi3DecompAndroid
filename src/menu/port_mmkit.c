@@ -104,6 +104,9 @@ static const u16 *Pic_Size(s32 id) { /* (the Mod Manager's pictures, the Raging 
     if (id >= ZW_T_PANEL && id <= ZW_T_RIPPLE) {
         return sZwTArtSize[id - ZW_T_PANEL];
     }
+    if (id >= ZW_N_CARD && id <= ZW_N_TAIL) {
+        return sZwNArtSize[id - ZW_N_CARD];
+    }
     return NULL;
 }
 

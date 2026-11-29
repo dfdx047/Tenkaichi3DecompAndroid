@@ -1108,6 +1108,7 @@ void CharSel_Term(void) {
    clip of the five movies are set from the state, the movies are drawn, then the windows and the side panels. */
 #ifdef PORT
 #include "menu/port_charsel.h"
+#include "menu/port_stagesel.h"
 #define CHARSEL_PORT_STAGE() ((gCharSel->flags & (CHARSEL_STAGE_PHASE | CHARSEL_LEAVING)) != 0)
 
 /* What the new screen shows of one side (src/menu/port_charsel.c). */
@@ -1168,9 +1169,35 @@ static s32 CharSel_PortFormRow(s32 n) {
     return 1;
 }
 
+/* The stage and music choice as the new screen sees it (menu/port_stagesel.c), once a frame. */
+static void CharSel_PortStageFrame(void) {
+    extern int Port_NetActive(void), Port_NetSession(void);
+    SsView s;
+
+    if (!CHARSEL_PORT_STAGE() || !PortStageSel_UsesNew()) {
+        PortStageSel_Off();
+        return;
+    }
+    s.ids = gCharSel->stageIds;
+    s.count = gCharSel->stageCount;
+    s.col = gCharSel->stage->col;
+    s.row = gCharSel->stage->row;
+    s.stage = gCharSel->stage->stage;
+    s.inMusic = gCharSel->stage->state == CHARSEL_ST_BGM;
+    s.bgmIds = gCharSel->bgmIds;
+    s.bgmCount = gCharSel->bgmCount;
+    s.bgm = gCharSel->stage->bgm;
+    s.bgmPlaying = gCharSel->stage->bgmPlaying;
+    s.leaving = (gCharSel->flags & CHARSEL_LEAVING) != 0;
+    s.online = Port_NetActive() || Port_NetSession();
+    PortStageSel_Frame(&s);
+}
+
 /* One pad a side: the two people choosing are both on the screen as they choose, as on the game's own. */
 static void CharSel_PortFrame(void) {
     CsView v[2];
+
+    CharSel_PortStageFrame();
 
     if (gCharSel->players == 1) {
         CharSel_PortFill(&v[0], 0);
@@ -1191,7 +1218,7 @@ void CharSel_Draw(void) {
     MFlash *f;
 
 #ifdef PORT
-    if (PortCharSel_Shown(CHARSEL_PORT_STAGE())) {
+    if (PortCharSel_Shown(CHARSEL_PORT_STAGE()) || PortStageSel_Shown()) {
         PortCharSel_MuteOn(); /* all of this still runs (the movies' state is the game's); none of it is shown */
     }
     gUiNameIdx = -1; /* set again below only for a stage added from outside the disc */
@@ -1611,6 +1638,11 @@ void CharSel_Draw(void) {
         PortCharSel_DrawEnd();
         return;
     }
+    if (PortStageSel_Shown()) { /* the stage and music choice: the new screen (no item panel is up in it) */
+        Font_FlushAll();
+        PortStageSel_Draw();
+        return;
+    }
 #endif
     ItemPanel_Draw(0);
     ItemPanel_Draw(1);
@@ -1680,6 +1712,40 @@ static s32 CharSel_PortLobbyHold(s32 pad) {
 }
 #endif
 
+#ifdef PORT
+extern int Port_NetActive(void), Port_NetSession(void);
+
+/* The new screen's column: the stage before (dir -1) or after (1) in the grid's order, past the locked ones; from the
+   music entry, the row's last. */
+static void CharSel_PortStageStep(s32 dir) {
+    s32 n = gCharSel->stageCount, idx, k, row;
+
+    if (n <= 0) {
+        return;
+    }
+    idx = gCharSel->stage->col >= STGGRID_COLS ? gCharSel->stage->row * STGGRID_COLS + STGGRID_COLS - 1 + (dir < 0 ? 1 : 0)
+                                               : gCharSel->stage->col + gCharSel->stage->row * STGGRID_COLS;
+    for (k = 0; k < n; k++) {
+        idx = ((idx + dir) % n + n) % n;
+        if (StgGrid_IsSelectable(gCharSel->stageIds, idx)) {
+            break;
+        }
+    }
+    if (k == n) {
+        return;
+    }
+    row = idx / STGGRID_COLS;
+    CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_off_start");
+    gCharSel->stage->col = idx % STGGRID_COLS;
+    if (row != gCharSel->stage->row) {
+        gCharSel->stage->row = row;
+        CharSel_SetStageChips();
+    }
+    CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_on_start");
+    gCharSel->stage->stage = gCharSel->stageIds[idx];
+    CharSel_RequestStage();
+}
+#endif
 void CharSel_Input(s32 *running) {
     s32 count = 0;
     s32 i;
@@ -1711,6 +1777,31 @@ void CharSel_Input(s32 *running) {
     if (gCharSel->flags & CHARSEL_STAGE_PHASE) {
         switch (gCharSel->stage->state) {
         case CHARSEL_ST_STAGE:
+#ifdef PORT
+            /* The new screen's column (menu/port_stagesel.c), off line only (online both machines keep the game's
+               keys: the other one may be of a release without these): up and down, and left and right too, go to the
+               stage before or after in the grid's order; Square opens the music list. */
+            if (PortStageSel_Shown() && !Port_NetActive() && !Port_NetSession()) {
+                s32 dir = (gPad[0].gameRepeat & (8 | 1)) ? -1 : (gPad[0].gameRepeat & (4 | 2)) ? 1 : 0;
+
+                if (dir != 0) {
+                    CharSel_PortStageStep(dir);
+                    Snd_PlaySe(2, dir < 0 ? 2 : 1);
+                    break;
+                }
+                if (gPad[0].gamePressed & 0x800) {
+                    gCharSel->stage->mask = 0;
+                    CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_ok");
+                    Flash_GotoLabel(&gCharSel->flash[0], "fl_bgm", 1);
+                    IconWin_SetIcon(1);
+                    CharSel_ClipGoto(0, 0, CHARSEL_CLIP_NONE, "fl_on_start");
+                    gCharSel->stage->bgm = gCharSel->stage->bgmPlaying;
+                    gCharSel->stage->state = CHARSEL_ST_BGM;
+                    Snd_PlaySe(1, 1);
+                    break;
+                }
+            }
+#endif
             if (gPad[0].gameRepeat & 1) {
                 CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_off_start");
                 StgGrid_MoveLeft(gCharSel->stageIds, &gCharSel->stage->col, gCharSel->stage->row);
@@ -2564,6 +2655,7 @@ s32 CharSel_Run(s32 section) {
     }
 #ifdef PORT
     PortCharSel_End();
+    PortStageSel_Off();
 #endif
     if (result != 0) {
         s32 flag[2] = { 1, 1 };

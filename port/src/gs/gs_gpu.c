@@ -1198,9 +1198,34 @@ int Port_EscTake(void) {
     return hit;
 }
 
+/* The device's own keyboard (a phone's, on the screen) asked for by a screen taking text (Z Warriors' name: a touch on
+   the name). Opened and closed on the window's thread (Port_ImeApply); while it is up the letters come as text. */
+static volatile int sImeWant;
+static int sImeOn;
+
 void Port_TextMode(int on) {
     gPortTextMode = on;
     sTextHead = sTextTail = 0;
+    if (!on) {
+        sImeWant = 0;
+    }
+}
+
+void Port_TextKeyboard(int on) {
+    sImeWant = on && gPortTextMode;
+}
+
+static void Port_ImeApply(void) {
+    int want = sImeWant && gPortTextMode;
+
+    if (want != sImeOn && sWindow != NULL) {
+        if (want) {
+            SDL_StartTextInput(sWindow);
+        } else {
+            SDL_StopTextInput(sWindow);
+        }
+        sImeOn = want;
+    }
 }
 
 int Port_TextRead(void) {
@@ -1297,6 +1322,26 @@ int Port_GameEvent(const SDL_Event *evp, int early) {
         }
         return 0;
     }
+    if (gPortTextMode && sImeOn && ev.type == SDL_EVENT_TEXT_INPUT && ev.text.text != NULL) { /* the device's keyboard */
+        const unsigned char *t = (const unsigned char *)ev.text.text;
+
+        for (; *t != 0; t++) {
+            int c = *t;
+
+            if (c >= 0xC0 && t[1] >= 0x80) { /* (an accented letter of Latin-1: the plain letter, the font's names are ASCII) */
+                static const char plain[64] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
+                int u = ((c & 0x1F) << 6) | (t[1] & 0x3F);
+
+                t++;
+                c = u >= 0xC0 && u <= 0xFF ? plain[u - 0xC0] : 0;
+            }
+            if (c >= 32 && c < 127 && ((sTextHead + 1) & 63) != sTextTail) {
+                sText[sTextHead] = (char)c;
+                sTextHead = (sTextHead + 1) & 63;
+            }
+        }
+        return 1;
+    }
     if (gPortTextMode && ev.type == SDL_EVENT_KEY_DOWN) { /* a screen of the game is taking text (the Mod Manager) */
         int c = 0;
         SDL_Keycode k = ev.key.key;
@@ -1307,7 +1352,7 @@ int Port_GameEvent(const SDL_Event *evp, int early) {
             c = ev.key.repeat ? 0 : 13;
         } else if (k == SDLK_ESCAPE) {
             c = ev.key.repeat ? 0 : 27;
-        } else if (k >= 32 && k < 127 && !(ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) {
+        } else if (k >= 32 && k < 127 && !sImeOn && !(ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) {
             int shift = (ev.key.mod & SDL_KMOD_SHIFT) != 0;
             c = (int)k;
             if (c >= 'a' && c <= 'z') {
@@ -1375,6 +1420,7 @@ static void poll_events(void) {
     if (PortInput_ComboPoll()) {
         Ui_Toggle(); /* START + SELECT, held together (also the on-screen controller's two buttons) */
     }
+    Port_ImeApply(); /* (the device's keyboard, as the screen taking text asks) */
     while (SDL_PollEvent(&ev)) {
 #ifdef __ANDROID__
         if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_DID_ENTER_BACKGROUND) {

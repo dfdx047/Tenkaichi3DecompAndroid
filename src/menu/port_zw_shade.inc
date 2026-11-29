@@ -15,6 +15,19 @@ static void Zc_Reset(void) {
     sZcItem = sZcEdit = sZcSwatch = 0;
 }
 
+/* A finger on control `item` (0..2 the bars, 3 the colours): it is changed only when it is the one chosen (the green
+   frame); on another, the finger chooses it first (the user, 2026-11-29: bars not chosen moved). `was`: the control
+   chosen before the touch, -1 none. 1: change it. */
+static s32 Zc_TouchPick(s32 item, s32 was) {
+    sZcItem = item;
+    sZcEdit = 1;
+    if (was != item) {
+        Snd_PlaySe(1, 0);
+        return 0;
+    }
+    return 1;
+}
+
 /* only: 1 the screen has "only on". `apply`: 1 the texture colour (Co_Apply), 0 the others (Fx_Set). */
 static void Zc_Filter(Pad *pad, s32 only, s32 apply) {
     u32 held = pad->gameHeld, hit = pad->gamePressed;
@@ -24,8 +37,12 @@ static void Zc_Filter(Pad *pad, s32 only, s32 apply) {
     s32 buttons = 4 + only, last = buttons + 2, changed = 0;
     u32 all = PADG_UP | PADG_UP2 | PADG_DOWN | PADG_DOWN2 | PADG_LEFT | PADG_LEFT2 | PADG_RIGHT | PADG_RIGHT2 | PADG_CROSS | PADG_L1 | PADG_R1;
 
-    if (sZcTouch) {
+    if (sZcTouch) { /* (a finger's presses pass; the arrows do not: the screen's own update moved the bar it had in mind
+                       with them, not the one chosen, the user, 2026-11-29) */
         sZcTouch = 0;
+        pad->gamePressed &= ~arrows;
+        pad->gameRepeat &= ~arrows;
+        pad->gameHeld &= ~arrows;
         return;
     }
     /* one step a press; held, one more every quarter second after half a second (the pad's own repeat was too fast) */
@@ -434,7 +451,7 @@ static void Za_Colour(s32 part) { /* the picker opened (as the pad's Cross does)
 }
 
 static void Za_ColourTap(f32 x, f32 y) {
-    s32 i;
+    s32 i, was = sZcEdit ? sZcItem : -1;
 
     sZcTouch = 1;
     sZcEdit = 0;
@@ -451,14 +468,15 @@ static void Za_ColourTap(f32 x, f32 y) {
         f32 v = (x - 1390.0f) / 920.0f;
 
         v = v < 0.0f ? 0.0f : v > 0.999f ? 0.999f : v;
-        if (k >= 0 && k < 3) {
+        if (k >= 0 && k < 3 && Zc_TouchPick(k, was)) {
             *(k == 0 ? &sZw->pkH : k == 1 ? &sZw->pkS : &sZw->pkV) = v;
             Fx_Set((s32)(0x1000000 | Co_FromHsv(sZw->pkH, sZw->pkS, sZw->pkV)));
             Snd_PlaySe(1, 0);
         }
     } else if (x >= 1372.0f && y >= 640.0f && y < 890.0f) {
         i = (s32)((y - 638.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
-        if (i >= 0 && i < 30) {
+        if (i >= 0 && i < 30 && Zc_TouchPick(3, was)) {
+            sZcSwatch = i;
             Co_ToHsv(kSwatch[i], &sZw->pkH, &sZw->pkS, &sZw->pkV);
             Fx_Set((s32)(0x1000000 | kSwatch[i]));
             Snd_PlaySe(1, 0);

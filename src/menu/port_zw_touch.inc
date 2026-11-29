@@ -447,9 +447,20 @@ static void Zt_EdDraw(void) {
             }
         }
     }
-    if (sZw->saving || sZw->noteT > 0) { /* (what has just happened) */
-        Zt_Box(ZW_T_ASK, 760.0f, 40.0f, 1920.0f, 136.0f, 40.0f, 0x80);
-        Zt_Text(1340.0f, 88.0f, sZw->saving ? "Montando seu guerreiro..." : sZw->note, 30.0f, 1100.0f, ZT_WHITE, 1, 0x80);
+    if (sZw->saving || sZw->noteT > 0) { /* (what has just happened; a long one, why a save went wrong: in two lines) */
+        static char wrapped[2][64];
+        s32 lines = 0;
+
+        if (!sZw->saving && Ps_Len(sZw->note) > 60) {
+            lines = Mx_Wrap(sZw->note, ZT_CAP(24.0f), ZT_X(1100.0f), wrapped, 2);
+        }
+        Zt_Box(ZW_T_ASK, 760.0f, 40.0f, 1920.0f, lines >= 2 ? 156.0f : 136.0f, 40.0f, 0x80);
+        if (lines >= 2) {
+            Zt_Text(1340.0f, 74.0f, wrapped[0], 24.0f, 1100.0f, ZT_WHITE, 1, 0x80);
+            Zt_Text(1340.0f, 118.0f, wrapped[1], 24.0f, 1100.0f, ZT_WHITE, 1, 0x80);
+        } else {
+            Zt_Text(1340.0f, 88.0f, sZw->saving ? "Montando seu guerreiro..." : sZw->note, 30.0f, 1100.0f, ZT_WHITE, 1, 0x80);
+        }
     }
 }
 

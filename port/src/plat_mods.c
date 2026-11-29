@@ -1929,8 +1929,16 @@ static int warrior_open(WarriorPak *p, int id) {
         uint32_t o;
 
         memcpy(&o, p->d + 4 + i * 4, 4);
-        if (o < prev || (long)o > p->len) {
-            return 0;
+        if (i == 0 && (long)o < (long)(4 + 4 * (p->n + 1))) {
+            return 0; /* (the first part inside the table: not a pak) */
+        }
+        if ((long)o > p->len || o < prev) {
+            /* A mod's pak cut short after its last part with something in it: the empty parts at its end point past
+               the file (Granola Mod's Goku_3_1p.pak). The game reads it; the parts are taken as empty here (every
+               warrior made from such a mod failed: "could not be read", the user, 2026-11-29). */
+            o = (long)o > p->len ? (uint32_t)p->len : o;
+            o = o < prev ? prev : o;
+            memcpy(p->d + 4 + i * 4, &o, 4);
         }
         prev = o;
     }
@@ -3838,11 +3846,27 @@ static int warrior_model(const WarriorSpec *ws, const WarriorDonors *dn, int k, 
     for (j = 0; j < 3; j++) {
         if (!warrior_open(&src[j], j == 0 ? warrior_costume_file(who[j], ws->bodyCos, k) : MODEL_FILE + who[j] * 10 + k) || src[j].n != WARRIOR_PARTS) {
             if (j == 0) {
+                if (k == 0) { /* (the first costume: why, said; the others are only left out) */
+                    static char why[240];
+                    const char *nm = warrior_who_shown(who[0]);
+
+                    snprintf(why, sizeof(why), src[0].d == NULL || src[0].n == 0 || src[0].n == WARRIOR_PARTS
+                             ? (is_mod_ref(who[0]) ? "body: %s could not be read (its folder is gone, or it is a warrior with a problem of its own)." : "body: the disc's model of %s could not be read.")
+                             : "body: %s's model has another number of parts: it cannot be the body.", nm != NULL ? nm : "?");
+                    sWarriorWhy = why;
+                    fprintf(stderr, "bt3: warrior: %s\n", why);
+                }
                 ok = 0;
                 goto done;
             }
             free(src[j].d);
             if (!warrior_open(&src[j], MODEL_FILE + who[j] * 10) || src[j].n != WARRIOR_PARTS) {
+                static char why[240];
+                const char *nm = warrior_who_shown(who[j]);
+
+                snprintf(why, sizeof(why), "%s: the disc's model of %s could not be read.", j == 1 ? "moves" : "voice", nm != NULL ? nm : "?");
+                sWarriorWhy = why;
+                fprintf(stderr, "bt3: warrior: %s\n", why);
                 goto done;
             }
         }
@@ -5001,6 +5025,7 @@ static void warrior_fail(const char *dir, const char *what) {
     char path[600];
     FILE *fp;
 
+    fprintf(stderr, "bt3: warrior %s: %s\n", dir, what);
     snprintf(path, sizeof(path), "%s/warrior_error.txt", dir);
     fp = fopen(path, "w");
     if (fp != NULL) {
@@ -5275,6 +5300,30 @@ static void warrior_damage_file(const char *path, int level, int which) {
 }
 
 /* Makes the files of the warrior in mods/<name> when its warrior.txt is new or changed. */
+/* A donor's model (its first costume) opened for warrior_build; on failure the field and the fighter are kept, for the
+   error (the user, 2026-11-29: "ocorre erros ao salvar": the old message named every field at once). */
+static char sDonorWhy[240];
+static int donor_open(WarriorPak *p, int who, const char *field) {
+    const char *nm = warrior_who_shown(who);
+
+    if (!warrior_open(p, MODEL_FILE + who * 10)) {
+        if (sDonorWhy[0] == '\0') {
+            snprintf(sDonorWhy, sizeof(sDonorWhy), is_mod_ref(who) ? "%s: %s could not be read (its folder is gone, or it is a warrior with a problem of its own)."
+                                                                   : "%s: the disc's model of %s could not be read.", field, nm != NULL ? nm : "?");
+        }
+        fprintf(stderr, "bt3: warrior: %s (%s, id %d): model not read\n", field, nm != NULL ? nm : "?", who);
+        return 0;
+    }
+    if (p->n != WARRIOR_PARTS) {
+        if (sDonorWhy[0] == '\0') {
+            snprintf(sDonorWhy, sizeof(sDonorWhy), "%s: %s's model has %u parts, not %d: it cannot give it.", field, nm != NULL ? nm : "?", (unsigned)p->n, WARRIOR_PARTS);
+        }
+        fprintf(stderr, "bt3: warrior: %s (%s, id %d): %u parts, not %d\n", field, nm != NULL ? nm : "?", who, (unsigned)p->n, WARRIOR_PARTS);
+        return 0;
+    }
+    return 1;
+}
+
 static void warrior_build(const char *dir, const char *name) {
     static const char *const kModel[8] = {"1p", "2p", "3p", "4p", "1p_dmg", "2p_dmg", "3p_dmg", "4p_dmg"};
     char path[600], built[600], line[256], file[700], made[16][96];
@@ -5535,52 +5584,53 @@ static void warrior_build(const char *dir, const char *name) {
         ws.voice = ws.moves;
     }
     memset(&dn, 0, sizeof(dn)); /* the stage 2 donors' model files (their first costume) */
+    sDonorWhy[0] = '\0';
     k = 1;
     for (side = 0; side < 2; side++) {
         if (ws.skill[side] >= 0) {
-            k &= warrior_open(&dn.skill[side], MODEL_FILE + ws.skill[side] * 10) && dn.skill[side].n == WARRIOR_PARTS;
+            k &= donor_open(&dn.skill[side], ws.skill[side], "blast1");
         }
     }
     if (ws.stance >= 0) {
-        k &= warrior_open(&dn.stance, MODEL_FILE + ws.stance * 10) && dn.stance.n == WARRIOR_PARTS;
+        k &= donor_open(&dn.stance, ws.stance, "stance");
     }
     for (side = 0; side < 3; side++) {
         if (ws.techFx[side] >= 0) {
-            k &= warrior_open(&dn.fx[side], MODEL_FILE + ws.techFx[side] * 10) && dn.fx[side].n == WARRIOR_PARTS;
+            k &= donor_open(&dn.fx[side], ws.techFx[side], "technique effects");
         }
     }
     for (side = 0; side < 4; side++) {
         if (ws.camFrom[side] >= 0) {
-            k &= warrior_open(&dn.cam[side], MODEL_FILE + ws.camFrom[side] * 10) && dn.cam[side].n == WARRIOR_PARTS;
+            k &= donor_open(&dn.cam[side], ws.camFrom[side], "camera");
         }
     }
     if (ws.style >= 0) {
-        k &= warrior_open(&dn.style, MODEL_FILE + ws.style * 10) && dn.style.n == WARRIOR_PARTS;
+        k &= donor_open(&dn.style, ws.style, "style");
     }
     if (ws.auraFrom >= 0) {
-        k &= warrior_open(&dn.aura, MODEL_FILE + ws.auraFrom * 10) && dn.aura.n == WARRIOR_PARTS;
+        k &= donor_open(&dn.aura, ws.auraFrom, "aura");
     }
     ws.anim[2] = -1; /* (melee's animations: always the moves fighter's, "Melee & rush" -- one row for them, not two) */
     for (side = 0; side < 9; side++) {
         if (ws.anim[side] >= 0) {
-            k &= warrior_open(&dn.anim[side], MODEL_FILE + ws.anim[side] * 10) && dn.anim[side].n == WARRIOR_PARTS;
+            k &= donor_open(&dn.anim[side], ws.anim[side], "animations");
         }
     }
     for (side = 0; side < 2; side++) {
         if (ws.skillFx[side] >= 0) {
-            k &= warrior_open(&dn.sfx[side], MODEL_FILE + ws.skillFx[side] * 10) && dn.sfx[side].n == WARRIOR_PARTS;
+            k &= donor_open(&dn.sfx[side], ws.skillFx[side], "blast1 effects");
         }
     }
     if (ws.finishers >= 0) {
-        k &= warrior_open(&dn.fin, MODEL_FILE + ws.finishers * 10) && dn.fin.n == WARRIOR_PARTS;
+        k &= donor_open(&dn.fin, ws.finishers, "finishers");
     }
     for (side = 0; side < 3; side++) {
         if (ws.tech[side] >= 0) {
-            k &= warrior_open(&dn.tech[side], MODEL_FILE + ws.tech[side] * 10) && dn.tech[side].n == WARRIOR_PARTS;
+            k &= donor_open(&dn.tech[side], ws.tech[side], "blast2 / ultimate");
         }
     }
     if (!k) {
-        warrior_fail(dir, "A fighter named by blast1_1, blast1_2, blast2_1, blast2_2, ultimate, style or finishers was not found on the disc.");
+        warrior_fail(dir, sDonorWhy[0] != '\0' ? sDonorWhy : "A fighter named by blast1_1, blast1_2, blast2_1, blast2_2, ultimate, style or finishers was not found on the disc.");
         goto out;
     }
     if (!first && (fp = fopen(built, "r")) != NULL) { /* what was made last time goes (the moves fighter may differ) */

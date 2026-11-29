@@ -1060,6 +1060,9 @@ void PortCharSel_End(void) {
    of the screen, and what is here is the machine's, not put back with it. Only that is cleared: the state that
    comes back has its own idea of the 3D view. */
 void PortCharSel_Abandon(void) {
+    extern void PortStageSel_Off(void); /* menu/port_stagesel.c */
+
+    PortStageSel_Off();
     if (s3D) {
         ChrView_PortEnd();
     }

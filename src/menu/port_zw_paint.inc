@@ -155,7 +155,7 @@ static void Zp_ColourDraw(void) {
 }
 
 static void Zp_ColourTap(f32 x, f32 y) {
-    s32 stage = sZw->colourStage, i;
+    s32 stage = sZw->colourStage, i, was = sZcEdit ? sZcItem : -1;
 
     if (stage == 1) {
         sZcTouch = 1;
@@ -206,14 +206,15 @@ static void Zp_ColourTap(f32 x, f32 y) {
             f32 v = (x - 1390.0f) / 920.0f;
 
             v = v < 0.0f ? 0.0f : v > 0.999f ? 0.999f : v;
-            if (k >= 0 && k < 3) {
+            if (k >= 0 && k < 3 && Zc_TouchPick(k, was)) { /* (only the bar chosen changes: port_zw_shade.inc) */
                 *(k == 0 ? &sZw->pkH : k == 1 ? &sZw->pkS : &sZw->pkV) = v;
                 Co_Apply();
                 Snd_PlaySe(1, 0);
             }
         } else if (x >= 1372.0f && y >= 640.0f && y < 890.0f) {
             i = (s32)((y - 638.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
-            if (i >= 0 && i < 30) {
+            if (i >= 0 && i < 30 && Zc_TouchPick(3, was)) {
+                sZcSwatch = i;
                 Co_ToHsv(kSwatch[i], &sZw->pkH, &sZw->pkS, &sZw->pkV);
                 Co_Apply();
                 Snd_PlaySe(1, 0);

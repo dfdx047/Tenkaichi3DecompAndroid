@@ -36,10 +36,44 @@ static volatile unsigned sTouchButtons;
 static unsigned sTouchTapped;
 static unsigned sTouchJoinTapped; /* (the same for the Tag Team mod's check-in, Port_TagControllersPoll: its own copy) */
 static volatile unsigned char sTouchStick[4] = {0x80, 0x80, 0x80, 0x80}; /* lx, ly, rx, ry */
+/* A button of the touch pad let go and taken again within this many milliseconds was never let go (0: off). A finger
+   that shakes on a button, or slides over its edge, sends off and on in a few milliseconds: Z Warriors' menus took
+   each one as a new press (the user, 2026-11-29: "rapida demais com toque duplo"). Only Z Warriors turns it on: in
+   a fight a quick mash must count every time. */
+static volatile int sTouchDebounceMs;
+static volatile Uint64 sTouchLetGo[16];
+void Port_TouchDebounce(int ms) {
+    sTouchDebounceMs = ms;
+}
+/* The buttons held, with the ones let go a moment ago still held (debounce on). */
+static unsigned touch_held(void) {
+    unsigned held = sTouchButtons;
+    int ms = sTouchDebounceMs, b;
+    Uint64 t;
+
+    if (ms <= 0) {
+        return held;
+    }
+    t = SDL_GetTicks();
+    for (b = 0; b < 16; b++) {
+        if (!(held & (1u << b)) && sTouchLetGo[b] != 0 && t - sTouchLetGo[b] < (Uint64)ms) {
+            held |= 1u << b;
+        }
+    }
+    return held;
+}
 void Port_TouchPad(unsigned buttons, int lx, int ly, int rx, int ry) {
     unsigned now = buttons & 0xFFFF;
+    unsigned before = touch_held(), fresh;
+    int b;
 
-    __atomic_fetch_or(&sTouchTapped, now & ~sTouchButtons, __ATOMIC_ACQ_REL);
+    for (b = 0; b < 16; b++) {
+        if ((sTouchButtons & (1u << b)) && !(now & (1u << b))) {
+            sTouchLetGo[b] = SDL_GetTicks();
+        }
+    }
+    fresh = now & ~before; /* (taken again within the debounce: still the same press) */
+    __atomic_fetch_or(&sTouchTapped, fresh, __ATOMIC_ACQ_REL);
     __atomic_fetch_or(&sTouchJoinTapped, now & ~sTouchButtons, __ATOMIC_ACQ_REL);
     sTouchButtons = now;
     sTouchStick[0] = (unsigned char)lx;
@@ -1825,7 +1859,7 @@ static int pad_read(int socket, unsigned char *data) {
     }
     btn |= script_buttons(socket);
     if (socket == touch_socket()) {
-        unsigned touch = sTouchButtons | __atomic_exchange_n(&sTouchTapped, 0u, __ATOMIC_ACQ_REL); /* (taken even when unused) */
+        unsigned touch = touch_held() | __atomic_exchange_n(&sTouchTapped, 0u, __ATOMIC_ACQ_REL); /* (taken even when unused) */
         if (!gPortInputCapture) {
             btn |= sTouchSwallow ? (touch & ~0x0009u) : touch;
             if (sTouchStick[0] != 0x80 || sTouchStick[1] != 0x80) {

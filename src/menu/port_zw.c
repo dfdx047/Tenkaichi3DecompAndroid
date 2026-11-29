@@ -230,7 +230,7 @@ typedef struct Zw {
     s32 previewDue;          /* frames until the preview is made, -1 none due */
     s32 previewMod;          /* the preview's mod, -1 none */
     s32 previewing;          /* a frame that shows "making" before the preview runs */
-    char note[96];
+    char note[256];
     s32 noteT;
     /* the picker */
     const ZwRow *pickRow;
@@ -2252,6 +2252,7 @@ static void Zt_Press(u32 bit); /* (port_zw_touch.inc) */
 static void Zp_ColourTap(f32 x, f32 y);
 static void Zp_PaintTap(f32 x, f32 y);
 static s32 sZfTouch; /* (port_zw_touch.inc: the pad's focus on the touch screens) */
+static void Kb_Tap(f32 x, f32 y); /* (port_zw_name.inc) */
 static void Zw_Touch(void) {
     extern s32 Port_MenuTap(u32 out); /* port/src/gs/gs_input.c: the picture's 512 x 448 */
     static s32 at[2];
@@ -2268,12 +2269,14 @@ static void Zw_Touch(void) {
         return;
     }
     sTapLen = sTapAt2 = 0;
-    if (sZw->ask != ASK_NONE || sZw->mode == ZW_EDIT || sZw->mode == ZW_PICK || sZw->mode == ZW_ONLINE) {
+    if (sZw->ask != ASK_NONE || sZw->mode == ZW_EDIT || sZw->mode == ZW_PICK || sZw->mode == ZW_ONLINE || sZw->mode == ZW_NAME) {
         if (Port_MenuTap((u32)at)) {
             f32 x = (f32)at[0] / Mx_X(1.0f) * (2400.0f / MX_W), y = (f32)at[1] / Mx_Y(1.0f) * (1080.0f / MX_H);
 
             if (sZw->ask != ASK_NONE) {
                 Zt_AskTap(x, y);
+            } else if (sZw->mode == ZW_NAME) {
+                Kb_Tap(x, y);
             } else if (sZw->mode == ZW_ONLINE) {
                 Zo_Tap(x, y);
             } else if (sZw->mode == ZW_PICK) {
@@ -2771,7 +2774,9 @@ static void Lib_Update(s32 live) {
         Zw_Note(Port_MakeReport(sZw->cur > 0 ? sZw->list[sZw->cur - 1].folder : "") ? "A report, all zipped up in the reports folder! Send it with what happened."
                                                                                    : "Hmm, the report could not be made.");
         Snd_PlaySe(1, 1);
-    } else if (pad->gamePressed & PADG_TRIANGLE) {
+    } else if ((pad->gamePressed & PADG_TRIANGLE) && sZw->modeT >= 40) {
+        /* (out of Z Warriors: not within the first 2/3 of a second here - the back that brought it here from the editor
+           was taken twice, and the whole mode was left, the user, 2026-11-29) */
         sZw->leaving = 1;
         ColorFade_StartOut(0, 0, 0, 0x14);
         Snd_PlaySe(1, 2);
@@ -3165,7 +3170,15 @@ static void Ed_Save(void) {
         sZw->previewDue = -1;
         sZw->viewGen++;
         Port_WarriorDraft(&sZw->w, 2);
-        Zw_Note(sZw->w.problem ? "Hmm, something went wrong. Look at the library for why." : "Saved! Your warrior is ready to fight.");
+        if (sZw->w.problem) { /* (why, said here: the user could not tell what went wrong, 2026-11-29) */
+            static char why[200], line[260];
+
+            Port_WarriorError(n, why, sizeof(why));
+            sprintf(line, "Saved, but it can't fight yet. %s", why[0] ? why : "Look at the library for why.");
+            Zw_Note(line);
+        } else {
+            Zw_Note("Saved! Your warrior is ready to fight.");
+        }
         if (sZw->artPending[0] != 0 && sZw->w.mod >= 0) {
             Zw_UseArt(sZw->artPending);
         }
@@ -4496,64 +4509,12 @@ static void Lb_Update(s32 live) {
 #define KB_COLS 10
 static char *kKeys[2] = {"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-!?", "abcdefghijklmnopqrstuvwxyz0123456789'&()"};
 #define KB_KEYS 40
-#define KB_X 268.0f
-#define KB_Y 316.0f
-#define KB_PITCH 66.0f
 
-static void Kb_Draw(void) {
-    s32 i;
-    char shown[170];
+#define KB_ACTS 4 /* space, delete, the letters' case, done (the template of 2026-11-29: port_zw_name.inc draws it) */
+static const s32 kKbActCol[KB_ACTS] = {1, 4, 6, 8}; /* the key above each action */
 
-    if (sZw->nameWhich == 9) { /* (the Workshop bio) */
-        Zw_Title("WORKSHOP BIO");
-    } else if (sZw->nameWhich >= 2) { /* (a technique's name) */
-        Zw_Title("TECHNIQUE NAME");
-    } else {
-        Zw_Title(sZw->nameWhich ? "WARRIOR TITLE" : "WARRIOR NAME");
-        Mx_Bar(sZw->nameWhich ? ZW_PILL_STEEL : ZW_PILL, 470.0f, 128.0f, 600.0f, 158.0f, 0x80);
-        Mx_Text(535.0f, 143.0f, "NAME", 16.0f, 120.0f, sZw->nameWhich ? MX_WHITE : MX_DARK, 1);
-        Mx_Bar(sZw->nameWhich ? ZW_PILL : ZW_PILL_STEEL, 610.0f, 128.0f, 740.0f, 158.0f, 0x80);
-        Mx_Text(675.0f, 143.0f, "TITLE", 16.0f, 120.0f, sZw->nameWhich ? MX_DARK : MX_WHITE, 1);
-    }
-    Mx_Bar(ZW_FIELD, 300.0f, 172.0f, 920.0f, 250.0f, 0x80);
-    sprintf(shown, "%s%s", sZw->text, (sZw->frames / 20) & 1 ? "_" : " ");
-    Mx_Text(330.0f, 211.0f, shown, sZw->nameWhich == 9 ? 20.0f : 34.0f, 560.0f, MX_WHITE, 0);
-    for (i = 0; i < KB_KEYS + 3; i++) {
-        s32 lit = i == sZw->keyCur;
-        f32 in = Zw_In(sZw->modeT - (i % KB_COLS) - i / KB_COLS, 8);
-
-        if (i < KB_KEYS) {
-            f32 cx = KB_X + (f32)(i % KB_COLS) * KB_PITCH;
-            f32 cy = KB_Y + (f32)(i / KB_COLS) * KB_PITCH;
-            f32 size = (lit ? 62.0f + 3.0f * Zw_Beat(40) : 58.0f) * in;
-            char s[2];
-
-            s[0] = kKeys[sZw->keyPage][i];
-            s[1] = 0;
-            if (size > 1.0f) {
-                Mx_Fit(lit ? ZW_KEY_SEL : ZW_KEY, cx, cy, size, 0x80);
-                Mx_TextA(cx, cy, s, 24.0f * in, 0.0f, MX_DARK, 1, (s32)(128.0f * in));
-            }
-        } else {
-            static char *labels[3] = {"SPACE", "DELETE", "OK"};
-            f32 x0 = KB_X - 30.0f + (f32)(i - KB_KEYS) * 220.0f;
-            f32 cy = KB_Y + KB_PITCH * 4.0f;
-
-            Mx_Bar(lit ? ZW_PILL : ZW_PILL_STEEL, x0, cy - 24.0f, x0 + 200.0f, cy + 24.0f, (s32)(128.0f * in));
-            Mx_TextA(x0 + 100.0f, cy, labels[i - KB_KEYS], 19.0f, 180.0f, lit ? MX_DARK : MX_WHITE, 1, (s32)(128.0f * in));
-        }
-    }
-    Zw_Host(1180.0f, 400.0f, 380.0f, 1);
-    Zw_Prompt(0, "Type");
-    Zw_Prompt(1, "Delete");
-    Zw_Prompt(6, "abc");
-    if (sZw->nameWhich < 2) {
-        Zw_Prompt(14, "Name / title");
-    }
-    Zw_Prompt(7, "OK");
-    Zw_Prompt(2, "Cancel");
-    Zw_Talk(sZw->nameWhich >= 2 ? "Name your technique! Shout it loud! (Leave it empty for its own name.)"
-                                : "Every great warrior needs a great name! Heh heh. (Your keyboard works too.)");
+static s32 Kb_ActOf(s32 col) { /* the action under a column of keys */
+    return col <= 2 ? 0 : col <= 5 ? 1 : col == 6 ? 2 : 3;
 }
 
 static void Kb_Add(s32 c) {
@@ -4600,6 +4561,37 @@ static void Kb_Done(void) {
     Snd_PlaySe(1, 1);
 }
 
+/* What Cross does on key k (a finger on it too). */
+static void Kb_Press(s32 k) {
+    if (k < KB_KEYS) {
+        Kb_Add(kKeys[sZw->keyPage][k]);
+    } else if (k == KB_KEYS) {
+        Kb_Add(' ');
+    } else if (k == KB_KEYS + 1) {
+        s32 n = Ps_Len(sZw->text);
+        if (n > 0) {
+            sZw->text[n - 1] = 0;
+        }
+    } else if (k == KB_KEYS + 2) {
+        sZw->keyPage ^= 1;
+    } else {
+        Kb_Done();
+        return;
+    }
+    Snd_PlaySe(1, 0);
+}
+
+/* The other line (name or title), keeping this one. */
+static void Kb_Switch(void) {
+    if (sZw->nameWhich >= 2) {
+        return;
+    }
+    Kb_Keep();
+    sZw->nameWhich ^= 1;
+    Ps_Copy(sZw->text, sZw->nameWhich ? sZw->w.title : sZw->w.name, sizeof(sZw->text));
+    Snd_PlaySe(1, 0);
+}
+
 static void Kb_Update(s32 live) {
     Pad *pad = &gPad[0];
     s32 k = sZw->keyCur;
@@ -4624,34 +4616,24 @@ static void Kb_Update(s32 live) {
             Kb_Add(c);
         }
     }
+    if (k >= KB_KEYS + KB_ACTS) {
+        k = KB_KEYS + KB_ACTS - 1;
+    }
     if (pad->gameRepeat & (PADG_LEFT | PADG_LEFT2)) {
-        k = k >= KB_KEYS ? (k > KB_KEYS ? k - 1 : KB_KEYS + 2) : (k % KB_COLS > 0 ? k - 1 : k + KB_COLS - 1);
+        k = k >= KB_KEYS ? (k > KB_KEYS ? k - 1 : KB_KEYS + KB_ACTS - 1) : (k % KB_COLS > 0 ? k - 1 : k + KB_COLS - 1);
     } else if (pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2)) {
-        k = k >= KB_KEYS ? (k < KB_KEYS + 2 ? k + 1 : KB_KEYS) : (k % KB_COLS < KB_COLS - 1 ? k + 1 : k - KB_COLS + 1);
+        k = k >= KB_KEYS ? (k < KB_KEYS + KB_ACTS - 1 ? k + 1 : KB_KEYS) : (k % KB_COLS < KB_COLS - 1 ? k + 1 : k - KB_COLS + 1);
     } else if (pad->gameRepeat & (PADG_UP | PADG_UP2)) {
-        k = k >= KB_KEYS ? KB_KEYS - KB_COLS + (k - KB_KEYS) * 3 : (k >= KB_COLS ? k - KB_COLS : KB_KEYS);
+        k = k >= KB_KEYS ? KB_KEYS - KB_COLS + kKbActCol[k - KB_KEYS] : (k >= KB_COLS ? k - KB_COLS : KB_KEYS + Kb_ActOf(k % KB_COLS));
     } else if (pad->gameRepeat & (PADG_DOWN | PADG_DOWN2)) {
-        k = k >= KB_KEYS ? (k - KB_KEYS) * 3 : (k + KB_COLS < KB_KEYS ? k + KB_COLS : KB_KEYS + (k % KB_COLS) / 4);
+        k = k >= KB_KEYS ? kKbActCol[k - KB_KEYS] : (k + KB_COLS < KB_KEYS ? k + KB_COLS : KB_KEYS + Kb_ActOf(k % KB_COLS));
     }
     if (k != sZw->keyCur) {
         sZw->keyCur = k;
         Snd_PlaySe(1, 0);
     }
     if (pad->gamePressed & PADG_CROSS) {
-        if (k < KB_KEYS) {
-            Kb_Add(kKeys[sZw->keyPage][k]);
-        } else if (k == KB_KEYS) {
-            Kb_Add(' ');
-        } else if (k == KB_KEYS + 1) {
-            s32 n = Ps_Len(sZw->text);
-            if (n > 0) {
-                sZw->text[n - 1] = 0;
-            }
-        } else {
-            Kb_Done();
-            return;
-        }
-        Snd_PlaySe(1, 0);
+        Kb_Press(k);
     } else if (pad->gamePressed & PADG_SQUARE) {
         s32 n = Ps_Len(sZw->text);
         if (n > 0) {
@@ -4662,10 +4644,7 @@ static void Kb_Update(s32 live) {
         sZw->keyPage ^= 1;
         Snd_PlaySe(1, 0);
     } else if ((pad->gamePressed & (PADG_L1 | PADG_R1)) && sZw->nameWhich < 2) { /* the other line, keeping this one */
-        Kb_Keep();
-        sZw->nameWhich ^= 1;
-        Ps_Copy(sZw->text, sZw->nameWhich ? sZw->w.title : sZw->w.name, sizeof(sZw->text));
-        Snd_PlaySe(1, 0);
+        Kb_Switch();
     } else if (pad->gamePressed & PADG_START) {
         Kb_Done();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
@@ -9525,6 +9504,7 @@ static void Zw_Auto(void) {
 }
 
 #include "port_zw_touch.inc"
+#include "port_zw_name.inc"
 #include "port_zw_bar.inc"
 #include "port_zw_online.inc"
 #include "port_zw_shade.inc"
@@ -9626,20 +9606,85 @@ static void Zw_Arrows(Pad *pad) {
     }
 }
 
+/* Back (Triangle, Circle) once per press, never twice (the user, 2026-11-29: "ao apertar voltar as vezes volta 2
+   vezes"): a press so soon after another one, or after the screen changed (the press that changed it may still be
+   seen by the screen it led to, a touch pad's button may bounce), is not taken. */
+#define ZW_BACK_GAP 14  /* frames between two backs */
+#define ZW_BACK_SETTLE 18 /* frames after the screen changed */
+static void Zw_Backs(Pad *pad) {
+    static s32 since = 99, settled = 99, lastMode = -1, lastAsk = -1;
+    u32 back = PADG_TRIANGLE | PADG_CIRCLE;
+
+    since = since < 99 ? since + 1 : 99;
+    settled = settled < 99 ? settled + 1 : 99;
+    if (sZw->mode != lastMode || sZw->ask != lastAsk) {
+        lastMode = sZw->mode;
+        lastAsk = sZw->ask;
+        settled = 0;
+    }
+    if (pad->gamePressed & back) {
+        if (since < ZW_BACK_GAP || settled < ZW_BACK_SETTLE) {
+            pad->gamePressed &= ~back;
+            pad->gameRepeat &= ~back;
+        } else {
+            since = 0;
+        }
+    }
+    pad->gameRepeat &= ~back | pad->gamePressed; /* (held: no repeated backs) */
+}
+
+/* Cross too, once per press (the user, 2026-11-29: "o X anda dando toques duplos"): a Cross so soon after the last one,
+   or right after the screen changed (the Cross that opened it), is not taken. 8 frames still lets a name be typed
+   quickly. */
+#define ZW_CROSS_GAP 8
+#define ZW_CROSS_SETTLE 12
+static void Zw_Crosses(Pad *pad) {
+    static s32 since = 99, settled = 99, lastMode = -1, lastAsk = -1;
+
+    since = since < 99 ? since + 1 : 99;
+    settled = settled < 99 ? settled + 1 : 99;
+    if (sZw->mode != lastMode || sZw->ask != lastAsk) {
+        lastMode = sZw->mode;
+        lastAsk = sZw->ask;
+        settled = 0;
+    }
+    if (pad->gamePressed & PADG_CROSS) {
+        if (since < ZW_CROSS_GAP || settled < ZW_CROSS_SETTLE) {
+            pad->gamePressed &= ~PADG_CROSS;
+        } else {
+            since = 0;
+        }
+    }
+    pad->gameRepeat &= ~PADG_CROSS | pad->gamePressed; /* (held: no repeated Cross) */
+}
+
+static u32 sZwHeld; /* (the buttons held, as the pad read them: PortZw_Run) */
+
 s32 PortZw_Run(void) {
+    extern void Port_TouchDebounce(int ms); /* port/src/gs/gs_input.c */
+
     Zw_Init();
     Port_EscQuit(0); /* Esc is "back" in here */
+    Port_TouchDebounce(110); /* (a finger that shakes on a button of the touch pad is one press here, not two) */
+    sZwHeld = gPad[0].gameHeld; /* (Cross that opened Z Warriors, still held: not a press in here) */
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         s32 live;
 
         Job_Run();
         Gfx_BeginFrame();
+        /* The buttons really held, given back before the pad is read: the touch screens hide them from the screen
+           (Zf_Filter, port_zw_shade.inc: gameHeld cleared), and the pad then saw a held Cross as pressed again every
+           frame - held on a row, the screens opened and closed over and over (the user, 2026-11-29). */
+        gPad[0].gameHeld = sZwHeld;
         Pad_Update();
+        sZwHeld = gPad[0].gameHeld;
         Zw_Arrows(&gPad[0]); /* (before the taps are made into presses: theirs keep their own pace) */
         if (Port_EscTake() && sZw->mode != ZW_NAME) {
             gPad[0].gamePressed |= PADG_TRIANGLE;
         }
+        Zw_Backs(&gPad[0]);
+        Zw_Crosses(&gPad[0]);
         Snd_Update();
         ColorFade_Update();
         live = sZw->leaving != 1 && ColorFade_IsInDone();
@@ -9709,7 +9754,7 @@ s32 PortZw_Run(void) {
         case ZW_TEXTURE: Tx_Draw(); break;
         case ZW_POSE: Po_Draw(); break;
         case ZW_PICK: Zt_PkDraw(); break;
-        case ZW_NAME: Kb_Draw(); break;
+        case ZW_NAME: Kb_DrawNew(); break;
         case ZW_LAB: Lb_Draw(); break;
         case ZW_CROP: Cr_Draw(); break;
         case ZW_COLOUR: Co_Draw(); break;
@@ -9773,6 +9818,7 @@ s32 PortZw_Run(void) {
             BattleSetup_SetMember(1, 0, gMmTestFoe, 0, 0, -1, 100.0f, noItems);
             BattleSetup_Finish();
         }
+        Port_TouchDebounce(0); /* (the fights: every tap counts) */
         return to;
     }
 }

@@ -1220,684 +1220,608 @@
       "text": "CARTÃO DO JOGADOR"
     },
     "tbo/304": {
+      "original": "Full Ranking",
+      "text": "Ranking Completo"
+    },
+    "tbo/305": {
+      "original": "RATING",
+      "text": "NOTA"
+    },
+    "tbo/306": {
+      "original": "RECORD",
+      "text": "CAMPANHA"
+    },
+    "tbo/307": {
+      "original": "WINS",
+      "text": "VITÓRIAS"
+    },
+    "tbo/308": {
+      "original": "LOSSES",
+      "text": "DERROTAS"
+    },
+    "tbo/309": {
+      "original": "DRAWS",
+      "text": "EMPATES"
+    },
+    "tbo/310": {
+      "original": "%d MATCHES",
+      "text": "%d PARTIDAS"
+    },
+    "tbo/311": {
+      "original": "%d%% WINS",
+      "text": "%d%% DE VITÓRIAS"
+    },
+    "tbo/312": {
+      "original": "TOP FIGHTERS",
+      "text": "OS MELHORES"
+    },
+    "tbo/313": {
+      "original": "ONLY AGAINST ANDROID + SWITCH",
+      "text": "SÓ CONTRA ANDROID + SWITCH"
+    },
+    "tbo/314": {
+      "original": "LOADING...",
+      "text": "CARREGANDO..."
+    },
+    "tbo/315": {
       "original": "SINGLE BATTLE",
       "text": "BATALHA SIMPLES"
     },
-    "tbo/305": {
+    "tbo/316": {
       "original": "TEAM BATTLE",
       "text": "BATALHA EM EQUIPE"
     },
-    "tbo/306": {
+    "tbo/317": {
       "original": "DP BATTLE: 10 DP",
       "text": "BATALHA DP: 10 DP"
     },
-    "tbo/307": {
+    "tbo/318": {
       "original": "DP BATTLE: 15 DP",
       "text": "BATALHA DP: 15 DP"
     },
-    "tbo/308": {
+    "tbo/319": {
       "original": "DP BATTLE: 20 DP",
       "text": "BATALHA DP: 20 DP"
     },
-    "tbo/309": {
+    "tbo/320": {
       "original": "Game Speed",
       "text": "Velocidade"
     },
-    "tbo/310": {
+    "tbo/321": {
       "original": "The owner went back to the lobby.",
       "text": "O dono voltou ao lobby."
     },
-    "tbo/311": {
+    "tbo/322": {
       "original": "The two players could not connect to each other.",
       "text": "Os dois jogadores não conseguiram se conectar."
     },
-    "tbo/312": {
+    "tbo/323": {
       "original": "The lobby was closed by its owner.",
       "text": "O dono fechou o lobby."
     },
-    "tbo/313": {
+    "tbo/324": {
       "original": "The lobby's owner removed you from the lobby.",
       "text": "O dono do lobby te removeu."
     },
-    "tbo/314": {
+    "tbo/325": {
       "original": "The connection to the lobby's owner was lost: the lobby is closed.",
       "text": "A conexão com o dono do lobby caiu: o lobby fechou."
     },
-    "tbo/315": {
+    "tbo/326": {
       "original": "This lobby is full (8 places).",
       "text": "Este lobby está cheio (8 lugares)."
     },
-    "tbo/316": {
+    "tbo/327": {
       "original": "The lobby owner's game is a different version: joining needs the same release.",
       "text": "O jogo do dono do lobby é de outra versão: para entrar, as versões têm que ser iguais."
     },
-    "tbo/317": {
+    "tbo/328": {
       "original": "The lobby owner's game data are not the same as yours (a modified disc image or mods on one side): you cannot join.",
       "text": "Os dados do jogo do dono do lobby são diferentes dos seus (imagem modificada ou mods de um lado): não dá para entrar."
     },
-    "tbo/318": {
+    "tbo/329": {
       "original": "That address is not known.",
       "text": "Esse endereço não é conhecido."
     },
-    "tbo/319": {
+    "tbo/330": {
       "original": "No socket could be opened.",
       "text": "Não deu para abrir a conexão de rede."
     },
-    "tbo/320": {
+    "tbo/331": {
       "original": "Lobbies need the game's state list (the .mem file beside the program): copy all the files of the release.",
       "text": "Lobbies precisam da lista de estado do jogo (o arquivo .mem ao lado do programa): copie todos os arquivos da versão."
     },
-    "tbo/321": {
+    "tbo/332": {
       "original": "%s joined the lobby",
       "text": "%s entrou no lobby"
     },
-    "tbo/322": {
+    "tbo/333": {
       "original": "%s left the lobby",
       "text": "%s saiu do lobby"
     },
-    "tbo/323": {
+    "tbo/334": {
       "original": "%s was removed from the lobby",
       "text": "%s foi removido do lobby"
     },
-    "tbo/324": {
+    "tbo/335": {
       "original": "%s lost the connection to the lobby",
       "text": "%s perdeu a conexão com o lobby"
     },
-    "tbo/325": {
+    "tbo/336": {
       "original": "Match ",
       "text": "Partida "
     },
-    "tbo/326": {
+    "tbo/337": {
       "original": "Match %d: %s vs %s",
       "text": "Partida %d: %s vs %s"
     },
-    "tbo/327": {
+    "tbo/338": {
       "original": "%d%% (STANDARD)",
       "text": "%d%% (PADRÃO)"
     },
-    "tbo/328": {
+    "tbo/339": {
       "original": "Match On",
       "text": "Em Partida"
     },
-    "tbo/329": {
+    "tbo/340": {
       "original": "Start Match",
       "text": "Começar"
     },
-    "tbo/330": {
+    "tbo/341": {
       "original": "Not Ready",
       "text": "Não Pronto"
     },
-    "tbo/331": {
+    "tbo/342": {
       "original": "Ready",
       "text": "Pronto"
     },
-    "tbo/332": {
+    "tbo/343": {
       "original": "Chat",
       "text": "Chat"
     },
-    "tbo/333": {
+    "tbo/344": {
       "original": "Close Lobby",
       "text": "Fechar Lobby"
     },
-    "tbo/334": {
+    "tbo/345": {
       "original": "Leave Lobby",
       "text": "Sair do Lobby"
     },
-    "tbo/335": {
+    "tbo/346": {
       "original": "A MATCH IS ON ALREADY",
       "text": "JÁ TEM UMA PARTIDA ROLANDO"
     },
-    "tbo/336": {
+    "tbo/347": {
       "original": "TWO PLAYERS ARE NEEDED: ONE IN 1P, ONE IN 2P",
       "text": "PRECISA DE DOIS JOGADORES: UM NO 1P, UM NO 2P"
     },
-    "tbo/337": {
+    "tbo/348": {
       "original": "Send",
       "text": "Enviar"
     },
-    "tbo/338": {
+    "tbo/349": {
       "original": "Yes",
       "text": "Sim"
     },
-    "tbo/339": {
+    "tbo/350": {
       "original": "No",
       "text": "Não"
     },
-    "tbo/340": {
+    "tbo/351": {
       "original": "Move",
       "text": "Mover"
     },
-    "tbo/341": {
+    "tbo/352": {
       "original": "Remove from the Lobby",
       "text": "Remover do Lobby"
     },
-    "tbo/342": {
+    "tbo/353": {
       "original": "Move Here",
       "text": "Mover para Cá"
     },
-    "tbo/343": {
+    "tbo/354": {
       "original": "THE RULES CANNOT CHANGE DURING A MATCH",
       "text": "AS REGRAS NÃO MUDAM DURANTE A PARTIDA"
     },
-    "tbo/344": {
+    "tbo/355": {
       "original": "NOT DURING A MATCH: THE PLACES CHANGE BETWEEN MATCHES",
       "text": "NÃO DURANTE A PARTIDA: OS LUGARES MUDAM ENTRE PARTIDAS"
     },
-    "tbo/345": {
+    "tbo/356": {
       "original": "THE LOBBY'S OWNER CHOOSES WHO PLAYS",
       "text": "O DONO DO LOBBY ESCOLHE QUEM JOGA"
     },
-    "tbo/346": {
+    "tbo/357": {
       "original": "COPIED: PASTE THE CODE TO THE OTHERS",
       "text": "COPIADO: COLE O CÓDIGO PARA OS OUTROS"
     },
-    "tbo/347": {
+    "tbo/358": {
       "original": "PLAYERS",
       "text": "JOGADORES"
     },
-    "tbo/348": {
+    "tbo/359": {
       "original": "SPECTATORS  %d / 6",
       "text": "ESPECTADORES  %d / 6"
     },
-    "tbo/349": {
+    "tbo/360": {
       "original": "OWNER",
       "text": "DONO"
     },
-    "tbo/350": {
+    "tbo/361": {
       "original": "YOU",
       "text": "VOCÊ"
     },
-    "tbo/351": {
+    "tbo/362": {
       "original": "READY",
       "text": "PRONTO"
     },
-    "tbo/352": {
+    "tbo/363": {
       "original": "EMPTY",
       "text": "VAZIO"
     },
-    "tbo/353": {
+    "tbo/364": {
       "original": "LOBBY CODE",
       "text": "CÓDIGO DO LOBBY"
     },
-    "tbo/354": {
+    "tbo/365": {
       "original": "GIVE IT TO THE OTHERS",
       "text": "PASSE PARA OS OUTROS"
     },
-    "tbo/355": {
+    "tbo/366": {
       "original": "JOIN ROOM WITH IT",
       "text": "ENTRAR EM SALA COM ELE"
     },
-    "tbo/356": {
+    "tbo/367": {
       "original": "OTHERS JOIN WITH YOUR ADDRESS AND PORT",
       "text": "OS OUTROS ENTRAM COM SEU ENDEREÇO E PORTA"
     },
-    "tbo/357": {
+    "tbo/368": {
       "original": "LOBBY",
       "text": "LOBBY"
     },
-    "tbo/358": {
+    "tbo/369": {
       "original": "JOINED BY ADDRESS",
       "text": "ENTROU PELO ENDEREÇO"
     },
-    "tbo/359": {
+    "tbo/370": {
       "original": "A MATCH IS ON",
       "text": "PARTIDA ROLANDO"
     },
-    "tbo/360": {
+    "tbo/371": {
       "original": "RULES",
       "text": "REGRAS"
     },
-    "tbo/361": {
+    "tbo/372": {
       "original": "RULES (THE OWNER'S)",
       "text": "REGRAS (DO DONO)"
     },
-    "tbo/362": {
+    "tbo/373": {
       "original": "Opening the Lobby",
       "text": "Abrindo o Lobby"
     },
-    "tbo/363": {
+    "tbo/374": {
       "original": "Joining the Lobby",
       "text": "Entrando no Lobby"
     },
-    "tbo/364": {
+    "tbo/375": {
       "original": "Asking the matchmaking service for a code...",
       "text": "Pedindo um código ao serviço de partidas..."
     },
-    "tbo/365": {
+    "tbo/376": {
       "original": "Looking for the lobby's owner...",
       "text": "Procurando o dono do lobby..."
     },
-    "tbo/366": {
+    "tbo/377": {
       "original": "No Longer in the Lobby",
       "text": "Fora do Lobby"
     },
-    "tbo/367": {
+    "tbo/378": {
       "original": "The lobby is closed.",
       "text": "O lobby fechou."
     },
-    "tbo/368": {
+    "tbo/379": {
       "original": "Close the Lobby?",
       "text": "Fechar o Lobby?"
     },
-    "tbo/369": {
+    "tbo/380": {
       "original": "Leave the Lobby?",
       "text": "Sair do Lobby?"
     },
-    "tbo/370": {
+    "tbo/381": {
       "original": "Everyone in it goes back to the menus.",
       "text": "Todos voltam para os menus."
     },
-    "tbo/371": {
+    "tbo/382": {
       "original": "You go back to the online menu.",
       "text": "Você volta para o menu online."
     },
-    "tbo/372": {
+    "tbo/383": {
       "original": "SAY SOMETHING TO THE LOBBY",
       "text": "DIGA ALGO PARA O LOBBY"
     },
-    "tbo/373": {
+    "tbo/384": {
       "original": "Opening the lobby",
       "text": "Abrindo o lobby"
     },
-    "tbo/374": {
+    "tbo/385": {
       "original": "Joining the lobby",
       "text": "Entrando no lobby"
     },
-    "tbo/375": {
+    "tbo/386": {
       "original": "Close the lobby? ",
       "text": "Fechar o lobby? "
     },
-    "tbo/376": {
+    "tbo/387": {
       "original": "Leave the lobby? ",
       "text": "Sair do lobby? "
     },
-    "tbo/377": {
+    "tbo/388": {
       "original": "Player %d",
       "text": "Jogador %d"
     },
-    "tbo/378": {
+    "tbo/389": {
       "original": "Spectator %d",
       "text": "Espectador %d"
     },
-    "tbo/379": {
+    "tbo/390": {
       "original": "Move to ",
       "text": "Mover para "
     },
-    "tbo/380": {
+    "tbo/391": {
       "original": "empty",
       "text": "vazio"
     },
-    "tbo/381": {
+    "tbo/392": {
       "original": ", owner",
       "text": ", dono"
     },
-    "tbo/382": {
+    "tbo/393": {
       "original": ", ready",
       "text": ", pronto"
     },
-    "tbo/383": {
+    "tbo/394": {
       "original": "How late your moves come out. Automatic measures the line when the match starts.",
       "text": "Quanto seus golpes atrasam. Automático mede a conexão quando a partida começa."
     },
-    "tbo/384": {
+    "tbo/395": {
       "original": "Your moves come out at once and the game corrects itself. More frames cope with a slower line.",
       "text": "Seus golpes saem na hora e o jogo se corrige. Mais quadros aguentam uma conexão mais lenta."
     },
-    "tbo/385": {
+    "tbo/396": {
       "original": "Set the rules of your tournament! Then your rival joins with the room code.",
       "text": "Defina as regras do seu torneio! Depois o rival entra com o código da sala."
     },
-    "tbo/386": {
+    "tbo/397": {
       "original": "Enter your rival's room code, or Paste the one they sent you! Then Join.",
       "text": "Digite o código da sala do rival, ou Cole o que ele mandou! Depois Entrar."
     },
-    "tbo/387": {
+    "tbo/398": {
       "original": "Here we go! The match is starting!",
       "text": "Lá vamos nós! A partida vai começar!"
     },
-    "tbo/388": {
+    "tbo/399": {
       "original": "Looking for a worthy challenger... Warm up in Training meanwhile!",
       "text": "Procurando um desafiante à altura... Aqueça no Treino enquanto isso!"
     },
-    "tbo/389": {
+    "tbo/400": {
       "original": "Sorry! Online fights have to be fair, so only the game straight off the disc can play.",
       "text": "Desculpe! As lutas online têm que ser justas, então só o jogo igual ao do disco pode jogar."
     },
-    "tbo/390": {
+    "tbo/401": {
       "original": "Warm up at the tournament while we search! Pick yourself and a sparring partner.",
       "text": "Aqueça no torneio enquanto procuramos! Escolha você e um parceiro de treino."
     },
-    "tbo/391": {
+    "tbo/402": {
       "original": "Auto: rivals near you first. A region: players there first, everyone after 40 s. Anywhere: the fastest.",
       "text": "Auto: rivais perto primeiro. Uma região: jogadores de lá primeiro, todos depois de 40 s. Qualquer lugar: o mais rápido."
     },
-    "tbo/392": {
+    "tbo/403": {
       "original": "Pick a battle and we'll find you a rival! No time limit, and the game runs a little faster.",
       "text": "Escolha a batalha e achamos um rival! Sem limite de tempo, e o jogo roda um pouco mais rápido."
     },
-    "tbo/393": {
+    "tbo/404": {
       "original": "Pick your letters, then Done! Square deletes, Start finishes.",
       "text": "Escolha as letras e depois Pronto! Quadrado apaga, Start termina."
     },
-    "tbo/394": {
+    "tbo/405": {
       "original": "Show everyone who you are! This is the name your rivals see.",
       "text": "Mostre a todos quem você é! Este é o nome que seus rivais veem."
     },
-    "tbo/395": {
+    "tbo/406": {
       "original": "Opening your lobby! The others join it with its code.",
       "text": "Abrindo seu lobby! Os outros entram com o código."
     },
-    "tbo/396": {
+    "tbo/407": {
       "original": "Knocking at the lobby's door...",
       "text": "Batendo na porta do lobby..."
     },
-    "tbo/397": {
+    "tbo/408": {
       "original": "You are out of that lobby. OK takes you back to the online menu.",
       "text": "Você saiu daquele lobby. OK volta para o menu online."
     },
-    "tbo/398": {
+    "tbo/409": {
       "original": "Type a line for everyone in the lobby, then Done! Start sends it too.",
       "text": "Escreva algo para todos no lobby e depois Pronto! Start também envia."
     },
-    "tbo/399": {
+    "tbo/410": {
       "original": "Welcome to the lobby! Its owner picks who plays and starts the match. Chat while you wait!",
       "text": "Bem-vindo ao lobby! O dono escolhe quem joga e começa a partida. Converse enquanto espera!"
     },
-    "tbo/400": {
+    "tbo/411": {
       "original": "Your lobby is open! Give the others its code: they join with Join Room. Then put two of you in 1P and 2P.",
       "text": "Seu lobby está aberto! Passe o código: os outros entram por Entrar em Sala. Depois ponha dois no 1P e no 2P."
     },
-    "tbo/401": {
+    "tbo/412": {
       "original": "Your lobby is open! The others join with your address and port. Then put two of you in 1P and 2P.",
       "text": "Seu lobby está aberto! Os outros entram com seu endereço e porta. Depois ponha dois no 1P e no 2P."
     },
-    "tbo/402": {
+    "tbo/413": {
       "original": ", soon",
       "text": ", em breve"
     },
-    "tbo/403": {
+    "tbo/414": {
       "original": "Teams, up to 5",
       "text": "Equipes, até 5"
     },
-    "tbo/404": {
+    "tbo/415": {
       "original": "One on one",
       "text": "Um contra um"
     },
-    "tbo/405": {
+    "tbo/416": {
       "original": "Your rival is here! The match begins.",
       "text": "Seu rival chegou! A partida começa."
     },
-    "tbo/406": {
+    "tbo/417": {
       "original": " Your rival is from ",
       "text": " Seu rival é de "
     },
-    "tbo/407": {
+    "tbo/418": {
       "original": "Quick match, teams: searching",
       "text": "Partida rápida, equipes: procurando"
     },
-    "tbo/408": {
+    "tbo/419": {
       "original": "Quick match, one on one: searching",
       "text": "Partida rápida, um contra um: procurando"
     },
-    "tbo/409": {
+    "tbo/420": {
       "original": "Your room code: ",
       "text": "Código da sua sala: "
     },
-    "tbo/410": {
+    "tbo/421": {
       "original": "Getting a room code",
       "text": "Pegando um código de sala"
     },
-    "tbo/411": {
+    "tbo/422": {
       "original": "Joining room ",
       "text": "Entrando na sala "
     },
-    "tbo/412": {
+    "tbo/423": {
       "original": "Battle: teams",
       "text": "Batalha: equipes"
     },
-    "tbo/413": {
+    "tbo/424": {
       "original": "Battle: one on one",
       "text": "Batalha: um contra um"
     },
-    "tbo/414": {
+    "tbo/425": {
       "original": "Region: ",
       "text": "Região: "
     },
-    "tbo/415": {
+    "tbo/426": {
       "original": "You: ",
       "text": "Você: "
     },
-    "tbo/416": {
+    "tbo/427": {
       "original": "Partner: ",
       "text": "Parceiro: "
     },
-    "tbo/417": {
+    "tbo/428": {
       "original": "Start training",
       "text": "Começar treino"
     },
-    "tbo/418": {
+    "tbo/429": {
       "original": "Cannot go online. Online matches are only between two unmodded games.",
       "text": "Sem acesso online. Partidas online são só entre dois jogos sem mods."
     },
-    "tbo/419": {
+    "tbo/430": {
       "original": "Name: ",
       "text": "Nome: "
     },
-    "tbo/420": {
+    "tbo/431": {
       "original": "Code: ",
       "text": "Código: "
     },
-    "tbo/421": {
+    "tbo/432": {
       "original": "Searching for a rival...  %d:%02d",
       "text": "Procurando um rival...  %d:%02d"
     },
-    "tbo/422": {
+    "tbo/433": {
       "original": "Quick Match: ",
       "text": "Partida Rápida: "
     },
-    "tbo/423": {
+    "tbo/434": {
       "original": "Your room: ",
       "text": "Sua sala: "
     },
-    "tbo/424": {
+    "tbo/435": {
       "original": "PLAYER 1",
       "text": "JOGADOR 1"
     },
-    "tbo/425": {
+    "tbo/436": {
       "original": "PLAYER 2",
       "text": "JOGADOR 2"
     },
-    "tbo/426": {
+    "tbo/437": {
       "original": "SPLIT SCREEN",
       "text": "TELA DIVIDIDA"
     },
-    "tbo/427": {
+    "tbo/438": {
       "original": "Spectating %s vs %s",
       "text": "Assistindo %s vs %s"
     },
-    "tbo/428": {
+    "tbo/439": {
       "original": "CATCHING UP WITH THE MATCH... %d%%",
       "text": "ALCANÇANDO A PARTIDA... %d%%"
     },
-    "tbo/429": {
+    "tbo/440": {
       "original": "NO LONGER THE PLAYERS' FIGHT (SINCE FRAME %d)",
       "text": "NÃO É MAIS A LUTA DOS JOGADORES (DESDE O QUADRO %d)"
     },
-    "tbo/430": {
+    "tbo/441": {
       "original": "VIEW: ",
       "text": "CÂMERA: "
     },
-    "tbo/431": {
+    "tbo/442": {
       "original": "   R1: CHANGE   START: MENU",
       "text": "   R1: TROCAR   START: MENU"
     },
-    "tbo/432": {
+    "tbo/443": {
       "original": "Player 1",
       "text": "Jogador 1"
     },
-    "tbo/433": {
+    "tbo/444": {
       "original": "Player 2",
       "text": "Jogador 2"
     },
-    "tbo/434": {
+    "tbo/445": {
       "original": "Split Screen",
       "text": "Tela Dividida"
     },
-    "tbo/435": {
+    "tbo/446": {
       "original": "Stop Watching",
       "text": "Parar de Assistir"
     },
-    "tbo/436": {
+    "tbo/447": {
       "original": "Close the Lobby",
       "text": "Fechar o Lobby"
     },
-    "tbo/437": {
+    "tbo/448": {
       "original": "Leave the Lobby",
       "text": "Sair do Lobby"
     },
-    "tbo/438": {
+    "tbo/449": {
       "original": "Your screen only: the fight goes on",
       "text": "Só a sua tela: a luta continua"
     },
-    "tbo/439": {
+    "tbo/450": {
       "original": "Continue",
       "text": "Continuar"
     },
-    "tbo/440": {
+    "tbo/451": {
       "original": "View: ",
       "text": "Câmera: "
     },
-    "tbo/441": {
+    "tbo/452": {
       "original": "Back to the Lobby",
       "text": "Voltar ao Lobby"
     },
-    "tbo/442": {
+    "tbo/453": {
       "original": "There is no room with that code on Dragon Net. Check the code (it lasts ten minutes). A room made in PC mode does not show here: both players need the same service.",
       "text": "Não existe sala com esse código no Dragon Net. Confira o código (ele dura dez minutos). Se a sala foi criada no modo PC, ela não aparece aqui: os dois jogadores precisam usar o mesmo serviço."
     },
-    "tbo/443": {
+    "tbo/454": {
       "original": "There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service.",
       "text": "Não existe sala com esse código no serviço do PC. Confira o código (ele dura dez minutos). Se a sala foi criada no Dragon Net, ela não aparece aqui: os dois jogadores precisam usar o mesmo serviço."
-    },
-    "tbo/444": {
-      "original": "2 vs 2",
-      "text": "2 contra 2"
-    },
-    "tbo/445": {
-      "original": "NEW",
-      "text": "NOVO"
-    },
-    "tbo/446": {
-      "original": "YOUR TEAM",
-      "text": "SEU TIME"
-    },
-    "tbo/447": {
-      "original": "RIVAL TEAM",
-      "text": "TIME RIVAL"
-    },
-    "tbo/448": {
-      "original": "2 VS 2 LOBBY",
-      "text": "LOBBY 2 CONTRA 2"
-    },
-    "tbo/449": {
-      "original": "SEARCHING...",
-      "text": "PROCURANDO..."
-    },
-    "tbo/450": {
-      "original": "PARTNER",
-      "text": "PARCEIRO"
-    },
-    "tbo/451": {
-      "original": "MATCH FOUND! OPENING THE ROOM...",
-      "text": "PARTIDA ENCONTRADA! ABRINDO A SALA..."
-    },
-    "tbo/452": {
-      "original": "%d OF 4 PLAYERS",
-      "text": "%d DE 4 JOGADORES"
-    },
-    "tbo/453": {
-      "original": "THE FIGHT STARTS WHEN THE TWO TEAMS ARE FULL",
-      "text": "A LUTA COMEÇA QUANDO OS 2 TIMES FECHAREM"
-    },
-    "tbo/454": {
-      "original": "HOW IT WORKS",
-      "text": "COMO FUNCIONA"
-    },
-    "tbo/455": {
-      "original": "FOUR PLAYERS FORM THE LINE",
-      "text": "QUATRO JOGADORES FORMAM A FILA"
-    },
-    "tbo/456": {
-      "original": "PARTNER AND RIVALS ARE DRAWN",
-      "text": "PARCEIRO E RIVAIS SÃO SORTEADOS"
-    },
-    "tbo/457": {
-      "original": "THEN THE TAG TEAM ROOM OPENS",
-      "text": "DEPOIS ABRE A SALA DO TAG TEAM"
-    },
-    "tbo/458": {
-      "original": "Leave the line",
-      "text": "Sair da fila"
-    },
-    "tbo/459": {
-      "original": "2 VS 2",
-      "text": "2 CONTRA 2"
-    },
-    "tbo/460": {
-      "original": "Pairs are drawn: you and a partner against two rivals, 2 vs 2 as in the Tag Team.",
-      "text": "Duplas sorteadas, 2 contra 2 como no Tag Team."
-    },
-    "tbo/461": {
-      "original": "Four players, two teams of two: your partner and your rivals are drawn. The Tag Team room opens when the line is full.",
-      "text": "Quatro jogadores, dois times de dois: parceiro e rivais são sorteados. A sala do Tag Team abre quando a fila enche."
-    },
-    "tbo/462": {
-      "original": "Here we go! The room is opening.",
-      "text": "Vamos lá! A sala está abrindo."
-    },
-    "tbo/463": {
-      "original": "Waiting for four players. Triangle leaves the line.",
-      "text": "Esperando quatro jogadores. Triângulo sai da fila."
-    },
-    "tbo/464": {
-      "original": "The service does not have the 2 vs 2 search yet.",
-      "text": "O serviço ainda não tem a busca 2 contra 2."
-    },
-    "tbo/465": {
-      "original": "The online service could not be reached.",
-      "text": "Não foi possível falar com o serviço online."
-    },
-    "tbo/466": {
-      "original": "The service does not take this version yet.",
-      "text": "O serviço ainda não aceita esta versão."
-    },
-    "tbo/467": {
-      "original": "Too many searches from this network.",
-      "text": "Muitas buscas desta rede."
-    },
-    "tbo/468": {
-      "original": "Online play is only for the official Dragon Rage.",
-      "text": "O online é só para o Dragon Rage oficial."
-    },
-    "tbo/469": {
-      "original": "The search was dropped. Try again.",
-      "text": "A busca caiu. Tente de novo."
-    },
-    "tbo/470": {
-      "original": "The service refused the search.",
-      "text": "O serviço recusou a busca."
-    },
-    "tbo/471": {
-      "original": "The online service gave an unexpected answer.",
-      "text": "O serviço online deu uma resposta inesperada."
-    },
-    "tbo/472": {
-      "original": "No online service is set for the 2 vs 2.",
-      "text": "Nenhum serviço online configurado para o 2 contra 2."
-    },
-    "tbo/473": {
-      "original": "The search could not start.",
-      "text": "A busca não pôde começar."
     }
   }
 }
