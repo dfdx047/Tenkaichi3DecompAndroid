@@ -87,6 +87,7 @@ import kotlin.math.roundToInt
 @Composable
 fun Bt2ControlsScreen(vm: Bt2ViewModel) {
     val c by vm.touch.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     var editMacro by remember { mutableStateOf<Macro?>(null) }
 
@@ -160,6 +161,11 @@ fun Bt2ControlsScreen(vm: Bt2ViewModel) {
         SpecialShortcutsSection(c) { vm.updateTouch(it) }
 
         Bt2PhysicalGamepadSection(vm)
+
+        SectionCard(stringResource(R.string.nav_controls), Icons.Rounded.Gamepad) {
+            SwitchRow(stringResource(R.string.bt2_second_controller), stringResource(R.string.bt2_second_controller_text), s.secondController, novo = true) { on -> vm.update { it.copy(secondController = on) } }
+            SwitchRow(stringResource(R.string.bt2_struggle_buttons), stringResource(R.string.bt2_struggle_buttons_text), s.struggleButtons, novo = true) { on -> vm.update { it.copy(struggleButtons = on) } }
+        }
 
         com.dfdx047.dragonrage.ui.components.LauncherExperienceSection()
 

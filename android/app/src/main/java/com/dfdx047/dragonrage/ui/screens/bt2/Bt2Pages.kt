@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.Bt2ViewModel
@@ -63,14 +67,32 @@ internal fun Bt2Page(title: String, subtitle: String?, content: @Composable Colu
     }
 }
 
+/** Green "NOVO" mark on a setting that the in-game menu already had and the launcher did not. */
+@Composable
+internal fun NovoMark() {
+    Text(
+        "NOVO",
+        color = Color(0xFF5DD68C),
+        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+            .background(Color(0xFF5DD68C).copy(alpha = 0.18f))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
 /** A setting with its explanation and a switch. */
 @Composable
-internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, text: String?, checked: Boolean, novo: Boolean = false, onChange: (Boolean) -> Unit) {
     // a short caption; the whole text, when longer, behind the "?"
     val short = text?.let { com.dfdx047.dragonrage.ui.components.shortCaption(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (novo) NovoMark()
+            }
             if (short != null) Text(short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (text != null && short != text.trim()) com.dfdx047.dragonrage.ui.components.HelpButton(title, text)

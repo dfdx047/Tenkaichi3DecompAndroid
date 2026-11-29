@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.FilledTonalButton
@@ -48,6 +49,12 @@ fun Bt2SettingsScreen(vm: Bt2ViewModel) {
             Volume(stringResource(R.string.bt2_set_master), s.masterVolume) { v -> vm.update { it.copy(masterVolume = v) } }
             Volume(stringResource(R.string.bt2_set_music), s.musicVolume) { v -> vm.update { it.copy(musicVolume = v) } }
             Volume(stringResource(R.string.bt2_set_effects), s.effectsVolume) { v -> vm.update { it.copy(effectsVolume = v) } }
+            Volume(stringResource(R.string.bt2_set_voices), s.voiceVolume, novo = true) { v -> vm.update { it.copy(voiceVolume = v) } }
+        }
+        SectionCard(stringResource(R.string.bt2_page_game), Icons.Rounded.SportsEsports) {
+            SwitchRow(stringResource(R.string.bt2_fast_loading), stringResource(R.string.bt2_fast_loading_text), s.fastLoading, novo = true) { on -> vm.update { it.copy(fastLoading = on) } }
+            SwitchRow(stringResource(R.string.bt2_quick_start), stringResource(R.string.bt2_quick_start_text), s.quickStart, novo = true) { on -> vm.update { it.copy(quickStart = on) } }
+            SwitchRow(stringResource(R.string.bt2_low_lag), stringResource(R.string.bt2_low_lag_text), s.lowInputLag, novo = true) { on -> vm.update { it.copy(lowInputLag = on) } }
         }
         com.dfdx047.dragonrage.ui.components.LauncherExperienceSection()
     }
@@ -114,6 +121,16 @@ fun Bt2GraphicsScreen(vm: Bt2ViewModel) {
             }
         }
         SectionCard(stringResource(R.string.bt2_set_picture), Icons.Rounded.HighQuality) {
+            Text(stringResource(R.string.bt2_renderer), style = MaterialTheme.typography.bodyLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = rv.bt3, onClick = { saveR(rv.copy(bt3 = true)) }, label = { Text(stringResource(R.string.bt2_renderer_fast)) })
+                FilterChip(selected = !rv.bt3, onClick = { saveR(rv.copy(bt3 = false)) }, label = { Text(stringResource(R.string.bt2_renderer_exact)) })
+            }
+            Text(stringResource(R.string.bt2_renderer_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!rv.bt3) {
+                SwitchRow(stringResource(R.string.bt2_hd_outline), stringResource(R.string.bt2_hd_outline_text), s.hdOutline, novo = true) { on -> vm.update { it.copy(hdOutline = on) } }
+                SwitchRow(stringResource(R.string.bt2_light_dof), stringResource(R.string.bt2_light_dof_text), s.lightDepthOfField, novo = true) { on -> vm.update { it.copy(lightDepthOfField = on) } }
+            }
             Text(stringResource(R.string.bt2_set_ss), style = MaterialTheme.typography.bodyLarge)
             // paraLLEl-GS's steps (samples per pixel; 4 and more draw at twice the resolution): no fractions.
             val steps = listOf(1 to R.string.bt2_ss_1, 2 to R.string.bt2_ss_2, 4 to R.string.bt2_ss_4, 8 to R.string.bt2_ss_8, 16 to R.string.bt2_ss_16)
@@ -159,9 +176,12 @@ fun Bt2GraphicsScreen(vm: Bt2ViewModel) {
 }
 
 @Composable
-private fun Volume(label: String, value: Int, onChange: (Int) -> Unit) {
+private fun Volume(label: String, value: Int, novo: Boolean = false, onChange: (Int) -> Unit) {
     Column {
-        Text("$label: $value%", style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$label: $value%", style = MaterialTheme.typography.bodyMedium)
+            if (novo) NovoMark()
+        }
         Slider(value = value.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = 0f..100f, steps = 19, modifier = Modifier.fillMaxWidth())
     }
 }
