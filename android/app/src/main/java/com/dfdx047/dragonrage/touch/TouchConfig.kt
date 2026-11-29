@@ -53,7 +53,9 @@ object Ps2 {
 }
 
 /** What a control on the screen is. */
-enum class CtlKind { DPAD, STICK_L, STICK_R, BUTTON, PILL, SHOULDER, SYSTEM, MACRO }
+/** SPECIAL (1.1): the special shortcuts, smart special and the choice ring (SpecialMoves.kt); they send timed
+ *  sequences, never a fixed bit. */
+enum class CtlKind { DPAD, STICK_L, STICK_R, BUTTON, PILL, SHOULDER, SYSTEM, MACRO, SPECIAL }
 
 /**
  * One fixed control of the on-screen controller. [size] is its diameter (or width) in dp at scale 1; [x], [y] its
@@ -102,6 +104,11 @@ enum class Ctl(
     MENU(CtlKind.SYSTEM, 0, 40f, 0.465f, 0.065f),                // port pause / settings window
     OPTIONS(CtlKind.SYSTEM, 0, 40f, 0.535f, 0.065f),             // controller quick menu
     NAV_MODE(CtlKind.SYSTEM, 0, 42f, 0.50f, 0.155f),              // manually swap combat controls <-> menu D-pad
+
+    // Special shortcuts (1.1, off by default: TouchConfig.smartSpecial / specialRing). Left of the guard / Blast 1
+    // column and right of the stick's zone, so they never sit on the thumb cluster. They send SpecialMove sequences.
+    SMART_SPECIAL(CtlKind.SPECIAL, 0, 58f, 0.625f, 0.60f),        // tap Blast 2, double tap the other Blast 2, hold Ultimate
+    SPECIAL_RING(CtlKind.SPECIAL, 0, 58f, 0.625f, 0.835f),        // hold: a ring of choices, release on one
 }
 
 /** The ready-made tunings (ControlsScreen, "Perfis"): Standard, Online competitive, Relaxed, Classic (0.9's feel). */
@@ -165,6 +172,11 @@ data class TouchConfig(
     val haptic: Haptic = Haptic.LIGHT,
     val leftHanded: Boolean = false, // mirrored(): the stick's zone is the right side
     val profiles: List<TouchProfile> = emptyList(), // the player's saved tunings and layouts, by name
+    // ---- 1.1: special shortcuts (SpecialMoves.kt), both off by default
+    val smartSpecial: Boolean = false, // the smart special button: tap / double tap / hold
+    val specialRing: Boolean = false,  // the hold-to-choose ring button
+    val smartHoldMs: Int = SpecialTiming.HOLD_DEFAULT_MS,      // held this long: the Ultimate
+    val smartTapMs: Int = SpecialTiming.DOUBLE_TAP_DEFAULT_MS, // a second tap within this window: the other Blast 2
 ) {
     fun placeOf(c: Ctl): Placement? = places[c]
 
@@ -210,6 +222,10 @@ data class TouchConfig(
         put("toggles", JSONArray().apply { toggles.forEach { put(it.name) } })
         put("haptic", haptic.name)
         put("leftHanded", leftHanded)
+        put("smartSpecial", smartSpecial)
+        put("specialRing", specialRing)
+        put("smartHoldMs", smartHoldMs)
+        put("smartTapMs", smartTapMs)
         put("profiles", JSONArray().apply { profiles.forEach { put(JSONObject().put("name", it.name).put("config", it.config)) } })
         put("macros", JSONArray().apply {
             macros.forEach { m ->
@@ -289,6 +305,13 @@ data class TouchConfig(
                 haptic = o.optString("haptic").let { h -> Haptic.entries.firstOrNull { it.name == h } }
                     ?: if (o.optBoolean("haptics", true)) Haptic.LIGHT else Haptic.OFF,
                 leftHanded = o.optBoolean("leftHanded", false),
+                // (1.1: a file without these keys has both shortcuts off and the default timings)
+                smartSpecial = o.optBoolean("smartSpecial", false),
+                specialRing = o.optBoolean("specialRing", false),
+                smartHoldMs = o.optInt("smartHoldMs", SpecialTiming.HOLD_DEFAULT_MS)
+                    .coerceIn(SpecialTiming.HOLD_MIN_MS, SpecialTiming.HOLD_MAX_MS),
+                smartTapMs = o.optInt("smartTapMs", SpecialTiming.DOUBLE_TAP_DEFAULT_MS)
+                    .coerceIn(SpecialTiming.DOUBLE_TAP_MIN_MS, SpecialTiming.DOUBLE_TAP_MAX_MS),
                 profiles = buildList {
                     o.optJSONArray("profiles")?.let { a ->
                         for (i in 0 until a.length()) {

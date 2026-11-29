@@ -27,7 +27,7 @@ struct InputMapping {
 inline PadInput mapInput(const InputMapping& mapping,const GamepadState& pad,const std::function<bool(std::uint8_t)>& key_down) {
     PadInput out;
     for(unsigned n=0;n<16;++n)
-        if((mapping.keys[n] && key_down(mapping.keys[n])) || (pad.connected && pad.held(mapping.buttons[n])))out.pressed|=std::uint16_t(1u<<n);
+        if((mapping.keys[n] && key_down(mapping.keys[n])) || (pad.connected && mapping.buttons[n]<GamepadState::Count && pad.held(mapping.buttons[n])))out.pressed|=std::uint16_t(1u<<n);
     // A stick near its centre is at rest; beyond that its distance from the centre is scaled and
     // stops at the ends of the range.
     const auto axis=[&](std::uint8_t v) {

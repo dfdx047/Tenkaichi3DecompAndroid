@@ -86,6 +86,10 @@ fun ControlsScreen(vm: AppViewModel) {
     ) {
         ScreenTitle(stringResource(R.string.nav_controls), stringResource(R.string.controls_subtitle))
 
+        PhysicalGamepadSection(vm, engine)
+
+        com.dfdx047.dragonrage.ui.components.LauncherExperienceSection()
+
         // a small picture of the layout, in the chosen look
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.large)
@@ -94,7 +98,7 @@ fun ControlsScreen(vm: AppViewModel) {
             key(c.layout) { // (the other layout is another view)
                 AndroidView(
                     // (a preview inside a scrolling page: no display-cutout safe area, TouchPadView.ignoreCutout)
-                    factory = { ctx -> createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS)).also { (it as? TouchPadView)?.ignoreCutout = true }.view },
+                    factory = { ctx -> createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS), game = vm.game).also { (it as? TouchPadView)?.ignoreCutout = true }.view },
                     update = { (it as TouchSurface).config = c.copy(mode = TouchMode.ALWAYS) },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -147,6 +151,8 @@ fun ControlsScreen(vm: AppViewModel) {
 
         TouchProSection(c) { vm.updateTouch(it) }
 
+        SpecialShortcutsSection(c) { vm.updateTouch(it) }
+
         SectionCard(stringResource(R.string.clash_title), Icons.Rounded.Bolt, accent = Dbz.KiBlue) {
             ToggleRow(
                 stringResource(R.string.clash_button),
@@ -179,7 +185,7 @@ fun ControlsScreen(vm: AppViewModel) {
     }
 
     if (editing) {
-        LayoutEditor(c, onChange = { vm.updateTouch(it) }, onDone = { editing = false })
+        LayoutEditor(c, onChange = { vm.updateTouch(it) }, onDone = { editing = false }, game = vm.game)
     }
     editMacro?.let { m ->
         MacroDialog(c.skin, m, onDismiss = { editMacro = null }) { saved ->
@@ -192,7 +198,7 @@ fun ControlsScreen(vm: AppViewModel) {
 
 /** The whole screen as the game's: the controller in edit mode, with its own toolbar. */
 @Composable
-private fun LayoutEditor(c: TouchConfig, onChange: (TouchConfig) -> Unit, onDone: () -> Unit) {
+private fun LayoutEditor(c: TouchConfig, onChange: (TouchConfig) -> Unit, onDone: () -> Unit, game: com.dfdx047.dragonrage.data.Game) {
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color(0xFF0B1020))) {
             // Keep the preview itself unobstructed. Help and tool labels are drawn inside TouchPadView's
@@ -200,7 +206,7 @@ private fun LayoutEditor(c: TouchConfig, onChange: (TouchConfig) -> Unit, onDone
             key(c.layout) {
                 AndroidView(
                     factory = { ctx ->
-                        createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS), editing = true).apply {
+                        createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS), editing = true, game = game).apply {
                             listener = object : TouchListener {
                                 override fun onConfigChanged(config: TouchConfig) = onChange(config.copy(mode = c.mode))
                                 override fun onEditDone() = onDone()

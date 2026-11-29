@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help">Ayuda</string>
+    <string name="nav_graphics">Gráficos</string>
+    <string name="graphics_sub">Resolución, velocidad y los efectos de PS2</string>
+    <string name="nav_more">Más</string>
+    <string name="more_sub">Todo lo demás, a un toque</string>
+    <string name="more_textures">Packs de texturas HD</string>
+    <string name="more_mods">Mods, escenarios y canciones</string>
+    <string name="more_cheats">Desbloqueos y parches</string>
+    <string name="more_saves">Exportar e importar partidas</string>
+    <string name="more_settings">Sonido, online, aspecto, acerca de</string>
+    <string name="more_debug">Dispositivo, velocidad y registros</string>
+
+    <string name="nav_saves">Partidas</string>
+    <string name="saves_sub">Tu progreso a salvo</string>
+    <string name="saves_card">Memory card</string>
+    <string name="saves_short">Exporta a un .zip antes de reinstalar; luego impórtalo.</string>
+    <string name="saves_help">Exportar guarda la memory card de este juego en un solo archivo .zip donde elijas (Descargas, Drive…). Después de reinstalar la app, o en otro teléfono, Importar la devuelve.\n\nAntes de importar, las partidas en uso se copian a una copia automática (se guardan las últimas 5, abajo), así que nada se pierde. Cada juego tiene sus partidas: una copia de BT2 no entra en BT3.</string>
+    <string name="saves_export">Exportar</string>
+    <string name="saves_import">Importar</string>
+    <string name="saves_empty">Aún no hay partidas: juega y guarda en el juego.</string>
+    <string name="saves_count">%1$d archivo(s) · %2$s</string>
+    <string name="saves_backups">Copias automáticas</string>
+    <string name="saves_backups_short">Hechas antes de cada importación o restauración.</string>
+    <string name="saves_backups_none">Ninguna todavía.</string>
+    <string name="saves_restore">Restaurar</string>
+    <string name="saves_import_q">¿Reemplazar las partidas?</string>
+    <string name="saves_import_q_text">Las partidas en uso se copian antes a una copia automática, y puedes volver atrás.</string>
+    <string name="saves_restore_q">¿Restaurar esta copia?</string>
+    <string name="saves_none_to_export">No hay partidas para exportar.</string>
+    <string name="saves_exported">Partidas exportadas: %1$d archivo(s)</string>
+    <string name="saves_imported">Partidas importadas: %1$d archivo(s)</string>
+    <string name="saves_restored">Copia %1$s restaurada</string>
+    <string name="saves_wrong_game">Esta copia es de %1$s, no de %2$s.</string>
+    <string name="saves_zip_empty">Este .zip no tiene partidas.</string>
+
+    <string name="tag_team_card">Mod Tag Team</string>
+    <string name="online_searching_short">%1$d buscando</string>
+
+    <string name="drivers_sub_short">Drivers abiertos de GPU para más velocidad</string>
+    <string name="drivers_family_yours">Hecho para tu GPU: %1$s (%2$s)</string>
+    <string name="drivers_family_none">Tu GPU no tiene una familia de drivers abiertos aquí: se usa el driver del sistema.</string>
+    <string name="drivers_families_help">Tres familias de drivers Vulkan abiertos (Mesa):\n• Turnip: Qualcomm Adreno (Snapdragon)\n• PanVK: Arm Mali (MediaTek, Exynos, Tensor; MaliSX2 es la versión de ARMSX2)\n• RADV: Samsung Xclipse (Exynos 2200 y más nuevos)\nUn driver solo funciona en la GPU de su propio fabricante. Si un driver empeora el juego, vuelve a elegir \"Driver del sistema\".</string>
+    <string name="drivers_family_other">Estos son para GPUs %1$s: no funcionan en tu %2$s.</string>
+    <string name="drivers_family_empty">Aún no hay fuente de %1$s: importa un .zip de driver desde tus archivos, arriba.</string>
+
+    <string name="zerofg_title">Frame Generation (ZeroFG · Solo Offline)</string>
+    <string name="zerofg_text">Generación real de cuadros por flujo óptico Vulkan 1.3 (ZeroFG 1.2). Multiplica la fluidez en pantalla (2x/3x/4x) sin cambiar la física de la pelea. Se desactiva automáticamente en modo Online y es alternativo al Movimiento suave.\n\nPeso: medio/alto en GPU (requiere margen en Vulkan).\nGPUs: Adreno 650/7xx/8xx y Mali-G710/G720/Immortalis ganan mucha fluidez en 2x; Mali-G52/G57/G68 y Adreno 610 pueden perder estabilidad o calentarse más.</string>
+
+    <string name="help_resolution">Aumenta la nitidez 3D multiplicando la resolución interna de PS2.\n\nPeso: MAYOR impacto en GPU y ancho de banda.\nGPUs: Mali-G52/G57/G68 y Adreno 610/619 van mejor en 1x–1.5x; Adreno 650/7xx/8xx, Xclipse 920/940 y Mali-G720 soportan 2x–3x sin problemas.</string>
+    <string name="help_screen_filter">Filtro aplicado al escalar la imagen a la pantalla.\n\nPeso: Bilineal/Nítido = casi cero; FXAA = bajo; FSR 1 / Snapdragon GSR = medio en GPU.\nGPUs: Adreno 7xx/8xx aprovechan bien GSR/FSR en 1x–1.5x; Mali débiles (G52/G57/G68) pierden rendimiento y deben usar Bilineal.</string>
+    <string name="help_aspect">Define la relación de aspecto (panorámico real o 4:3).\n\nPeso: prácticamente NO cambia el rendimiento.\nGPUs: igual en Adreno, Mali y Xclipse.</string>
+    <string name="help_orientation">Fija horizontal, vertical o sigue el sensor.\n\nPeso: NO cambia el rendimiento.\nGPUs: sin diferencia entre GPUs.</string>
+    <string name="help_renderer">Elige entre Vulkan y OpenGL ES.\n\nPeso: afecta la CPU, el driver y la compilación de shaders.\nGPUs: Adreno (con o sin Turnip) y Xclipse rinden mucho mejor en Vulkan; Mali recientes (G57/G68/G710/G720) van bien en Vulkan, pero Mali antiguas pueden ser más estables en OpenGL ES.</string>
+    <string name="help_lite">Desactiva brillo/resplandor y reduce el costo de dibujo.\n\nPeso: reduce mucho la carga de GPU y el calor.\nGPUs: Mali-G52/G57/G68, Xclipse 530 y Adreno 610/619 ganan muchos FPS; Adreno 7xx/8xx no lo necesitan.</string>
+    <string name="help_interp">Genera cuadros extra entre los 30 FPS nativos de la pelea (60/120/240).\n\nPeso: alto en GPU (2x–8x trabajo de dibujo por segundo).\nGPUs: Adreno 650/7xx/8xx y Mali tope (G715/G720) mantienen 60/120 estables; Mali-G52/G57/G68 y Adreno 610 pierden velocidad y se calientan — déjalo Apagado (30).</string>
+    <string name="help_frag_depth">Escribe profundidad exacta por píxel (corrige cascadas y calcos).\n\nPeso: medio/alto en GPUs tiled (rompe early-Z).\nGPUs: Mali y Xclipse 530 PIERDEN bastante rendimiento activado (mejor apagado); Adreno 650/7xx/8xx lo soportan bien.</string>
+    <string name="help_astc">Mantiene packs de texturas HD comprimidos en ASTC.\n\nPeso: ahorra RAM y ancho de banda; NO cambia nada sin pack HD.\nGPUs: todas las Adreno/Mali/Xclipse modernas se benefician al usar packs HD.</string>
+    <string name="help_frame_skip">Salta cuadros cuando la GPU se atrasa para mantener la velocidad.\n\nPeso: evita cámara lenta pero hace el movimiento menos fluido.\nGPUs: útil solo en GPUs muy débiles (Mali-G52, Adreno 610); déjalo apagado en GPUs medias/altas.</string>
+    <string name="help_adpf">Informa el tiempo de cuadro a Android 13+ para estabilizar relojes de CPU.\n\nPeso: mejora estabilidad y reduce caídas bruscas.\nGPUs/SoCs: Snapdragon, Dimensity y Exynos (Android 13+) se benefician; equipos sin soporte lo ignoran.</string>
+    <string name="help_sustained">Pide a Android relojes estables a largo plazo en vez de pico máximo.\n\nPeso: reduce mucho el calor y el throttling en sesiones largas; el pico máximo baja un poco.\nGPUs: ideal para cualquier equipo que se calienta (Snapdragon 8 Gen 1/2/3, Exynos/Xclipse, Mali).</string>
+    <string name="help_present">Controla cómo Vulkan entrega los cuadros a la pantalla.\n\nPeso: no cambia el FPS bruto, cambia latencia y fluidez.\nGPUs: FIFO (VSync) es el más estable y fresco en Mali/Adreno; Mailbox baja latencia sin cortes en Adreno/120 Hz; Immediate da menor latencia pero puede mostrar cortes.</string>
+    <string name="help_ps2_fx">Efectos originales de PS2 (contorno, transparencia, profundidad, brillo y desenfoque).\n\nPeso: Brillo y Desenfoque pesan mucho en GPU; Contorno y Transparencia pesan poco/medio.\nGPUs: Mali-G52/G57/G68 y Adreno 610 ganan muchos FPS apagando Desenfoque y bajando Brillo a 0%; Adreno 650/7xx/8xx mantienen todo encendido.</string>
+
+    <string name="pad_mapper_title">Control físico (Gamepad)</string>
+    <string name="pad_mapper_none">Ningún control físico detectado ahora. Conecta por Bluetooth, USB o usa el control integrado.</string>
+    <string name="pad_mapper_connected">Conectado: %1$s</string>
+    <string name="pad_mapper_help">Mapea los 16 botones de PS2, atajo del menú, zona muerta de sticks y vibración de P1 a P4.\n\nFunciona con controles integrados (Odin, RG Cube, Retroid), Bluetooth y USB tanto en BT3 como en BT4.</string>
+    <string name="pad_mapper_open">Mapear botones, zona muerta y vibración</string>
+    <string name="pad_mapper_hide">Ocultar mapeador físico</string>
+    <string name="pad_mapper_menu_btn">Abrir menú de pausa</string>
+    <string name="pad_mapper_dz_l">Zona muerta (Stick izquierdo)</string>
+    <string name="pad_mapper_dz_r">Zona muerta (Stick derecho)</string>
+    <string name="pad_mapper_vib">Vibración del control</string>
+    <string name="pad_mapper_vib_text">Activa o desactiva la vibración del control físico.\n\nApagarla ahorra batería y evita retrasos en controles Bluetooth antiguos.</string>
+    <string name="pad_mapper_vib_str">Fuerza de vibración</string>
+    <string name="pad_mapper_reset">Restaurar valores de P%1$d</string>
+    <string name="pad_mapper_press_prompt">Pulsa ahora el botón o gatillo deseado en tu control físico (o elige manualmente abajo):</string>
+    <string name="pad_mapper_manual_pick">Selección manual:</string>
+    <string name="pad_mapper_clear">Limpiar</string>
+</resources>

@@ -20,9 +20,13 @@ interface TouchSurface {
     var hiddenForPad: Boolean
 }
 
-/** The view of the layout the config asks for: the game-specific one (default) or the classic generic pad. */
-fun createTouchSurface(context: Context, config: TouchConfig, editing: Boolean = false): TouchSurface =
-    if (config.layout == TouchLayout.CLASSIC) ClassicPadView(context, config, editing) else TouchPadView(context, config, editing)
+/** The view of the layout the config asks for: the game-specific one (default, in [game]'s look) or the classic generic pad. */
+fun createTouchSurface(
+    context: Context, config: TouchConfig, editing: Boolean = false,
+    game: com.dfdx047.dragonrage.data.Game = com.dfdx047.dragonrage.data.Game.BT3,
+): TouchSurface =
+    if (config.layout == TouchLayout.CLASSIC) ClassicPadView(context, config, editing)
+    else TouchPadView(context, config, editing).also { it.theme = PadTheme.of(game) }
 
 val TouchSurface.view: View get() = this as View
 

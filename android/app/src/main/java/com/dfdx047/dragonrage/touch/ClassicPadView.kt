@@ -354,6 +354,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
         tracks[id] = t
         if (e == null) return
         when (e.kind) {
+            CtlKind.SPECIAL -> {} // (the special shortcuts are the game-specific layout's only, TouchPadView)
             CtlKind.BUTTON, CtlKind.SHOULDER, CtlKind.PILL -> {
                 pressedEls += e; buzz(); recompute()
             }
@@ -412,6 +413,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
         tapEnded(t, x, y)
         val e = t.el ?: return
         when (e.kind) {
+            CtlKind.SPECIAL -> {} // (the special shortcuts are the game-specific layout's only, TouchPadView)
             CtlKind.BUTTON, CtlKind.SHOULDER, CtlKind.PILL -> {
                 if (tracks.values.none { it.el === e }) pressedEls -= e
                 recompute()
@@ -610,6 +612,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
         val ring = Color.argb(200, 255, 255, 255)
         stroke.strokeWidth = 2f * dp
         when (e.kind) {
+            CtlKind.SPECIAL -> {} // (the special shortcuts are the game-specific layout's only, TouchPadView)
             CtlKind.BUTTON -> {
                 val ctl = e.ctl!!
                 val r = e.w / 2 * (if (pressed) 0.93f else 1f)

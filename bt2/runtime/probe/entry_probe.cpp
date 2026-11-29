@@ -1,4 +1,5 @@
 #ifdef BT2_GPU_GS
+#include "ee/native_functions.h"
 #include "gs/gpu/gpu_gs_mirror.h"
 #include "gs/gpu/in_between_frames.h"
 #endif
@@ -326,6 +327,7 @@ int main(int argc, char** argv) {
             if (const char* settings_path = std::getenv("BT2_PLAYER_SETTINGS")) {
                 player = std::make_unique<PlayerSession>(settings_path, viewer, *host_input, runtime.audio_mixer, pacer.get());
                 runtime.on_pad_input = [] { return player->padInput(); };
+                runtime.on_pad2_input = [] { return player->pad2Input(); };
             }
             // BT2_INPUT_RECORD=<path>: every field's controller (buttons and sticks, 6 bytes) as it reached the game;
             // BT2_INPUT_REPLAY=<path>: such a file played in place of the live controller, then nothing pressed (the
@@ -712,6 +714,8 @@ int main(int argc, char** argv) {
         loadContinuationEvidence(runtime,modes,argv);
         registerStartupFunctions(runtime);
         registerKernelPayloads(runtime,modes);
+        // Game functions as host code (ee/native_functions.h); BT2_NO_NATIVE_FUNCTIONS keeps the generated ones.
+        if (!std::getenv("BT2_NO_NATIVE_FUNCTIONS")) registerNativeFunctions(runtime);
         // BT2_START_BATTLE / BT2_START_SCREEN / BT2_START_EPISODE: a CPU-against-CPU battle, a screen or a
         // story episode without input, for tool runs (game_starter.h).
         {

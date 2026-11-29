@@ -6,37 +6,85 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class UiState(val theme: ThemeMode = ThemeMode.DARK, val dynamicColor: Boolean = false)
+/** How the launcher responds to touch vs physical controllers. */
+enum class LauncherInputMode { AUTO, TOUCH_ONLY, GAMEPAD_ONLY }
 
-/** The launcher's own look, kept apart from the engine's settings. */
+/** Confirm / Back mapping inside the launcher menus. */
+enum class LauncherButtonLayout { STANDARD, NINTENDO }
+
+/** Button glyphs shown in the minimalist controller hint bar. */
+enum class LauncherIconStyle { AUTO, PLAYSTATION, XBOX, NINTENDO }
+
+/** Welcome screen entrance animation: V3 interactive diagonal cut is default, V1/V2 trigger as rare events. */
+enum class WelcomeAnimMode { DEFAULT_WITH_RARE, ALWAYS_V3, ALWAYS_V1, ALWAYS_V2 }
+
+data class UiState(
+    val theme: ThemeMode = ThemeMode.DARK,
+    val dynamicColor: Boolean = false,
+    val inputMode: LauncherInputMode = LauncherInputMode.AUTO,
+    val buttonLayout: LauncherButtonLayout = LauncherButtonLayout.STANDARD,
+    val iconStyle: LauncherIconStyle = LauncherIconStyle.AUTO,
+    val shoulderTabs: Boolean = true,
+    val startQuickPlay: Boolean = true,
+    val stickDeadzone: Int = 35,
+    val musicEnabled: Boolean = true,
+    val musicVolume: Int = 35,
+    val sfxEnabled: Boolean = true,
+    val sfxVolume: Int = 55,
+    val welcomeAnim: WelcomeAnimMode = WelcomeAnimMode.DEFAULT_WITH_RARE,
+)
+
+/** The launcher's own look, audio, and controller navigation settings, kept apart from engine settings. */
 class UiPrefs private constructor(context: Context) {
     companion object {
         @Volatile private var one: UiPrefs? = null
-        /** One for the whole app: the welcome screen and both games' pages see the same look. */
+        /** One for the whole app: the welcome screen and all games' pages see the same look & preferences. */
         fun get(context: Context): UiPrefs = one ?: synchronized(this) { one ?: UiPrefs(context.applicationContext).also { one = it } }
     }
 
     private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(
-        UiState(
-            theme = runCatching { ThemeMode.valueOf(prefs.getString("theme", ThemeMode.DARK.name)!!) }.getOrDefault(ThemeMode.DARK),
-            dynamicColor = prefs.getBoolean("dynamic", false),
-        ),
-    )
+    private val _state = MutableStateFlow(load())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
-    fun setTheme(mode: ThemeMode) {
-        prefs.edit().putString("theme", mode.name).apply()
-        _state.value = _state.value.copy(theme = mode)
+    private fun <T : Enum<T>> readEnum(key: String, default: T, parse: (String) -> T): T =
+        runCatching { prefs.getString(key, null)?.let(parse) ?: default }.getOrDefault(default)
+
+    private fun load() = UiState(
+        theme = readEnum("theme", ThemeMode.DARK) { ThemeMode.valueOf(it) },
+        dynamicColor = prefs.getBoolean("dynamic", false),
+        inputMode = readEnum("input_mode", LauncherInputMode.AUTO) { LauncherInputMode.valueOf(it) },
+        buttonLayout = readEnum("button_layout", LauncherButtonLayout.STANDARD) { LauncherButtonLayout.valueOf(it) },
+        iconStyle = readEnum("icon_style", LauncherIconStyle.AUTO) { LauncherIconStyle.valueOf(it) },
+        shoulderTabs = prefs.getBoolean("shoulder_tabs", true),
+        startQuickPlay = prefs.getBoolean("start_quick_play", true),
+        stickDeadzone = prefs.getInt("stick_deadzone", 35).coerceIn(15, 70),
+        musicEnabled = prefs.getBoolean("music_enabled", true),
+        musicVolume = prefs.getInt("music_volume", 35).coerceIn(0, 100),
+        sfxEnabled = prefs.getBoolean("sfx_enabled", true),
+        sfxVolume = prefs.getInt("sfx_volume", 55).coerceIn(0, 100),
+        welcomeAnim = readEnum("welcome_anim", WelcomeAnimMode.DEFAULT_WITH_RARE) { WelcomeAnimMode.valueOf(it) },
+    )
+
+    private fun update(edit: android.content.SharedPreferences.Editor.() -> Unit, next: UiState.() -> UiState) {
+        prefs.edit().apply(edit).apply()
+        _state.value = _state.value.next()
     }
+
+    fun setTheme(mode: ThemeMode) = update({ putString("theme", mode.name) }) { copy(theme = mode) }
+    fun setDynamic(on: Boolean) = update({ putBoolean("dynamic", on) }) { copy(dynamicColor = on) }
+    fun setInputMode(mode: LauncherInputMode) = update({ putString("input_mode", mode.name) }) { copy(inputMode = mode) }
+    fun setButtonLayout(layout: LauncherButtonLayout) = update({ putString("button_layout", layout.name) }) { copy(buttonLayout = layout) }
+    fun setIconStyle(style: LauncherIconStyle) = update({ putString("icon_style", style.name) }) { copy(iconStyle = style) }
+    fun setShoulderTabs(on: Boolean) = update({ putBoolean("shoulder_tabs", on) }) { copy(shoulderTabs = on) }
+    fun setStartQuickPlay(on: Boolean) = update({ putBoolean("start_quick_play", on) }) { copy(startQuickPlay = on) }
+    fun setStickDeadzone(pct: Int) = update({ putInt("stick_deadzone", pct.coerceIn(15, 70)) }) { copy(stickDeadzone = pct.coerceIn(15, 70)) }
+    fun setMusicEnabled(on: Boolean) = update({ putBoolean("music_enabled", on) }) { copy(musicEnabled = on) }
+    fun setMusicVolume(vol: Int) = update({ putInt("music_volume", vol.coerceIn(0, 100)) }) { copy(musicVolume = vol.coerceIn(0, 100)) }
+    fun setSfxEnabled(on: Boolean) = update({ putBoolean("sfx_enabled", on) }) { copy(sfxEnabled = on) }
+    fun setSfxVolume(vol: Int) = update({ putInt("sfx_volume", vol.coerceIn(0, 100)) }) { copy(sfxVolume = vol.coerceIn(0, 100)) }
+    fun setWelcomeAnim(mode: WelcomeAnimMode) = update({ putString("welcome_anim", mode.name) }) { copy(welcomeAnim = mode) }
 
     /** The game chosen last on the welcome screen (Game.id). */
     val game: Game get() = Game.of(prefs.getString("game", null))
-
     fun setGame(g: Game) { prefs.edit().putString("game", g.id).apply() }
-
-    fun setDynamic(on: Boolean) {
-        prefs.edit().putBoolean("dynamic", on).apply()
-        _state.value = _state.value.copy(dynamicColor = on)
-    }
 }

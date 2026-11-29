@@ -922,7 +922,9 @@ static void CharSel_MapPortFrame(void) {
     v.bgmPlaying = gCharSel->stage->bgmPlaying;
     v.bgmId = gCharSel->bgmIds[gCharSel->stage->state == CHARSEL_ST_BGM ? v.bgm : v.bgmPlaying];
     v.bgmCount = gCharSel->bgmCount;
-    v.preview = gCharSel->bg[0];
+    v.preview = ((gCharSel->flags & CHARSEL_STAGE_READY) && gCharSel->bg[0] != NULL && gCharSel->bg[0]->tex != NULL)
+        ? gCharSel->bg[0]
+        : (gCharSel->bg[1] != NULL && gCharSel->bg[1]->tex != NULL ? gCharSel->bg[1] : NULL);
     v.windowRow = v.row > 1 ? v.row - 1 : 0;
     if (v.windowRow > v.rowCount - 3) v.windowRow = v.rowCount - 3;
     if (v.windowRow < 0) v.windowRow = 0;

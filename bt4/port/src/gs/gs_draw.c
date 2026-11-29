@@ -60,8 +60,8 @@ extern int Port_AspectMilli(void);
 extern void Port_SetAspectMilli(int milli), Port_AudioRefresh(void), Port_SettingsWrite(void);
 extern int gPortMenuMode;       /* headless.c: the menus are running */
 extern int Port_MenusWide(void); /* plat_stub.c: the menu layout "Widescreen" */
-int gsChipUp;                   /* markers 0x26, 0x27 */
-int gsWhole2D;                  /* markers 0x24, 0x25: the 2D being drawn is not narrowed in a wide picture */
+int gsChipUp;                   /* markers 0x64, 0x65 (port_charsel.c) */
+int gsWhole2D;                  /* markers 0x62, 0x63 (port_charsel.c): the 2D being drawn is not narrowed in a wide picture */
 extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now (4:3 in the menus if asked for) */
 extern int gPortMusicPercent, gPortSePercent, gPortVoicePercent, gPortStagePercent;
 
@@ -167,6 +167,9 @@ static int sUserScale4;
 /* ... and the redesigned online screens at least at this one (in quarters; 0: none): their pictures and letters are
    made for the phone's own pixels, and a lower picture stretched to the screen blurred them. Kept as the cap is. */
 static int sScreenFloor4;
+/* An online session (its character select and fights) runs under the online screens, which stay open meanwhile
+   (menu/port_tbo.c): the floor is set aside for it, the player's own resolution then, and comes back after. */
+static int sScreenAside;
 GsTex gsWhite;
 GsDraw *gsDraws;
 uint32_t gsDrawCount;
@@ -405,6 +408,32 @@ typedef struct Tex {
 } Tex;
 static Tex sTex[MAX_TEX];
 static uint16_t sTexBucket[TEX_BUCKETS]; /* index + 1 of a cache entry, 0 = empty (open addressing) */
+
+/* LRU eviction when cache stays full after dropping 2s-old entries: evicts oldest until 7/8 of each cap, never current frame. */
+static const Tex *sLruTex;
+static int tex_lru_cmp(const void *a, const void *b) {
+    unsigned x = sLruTex[*(const int *)a].last, y = sLruTex[*(const int *)b].last;
+    return x < y ? -1 : x > y ? 1 : *(const int *)a - *(const int *)b;
+}
+static void tex_lru_pick(const Tex *t, int count, unsigned now, uint64_t bytes, uint64_t capBytes, int capCount, uint8_t *drop) {
+    static int order[MAX_TEX];
+    int n = 0, i, left = count;
+    uint64_t wantBytes = capBytes - capBytes / 8;
+    int wantCount = capCount - capCount / 8;
+    for (i = 0; i < count; i++) {
+        drop[i] = 0;
+        if (t[i].last != now) {
+            order[n++] = i;
+        }
+    }
+    sLruTex = t;
+    qsort(order, (size_t)n, sizeof(order[0]), tex_lru_cmp);
+    for (i = 0; i < n && (left > wantCount || bytes > wantBytes); i++) {
+        drop[order[i]] = 1;
+        bytes -= t[order[i]].bytes;
+        left--;
+    }
+}
 static Tex *sLast; /* the entry the previous lookup returned */
 static uint64_t sTextureBytes;
 #define sTexBytes sTextureBytes /* (Dragon Rage's name for the same sum: one counter) */
@@ -1619,12 +1648,23 @@ static GsTex texture_get(int ctx, int menuHd) {
     }
     if (gsTexCount >= TEX_CAP || sTexBytes > TEX_BYTES_CAP) {
         /* full (by count, or by size: a texture pack's replacements are large): drop everything not used for two
-           seconds (or, failing that, not used this frame) in one sweep */
+           seconds; failing that, the least recently used ones (tex_lru_pick), never one this frame uses */
         unsigned keep = gGsFrame > 120 ? gGsFrame - 120 : 0;
-        int pass, n;
-        for (pass = 0; pass < 2 && (gsTexCount >= TEX_CAP || sTexBytes > TEX_BYTES_CAP); pass++, keep = gGsFrame) {
+        int n;
+        for (n = 0, i = 0; i < (uint32_t)gsTexCount; i++) {
+            if (sTex[i].last >= keep) {
+                sTex[n++] = sTex[i];
+            } else {
+                sBackend->texDestroy(sTex[i].tex);
+                sTexBytes -= sTex[i].bytes;
+            }
+        }
+        gsTexCount = n;
+        if (gsTexCount >= TEX_CAP || sTexBytes > TEX_BYTES_CAP) {
+            static uint8_t drop[MAX_TEX];
+            tex_lru_pick(sTex, gsTexCount, gGsFrame, sTexBytes, TEX_BYTES_CAP, TEX_CAP, drop);
             for (n = 0, i = 0; i < (uint32_t)gsTexCount; i++) {
-                if (sTex[i].last >= keep) {
+                if (!drop[i]) {
                     sTex[n++] = sTex[i];
                 } else {
                     sBackend->texDestroy(sTex[i].tex);
@@ -2385,7 +2425,13 @@ void Port_BoundaryEnd(void){if(sBoundaryBuildDepth>0)--sBoundaryBuildDepth;}
 int Port_BoundaryDrawing(void){return sBoundaryBuildDepth>0;}
 static float sWallUs = 1.0f, sWallVs = 1.0f;
 extern int gsInterp;
+extern int gsZeroFg;
+extern int Port_NetActive(void);
 extern int Port_TagBattleRenderActive(void);
+
+static int interp_active(void) {
+    return gsInterp > 0 || (gsZeroFg >= 2 && !Port_NetActive());
+}
 
 /* From the game (src/battle/eft_g.c, EftBound_DrawMesh / EftBound_DrawMeshCulled), each time it draws a wall mesh:
    the 24 points before anything is cut off, the quads, the view's matrix. */
@@ -2394,7 +2440,7 @@ void Port_WallMesh(const void *key, int second, int culled, const float *screen,
     WallMesh *m;
     int i;
 
-    if (gPortResim || gsSkipFrame || gsInterp <= 0 || Port_TagBattleRenderActive() || quadCount <= 0 || quadCount > 15) {
+    if (gPortResim || gsSkipFrame || !interp_active() || Port_TagBattleRenderActive() || quadCount <= 0 || quadCount > 15) {
         return;
     }
     if (getenv("BT3_INTERP_WALLLOG") != NULL && atoi(getenv("BT3_INTERP_WALLLOG")) > 2) {
@@ -3367,12 +3413,13 @@ void GsGpu_Native(int effect) {
         gsAnchor = effect == 0x13 ? 0 : effect == 0x14 ? 4 : effect - 0x0F; /* 1 left, 2 right, 3 centre, 4 by position */
         return;
     }
-    if (effect == 0x26 || effect == 0x27) { /* the roster's chips: enlarged when decoded (texture_get) */
-        gsChipUp = effect == 0x26;
+    if (effect == 0x64 || effect == 0x65) { /* the roster's chips: enlarged when decoded (texture_get; BT3's 0x26 / 0x27,
+                                                  in BT4 widescreen menu parts) */
+        gsChipUp = effect == 0x64;
         return;
     }
-    if (effect == 0x24 || effect == 0x25) { /* 2D laid out on the whole window over a 3D scene (port_charsel.c) */
-        gsWhole2D = effect == 0x24;
+    if (effect == 0x62 || effect == 0x63) { /* 2D laid out on the whole window over a 3D scene (port_charsel.c; BT3's 0x24 / 0x25) */
+        gsWhole2D = effect == 0x62;
         return;
     }
     if (effect == 0x20 || effect == 0x21) { /* the glow chain begins / ends (target_lowres) */
@@ -3430,7 +3477,20 @@ void GsGpu_Native(int effect) {
 /* A new resolution multiplier: every render target is dropped and made again at the new size when the game next
    draws to it. Buffers that carry something over from the previous frame start empty for one frame. */
 static void interp_scale_changed(void);
+/* Between two frames: an online session began or ended under the online screens (see sScreenAside). */
+static void screen_scale_session(void) {
+    extern int Port_NetSession(void); /* net.c */
+    int aside = sScreenFloor4 && Port_NetSession();
+    if (aside == sScreenAside) {
+        return;
+    }
+    sScreenAside = aside;
+    gsPendingScale4 = aside ? sUserScale4 : (sUserScale4 > sScreenFloor4 ? sUserScale4 : sScreenFloor4);
+    fprintf(stderr, "bt3: online session %s: the online screens' resolution %s\n", aside ? "began" : "ended", aside ? "set aside" : "again");
+}
+
 static int scale_apply(void) {
+    screen_scale_session();
     if (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) {
         gsPendingScale4 = 0;
         return 0;
@@ -3691,13 +3751,13 @@ void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
     if (v->scale4 != now.scale4) {
-        int q = v->scale4 < 4 ? 4 : v->scale4 > 32 ? 32 : v->scale4;
+        int q = v->scale4 < 2 ? 2 : v->scale4 > 32 ? 32 : v->scale4;
         if (sScreenCap4) { /* (on the online screens: kept for after them, and drawn there at most at the cap) */
             sUserScale4 = q;
             q = q > sScreenCap4 ? sScreenCap4 : q;
         } else if (sScreenFloor4) { /* (on the online screens: kept for after them, drawn there at least at the floor) */
             sUserScale4 = q;
-            q = q < sScreenFloor4 ? sScreenFloor4 : q;
+            q = sScreenAside || q >= sScreenFloor4 ? q : sScreenFloor4;
         }
         gsPendingScale4 = q; /* applied between two frames */
     }
@@ -3800,8 +3860,13 @@ void GsDraw_ScreenScaleFloor(int floor4) {
         }
     } else if (floor4 <= 0 && sScreenFloor4) {
         sScreenFloor4 = 0;
+        sScreenAside = 0;
         gsPendingScale4 = sUserScale4 != gsScale4 ? sUserScale4 : 0;
     }
+}
+/* The floor set now (0: none): BT4's new select takes one only when nobody else has (menu/port_charsel.c). */
+int GsDraw_ScreenScaleFloorNow(void) {
+    return sScreenFloor4;
 }
 void GsDraw_ScreenScaleCap(int cap4) {
     if (cap4 > 0 && !sScreenCap4) {
@@ -3829,7 +3894,7 @@ int GsGpu_Init(void) {
             gsScale4 = Port_Setting("scale", 2) * 4;
         }
     }
-    gsScale4 = gsScale4 < 4 ? 4 : gsScale4 > 32 ? 32 : gsScale4;
+    gsScale4 = gsScale4 < 2 ? 2 : gsScale4 > 32 ? 32 : gsScale4;
     gsPendingScale4 = 0;
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);
@@ -3908,7 +3973,7 @@ renderer_ready:
     sTexPackOn = Port_Setting("texture_pack", 1) != 0;
     sSmooth2d = getenv("BT3_2D_SMOOTH") != NULL ? atoi(getenv("BT3_2D_SMOOTH")) != 0 : Port_Setting("smooth_2d", 1) != 0;
     if (sPerformanceMode) {
-        extern int gsInterp; gsInterp = 0;
+        extern int gsInterp, gsZeroFg; gsInterp = 0; gsZeroFg = 0;
         gsFxOff |= 1u | 2u | 32u; /* outline, glare, camera blur; keep attack effects */
         gsGlowPercent = 15; gsGlarePercent = 0; gsSharpBlur = 0;
         fprintf(stderr,"bt4: DX9 Performance: scale=1 outline=off glare=off camera-blur=off texture-pack=%s\n",sTexPackOn?"on":"off");
@@ -3938,6 +4003,7 @@ renderer_ready:
  * would jump far on screen (a camera cut, a teleport) is not blended, and when most are like that no in-between
  * picture is shown at all. */
 int gsInterp = -1;
+int gsZeroFg = -1;
 extern int Port_TagBattleRenderActive(void);
 static uint32_t sInterpBlkView[MAX_VU_UNIFORMS], sInterpPrevBlkView[MAX_VU_UNIFORMS]; /* the view each block is drawn in (a number made of its draws' scissor rectangle) */
 static float sInterpPrevRep[MAX_VU_UNIFORMS][3];
@@ -6083,6 +6149,9 @@ static void interp_present_log(char kind) {
 /* How many pictures a tick is shown as: 1 = the game's own (30 a second), 2 = one in-between picture (60), 4 = three
    (120), 8 = seven (240). The setting "interp" is 0..3. */
 static int interp_steps(void) {
+    if (gsZeroFg >= 2 && !Port_NetActive()) {
+        return gsZeroFg <= 4 ? gsZeroFg : 4;
+    }
     return gsInterp <= 0 ? 1 : gsInterp == 1 ? 2 : gsInterp == 2 ? 4 : 8;
 }
 
@@ -6435,10 +6504,13 @@ void GsGpu_FrameEnd(void) {
             /* An explicit native-30 choice is not an obsolete profile. */
             gsInterp = getenv("BT3_INTERP") != NULL ? atoi(getenv("BT3_INTERP")) : Port_Setting("interp", 1);
             gsInterp = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
+            gsZeroFg = Port_Setting("zero_fg", 0);
+            if (gsZeroFg != 2 && gsZeroFg != 3 && gsZeroFg != 4) gsZeroFg = 0;
+            if (gsZeroFg >= 2) gsInterp = 0;
         }
         /* Allocate the interpolation history only when it is actually enabled,
            including when enabled later from F1. Native rendering needs none. */
-        if (gsInterp > 0 && sInterpPrev == NULL) {
+        if (interp_active() && sInterpPrev == NULL) {
             sInterpPrev = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
             sInterpBlend = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
             sInterpPrevSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
@@ -6456,6 +6528,7 @@ void GsGpu_FrameEnd(void) {
                 free(sInterpPrevPrims);sInterpPrevPrims=NULL;free(sInterpPrims);sInterpPrims=NULL;
                 free(sInterpPrimUsed);sInterpPrimUsed=NULL;
                 gsInterp=0;
+                gsZeroFg=0;
                 fprintf(stderr,"bt3: interpolation history allocation failed; using native presentation\n");
             }
         }
@@ -6470,11 +6543,11 @@ void GsGpu_FrameEnd(void) {
             sInterpSteps = (interp_steps() < sInterpCap ? interp_steps() : sInterpCap) * (int)blanks / 2;
             sInterpTickNs = (uint64_t)blanks * Port_BlankNs();
         }
-        if (gsInterp > 0) {
+        if (interp_active()) {
             interp_signatures(sInterpSig);
             sInterpPrimCount = interp_prims(sInterpPrims);
         }
-        if (gsInterp > 0 && sInterpSteps > 1 && interp_build(getenv("BT3_INTERP_T") != NULL ? (float)atof(getenv("BT3_INTERP_T")) : 1.0f / (float)sInterpSteps, 1)) {
+        if (interp_active() && sInterpSteps > 1 && interp_build(getenv("BT3_INTERP_T") != NULL ? (float)atof(getenv("BT3_INTERP_T")) : 1.0f / (float)sInterpSteps, 1)) {
             uint64_t before;
 
             sInterpSaved.verts = gsVertCount;
@@ -6514,13 +6587,13 @@ void GsGpu_FrameEnd(void) {
             /* Smooth motion on and the tick due more than one picture, but not blendable (a cut): its picture is shown
                now and again at the in-between pictures' moments (sInterpRepeat), from the same list, kept as an
                in-between tick keeps it. Not where nothing is shown (BT3_INTERP_REALONLY, a run without pictures). */
-            int repeat = gsInterp > 0 && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
+            int repeat = interp_active() && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
                          getenv("BT3_INTERP_NOREPEAT") == NULL &&
                          /* not when the resolution changes after this picture (scale_apply below): every render target the
                             kept list draws to is dropped there, and replaying it crashed in SDL (BeginRenderPass on a
                             released texture: a player's log, Xclipse 530, smooth motion on, 1x to 1.25x at a fight's start) */
                          (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4);
-            if (gsInterp > 0) {
+            if (interp_active()) {
                 interp_remember();
                 gInterpSkipped++;
             }

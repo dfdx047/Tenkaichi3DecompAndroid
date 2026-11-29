@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1: special shortcuts on the touch controller (SpecialShortcuts.kt, TouchPadView, SpecialMoves.kt) -->
+<resources>
+    <string name="sp11_title">Special shortcuts</string>
+    <string name="sp11_intro">Extra buttons that make specials easier. Your current buttons stay as they are.</string>
+    <string name="sp11_help">Help</string>
+    <string name="sp11_classic_note">They only appear in the Game-specific layout.</string>
+    <string name="sp11_place_note">Move, resize or hide them in Edit layout, like any other button.</string>
+
+    <string name="sp11_smart_title">Smart special</string>
+    <string name="sp11_smart_caption">Tap: Blast 2 · Double tap: other Blast 2 · Hold: Ultimate</string>
+    <string name="sp11_smart_help">One button for your Blast 2 moves and your Ultimate.\n\n• Tap: Blast 2 (L2 + Triangle).\n• Double tap: the other Blast 2 (L2 + Up + Triangle).\n• Hold until the ring around the button fills: Ultimate (L2 + Down + Triangle).\n\nAfter a single tap the button waits a moment (the double-tap window) to be sure no second tap is coming, so it never sends the wrong move. Holding sends only the Ultimate. Let go before the ring is full to cancel.\n\nThe button presses L2, then the direction, then Triangle, just as you would on a controller, so the game asks for the same Ki and conditions as always (the Ultimate needs Max Power mode).</string>
+    <string name="sp11_smart_badge">SP</string>
+    <string name="sp11_hold_time">Hold time for the Ultimate</string>
+    <string name="sp11_tap_window">Double-tap window</string>
+
+    <string name="sp11_ring_title">Hold-to-choose ring</string>
+    <string name="sp11_ring_caption">Hold, slide to a move, let go to use it.</string>
+    <string name="sp11_ring_help">Press and hold the button: a ring of moves opens around it.\n\n• Slide your finger to a move and let go to use it: Blast 1, Blast 2, the other Blast 2 (↑), Ultimate or Transform.\n• Let go in the centre (✕) to cancel: nothing is sent.\n\nEach release sends one move, the one you chose, and nothing else.\n\nTransform taps R3, the same as the R3 button. Holding a direction on the stick at that moment picks another form, as on a controller.</string>
+
+    <string name="sp11_demo_tap">Tap</string>
+    <string name="sp11_demo_double">Double tap</string>
+    <string name="sp11_demo_hold">Hold</string>
+    <string name="sp11_demo_choose">Slide and let go</string>
+    <string name="sp11_demo_cancel">Centre: cancel</string>
+
+    <string name="sp11_move_blast1">Blast 1</string>
+    <string name="sp11_move_blast2">Blast 2</string>
+    <string name="sp11_move_blast2_alt">Blast 2 ↑</string>
+    <string name="sp11_move_ultimate">Ultimate</string>
+    <string name="sp11_move_transform">Transform</string>
+</resources>

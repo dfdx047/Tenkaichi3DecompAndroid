@@ -340,6 +340,7 @@
     <string name="tag_team">Mod Tag Team</string>
     <string name="tag_team_text">Até dez lutadores: SELECT no menu principal abre Batalha em Equipe, Todos Contra Todos e os ajustes do mod. Vale na próxima vez que o jogo abrir.</string>
     <string name="gpu_opt_lite">Modo Lite: thread de renderização, brilho e reflexo desligados</string>
+    <string name="gpu_opt_done">Perfil gráfico aplicado.</string>
     <string name="bt4_weak_cpu">Este aparelho tem pouca CPU para o BT4: a luta vai rodar abaixo da velocidade normal.</string>
     <string name="orientation">Orientação da tela</string>
     <string name="orientation_landscape">Paisagem</string>
@@ -372,12 +373,14 @@
     <string name="online_iso_notice">Para o online do BT3 funcionar corretamente, use a ISO do disco americano (SLUS-21678), sem modificações. ISO modificada ou de outra cópia pode não parear ou dessincronizar.</string>
     <string name="online_explain">O online é jogado pelo menu do jogo: abra Dragon Net Battle e escolha Criar sala, Entrar em sala, Partida rápida ou Classificatória. Wi-Fi deixa as lutas mais estáveis.</string>
     <string name="lastrun_data_title">O jogo fechou: problema nos dados do jogo</string>
-    <string name="lastrun_data">O jogo parou porque um arquivo da imagem de disco importada está faltando, danificado ou modificado. O Dragon Rage precisa de uma imagem de disco americana sem modificações (SLUS-21678). Importe a ISO de novo (Dados do jogo → Importar); se ela foi modificada ou um mod alterou os arquivos, use um dump limpo.</string>
+    <string name="lastrun_data">O jogo parou porque um arquivo da imagem de disco importada está faltando, danificado ou modificado. O Dragon Rage precisa de uma imagem de disco sem modificações (%1$s). Importe a ISO de novo (Dados do jogo → Importar); se ela foi modificada ou um mod alterou os arquivos, use um dump limpo.</string>
     <string name="lastrun_memory_title">O jogo fechou: memória insuficiente</string>
     <string name="lastrun_memory">O celular não conseguiu dar ao jogo a memória que ele precisa. Feche outros apps, reinicie o celular e tente de novo; diminuir a resolução e desligar os pacotes de textura também ajudam.</string>
     <string name="lastrun_engine_title">O jogo fechou: o motor não iniciou</string>
     <string name="lastrun_engine">O motor do jogo não conseguiu iniciar neste celular. Tente o outro renderizador (Configurações → Renderizador) e, se usa um driver customizado, volte para o driver do sistema.</string>
     <string name="lastrun_crash_title">O jogo fechou inesperadamente</string>
+    <string name="lastrun_driver_title">O driver de vídeo foi desligado</string>
+    <string name="lastrun_driver">O jogo fechou ao iniciar com o driver de vídeo personalizado, então voltou ao driver do sistema. O driver continua importado: você pode escolhê-lo de novo nas configurações.</string>
     <string name="lastrun_crash">A última execução terminou com um travamento. Se acontecer de novo, exporte o log e mande para a gente (Discord ou GitHub) com o modelo do seu celular. Trocar o renderizador ou o driver da GPU costuma ajudar.</string>
     <string name="err_mod_incompatible">Esta imagem de disco foi modificada de um jeito que o Dragon Rage não consegue rodar (o DBZP.BIN dela é menor do que o jogo precisa). Use um dump americano sem modificações (SLUS-21678).</string>
     <string name="err_copy_short">%1$s não foi copiado por completo (armazenamento cheio ou o arquivo não pôde ser lido). Libere espaço e importe de novo.</string>
@@ -385,7 +388,7 @@
     <string name="astc_text">Experimental, desligado por padrão. Guarda uma cópia comprimida das imagens dos pacotes de textura no formato que as GPUs de celular leem (Mali, Adreno…), feita pela CPU em segundo plano na primeira vez que cada uma é usada: menos memória, mas a conversão usa CPU enquanto você joga.</string>
     <string name="renderer_mali_gl">Nas GPUs Mali o OpenGL ES é várias vezes mais lento nas lutas que o Vulkan (numa Mali-G52: cerca de 4 quadros por segundo contra 12 a 26, com o jogo na velocidade certa). Use Automático, a não ser que o Vulkan não abra neste celular.</string>
     <string name="textures_help_title">Como funcionam os pacotes de textura</string>
-    <string name="textures_help">1. Baixe um pacote HD feito para este jogo no PCSX2 ou AetherSX2/NetherSX2 (versão americana, SLUS-21678). Pacotes da versão japonesa ou europeia não batem.\n2. Toque em Adicionar pack e escolha o .zip do pacote (não renomeie os arquivos de dentro). Pacote que veio em .rar ou .7z: extraia e compacte a pasta de novo como .zip antes (ZArchiver ou RAR no celular, 7-Zip no PC). Extraído, um pacote ocupa várias vezes o tamanho do zip: o grande do SLUS-21678 precisa de uns 11 GB livres.\n3. O pacote aparece aqui embaixo com quantas texturas tem. Deixe \"Usar packs de texturas\" ligado e comece uma luta: as texturas mudam conforme o jogo carrega.\nSe o pacote não instalar, ou instalar e nada mudar numa luta, o app salva sozinho um log na pasta Downloads e mostra o nome dele: mande esse arquivo para a gente.</string>
+    <string name="textures_help">1. Baixe um pacote HD feito para este jogo no PCSX2 ou AetherSX2/NetherSX2 para esta versão (%1$s). Pacotes de outras versões não batem.\n2. Toque em Adicionar pack e escolha o .zip do pacote (não renomeie os arquivos de dentro). Pacote que veio em .rar ou .7z: extraia e compacte a pasta de novo como .zip antes (ZArchiver ou RAR no celular, 7-Zip no PC). Extraído, um pacote ocupa várias vezes o tamanho do zip: os maiores precisam de uns 11 GB livres.\n3. O pacote aparece aqui embaixo com quantas texturas tem. Deixe \"Usar packs de texturas\" ligado e comece uma luta: as texturas mudam conforme o jogo carrega.\nSe o pacote não instalar, ou instalar e nada mudar numa luta, o app salva sozinho um log na pasta Downloads e mostra o nome dele: mande esse arquivo para a gente.</string>
     <string name="textures_help_log">Outro problema com as texturas? Salve um log aqui e mande para a gente no Discord ou GitHub.</string>
     <string name="texfail_title">Este pacote de textura não pôde ser instalado</string>
     <string name="log_saved_title">Log salvo</string>
@@ -441,7 +444,7 @@
     <string name="bt4_tagline">Budokai Tenkaichi 4 · Team BT4</string>
     <string name="bt4_game_data_intro">Escolha sua imagem do mod da Team BT4, Beta 14 Rev2, em inglês ou em espanhol. Os arquivos do jogo são copiados dela (uns 5,7 GB, alguns minutos) e cada um é conferido; depois a imagem não é mais necessária.</string>
     <string name="bt4_engine_included">O motor do Budokai Tenkaichi 4 está nesta versão.</string>
-    <string name="bt4_engine_missing">Esta versão ainda não tem o motor do Budokai Tenkaichi 4 (libbt4.so). A imagem já pode ser configurada.</string>
+    <string name="bt4_engine_missing">Esta versão ainda não tem o motor do Budokai Tenkaichi 4 (libbt4dec.so). A imagem já pode ser configurada.</string>
     <string name="tag_lite">Gráficos leves no Tag Team</string>
     <string name="tag_lite_text">Só no Tag Team: resolução menor, sem sombras, menos efeitos. Para jogar mais liso em celulares fracos. Também no menu durante a luta.</string>
     <string name="tag_lite_offer">O seu aparelho é mais fraco. Ligar o Gráfico leve para o jogo rodar mais liso?</string>
@@ -452,18 +455,7 @@
     <string name="adpf_text">Avisa o Android quanto tempo cada quadro leva (Android 13 ou mais novo), para a CPU ficar rápida nos momentos pesados em vez de baixar entre os quadros. Vale na próxima vez que o jogo abrir.</string>
     <string name="sustained">Desempenho sustentado</string>
     <string name="sustained_text">Pede ao Android clocks estáveis que o celular aguenta por muito tempo, em vez dos mais altos (onde o aparelho suporta). Menos calor e menos quedas em sessões longas; o pico pode ficar um pouco menor.</string>
-    <string name="bt4_aspect_hint">O mod desenha a imagem em 16:9: 16:9 mostra como a Team BT4 fez. 4:3 é o quadro do PlayStation 2 como ele é (os personagens ficam mais finos); Tela estica para a tela toda.</string>
-    <string name="bt4_fps60">60 fps nas lutas (experimental)</string>
-    <string name="bt4_fps60_text">A luta roda a 60 quadros por segundo (o modo do BT3-Recomp, como na versão de PC do mod). Pesa muito na CPU: se o aparelho não aguentar 60 (menos de 57 por segundo durante 3 s de luta), volta sozinho para 30.</string>
-    <string name="bt4_fps60_dropped">Este aparelho não aguenta 60 fps nas lutas do BT4; voltando para 30.</string>
-    <string name="bt4_renderer_dropped">Este aparelho não aguenta o BT4 com o renderizador ARMSX2: Dragon Rage na próxima vez que abrir. Dá para trocar em Ajustes.</string>
-    <string name="bt4_renderer">Renderizador do Budokai Tenkaichi 4</string>
-    <string name="bt4_renderer_armsx2">ARMSX2</string>
-    <string name="bt4_renderer_dr">Dragon Rage (experimental)</string>
-    <string name="bt4_renderer_nominum">Nominum (teste)</string>
-    <string name="bt4_renderer_text">ARMSX2: o renderizador do emulador de PlayStation 2 (o do PCSX2, com as correções do ARMSX2 para Mali e Adreno), a imagem mais fiel. Dragon Rage (experimental): o renderizador do Budokai Tenkaichi 3, mais leve em aparelho fraco, com falhas em parte do cenário do BT4. Sem escolha sua, os aparelhos fracos usam o Dragon Rage, e também o aparelho em que o ARMSX2 fica abaixo de 27 atualizações por segundo na luta. Os dois usam a resolução, a proporção e a escolha Vulkan ou OpenGL ES acima. Vale na próxima vez que o jogo abrir.</string>
     <string name="bt4_err_not_bt4">Esta imagem não é o Budokai Tenkaichi 4 (não tem SLUS_219.78). Encontrado: %1$s. É preciso o mod do Team BT4, Beta 14 Rev2.</string>
-    <string name="bt4_err_version">Esta imagem é outra versão do mod: o jogo foi recompilado para a Beta 14 Rev2 (SLUS-219.78). O SLUS_219.78 da sua imagem tem %1$d bytes (SHA-256 %2$s…); este precisa de 2115688 bytes (224525C5…). Um arquivo chamado Rev2 ainda pode ter outra compilação: pegue a imagem da Beta 14 Rev2 na versão publicada pela Team BT4.</string>
     <string name="bt4_err_permission">O Android não deixou o app continuar lendo esta imagem. Mova ela para Downloads ou para o armazenamento do celular e escolha de novo.</string>
     <string name="err_iso_packed">Este arquivo é um %1$s compactado, não a imagem do disco. Extraia primeiro (com o ZArchiver, por exemplo) e escolha o .iso que estiver dentro. Imagens CHD e CSO precisam ser convertidas de volta para .iso (chdman / maxcso no PC).</string>
     <string name="err_iso_web_page">Este arquivo é uma página da web, não o jogo: o link de download salvou a página no lugar do arquivo. Baixe a ISO de novo e escolha o .iso.</string>
@@ -475,6 +467,8 @@
     <string name="select_classic">Clássica</string>
     <string name="select_classic_text">A tela original do jogo.</string>
     <string name="select_style_text">Para o BT3 e o Tag Team. Vale na próxima vez que o jogo abrir; dá para trocar em Ajustes.</string>
+    <string name="select_new_text_bt4">Grade, lutador 3D grande descendo do céu, Visualizar Equipe, em grafite e prata.</string>
+    <string name="select_style_text_bt4">Para o Budokai Tenkaichi 4. Cada jogador vê a que escolheu: no online, o outro pode usar a outra e nada muda para ele. Vale na próxima vez que o jogo abrir.</string>
     <string name="select_style_ok">Usar esta</string>
     <string name="tp_title">Toque Pro</string>
     <string name="tp_intro">Ajuste o controle na tela para jogar sem controle físico, também no online: como o analógico segue o polegar, o tamanho de cada botão para o toque e o que fica segurado sozinho.</string>
@@ -550,4 +544,9 @@
     <string name="bt4dec_err_file">Um arquivo da imagem não é o da Beta 14 Rev2 (%1$s): a imagem pode estar danificada. Nada foi instalado.</string>
     <string name="bt4dec_err_space">Falta espaço: o jogo precisa de %1$d MB livres e há %2$d MB.</string>
     <string name="bt4dec_data_ok">Beta 14 Rev2 verificada · %1$d arquivos · %2$s</string>
+    <string name="tab_scripts">Scripts (%1$d)</string>
+    <string name="count_scripts">%1$d mod(s) de script</string>
+    <string name="scripts_how">Mods de script (Lua, feitos para o port de PC) desenham um HUD novo, mudam a câmera da luta ou o visual. Adicione aqui um .zip com mod.lua ou um arquivo .lua; ligue e ajuste no jogo: botão voltar &gt; Interface &gt; Mods de script (ou START + SELECT no controle, página Mods). Eles não mudam nada da luta: o online continua funcionando com quem não tem mods.</string>
+    <string name="scripts_empty">Nenhum mod de script</string>
+    <string name="scripts_empty_text">Os exemplos (HUD, câmera e visual modernos) vêm com o app, desligados: ligue no jogo, botão voltar &gt; Interface &gt; Mods de script.</string>
 </resources>

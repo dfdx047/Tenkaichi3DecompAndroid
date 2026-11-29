@@ -132,6 +132,9 @@ extern "C" unsigned Port_TouchButtons(void); // gs/gs_input.c: the on-screen con
 #endif
 extern "C" void Port_UiNotice(const char *text);
 static void spec_view_next(void);               // watching a match: the next view (player 1, player 2, both)
+void ModsUi_Tab(void);                          // gs/mods_ui.cpp: the settings window's Mods tab
+void ModsUi_Draw(void);                         // ... the script mods' shapes over the picture
+extern "C" int Mods_HudActive(void);            // gs/mods.c: they drew something at the last blank
 static const char *spec_view_name(int view);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sTagSettingsRequest;
@@ -1177,8 +1180,18 @@ static void build_net(void) {
     }
 }
 
+#ifdef __ANDROID__
+static void open_game_menu(void);
+#endif
+
 void Ui_Toggle(void) {
     if (sReady && !sQuit) {
+#ifdef __ANDROID__
+        if (!sOpen) {
+            open_game_menu();
+            return;
+        }
+#endif
         set_open(!sOpen);
     }
 }
@@ -2478,6 +2491,19 @@ static void touch_scroll(void) {
 #ifdef __ANDROID__
 // "Quit to the launcher": the activity (GameActivity.quitToApp) brings the launcher forward and ends the game's own
 // process, which cannot be started again in place (the engine needs the fixed addresses a fresh process has).
+static void open_game_menu(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
+    jclass cls = act != NULL ? env->GetObjectClass(act) : NULL;
+    jmethodID m = cls != NULL ? env->GetMethodID(cls, "openGameMenu", "()V") : NULL;
+    if (m != NULL) {
+        env->CallVoidMethod(act, m);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); }
+    } else if (env != NULL) {
+        env->ExceptionClear();
+    }
+}
+
 static void quit_to_app(void) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
@@ -2514,7 +2540,7 @@ static void build(void) {
         open = false;
     }
     if (sForceTab < 0 && (pad_pressed(ImGuiKey_GamepadL1) || pad_pressed(ImGuiKey_GamepadR1))) {
-        const int tabCount = getenv("BT3_TAG_TEAM") ? 9 : 8;
+        const int tabCount = getenv("BT3_TAG_TEAM") ? 10 : 9; /* (Mods 8; the Tag Team's Mod Settings 9) */
         sForceTab = (sTab + (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ? tabCount - 1 : 1)) % tabCount;
         sPadTab = true;
     }
@@ -2646,7 +2672,8 @@ static void build(void) {
             if (tab("Cheats", 5)) { cheats_tab(); ImGui::EndTabItem(); }
             if (tab("Misc", 6)) { misc_tab(); ImGui::EndTabItem(); }
             if (tab("Online", 7)) { online_tab(); ImGui::EndTabItem(); }
-            if (getenv("BT3_TAG_TEAM") && tab(Port_TagText("Mod Settings"), 8)) {
+            if (tab("Mods", 8)) { ModsUi_Tab(); ImGui::EndTabItem(); }
+            if (getenv("BT3_TAG_TEAM") && tab(Port_TagText("Mod Settings"), 9)) {
                 TagHud_Settings();
                 ImGui::EndTabItem();
             }
@@ -3325,10 +3352,11 @@ static bool frame_build(void) {
     Uint64 now = SDL_GetTicks();
     bool saving = save_icon_on(now) && sReady && gUiPresentW > 0 && gUiPresentH > 0;
     bool watched = sReady && Port_NetWatchers() > 0 && !sOpen;  // a player's: who watches the match
+    bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
     meter_count();
     sBuilt = false;
     bool upd = updLine[0] != '\0';
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !TagHud_Visible() && !TagNet_Enabled())) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !TagHud_Visible() && !TagNet_Enabled() && !mods)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3372,6 +3400,7 @@ static bool frame_build(void) {
     if (bars) {
         bars_draw();
     }
+    ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
     if (sOpen) {
         if (sNet) {
             build_net();

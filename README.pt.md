@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="../../releases"><img alt="Release" src="https://img.shields.io/github/v/release/dfdx047/Tenkaichi3DecompAndroid?label=release&color=ff8a1f"></a>
+  <a href="../../releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/dfdx047/Tenkaichi3DecompAndroid/total?label=downloads&color=2eb85c"></a>
   <a href="../../actions/workflows/android.yml"><img alt="Android build" src="https://github.com/dfdx047/Tenkaichi3DecompAndroid/actions/workflows/android.yml/badge.svg"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%2010%2B%20·%20arm64-1e4fa8">
   <a href="https://discord.gg/6XXxT547Qx"><img alt="Discord" src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white"></a>
@@ -23,13 +24,8 @@
 ---
 
 > [!IMPORTANT]
-> **Status (1.0.2): três jogos no mesmo app, nativos em Android arm64.** O **Toque Pro** refaz o controle na tela para
-> jogar sem controle físico, e uma **seleção de personagens nova** vem como opção. O **Budokai Tenkaichi 2** agora só pede
-> a ISO, com online entre dois aparelhos. O **Budokai Tenkaichi 3** ganha o **Dragon Net Online**, com lobbies, espectadores
-> e Classificatória, e o **Tag Team Mod** como opção, também online. O **Budokai Tenkaichi 4** agora roda o
-> **BT4decomp**, a decompilação do NauTaro, com a Beta 14 Rev2 em inglês ou espanhol. Instala por cima da 1.0.x, da 0.9.0
-> e da 0.8.x, sem desinstalar. Em inglês, português e espanhol. Veja as [novidades da 1.0.2](#novidades-da-102), as
-> [da 1.0](#novidades-da-10) e os [números](#números-09-e-10).
+> **Status (1.1.0): três jogos Dragon Ball Z Budokai Tenkaichi nativos em um único app Android arm64.**
+> Traz **ZeroFG (geração de quadros 2x/3x/4x offline)** no **BT3, BT4 e BT2**, nova **tela de seleção com animação da Esfera de 4 Estrelas e cortes diagonais** + **música ambiente e efeitos sonoros sutis por jogo**, **suporte total a controles físicos em toda a launcher** (`Automático / Só Toque / Só Controle` + atalhos personalizáveis), novo **menu lateral minimalista in-game** com tema de cada jogo (aberto pelo Voltar ou `START + SELECT`), **mapeamento de controle físico P1 e P2 + hotkeys** nos 3 jogos, **mods em Lua** no BT3, **seleção de personagens 3D** no BT3 e BT4, **otimização automática por nível de GPU** e **Dragon Net Online**. Instala por cima da 1.0.x / 0.9.0 / 0.8.x mantendo saves, ajustes e ISOs. Disponível em **Português, Inglês e Espanhol**.
 
 Este repositório **não contém nenhum dado do jogo**. Você precisa da sua própria cópia de cada jogo em `.iso`: **BT3
 americano (SLUS-21678)**, **BT2 americano (SLUS-21441)** e **o mod BT4 da Team BT4, Beta 14 Rev2 (SLUS-219.78), em inglês ou espanhol**. O app lê
@@ -42,10 +38,19 @@ renderização, som e controles por baixo. O Dragon Rage leva isso para o Androi
 
 | Parte | Onde | Estado |
 |---|---|---|
-| **App launcher** (Kotlin, Jetpack Compose, Material 3; inglês, português e espanhol) | [`android/`](android) | ✅ Pronto |
-| **Budokai Tenkaichi 3** (o código C do port, compilado para arm64 como `libbt3.so`) | `src/`, `include/`, `port/` | ✅ Roda em Snapdragon, Mali, Xclipse e PowerVR; ajustado por nível de GPU |
-| **Budokai Tenkaichi 4** (o BT4decomp, [decompilação do NauTaro](https://github.com/NauTaro/DBZ-BT4-Tag-Team-Decomp) do mod da Team BT4, como `libbt4dec.so`) | branch `bt4dec-proto` | 🧪 Experimental |
-| **Budokai Tenkaichi 2** (recompilado como `libbt2.so`) | `bt2/` | ✅ Luta, saves e online |
+| **App launcher** (Kotlin, Jetpack Compose, Material 3; português, inglês e espanhol) | [`android/`](android) | ✅ Pronto (perfil automático por GPU + presets rápidos) |
+| **Budokai Tenkaichi 3** (nativo arm64 `libbt3.so`) | `src/`, `include/`, `port/` | ✅ Dragon Net Online, Tag Team, mods Lua, ZeroFG |
+| **Budokai Tenkaichi 4** (BT4decomp, [decompilação do NauTaro](https://github.com/NauTaro/DBZ-BT4-Tag-Team-Decomp) como `libbt4dec.so`) | `bt4/` | ✅ Seleção 3D, Dragon Net Online, ZeroFG |
+| **Budokai Tenkaichi 2** (recompilado como `libbt2.so`) | `bt2/` | ✅ Vulkan Rápido + paraLLEl-GS, 2P local, Online 1P vs 2P, ZeroFG |
+
+## Novidades da 1.1.0
+
+- **ZeroFG Frame Generation (2x / 3x / 4x, Offline)** no **BT3, BT4 e BT2**, com controle ao vivo no menu lateral, ativação automática de alta taxa de atualização (Hz) e desligamento automático no online.
+- **Menu Lateral Minimalista In-Game** nos 3 jogos: compacto, translúcido e com as cores de cada jogo, reunindo opções em tempo real, selo `Reiniciar` onde necessário, perfis rápidos de GPU e acesso direto ao **Desbloquear Tudo**. Aberto por `START + SELECT` ou botão Voltar.
+- **Controle Físico (P1 e P2) + Atalhos (Hotkeys)** no **BT3, BT4 e BT2**: suporte a 2 controles simultâneos (multiplayer local), presets PS2/Xbox e Nintendo, zona morta, legendas específicas de cada jogo e hotkeys (Menu lateral, FPS, Acelerar, Mostrar/Ocultar Touch, Sair rápido).
+- **Mods em Lua (BT3)**: mods de HUD, câmera e visual (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) seguros no online.
+- **Otimização Automática por GPU**: configuração padrão inteligente na primeira execução (além dos botões rápidos *Auto / Ultra Leve / Equilibrado / Qualidade*) e remoção do pulo de quadros para eliminar travamentos e latência.
+- **Melhorias no BT4**: nova seleção de personagens 3D e matchmaking atualizado no Dragon Net.
 
 ## Novidades da 1.0.2
 

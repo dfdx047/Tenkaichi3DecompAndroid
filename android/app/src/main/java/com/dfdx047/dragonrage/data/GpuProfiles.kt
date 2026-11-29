@@ -93,14 +93,16 @@ object GpuProfiles {
         return !(Regex("mali-g57(?!\\d)").containsMatchIn(n) && maliCores(gpu) !in 1..2)
     }
 
+    enum class Preset { AUTO, ULTRA_LITE, BALANCED, QUALITY }
+
     fun profile(gpu: String): Profile? {
         val t = tierOf(gpu)
         return when (t) {
-            0 -> Profile(gpu, 0, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 1, fxOffAdd = 16 or 32, filter = 0)
-            1 -> Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 1, fxOffAdd = 32, filter = 0)
-            2 -> Profile(gpu, 2, scale4 = 6, interp = 0, fragDepth = 0, frameSkip = 1, fxOffAdd = 0, filter = 0)
-            3 -> Profile(gpu, 3, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 1, fxOffAdd = 0, filter = 0)
-            4 -> Profile(gpu, 4, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 1, fxOffAdd = 0, filter = 0)
+            0 -> Profile(gpu, 0, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 8 or 16 or 32, filter = 0)
+            1 -> Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+            2 -> Profile(gpu, 2, scale4 = 6, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 0, filter = 0)
+            3 -> Profile(gpu, 3, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 0, fxOffAdd = 0, filter = 0)
+            4 -> Profile(gpu, 4, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 0, fxOffAdd = 0, filter = 0)
             else -> null
         }?.let { p ->
             val n = gpu.lowercase().replace(Regex("\\s+"), " ")
@@ -108,20 +110,81 @@ object GpuProfiles {
         }
     }
 
-    /** Writes the profile's settings (the player said yes); the tier is kept so that it is not offered again. */
+    /** Writes the profile's settings; the tier is kept so automatic first-run profiling runs once. */
     fun apply(p: Profile, s: EngineSettings) {
         s.set(EngineSettings.SCALE4, p.scale4)
         s.set(EngineSettings.SCALE, (p.scale4 + 2) / 4)
         s.set(EngineSettings.INTERP, p.interp)
+        s.set(EngineSettings.ZERO_FG, 0)
         s.set(EngineSettings.FRAG_DEPTH, p.fragDepth)
-        s.set(EngineSettings.FRAME_SKIP, p.frameSkip)
-        s.set(EngineSettings.FX_OFF, s.get(EngineSettings.FX_OFF, 0) or p.fxOffAdd)
+        s.set(EngineSettings.FRAME_SKIP, 0)
+        s.set(EngineSettings.FX_OFF, p.fxOffAdd)
         s.set(EngineSettings.FILTER, p.filter)
+        s.set(EngineSettings.ADPF, 1)
         if (p.lite) {
             s.set(EngineSettings.LITE, 1)
             s.set(EngineSettings.GLOW, 0)
             s.set(EngineSettings.GLARE, 0)
+            s.set(EngineSettings.TAG_LITE, 1)
+        } else {
+            s.set(EngineSettings.LITE, 0)
+            s.set(EngineSettings.GLOW, if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT)
+            s.set(EngineSettings.GLARE, if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT)
+            if (p.tier <= 1) s.set(EngineSettings.TAG_LITE, 1)
         }
         s.set(EngineSettings.GPU_TIER, p.tier)
+    }
+
+    /** One-tap preset for non-technical players (both launcher and in-game side menu). */
+    fun applyPreset(preset: Preset, gpu: String, s: EngineSettings) {
+        when (preset) {
+            Preset.AUTO -> {
+                val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+                apply(p, s)
+            }
+            Preset.ULTRA_LITE -> {
+                s.set(EngineSettings.SCALE4, 3)
+                s.set(EngineSettings.SCALE, 1)
+                s.set(EngineSettings.INTERP, 0)
+                s.set(EngineSettings.ZERO_FG, 0)
+                s.set(EngineSettings.FRAG_DEPTH, 0)
+                s.set(EngineSettings.FRAME_SKIP, 0)
+                s.set(EngineSettings.FX_OFF, 1 or 2 or 4 or 8 or 16 or 32)
+                s.set(EngineSettings.GLOW, 0)
+                s.set(EngineSettings.GLARE, 0)
+                s.set(EngineSettings.FILTER, 0)
+                s.set(EngineSettings.LITE, 1)
+                s.set(EngineSettings.TAG_LITE, 1)
+                s.set(EngineSettings.ADPF, 1)
+            }
+            Preset.BALANCED -> {
+                s.set(EngineSettings.SCALE4, 6)
+                s.set(EngineSettings.SCALE, 2)
+                s.set(EngineSettings.INTERP, 0)
+                s.set(EngineSettings.ZERO_FG, 0)
+                s.set(EngineSettings.FRAG_DEPTH, 0)
+                s.set(EngineSettings.FRAME_SKIP, 0)
+                s.set(EngineSettings.FX_OFF, 32)
+                s.set(EngineSettings.GLOW, 50)
+                s.set(EngineSettings.GLARE, 50)
+                s.set(EngineSettings.FILTER, 0)
+                s.set(EngineSettings.LITE, 0)
+                s.set(EngineSettings.ADPF, 1)
+            }
+            Preset.QUALITY -> {
+                s.set(EngineSettings.SCALE4, 8)
+                s.set(EngineSettings.SCALE, 2)
+                s.set(EngineSettings.INTERP, 1)
+                s.set(EngineSettings.ZERO_FG, 0)
+                s.set(EngineSettings.FRAG_DEPTH, 1)
+                s.set(EngineSettings.FRAME_SKIP, 0)
+                s.set(EngineSettings.FX_OFF, 0)
+                s.set(EngineSettings.GLOW, 60)
+                s.set(EngineSettings.GLARE, 60)
+                s.set(EngineSettings.FILTER, 0)
+                s.set(EngineSettings.LITE, 0)
+                s.set(EngineSettings.ADPF, 1)
+            }
+        }
     }
 }

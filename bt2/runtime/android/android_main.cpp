@@ -348,11 +348,14 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* ar
         {
             std::error_code match_error;
             if(fs::exists(user/"online_session",match_error) && fs::is_directory(user/"online-card",match_error)) {
+                setEnv("BT2_ONLINE_MATCH","1");
                 setEnv("BT2_CARD_FOLDER",(user/"online-card").string());
                 setEnv("BT2_SIXTY_FPS","");
                 setEnv("BT2_GAME_PATCHES","widescreen");
                 setEnv("BT2_SCREEN_ASPECT","");
                 std::fprintf(stderr,"Online match: the memory card is user/online-card; 60 fps off, the widescreen patch on\n");
+            } else {
+                unsetenv("BT2_ONLINE_MATCH");
             }
         }
         setEnv("BT2_SHADER_CACHE",(user/"shader-cache.bin").string()); // gs/gpu/gpu_gs_backend.cpp

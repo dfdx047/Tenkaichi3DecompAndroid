@@ -4,6 +4,8 @@
 // full screen, display, V-sync or keyboard bindings. Its text is in English, Portuguese or Spanish: the launcher's
 // language (setting "dr_lang", written by the app), else the system's.
 #include <sys/system_properties.h>
+#include <math.h>
+#include "mods.h" // (the script mods: page_mods)
 
 extern "C" int gGsFragDepth; // gs_draw.c: draws may write depth from the fragment shader (precise depth)
 
@@ -259,16 +261,17 @@ static void page_performance(PortVideo &v) {
         }
     }
     {
-        static const int vals[] = {0, 1, 2};
-        const char *names[] = {T("Off (30)", "Desligado (30)", "Apagado (30)"), "60", "120"};
-        int smooth = gsInterp < 0 ? 0 : gsInterp > 2 ? 2 : gsInterp;
+        static const int vals[] = {0, 1, 2, 3};
+        const char *names[] = {T("Off (30)", "Desligado (30)", "Apagado (30)"), "60", "120", "240"};
+        int smooth = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         if (achoice(T("Smooth motion", "Movimento suave", "Movimiento suave"),
                     T("Extra pictures between the game's 30. Costs GPU; the fight itself does not change.",
                       "Quadros extras entre os 30 do jogo. Pesa na GPU; a luta em si não muda.",
                       "Cuadros extra entre los 30 del juego. Pesa en la GPU; la pelea no cambia."),
-                    &smooth, names, vals, 3)) {
+                    &smooth, names, vals, 4)) {
             gsInterp = smooth;
             save_setting("interp", gsInterp);
+            if (gsInterp > 0) save_setting("zero_fg", 0);
         }
     }
     if (!sGL) {
@@ -628,6 +631,132 @@ static void page_cheats(void) {
 
 // The full-screen window of the Android menus (pause menu, online): night blue with the launcher's glow, text about a
 // thirtieth of the screen's height, the launcher's colours. dr_end() closes it.
+// ---- Script mods (gs/mods.c, mods/<name>/mod.lua): the PC's F1 > Mods tab (gs/mods_ui.cpp) for fingers. Each mod is
+// off until switched on here; the choice and the settings go to bt3_mods.txt as on the PC (Mods_SettingChanged). The
+// app's Mods screen (Scripts) installs and deletes them; this page switches them on and sets them.
+static void mods_setting(ModsSetting &st) {
+    double val = st.value;
+    bool changed = false;
+    ImGui::PushID(st.id);
+    if (st.kind == MODS_SET_TOGGLE) {
+        bool on = val != 0.0;
+        if (aswitch(st.label, st.tip, &on)) { val = on ? 1.0 : 0.0; changed = true; }
+    } else if (st.kind == MODS_SET_CHOICE) {
+        const char *names[8];
+        int vals[8], at = (int)val, n = st.choices < 8 ? st.choices : 8;
+        for (int k = 0; k < n; k++) { names[k] = st.choice[k]; vals[k] = k; }
+        if (n > 0 && achoice(st.label, st.tip, &at, names, vals, n)) { val = at; changed = true; }
+    } else if (st.step > 0.0 && st.max > st.min) {
+        // (as the PC's: the slider moves by whole steps, its text the value)
+        int steps = (int)floor((st.max - st.min) / st.step + 0.5), at = (int)floor((val - st.min) / st.step + 0.5);
+        bool whole = floor(st.step) == st.step && floor(st.min) == st.min;
+        char shown[32];
+        snprintf(shown, sizeof(shown), whole ? "%.0f" : "%.2f", st.min + at * st.step);
+        ImGui::TextUnformatted(st.label);
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize(shown).x - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::TextColored(kOrange, "%s", shown);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, fs() * 1.4f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(fs() * 0.6f, fs() * 0.45f));
+        if (ImGui::SliderInt("##s", &at, 0, steps, "", ImGuiSliderFlags_AlwaysClamp)) {
+            at = at < 0 ? 0 : at > steps ? steps : at;
+            val = st.min + at * st.step;
+            changed = true;
+        }
+        ImGui::PopStyleVar(2);
+        if (st.tip[0] != '\0') { dim_text(st.tip); }
+        ImGui::Dummy(ImVec2(0.0f, fs() * 0.25f));
+    } else if (st.max > st.min) {
+        float fv = (float)val;
+        char shown[32];
+        snprintf(shown, sizeof(shown), "%.2f", fv);
+        ImGui::TextUnformatted(st.label);
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::CalcTextSize(shown).x - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::TextColored(kOrange, "%s", shown);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, fs() * 1.4f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(fs() * 0.6f, fs() * 0.45f));
+        if (ImGui::SliderFloat("##f", &fv, (float)st.min, (float)st.max, "", ImGuiSliderFlags_AlwaysClamp)) {
+            val = fv;
+            changed = true;
+        }
+        ImGui::PopStyleVar(2);
+        if (st.tip[0] != '\0') { dim_text(st.tip); }
+        ImGui::Dummy(ImVec2(0.0f, fs() * 0.25f));
+    }
+    if (changed) {
+        st.value = val < st.min ? st.min : val > st.max ? st.max : val;
+        Mods_SettingChanged();
+    }
+    ImGui::PopID();
+}
+
+static void page_mods(void) {
+    card_begin("about", T("Script mods", "Mods de script", "Mods de script"));
+    dim_text(T("Lua scripts that draw over the picture and change how the fight camera is shown. They cannot change a fight, "
+               "so they can be used online. Install them in the app (Mods, Scripts); switch them on and set them here. "
+               "Each starts switched off.",
+               "Scripts em Lua que desenham sobre a imagem e mudam como a câmera da luta é mostrada. Eles não mudam a luta, "
+               "então podem ser usados no online. Instale no app (Mods, Scripts); ligue e ajuste aqui. "
+               "Todos começam desligados.",
+               "Scripts en Lua que dibujan sobre la imagen y cambian cómo se muestra la cámara de la pelea. No cambian la pelea, "
+               "así que se pueden usar online. Instálalos en la app (Mods, Scripts); actívalos y ajústalos aquí. "
+               "Todos empiezan desactivados."));
+    if (ImGui::Button(T("Reload the scripts", "Recarregar os scripts", "Recargar los scripts"), ImVec2(-FLT_MIN, fs() * 2.2f))) {
+        Mods_ReloadAsk();
+    }
+    dim_text(T("After installing a mod in the app, or changing a script.", "Depois de instalar um mod no app, ou de mudar um script.",
+               "Después de instalar un mod en la app, o de cambiar un script."));
+    card_end();
+
+    Mods_Lock();
+    int n = Mods_Count();
+    if (n == 0) {
+        card_begin("none", T("No mods", "Nenhum mod", "Ningún mod"));
+        dim_text(T("None installed. In the app: Mods, Scripts, then add a .zip or a .lua.",
+                   "Nenhum instalado. No app: Mods, Scripts, e adicione um .zip ou um .lua.",
+                   "Ninguno instalado. En la app: Mods, Scripts, y agrega un .zip o un .lua."));
+        card_end();
+    }
+    for (int i = 0; i < n; i++) {
+        ModsInfo *m = Mods_Info(i);
+        char id[16], title[160];
+        snprintf(id, sizeof(id), "mod%d", i);
+        snprintf(title, sizeof(title), "%s%s%s", m->name[0] != '\0' ? m->name : m->folder, m->version[0] != '\0' ? "  " : "", m->version);
+        ImGui::PushID(i);
+        card_begin(id, title);
+        bool on = m->enabled != 0;
+        char about[400];
+        snprintf(about, sizeof(about), "%s%s%s%s", m->author[0] != '\0' ? T("by ", "por ", "por ") : "", m->author,
+                 m->author[0] != '\0' && m->about[0] != '\0' ? "\n" : "", m->about);
+        if (aswitch(T("On", "Ligado", "Activado"), about, &on)) {
+            m->enabled = on;
+            Mods_SettingChanged();
+        }
+        if (m->error[0] != '\0') {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.4f, 1.0f));
+            ImGui::TextWrapped("%s %s", T("Stopped:", "Parou:", "Detenido:"), m->error);
+            ImGui::PopStyleColor();
+        }
+        if (on && m->settings > 0) {
+            for (int k = 0; k < m->settings && k < MODS_SETTINGS; k++) {
+                ImGui::PushID(k);
+                mods_setting(m->set[k]);
+                ImGui::PopID();
+            }
+            if (ImGui::Button(T("Defaults", "Padrão", "Predeterminado"), ImVec2(fs() * 9.0f, fs() * 2.1f))) {
+                for (int k = 0; k < m->settings && k < MODS_SETTINGS; k++) {
+                    m->set[k].value = m->set[k].def;
+                }
+                Mods_SettingChanged();
+            }
+        }
+        card_end();
+        ImGui::PopID();
+    }
+    Mods_Unlock();
+}
+
 static void dr_begin(const char *id) {
     ImGuiIO &io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
@@ -700,9 +829,9 @@ static void build_android(void) {
     const char *pages[] = {
         T("Video", "Vídeo", "Video"), T("Performance", "Desempenho", "Rendimiento"), T("Effects", "Efeitos", "Efectos"),
         T("Audio", "Áudio", "Audio"), T("Interface", "Interface", "Interfaz"), T("Controls", "Controles", "Controles"),
-        T("Online", "Online", "Online"), T("Cheats", "Trapaças", "Trucos"),
+        T("Online", "Online", "Online"), T("Cheats", "Trapaças", "Trucos"), T("Mods", "Mods", "Mods"),
     };
-    const int npages = 8;
+    const int npages = 9;
     if (pad_pressed(ImGuiKey_GamepadL1)) { page = (page + npages - 1) % npages; }
     if (pad_pressed(ImGuiKey_GamepadR1)) { page = (page + 1) % npages; }
 
@@ -788,12 +917,19 @@ static void build_android(void) {
     ImGui::BeginChild("side", ImVec2(side, -foot), ImGuiChildFlags_NavFlattened);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, fs() * 0.6f);
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.08f, 0.5f));
+    // (every page's button in sight: with nine pages a wide phone has no room for 2.2 lines each, so they get lower,
+    // never below 1.6 lines; the bar still scrolls if even that does not fit)
+    float pageH = fs() * 2.2f;
+    {
+        const float room = (ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y * (float)(npages - 1)) / (float)npages;
+        if (room < pageH) { pageH = room > fs() * 1.6f ? room : fs() * 1.6f; }
+    }
     for (int i = 0; i < npages; i++) {
         bool on = i == page;
         ImGui::PushStyleColor(ImGuiCol_Button, on ? ImVec4(0.98f, 0.55f, 0.13f, 0.95f) : ImVec4(0.11f, 0.12f, 0.19f, 0.9f));
         ImGui::PushStyleColor(ImGuiCol_Text, on ? ImVec4(0.12f, 0.07f, 0.02f, 1.0f) : ImVec4(0.92f, 0.93f, 0.97f, 1.0f));
         ImGui::PushID(i);
-        if (ImGui::Button(pages[i], ImVec2(-FLT_MIN, fs() * 2.2f))) { page = i; }
+        if (ImGui::Button(pages[i], ImVec2(-FLT_MIN, pageH))) { page = i; }
         ImGui::PopID();
         ImGui::PopStyleColor(2);
     }
@@ -809,6 +945,7 @@ static void build_android(void) {
     case 4: page_interface(v); break;
     case 5: page_controls(); break;
     case 6: page_online(); break;
+    case 8: page_mods(); break;
     default: page_cheats(); break;
     }
     ImGui::EndChild();
@@ -882,7 +1019,8 @@ static void nm_snapshot(void) {
     nm_put("running_gl", sGL ? 1 : 0);
     nm_put("frame_skip", v.frameSkip);
     nm_put("frag_depth", gGsFragDepth);
-    nm_put("interp", gsInterp < 0 ? 0 : gsInterp > 2 ? 2 : gsInterp);
+    nm_put("interp", gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp);
+    nm_put("zero_fg", Port_NetActive() ? 0 : Port_Setting("zero_fg", 0));
     nm_put("present", sGL ? 0 : GsGpu_PresentGet());
     nm_put("meter", meter_on() ? 1 : 0);
     nm_put("fx_off", v.fxOff);
@@ -907,6 +1045,14 @@ static void nm_snapshot(void) {
     nm_put("skip_logos", Port_Setting("skip_logos", 0) != 0);
     nm_put("skip_intro", Port_Setting("skip_intro", 0) != 0);
     nm_put("skip_copyright", Port_Setting("skip_copyright", 0) != 0);
+    nm_put("dr_lite", Port_Setting("dr_lite", 0) != 0);
+    nm_put("astc", Port_Setting("astc", 0) != 0);
+    nm_put("adpf", Port_Setting("adpf", 1) != 0);
+    nm_put("dr_sustained", Port_Setting("dr_sustained", 0) != 0);
+    nm_put("dr_tag_team", Port_Setting("dr_tag_team", 0) != 0);
+    nm_put("select_classic", Port_Setting("select_classic", 0) != 0);
+    nm_put("dr_orient", Port_Setting("dr_orient", 0));
+    nm_put("glare", Port_Setting("glare", v.glow));
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0);
     {
@@ -955,7 +1101,7 @@ static void nm_apply(const char *key, int value) {
     else if (strcmp(key, "filter") == 0) { v.filter = value; }
     else if (strcmp(key, "smooth_2d") == 0) { v.smooth2d = value; }
     else if (strcmp(key, "texture_pack") == 0) { v.texPack = value; }
-    else if (strcmp(key, "frame_skip") == 0) { v.frameSkip = value; }
+    else if (strcmp(key, "frame_skip") == 0) { v.frameSkip = 0; save_setting("frame_skip", 0); }
     else if (strcmp(key, "fx_off") == 0) { v.fxOff = value; }
     else if (strcmp(key, "tag_lite") == 0) { v.tagLite = value; }
     else if (strcmp(key, "glow") == 0) { v.glow = value; }
@@ -975,8 +1121,20 @@ static void nm_apply(const char *key, int value) {
         gGsFragDepth = value != 0;
         save_setting("frag_depth", gGsFragDepth);
     } else if (strcmp(key, "interp") == 0) {
-        gsInterp = value < 0 ? 0 : value > 2 ? 2 : value;
+        extern int gsZeroFg;
+        gsInterp = value < 0 ? 0 : value > 3 ? 3 : value;
         save_setting("interp", gsInterp);
+        if (gsInterp > 0) { gsZeroFg = 0; save_setting("zero_fg", 0); }
+    } else if (strcmp(key, "zero_fg") == 0) {
+        extern int gsZeroFg;
+        int zfg = (value == 2 || value == 3 || value == 4) ? value : 0;
+        if (Port_NetActive()) zfg = 0;
+        gsZeroFg = zfg;
+        save_setting("zero_fg", zfg);
+        if (zfg > 0) {
+            gsInterp = 0;
+            save_setting("interp", 0);
+        }
     } else if (strcmp(key, "present") == 0) {
         if (!sGL) {
             GsGpu_PresentSet(value);
@@ -1005,8 +1163,16 @@ static void nm_apply(const char *key, int value) {
     } else if (strcmp(key, "game_speed") == 0) {
         Port_GameSpeedSet(value < 50 ? 50 : value > 200 ? 200 : value);
         Port_AudioRefresh();
-    } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0) {
-        save_setting(key, value != 0);
+    } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
+               strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
+               strcmp(key, "dr_sustained") == 0 || strcmp(key, "dr_tag_team") == 0 || strcmp(key, "select_classic") == 0 ||
+               strcmp(key, "dr_orient") == 0 || strcmp(key, "glare") == 0) {
+        save_setting(key, value);
+    } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
+               strncmp(key, "vibration_p", 11) == 0 || strcmp(key, "pad_overlay") == 0 ||
+               strncmp(key, "hk_", 3) == 0) {
+        save_setting(key, value);
+        PortInput_Reload();
     } else if (strcmp(key, "unlock_all") == 0) {
         if (value) { gPortUnlockAll = 1; }
     }
@@ -1037,9 +1203,9 @@ static void nm_frame(void) {
         nm_apply(q[i].key, q[i].value);
         sNmDirty = 1;
     }
-    if (action == 3) { // the controller's buttons: this window, on its Controls page
+    if (action == 9) { // the touch menu's script mods: this window, on its Mods page
         sNativeOpen = 0;
-        sAndroidPage = 5;
+        sAndroidPage = 8;
         set_open(true);
     } else if (action == 2) {
         quit_to_app();

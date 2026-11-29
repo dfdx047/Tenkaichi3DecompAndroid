@@ -110,6 +110,14 @@ void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
     else if(on_pad_input) {
         const auto before=state.pad.buttons;state.pad.hold(on_pad_input());
         if(on_pad_change && state.pad.buttons!=before)on_pad_change(state.pad.field,std::uint16_t(~state.pad.buttons));
+        if(on_pad2_input) {
+            if(const auto p2=on_pad2_input()) {
+                if(!second)pad_second.store(true,std::memory_order_relaxed);
+                state.pad2.hold(*p2);
+            } else if(second && !on_pad_exchange) {
+                state.pad2.hold(PadInput{});
+            }
+        }
     }
     if(!state.open || ++state.fields_open<pad_detection_fields)return;
     if(!state.transfers) {

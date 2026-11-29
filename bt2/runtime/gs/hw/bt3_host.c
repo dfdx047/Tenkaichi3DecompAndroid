@@ -177,6 +177,10 @@ int gPortMusicPercent = 100, gPortSePercent = 100, gPortVoicePercent = 100, gPor
 int Port_DataState(void) { return 0; }
 int Port_LateInput(void) { return 0; }
 int Port_NetSession(void) { return 0; }
+int Port_NetActive(void) {
+    const char *v = getenv("BT2_ONLINE_MATCH");
+    return v != NULL && v[0] == '1';
+}
 void Port_LagMark(int what) { (void)what; }
 void Port_AudioRefresh(void) {}
 void ScrXfade_RequestCapture(void) {}
@@ -313,7 +317,7 @@ static volatile int sReloadAsked;
 void Bt2Hw_RequestReload(void) { sReloadAsked = 1; }
 
 void Bt2Hw_ApplySettingsIfAsked(void) {
-    extern int gsInterp, gGsFragDepth;
+    extern int gsInterp, gsZeroFg, gGsFragDepth;
     extern void GsGpu_PresentSet(int mode);
     PortVideo v;
     if (!sReloadAsked) {
@@ -326,14 +330,23 @@ void Bt2Hw_ApplySettingsIfAsked(void) {
     v.filter = Port_Setting("filter", v.filter);
     v.fxOff = Port_Setting("fx_off", v.fxOff);
     v.glow = Port_Setting("glow", v.glow);
-    v.frameSkip = Port_Setting("frame_skip", v.frameSkip);
+    v.frameSkip = 0;
     v.vsync = Port_Setting("vsync", v.vsync);
     v.smooth2d = Port_Setting("smooth_2d", v.smooth2d);
     GsGpu_SetSettings(&v);
     gsInterp = Port_Setting("interp", gsInterp);
+    if (gsInterp < 0) gsInterp = 0;
+    else if (gsInterp > 3) gsInterp = 3;
+    {
+        int zfg = Port_Setting("zero_fg", 0);
+        if (zfg != 2 && zfg != 3 && zfg != 4) zfg = 0;
+        if (Port_NetActive()) zfg = 0;
+        gsZeroFg = zfg;
+        if (gsZeroFg >= 2) gsInterp = 0;
+    }
     gGsFragDepth = Port_Setting("frag_depth", gGsFragDepth);
     { extern int gBt2CelShade; gBt2CelShade = Port_Setting("cel_shade", 1); }
     GsGpu_PresentSet(Port_Setting("present", 0));
-    fprintf(stderr, "BT3 renderer: settings now: scale %d/4, filter %d, effects off %d, glow %d%%, frame skip %d, smooth motion %d, precise depth %d\n",
-            v.scale4, v.filter, v.fxOff, v.glow, v.frameSkip, gsInterp, gGsFragDepth);
+    fprintf(stderr, "BT3 renderer: settings now: scale %d/4, filter %d, effects off %d, glow %d%%, frame skip %d, smooth motion %d, zero_fg %d, precise depth %d\n",
+            v.scale4, v.filter, v.fxOff, v.glow, v.frameSkip, gsInterp, gsZeroFg, gGsFragDepth);
 }

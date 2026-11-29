@@ -3,6 +3,7 @@ package com.dfdx047.dragonrage.ui.screens.bt2
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,24 +78,45 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
         Bt2Hero()
         Bt2OnlineCard()
 
-        Button(
-            onClick = vm::play, enabled = installed && vm.engineAvailable,
-            modifier = Modifier.fillMaxWidth().height(64.dp), shape = RoundedCornerShape(22.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Dbz.GiOrange, contentColor = Dbz.Night),
+        // the same stage as BT3's: storm, the two waves while the disc is read, their clash and Play once it is in
+        com.dfdx047.dragonrage.ui.components.RageStage(
+            charge = (install as? InstallState.Working)?.progress?.coerceIn(0f, 1f) ?: 0f,
+            reading = install is InstallState.Working,
+            ready = installed,
+            modifier = Modifier.fillMaxWidth().height(270.dp).clip(MaterialTheme.shapes.large),
         ) {
-            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(28.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(stringResource(R.string.bt2_play), fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                when (val s = install) {
+                    is InstallState.Installed -> com.dfdx047.dragonrage.ui.components.GamePlayButton(
+                        enabled = vm.engineAvailable, label = stringResource(R.string.bt2_play), onClick = vm::play,
+                        modifier = Modifier.fillMaxWidth(0.66f),
+                    )
+                    is InstallState.Working -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "${(s.progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                            color = androidx.compose.ui.graphics.Color.White,
+                        )
+                        Text(s.step, style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), maxLines = 1)
+                    }
+                    is InstallState.Failed -> androidx.compose.material3.Button(onClick = { pickIso.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.pick_other_iso)) }
+                    InstallState.NotInstalled -> androidx.compose.material3.Button(
+                        onClick = { pickIso.launch(arrayOf("*/*")) },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+                    ) {
+                        Text(stringResource(R.string.pick_iso), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    }
+                }
+            }
         }
         if (installed) {
-            Text(stringResource(R.string.bt2_back_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.bt2_back_hint), stringResource(R.string.bt2_play))
         }
 
         SectionCard(stringResource(R.string.game_data), Icons.Rounded.Album) {
             when (val s = install) {
                 InstallState.NotInstalled -> {
-                    Text(stringResource(R.string.bt2_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FilledTonalButton(onClick = { pickIso.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.pick_iso)) }
+                    com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.bt2_intro), stringResource(R.string.game_data))
                 }
                 is InstallState.Working -> {
                     Text(s.step, style = MaterialTheme.typography.bodyLarge)
@@ -126,7 +148,7 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
             }
         }
 
-        Text(stringResource(R.string.bt2_gpu_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.bt2_gpu_note), stringResource(R.string.nav_graphics))
     }
 
     if (engineReplaced) {
@@ -155,23 +177,21 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
  */
 @Composable
 private fun Bt2OnlineCard() {
-    val color = MaterialTheme.colorScheme.outline
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.13f), contentColor = MaterialTheme.colorScheme.onSurface),
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, color.copy(alpha = 0.6f)),
+    // (1.1: a small line with a "?", like BT3's)
+    val color = Dbz.GiOrange
+    val shape = MaterialTheme.shapes.medium
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.5f), shape).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(color))
-                Spacer(Modifier.size(10.dp))
-                Text(stringResource(R.string.bt2_online_banner_title).uppercase(), style = MaterialTheme.typography.labelLarge, color = color)
-            }
-            Text(stringResource(R.string.bt2_online_name), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.bt2_online_soon), style = MaterialTheme.typography.titleMedium, color = Dbz.GiOrange)
-            Text(stringResource(R.string.bt2_online_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.bt2_online_banner_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
+            Text(stringResource(R.string.bt2_online_name) + " · " + stringResource(R.string.bt2_online_soon), style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
+        com.dfdx047.dragonrage.ui.components.HelpButton(stringResource(R.string.bt2_online_name), stringResource(R.string.bt2_online_text))
     }
 }
 

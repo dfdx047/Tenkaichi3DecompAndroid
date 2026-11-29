@@ -32,7 +32,7 @@ class Bt2Settings(paths: GamePaths) {
         val unsyncedReadbacks: Boolean = true,    // Android: the game reads drawn pictures back a frame late, without waiting for the GPU
         val backbufferPromotion: Boolean = false, // Android: paraLLEl-GS's backbuffer promotion
         val outputScale: Int = 100, // Android: the screen's picture at this percent of its size (75, 50: less work for the GPU)
-        val frameSkip: Boolean = true,      // Android: a frame is not drawn when the GPU is behind (the game keeps its speed)
+        val frameSkip: Boolean = false,     // Disabled: causes input latency & choppy pacing
         val screenEffects: Boolean = true,  // Android: effects that read the screen they draw to (distortion, trails, blur)
         val fog: Boolean = true,            // Android: the GS's fog
         val presentMode: Int = 0,           // Android: 0 automatic, 1 FIFO, 2 mailbox, 3 immediate
@@ -42,7 +42,7 @@ class Bt2Settings(paths: GamePaths) {
         fun hacks(): String = listOfNotNull(
             "blend_demote".takeIf { blendDemote }, "no_mipmaps".takeIf { noMipmaps },
             "late_readbacks".takeIf { unsyncedReadbacks }, "backbuffer_promotion".takeIf { backbufferPromotion },
-            "frame_skip".takeIf { frameSkip }, "skip_feedback".takeIf { !screenEffects }, "no_fog".takeIf { !fog },
+            "skip_feedback".takeIf { !screenEffects }, "no_fog".takeIf { !fog },
         ).joinToString(",")
     }
 
@@ -68,7 +68,7 @@ class Bt2Settings(paths: GamePaths) {
             noMipmaps = "no_mipmaps" in hacks,
             unsyncedReadbacks = "late_readbacks" in hacks,
             backbufferPromotion = "backbuffer_promotion" in hacks,
-            frameSkip = "frame_skip" in hacks,
+            frameSkip = false,
             screenEffects = "skip_feedback" !in hacks,
             fog = "no_fog" !in hacks,
             presentMode = androidKeys["present_mode"]?.toIntOrNull()?.coerceIn(0, 3) ?: d.presentMode,
@@ -90,7 +90,10 @@ class Bt2Settings(paths: GamePaths) {
      *  screen's height rather than the largest whole multiple of the PS2's, which leaves wide borders on a phone. */
     fun applyPhoneDefaults() {
         if ("integer_scaling" !in read(file)) write(file, mapOf("integer_scaling" to "0"))
-        if ("gs_hacks" !in read(android)) write(android, mapOf("gs_hacks" to Values().hacks())) // frame skipping on
+        val a = read(android)
+        if ("gs_hacks" !in a || (a["gs_hacks"]?.contains("frame_skip") == true)) {
+            write(android, mapOf("gs_hacks" to load().hacks()))
+        }
     }
 
     /** The screen's shape (long side / short side x 1000) for "Fill the screen", measured before each start. */

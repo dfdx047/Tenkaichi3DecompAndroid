@@ -1,38 +1,44 @@
-# Dragon Rage 1.0.2
+# Dragon Rage 1.1.0
 
-**Budokai Tenkaichi 4 con motor nuevo: el BT4decomp, la decompilación de NauTaro, ahora corre dentro de la app.**
-Se instala encima de la 1.0.1 y de la 1.0.0, sin desinstalar: las partidas guardadas, los ajustes, los controles y los
-juegos importados se mantienen. El BT3 y el BT2 son los mismos de la 1.0.1.
+**Gran actualización para los tres juegos nativos (Budokai Tenkaichi 3, 4 y 2) en Android arm64.**
+Se instala encima de 1.0.2, 1.0.1 y 1.0.0 sin desinstalar: se conservan todas las partidas guardadas, ajustes, controles y juegos importados.
 
-Necesitas tu propia imagen de cada disco:
-- **Budokai Tenkaichi 3**: disco americano, SLUS-21678.
-- **Budokai Tenkaichi 4**: el mod del Team BT4, **Beta 14 Rev2**, en **inglés o español**.
-- **Budokai Tenkaichi 2**: disco americano, SLUS-21441.
+Necesitas tu propia imagen de disco (`.iso`) de cada juego:
+- **Budokai Tenkaichi 3**: disco americano, `SLUS-21678`.
+- **Budokai Tenkaichi 4**: mod de Team BT4, **Beta 14 Rev2**, en **inglés o español** (`SLUS-219.78`).
+- **Budokai Tenkaichi 2**: disco americano, `SLUS-21441`.
 
-## Budokai Tenkaichi 4: BT4decomp
-- La tarjeta del BT4 ahora abre el **BT4decomp** ([DBZ-BT4-Tag-Team-Decomp](https://github.com/NauTaro/DBZ-BT4-Tag-Team-Decomp),
-  de **NauTaro**): la decompilación del mod del Team BT4, hecha sobre Tenkaichi3Decomp, con el port Android de Dragon Rage.
-  Reemplaza el motor anterior del BT4 (el mod recompilado con el renderizador de ARMSX2).
-- **Inglés o español**: las dos versiones de la Beta 14 Rev2 funcionan, y el juego usa el idioma de la imagen importada.
-- **Tag Team** en el BT4: la **Local Room** (sala local, contra la CPU) funciona sin red. El Tag Team online del BT4
-  depende de que Dragon Net se habilite para esta versión.
+## Nuevo Selector de Juegos & Experiencia del Launcher
+- **Nueva pantalla de selección animada con cortes diagonales**, adaptada a **horizontal y vertical**, con arte HD (Goku SSJ en BT3, Goku UI en BT4, Trunks del Futuro en BT2) e introducción con la **Esfera de 4 Estrellas girando 360°**.
+  - Usa por defecto el corte diagonal interactivo ligero (**V3**), con **V1 (Cascada Anime)** y **V2 (Cartas → Corte Diagonal)** como **eventos raros** (también elegibles manualmente en Ajustes).
+- **Música ambiental sutil y efectos minimalistas por juego**: tema propio para Selección, BT3, BT4 (aura Ultra Instinto) y BT2 (estilo clásico Trunks/años 2000) con crossfade suave, efectos de baja latencia, volumen/silencio independiente y pausa automática al abrir el juego.
+- **Soporte total de controles físicos en todo el launcher** (todas las pantallas, pestañas, diálogos y submenús de BT3, BT4 y BT2):
+  - **Cruceta y Stick Izquierdo** (con zona muerta ajustable), **L1/R1** para cambiar pestañas, **START** para iniciar juego directo, **SELECT** para cambiar de juego, diseño **Estándar (A/✕)** o **Nintendo (B)** y guía minimalista de botones.
+  - Modos **Automático**, **Solo táctil** o **Solo control** personalizables en Controles, Ajustes o desde el acceso rápido superior.
 
-## Importación nueva del BT4
-- Los archivos del juego se copian de la imagen (unos **5,7 GB**, algunos minutos) y **cada uno se comprueba**. Una imagen
-  dañada o de otra versión detiene la instalación con un mensaje claro, y no se instala nada.
-- Después de importar, la imagen ya no hace falta: puedes borrar la ISO.
-- Antes de empezar, la app comprueba el espacio libre y avisa cuánto falta.
-- La tarjeta muestra "Beta 14 Rev2 verificada", con el número de archivos y el tamaño.
+## Nuevo Menú Lateral Compacto In-Game (`START + SELECT` / Atrás)
+- Panel lateral minimalista con el tema de cada juego (**BT3, BT4 y BT2**) sin tapar toda la pantalla.
+- **`START + SELECT` corregido**: ahora abre y cierra siempre el nuevo menú lateral compacto en los 3 juegos.
+- Ampliado con todas las opciones del launcher, subtítulos claros e insignia **`Reiniciar`** (ES/PT/EN) en las opciones que requieren reabrir el juego.
+- **ZeroFG (generación de cuadros 2x / 3x / 4x offline)** ahora disponible en los **3 juegos (BT3, BT4 y BT2)**.
+- **Desbloquear todo** accesible directamente desde el menú lateral in-game en los 3 juegos.
 
-## Si ya tenías el BT4 en la 1.0.0 o la 1.0.1
-- **Importa la ISO del BT4 otra vez**: el formato de los datos cambió, y la tarjeta vuelve a pedir la imagen.
-- La nueva instalación borra los archivos del motor anterior. Las **partidas guardadas no se tocan**.
+## Mapeo de Controles Físicos (Multijugador Local P1 y P2) + Hotkeys
+- Remapeo completo para **Jugador 1 y Jugador 2** (y P3/P4 en Tag Team de BT3/BT4) en **BT3, BT4 y BT2**, con descripciones precisas de PS2 adaptadas al BT2, perfiles **PS2/Xbox** y **Nintendo**, zona muerta, vibración y aplicación en vivo sin reiniciar.
+- **Soporte local nativo de 2 jugadores en BT2**: conectar un segundo mando Bluetooth/USB habilita automáticamente el Puerto 2.
+- **Hotkeys determinísticas**: atajos opcionales de un botón para Menú Lateral, FPS, Cámara Rápida (offline), Control Táctil y Salida Rápida.
 
-## Ajustes del BT4
-- El menú del juego (en mitad de la pelea) y los Ajustes del BT4 ahora tienen las mismas páginas y opciones que el BT3,
-  incluido el movimiento suave.
-- Se quitaron las opciones que eran solo del motor anterior: la relación de aspecto y los 60 fps del BT4.
+## Rendimiento & Optimización para Equipos de Entrada (30 FPS Estables)
+- **Perfil automático de GPU al primer inicio** + perfiles rápidos en 1 toque (**Auto / Ultra Ligero / Equilibrado / Calidad**) en los 3 juegos.
+- **Saltar cuadros (Frame Skip) eliminado** del launcher y menús in-game (desactivado en los 3 motores).
+- **Resoluciones internas `0.5x` y `0.75x`** añadidas en BT3, BT4 y BT2 para GPUs modestas.
+- **Caché de pipelines Vulkan en disco** (`vk_pipelines.*.bin`) en BT3 y BT4 + **optimización de render passes TBDR (Mali/Adreno)** en BT3, BT4 y BT2 + **caché de texturas LRU** en BT3 y BT4.
+- **Aceleración de CPU/VIF/IPU en BT2**: acceso directo a RAM + `memcpy` nativo, copia V4-32 completa en VIF1 y decodificación IPU 2.4× más rápida.
+- **Reversión automática de drivers personalizados con crash** antes del frame 0.
 
-## Importante
-- Para jugar online, todos necesitan la misma versión de la app.
-- Para reportar un problema: Depuración → Guardar log en Descargas, y envía el archivo (en Discord, por ejemplo).
+## Correcciones & Online
+- **Corrección de crash en BT3** en `PortMapSel_Draw` / `Sprite_DrawPicture`.
+- **Desplazamiento (scroll) en diálogos de error/crash** para leer el log completo.
+- **Mods Lua** en BT3 (`Mods → Scripts`) con ejemplos incluidos.
+- **Mejoras Online**: online de BT4 en Dragon Net con pantallas de Trunks, timeout de 30s en BT3 para rival sin respuesta y clasificatoria desincronizada sin pérdida de puntos en BT4.
+- **Workflows de compilación corregidos (`android.yml` / `android-beta.yml`)**: build de release separado de `-PsideBySide` y verificación obligatoria de los **3 motores** (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) antes de generar cualquier draft release.

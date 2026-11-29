@@ -73,19 +73,8 @@ class EngineSettings(private val file: File) {
         const val TAG_LITE = "tag_lite"           // the Tag Team's light graphics (only in that mode; also in the in-game menu)
         const val ADPF = "adpf"                   // the system's performance hints (Android 13+): 1 on (default), 0 off
         const val SUSTAINED = "dr_sustained"      // Android's sustained performance mode for the game's window: 1 on
-        const val BT4_ASPECT = "bt4_aspect"       // Budokai Tenkaichi 4: 0 16:9 (the mod's own), 1 4:3, 2 the whole screen
-        const val BT4_FPS60 = "bt4_fps60"         // Budokai Tenkaichi 4: 60 fps fights (BT3-Recomp's mode)
-        const val BT4_FPS60_DROPPED = "bt4_fps60_dropped" // 1: they went back to 30 on this device (below 57 a second)
-        const val BT4_RENDERER = "bt4_renderer"   // Budokai Tenkaichi 4: 0 Dragon Rage's GS, 1 ARMSX2's (libbt4gsx.so), 2 Nominum Render's (the same library, when it is Nominum's): the player's choice
-        const val BT4_RENDERER_AUTO = "bt4_renderer_auto" // the same with no choice: 0 where the device is weak or did not hold ARMSX2's, else 1
-
-        /** Whether this build has ARMSX2's renderer for Budokai Tenkaichi 4 (port/bt4/build_bt4.py --armsx2). */
-        fun hasArmsx2Renderer(context: android.content.Context): Boolean =
-            java.io.File(context.applicationInfo.nativeLibraryDir, "libbt4gsx.so").exists()
-        /** The libbt4gsx.so in this APK is Nominum Render's (port/bt4/gsx/use_nominum.sh): BT4 can also use its own backend (bt4_renderer 2). */
-        fun hasNominumRenderer(context: android.content.Context): Boolean =
-            hasArmsx2Renderer(context) && runCatching { context.assets.open("bt4gsx/nominum.txt").close() }.isSuccess
         const val INTERP = "interp"               // smooth motion: 0 off, 1 60, 2 120, 3 240 pictures a second (the engine's)
+        const val ZERO_FG = "zero_fg"             // ZeroFG 1.2 Vulkan frame generation (offline only): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
         const val PRESENT = "present"             // present mode: 0 automatic, 1 vsync (FIFO), 2 mailbox, 3 immediate
         const val GPU_API = "gpu_api"             // the engine's renderer: 0 Vulkan, 1 OpenGL ES 3.2 (written from RENDERER)
         const val RENDERER = "dr_renderer"        // the player's choice: 0 automatic (OpenGL ES for Mali), 1 Vulkan, 2 OpenGL ES
@@ -103,11 +92,17 @@ class EngineSettings(private val file: File) {
         const val GPU_TIER = "dr_gpu_tier"        // the GPU's tier the launcher's optimisations were made for (GpuProfiles)
         const val TOUCH = "dr_touch"              // on-screen controls: 0 off, 1 automatic, 2 always
         const val TOUCH_OPACITY = "dr_touch_alpha" // 10..100 %
+        // Deterministic physical controller hotkeys (-1 = unbound, GamepadMap code)
+        const val HK_MENU = "pad_overlay"         // open/close side menu (besides START+SELECT & Back)
+        const val HK_FPS = "hk_fps"               // toggle FPS meter live
+        const val HK_FAST = "hk_fast"             // toggle 150% / 100% speed (offline only)
+        const val HK_TOUCH = "hk_touch"           // toggle on-screen touch pad visibility
+        const val HK_QUIT = "hk_quit"             // double-press to exit to launcher
 
         const val GLOW_DEFAULT = 60
         const val SCALE_DEFAULT = 2
-        /** The internal resolutions offered, in quarters (the engine's settings window has the same list). */
-        val SCALE_STEPS = listOf(4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 32)
+        /** The internal resolutions offered, in quarters (0.5x and 0.75x help fillrate-bound entry GPUs). */
+        val SCALE_STEPS = listOf(2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 32)
         const val ASPECT_DEFAULT = 0              // 0 = the screen's own shape (the engine measures it)
     }
 }

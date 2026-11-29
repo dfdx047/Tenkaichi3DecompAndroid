@@ -180,6 +180,7 @@ static void load(void) {
 }
 
 const char *PortInput_ActionLabel(int action) { return kActions[action].label; }
+void PortInput_Reload(void) { pthread_once(&sLoadOnce, load); load(); }
 int *PortInput_Keys(int player) { pthread_once(&sLoadOnce, load); return sKeys[player]; }
 int *PortInput_PadButtons(int player) { pthread_once(&sLoadOnce, load); return sPadBtn[player]; }
 int *PortInput_PadSlot(int player) { pthread_once(&sLoadOnce, load); return &sPadSlot[player]; }

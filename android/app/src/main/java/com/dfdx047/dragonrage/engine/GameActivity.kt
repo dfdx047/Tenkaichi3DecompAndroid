@@ -55,16 +55,22 @@ open class GameActivity : SDLActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var menu: GameMenu? = null
     private var comboHeld = 0 // START (1) and SELECT (2) held on a controller
+    private var touchHiddenByHotkey = false
+    private var fastForwardHotkeyOn = false
+    private var lastQuitHotkeyMs = 0L
 
     /** Which game this screen runs (the menu's look and pages). */
     protected open val game: com.dfdx047.dragonrage.data.Game get() = com.dfdx047.dragonrage.data.Game.BT3
+
+    /** The on-screen controller's look (PadTheme): the game's (Bt2GameActivity: BT2's, its menu staying apart). */
+    protected open val padGame: com.dfdx047.dragonrage.data.Game get() = game
 
     /** A menu of the activity's own is over the game (Bt2GameActivity's): the controller steps aside as for the engine's. */
     protected var overlayOpen = false
 
     private val watchMenu = object : Runnable {
         override fun run() {
-            pad?.suppressed = overlayOpen || TouchBridge.menuOpen() || menu?.isShown == true
+            pad?.suppressed = touchHiddenByHotkey || overlayOpen || TouchBridge.menuOpen() || menu?.isShown == true
             handler.postDelayed(this, 100)
         }
     }
@@ -89,6 +95,34 @@ open class GameActivity : SDLActivity() {
                 android.util.Log.i("bt3", "sustained performance mode: ${pm.isSustainedPerformanceModeSupported}")
             }
         }
+        // High refresh rate for Smooth motion (interp) or ZeroFG: pick the screen's fastest mode at current resolution
+        if (usesGameMenu()) {
+            runCatching {
+                val esNow = EngineSettings(paths.settings)
+                val interp = esNow.get(EngineSettings.INTERP, 0)
+                val zfg = esNow.get(EngineSettings.ZERO_FG, 0)
+                if (interp > 0 || zfg >= 2) applyPreferredRefreshRate(true)
+            }
+        }
+    }
+
+    /** Switches display refresh rate live when Smooth motion or ZeroFG is toggled. */
+    fun applyPreferredRefreshRate(wantHighHz: Boolean) {
+        runCatching {
+            val disp = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+            val cur = disp?.mode
+            if (wantHighHz) {
+                val best = disp?.supportedModes
+                    ?.filter { cur == null || (it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight) }
+                    ?.maxByOrNull { it.refreshRate }
+                if (best != null && (cur == null || best.refreshRate > cur.refreshRate + 1f)) {
+                    window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
+                    android.util.Log.i("bt3", "display: highHz -> mode ${best.modeId} at ${best.refreshRate} Hz")
+                }
+            } else if (window.attributes.preferredDisplayModeId != 0) {
+                window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
+            }
+        }
     }
 
     /** Where the on-screen controller's layout is kept (Bt2GameActivity keeps BT2's apart). */
@@ -106,6 +140,15 @@ open class GameActivity : SDLActivity() {
         runCatching {
             val es = EngineSettings(paths.settings)
             Renderer.apply(es, paths)
+            // Always keep frame skip disabled (causes choppy pacing & input lag)
+            if (es.get(EngineSettings.FRAME_SKIP, 0) != 0) es.set(EngineSettings.FRAME_SKIP, 0)
+            // Auto-optimize on first run if no GPU tier has been applied yet
+            if (es.get(EngineSettings.GPU_TIER, -1) == -1) {
+                val gpu = runCatching { Renderer.gpuName(paths) }.getOrDefault("")
+                com.dfdx047.dragonrage.data.GpuProfiles.profile(gpu)?.let {
+                    com.dfdx047.dragonrage.data.GpuProfiles.apply(it, es)
+                }
+            }
             // the in-game menu's language: the launcher's (0 English, 1 Portuguese, 2 Spanish)
             val lang = when (resources.configuration.locales[0].language) { "pt" -> 1; "es" -> 2; else -> 0 }
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
@@ -152,7 +195,7 @@ open class GameActivity : SDLActivity() {
 
     private fun addTouchPad() {
         val layout = SDLActivity.getContentView() as? ViewGroup ?: return
-        val view = createTouchSurface(this, store.load())
+        val view = createTouchSurface(this, store.load(), game = padGame)
         view.listener = object : TouchListener {
             override fun onPad(buttons: Int, lx: Int, ly: Int, rx: Int, ry: Int) = TouchBridge.setPad(buttons, lx, ly, rx, ry)
 
@@ -258,6 +301,11 @@ open class GameActivity : SDLActivity() {
     override fun onDestroy() {
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
         super.onDestroy()
+    }
+
+    /** Opens the on-screen touch layout editor (used by GameMenu and Bt2Menu). */
+    protected fun startEditTouchLayout() {
+        pad?.editing = true
     }
 
     /** The controller's own quick menu: look, opacity, layout editing, shown or not. */
@@ -502,6 +550,24 @@ open class GameActivity : SDLActivity() {
      * back button belongs to the built-in controller, and SDL would hand it to the game as that controller's
      * Back/Select button; here it always reaches the engine as the back key (gs_gpu.c: SDLK_AC_BACK).
      */
+    /** Reads physical controller hotkeys for this game (overridden by Bt2GameActivity). */
+    protected open fun loadHotkeyMap(): Map<String, Int> = runCatching {
+        EngineSettings(paths.settings).snapshot()
+    }.getOrDefault(emptyMap())
+
+    /** Toggles FPS overlay live from a physical controller hotkey. */
+    protected open fun onToggleFpsHotkey() {
+        val next = if (MenuBridge.get("meter", 0) != 0) 0 else 1
+        MenuBridge.set("meter", next)
+    }
+
+    /** Toggles offline fast-forward (150% <-> 100%) live from a physical controller hotkey. */
+    protected open fun onToggleFastHotkey() {
+        if (MenuBridge.get("online", 0) != 0) return
+        fastForwardHotkeyOn = !fastForwardHotkeyOn
+        MenuBridge.set("game_speed", if (fastForwardHotkeyOn) 150 else 100)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (pad?.editing == true) {
@@ -513,14 +579,52 @@ open class GameActivity : SDLActivity() {
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START || event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
-            // START + SELECT closes the touch menu as it opened it (Budokai Tenkaichi 4: openGameMenu). While the menu is
-            // up their presses stay here, so the game does not get a START of its own when it resumes; their releases
-            // go on (the engine saw the presses that opened the menu)
+            // START + SELECT always opens AND closes the new compact side drawer (BT3, BT4, and BT2).
             val bit = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START) 1 else 2
             comboHeld = if (event.action == KeyEvent.ACTION_DOWN) comboHeld or bit else comboHeld and bit.inv()
-            if (menu?.isShown == true && event.action == KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount == 0 && comboHeld == 3) menu?.close()
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && comboHeld == 3) {
+                if (usesGameMenu()) toggleMenu() else onPadMenu()
                 return true
+            }
+            if ((menu?.isShown == true || overlayOpen) && event.action == KeyEvent.ACTION_DOWN) {
+                return true
+            }
+        }
+        // Deterministic single-button physical hotkeys (when side menu is not capturing)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && menu?.isShown != true && !overlayOpen) {
+            val code = com.dfdx047.dragonrage.ui.screens.GamepadMap.fromKeyCode(event.keyCode)
+            if (code != null) {
+                val hk = loadHotkeyMap()
+                when (code) {
+                    hk[EngineSettings.HK_MENU] -> {
+                        if (usesGameMenu()) toggleMenu() else onPadMenu()
+                        return true
+                    }
+                    hk[EngineSettings.HK_FPS] -> {
+                        onToggleFpsHotkey()
+                        return true
+                    }
+                    hk[EngineSettings.HK_FAST] -> {
+                        if (usesGameMenu()) {
+                            onToggleFastHotkey()
+                            return true
+                        }
+                    }
+                    hk[EngineSettings.HK_TOUCH] -> {
+                        touchHiddenByHotkey = !touchHiddenByHotkey
+                        pad?.suppressed = touchHiddenByHotkey
+                        return true
+                    }
+                    hk[EngineSettings.HK_QUIT] -> {
+                        val now = System.currentTimeMillis()
+                        if (now - lastQuitHotkeyMs < 1500L) {
+                            quitToApp()
+                        } else {
+                            lastQuitHotkeyMs = now
+                        }
+                        return true
+                    }
+                }
             }
         }
         if ((KeyEvent.isGamepadButton(event.keyCode) || fromController(event.source)) && realDevice(event.device)) padUsed()
@@ -544,7 +648,7 @@ open class GameActivity : SDLActivity() {
     override fun getArguments(): Array<String> {
         val driver = gpuDriver()
         // Lite mode on a Mali: the render passes' areas cut to what they draw (loader.c, area_driver)
-        val liteMali = game == com.dfdx047.dragonrage.data.Game.BT3 && runCatching {
+        val liteMali = game != com.dfdx047.dragonrage.data.Game.BT2 && runCatching { // (BT4's engine reads BT3_VK_AREA too)
             EngineSettings(paths.settings).get(EngineSettings.LITE, 0) != 0 && Renderer.isMali(Renderer.gpuName(paths))
         }.getOrDefault(false)
         val tagTeam = game == com.dfdx047.dragonrage.data.Game.BT3 && runCatching {

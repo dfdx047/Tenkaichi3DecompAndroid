@@ -50,6 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.AppViewModel
 import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.data.DriverSource
+import com.dfdx047.dragonrage.data.DriverFamily
+import com.dfdx047.dragonrage.ui.components.HelpButton
+import com.dfdx047.dragonrage.ui.components.Hint
 import com.dfdx047.dragonrage.data.isAdreno
 import com.dfdx047.dragonrage.data.isMaliSx2Gpu
 import com.dfdx047.dragonrage.data.formatBytes
@@ -62,72 +65,71 @@ import com.dfdx047.dragonrage.ui.theme.Dbz
  * installed, a zip from the files, and the latest releases of the people who build them, downloaded from GitHub.
  */
 @Composable
-fun DriversScreen(vm: AppViewModel) {
+fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = null) {
     val list by vm.gpuDrivers.collectAsStateWithLifecycle()
     val chosen by vm.gpuDriver.collectAsStateWithLifecycle()
     val gpu by vm.gpuName.collectAsStateWithLifecycle()
     val lists by vm.driverLists.collectAsStateWithLifecycle()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importDriver(it) } }
-    val sources = remember(gpu) { DriverSource.forGpu(gpu).ifEmpty { DriverSource.entries.toList() } }
-    var sourceIndex by rememberSaveable { mutableIntStateOf(0) }
-    val source = sources[sourceIndex.coerceIn(0, sources.size - 1)]
+    // the tabs: Turnip (Adreno), PanVK (Mali), RADV (Xclipse); the device's own family is opened first
+    val mine = remember(gpu) { DriverFamily.forGpu(gpu) }
+    var familyIndex by rememberSaveable(mine) { mutableIntStateOf(mine?.ordinal ?: 0) }
+    val family = DriverFamily.entries[familyIndex.coerceIn(0, DriverFamily.entries.size - 1)]
+    val sources = remember(family) { DriverSource.of(family) }
+    var sourceIndex by rememberSaveable(family) { mutableIntStateOf(0) }
+    val source = sources.getOrNull(sourceIndex.coerceIn(0, (sources.size - 1).coerceAtLeast(0)))
     var confirmDelete by remember { mutableStateOf<com.dfdx047.dragonrage.data.GpuDriver?>(null) }
     val uri = LocalUriHandler.current
 
-    LaunchedEffect(source) { vm.loadDrivers(source) }
+    LaunchedEffect(source) { source?.let { vm.loadDrivers(it) } }
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ScreenTitle(stringResource(R.string.nav_drivers), stringResource(R.string.drivers_sub))
+        ScreenTitle(stringResource(R.string.nav_drivers), note ?: stringResource(R.string.drivers_sub_short))
 
-        if (gpu.isNotEmpty() && isMaliSx2Gpu(gpu)) {
-            SectionCard(stringResource(R.string.drivers_malisx2_title), Icons.Rounded.DeveloperBoard, accent = Dbz.SaiyanGold) {
+        // the device's GPU and which family is made for it
+        SectionCard(gpu.ifEmpty { "GPU ?" }, Icons.Rounded.DeveloperBoard, accent = Dbz.SaiyanGold) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.drivers_malisx2, gpu),
+                    if (mine != null) stringResource(R.string.drivers_family_yours, mine.label, mine.gpuMaker)
+                    else stringResource(R.string.drivers_family_none),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-        } else if (gpu.isNotEmpty() && !isAdreno(gpu)) {
-            SectionCard(stringResource(R.string.drivers_not_adreno_title), Icons.Rounded.Warning, accent = MaterialTheme.colorScheme.error) {
-                Text(
-                    stringResource(R.string.drivers_not_adreno, gpu),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                HelpButton(
+                    stringResource(R.string.nav_drivers),
+                    stringResource(R.string.drivers_sub) + "\n\n" + stringResource(R.string.drivers_families_help) +
+                        (if (gpu.isNotEmpty() && isMaliSx2Gpu(gpu)) "\n\n" + stringResource(R.string.drivers_malisx2, gpu) else ""),
                 )
-            }
-        }
-
-        SectionCard(stringResource(R.string.drivers_installed), Icons.Rounded.DeveloperBoard, accent = Dbz.KiBlue) {
-            Row(Modifier.selectable(chosen == null, role = Role.RadioButton) { vm.selectDriver(null) }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = chosen == null, onClick = null, modifier = Modifier.minimumInteractiveComponentSize())
-                Text(stringResource(R.string.gpu_driver_system), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            }
-            list.forEach { d ->
-                Row(Modifier.selectable(chosen == d.id, role = Role.RadioButton) { vm.selectDriver(d.id) }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = chosen == d.id, onClick = null, modifier = Modifier.minimumInteractiveComponentSize())
-                    Column(Modifier.weight(1f)) {
-                        Text(d.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (d.version.isNotEmpty()) {
-                            Text(d.version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    IconButton(onClick = { confirmDelete = d }) { Icon(Icons.Rounded.Delete, stringResource(R.string.remove)) }
-                }
-            }
-            Text(stringResource(R.string.gpu_driver_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FilledTonalButton(onClick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
-                Icon(Icons.Rounded.Upload, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.gpu_driver_import))
             }
         }
 
         SectionCard(stringResource(R.string.drivers_download), Icons.Rounded.CloudDownload, accent = Dbz.SaiyanGold) {
-            Text(stringResource(R.string.drivers_download_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // the family tabs; the device's own marked
             ChipRow(
-                options = sources.mapIndexed { i, it -> it.label to i },
-                selected = sourceIndex,
-                onSelect = { sourceIndex = it },
+                options = DriverFamily.entries.map { f -> (if (f == mine) "★ " else "") + "${f.label} · ${f.gpuMaker}" to f.ordinal },
+                selected = familyIndex,
+                onSelect = { familyIndex = it },
             )
+            if (mine != null && family != mine) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.drivers_family_other, family.gpuMaker, gpu), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            if (source == null) {
+                Text(stringResource(R.string.drivers_family_empty, family.label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+            if (sources.size > 1) {
+                ChipRow(
+                    options = sources.mapIndexed { i, it -> it.label to i },
+                    selected = sourceIndex,
+                    onSelect = { sourceIndex = it },
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (source.experimental) source.repo + " · " + stringResource(R.string.drivers_experimental) else source.repo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 IconButton(onClick = { vm.loadDrivers(source, again = true) }) { Icon(Icons.Rounded.Refresh, stringResource(R.string.drivers_refresh)) }
@@ -161,6 +163,30 @@ fun DriversScreen(vm: AppViewModel) {
                         }
                     }
                 }
+            }
+            } // (source != null)
+        }
+
+        SectionCard(stringResource(R.string.drivers_installed), Icons.Rounded.DeveloperBoard, accent = Dbz.KiBlue) {
+            Row(Modifier.selectable(chosen == null, role = Role.RadioButton) { vm.selectDriver(null) }, verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = chosen == null, onClick = null, modifier = Modifier.minimumInteractiveComponentSize())
+                Text(stringResource(R.string.gpu_driver_system), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            }
+            list.forEach { d ->
+                Row(Modifier.selectable(chosen == d.id, role = Role.RadioButton) { vm.selectDriver(d.id) }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = chosen == d.id, onClick = null, modifier = Modifier.minimumInteractiveComponentSize())
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (d.version.isNotEmpty()) {
+                            Text(d.version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    IconButton(onClick = { confirmDelete = d }) { Icon(Icons.Rounded.Delete, stringResource(R.string.remove)) }
+                }
+            }
+            Hint(stringResource(R.string.gpu_driver_text), stringResource(R.string.drivers_installed))
+            FilledTonalButton(onClick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                Icon(Icons.Rounded.Upload, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.gpu_driver_import))
             }
         }
     }

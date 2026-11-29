@@ -119,6 +119,32 @@ static void Td_Skew(f32 *p, f32 x0, f32 y0, f32 x1, f32 y1, f32 s) {
 static void Td_Rect(f32 x0, f32 y0, f32 x1, f32 y1, u32 top, u32 bottom) {
     Ps_Rect(Td_X(x0), Td_Y(y0), Td_X(x1), Td_Y(y1), top, bottom);
 }
+#ifdef __ANDROID__
+#include "menu/tbo_flags.h"
+/* A country's flag (port/tbo/ui/flags.png) over the box x0, y0 .. x0 + w, y0 + h (3:2) on a thin dark frame; nothing
+   for a code the picture has not ("": the service does not know where the player is). */
+static void Td_Flag(const char *code, f32 x0, f32 y0, f32 w, f32 h, s32 alpha) {
+    f32 u, v, k = 1.0f / (f32)TBO_FLAG_SIZE;
+    s32 i;
+
+    if (code == NULL || code[0] == 0 || code[1] == 0) {
+        return;
+    }
+    for (i = 0; i < TBO_FLAG_COUNT; i++) {
+        if (kTboFlagCodes[i][0] == code[0] && kTboFlagCodes[i][1] == code[1]) {
+            break;
+        }
+    }
+    if (i == TBO_FLAG_COUNT) {
+        return;
+    }
+    u = (f32)((i % TBO_FLAG_COLS) * TBO_FLAG_CELL_W);
+    v = (f32)((i / TBO_FLAG_COLS) * TBO_FLAG_CELL_H);
+    Td_Rect(x0 - 3.0f, y0 - 3.0f, x0 + w + 3.0f, y0 + h + 3.0f, Td_Rgba(6, 4, 20, 220), Td_Rgba(6, 4, 20, 220));
+    Td_Pic(TBO_FLAGS, x0, y0, x0 + w, y0 + h, (u + 1.0f) * k, (v + 1.0f) * k, (u + (f32)TBO_FLAG_CELL_W - 1.0f) * k,
+           (v + (f32)TBO_FLAG_CELL_H - 1.0f) * k, alpha);
+}
+#endif
 /* a line `w` pixels wide */
 static void Td_Line(f32 x0, f32 y0, f32 x1, f32 y1, f32 w, u32 c) {
     f32 dx = x1 - x0, dy = y1 - y0, n = sqrtf(dx * dx + dy * dy), ox, oy;
@@ -648,7 +674,7 @@ static void Td_Hub(s32 live) {
         f32 sh = dr * (1.6f + 0.8f * (1.0f - p)), sw = sh * Ps_PicW(TBO_TM_STAMP) / Ps_PicH(TBO_TM_STAMP);
         Td_Pic(TBO_TM_STAMP, dx - sw * 0.5f, dy - sh * 0.5f, dx + sw * 0.5f, dy + sh * 0.5f, 0.0f, 0.0f, 1.0f, 1.0f, (s32)(0x80 * p));
     }
-    Td_BottomBox(Td_Caption(), 1, live);
+    Td_BottomBox(Td_Caption(), 0, live); /* (no Discord button since 1.0.2: the prompts in the middle of the box) */
     if (warp > 0.72f) {
         u32 c = Ps_Rgba(0xFF, 0xFF, 0xFF, (s32)(0x80 * (warp - 0.72f) / 0.28f));
         Ps_Rect(Ps_Left(), 0.0f, 512.0f - Ps_Left(), 448.0f, c, c);
@@ -676,6 +702,17 @@ static void Td_Ranked(void) {
     if (!getenv("BT4_RENDER_TEST")) {
         Port_RankedView(&rv);
     }
+#ifdef __ANDROID__
+    else { /* (the picture of the table for a review: five made-up rows) */
+        static char *names[5] = {"Kakarotto", "Principe", "Namekuseijin", "TrunksBR", "Lawliet"};
+        static const s32 rating[5] = {1248, 1192, 1131, 1088, 1064};
+        rv.count = 5; rv.pages = 3; rv.topState = 1;
+        for (i = 0; i < 5; i++) {
+            Ps_Copy(rv.top[i].name, names[i], sizeof(rv.top[i].name));
+            rv.top[i].rating = rating[i];
+        }
+    }
+#endif
     Td_Page(sTbTitle[TB_RANKED], 1, 0);
     if (sTb->rankedPage == 0) {
 #ifdef __ANDROID__
@@ -708,6 +745,24 @@ static void Td_Ranked(void) {
         }
         Td_Words(cx, cy + 20.0f, line, TD_B, 150.0f, TD_GOLD, 1, 320.0f, 1);
         sprintf(line, Tb_Fmt("W %d  L %d"), rv.wins, rv.losses);
+#ifdef __ANDROID__
+        {   /* this week's medals, either side of the ring (the career's are in Profile) */
+            static char num[2][16];
+            Bt4ProfileStats ms;
+            s32 m;
+            memset(&ms, 0, sizeof(ms));
+            if (!getenv("BT4_RENDER_TEST")) Bt4Profile_Stats(&ms);
+            else { ms.state = 1; ms.seasonGold = 3; ms.seasonSilver = 1; }
+            for (m = 0; m < 2; m++) {
+                f32 mx = m == 0 ? 1245.0f : 1895.0f;
+                Td_Medal(mx, cy + 40.0f, 0.62f, m);
+                if (ms.state == 1) sprintf(num[m], "%d", m == 0 ? ms.seasonGold : ms.seasonSilver);
+                else Ps_Copy(num[m], "-", sizeof(num[m]));
+                Td_Words(mx, cy + 120.0f, num[m], TD_B, 60.0f, (m == 0 ? ms.seasonGold : ms.seasonSilver) > 0 ? TD_GOLD : TD_WHITE, 1, 170.0f, 1);
+                Td_Words(mx, cy + 168.0f, "THIS WEEK", TD_C, 22.0f, TD_TEXT(190, 210, 240), 1, 170.0f, 0);
+            }
+        }
+#endif
         Td_Words(cx, cy + 112.0f, rv.state == 1 ? line : rv.state < 0 ? "Ranked service unavailable" : "Loading Ranked status...", TD_C, 32.0f,
                  TD_TEXT(200, 200, 230), 1, 330.0f, rv.state == 1);
 #ifdef __ANDROID__
@@ -800,7 +855,18 @@ static void Td_Ranked(void) {
                         Td_Words(col[k], y + 44.0f, cnt[i][k], TD_C, 44.0f, x[k] ? TD_TEXT(255, 236, 160) : TD_TEXT(120, 130, 170), 1, 120.0f, 1);
                     }
                 }
-                Td_Words(260.0f, y + 44.0f, rv.top[i].name, TD_B, 60.0f, TD_WHITE, 0, 700.0f, 1);
+                {   /* the country's flag, then the name */
+                    char cc[4];
+                    static const char *test[5] = {"BR", "AR", "MX", "PT", "BR"};
+                    if (getenv("BT4_RENDER_TEST")) Ps_Copy(cc, (char *)test[i], sizeof(cc));
+                    else Bt4Profile_TopCountry(i, cc);
+                    if (cc[0]) {
+                        Td_Flag(cc, 258.0f, y + 16.0f, 81.0f, 54.0f, 0x80);
+                        Td_Words(362.0f, y + 44.0f, rv.top[i].name, TD_B, 60.0f, TD_WHITE, 0, 600.0f, 1);
+                    } else {
+                        Td_Words(260.0f, y + 44.0f, rv.top[i].name, TD_B, 60.0f, TD_WHITE, 0, 700.0f, 1);
+                    }
+                }
 #else
                 Td_Words(260.0f, y + 44.0f, rv.top[i].name, TD_B, 60.0f, TD_WHITE, 0, 1300.0f, 1);
 #endif
@@ -827,7 +893,7 @@ static void Td_Ranked(void) {
 #ifdef __ANDROID__
         static char *big[4] = {"1000", "+ / -", "MEDALS", "TOP 3"};
         static char *a[4] = {"Every week starts at 1000 points.", "Win to gain points; lose to drop.", "A win gives a gold medal.", "Monday 00:00 (UTC-3): the week ends."};
-        static char *b[4] = {"The table resets each Monday.", "Up to 3 battles a day per rival count.", "A loss gives a silver medal.", "Top 3 with 5+ battles vs 3+ rivals."};
+        static char *b[4] = {"The table resets each Monday.", "A match + 3 rematches a day per rival count.", "A loss gives a silver medal.", "Top 3 with 5+ battles vs 3+ rivals."};
 #else
         static char *big[4] = {"1000", "+ / -", "10 MIN", "SUN"};
         static char *a[4] = {"Start at 1000 points.", "Win to gain points; lose to drop.", "Updates every 10 minutes.", "Weekly reset: Sunday 23:59"};
@@ -959,6 +1025,25 @@ static void Td_ProfileStats(void) {
     } else {
         st.state = 1; st.gold = 12; st.silver = 7; st.wins = 12; st.losses = 7; st.rating = 1064; st.rank = 2; st.players = 14;
         st.trophies[0] = 1; st.trophies[2] = 2;
+        Ps_Copy(st.country, "BR", sizeof(st.country));
+        Ps_Copy(st.countryName, "Brasil", sizeof(st.countryName));
+        st.favChara = 4; st.favBattles = 23;
+        Ps_Copy(st.favName, "Goku (End), Super Saiyan", sizeof(st.favName));
+    }
+    if (st.state == 1) { /* top right of the card: the country (flag and name), and the most used character */
+        static char fav[96];
+        if (st.country[0]) {
+            Td_Flag(st.country, 1814.0f, 307.0f, 96.0f, 64.0f, 0x80);
+            Td_Words(1790.0f, 340.0f, st.countryName[0] ? st.countryName : st.country, TD_C, 40.0f, TD_WHITE, 2, 560.0f, 1);
+        }
+        Td_Words(1910.0f, 398.0f, "MOST USED", TD_C, 24.0f, TD_SKY(255), 2, 400.0f, 0);
+        if (st.favChara >= 0) {
+            if (st.favName[0]) Ps_Copy(fav, st.favName, sizeof(fav));
+            else sprintf(fav, Tb_Fmt("Character %d"), st.favChara);
+            Td_Words(1910.0f, 432.0f, fav, TD_C, 34.0f, TD_GOLD, 2, 640.0f, 1);
+        } else {
+            Td_Words(1910.0f, 432.0f, "No online battles yet", TD_C, 30.0f, TD_TEXT(190, 210, 240), 2, 640.0f, 0);
+        }
     }
     if (st.state == 1) {
         if (st.rank > 0) sprintf(line, Tb_Fmt("RATING %d  -  RANK #%d OF %d THIS WEEK"), st.rating, st.rank, st.players);
@@ -1002,7 +1087,11 @@ static void Td_Profile(void) {
     Td_Disc(220.0f, 420.0f, 98.0f, TD_RGB(40, 100, 220), TD_RGB(40, 100, 220));
     Td_Words(220.0f, 422.0f, "1P", TD_B, 110.0f, Td_Ink(TD_RGB(255, 255, 255), TD_RGB(210, 230, 255), TD_RGB(10, 30, 90)), 1, 0.0f, 1);
     Td_Words(370.0f, 380.0f, (char *)Port_NetNameGet(), TD_B, 110.0f, Td_InkOuter(TD_RGB(240, 255, 242), TD_RGB(156, 244, 180), TD_RGB(0, 30, 10), TD_RGB(14, 4, 36), 3.0f), 0,
+#ifdef __ANDROID__
+             880.0f, 1); /* (room on the right for the country and the most used character) */
+#else
              1500.0f, 1);
+#endif
 #ifdef __ANDROID__
     Td_ProfileStats();
     if (0)
@@ -1026,7 +1115,14 @@ static void Td_Profile(void) {
         Ps_Copy(value, languages[language], sizeof(value));
     }
 #ifdef __ANDROID__
-    Td_Option(110.0f, 670.0f, 1910.0f, 780.0f, "Name", (char *)Port_NetNameGet(), 0, 1, sTb->prCur == PR_NAME, 1, "Type Name", 1);
+    {   /* the Name row's hint: the account's recovery code, to be written down (it brings the account back) */
+        static char hint[96];
+        char code[24] = "";
+        if (!getenv("BT4_RENDER_TEST")) Bt4Profile_RecoveryCode(code);
+        if (code[0]) sprintf(hint, Tb_Fmt("Recovery code: %s"), code);
+        else Ps_Copy(hint, "Type Name", sizeof(hint));
+        Td_Option(110.0f, 670.0f, 1910.0f, 780.0f, "Name", (char *)Port_NetNameGet(), 0, 1, sTb->prCur == PR_NAME, 1, hint, 1);
+    }
     Td_Option(110.0f, 805.0f, 1910.0f, 915.0f, "Language", value, language, 4, sTb->prCur == PR_LANG, 2, "AUTOMATIC, ENGLISH, PORTUGU\xC3\x8AS, ESPA\xC3\x91OL", 1);
 #else
     Td_Option(110.0f, 580.0f, 1910.0f, 710.0f, "Name", (char *)Port_NetNameGet(), 0, 1, sTb->prCur == PR_NAME, 1, "Type Name", 1);
@@ -1039,7 +1135,7 @@ static void Td_Name(void) {
     static char count[16];
 
     Td_Back(120);
-    Td_Window(300.0f, 210.0f, 2410.0f, 940.0f, "TYPE YOUR NAME");
+    Td_Window(300.0f, 210.0f, 2410.0f, 940.0f, sTb->recovering ? "TYPE YOUR RECOVERY CODE" : "TYPE YOUR NAME");
     {
         f32 p[16];
         Td_Chamfer(p, 380.0f, 280.0f, 2330.0f, 380.0f, 16.0f);
@@ -1049,9 +1145,9 @@ static void Td_Name(void) {
     Ps_Copy(line, sTb->typed, 40);
     Ps_Cat(line, (sTb->frames / 16) & 1 ? "_" : " ", 40);
     Td_Words(420.0f, 332.0f, line, TD_B, 76.0f, TD_GOLD_FLAT, 0, 1700.0f, 1);
-    sprintf(count, "%d / %d", (int)sTb->typedLen, TB_NAME_MAX);
+    sprintf(count, "%d / %d", (int)sTb->typedLen, sTb->recovering ? 16 : TB_NAME_MAX);
     Td_Words(2300.0f, 332.0f, count, TD_C, 32.0f, TD_TEXT(150, 200, 180), 2, 0.0f, 1);
-    Td_Keypad(400.0f, 405.0f, NAME_ROWS, sTbNameKeys[sTb->lower], sTbNameBtn, 4, 200.0f, 64.0f, 16.0f, 56.0f, -1);
+    Td_Keypad(400.0f, 405.0f, NAME_ROWS, NAME_PAD_KEYS, NAME_PAD_BTNS, NAME_PAD_NB, 200.0f, 64.0f, 16.0f, 56.0f, -1);
 }
 
 static void Td_Quick(void) {

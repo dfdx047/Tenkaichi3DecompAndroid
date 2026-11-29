@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1: atajos de especiales en el control táctil (SpecialShortcuts.kt, TouchPadView, SpecialMoves.kt) -->
+<resources>
+    <string name="sp11_title">Atajos de especiales</string>
+    <string name="sp11_intro">Botones extra para lanzar especiales con más facilidad. Los botones que ya usas siguen igual.</string>
+    <string name="sp11_help">Ayuda</string>
+    <string name="sp11_classic_note">Solo aparecen en la distribución Del juego.</string>
+    <string name="sp11_place_note">Muévelos, cambia su tamaño u ocúltalos en Editar distribución, como cualquier otro botón.</string>
+
+    <string name="sp11_smart_title">Especial inteligente</string>
+    <string name="sp11_smart_caption">Toque: Blast 2 · Doble toque: el otro Blast 2 · Mantener: Ultimate</string>
+    <string name="sp11_smart_help">Un solo botón para tus Blast 2 y tu Ultimate.\n\n• Toque: Blast 2 (L2 + Triángulo).\n• Doble toque: el otro Blast 2 (L2 + Arriba + Triángulo).\n• Mantén pulsado hasta que se llene el anillo alrededor del botón: Ultimate (L2 + Abajo + Triángulo).\n\nTras un toque, el botón espera un instante (la ventana del doble toque) para asegurarse de que no viene un segundo toque, así nunca lanza el golpe equivocado. Mantener lanza solo el Ultimate. Si sueltas antes de que se llene el anillo, no pasa nada.\n\nEl botón pulsa L2, luego la dirección y luego Triángulo, igual que harías con un mando, así que el juego pide el mismo Ki y las mismas condiciones de siempre (el Ultimate necesita el modo Max Power).</string>
+    <string name="sp11_smart_badge">ESP</string>
+    <string name="sp11_hold_time">Tiempo pulsado para el Ultimate</string>
+    <string name="sp11_tap_window">Ventana del doble toque</string>
+
+    <string name="sp11_ring_title">Anillo de selección</string>
+    <string name="sp11_ring_caption">Mantén, desliza hasta un golpe y suelta para usarlo.</string>
+    <string name="sp11_ring_help">Mantén pulsado el botón: se abre un anillo de golpes a su alrededor.\n\n• Desliza el dedo hasta un golpe y suelta para usarlo: Blast 1, Blast 2, el otro Blast 2 (↑), Ultimate o Transformar.\n• Suelta en el centro (✕) para cancelar: no se envía nada.\n\nCada vez que sueltas sale un solo golpe, el que elegiste.\n\nTransformar da un toque a R3, igual que el botón R3. Si el stick apunta a una dirección en ese momento, el juego elige otra forma, como con un mando.</string>
+
+    <string name="sp11_demo_tap">Toque</string>
+    <string name="sp11_demo_double">Doble toque</string>
+    <string name="sp11_demo_hold">Mantener</string>
+    <string name="sp11_demo_choose">Desliza y suelta</string>
+    <string name="sp11_demo_cancel">Centro: cancela</string>
+
+    <string name="sp11_move_blast1">Blast 1</string>
+    <string name="sp11_move_blast2">Blast 2</string>
+    <string name="sp11_move_blast2_alt">Blast 2 ↑</string>
+    <string name="sp11_move_ultimate">Ultimate</string>
+    <string name="sp11_move_transform">Transformar</string>
+</resources>

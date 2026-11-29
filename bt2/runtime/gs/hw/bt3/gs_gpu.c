@@ -1541,18 +1541,23 @@ static void vk_frame_end(void) {
             if (!always && (!gsTargets[d->target].cleared || !GsDraw_DateRegion(n, &rx, &ry, &rw, &rh))) {
                 continue;
             }
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
+            if (!GsDraw_DateRegion(n, &rx, &ry, &rw, &rh)) { /* only what the draws that follow read (gs_draw.c) */
+                continue;
+            }
+            if (rx + rw > (int)(sTW * SCALE)) { rw = (int)(sTW * SCALE) - rx; } /* (the targets may be 512 x 512: sTW) */
+            if (ry + rh > (int)(sTH * SCALE)) { rh = (int)(sTH * SCALE) - ry; }
+            if (rw <= 0 || rh <= 0) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             sCopyN++;
-            if (!GsDraw_DateRegion(n, &rx, &ry, &rw, &rh)) { /* only what the draws that follow read (gs_draw.c) */
-                continue;
-            }
             sDateN++;
             {
                 const int *l = sDateLast[d->target];
@@ -1562,11 +1567,6 @@ static void vk_frame_end(void) {
                     sDateLast[d->target][0] = rx; sDateLast[d->target][1] = ry; sDateLast[d->target][2] = rw; sDateLast[d->target][3] = rh;
                 }
                 sAlphaSince[d->target] = 0;
-            }
-            if (rx + rw > (int)(sTW * SCALE)) { rw = (int)(sTW * SCALE) - rx; } /* (the targets may be 512 x 512: sTW) */
-            if (ry + rh > (int)(sTH * SCALE)) { rh = (int)(sTH * SCALE) - ry; }
-            if (rw <= 0 || rh <= 0) {
-                continue;
             }
             pass_rec(n, d->target, '5');
             cp = SDL_BeginGPUCopyPass(cmd);
@@ -1583,14 +1583,14 @@ static void vk_frame_end(void) {
         if (d->native == 4) { /* the ids as they are now (GfxPost_CopyAlphaToDepth): kept for the passes that index them */
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             sCopyN++;
             pass_rec(n, d->target, '4');
             cp = SDL_BeginGPUCopyPass(cmd);
@@ -1608,14 +1608,14 @@ static void vk_frame_end(void) {
             SDL_FColor bc;
             SDL_Rect sc = { d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
             float params[4] = {(float)d->src, d->misc[0], 0.0f, 0.0f};
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             SDL_zero(cts);
             cts[0].texture = sTgCol[d->target];
             cts[0].load_op = SDL_GPU_LOADOP_LOAD;
@@ -1649,14 +1649,14 @@ static void vk_frame_end(void) {
             SDL_GPUTextureSamplerBinding fs;
             SDL_Rect sc;
             float params[4];
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             SDL_zero(ft);
             ft.texture = sTgCol[d->target];
             ft.load_op = SDL_GPU_LOADOP_LOAD;

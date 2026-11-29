@@ -144,5 +144,11 @@ fun DragonRageTheme(
         dark -> when (game) { Game.BT4 -> Bt4Dark; Game.BT2 -> Bt2Dark; else -> DragonDark }
         else -> when (game) { Game.BT4 -> Bt4Light; Game.BT2 -> Bt2Light; else -> DragonLight }
     }
-    MaterialTheme(colorScheme = scheme, typography = DragonTypography, shapes = DragonShapes, content = content)
+    val shapes = when (game) { Game.BT4 -> Bt4Shapes; Game.BT2 -> Bt2Shapes; else -> Bt3Shapes }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGame provides game) {
+        MaterialTheme(colorScheme = scheme, typography = DragonTypography, shapes = shapes, content = content)
+    }
 }
+
+/** The game whose pages are shown: its own button designs and backdrop read it (ui/components/GameStyle.kt). */
+val LocalGame = androidx.compose.runtime.staticCompositionLocalOf { Game.BT3 }

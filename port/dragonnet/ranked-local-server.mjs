@@ -17,7 +17,7 @@ const DB={
  async batch(statements){sql.exec('BEGIN');try{const result=[];for(const s of statements)result.push(await s.run());sql.exec('COMMIT');return result;}catch(e){sql.exec('ROLLBACK');throw e;}}
 };
 sql.exec(`CREATE TABLE IF NOT EXISTS debug_forced_results(match_id TEXT PRIMARY KEY,host_score INTEGER NOT NULL,digest TEXT NOT NULL,remaining INTEGER NOT NULL DEFAULT 2);`);
-const env={DB,RANKED_ENABLED:'1',CHAT_ENABLED:'1',ALLOWED_VERSIONS:'5001'};
+const env={DB,RANKED_ENABLED:'1',CHAT_ENABLED:'1',ALLOWED_VERSIONS:process.env.ALLOWED_VERSIONS||'40001,5001,6001'};
 const host=process.env.RANKED_LOCAL_ADDR||'0.0.0.0',port=Number(process.env.RANKED_LOCAL_PORT||8787);
 const adminKey=process.env.RANKED_DEBUG_KEY||randomBytes(18).toString('hex');
 const send=(res,status,obj)=>{const data=JSON.stringify(obj);res.writeHead(status,{'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type'});res.end(data);};

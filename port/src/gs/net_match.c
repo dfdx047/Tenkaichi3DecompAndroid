@@ -326,7 +326,9 @@ static void match_server_result(const char *base, int failed) {
     if (!failed) {
         sMatchServerFails = 0;
     } else if (i == sMatchServerIndex && ++sMatchServerFails >= DRNET_FAILS) {
-        if (sMatchServerIndex < 2) sMatchServerIndex++;
+        /* VPS -> A -> B, and after B back to the VPS: no server is a dead end for the rest of the day */
+        sMatchServerIndex = (sMatchServerIndex + 1) % 3;
+        if (urls[sMatchServerIndex][0] == '\0') sMatchServerIndex = (sMatchServerIndex + 1) % 3; /* (no B set) */
         sMatchServerFails = 0;
     }
     SDL_UnlockMutex(sMatchServerLock);
@@ -839,7 +841,11 @@ static int http_post_to_ex(const char *base, const char *what, const char *json,
         ok = http_post_once(base, what, json, out, size);
     }
     if (countResult && match_server_selector_active()) {
-        match_server_result(base, !ok || out[0] != '{' || match_server_daily_limit(base, out));
+        /* a server that refuses this version or failed inside answers in JSON too: that is a failure of the
+         * server, not an answer (B refused v6001 with {"error":"version"} and kept players on it all day) */
+        match_server_result(base, !ok || out[0] != '{' || match_server_daily_limit(base, out) ||
+                                      SDL_strstr(out, "\"error\":\"version\"") != NULL ||
+                                      SDL_strstr(out, "\"error\":\"internal") != NULL);
     } else if (countResult && !match_server_selector_active()) {
         DrNet_NoteResult(base, ok && out[0] == '{' && !limited);
     }
@@ -1833,6 +1839,24 @@ static int rk_quota(const char *out) {
                              SDL_strstr(out, "Too Many Requests") != NULL);
 }
 
+/* Android puts "@HTTP <code>\n" before the body of every /v1/ranked/ reply (GameActivity), and "@ERROR <text>" in
+ * place of one that failed: the body alone is left in out (and 0 returned for an @ERROR). Returns the HTTP code, or 0. */
+static int rk_unwrap(int *ok, char *out) {
+    int code = 0;
+    if (*ok && SDL_strncmp(out, "@HTTP ", 6) == 0) {
+        char *nl = SDL_strchr(out, '\n');
+        code = atoi(out + 6);
+        if (nl != NULL) {
+            memmove(out, nl + 1, SDL_strlen(nl + 1) + 1);
+        } else {
+            out[0] = '\0';
+        }
+    } else if (*ok && SDL_strncmp(out, "@ERROR ", 7) == 0) {
+        *ok = 0;
+    }
+    return code;
+}
+
 static int rk_bad(int ok, const char *out) {
     return !ok || out[0] != '{' || SDL_strstr(out, "\"ranked unavailable\"") != NULL ||
            SDL_strstr(out, "\"migration incomplete\"") != NULL;
@@ -1894,6 +1918,7 @@ static int rk_verify(const char *base) {
     SDL_snprintf(url, sizeof(url), "%s/v1/ranked/capabilities", base);
     out[0] = '\0';
     ok = http_post_native(url, "{\"v\":5001,\"cd\":1}", NULL, out, sizeof(out));
+    rk_unwrap(&ok, out); /* (before: the Android prefix made every check fail, and every Ranked call with it) */
     if (rk_bad(ok, out)) {
         rk_note(base, 0, rk_quota(out));
         return -1;

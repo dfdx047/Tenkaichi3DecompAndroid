@@ -102,7 +102,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val roundShoulder: Boolean = false, // the Dragon look draws the shoulder buttons as circles
     ) {
         val round: Boolean get() = kind == CtlKind.BUTTON || kind == CtlKind.STICK_L || kind == CtlKind.STICK_R || kind == CtlKind.SYSTEM ||
-            kind == CtlKind.MACRO || (roundShoulder && kind == CtlKind.SHOULDER)
+            kind == CtlKind.MACRO || kind == CtlKind.SPECIAL || (roundShoulder && kind == CtlKind.SHOULDER)
         fun hit(x: Float, y: Float, slack: Float): Boolean =
             if (round) hypot(x - cx, y - cy) <= w / 2 * slack
             else abs(x - cx) <= w / 2 * slack && abs(y - cy) <= h / 2 * slack
@@ -134,6 +134,10 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         set(v) {
             if (field != v) { field = v; rebuild() }
         }
+
+    /** The game's look for the Dragon style (PadTheme): BT3's gold, BT4's god ki, BT2's scouter. */
+    var theme: PadTheme = PadTheme.BT3
+        set(v) { if (field !== v) { field = v; invalidate() } }
 
     private fun updateSafeInsets(insets: WindowInsets? = rootWindowInsets) {
         if (ignoreCutout) {
@@ -394,7 +398,155 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
+    // ---- special shortcuts (1.1, SpecialMoves.kt): the smart special button and the hold-to-choose ring
+
+    private var smartDownAt = 0L       // when the finger went down on the smart button (0: not held)
+    private var smartConsumed = false  // this press already sent its move (the second tap, or the hold)
+    private var smartWaiting = false   // one tap done: waiting [TouchConfig.smartTapMs] for a second one
+    private var flashMove: SpecialMove? = null // the move just sent, named over its button for a moment
+    private var flashKey: String? = null
+    private var flashUntil = 0L
+
+    /** Held to the end of [TouchConfig.smartHoldMs]: the Ultimate, and the release then sends nothing. */
+    private val smartHold = Runnable {
+        if (smartDownAt != 0L && !smartConsumed) {
+            smartConsumed = true
+            fireSpecial(SpecialMove.ULTIMATE, Ctl.SMART_SPECIAL.name)
+        }
+    }
+
+    /** No second tap came within the window: the single tap's Blast 2 (only now, never before the window ends). */
+    private val smartSingle = Runnable {
+        if (smartWaiting) {
+            smartWaiting = false
+            fireSpecial(SpecialMove.BLAST2, Ctl.SMART_SPECIAL.name)
+        }
+    }
+
+    /** The open choice ring: its centre (kept inside the screen), radius, the choices' radius, where the finger went down. */
+    private class Ring(val el: El, val cx: Float, val cy: Float, val r: Float, val chip: Float, val downX: Float, val downY: Float) {
+        var choice = -1
+    }
+    private var ring: Ring? = null
+    private val ringLabels by lazy { SpecialMove.entries.associateWith { context.getString(it.label) } }
+
+    /** Plays one shortcut through a MacroPlayer of its own; a move still playing is cut first (never two merged). */
+    private fun fireSpecial(m: SpecialMove, fromKey: String) {
+        players.remove(SPECIAL_PLAYER)?.cancel()
+        val p = MacroPlayer(Macro(SPECIAL_PLAYER, m.name, m.steps))
+        players[SPECIAL_PLAYER] = p
+        p.start()
+        p.release() // (plays its steps once, to the end)
+        flashMove = m
+        flashKey = fromKey
+        flashUntil = SystemClock.uptimeMillis() + 600
+        buzz()
+        Log.i("bt3", "touch special: ${m.name}")
+        invalidate()
+    }
+
+    private fun resetSpecials() {
+        handler.removeCallbacks(smartHold)
+        handler.removeCallbacks(smartSingle)
+        smartDownAt = 0L
+        smartConsumed = false
+        smartWaiting = false
+        ring = null
+        flashMove = null
+    }
+
+    private fun smartDown(e: El) {
+        pressedEls += e
+        val now = SystemClock.uptimeMillis()
+        if (smartWaiting) {
+            // the second tap within the window: the other Blast 2 at once; the first tap's Blast 2 is never sent
+            handler.removeCallbacks(smartSingle)
+            smartWaiting = false
+            smartDownAt = now
+            smartConsumed = true
+            fireSpecial(SpecialMove.BLAST2_ALT, e.key)
+        } else {
+            smartDownAt = now
+            smartConsumed = false
+            handler.removeCallbacks(smartHold)
+            handler.postDelayed(smartHold, config.smartHoldMs.toLong())
+            buzz()
+        }
+        invalidate()
+    }
+
+    private fun smartUp(e: El) {
+        if (tracks.values.none { it.el === e }) pressedEls -= e
+        handler.removeCallbacks(smartHold)
+        val held = SystemClock.uptimeMillis() - smartDownAt
+        // a short press is a tap: wait for a second one; a longer press let go before the ring filled sends nothing
+        if (smartDownAt != 0L && !smartConsumed && held <= SpecialTiming.tapMaxMs(config.smartHoldMs)) {
+            smartWaiting = true
+            handler.removeCallbacks(smartSingle)
+            handler.postDelayed(smartSingle, config.smartTapMs.toLong())
+        }
+        smartDownAt = 0L
+        smartConsumed = false
+        invalidate()
+    }
+
+    private fun ringDown(e: El, x: Float, y: Float) {
+        pressedEls += e
+        val chip = max(21f * dp * config.scale, e.w * 0.40f)
+        val r = e.w / 2f + chip + 12f * dp
+        val reach = r + chip + 8f * dp
+        val l = safeInsetLeftPx + reach
+        val rr = width - safeInsetRightPx - reach
+        val t = safeInsetTopPx + reach
+        val b = height - safeInsetBottomPx - reach
+        // the ring stays whole on the screen: near an edge its centre moves in from the button
+        val cx = if (l <= rr) e.cx.coerceIn(l, rr) else width / 2f
+        val cy = if (t <= b) e.cy.coerceIn(t, b) else height / 2f
+        ring = Ring(e, cx, cy, r, chip, x, y)
+        buzz()
+        invalidate()
+    }
+
+    /** The choice under the finger: none until the finger has moved, none back in the centre (a release there cancels). */
+    private fun ringChoiceAt(g: Ring, x: Float, y: Float): Int {
+        if (hypot(x - g.downX, y - g.downY) < 12f * dp) return -1
+        if (hypot(x - g.cx, y - g.cy) < g.r * 0.45f) return -1
+        val ang = atan2(y - g.cy, x - g.cx).toDouble()
+        var best = -1
+        var bestD = Double.MAX_VALUE
+        for (i in SpecialMove.RING.indices) {
+            var d = abs(ang - ringAngle(i)) % (2 * Math.PI)
+            if (d > Math.PI) d = 2 * Math.PI - d
+            if (d < bestD) {
+                bestD = d; best = i
+            }
+        }
+        return best
+    }
+
+    private fun ringAngle(i: Int): Double = -Math.PI / 2 + i * 2 * Math.PI / SpecialMove.RING.size
+
+    private fun ringMove(x: Float, y: Float) {
+        val g = ring ?: return
+        val n = ringChoiceAt(g, x, y)
+        if (n != g.choice) {
+            g.choice = n
+            if (n >= 0) buzz()
+            invalidate()
+        }
+    }
+
+    private fun ringUp(e: El, x: Float, y: Float) {
+        if (tracks.values.none { it.el === e }) pressedEls -= e
+        val g = ring ?: return invalidate()
+        ring = null
+        val n = ringChoiceAt(g, x, y)
+        if (n >= 0) fireSpecial(SpecialMove.RING[n], e.key)
+        invalidate()
+    }
+
     private fun releaseAll() {
+        resetSpecials()
         handler.removeCallbacks(releaseTeamSwap)
         handler.removeCallbacks(releaseTeamSelect)
         oneShotMask = 0
@@ -468,6 +620,9 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     }
 
     private fun isShownInCurrentMode(e: El): Boolean {
+        // the special shortcuts exist only once switched on in Controls (then placed / hidden like the others)
+        if (e.ctl == Ctl.SMART_SPECIAL && !config.smartSpecial) return false
+        if (e.ctl == Ctl.SPECIAL_RING && !config.specialRing) return false
         if (editing) {
             // The right stick is only an internal target-selection input; PRÓX. sends its pulse. Do not draw
             // this duplicate virtual stick in the editor. Every actual on-screen button remains editable,
@@ -550,6 +705,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             CtlKind.SYSTEM -> {
                 pressedEls += e; buzz(); invalidate()
             }
+            CtlKind.SPECIAL -> if (e.ctl == Ctl.SMART_SPECIAL) smartDown(e) else ringDown(e, x, y)
         }
     }
 
@@ -584,6 +740,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 }
             }
             CtlKind.STICK_L, CtlKind.STICK_R -> stick(e, t, x, y)
+            CtlKind.SPECIAL -> if (e.ctl == Ctl.SPECIAL_RING) ringMove(x, y)
             else -> {}
         }
     }
@@ -626,6 +783,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                     }
                 }
             }
+            CtlKind.SPECIAL -> if (e.ctl == Ctl.SMART_SPECIAL) smartUp(e) else ringUp(e, x, y)
         }
     }
 
@@ -830,6 +988,10 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 else canvas.drawRect(e.cx - e.w / 2 - 6 * dp, e.cy - e.h / 2 - 6 * dp, e.cx + e.w / 2 + 6 * dp, e.cy + e.h / 2 + 6 * dp, dash)
             }
         }
+        if (!editing) {
+            ring?.let { drawRing(canvas, it) }
+            drawFlash(canvas)
+        }
         if (editing) drawToolbar(canvas)
     }
 
@@ -957,6 +1119,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 drawActionGlyph(c, Ctl.TRIANGLE, e.cx, e.cy - r * 0.12f, r * 0.34f, a(Color.rgb(255, 198, 75), k))
                 if (editing) label(c, e.macro?.name?.take(5) ?: "MACRO", e.cx, e.cy + r * 0.55f, r * 0.9f, a(white, k))
             }
+            CtlKind.SPECIAL -> drawSpecial(c, e, k, pressed)
         }
     }
 
@@ -1074,21 +1237,119 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         return RadialGradient(x, y, r, c0, c1, Shader.TileMode.CLAMP).also { gradients[p.copy()] = it }
     }
 
-    private val gold = Color.rgb(255, 199, 92)
-    private val goldHot = Color.rgb(255, 226, 140)
-    private val rim = Color.rgb(196, 188, 214)
+    private val gold get() = theme.icon
+    private val goldHot get() = theme.iconHot
+    private val rim get() = theme.rim
 
-    /** A dark sphere-like disc: lighter towards the top left, as the buttons in the mock-up. */
+    private fun alpha(col: Int, al: Int) = Color.argb(al, Color.red(col), Color.green(col), Color.blue(col))
+
+    /** A pointy-top hexagon of radius [r] (BT4's buttons) in [path]. */
+    private fun hexPath(x: Float, y: Float, r: Float) {
+        path.reset()
+        for (i in 0 until 6) {
+            val ang = -Math.PI / 2 + i * Math.PI / 3
+            val px = x + (kotlin.math.cos(ang) * r).toFloat()
+            val py = y + (kotlin.math.sin(ang) * r).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+    }
+
+    /**
+     * A dark sphere-like disc lit from the top left, in the game's look: BT3 round with a light rim, BT4 a hexagon of
+     * glass with a cyan edge, BT2 a scouter's ring with its marks around. (The place a touch takes is the same circle.)
+     */
     private fun orb(c: Canvas, x: Float, y: Float, r: Float, k: Float, pressed: Boolean) {
-        val light = if (pressed) Color.rgb(108, 92, 70) else Color.rgb(78, 72, 102)
-        val dark = if (pressed) Color.rgb(40, 30, 22) else Color.rgb(20, 17, 32)
-        shade.shader = gradient(x - r * 0.28f, y - r * 0.38f, r * 1.25f, a(Color.argb(238, Color.red(light), Color.green(light), Color.blue(light)), k),
-            a(Color.argb(238, Color.red(dark), Color.green(dark), Color.blue(dark)), k))
+        val t = theme
+        val light = if (pressed) t.orbLightOn else t.orbLight
+        val dark = if (pressed) t.orbDarkOn else t.orbDark
+        shade.shader = gradient(x - r * 0.28f, y - r * 0.38f, r * 1.25f, a(alpha(light, 238), k), a(alpha(dark, 238), k))
+        val edge = a(if (pressed) goldHot else alpha(rim, 215), k)
+        when (t.frame) {
+            PadTheme.Frame.ROUND -> {
+                c.drawCircle(x, y, r, shade)
+                shade.shader = null
+                stroke.color = edge
+                stroke.strokeWidth = max(1.6f * dp, r * (if (pressed) 0.075f else 0.05f))
+                c.drawCircle(x, y, r - stroke.strokeWidth / 2, stroke)
+            }
+            PadTheme.Frame.HEX -> {
+                hexPath(x, y, r * 1.04f)
+                c.drawPath(path, shade)
+                shade.shader = null
+                stroke.color = edge
+                stroke.strokeWidth = max(1.6f * dp, r * (if (pressed) 0.075f else 0.05f))
+                stroke.strokeJoin = Paint.Join.ROUND
+                c.drawPath(path, stroke)
+                // an inner line of light along the top two sides, like a cut gem
+                stroke.color = a(alpha(t.iconHot, if (pressed) 150 else 70), k)
+                stroke.strokeWidth = max(1f * dp, r * 0.025f)
+                hexPath(x, y, r * 0.84f)
+                c.drawPath(path, stroke)
+                stroke.strokeJoin = Paint.Join.MITER
+            }
+            PadTheme.Frame.SCOUTER -> {
+                c.drawCircle(x, y, r, shade)
+                shade.shader = null
+                stroke.color = edge
+                stroke.strokeWidth = max(1.4f * dp, r * (if (pressed) 0.07f else 0.04f))
+                c.drawCircle(x, y, r - stroke.strokeWidth / 2, stroke)
+                // the scouter's marks: an inner arc at the top and four ticks on the edge
+                stroke.color = a(alpha(t.icon, if (pressed) 200 else 110), k)
+                stroke.strokeWidth = max(1f * dp, r * 0.03f)
+                rect.set(x - r * 0.84f, y - r * 0.84f, x + r * 0.84f, y + r * 0.84f)
+                c.drawArc(rect, 200f, 60f, false, stroke)
+                c.drawArc(rect, 20f, 40f, false, stroke)
+                for (i in 0 until 4) {
+                    val ang = Math.PI / 4 + i * Math.PI / 2
+                    val cx = kotlin.math.cos(ang).toFloat()
+                    val cy = kotlin.math.sin(ang).toFloat()
+                    c.drawLine(x + cx * r * 0.88f, y + cy * r * 0.88f, x + cx * r * 1.0f, y + cy * r * 1.0f, stroke)
+                }
+            }
+        }
+    }
+
+    /** What the stick is held by, in the game's look. */
+    private fun knob(c: Canvas, x: Float, y: Float, r: Float, k: Float, active: Boolean) = when (theme.knob) {
+        PadTheme.Knob.DRAGON_BALL -> dragonBall(c, x, y, r, k, active)
+        PadTheme.Knob.KI_SPHERE -> kiSphere(c, x, y, r, k, active)
+        PadTheme.Knob.SCOUTER_LENS -> scouterLens(c, x, y, r, k, active)
+    }
+
+    /** BT4: a sphere of ki, white at the heart, cyan, violet at the edge, with a halo when it is held. */
+    private fun kiSphere(c: Canvas, x: Float, y: Float, r: Float, k: Float, active: Boolean) {
+        if (active) {
+            shade.shader = gradient(x, y, r * 1.7f, a(Color.argb(120, 178, 124, 240), k), a(Color.argb(0, 178, 124, 240), k))
+            c.drawCircle(x, y, r * 1.7f, shade)
+        }
+        shade.shader = gradient(x - r * 0.2f, y - r * 0.25f, r * 1.25f, a(Color.rgb(236, 250, 255), k),
+            a(if (active) Color.rgb(140, 84, 220) else Color.rgb(58, 120, 214), k))
         c.drawCircle(x, y, r, shade)
         shade.shader = null
-        stroke.color = a(if (pressed) goldHot else Color.argb(215, Color.red(rim), Color.green(rim), Color.blue(rim)), k)
-        stroke.strokeWidth = max(1.6f * dp, r * (if (pressed) 0.075f else 0.05f))
-        c.drawCircle(x, y, r - stroke.strokeWidth / 2, stroke)
+        stroke.color = a(Color.argb(210, 92, 214, 255), k)
+        stroke.strokeWidth = max(1.4f * dp, r * 0.08f)
+        c.drawCircle(x, y, r, stroke)
+        fill.color = a(Color.argb(150, 255, 255, 255), k)
+        c.drawCircle(x - r * 0.35f, y - r * 0.4f, r * 0.17f, fill)
+    }
+
+    /** BT2: the scouter's lens, green glass with its cross and a reading ring. */
+    private fun scouterLens(c: Canvas, x: Float, y: Float, r: Float, k: Float, active: Boolean) {
+        shade.shader = gradient(x - r * 0.3f, y - r * 0.35f, r * 1.3f, a(Color.argb(225, 170, 255, 150), k),
+            a(Color.argb(225, 24, 120, 60), k))
+        c.drawCircle(x, y, r, shade)
+        shade.shader = null
+        stroke.color = a(Color.argb(200, 8, 40, 20), k)
+        stroke.strokeWidth = max(1f * dp, r * 0.06f)
+        c.drawLine(x - r * 0.62f, y, x + r * 0.62f, y, stroke)
+        c.drawLine(x, y - r * 0.62f, x, y + r * 0.62f, stroke)
+        c.drawCircle(x, y, r * 0.36f, stroke)
+        stroke.color = a(if (active) theme.iconHot else Color.argb(220, 210, 255, 200), k)
+        stroke.strokeWidth = max(1.4f * dp, r * (if (active) 0.12f else 0.08f))
+        c.drawCircle(x, y, r, stroke)
+        fill.color = a(Color.argb(120, 255, 255, 255), k)
+        c.drawCircle(x - r * 0.38f, y - r * 0.42f, r * 0.14f, fill)
     }
 
     /** The small dark disc at the top right with the button's letter (Xbox colours) or symbol. */
@@ -1239,8 +1500,8 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             CtlKind.PILL -> {
                 rect.set(e.cx - e.w / 2, e.cy - e.h / 2, e.cx + e.w / 2, e.cy + e.h / 2)
                 val rr = e.h / 2
-                shade.shader = gradient(e.cx, e.cy - e.h * 0.4f, e.w * 0.7f, a(Color.argb(235, 78, 72, 102), k),
-                    a(Color.argb(235, 20, 17, 32), k))
+                shade.shader = gradient(e.cx, e.cy - e.h * 0.4f, e.w * 0.7f, a(alpha(theme.orbLight, 235), k),
+                    a(alpha(theme.orbDark, 235), k))
                 c.drawRoundRect(rect, rr, rr, shade)
                 shade.shader = null
                 stroke.color = a(if (pressed) goldHot else Color.argb(215, Color.red(rim), Color.green(rim), Color.blue(rim)), k)
@@ -1258,7 +1519,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                     val y = e.cy + dy * s * 0.62f
                     fill.color = a(if (on) goldHot else gold, k)
                     if (on) {
-                        shade.color = a(Color.argb(70, 255, 200, 90), k)
+                        shade.color = a(alpha(goldHot, 70), k)
                         c.drawCircle(x, y, t * 2.1f, shade)
                     }
                     path.reset()
@@ -1272,15 +1533,15 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 tri(0f, 1f, dpadBits and Ps2.DOWN != 0)
                 tri(-1f, 0f, dpadBits and Ps2.LEFT != 0)
                 tri(1f, 0f, dpadBits and Ps2.RIGHT != 0)
-                fill.color = a(Color.argb(200, 36, 31, 52), k)
+                fill.color = a(alpha(theme.orbDark, 200), k)
                 c.drawCircle(e.cx, e.cy, s * 0.26f, fill)
             }
             CtlKind.STICK_L, CtlKind.STICK_R -> {
                 val (sx, sy) = if (e.kind == CtlKind.STICK_L) lx to ly else rx to ry
                 val (ox, oy) = if (e.kind == CtlKind.STICK_L) (floatL ?: (e.cx to e.cy)) else (e.cx to e.cy)
                 val r = e.w / 2f
-                shade.shader = gradient(ox, oy - r * 0.25f, r * 1.1f, a(Color.argb(225, 74, 68, 98), k),
-                    a(Color.argb(225, 22, 18, 34), k))
+                shade.shader = gradient(ox, oy - r * 0.25f, r * 1.1f, a(alpha(theme.orbLight, 225), k),
+                    a(alpha(theme.orbDark, 225), k))
                 c.drawCircle(ox, oy, r, shade)
                 shade.shader = null
                 stroke.color = a(Color.argb(220, Color.red(rim), Color.green(rim), Color.blue(rim)), k)
@@ -1301,7 +1562,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 arrow(0f, -1f); arrow(1f, 0f); arrow(0f, 1f); arrow(-1f, 0f)
                 val kx = ox + (sx - 128) / 127f * e.w * 0.30f
                 val ky = oy + (sy - 128) / 127f * e.w * 0.30f
-                dragonBall(c, kx, ky, e.w * 0.20f, k, sx != 128 || sy != 128)
+                knob(c, kx, ky, e.w * 0.20f, k, sx != 128 || sy != 128)
             }
             CtlKind.SYSTEM, CtlKind.MACRO -> {
                 // the round system buttons keep their own icons (drawn by the other look) over the Dragon disc
@@ -1314,7 +1575,182 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                     systemGlyph(c, e, r, k)
                 }
             }
+            CtlKind.SPECIAL -> drawSpecial(c, e, k, pressed)
         }
+    }
+
+    // ---- the special shortcuts' drawing (both looks)
+
+    private val smartAccent = Color.rgb(255, 138, 64)
+    private val ringAccent = Color.rgb(149, 135, 255)
+    private val smartBadge by lazy { context.getString(R.string.sp11_smart_badge) }
+
+    /** A shortcut's disc in the chosen look, its icon, and on the smart button the hold ring / the wait for a second tap. */
+    private fun drawSpecial(c: Canvas, e: El, k: Float, pressed: Boolean) {
+        val smart = e.ctl == Ctl.SMART_SPECIAL
+        val accent = if (smart) smartAccent else ringAccent
+        val dragon = config.style == PadStyle.DRAGON
+        val r = e.w / 2 * (if (pressed) 0.93f else 1f)
+        if (dragon) {
+            orb(c, e.cx, e.cy, r, k, pressed)
+        } else {
+            fill.color = a(if (pressed) Color.argb(92, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(30, 10, 17, 31), k)
+            c.drawCircle(e.cx, e.cy, r, fill)
+            stroke.color = a(if (pressed) Color.WHITE else accent, k)
+            stroke.strokeWidth = (if (pressed) 2.2f else 1.35f) * dp
+            c.drawCircle(e.cx, e.cy, r, stroke)
+        }
+        val icon = a(if (dragon) (if (pressed) goldHot else gold) else accent, k)
+        if (smart) {
+            // a star burst with "ESP" under it
+            fill.color = icon
+            burst(c, e.cx, e.cy - r * 0.14f, r * 0.42f)
+            label(c, smartBadge, e.cx, e.cy + r * 0.50f, r * 0.62f, a(Color.WHITE, k))
+            val now = SystemClock.uptimeMillis()
+            if (!editing && smartDownAt != 0L && !smartConsumed) {
+                val held = now - smartDownAt
+                if (held > 90) { // (a quick tap does not flash the ring)
+                    val f = (held.toFloat() / config.smartHoldMs).coerceIn(0f, 1f)
+                    val rr = r + 4.5f * dp
+                    rect.set(e.cx - rr, e.cy - rr, e.cx + rr, e.cy + rr)
+                    stroke.strokeWidth = 4f * dp
+                    stroke.color = a(Color.argb(90, 255, 255, 255), k)
+                    c.drawCircle(e.cx, e.cy, rr, stroke)
+                    stroke.color = a(if (f >= 1f) Color.rgb(255, 105, 93) else goldHot, max(k, 0.85f))
+                    stroke.strokeCap = Paint.Cap.ROUND
+                    c.drawArc(rect, -90f, 360f * f, false, stroke)
+                    stroke.strokeCap = Paint.Cap.BUTT
+                }
+                postInvalidateOnAnimation()
+            } else if (!editing && smartWaiting) {
+                // one tap made: a thin ring while a second tap may still come
+                stroke.strokeWidth = 2f * dp
+                stroke.color = a(Color.rgb(111, 211, 255), max(k, 0.8f))
+                c.drawCircle(e.cx, e.cy, r + 4f * dp, stroke)
+            }
+        } else {
+            // a ring with five choices on it
+            stroke.color = icon
+            stroke.strokeWidth = max(1.6f * dp, r * 0.07f)
+            val ir = r * 0.44f
+            c.drawCircle(e.cx, e.cy, ir, stroke)
+            fill.color = icon
+            for (i in SpecialMove.RING.indices) {
+                val ang = ringAngle(i)
+                c.drawCircle(e.cx + (kotlin.math.cos(ang) * ir).toFloat(), e.cy + (kotlin.math.sin(ang) * ir).toFloat(), r * 0.11f, fill)
+            }
+            c.drawCircle(e.cx, e.cy, r * 0.08f, fill)
+        }
+    }
+
+    /** An eight-pointed burst, filled with [fill]'s colour. */
+    private fun burst(c: Canvas, x: Float, y: Float, r: Float) {
+        path.reset()
+        for (i in 0 until 16) {
+            val ang = -Math.PI / 2 + i * Math.PI / 8
+            val rr = if (i % 2 == 0) r else r * 0.48f
+            val px = x + (kotlin.math.cos(ang) * rr).toFloat()
+            val py = y + (kotlin.math.sin(ang) * rr).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        c.drawPath(path, fill)
+    }
+
+    /** The open choice ring: a dark backdrop, the choices with icon and name, the one under the finger lit. */
+    private fun drawRing(c: Canvas, g: Ring) {
+        val dragon = config.style == PadStyle.DRAGON
+        val k = max(config.opacity / 100f, 0.9f) // (the ring is read at a glance: nearly opaque)
+        fill.color = Color.argb(165, 8, 10, 22)
+        c.drawCircle(g.cx, g.cy, g.r + g.chip + 6f * dp, fill)
+        stroke.strokeWidth = 1.5f * dp
+        stroke.color = Color.argb(90, 255, 199, 92)
+        c.drawCircle(g.cx, g.cy, g.r, stroke)
+        // the centre: let go here to cancel
+        stroke.color = Color.argb(140, 238, 245, 255)
+        stroke.strokeWidth = 1.2f * dp
+        c.drawCircle(g.cx, g.cy, g.r * 0.45f, stroke)
+        stroke.strokeWidth = 2f * dp
+        val xr = g.r * 0.10f
+        c.drawLine(g.cx - xr, g.cy - xr, g.cx + xr, g.cy + xr, stroke)
+        c.drawLine(g.cx - xr, g.cy + xr, g.cx + xr, g.cy - xr, stroke)
+        SpecialMove.RING.forEachIndexed { i, m ->
+            val ang = ringAngle(i)
+            val px = g.cx + (kotlin.math.cos(ang) * g.r).toFloat()
+            val py = g.cy + (kotlin.math.sin(ang) * g.r).toFloat()
+            val sel = i == g.choice
+            if (sel) {
+                stroke.color = goldHot
+                stroke.strokeWidth = 3f * dp
+                c.drawLine(g.cx, g.cy, px, py, stroke)
+            }
+            val cr = g.chip * (if (sel) 1.14f else 1f)
+            val ctl = ringGlyph(m)
+            val accent = actionColor(ctl)
+            if (dragon) {
+                orb(c, px, py, cr, k, sel)
+            } else {
+                fill.color = if (sel) Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(200, 12, 18, 31)
+                c.drawCircle(px, py, cr, fill)
+                stroke.color = if (sel) Color.WHITE else accent
+                stroke.strokeWidth = (if (sel) 2.4f else 1.5f) * dp
+                c.drawCircle(px, py, cr, stroke)
+            }
+            val iconCol = if (dragon) (if (sel) goldHot else gold) else (if (sel) Color.WHITE else accent)
+            drawActionGlyph(c, ctl, px, py - cr * 0.12f, cr * 0.48f, iconCol)
+            if (m.dir != 0) arrowMark(c, px + cr * 0.52f, py - cr * 0.50f, cr * 0.22f, if (m.dir == Ps2.UP) -1f else 1f, iconCol)
+            // the name, on a dark pill under the choice
+            val name = ringLabels[m] ?: ""
+            text.textSize = max(9f * dp, cr * 0.42f)
+            val tw = text.measureText(name)
+            val ty = py + cr + text.textSize * 0.9f
+            rect.set(px - tw / 2 - 4f * dp, ty - text.textSize * 0.95f, px + tw / 2 + 4f * dp, ty + text.textSize * 0.3f)
+            fill.color = Color.argb(205, 10, 12, 24)
+            c.drawRoundRect(rect, 6f * dp, 6f * dp, fill)
+            text.color = if (sel) goldHot else Color.rgb(238, 245, 255)
+            c.drawText(name, px, ty, text)
+        }
+    }
+
+    /** The icon a ring choice borrows from the one-touch buttons. */
+    private fun ringGlyph(m: SpecialMove): Ctl = when (m) {
+        SpecialMove.BLAST1 -> Ctl.BLAST1
+        SpecialMove.BLAST2, SpecialMove.BLAST2_ALT -> Ctl.BLAST2
+        SpecialMove.ULTIMATE -> Ctl.ULTIMATE
+        SpecialMove.TRANSFORM -> Ctl.R3
+    }
+
+    /** A small up (-1) or down (+1) arrow: the direction a choice adds. */
+    private fun arrowMark(c: Canvas, x: Float, y: Float, s: Float, d: Float, color: Int) {
+        fill.color = color
+        path.reset()
+        path.moveTo(x, y + d * s)
+        path.lineTo(x - s * 0.85f, y - d * s * 0.6f)
+        path.lineTo(x + s * 0.85f, y - d * s * 0.6f)
+        path.close()
+        c.drawPath(path, fill)
+    }
+
+    /** For a moment after a shortcut is sent, its name over the button that sent it (the player sees what went out). */
+    private fun drawFlash(c: Canvas) {
+        val m = flashMove ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now >= flashUntil) {
+            flashMove = null
+            return
+        }
+        val e = els.firstOrNull { it.key == flashKey } ?: return
+        val name = ringLabels[m] ?: return
+        val left = (flashUntil - now) / 600f
+        text.textSize = 12f * dp
+        val tw = text.measureText(name)
+        val ty = e.cy - e.w / 2 - 10f * dp
+        rect.set(e.cx - tw / 2 - 6f * dp, ty - text.textSize, e.cx + tw / 2 + 6f * dp, ty + text.textSize * 0.35f)
+        fill.color = Color.argb((210 * left).roundToInt().coerceIn(0, 255), 10, 12, 24)
+        c.drawRoundRect(rect, 7f * dp, 7f * dp, fill)
+        text.color = Color.argb((255 * left).roundToInt().coerceIn(0, 255), 255, 226, 140)
+        c.drawText(name, e.cx, ty, text)
+        postInvalidateOnAnimation()
     }
 
     /** Action icon and action name stay constant; only the small reference badge changes with the selected pad. */
@@ -1670,6 +2106,8 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         Ctl.NAV_MODE -> "Alternar modo menu/luta"
         Ctl.TEAM_SELECT -> "Selecionar próximo personagem da equipe"
         Ctl.TEAM_SWAP -> "Trocar para o personagem selecionado"
+        Ctl.SMART_SPECIAL -> context.getString(R.string.sp11_smart_title)
+        Ctl.SPECIAL_RING -> context.getString(R.string.sp11_ring_title)
         Ctl.CROSS, Ctl.CIRCLE, Ctl.SQUARE, Ctl.TRIANGLE, Ctl.L1, Ctl.L2, Ctl.R1, Ctl.R2, Ctl.L3, Ctl.R3,
         Ctl.BLAST1, Ctl.BLAST2, Ctl.ULTIMATE -> e.ctl?.let(::actionName) ?: ""
         else -> e.ctl?.let { faceLabel(config.skin, it) } ?: ""
@@ -1690,6 +2128,7 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         super.onDetachedFromWindow()
         players.values.forEach { it.cancel() }
         handler.removeCallbacksAndMessages(null)
+        resetSpecials()
         oneShotMask = 0
         gradients.clear() // (the shaders' native memory goes with the view)
     }
@@ -1698,6 +2137,9 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         /** What a sliding finger presses: the face buttons; with [TouchConfig.slideAll] the shoulders and Start/Select too. */
         private val SLIDE_FACE = setOf(CtlKind.BUTTON)
         private val SLIDE_ALL = setOf(CtlKind.BUTTON, CtlKind.SHOULDER, CtlKind.PILL)
+
+        /** The [players] key of the special shortcuts' sequences (a macro id never starts with a NUL). */
+        private const val SPECIAL_PLAYER = "\u0000special"
 
         /** Gradients kept at most (see [gradient]): every button twice (pressed or not) with room to spare. */
         private const val GRADIENTS_MAX = 64

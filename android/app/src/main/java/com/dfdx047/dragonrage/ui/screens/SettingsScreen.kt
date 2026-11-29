@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
@@ -52,26 +51,69 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.AppViewModel
 import com.dfdx047.dragonrage.BuildConfig
 import com.dfdx047.dragonrage.data.EngineSettings
+import com.dfdx047.dragonrage.data.Game
+import com.dfdx047.dragonrage.data.GpuProfiles
 import com.dfdx047.dragonrage.data.Renderer
 import com.dfdx047.dragonrage.data.NetplayOptions
+import com.dfdx047.dragonrage.audio.LauncherAudio
+import com.dfdx047.dragonrage.ui.components.HelpButton
+import com.dfdx047.dragonrage.ui.components.Hint
+import com.dfdx047.dragonrage.ui.components.LauncherExperienceSection
 import com.dfdx047.dragonrage.ui.components.ScreenTitle
 import com.dfdx047.dragonrage.ui.components.SectionCard
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
+import com.dfdx047.dragonrage.ui.components.shortCaption
 import com.dfdx047.dragonrage.ui.theme.Dbz
 import com.dfdx047.dragonrage.ui.theme.ThemeMode
 import kotlin.math.roundToInt
 
+/**
+ * Graphics (a page of the bottom bar since 1.1): the picture, the PS2's effects and the speed options, for BT3 and BT4
+ * (BT4decomp reads the same settings). What is BT3's alone (its Tag Team's light graphics) is left out of BT4's.
+ */
 @Composable
-fun SettingsScreen(vm: AppViewModel) {
+fun GraphicsScreen(vm: AppViewModel) {
     val s by vm.engineSettings.collectAsStateWithLifecycle()
-    val ui by vm.uiState.collectAsStateWithLifecycle()
-    val netplay by vm.netplayOptions.collectAsStateWithLifecycle()
     fun get(k: String, d: Int) = s[k] ?: d
+    val bt3 = vm.game == Game.BT3
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        ScreenTitle(stringResource(R.string.settings_title), stringResource(R.string.settings_sub))
+        ScreenTitle(stringResource(R.string.nav_graphics), stringResource(R.string.graphics_sub))
+
+        SectionCard(stringResource(R.string.debug_gpu_opt), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
+            val lang = androidx.compose.ui.platform.LocalContext.current.resources.configuration.locales[0].language
+            fun lt(en: String, pt: String, es: String) = when (lang) { "pt" -> pt; "es" -> es; else -> en }
+            Text(
+                lt(
+                    "One-tap graphics profiles tuned automatically for your device. Power users can fine-tune everything below.",
+                    "Perfis rápidos configurados automaticamente para o seu aparelho. Quem quiser pode ajustar cada detalhe abaixo.",
+                    "Perfiles rápidos ajustados automáticamente para tu equipo. Puedes personalizar todo abajo.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ChipRow(
+                options = listOf(
+                    lt("Auto (Best)", "Auto (Ideal)", "Auto (Ideal)") to 0,
+                    lt("Ultra Light", "Ultra Leve", "Ultra Ligero") to 1,
+                    lt("Balanced", "Equilibrado", "Equilibrado") to 2,
+                    lt("Quality", "Qualidade", "Calidad") to 3,
+                ),
+                selected = -1,
+                onSelect = { idx ->
+                    val preset = when (idx) {
+                        1 -> GpuProfiles.Preset.ULTRA_LITE
+                        2 -> GpuProfiles.Preset.BALANCED
+                        3 -> GpuProfiles.Preset.QUALITY
+                        else -> GpuProfiles.Preset.AUTO
+                    }
+                    vm.applyGraphicsPreset(preset)
+                },
+            )
+        }
 
         SectionCard(stringResource(R.string.video), Icons.Rounded.Tv) {
             val steps = EngineSettings.SCALE_STEPS
@@ -86,10 +128,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.SCALE, (steps[i] + 2) / 4)
                 },
             )
-            Text(
-                stringResource(R.string.resolution_hint),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Hint(stringResource(R.string.help_resolution), stringResource(R.string.resolution))
             Text(stringResource(R.string.screen_filter), style = MaterialTheme.typography.titleSmall)
             ChipRow(
                 options = listOf(
@@ -99,44 +138,17 @@ fun SettingsScreen(vm: AppViewModel) {
                 selected = get(EngineSettings.FILTER, 0),
                 onSelect = { vm.setting(EngineSettings.FILTER, it) },
             )
-            Text(
-                stringResource(R.string.screen_filter_hint),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Hint(stringResource(R.string.help_screen_filter), stringResource(R.string.screen_filter))
             Text(stringResource(R.string.aspect), style = MaterialTheme.typography.titleSmall)
-            if (false) { // (test build: BT4decomp takes BT3's settings; the old BT4 engine's aspect and 60 fps rows are not its)
-                ChipRow(
-                    options = listOf("16:9" to 0, "4:3" to 1, stringResource(R.string.aspect_screen) to 2),
-                    selected = get(EngineSettings.BT4_ASPECT, 0),
-                    onSelect = { vm.setting(EngineSettings.BT4_ASPECT, it) },
-                )
-                Text(
-                    stringResource(R.string.bt4_aspect_hint),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ToggleRow(
-                    stringResource(R.string.bt4_fps60),
-                    stringResource(R.string.bt4_fps60_text) +
-                        if (get(EngineSettings.BT4_FPS60_DROPPED, 0) != 0) "\n" + stringResource(R.string.bt4_fps60_dropped) else "",
-                    get(EngineSettings.BT4_FPS60, 0) != 0,
-                ) {
-                    vm.setting(EngineSettings.BT4_FPS60, if (it) 1 else 0)
-                    if (it) vm.setting(EngineSettings.BT4_FPS60_DROPPED, 0)
-                }
-            } else {
-                ChipRow(
-                    options = listOf(
-                        stringResource(R.string.aspect_screen) to 0, "4:3" to 1333, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222,
-                        "21:9" to 2389, "32:9" to 3556,
-                    ),
-                    selected = get(EngineSettings.ASPECT, EngineSettings.ASPECT_DEFAULT),
-                    onSelect = { vm.setting(EngineSettings.ASPECT, it) },
-                )
-                Text(
-                    stringResource(R.string.aspect_hint),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.aspect_screen) to 0, "4:3" to 1333, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222,
+                    "21:9" to 2389, "32:9" to 3556,
+                ),
+                selected = get(EngineSettings.ASPECT, EngineSettings.ASPECT_DEFAULT),
+                onSelect = { vm.setting(EngineSettings.ASPECT, it) },
+            )
+            Hint(stringResource(R.string.help_aspect), stringResource(R.string.aspect))
             Text(stringResource(R.string.orientation), style = MaterialTheme.typography.titleSmall)
             ChipRow(
                 options = listOf(
@@ -146,16 +158,80 @@ fun SettingsScreen(vm: AppViewModel) {
                 selected = get(EngineSettings.ORIENTATION, 0),
                 onSelect = { vm.setting(EngineSettings.ORIENTATION, it) },
             )
-            Text(
-                stringResource(R.string.orientation_text),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Hint(stringResource(R.string.help_orientation), stringResource(R.string.orientation))
             ToggleRow(stringResource(R.string.show_fps), stringResource(R.string.show_fps_text), get(EngineSettings.METER, 0) != 0) {
                 vm.setting(EngineSettings.METER, if (it) 1 else 0)
             }
         }
 
+        SectionCard(stringResource(R.string.performance), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.secondary) {
+            val gpu by vm.gpuName.collectAsStateWithLifecycle()
+            val choice = get(EngineSettings.RENDERER, Renderer.AUTO).coerceIn(0, 2)
+            Text(stringResource(R.string.renderer), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.renderer_auto) to Renderer.AUTO, "Vulkan" to Renderer.VULKAN, "OpenGL ES" to Renderer.OPENGL,
+                ),
+                selected = choice,
+                onSelect = { vm.setRenderer(it) },
+            )
+            val picks = if (Renderer.gpuApi(choice, gpu) == 1) "OpenGL ES" else "Vulkan"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.renderer_now, gpu.ifEmpty { "?" }, picks),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                HelpButton(stringResource(R.string.renderer), stringResource(R.string.help_renderer))
+            }
+            if (choice == Renderer.OPENGL && Renderer.isMali(gpu)) {
+                Text(
+                    stringResource(R.string.renderer_mali_gl),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+            }
+            ToggleRow(stringResource(R.string.lite), stringResource(R.string.help_lite), get(EngineSettings.LITE, 0) != 0) {
+                vm.setLite(it)
+            }
+            Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(stringResource(R.string.off) to 0, "60" to 1, "120" to 2, "240" to 3),
+                selected = get(EngineSettings.INTERP, 0).coerceIn(0, 3),
+                onSelect = { vm.setting(EngineSettings.INTERP, it) },
+            )
+            Hint(stringResource(R.string.help_interp), stringResource(R.string.fps60))
+            Text(stringResource(R.string.zerofg_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(stringResource(R.string.off) to 0, "2x" to 2, "3x" to 3, "4x" to 4),
+                selected = get(EngineSettings.ZERO_FG, 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 },
+                onSelect = { vm.setting(EngineSettings.ZERO_FG, it) },
+            )
+            Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
+            ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.help_frag_depth), get(EngineSettings.FRAG_DEPTH, 1) != 0) {
+                vm.setting(EngineSettings.FRAG_DEPTH, if (it) 1 else 0)
+            }
+            ToggleRow(stringResource(R.string.astc), stringResource(R.string.help_astc), get(EngineSettings.ASTC, 0) != 0) {
+                vm.setting(EngineSettings.ASTC, if (it) 1 else 0)
+            }
+            ToggleRow(stringResource(R.string.adpf), stringResource(R.string.help_adpf), get(EngineSettings.ADPF, 1) != 0) {
+                vm.setting(EngineSettings.ADPF, if (it) 1 else 0)
+            }
+            ToggleRow(stringResource(R.string.sustained), stringResource(R.string.help_sustained), get(EngineSettings.SUSTAINED, 0) != 0) {
+                vm.setting(EngineSettings.SUSTAINED, if (it) 1 else 0)
+            }
+            Text(stringResource(R.string.present_mode), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.present_auto) to 0, "FIFO (VSync)" to 1, "Mailbox" to 2, "Immediate" to 3,
+                ),
+                selected = get(EngineSettings.PRESENT, 0).coerceIn(0, 3),
+                onSelect = { vm.setting(EngineSettings.PRESENT, it) },
+            )
+            Hint(stringResource(R.string.help_present), stringResource(R.string.present_mode))
+        }
+
         SectionCard(stringResource(R.string.ps2_effects), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
+            Hint(stringResource(R.string.help_ps2_fx), stringResource(R.string.ps2_effects))
             val fxOff = get(EngineSettings.FX_OFF, 0)
             listOf(
                 Triple(1, R.string.fx_outline, R.string.fx_outline_text),
@@ -172,6 +248,30 @@ fun SettingsScreen(vm: AppViewModel) {
             StepSlider(stringResource(R.string.glow_strength), { "${it * 10}%" }, glow / 10, 0..20) { vm.setting(EngineSettings.GLOW, it * 10) }
         }
 
+        if (bt3 || vm.game == com.dfdx047.dragonrage.data.Game.BT4) { // (the new select: BT3 and the Tag Team; BT4's own, select_classic in its bt4/ settings)
+            SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
+                val bt4 = vm.game == com.dfdx047.dragonrage.data.Game.BT4
+                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0) != 0, { vm.setting(EngineSettings.SELECT_CLASSIC, if (it) 1 else 0) }, bt4 = bt4)
+                Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
+            }
+        }
+    }
+}
+
+/** Settings ("Ajustes", under More): sound, online, the launcher's look and language, and About. */
+@Composable
+fun SettingsScreen(vm: AppViewModel) {
+    val s by vm.engineSettings.collectAsStateWithLifecycle()
+    val ui by vm.uiState.collectAsStateWithLifecycle()
+    val netplay by vm.netplayOptions.collectAsStateWithLifecycle()
+    fun get(k: String, d: Int) = s[k] ?: d
+
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        ScreenTitle(stringResource(R.string.settings_title), stringResource(R.string.settings_sub))
+
         SectionCard(stringResource(R.string.audio), Icons.AutoMirrored.Rounded.VolumeUp, accent = Dbz.ShenronGreen) {
             val music = get(EngineSettings.MUSIC, 100)
             StepSlider(stringResource(R.string.music), { "${it * 10}%" }, music / 10, 0..20) { vm.setting(EngineSettings.MUSIC, it * 10) }
@@ -179,17 +279,8 @@ fun SettingsScreen(vm: AppViewModel) {
             StepSlider(stringResource(R.string.sfx), { "${it * 10}%" }, fx / 10, 0..20) { vm.setting(EngineSettings.EFFECTS, it * 10) }
         }
 
-        if (vm.game == com.dfdx047.dragonrage.data.Game.BT3) { // (online: the BT3 engine's)
+        if (vm.game == Game.BT3) { // (online: the BT3 engine's; server mode is on Home)
             SectionCard(stringResource(R.string.online_server_title), Icons.Rounded.Public, accent = MaterialTheme.colorScheme.secondary) {
-                val netMode = get(com.dfdx047.dragonrage.data.OnlineStatus.MODE, 0).coerceIn(0, 1)
-                Text(stringResource(R.string.online_mode_title), style = MaterialTheme.typography.titleSmall)
-                ChipRow(
-                    options = listOf(stringResource(R.string.online_mode_dragon) to 0, stringResource(R.string.online_mode_pc) to 1),
-                    selected = netMode,
-                    onSelect = { vm.setNetMode(it) },
-                )
-                Text(stringResource(R.string.online_mode_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HorizontalDivider()
                 Text(stringResource(R.string.netplay_delay), style = MaterialTheme.typography.titleSmall)
                 ChipRow(
                     options = listOf(stringResource(R.string.netplay_auto) to NetplayOptions.AUTO, stringResource(R.string.off) to NetplayOptions.OFF) +
@@ -197,118 +288,17 @@ fun SettingsScreen(vm: AppViewModel) {
                     selected = netplay.delay,
                     onSelect = { vm.setNetplayOptions(netplay.copy(delay = it)) },
                 )
-                Text(stringResource(R.string.netplay_delay_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Hint(stringResource(R.string.netplay_delay_hint), stringResource(R.string.netplay_delay))
                 Text(stringResource(R.string.netplay_rollback), style = MaterialTheme.typography.titleSmall)
                 ChipRow(
                     options = listOf(stringResource(R.string.off) to 0) + listOf(2, 4, 6, 8).map { "$it" to it },
                     selected = netplay.rollback,
                     onSelect = { vm.setNetplayOptions(netplay.copy(rollback = it)) },
                 )
-                Text(stringResource(R.string.netplay_rollback_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Hint(stringResource(R.string.netplay_rollback_hint), stringResource(R.string.netplay_rollback))
             }
         }
 
-        SectionCard(stringResource(R.string.performance), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.secondary) {
-            val gpu by vm.gpuName.collectAsStateWithLifecycle()
-            val choice = get(EngineSettings.RENDERER, Renderer.AUTO).coerceIn(0, 2)
-            Text(stringResource(R.string.renderer), style = MaterialTheme.typography.titleSmall)
-            ChipRow(
-                options = listOf(
-                    stringResource(R.string.renderer_auto) to Renderer.AUTO, "Vulkan" to Renderer.VULKAN, "OpenGL ES" to Renderer.OPENGL,
-                ),
-                selected = choice,
-                onSelect = { vm.setRenderer(it) },
-            )
-            val picks = if (Renderer.gpuApi(choice, gpu) == 1) "OpenGL ES" else "Vulkan"
-            Text(
-                stringResource(R.string.renderer_now, gpu.ifEmpty { "?" }, picks),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (vm.game == com.dfdx047.dragonrage.data.Game.BT4 && EngineSettings.hasArmsx2Renderer(androidx.compose.ui.platform.LocalContext.current)) {
-                Text(stringResource(R.string.bt4_renderer), style = MaterialTheme.typography.titleSmall)
-                ChipRow(
-                    options = listOf(stringResource(R.string.bt4_renderer_armsx2) to 1, stringResource(R.string.bt4_renderer_dr) to 0) +
-                        (if (EngineSettings.hasNominumRenderer(androidx.compose.ui.platform.LocalContext.current)) listOf(stringResource(R.string.bt4_renderer_nominum) to 2) else emptyList()),
-                    selected = vm.bt4Renderer(),
-                    onSelect = { vm.setting(EngineSettings.BT4_RENDERER, it) },
-                )
-                Text(
-                    stringResource(R.string.bt4_renderer_text),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (choice == Renderer.OPENGL && Renderer.isMali(gpu)) {
-                Text(
-                    stringResource(R.string.renderer_mali_gl),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Text(
-                stringResource(R.string.renderer_text),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.frag_depth_text), get(EngineSettings.FRAG_DEPTH, 1) != 0) {
-                vm.setting(EngineSettings.FRAG_DEPTH, if (it) 1 else 0)
-            }
-            ToggleRow(stringResource(R.string.astc), stringResource(R.string.astc_text), get(EngineSettings.ASTC, 0) != 0) {
-                vm.setting(EngineSettings.ASTC, if (it) 1 else 0)
-            }
-            ToggleRow(stringResource(R.string.frame_skip), stringResource(R.string.frame_skip_text), get(EngineSettings.FRAME_SKIP, 1) != 0) {
-                vm.setting(EngineSettings.FRAME_SKIP, if (it) 1 else 0)
-            }
-            ToggleRow(stringResource(R.string.lite), stringResource(R.string.lite_text), get(EngineSettings.LITE, 0) != 0) {
-                vm.setLite(it)
-            }
-            if (vm.game == com.dfdx047.dragonrage.data.Game.BT3) {
-                ToggleRow(stringResource(R.string.tag_team), stringResource(R.string.tag_team_text), get(EngineSettings.TAG_TEAM, EngineSettings.TAG_TEAM_DEFAULT) != 0) {
-                    vm.setting(EngineSettings.TAG_TEAM, if (it) 1 else 0)
-                }
-            }
-            run { // (smooth motion: BT3's engine, and BT4decomp's)
-                Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
-                ChipRow(
-                    options = listOf(stringResource(R.string.off) to 0, "60" to 1, "120" to 2),
-                    selected = get(EngineSettings.INTERP, 0).coerceIn(0, 2),
-                    onSelect = { vm.setting(EngineSettings.INTERP, it) },
-                )
-                Text(
-                    stringResource(R.string.fps60_text),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ToggleRow(stringResource(R.string.tag_lite), stringResource(R.string.tag_lite_text), get(EngineSettings.TAG_LITE, 0) != 0) {
-                vm.setting(EngineSettings.TAG_LITE, if (it) 1 else 0)
-            }
-            ToggleRow(stringResource(R.string.adpf), stringResource(R.string.adpf_text), get(EngineSettings.ADPF, 1) != 0) {
-                vm.setting(EngineSettings.ADPF, if (it) 1 else 0)
-            }
-            ToggleRow(stringResource(R.string.sustained), stringResource(R.string.sustained_text), get(EngineSettings.SUSTAINED, 0) != 0) {
-                vm.setting(EngineSettings.SUSTAINED, if (it) 1 else 0)
-            }
-            Text(stringResource(R.string.present_mode), style = MaterialTheme.typography.titleSmall)
-            ChipRow(
-                options = listOf(
-                    stringResource(R.string.present_auto) to 0, "FIFO (VSync)" to 1, "Mailbox" to 2, "Immediate" to 3,
-                ),
-                selected = get(EngineSettings.PRESENT, 0).coerceIn(0, 3),
-                onSelect = { vm.setting(EngineSettings.PRESENT, it) },
-            )
-            Text(
-                stringResource(R.string.present_mode_text),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-
-        if (vm.game == com.dfdx047.dragonrage.data.Game.BT3) { // (the new select is BT3's engine: BT3 and the Tag Team)
-            SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
-                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0) != 0, { vm.setting(EngineSettings.SELECT_CLASSIC, if (it) 1 else 0) })
-                Text(
-                    stringResource(R.string.select_style_text),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         SectionCard(stringResource(R.string.appearance), Icons.Rounded.Palette, accent = MaterialTheme.colorScheme.tertiary) {
             Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleSmall)
             ChipRow(
@@ -333,57 +323,72 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
-        SectionCard(stringResource(R.string.about), Icons.Rounded.Info, accent = MaterialTheme.colorScheme.outline) {
-            Text("Dragon Rage ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.about_author), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                stringResource(R.string.about_text),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(stringResource(R.string.about_team), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val uri = LocalUriHandler.current
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { runCatching { uri.openUri(REPO_URL) } }) {
-                    Icon(Icons.Rounded.Code, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.github_repo))
-                }
-                OutlinedButton(onClick = { vm.checkForUpdate(manual = true) }) {
-                    Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.check_updates))
-                }
-            }
-            var licences by remember { mutableStateOf<List<String>?>(null) }
-            val context = LocalContext.current
-            TextButton(onClick = {
-                licences = runCatching { context.assets.open("licenses.txt").bufferedReader().readLines() }.getOrDefault(emptyList())
-            }) { Text(stringResource(R.string.licences)) }
-            licences?.let { lines ->
-                AlertDialog(
-                    onDismissRequest = { licences = null },
-                    title = { Text(stringResource(R.string.licences)) },
-                    text = {
-                        LazyColumn { items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) } }
-                    },
-                    confirmButton = { TextButton(onClick = { licences = null }) { Text(stringResource(R.string.close)) } },
-                )
-            }
-            HorizontalDivider()
-            Text(stringResource(R.string.game_folder), style = MaterialTheme.typography.titleSmall)
-            Text(vm.paths.root.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        LauncherExperienceSection()
+
+        AboutCard(vm)
     }
 }
 
 @Composable
-internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun AboutCard(vm: AppViewModel) {
+    SectionCard(stringResource(R.string.about), Icons.Rounded.Info, accent = MaterialTheme.colorScheme.outline) {
+        Text("Dragon Rage ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.about_author), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Hint(stringResource(R.string.about_text) + "\n\n" + stringResource(R.string.about_team), stringResource(R.string.about))
+        val uri = LocalUriHandler.current
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { runCatching { uri.openUri(REPO_URL) } }) {
+                Icon(Icons.Rounded.Code, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(stringResource(R.string.github_repo))
+            }
+            OutlinedButton(onClick = { vm.checkForUpdate(manual = true) }) {
+                Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(stringResource(R.string.check_updates))
+            }
         }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        var licences by remember { mutableStateOf<List<String>?>(null) }
+        val context = LocalContext.current
+        TextButton(onClick = {
+            licences = runCatching { context.assets.open("licenses.txt").bufferedReader().readLines() }.getOrDefault(emptyList())
+        }) { Text(stringResource(R.string.licences)) }
+        licences?.let { lines ->
+            AlertDialog(
+                onDismissRequest = { licences = null },
+                title = { Text(stringResource(R.string.licences)) },
+                text = {
+                    LazyColumn { items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) } }
+                },
+                confirmButton = { TextButton(onClick = { licences = null }) { Text(stringResource(R.string.close)) } },
+            )
+        }
+        HorizontalDivider()
+        Text(stringResource(R.string.game_folder), style = MaterialTheme.typography.titleSmall)
+        Text(vm.paths.root.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A switch with its name and a short caption; the whole explanation, when longer, is behind the "?". */
+@Composable
+internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val short = shortCaption(subtitle)
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (short.isNotEmpty()) Text(short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (short != subtitle.trim()) HelpButton(title, subtitle)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
+                onChange(it)
+            },
+            enabled = enabled,
+            modifier = Modifier.padding(start = 4.dp).gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+        )
     }
 }
 
@@ -405,6 +410,7 @@ internal fun StepSlider(label: String, format: (Int) -> String, value: Int, rang
             onValueChangeFinished = { onChange(drag.roundToInt()) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (range.last - range.first - 1).coerceAtLeast(0),
+            modifier = Modifier.gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
         )
     }
 }
@@ -413,9 +419,18 @@ internal fun StepSlider(label: String, format: (Int) -> String, value: Int, rang
 internal fun ChipRow(options: List<Pair<String, Int>>, selected: Int, onSelect: (Int) -> Unit) {
     // the nearest option counts as selected (an aspect written by the engine may be in between)
     val best = options.minByOrNull { kotlin.math.abs(it.second - selected) }?.second
+    val ctx = LocalContext.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         options.forEach { (label, v) ->
-            FilterChip(selected = v == best, onClick = { onSelect(v) }, label = { Text(label) })
+            FilterChip(
+                selected = v == best,
+                onClick = {
+                    LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
+                    onSelect(v)
+                },
+                label = { Text(label) },
+                modifier = Modifier.gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+            )
         }
     }
 }

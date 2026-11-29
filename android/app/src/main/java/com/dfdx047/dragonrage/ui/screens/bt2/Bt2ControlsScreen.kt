@@ -57,10 +57,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.Bt2ViewModel
+import com.dfdx047.dragonrage.ui.screens.Bt2PhysicalGamepadSection
 import com.dfdx047.dragonrage.ui.screens.ChipRow
 import com.dfdx047.dragonrage.ui.screens.StepSlider
 import com.dfdx047.dragonrage.ui.screens.ToggleRow
 import com.dfdx047.dragonrage.ui.screens.TouchProSection
+import com.dfdx047.dragonrage.ui.screens.SpecialShortcutsSection
 import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.touch.Macro
 import com.dfdx047.dragonrage.touch.MacroStep
@@ -102,7 +104,7 @@ fun Bt2ControlsScreen(vm: Bt2ViewModel) {
             key(c.layout) { // (the other layout is another view)
                 AndroidView(
                     // (a preview inside a scrolling page: no display-cutout safe area, TouchPadView.ignoreCutout)
-                    factory = { ctx -> createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS)).also { (it as? TouchPadView)?.ignoreCutout = true }.view },
+                    factory = { ctx -> createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS), game = com.dfdx047.dragonrage.data.Game.BT2).also { (it as? TouchPadView)?.ignoreCutout = true }.view },
                     update = { (it as TouchSurface).config = c.copy(mode = TouchMode.ALWAYS) },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -155,6 +157,12 @@ fun Bt2ControlsScreen(vm: Bt2ViewModel) {
 
         TouchProSection(c) { vm.updateTouch(it) }
 
+        SpecialShortcutsSection(c) { vm.updateTouch(it) }
+
+        Bt2PhysicalGamepadSection(vm)
+
+        com.dfdx047.dragonrage.ui.components.LauncherExperienceSection()
+
         SectionCard(stringResource(R.string.macros), Icons.Rounded.Bolt, accent = Dbz.SaiyanGold) {
             Text(stringResource(R.string.macros_intro), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             c.macros.forEach { m ->
@@ -200,7 +208,7 @@ private fun LayoutEditor(c: TouchConfig, onChange: (TouchConfig) -> Unit, onDone
             key(c.layout) {
                 AndroidView(
                     factory = { ctx ->
-                        createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS), editing = true).apply {
+                        createTouchSurface(ctx, c.copy(mode = TouchMode.ALWAYS), editing = true, game = com.dfdx047.dragonrage.data.Game.BT2).apply {
                             listener = object : TouchListener {
                                 override fun onConfigChanged(config: TouchConfig) = onChange(config.copy(mode = c.mode))
                                 override fun onEditDone() = onDone()

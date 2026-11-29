@@ -40,12 +40,12 @@
 #include "net_relay.h"
 #include "net_sign.h"
 #ifdef __ANDROID__
-/* Dragon Rage (Android): BT4's 1 vs 1 rooms and quick match go through Dragon Net (port/dragonnet in Dragon Rage: the
-   same /v1/host, /v1/join, /v1/quick as this legacy adapter), never through the PC's Supabase signaling, which
-   admits only NauTaro's published builds. Its own `v` keeps BT4 apart from BT3's 5001 on the same service: the
-   service pairs only equal versions, and lists the ones it takes in ALLOWED_VERSIONS. */
+/* Dragon Rage (Android): BT4's online 1 vs 1 rooms, quick match and Ranked all go through BT4's own Worker
+   (port/bt4online-worker: https://bt4-online.rankedmatch.workers.dev), never through the PC's Supabase signaling, which
+   admits only NauTaro's published builds. Its own `v` keeps BT4 apart from BT3's versions: the service pairs only equal
+   versions, and lists the ones it takes in ALLOWED_VERSIONS. dragonnet_url.txt or BT3_MATCH_URL still overrides it. */
 #define DRNET_BT4_VERSION 140001
-#define DRNET_URL_DEFAULT "https://mitigo-rooms.minetivacraft.workers.dev"
+#define DRNET_URL_DEFAULT "https://bt4-online.rankedmatch.workers.dev"
 static int supabase_discovery(void){return 0;}
 #else
 static int supabase_discovery(void){const char *override=SDL_getenv("BT3_MATCH_URL");return !override||!override[0];}
@@ -723,6 +723,8 @@ again:
             SDL_memcpy(sM.st.peerAddr, st.peerAddr, sizeof(st.peerAddr));
             sM.st.peerCount = st.peerCount;
             sM.st.role = 2;
+            json_str(answer, "code", sM.code, sizeof(sM.code));
+            SDL_strlcpy(sM.st.code, sM.code, sizeof(sM.st.code)); /* (the joiner's too: the profile's reports name the room, bt4_profile.c) */
             sM.st.state = 3;
             json_str(answer, "region", sM.st.region, sizeof(sM.st.region));
             SDL_UnlockMutex(sM.lock);
@@ -825,6 +827,8 @@ again:
                         SDL_memcpy(sM.st.peerAddr, st.peerAddr, sizeof(st.peerAddr));
                         sM.st.peerCount = st.peerCount;
                         sM.st.role = 2;
+                        json_str(answer, "code", sM.code, sizeof(sM.code));
+                        SDL_strlcpy(sM.st.code, sM.code, sizeof(sM.st.code)); /* (the joiner's too: the profile's reports name the room, bt4_profile.c) */
                         sM.st.state = 3;
                         json_str(answer, "region", sM.st.region, sizeof(sM.st.region));
                         SDL_UnlockMutex(sM.lock);
@@ -1187,8 +1191,9 @@ static int SDLCALL queues_thread(void *arg) {
         }
     }
 #ifdef __ANDROID__
-    /* (the Ranked queue's: its own service's count) */
-    if (http_post_at(Bt4Online_Url(), "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
+    /* (the Ranked queue's: its own service's count when separate from match_url) */
+    if (SDL_strcmp(match_url(), Bt4Online_Url()) != 0 &&
+        http_post_at(Bt4Online_Url(), "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
         const char *p = SDL_strstr(answer, "\"D20\":");
         SDL_SetAtomicInt(&sQueueCount[4], p != NULL ? SDL_atoi(p + 6) + 1 : 0);
     }

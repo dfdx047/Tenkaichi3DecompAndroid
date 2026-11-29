@@ -1,0 +1,473 @@
+package com.dfdx047.dragonrage.ui.components
+
+import android.view.InputDevice
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dfdx047.dragonrage.audio.LauncherAudio
+import com.dfdx047.dragonrage.data.LauncherButtonLayout
+import com.dfdx047.dragonrage.data.LauncherIconStyle
+import com.dfdx047.dragonrage.data.LauncherInputMode
+import com.dfdx047.dragonrage.data.UiPrefs
+import com.dfdx047.dragonrage.data.UiState
+import com.dfdx047.dragonrage.data.WelcomeAnimMode
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlin.math.roundToInt
+
+/** High-level physical gamepad shortcuts dispatched across the entire launcher. */
+enum class LauncherAction {
+    PREV_TAB, NEXT_TAB, BACK, QUICK_PLAY, SWITCH_GAME,
+    WELCOME_PREV, WELCOME_NEXT, WELCOME_CONFIRM,
+}
+
+@Stable
+class LauncherController {
+    @Volatile var capturingGamepadBind: Boolean = false
+    var recentGamepad by mutableStateOf(hasPhysicalGamepad())
+        private set
+    var detectedStyle by mutableStateOf(detectGamepadStyle())
+        private set
+
+    private val _actions = MutableSharedFlow<LauncherAction>(extraBufferCapacity = 8)
+    val actions: SharedFlow<LauncherAction> = _actions.asSharedFlow()
+
+    fun onGamepadInput(device: InputDevice?) {
+        recentGamepad = true
+        device?.let { detectedStyle = classifyDevice(it) }
+    }
+
+    fun onTouchInput() {
+        recentGamepad = false
+    }
+
+    fun refreshDevices() {
+        detectedStyle = detectGamepadStyle()
+        if (hasPhysicalGamepad()) recentGamepad = true
+    }
+
+    fun emit(action: LauncherAction) {
+        _actions.tryEmit(action)
+    }
+
+    fun isGamepadUiVisible(mode: LauncherInputMode): Boolean = when (mode) {
+        LauncherInputMode.GAMEPAD_ONLY -> true
+        LauncherInputMode.TOUCH_ONLY -> false
+        LauncherInputMode.AUTO -> recentGamepad
+    }
+
+    fun resolvedIconStyle(pref: LauncherIconStyle): LauncherIconStyle =
+        if (pref == LauncherIconStyle.AUTO) detectedStyle else pref
+
+    companion object {
+        fun hasPhysicalGamepad(): Boolean = runCatching {
+            InputDevice.getDeviceIds().any { id ->
+                val d = InputDevice.getDevice(id) ?: return@any false
+                !d.isVirtual && (
+                    (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                )
+            }
+        }.getOrDefault(false)
+
+        fun detectGamepadStyle(): LauncherIconStyle = runCatching {
+            val dev = InputDevice.getDeviceIds().asList().mapNotNull { id -> InputDevice.getDevice(id) }.firstOrNull { d ->
+                !d.isVirtual && (
+                    (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                )
+            }
+            if (dev != null) classifyDevice(dev) else LauncherIconStyle.XBOX
+        }.getOrDefault(LauncherIconStyle.XBOX)
+
+        private fun classifyDevice(d: InputDevice): LauncherIconStyle {
+            val n = d.name.lowercase()
+            return when {
+                "dualshock" in n || "dualsense" in n || "wireless controller" in n && d.vendorId == 0x054C || "playstation" in n ->
+                    LauncherIconStyle.PLAYSTATION
+                "nintendo" in n || "pro controller" in n || "joy-con" in n || "switch" in n ->
+                    LauncherIconStyle.NINTENDO
+                else -> LauncherIconStyle.XBOX
+            }
+        }
+    }
+}
+
+val LocalLauncherController = compositionLocalOf { LauncherController() }
+val LocalLauncherUi = compositionLocalOf { UiState() }
+
+data class ButtonGlyphs(val confirm: String, val back: String, val l1: String, val r1: String, val start: String, val select: String)
+
+fun glyphsFor(style: LauncherIconStyle, layout: LauncherButtonLayout): ButtonGlyphs {
+    val nint = layout == LauncherButtonLayout.NINTENDO
+    return when (style) {
+        LauncherIconStyle.PLAYSTATION -> ButtonGlyphs(
+            confirm = if (nint) "○" else "✕",
+            back = if (nint) "✕" else "○",
+            l1 = "L1", r1 = "R1", start = "START", select = "SELECT",
+        )
+        LauncherIconStyle.NINTENDO -> ButtonGlyphs(
+            confirm = if (nint) "A" else "B",
+            back = if (nint) "B" else "A",
+            l1 = "L", r1 = "R", start = "+", select = "-",
+        )
+        else -> ButtonGlyphs(
+            confirm = if (nint) "B" else "A",
+            back = if (nint) "A" else "B",
+            l1 = "LB", r1 = "RB", start = "START", select = "BACK",
+        )
+    }
+}
+
+/** Subtle focus ring shown when navigating with a physical controller (completely invisible in touch mode). */
+fun Modifier.gamepadFocusRing(shape: Shape = RoundedCornerShape(14.dp), color: Color? = null): Modifier = composed {
+    val ctx = LocalContext.current
+    val ctl = LocalLauncherController.current
+    val ui = LocalLauncherUi.current
+    val show = ctl.isGamepadUiVisible(ui.inputMode)
+    val ringColor = color ?: MaterialTheme.colorScheme.primary
+    var focused by remember { mutableStateOf(false) }
+    this
+        .onFocusChanged {
+            if (it.isFocused && !focused && show) {
+                LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.MOVE)
+            }
+            focused = it.isFocused
+        }
+        .graphicsLayer {
+            val s = if (focused && show) 1.018f else 1f
+            scaleX = s
+            scaleY = s
+        }
+        .then(
+            if (focused && show) {
+                Modifier
+                    .border(2.dp, ringColor.copy(alpha = 0.92f), shape)
+                    .background(ringColor.copy(alpha = 0.08f), shape)
+            } else {
+                Modifier
+            },
+        )
+}
+
+/** Ultra-minimalist translucent controller prompt strip (auto-hidden when touching screen or in Touch-Only mode). */
+@Composable
+fun GamepadHintBar(
+    hints: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+) {
+    val ctl = LocalLauncherController.current
+    val ui = LocalLauncherUi.current
+    val visible = ctl.isGamepadUiVisible(ui.inputMode) && hints.isNotEmpty()
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier = modifier,
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.surfaceContainerLowest.copy(alpha = 0.90f))
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            hints.forEach { (badge, label) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.primary.copy(alpha = 0.18f))
+                            .border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    ) {
+                        Text(badge, color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(label, color = colors.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared Launcher Navigation & Audio customization card shown in Controls and Settings of ALL 3 games
+ * (BT3, BT4, BT2). Lets the player pick Auto / Touch-Only / Gamepad-Only, customize buttons & shortcuts,
+ * adjust subtle per-game BGM & UI SFX volumes, and configure the Welcome Screen animation.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LauncherExperienceSection(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val prefs = remember { UiPrefs.get(ctx) }
+    val audio = remember { LauncherAudio.get(ctx) }
+    val ui by prefs.state.collectAsStateWithLifecycle()
+    val lang = ctx.resources.configuration.locales[0].language
+    fun lt(en: String, pt: String, es: String) = when (lang) { "pt" -> pt; "es" -> es; else -> en }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 1. Launcher Controller & Input Mode customization
+        SectionCard(
+            title = lt("Launcher Navigation (Touch / Gamepad)", "Navegação da Launcher (Toque / Controle)", "Navegación del Launcher (Táctil / Control)"),
+            icon = Icons.Rounded.Gamepad,
+            accent = MaterialTheme.colorScheme.primary,
+        ) {
+            Text(
+                lt(
+                    "Choose whether menus adapt automatically when you use a controller, stay touch-only, or keep gamepad focus & button hints always visible.",
+                    "Escolha se os menus alternam sozinhos ao usar um controle, ficam só no toque ou mantêm foco e dicas de controle sempre ativos.",
+                    "Elige si los menús cambian automáticamente con el control, solo táctil o siempre con foco y guía de botones.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    LauncherInputMode.AUTO to lt("Automatic", "Automático", "Automático"),
+                    LauncherInputMode.TOUCH_ONLY to lt("Touch only", "Só toque", "Solo táctil"),
+                    LauncherInputMode.GAMEPAD_ONLY to lt("Controller only", "Só controle", "Solo control"),
+                ).forEach { (mode, label) ->
+                    FilterChip(
+                        selected = ui.inputMode == mode,
+                        onClick = { audio.playSfx(LauncherAudio.Sfx.TOGGLE); prefs.setInputMode(mode) },
+                        label = { Text(label) },
+                        modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    )
+                }
+            }
+
+            if (ui.inputMode != LauncherInputMode.TOUCH_ONLY) {
+                HorizontalDivider()
+                Text(lt("Confirm / Back buttons", "Botões Confirmar / Voltar", "Botones Confirmar / Volver"), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        LauncherButtonLayout.STANDARD to lt("Standard (A/✕ Confirm)", "Padrão (A/✕ Confirma)", "Estándar (A/✕ Confirma)"),
+                        LauncherButtonLayout.NINTENDO to lt("Nintendo (B Confirm)", "Nintendo (B Confirma)", "Nintendo (B Confirma)"),
+                    ).forEach { (lay, label) ->
+                        FilterChip(
+                            selected = ui.buttonLayout == lay,
+                            onClick = { audio.playSfx(LauncherAudio.Sfx.TOGGLE); prefs.setButtonLayout(lay) },
+                            label = { Text(label) },
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        )
+                    }
+                }
+
+                Text(lt("Hint bar symbols", "Símbolos das dicas", "Símbolos de ayuda"), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        LauncherIconStyle.AUTO to lt("Auto", "Auto", "Auto"),
+                        LauncherIconStyle.PLAYSTATION to "PlayStation",
+                        LauncherIconStyle.XBOX to "Xbox",
+                        LauncherIconStyle.NINTENDO to "Nintendo",
+                    ).forEach { (st, label) ->
+                        FilterChip(
+                            selected = ui.iconStyle == st,
+                            onClick = { audio.playSfx(LauncherAudio.Sfx.TOGGLE); prefs.setIconStyle(st) },
+                            label = { Text(label) },
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        )
+                    }
+                }
+
+                SimpleSwitchRow(
+                    title = lt("Switch tabs with L1 / R1", "Trocar abas com L1 / R1", "Cambiar pestañas con L1 / R1"),
+                    subtitle = lt("Quickly jump across Home, Graphics, Controls, Drivers and More.", "Alterna rapidamente entre Início, Gráficos, Controles, Drivers e Mais.", "Cambia rápido entre Inicio, Gráficos, Controles, Drivers y Más."),
+                    checked = ui.shoulderTabs,
+                ) { audio.playSfx(LauncherAudio.Sfx.TOGGLE); prefs.setShoulderTabs(it) }
+
+                SimpleSwitchRow(
+                    title = lt("Press START to launch game", "START abre o jogo direto", "START inicia el juego directo"),
+                    subtitle = lt("From any game's Home page, press START to play immediately.", "Na aba Início do jogo, apertar START entra direto na partida.", "En Inicio, pulsar START inicia el juego al instante."),
+                    checked = ui.startQuickPlay,
+                ) { audio.playSfx(LauncherAudio.Sfx.TOGGLE); prefs.setStartQuickPlay(it) }
+
+                SimpleSliderRow(
+                    label = lt("Left stick deadzone (menus)", "Zona morta do analógico (menus)", "Zona muerta del stick (menús)"),
+                    value = ui.stickDeadzone,
+                    range = 15..65,
+                    format = { "$it%" },
+                ) { prefs.setStickDeadzone(it) }
+            }
+        }
+
+        // 2. Launcher Ambient Music & Subtle SFX
+        SectionCard(
+            title = lt("Launcher Music & Sound Effects", "Música e Efeitos Sonoros da Launcher", "Música y Efectos del Launcher"),
+            icon = Icons.Rounded.MusicNote,
+            accent = MaterialTheme.colorScheme.secondary,
+        ) {
+            Text(
+                lt(
+                    "Subtle minimalist ambient music tailored to each Dragon Ball game (BT3, BT4, BT2) plus gentle UI sound effects. Automatically pauses when a game starts.",
+                    "Música ambiente sutil e minimalista personalizada para cada jogo (BT3, BT4, BT2) e efeitos sonoros leves nos menus. Pausa sozinha ao iniciar o jogo.",
+                    "Música ambiental sutil para cada juego (BT3, BT4, BT2) y efectos suaves en menús. Se pausa automáticamente al iniciar el juego.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SimpleSwitchRow(
+                title = lt("Ambient launcher music", "Música ambiente da launcher", "Música ambiental del launcher"),
+                subtitle = lt("Unique subtle theme for Welcome, BT3, BT4 and BT2.", "Tema próprio e sutil para Seleção, BT3, BT4 e BT2.", "Tema propio y sutil para Selección, BT3, BT4 y BT2."),
+                checked = ui.musicEnabled,
+            ) {
+                audio.playSfx(LauncherAudio.Sfx.TOGGLE)
+                prefs.setMusicEnabled(it)
+            }
+            if (ui.musicEnabled) {
+                SimpleSliderRow(
+                    label = lt("Music volume", "Volume da música", "Volumen de música"),
+                    value = ui.musicVolume,
+                    range = 5..100,
+                    format = { "$it%" },
+                ) { prefs.setMusicVolume(it) }
+            }
+            HorizontalDivider()
+            SimpleSwitchRow(
+                title = lt("Menu sound effects", "Efeitos sonoros dos menus", "Efectos de sonido de menús"),
+                subtitle = lt("Soft feedback for navigation, buttons, tabs and launch.", "Retorno suave ao navegar, confirmar, voltar e abrir o jogo.", "Sonidos suaves al navegar, confirmar, volver e iniciar."),
+                checked = ui.sfxEnabled,
+            ) {
+                prefs.setSfxEnabled(it)
+                if (it) audio.playSfx(LauncherAudio.Sfx.CONFIRM)
+            }
+            if (ui.sfxEnabled) {
+                SimpleSliderRow(
+                    label = lt("Effects volume", "Volume dos efeitos", "Volumen de efectos"),
+                    value = ui.sfxVolume,
+                    range = 5..100,
+                    format = { "$it%" },
+                ) {
+                    prefs.setSfxVolume(it)
+                    audio.playSfx(LauncherAudio.Sfx.MOVE)
+                }
+            }
+        }
+
+        // 3. Opening animation mode (V3 default + rare V1/V2 events)
+        SectionCard(
+            title = lt("Game Selector Animation", "Animação de Abertura", "Animación de Apertura"),
+            icon = Icons.Rounded.AutoAwesome,
+            accent = MaterialTheme.colorScheme.tertiary,
+        ) {
+            Text(
+                lt(
+                    "Default uses the lightweight interactive diagonal cut (V3) with V1 and V2 appearing as rare surprise events.",
+                    "O padrão usa o corte diagonal interativo leve (V3), com as variações 1 e 2 surgindo como evento raro.",
+                    "Por defecto usa el corte diagonal interactivo ligero (V3), con V1 y V2 como eventos raros.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    WelcomeAnimMode.DEFAULT_WITH_RARE to lt("V3 + Rare events", "V3 + Evento raro", "V3 + Evento raro"),
+                    WelcomeAnimMode.ALWAYS_V3 to lt("Always V3 (Light)", "Sempre V3 (Leve)", "Siempre V3 (Ligero)"),
+                    WelcomeAnimMode.ALWAYS_V1 to lt("Always V1 (Anime)", "Sempre V1 (Anime)", "Siempre V1 (Anime)"),
+                    WelcomeAnimMode.ALWAYS_V2 to lt("Always V2 (Cards)", "Sempre V2 (Cards)", "Siempre V2 (Cartas)"),
+                ).forEach { (mode, label) ->
+                    FilterChip(
+                        selected = ui.welcomeAnim == mode,
+                        onClick = { audio.playSfx(LauncherAudio.Sfx.TOGGLE); prefs.setWelcomeAnim(mode) },
+                        label = { Text(label) },
+                        modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimpleSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(16.dp)),
+        )
+    }
+}
+
+@Composable
+private fun SimpleSliderRow(label: String, value: Int, range: IntRange, format: (Int) -> String, onChange: (Int) -> Unit) {
+    var drag by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(format(drag.roundToInt()), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = drag,
+            onValueChange = { drag = it },
+            onValueChangeFinished = { onChange(drag.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(12.dp)),
+        )
+    }
+}

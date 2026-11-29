@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1: atalhos de especiais no controle de toque (SpecialShortcuts.kt, TouchPadView, SpecialMoves.kt) -->
+<resources>
+    <string name="sp11_title">Atalhos de especiais</string>
+    <string name="sp11_intro">Botões extras para soltar especiais com mais facilidade. Os botões que você já usa continuam iguais.</string>
+    <string name="sp11_help">Ajuda</string>
+    <string name="sp11_classic_note">Eles só aparecem no layout Do jogo.</string>
+    <string name="sp11_place_note">Mova, mude o tamanho ou esconda em Editar layout, como qualquer outro botão.</string>
+
+    <string name="sp11_smart_title">Especial inteligente</string>
+    <string name="sp11_smart_caption">Toque: Blast 2 · Dois toques: o outro Blast 2 · Segurar: Ultimate</string>
+    <string name="sp11_smart_help">Um botão só para os seus Blast 2 e o seu Ultimate.\n\n• Toque: Blast 2 (L2 + Triângulo).\n• Dois toques: o outro Blast 2 (L2 + Cima + Triângulo).\n• Segure até o anel em volta do botão encher: Ultimate (L2 + Baixo + Triângulo).\n\nDepois de um toque, o botão espera um instante (a janela do toque duplo) para ter certeza de que não vem um segundo toque, então ele nunca solta o golpe errado. Segurar solta só o Ultimate. Se soltar o dedo antes de o anel encher, nada acontece.\n\nO botão aperta L2, depois a direção, depois o Triângulo, do mesmo jeito que você faria no controle. Por isso o jogo pede o mesmo Ki e as mesmas condições de sempre (o Ultimate precisa do modo Max Power).</string>
+    <string name="sp11_smart_badge">ESP</string>
+    <string name="sp11_hold_time">Tempo segurando para o Ultimate</string>
+    <string name="sp11_tap_window">Janela do toque duplo</string>
+
+    <string name="sp11_ring_title">Anel de escolha</string>
+    <string name="sp11_ring_caption">Segure, deslize até o golpe e solte para usar.</string>
+    <string name="sp11_ring_help">Aperte e segure o botão: um anel de golpes abre em volta dele.\n\n• Deslize o dedo até um golpe e solte para usar: Blast 1, Blast 2, o outro Blast 2 (↑), Ultimate ou Transformar.\n• Solte no centro (✕) para cancelar: nada é enviado.\n\nCada vez que você solta, sai um golpe só, o que você escolheu.\n\nTransformar dá um toque no R3, igual ao botão R3. Se o analógico estiver apontando para uma direção nessa hora, o jogo escolhe outra forma, como no controle.</string>
+
+    <string name="sp11_demo_tap">Toque</string>
+    <string name="sp11_demo_double">Dois toques</string>
+    <string name="sp11_demo_hold">Segurar</string>
+    <string name="sp11_demo_choose">Deslize e solte</string>
+    <string name="sp11_demo_cancel">Centro: cancela</string>
+
+    <string name="sp11_move_blast1">Blast 1</string>
+    <string name="sp11_move_blast2">Blast 2</string>
+    <string name="sp11_move_blast2_alt">Blast 2 ↑</string>
+    <string name="sp11_move_ultimate">Ultimate</string>
+    <string name="sp11_move_transform">Transformar</string>
+</resources>

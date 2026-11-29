@@ -1,5 +1,8 @@
 package com.dfdx047.dragonrage.ui.screens.bt2
 
+import com.dfdx047.dragonrage.audio.LauncherAudio
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
+
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -63,13 +66,24 @@ internal fun Bt2Page(title: String, subtitle: String?, content: @Composable Colu
 /** A setting with its explanation and a switch. */
 @Composable
 internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    // a short caption; the whole text, when longer, behind the "?"
+    val short = text?.let { com.dfdx047.dragonrage.ui.components.shortCaption(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (short != null) Text(short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.size(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        if (text != null && short != text.trim()) com.dfdx047.dragonrage.ui.components.HelpButton(title, text)
+        Spacer(Modifier.size(8.dp))
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
+                onChange(it)
+            },
+            modifier = Modifier.gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)),
+        )
     }
 }
 
@@ -139,28 +153,9 @@ fun Bt2CheatsScreen(vm: Bt2ViewModel) {
     }
 }
 
-/** BT2's own GPU driver choice (Bt2Drivers): the app's installed drivers, of which BT3's choice is unaffected. */
+/** BT2's own GPU driver choice (Bt2Drivers), on the same Drivers page as BT3's and BT4's (downloads included);
+ *  the app's installed drivers are shared, the choice is BT2's alone. */
 @Composable
 fun Bt2DriversScreen(vm: Bt2ViewModel) {
-    val list by vm.gpuDrivers.collectAsStateWithLifecycle()
-    val chosen by vm.gpuDriver.collectAsStateWithLifecycle()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importDriver(it) } }
-    Bt2Page(stringResource(R.string.nav_drivers), stringResource(R.string.bt2_drivers_note)) {
-        SectionCard(stringResource(R.string.bt2_drivers_title), Icons.Rounded.DeveloperBoard) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = chosen == null, onClick = { vm.selectDriver(null) })
-                Text(stringResource(R.string.bt2_drivers_system), style = MaterialTheme.typography.bodyLarge)
-            }
-            list.forEach { d ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = chosen == d.id, onClick = { vm.selectDriver(d.id) })
-                    Column {
-                        Text(d.name, style = MaterialTheme.typography.bodyLarge)
-                        if (d.version.isNotEmpty()) Text(d.version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            FilledTonalButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.bt2_drivers_import)) }
-        }
-    }
+    com.dfdx047.dragonrage.ui.screens.DriversScreen(vm, note = stringResource(R.string.bt2_drivers_note))
 }

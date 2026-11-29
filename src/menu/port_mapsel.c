@@ -93,6 +93,7 @@ void PortMapSel_Frame(const MsView *view, s32 mapPhase) {
 
 static MTexRes *MsStageIcon(s32 id, s32 *index) {
     s32 icon;
+    if (sView.stagePack == NULL) return NULL;
     if (id == MS_LOCKED) icon = 37;
     else if (id == MS_EMPTY) icon = 38;
     else if (id >= 0x24 && !PortGame_IsBT4()) icon = 1 + (id - 0x24) % 36;
@@ -136,7 +137,7 @@ void PortMapSel_Draw(void) {
     Ps_PageSet();
     Port_GsMarker(0x23); /* end suppression of the original menu display list */
     Port_GsMarker(MS_WHOLE_ON);
-    if (sView.preview != NULL) Sprite_DrawPicture(sView.preview, 0, 0, 0x80);
+    if (sView.preview != NULL && sView.preview->tex != NULL) Sprite_DrawPicture(sView.preview, 0, 0, 0x80);
 
     /* The disc's names are already a texture atlas: four 512x64 strips per texture. */
     if (sView.stageNames != NULL && sView.stage < 0x24) {

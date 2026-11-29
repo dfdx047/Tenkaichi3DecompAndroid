@@ -10,6 +10,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.dfdx047.dragonrage.data.ActivityLog
 import com.dfdx047.dragonrage.data.Bt2Drivers
 import com.dfdx047.dragonrage.data.Bt2MenuItem
+import com.dfdx047.dragonrage.data.Bt2Renderer
 import com.dfdx047.dragonrage.data.Bt2Settings
 import com.dfdx047.dragonrage.data.Bt2Unlock
 import com.dfdx047.dragonrage.data.Game
@@ -43,6 +44,9 @@ import org.libsdl.app.SDLActivity
  * and it calls [quitToApp] when the player leaves the game (back twice).
  */
 class Bt2GameActivity : GameActivity() {
+    /** BT2's look for the on-screen controller (the scouter's green). */
+    override val padGame: Game get() = Game.BT2
+
     /** BT2's runtime reads its disc image and settings itself and makes its startup inputs from the image
      *  (bt2/runtime/game/startup_inputs.h): nothing of BT3's to put in place. */
     override fun prepareEngine() {
@@ -59,12 +63,20 @@ class Bt2GameActivity : GameActivity() {
     /** The disc image, open for as long as the engine runs (it reads it as /proc/self/fd/<n>). */
     private var image: ParcelFileDescriptor? = null
 
+    fun isOnlineMatch(): Boolean = File(paths.bt2Root, "user/online_session").exists()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val where = GamePaths(this, Game.BT2)
         image = runCatching { GameDataInstaller(this, where, contentResolver).openBt2Image() }.getOrNull()
         ActivityLog.init(where)
         ActivityLog.info("bt2", if (image != null) "disc image opened in place" else "no image to open: the copy of an older install, if any")
         super.onCreate(savedInstanceState)
+        runCatching {
+            val r = Bt2Renderer(where).load()
+            if (r.bt3 && !r.openGl && (r.smoothMotion > 0 || (r.zeroFg >= 2 && !isOnlineMatch()))) {
+                applyPreferredRefreshRate(true)
+            }
+        }
     }
 
     /** BT2's own controller layout (<root>/bt2/touch_controls.json): what the BT2 tab sets, apart from BT3's. */
@@ -107,6 +119,18 @@ class Bt2GameActivity : GameActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+    }
+
+    override fun loadHotkeyMap(): Map<String, Int> = runCatching {
+        com.dfdx047.dragonrage.data.Bt2Gamepad(paths).loadMap()
+    }.getOrDefault(emptyMap())
+
+    override fun onToggleFpsHotkey() {
+        val store = Bt2Settings(paths)
+        val cur = store.load()
+        store.save(cur.copy(showFrameRate = !cur.showFrameRate))
+        Bt2Bridge.reloadSettings()
+        refreshPerfOverlay()
     }
 
     override fun onPadMenu() = showMenu()
@@ -188,8 +212,16 @@ class Bt2GameActivity : GameActivity() {
         if (Bt2Settings(paths).load().showFrameRate) perf.show(layout) else perf.hide()
     }
 
-    /** BT2's menu over the game (Bt2Menu, laid out as BT3's), which stands still meanwhile. */
-    private val menu by lazy { Bt2Menu(this, paths, onControls = { showOptions() }, onClose = { overlayOpen = false }) }
+    /** BT2's compact in-game drawer (Bt2Menu), styled in BT2's scouter-green theme. */
+    private val menu by lazy {
+        Bt2Menu(
+            this,
+            paths,
+            onEditLayout = { startEditTouchLayout() },
+            onControls = { showOptions() },
+            onClose = { overlayOpen = false },
+        )
+    }
 
     private fun showMenu() {
         val layout = SDLActivity.getContentView() as? ViewGroup ?: return

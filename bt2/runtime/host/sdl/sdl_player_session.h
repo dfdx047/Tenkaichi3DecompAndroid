@@ -68,6 +68,13 @@ public:
         setFast(fast_switch_.update((settings.fast_forward_key && HostInput::keyDown(std::uint8_t(settings.fast_forward_key))) || fast_button,settings.fast_forward_toggle));
         return TouchPad::merge(mapInput(settings.mapping,masked(pad),&HostInput::keyDown),TouchPad::get());
     }
+    // Local 2-player multiplayer: second physical controller (Player 2) mapped with settings.mapping2.
+    std::optional<PadInput> pad2Input() {
+        const auto pad2=input_.gamepad(1);
+        if(!pad2.connected)return std::nullopt;
+        if(!window_.focused())return PadInput{};
+        return mapInput(settings.mapping2,pad2,[](std::uint8_t){return false;});
+    }
     // Each picture shown: counted for the frame rate (written to the log while fast forward or the
     // frame rate display is on, as there is no text on the picture yet).
     void shown(const DisplayFrame* =nullptr) {

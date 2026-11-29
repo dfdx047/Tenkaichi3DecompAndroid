@@ -2192,15 +2192,15 @@ static void vk_frame_end(void) {
         if (d->native == 4) { /* the ids as they are now (GfxPost_CopyAlphaToDepth): kept for the passes that index them */
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
             broke = 4;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             sCopyN++;
             cp = SDL_BeginGPUCopyPass(cmd);
             SDL_zero(from);
@@ -2226,15 +2226,15 @@ static void vk_frame_end(void) {
             SDL_FColor bc;
             SDL_Rect sc = { d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
             float params[4] = {(float)d->src, d->misc[0], 0.0f, 0.0f};
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
             broke = 5;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             SDL_zero(cts);
             cts[0].texture = sTgCol[d->target];
             cts[0].load_op = SDL_GPU_LOADOP_LOAD;
@@ -2262,12 +2262,15 @@ static void vk_frame_end(void) {
             continue;
         }
         if (d->native == 6) { /* a script mod's look: the picture copied, then drawn back over itself, changed */
+            if (sGradePipe == NULL || !gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
-            if (sGradePipe != NULL && gsTargets[d->target].cleared) {
+            {
                 Uint32 w = GS_W * SCALE, h = GS_H * SCALE;
                 if (sGradeCopy == NULL || sGradeW != w || sGradeH != h) {
                     SDL_GPUTextureCreateInfo tci;
@@ -2371,15 +2374,15 @@ static void vk_frame_end(void) {
             SDL_GPUTextureSamplerBinding fs;
             SDL_Rect sc;
             float params[4];
+            if (!gsTargets[d->target].cleared) {
+                continue;
+            }
             if (pass != NULL) {
                 SDL_EndGPURenderPass(pass);
                 pass = NULL;
             }
             cur = -1;
             broke = 6;
-            if (!gsTargets[d->target].cleared) {
-                continue;
-            }
             SDL_zero(ft);
             ft.texture = sTgCol[d->target];
             ft.load_op = SDL_GPU_LOADOP_LOAD;

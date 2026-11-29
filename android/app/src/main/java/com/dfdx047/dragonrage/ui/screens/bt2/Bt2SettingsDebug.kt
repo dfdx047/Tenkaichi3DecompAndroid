@@ -22,7 +22,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -30,14 +34,85 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.Bt2ViewModel
 import com.dfdx047.dragonrage.R
+import com.dfdx047.dragonrage.data.Bt2Renderer
 import com.dfdx047.dragonrage.data.Bt2Settings
+import com.dfdx047.dragonrage.data.GpuProfiles
 import com.dfdx047.dragonrage.ui.components.SectionCard
 
-/** BT2's settings (Bt2Settings): picture, sound and the GPU's speed-for-accuracy options. */
+/** BT2's settings (Bt2Settings) besides the graphics: its sound. */
 @Composable
 fun Bt2SettingsScreen(vm: Bt2ViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle()
     Bt2Page(stringResource(R.string.nav_settings), stringResource(R.string.bt2_next_start)) {
+        SectionCard(stringResource(R.string.bt2_set_sound), Icons.Rounded.VolumeUp, accent = MaterialTheme.colorScheme.secondary) {
+            Volume(stringResource(R.string.bt2_set_master), s.masterVolume) { v -> vm.update { it.copy(masterVolume = v) } }
+            Volume(stringResource(R.string.bt2_set_music), s.musicVolume) { v -> vm.update { it.copy(musicVolume = v) } }
+            Volume(stringResource(R.string.bt2_set_effects), s.effectsVolume) { v -> vm.update { it.copy(effectsVolume = v) } }
+        }
+        com.dfdx047.dragonrage.ui.components.LauncherExperienceSection()
+    }
+}
+
+/** BT2's graphics (Bt2Settings + Bt2Renderer): 1-tap GPU presets, picture, and effects. */
+@Composable
+fun Bt2GraphicsScreen(vm: Bt2ViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val gpu by vm.gpuName.collectAsStateWithLifecycle()
+    val store = remember { Bt2Renderer(vm.paths) }
+    var rv by remember { mutableStateOf(store.load()) }
+    val lang = LocalContext.current.resources.configuration.locales[0].language
+    fun lt(en: String, pt: String, es: String) = when (lang) { "pt" -> pt; "es" -> es; else -> en }
+    fun saveR(next: Bt2Renderer.Values) { rv = next; store.save(next) }
+
+    Bt2Page(stringResource(R.string.nav_graphics), stringResource(R.string.bt2_next_start)) {
+        SectionCard(stringResource(R.string.debug_gpu_opt), Icons.Rounded.AutoAwesome, accent = MaterialTheme.colorScheme.primary) {
+            Text(
+                lt(
+                    "Quick presets for the fast hardware renderer (automatically picked for your GPU).",
+                    "Perfis rápidos do renderizador leve (ajustados automaticamente para a sua GPU).",
+                    "Perfiles rápidos del renderizador ligero (ajustados automáticamente para tu GPU).",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = rv.bt3 && rv.scale4 == store.presetForTier(GpuProfiles.tierOf(gpu)).scale4,
+                    onClick = { saveR(store.presetForTier(GpuProfiles.tierOf(gpu), rv)) },
+                    label = { Text(lt("Auto (Ideal)", "Auto (Ideal)", "Auto (Ideal)")) },
+                )
+                FilterChip(
+                    selected = rv.bt3 && rv.scale4 <= 3 && !rv.preciseDepth,
+                    onClick = { saveR(rv.copy(bt3 = true, scale4 = 3, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 1 or 2 or 4 or 8 or 16 or 32, glow = 0, filter = 0, frameSkip = false)) },
+                    label = { Text(lt("Ultra Light", "Ultra Leve", "Ultra Ligero")) },
+                )
+                FilterChip(
+                    selected = rv.bt3 && rv.scale4 == 6 && !rv.preciseDepth,
+                    onClick = { saveR(rv.copy(bt3 = true, scale4 = 6, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 16, glow = 45, filter = 0, frameSkip = false)) },
+                    label = { Text(lt("Balanced", "Equilibrado", "Equilibrado")) },
+                )
+                FilterChip(
+                    selected = rv.bt3 && rv.scale4 >= 8 && rv.preciseDepth,
+                    onClick = { saveR(rv.copy(bt3 = true, scale4 = 8, preciseDepth = true, smoothMotion = 1, zeroFg = 0, fxOff = 0, glow = 60, filter = 0, frameSkip = false)) },
+                    label = { Text(lt("Quality", "Qualidade", "Calidad")) },
+                )
+            }
+            if (rv.bt3) {
+                Text(
+                    lt("Hardware resolution: ${Bt2Renderer.scaleLabel(rv.scale4)}", "Resolução do renderizador leve: ${Bt2Renderer.scaleLabel(rv.scale4)}", "Resolución del renderizador ligero: ${Bt2Renderer.scaleLabel(rv.scale4)}"),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Bt2Renderer.SCALES.forEach { q ->
+                        FilterChip(
+                            selected = rv.scale4 == q,
+                            onClick = { saveR(rv.copy(scale4 = q)) },
+                            label = { Text(Bt2Renderer.scaleLabel(q)) },
+                        )
+                    }
+                }
+            }
+        }
         SectionCard(stringResource(R.string.bt2_set_picture), Icons.Rounded.HighQuality) {
             Text(stringResource(R.string.bt2_set_ss), style = MaterialTheme.typography.bodyLarge)
             // paraLLEl-GS's steps (samples per pixel; 4 and more draw at twice the resolution): no fractions.
@@ -61,7 +136,6 @@ fun Bt2SettingsScreen(vm: Bt2ViewModel) {
             SwitchRow(stringResource(R.string.bt2_set_fps), stringResource(R.string.bt2_set_fps_text), s.showFrameRate) { on -> vm.update { it.copy(showFrameRate = on) } }
         }
         SectionCard(stringResource(R.string.bt2_set_speed), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.tertiary) {
-            SwitchRow(stringResource(R.string.bt2_set_frameskip), stringResource(R.string.bt2_set_frameskip_text), s.frameSkip) { on -> vm.update { it.copy(frameSkip = on) } }
             Text(stringResource(R.string.bt2_set_present), style = MaterialTheme.typography.bodyLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(stringResource(R.string.bt2_present_auto), "FIFO (VSync)", "Mailbox", "Immediate").forEachIndexed { n, label ->
@@ -80,11 +154,6 @@ fun Bt2SettingsScreen(vm: Bt2ViewModel) {
             SwitchRow(stringResource(R.string.bt2_fx_screen), stringResource(R.string.bt2_fx_screen_text), s.screenEffects) { on -> vm.update { it.copy(screenEffects = on) } }
             SwitchRow(stringResource(R.string.bt2_fx_fog), stringResource(R.string.bt2_fx_fog_text), s.fog) { on -> vm.update { it.copy(fog = on) } }
             Text(stringResource(R.string.bt2_fx_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        SectionCard(stringResource(R.string.bt2_set_sound), Icons.Rounded.VolumeUp, accent = MaterialTheme.colorScheme.secondary) {
-            Volume(stringResource(R.string.bt2_set_master), s.masterVolume) { v -> vm.update { it.copy(masterVolume = v) } }
-            Volume(stringResource(R.string.bt2_set_music), s.musicVolume) { v -> vm.update { it.copy(musicVolume = v) } }
-            Volume(stringResource(R.string.bt2_set_effects), s.effectsVolume) { v -> vm.update { it.copy(effectsVolume = v) } }
         }
     }
 }

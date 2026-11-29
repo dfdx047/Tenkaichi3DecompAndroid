@@ -88,7 +88,7 @@ fun TexturesScreen(vm: AppViewModel) {
             }
             item {
                 SectionCard(stringResource(R.string.textures_help_title), Icons.AutoMirrored.Rounded.HelpOutline, accent = Dbz.KiBlue) {
-                    Text(stringResource(R.string.textures_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.textures_help, vm.game.serial), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(R.string.textures_help_log), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilledTonalButton(onClick = { vm.exportLogAndShare() }) {
                         Icon(Icons.Rounded.BugReport, null, Modifier.size(18.dp))

@@ -259,16 +259,18 @@ static void page_performance(PortVideo &v) {
         }
     }
     {
-        static const int vals[] = {0, 1, 2};
-        const char *names[] = {T("Off (30)", "Desligado (30)", "Apagado (30)"), "60", "120"};
-        int smooth = gsInterp < 0 ? 0 : gsInterp > 2 ? 2 : gsInterp;
+        static const int vals[] = {0, 1, 2, 3};
+        const char *names[] = {T("Off (30)", "Desligado (30)", "Apagado (30)"), "60", "120", "240"};
+        int smooth = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         if (achoice(T("Smooth motion", "Movimento suave", "Movimiento suave"),
                     T("Extra pictures between the game's 30. Costs GPU; the fight itself does not change.",
                       "Quadros extras entre os 30 do jogo. Pesa na GPU; a luta em si não muda.",
                       "Cuadros extra entre los 30 del juego. Pesa en la GPU; la pelea no cambia."),
-                    &smooth, names, vals, 3)) {
+                    &smooth, names, vals, 4)) {
+            extern int gsZeroFg;
             gsInterp = smooth;
             save_setting("interp", gsInterp);
+            if (gsInterp > 0) { gsZeroFg = 0; save_setting("zero_fg", 0); }
         }
     }
     if (!sGL) {
@@ -847,7 +849,8 @@ static void nm_snapshot(void) {
     nm_put("running_gl", sGL ? 1 : 0);
     nm_put("frame_skip", v.frameSkip);
     nm_put("frag_depth", gGsFragDepth);
-    nm_put("interp", gsInterp < 0 ? 0 : gsInterp > 2 ? 2 : gsInterp);
+    nm_put("interp", gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp);
+    nm_put("zero_fg", Port_NetActive() ? 0 : Port_Setting("zero_fg", 0));
     nm_put("present", sGL ? 0 : GsGpu_PresentGet());
     nm_put("meter", meter_on() ? 1 : 0);
     nm_put("fx_off", v.fxOff);
@@ -872,6 +875,13 @@ static void nm_snapshot(void) {
     nm_put("skip_logos", Port_Setting("skip_logos", 0) != 0);
     nm_put("skip_intro", Port_Setting("skip_intro", 0) != 0);
     nm_put("skip_copyright", Port_Setting("skip_copyright", 0) != 0);
+    nm_put("dr_lite", Port_Setting("dr_lite", 0) != 0);
+    nm_put("astc", Port_Setting("astc", 0) != 0);
+    nm_put("adpf", Port_Setting("adpf", 1) != 0);
+    nm_put("dr_sustained", Port_Setting("dr_sustained", 0) != 0);
+    nm_put("select_classic", Port_Setting("select_classic", 0) != 0);
+    nm_put("dr_orient", Port_Setting("dr_orient", 0));
+    nm_put("glare", Port_Setting("glare", v.glow));
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0);
     {
@@ -920,7 +930,7 @@ static void nm_apply(const char *key, int value) {
     else if (strcmp(key, "filter") == 0) { v.filter = value; }
     else if (strcmp(key, "smooth_2d") == 0) { v.smooth2d = value; }
     else if (strcmp(key, "texture_pack") == 0) { v.texPack = value; }
-    else if (strcmp(key, "frame_skip") == 0) { v.frameSkip = value; }
+    else if (strcmp(key, "frame_skip") == 0) { v.frameSkip = 0; save_setting("frame_skip", 0); }
     else if (strcmp(key, "fx_off") == 0) { v.fxOff = value; }
     else if (strcmp(key, "tag_lite") == 0) { v.tagLite = value; }
     else if (strcmp(key, "glow") == 0) { v.glow = value; }
@@ -940,8 +950,20 @@ static void nm_apply(const char *key, int value) {
         gGsFragDepth = value != 0;
         save_setting("frag_depth", gGsFragDepth);
     } else if (strcmp(key, "interp") == 0) {
-        gsInterp = value < 0 ? 0 : value > 2 ? 2 : value;
+        extern int gsZeroFg;
+        gsInterp = value < 0 ? 0 : value > 3 ? 3 : value;
         save_setting("interp", gsInterp);
+        if (gsInterp > 0) { gsZeroFg = 0; save_setting("zero_fg", 0); }
+    } else if (strcmp(key, "zero_fg") == 0) {
+        extern int gsZeroFg;
+        int zfg = (value == 2 || value == 3 || value == 4) ? value : 0;
+        if (Port_NetActive()) zfg = 0;
+        gsZeroFg = zfg;
+        save_setting("zero_fg", zfg);
+        if (zfg > 0) {
+            gsInterp = 0;
+            save_setting("interp", 0);
+        }
     } else if (strcmp(key, "present") == 0) {
         if (!sGL) {
             GsGpu_PresentSet(value);
@@ -970,8 +992,16 @@ static void nm_apply(const char *key, int value) {
     } else if (strcmp(key, "game_speed") == 0) {
         Port_GameSpeedSet(value < 50 ? 50 : value > 200 ? 200 : value);
         Port_AudioRefresh();
-    } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0) {
-        save_setting(key, value != 0);
+    } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
+               strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
+               strcmp(key, "dr_sustained") == 0 || strcmp(key, "select_classic") == 0 || strcmp(key, "dr_orient") == 0 ||
+               strcmp(key, "glare") == 0) {
+        save_setting(key, value);
+    } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
+               strncmp(key, "vibration_p", 11) == 0 || strcmp(key, "pad_overlay") == 0 ||
+               strncmp(key, "hk_", 3) == 0) {
+        save_setting(key, value);
+        PortInput_Reload();
     } else if (strcmp(key, "unlock_all") == 0) {
         if (value) { gPortUnlockAll = 1; }
     }
@@ -1002,11 +1032,7 @@ static void nm_frame(void) {
         nm_apply(q[i].key, q[i].value);
         sNmDirty = 1;
     }
-    if (action == 3) { // the controller's buttons: this window, on its Controls page
-        sNativeOpen = 0;
-        sAndroidPage = 5;
-        set_open(true);
-    } else if (action == 2) {
+    if (action == 2) {
         quit_to_app();
     } else if (action == 4 && sNativeOpen) { // a lobby's match, its owner: the match ends for everyone, all back to the lobby's page
         Port_LobbyDo(LOBBY_BACK, 0, 0);

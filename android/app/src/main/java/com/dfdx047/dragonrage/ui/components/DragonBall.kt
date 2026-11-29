@@ -87,19 +87,27 @@ fun DrawScope.drawDragonBall(stars: Int, center: Offset, radius: Float, glow: Fl
 /** A dragon ball with a slow turn and a breathing aura. */
 @Composable
 fun DragonBall(stars: Int = 4, size: Dp = 96.dp, animated: Boolean = true, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "ball")
-    val pulse by t.animateFloat(
-        initialValue = 0.7f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse",
-    )
-    val tilt by t.animateFloat(
-        initialValue = -8f, targetValue = 8f,
-        animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt",
-    )
+    val runAnim = animated && rememberUiAnimate()
+    val pulse by if (runAnim) {
+        rememberInfiniteTransition(label = "ball_p").animateFloat(
+            initialValue = 0.7f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse",
+        )
+    } else {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.9f) }
+    }
+    val tilt by if (runAnim) {
+        rememberInfiniteTransition(label = "ball_t").animateFloat(
+            initialValue = -8f, targetValue = 8f,
+            animationSpec = infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Reverse), label = "tilt",
+        )
+    } else {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    }
     Canvas(modifier.size(size)) {
         val r = min(this.size.width, this.size.height) / 2f / 1.7f
-        rotate(if (animated) tilt else 0f) {
-            drawDragonBall(stars, center, r, if (animated) pulse else 1f)
+        rotate(if (runAnim) tilt else 0f) {
+            drawDragonBall(stars, center, r, if (runAnim) pulse else 0.9f)
         }
     }
 }

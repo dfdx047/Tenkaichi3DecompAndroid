@@ -17,9 +17,9 @@ on:
   push:
     branches: [main, ranked-flow-v2]
     tags: ["android-v*"]
-    paths: ["android/**", "port/**", "src/**", "include/**", "bt2/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "port/**", "src/**", "include/**", "bt2/**", "bt4/**", ".github/workflows/android.yml", ".github/bt2-engine.sh", ".github/bt4dec-engine.sh"]
   pull_request:
-    paths: ["android/**", "port/**", "src/**", "include/**", "bt2/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "port/**", "src/**", "include/**", "bt2/**", "bt4/**", ".github/workflows/android.yml", ".github/bt2-engine.sh", ".github/bt4dec-engine.sh"]
   workflow_dispatch:
 
 permissions:
@@ -103,7 +103,7 @@ jobs:
       # builds the APK with both games (libbt2.so makes its startup inputs from the player's disc). Without it
       # this step is skipped: the players import BT2's engine as a signed motor package shared outside GitHub
       # (bt2/android/build.py package; the app's BT2 tab, data/Bt2Engine.kt).
-      - name: Engine BT2 (when its generated code is present)
+      - name: Engine BT2 (built from generated code when present)
         if: hashFiles('bt2/game/generated/bt2/FUN_0032EEE0_0x32eee0.cpp') != ''
         working-directory: .
         run: |
@@ -111,21 +111,30 @@ jobs:
           tail -3 bt2_build.txt
           ls -la android/app/src/main/jniLibs/arm64-v8a
 
+      - name: Engine BT2 (from draft bundle bt2-engine when not built locally)
+        if: hashFiles('bt2/game/generated/bt2/FUN_0032EEE0_0x32eee0.cpp') == ''
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/android-v') }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sh .github/bt2-engine.sh
+          ls -la android/app/src/main/jniLibs/arm64-v8a
+
       # Dragon Rage's own part of BT2 (bt2/plugin: libbt2online.so, the Online Mode menu and its screens, the music, later the online
       # play): it needs nothing of the game's code, so it is built here for every APK. The BT2 engine (the players import it) loads
-      # it from the app's native libraries. Not blocking: without it the APK is as it was and BT2's main menu stays the game's.
+      # it from the app's native libraries.
       - name: BT2 plugin (libbt2online.so)
-        continue-on-error: true
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/android-v') }}
         working-directory: .
         run: |
           ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" python3 bt2/android/build.py plugin > bt2_plugin.txt 2>&1 || { tail -40 bt2_plugin.txt > bt2_plugin_errors.txt; sh .github/annotate.sh bt2_plugin_errors.txt; exit 1; }
           tail -2 bt2_plugin.txt
           ls -la android/app/src/main/jniLibs/arm64-v8a
 
-      # Budokai Tenkaichi 4 (BT4decomp, libbt4dec.so + libdatachannel.so): built locally from the branch bt4dec-proto
-      # and kept in the release "bt4dec-engine" (.github/bt4dec-engine.sh). Without it the BT4 card cannot start.
+      # Budokai Tenkaichi 4 (BT4decomp, libbt4dec.so + libdatachannel.so): MUST succeed on release tags so drafts never ship missing BT4.
       - name: Engine BT4 (BT4decomp)
-        continue-on-error: true
+        continue-on-error: ${{ !startsWith(github.ref, 'refs/tags/android-v') }}
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
@@ -164,7 +173,27 @@ jobs:
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease assembleDebug -PsideBySide > ../gradle.txt 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A3 ../gradle.txt > ../gradle_errors.txt || true; tail -20 ../gradle.txt >> ../gradle_errors.txt; sh ../.github/annotate.sh ../gradle_errors.txt; exit 1; }
+          # IMPORTANT: Build release WITHOUT -PsideBySide so applicationId stays com.dfdx047.dragonrage!
+          ./gradlew --no-daemon assembleRelease > ../gradle.txt 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A3 ../gradle.txt > ../gradle_errors.txt || true; tail -20 ../gradle.txt >> ../gradle_errors.txt; sh ../.github/annotate.sh ../gradle_errors.txt; exit 1; }
+          ./gradlew --no-daemon assembleDebug -PsideBySide >> ../gradle.txt 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A3 ../gradle.txt > ../gradle_errors.txt || true; tail -20 ../gradle.txt >> ../gradle_errors.txt; sh ../.github/annotate.sh ../gradle_errors.txt; exit 1; }
+
+      - name: Verify package id and all 3 engines in release APK
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$BT/aapt2" dump badging "$APK" | head -1 | tee ../badging.txt
+          grep -q "name='com.dfdx047.dragonrage' " ../badging.txt || { echo "::error::Release APK has wrong package id (must be com.dfdx047.dragonrage)"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            for lib in libbt3.so libbt4dec.so libdatachannel.so libbt2.so libbt2online.so libmain.so libSDL3.so; do
+              unzip -l "$APK" "lib/arm64-v8a/$lib" > /dev/null || { echo "::error::Missing required engine library $lib in release APK"; exit 1; }
+            done
+            echo "All 3 game engines verified inside $APK"
+          else
+            for lib in libbt3.so libmain.so libSDL3.so; do
+              unzip -l "$APK" "lib/arm64-v8a/$lib" > /dev/null || { echo "::error::Missing required library $lib in release APK"; exit 1; }
+            done
+            echo "Core libraries verified inside $APK"
+          fi
 
       - name: Collect APKs
         run: |
@@ -188,17 +217,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Dragon Rage ${{ env.DR_VERSION_NAME }}
-          # a draft: the APK built here has no BT4 nor BT2 (their engines come from the game's own program, built
-          # locally); the local APK replaces it (gh release upload --clobber), then the release is published by hand
+          # Created as a draft with all 3 verified engines (BT3 + BT4 + BT2) so the maintainer can review notes and publish.
           draft: true
           prerelease: false
           make_latest: true
           generate_release_notes: true
           files: out/*.apk
           body: |
-            Dragon Rage ${{ env.DR_VERSION_NAME }} for Android (arm64, Android 10 or newer).
-            Install `DragonRage-${{ env.DR_VERSION_NAME }}.apk`; it updates an earlier version and keeps your game data.
-            You need your own disc image of the USA release (SLUS-21678). See the README for what works and what is next.
+            Dragon Rage ${{ env.DR_VERSION_NAME }} for Android (arm64, Android 10 or newer) — includes native engines for **Budokai Tenkaichi 3, 4 and 2**.
+            Install `DragonRage-${{ env.DR_VERSION_NAME }}.apk`; it updates an earlier version and keeps your saves, settings and imported games.
+            You need your own `.iso` disc images: BT3 USA (`SLUS-21678`), BT4 Beta 14 Rev2 (`SLUS-219.78`), BT2 USA (`SLUS-21441`). See `CHANGELOG.md` / `CHANGELOG.pt.md` / `CHANGELOG.es.md` for full release notes.
 
       # Every push to main: the latest build as the "nightly" pre-release (one tag, its APKs replaced each time)
       - name: Nightly

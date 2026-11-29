@@ -67,7 +67,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /** A long operation in progress (shown as a bar with its text). */
 data class Busy(val title: String, val detail: String = "")
 
-class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = Game.BT3) : AndroidViewModel(app) {
+class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = Game.BT3) : AndroidViewModel(app), com.dfdx047.dragonrage.data.DriverHost {
     val paths = GamePaths(app, game).also {
         it.ensure()
         ActivityLog.init(it)
@@ -96,6 +96,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     private val _stages = MutableStateFlow<List<ExtraItem>>(emptyList())
     val stages: StateFlow<List<ExtraItem>> = _stages.asStateFlow()
+    private val _scripts = MutableStateFlow<List<com.dfdx047.dragonrage.data.ScriptMod>>(emptyList())
+    val scriptMods: StateFlow<List<com.dfdx047.dragonrage.data.ScriptMod>> = _scripts.asStateFlow()
 
     private val _songs = MutableStateFlow<List<ExtraItem>>(emptyList())
     val songs: StateFlow<List<ExtraItem>> = _songs.asStateFlow()
@@ -150,12 +152,12 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     private val drivers = GpuDrivers(app, resolver)
     private val _drivers = MutableStateFlow(drivers.list())
-    val gpuDrivers: StateFlow<List<GpuDriver>> = _drivers.asStateFlow()
+    override val gpuDrivers: StateFlow<List<GpuDriver>> = _drivers.asStateFlow()
     private val _driver = MutableStateFlow(drivers.selected()?.id)
     /** The chosen driver's id; null = the system's. */
-    val gpuDriver: StateFlow<String?> = _driver.asStateFlow()
+    override val gpuDriver: StateFlow<String?> = _driver.asStateFlow()
 
-    fun importDriver(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+    override fun importDriver(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
         ActivityLog.info("driver", "import: ${ActivityLog.describe(resolver, uri)}")
         val r = runCatching { drivers.import(uri) }
         val d = r.getOrNull()
@@ -171,13 +173,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         }
     }
 
-    fun selectDriver(id: String?) = viewModelScope.launch(Dispatchers.IO) {
+    override fun selectDriver(id: String?) = viewModelScope.launch(Dispatchers.IO) {
         ActivityLog.info("driver", "chosen: ${id ?: "the system's"}")
         drivers.select(id)
         _driver.value = drivers.selected()?.id
     }
 
-    fun deleteDriver(d: GpuDriver) = viewModelScope.launch(Dispatchers.IO) {
+    override fun deleteDriver(d: GpuDriver) = viewModelScope.launch(Dispatchers.IO) {
         ActivityLog.info("driver", "removed: ${d.name}")
         drivers.delete(d)
         _drivers.value = drivers.list()
@@ -214,6 +216,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     private var installJob: Job? = null
 
+    /** The Saves page (More): this game's memory cards out to a .zip and back (data/SaveManager). */
+    val saveManager = com.dfdx047.dragonrage.data.SaveManager(app, paths.saves, game.id, viewModelScope) { say(it) }
+
     init {
         refreshAll()
     }
@@ -222,7 +227,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     private val _gpuName = MutableStateFlow("")
     /** The GPU's name as its OpenGL ES driver gives it ("" until known). */
-    val gpuName: StateFlow<String> = _gpuName.asStateFlow()
+    override val gpuName: StateFlow<String> = _gpuName.asStateFlow()
 
     // ---- the GPU's tier and its settings (offered once; again from the Debug page)
 
@@ -350,6 +355,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     fun checkLastRun() = viewModelScope.launch(Dispatchers.IO) {
         runCatching { LastRun.check(paths) }.getOrNull()?.let {
+            if (it.problem == LastRun.Problem.DRIVER) runCatching { drivers.select(null); _driver.value = null }
             ActivityLog.fail("game", "the last run ended badly: ${it.problem}: ${it.detail}")
             _lastRunLog.value = autoLog()
             _lastRun.value = it
@@ -392,9 +398,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     private val _driverLists = MutableStateFlow<Map<DriverSource, DriverList>>(emptyMap())
-    val driverLists: StateFlow<Map<DriverSource, DriverList>> = _driverLists.asStateFlow()
+    override val driverLists: StateFlow<Map<DriverSource, DriverList>> = _driverLists.asStateFlow()
 
-    fun loadDrivers(source: DriverSource, again: Boolean = false) {
+    override fun loadDrivers(source: DriverSource, again: Boolean) {
         val now = _driverLists.value[source]
         if (!again && (now is DriverList.Loaded || now is DriverList.Loading)) return
         _driverLists.value = _driverLists.value + (source to DriverList.Loading)
@@ -404,7 +410,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         }
     }
 
-    fun downloadDriver(asset: DriverAsset) = work(str(R.string.busy_driver_download), R.string.fail_driver_title) {
+    override fun downloadDriver(asset: DriverAsset) = work(str(R.string.busy_driver_download), R.string.fail_driver_title) {
         ActivityLog.info("driver", "download: ${asset.url}")
         paths.temp.mkdirs()
         val file = java.io.File(paths.temp, "driver-${System.currentTimeMillis()}.zip")
@@ -428,10 +434,19 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         viewModelScope.launch(Dispatchers.IO) {
             _gpuName.value = runCatching { Renderer.gpuName(paths) }.getOrDefault("")
             runCatching { Renderer.apply(settings, paths) }
-            _settings.value = settings.snapshot()
-            // the GPU's recommended settings, offered once (GpuProfiles)
+            // Always keep frame skipping disabled (causes choppy pacing and input lag)
+            if (settings.get(EngineSettings.FRAME_SKIP, 0) != 0 || settings.get(FRAME_SKIP_RESET, 0) == 0) {
+                settings.set(EngineSettings.FRAME_SKIP, 0)
+                settings.set(FRAME_SKIP_RESET, 1)
+            }
+            // Automatically apply the recommended GPU tier profile on first run so casual players
+            // get stable 30 FPS out of the box without needing manual configuration.
             val p = GpuProfiles.profile(_gpuName.value)
-            if (p != null && settings.get(EngineSettings.GPU_TIER, -1) == -1) _gpuOffer.value = p
+            if (p != null && settings.get(EngineSettings.GPU_TIER, -1) == -1) {
+                ActivityLog.info("gpu", "auto-applying tier ${p.tier} profile for ${_gpuName.value} (scale4=${p.scale4}, lite=${p.lite})")
+                GpuProfiles.apply(p, settings)
+            }
+            _settings.value = settings.snapshot()
             // the Tag Team's light graphics, offered once on a weak GPU (TagLiteDialog); stronger GPUs: nothing changes.
             // BT3 only: the Tag Team is BT3's mod (BT4's own settings file asked it again, about a mode BT4 does not have)
             if (game == Game.BT3 && GpuProfiles.tierOf(_gpuName.value) in 0..1 && settings.get(EngineSettings.TAG_LITE_ASKED, 0) == 0) {
@@ -458,6 +473,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             _mods.value = mods.listMods()
             _stages.value = mods.listExtras(ExtraKind.STAGE)
             _songs.value = mods.listExtras(ExtraKind.SONG)
+            _scripts.value = mods.listScripts()
             settings.load()
             _settings.value = settings.snapshot()
             _touch.value = touchStore.load() // (the game's own quick menu may have changed it)
@@ -699,19 +715,22 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         var mods0 = 0
         var stages0 = 0
         var songs0 = 0
+        var scripts0 = 0
         for (uri in uris) {
             ActivityLog.info("mods", "import: ${ActivityLog.describe(resolver, uri)}")
             when (val r = mods.import(uri) { setDetail(it) }) {
                 is ImportResult.Mod -> mods0++
                 is ImportResult.Extras -> if (r.kind == ExtraKind.STAGE) stages0 += r.count else songs0 += r.count
+                is ImportResult.Scripts -> scripts0 += r.count
             }
         }
         refreshMods()
-        ActivityLog.info("mods", "added: $mods0 mods, $stages0 stages, $songs0 songs")
+        ActivityLog.info("mods", "added: $mods0 mods, $stages0 stages, $songs0 songs, $scripts0 scripts")
         say(str(R.string.msg_added, listOfNotNull(
             mods0.takeIf { it > 0 }?.let { str(R.string.count_mods, it) },
             stages0.takeIf { it > 0 }?.let { str(R.string.count_stages, it) },
             songs0.takeIf { it > 0 }?.let { str(R.string.count_songs, it) },
+            scripts0.takeIf { it > 0 }?.let { str(R.string.count_scripts, it) },
         ).joinToString(", ")))
     }
 
@@ -743,13 +762,34 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         refreshMods()
     }
 
+    fun deleteScript(mod: com.dfdx047.dragonrage.data.ScriptMod) = work(str(R.string.busy_remove)) {
+        ActivityLog.info("mods", "script removed: ${mod.folder}")
+        mods.deleteScript(mod)
+        refreshMods()
+    }
+
     private fun refreshMods() {
         _mods.value = mods.listMods()
         _stages.value = mods.listExtras(ExtraKind.STAGE)
         _songs.value = mods.listExtras(ExtraKind.SONG)
+        _scripts.value = mods.listScripts()
     }
 
     // ---- settings
+
+    /** One-tap graphics preset (Auto / Ultra Light / Balanced / Quality) for casual & power users. */
+    fun applyGraphicsPreset(preset: GpuProfiles.Preset) = viewModelScope.launch(Dispatchers.IO) {
+        val gpu = _gpuName.value
+        ActivityLog.info("settings", "applied preset $preset for GPU $gpu")
+        GpuProfiles.applyPreset(preset, gpu, settings)
+        _settings.value = settings.snapshot()
+        say(
+            when (preset) {
+                GpuProfiles.Preset.AUTO -> str(R.string.gpu_opt_done)
+                else -> str(R.string.gpu_opt_done)
+            },
+        )
+    }
 
     /** Lite mode: on, it also sets the glow and the glare to 0 (the chains at 0 are left out); off, it leaves them. */
     fun setLite(on: Boolean) = viewModelScope.launch(Dispatchers.IO) {
@@ -764,6 +804,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     fun setting(name: String, value: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             settings.set(name, value)
+            // Smooth motion (interp) and ZeroFG are alternative frame-multiplication modes: enabling one turns off the other
+            if (name == EngineSettings.ZERO_FG && value > 0) settings.set(EngineSettings.INTERP, 0)
+            else if (name == EngineSettings.INTERP && value > 0) settings.set(EngineSettings.ZERO_FG, 0)
             _settings.value = settings.snapshot()
         }
     }
@@ -786,23 +829,10 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     // ---- launch
 
-    /** Budokai Tenkaichi 4's renderer now: the player's choice, else the device's (Dragon Rage's on a weak GPU or with Lite). */
-    fun bt4Renderer(): Int {
-        val s = _settings.value
-        s[EngineSettings.BT4_RENDERER]?.let { return it }
-        val weak = GpuProfiles.weakChip(_gpuName.value) || (s[EngineSettings.LITE] ?: 0) != 0
-        return if (weak) 0 else s[EngineSettings.BT4_RENDERER_AUTO] ?: 1
-    }
-
     fun play() {
-        if (game == Game.BT4 && _settings.value[EngineSettings.BT4_RENDERER] == null && bt4Renderer() == 0 &&
-            _settings.value[EngineSettings.BT4_RENDERER_AUTO] != 0) {
-            settings.set(EngineSettings.BT4_RENDERER_AUTO, 0) // (now: the game reads the file as it opens)
-            _settings.value = settings.snapshot()
-        }
         // Dragon Rage's renderer on a weak GPU with no resolution chosen (the GPU offer declined or closed): 1x, not the
         // engine's 2x. Mi A3 (Adreno 610), a fight at 2x: 35 ms a picture waiting for the GPU, 20 % speed; at 1x under 1 ms.
-        if (game == Game.BT4 && bt4Renderer() == 0 && GpuProfiles.tierOf(_gpuName.value) in 0..1 &&
+        if (game == Game.BT4 && GpuProfiles.tierOf(_gpuName.value) in 0..1 &&
             _settings.value[EngineSettings.SCALE4] == null) {
             settings.set(EngineSettings.SCALE4, 4)
             settings.set(EngineSettings.SCALE, 1)
@@ -814,7 +844,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         when {
             _install.value !is InstallState.Installed -> say(str(R.string.msg_install_first))
             !engineAvailable -> say(str(R.string.msg_no_engine))
-            else -> ActivityLog.info("game", "started (renderer ${_settings.value[EngineSettings.RENDERER] ?: 0}" + (if (game == Game.BT4) ", BT4 renderer ${when (bt4Renderer()) { 1 -> "ARMSX2"; 2 -> "Nominum"; else -> "Dragon Rage" }}" else "") + ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})").let { getApplication<android.app.Application>().startActivity(
+            else -> ActivityLog.info("game", "started (renderer ${_settings.value[EngineSettings.RENDERER] ?: 0}" + (if (game == Game.BT4) ", BT4decomp" else "") + ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})").let { getApplication<android.app.Application>().startActivity(
                 android.content.Intent(getApplication(), if (game == Game.BT4) com.dfdx047.dragonrage.engine.Bt4Activity::class.java else com.dfdx047.dragonrage.engine.GameActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             ) }
@@ -874,6 +904,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     companion object {
+        private const val FRAME_SKIP_RESET = "dr_fskip_reset"
+
         /** The view model of one game (MainActivity keeps one per game: switching does not mix their folders). */
         fun factory(app: Application, game: Game) = object : androidx.lifecycle.ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
