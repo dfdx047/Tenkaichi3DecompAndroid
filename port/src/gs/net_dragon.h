@@ -16,12 +16,17 @@ extern "C" {
    port/dragonnet: it takes several versions and keeps them apart). Another one: dragonnet_url.txt in the game folder,
    one line "https://...". */
 #define MATCH_LIMIT_TEXT "Server busy (daily limit), try again later." /* the lobby's error then (ui_dragonnet.inc words it) */
+/* A room code the service does not know: rooms of Dragon Net and of the PC port's service are apart, so a code made in
+   the other mode is never found (net_match.c says it; ui_dragonnet.inc and menu/port_tbo.c translate it). */
+#define MATCH_NOROOM_DN "There is no room with that code on Dragon Net. Check the code (it lasts ten minutes). A room made in PC mode does not show here: both players need the same service."
+#define MATCH_NOROOM_PC "There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service."
 int Match_ServiceLimited(void); /* a service answered HTTP 429 a moment ago: nothing is asked for now (net_match.c) */
 #define DRNET_URL_DEFAULT "https://mitigo-rooms.minetivacraft.workers.dev"
 
 int DrNet_Mode(void);          /* 0 Dragon Net (Android + Switch), 1 against PC (the PC port's service); setting "net_mode" */
 void DrNet_SetMode(int mode);
 int DrNet_WireVersion(int netVersion); /* what the service is told as `v` in this mode */
+int DrNet_ServiceVersion(void);         /* the `v` of Dragon Net's own requests (Ranked, its capabilities, chat, presence) */
 #define DRNET_CHAT 0 /* chat geral desligado */
 const char *DrNet_UrlB(void);       /* dragonnet_url_b.txt ("" se nao existe) */
 const char *DrNet_ActiveUrl(void);  /* A, ou B se o A falhou hoje */

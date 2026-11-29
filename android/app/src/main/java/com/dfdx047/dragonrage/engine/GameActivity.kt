@@ -133,6 +133,36 @@ open class GameActivity : SDLActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
         setWindowStyle(true)
+        // The same by the current API (Android 11 and later: the flags above are only a hint there, and Android 15 and 16 keep the bars
+        // when the screen is made edge to edge), and again whenever the bars come back.
+        runCatching {
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+        window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
+            if (visibility and android.view.View.SYSTEM_UI_FLAG_FULLSCREEN == 0) {
+                handler.removeCallbacks(rehideBars)
+                handler.postDelayed(rehideBars, 1200)
+            }
+        }
+    }
+
+    /**
+     * The system's bars are hidden again (they came back after a swipe, a notification, another app or the keyboard): the status bar over
+     * the top of the screen takes the touches of the controller's buttons that sit under it (SELECT, pause, options, the layout switch),
+     * which then do nothing.
+     */
+    private val rehideBars = Runnable { hideBars() }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideBars()
+            handler.removeCallbacks(rehideBars)
+            handler.postDelayed(rehideBars, 600) // (once more: some devices show them again as the window gets its focus)
+        }
     }
 
     /** The player's choice (launcher, Settings): 0 landscape, 1 portrait, 2 as the device is held. */
@@ -153,6 +183,7 @@ open class GameActivity : SDLActivity() {
     private fun addTouchPad() {
         val layout = SDLActivity.getContentView() as? ViewGroup ?: return
         val view = createTouchSurface(this, store.load())
+        view.tapWhenOff = game == com.dfdx047.dragonrage.data.Game.BT3
         view.listener = object : TouchListener {
             override fun onPad(buttons: Int, lx: Int, ly: Int, rx: Int, ry: Int) = TouchBridge.setPad(buttons, lx, ly, rx, ry)
 
@@ -224,6 +255,7 @@ open class GameActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
+        hideBars()
         runCatching { nativeSetOnlineBackground(false) }
         runCatching {
             val lock = wifiLock ?: run {
@@ -398,6 +430,24 @@ open class GameActivity : SDLActivity() {
      * a POST of [body], or a GET when it is null; [headers] are extra "Name: value" lines (an official build signs
      * its requests with them). The answer's text, "" when there is none.
      */
+    /**
+     * Why this game's process stopped the last time (port/src/gs/bt4_profile.c, through JNI): "closed" only when the
+     * player closed it (recent apps, "force stop"); "fault" for a crash, a freeze, low memory, anything else, and when
+     * the system cannot say (before Android 11). A Ranked battle is only ever lost by the first.
+     */
+    @Suppress("unused")
+    fun lastExitReason(): String = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < 30) return "fault"
+        val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val me = android.app.Application.getProcessName()
+        val exit = am.getHistoricalProcessExitReasons(packageName, 0, 16).firstOrNull { it.processName == me } ?: return "fault"
+        val closed = exit.reason == android.app.ApplicationExitInfo.REASON_USER_REQUESTED ||
+            exit.reason == android.app.ApplicationExitInfo.REASON_USER_STOPPED ||
+            exit.description?.contains("SwipeUp", ignoreCase = true) == true // (Xiaomi's recent apps)
+        android.util.Log.i("bt3", "bt4 profile: the last exit: reason ${exit.reason} (${exit.description}) -> ${if (closed) "closed" else "fault"}")
+        if (closed) "closed" else "fault"
+    }.getOrDefault("fault")
+
     @Suppress("unused")
     fun netRequest(url: String, body: String?, headers: String?): String = runCatching {
         val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
@@ -574,9 +624,8 @@ open class GameActivity : SDLActivity() {
         val liteMali = game == com.dfdx047.dragonrage.data.Game.BT3 && runCatching {
             EngineSettings(paths.settings).get(EngineSettings.LITE, 0) != 0 && Renderer.isMali(Renderer.gpuName(paths))
         }.getOrDefault(false)
-        val tagTeam = game == com.dfdx047.dragonrage.data.Game.BT3 && runCatching {
-            EngineSettings(paths.settings).get(EngineSettings.TAG_TEAM, EngineSettings.TAG_TEAM_DEFAULT) != 0
-        }.getOrDefault(false)
+        // the Tag Team mod: always there in BT3 (it has its own row in the game's main menu)
+        val tagTeam = game == com.dfdx047.dragonrage.data.Game.BT3
         return arrayOf(
             paths.root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "",
             if (liteMali) "1" else "0",

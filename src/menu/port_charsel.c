@@ -362,6 +362,9 @@ static void Cs_Tex(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, s32 u0, s32 v0,
 
 /* A roster chip: the disc's chips hold their picture in 48 x 41 of their 64 x 64 (x 8..55, y 11..51). */
 static void Cs_ChipAlpha(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey, s32 alpha) {
+    if (id < 0 || id >= 0xA5) { /* (MCHR_ZW, menu/menu_d.h, and past it) */
+        return;
+    }
     Cs_Tex((MTexRes *)MPACK_AT(sV.chipPack, id + 1), x0, y0, x1, y1, 8, 11, 56, 52, grey, alpha);
 }
 
@@ -1021,13 +1024,27 @@ static void Cs_Items(s32 side) {
 
 /* ---- what menu_c_e.c calls ---- */
 
+/* Whether the select about to open is the new one (roster, fighter in 3D). The Z Warriors' CUSTOM tile is then left
+   out of the grid: the new screen cannot draw it (the game stopped there, a phone's log, 2026-11-27); the editor's own
+   "Character select" preview keeps the game's screen, with the tile. */
+s32 PortCharSel_UsesNew(void) {
+    extern s32 gPortZwSelPreview; /* menu/port_zw.c */
+    const char *env = getenv("BT3_SELECT_CLASSIC");
+
+    return !PortGame_IsBT4() && !gPortZwSelPreview && !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
+}
+
 /* Right after the screen's Init. allow: this game and this moment take the new screen at all (not a fight's practice
    roster, which runs inside a fight on every peer). */
 void PortCharSel_Begin(s32 allow) {
     const char *env = getenv("BT3_SELECT_CLASSIC");
     s32 i;
 
-    sOn = allow && !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
+    {
+        extern s32 gPortZwSelPreview;
+
+        sOn = allow && !gPortZwSelPreview && !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
+    }
     s3D = sOn && Port_WorldCan();
     sTick = 0;
     sSplit = 0;

@@ -42,7 +42,7 @@ void TagNet_ChoosePreset(int mode,int preset);
 int TagNet_HostMenu(void);
 int TagNet_HostPoll(void);
 int TagNet_HostChoosing(void);
-typedef struct TagLobbyRoster {int count,role,host,waiting;int member[10],ping[10];char code[8];} TagLobbyRoster;
+typedef struct TagLobbyRoster {int count,role,host,waiting;int member[10],ping[10];char code[8];int held[10];} TagLobbyRoster; /* held: seconds this player kept the room waiting in the last match */
 void TagNet_Roster(unsigned address);
 void TagLobbyRoster_Draw(int hostMenu);
 void TagNet_ReturnPractice(void);
@@ -78,6 +78,8 @@ void TagNet_Tick(unsigned blank);
 void TagNet_Input(int player,unsigned char *data);
 void TagNet_Status(TagNetStatus *out);
 void TagNet_Start(int role,const char *address,int port);
+/* The room of the quick 2 vs 2 (tag_link.c TagQuick_*), taken as the service made it; role 0 its owner; slot 0..3 the fighter this player takes. */
+void TagNet_QuickRoom(int role,const char *code,const char *roomKey,int id,int slot,int port);
 void TagNet_Edit(const TagNetConfig *config);
 void TagNet_Ready(int ready);
 /* Lobby only: release your fighter or claim an available one (-1 = automatic). */

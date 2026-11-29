@@ -299,6 +299,12 @@ static void set_state(int state, const char *error) {
     SDL_UnlockMutex(sM.lock);
 }
 
+static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size, int *httpStatus);
+/* The system's HTTPS for another service of the game (gs/zw_net.c). */
+int Match_HttpPost(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
+    return http_post_native(url, json, headers, out, size, NULL);
+}
+
 /* ---- the Worker, through curl ---- */
 /* (http_post_native: `json` NULL makes it a GET of `url`. `headers`: lines
    "Name: value" to send as well, ended by a NULL, or NULL for none.) */
@@ -1356,7 +1362,7 @@ again:
                           KEY_REFUSED(answer) ? key_refused(answer, "Room codes need an official release of the game. Playing by address still works.") :
                           SDL_strstr(answer, "version") != NULL ? "The host's game is a different version: both players need the same release." :
                           SDL_strstr(answer, "full") != NULL ? "Someone has already joined that room." :
-                          SDL_strstr(answer, "no room") != NULL ? "No room with that code (codes last ten minutes)." :
+                          SDL_strstr(answer, "no room") != NULL ? (DrNet_Mode() == 0 ? MATCH_NOROOM_DN : MATCH_NOROOM_PC) :
                           SDL_strstr(answer, "busy") != NULL ? "Too many wrong codes from this address, or too many joining that lobby at once; try again soon." : "The matchmaking service gave no answer.");
             return 0;
         }
@@ -1724,6 +1730,8 @@ int Match_SignTest(void) {
 /* Ranked C/D Workers disabled: all ranked routes use Match_PostFriendlyRanked. */
 
 /* Dragon Net presence only. Ranked routes must use Match_PostFriendlyRanked. */
+/* Dragon Net (net_dragon.c): a POST to its service whatever the mode, <service>/v1/<what>; the answer's text in out
+   (also an error's: {"error":...}). 0 = no answer. Never signed (the build key is the PC port's). */
 int Match_PostDragon(const char *what, const char *json, char *out, size_t size) {
     char url[320];
     const char *base;
@@ -1779,7 +1787,29 @@ int TagLink_Stun(int sock, char *out, int size) {
 int TagLink_Lan(int port, char *out, int size) {
     return lan_address(port, out, (size_t)size);
 }
-/* A POST of `json` to `url` (the answer in out, error answers too). 0: nothing came back. */
+/* A POST of `json` to `url` (the answer in out, error answers too). 0: nothing came back. Signed with the build key
+   (net_sign.c), as Dragon Net's requests are: the Tag service only makes and joins rooms for the official game. A
+   request refused for its time (this device's clock off) sets the clock by the service's and is sent once more. */
 int TagLink_Http(const char *url, const char *json, char *out, int size) {
-    return http_post_native(url, json, NULL, out, (size_t)size, NULL);
+    const char *at = SDL_strstr(url, "://"), *path = at != NULL ? SDL_strchr(at + 3, '/') : NULL;
+    int tries, ok = 0;
+    for (tries = 0; tries < 2; tries++) {
+        char sig[65], head[3][96];
+        const char *headers[4] = {NULL, NULL, NULL, NULL};
+        long long when = (long long)time(NULL) + SDL_GetAtomicInt(&sClockAhead);
+        if (path != NULL && Sign_Request("POST", path, PORT_RELEASE, when, json, sig)) { /* (a program without a key: no headers) */
+            SDL_snprintf(head[0], sizeof(head[0]), "X-BT3-Release: %d", PORT_RELEASE);
+            SDL_snprintf(head[1], sizeof(head[1]), "X-BT3-Time: %lld", when);
+            SDL_snprintf(head[2], sizeof(head[2]), "X-BT3-Sign: %s", sig);
+            headers[0] = head[0];
+            headers[1] = head[1];
+            headers[2] = head[2];
+        }
+        ok = http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, (size_t)size, NULL);
+        if (!ok || headers[0] == NULL || SDL_strstr(out, "\"error\":\"time\"") == NULL) {
+            break;
+        }
+        clock_learn(out);
+    }
+    return ok;
 }

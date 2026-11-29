@@ -570,6 +570,9 @@ LINES = {
     'Philippines': ('Filipinas', 'Filipinas'),
     "Your position: %d  %dW / %dL": ("Sua posição: %d  %dV / %dD", "Tu posición: %d  %dV / %dD"),
     "%d %dW/%dL": ("%d %dV/%dD", "%d %dV/%dD"),
+    # a room code the service does not know (net_match.c: rooms of Dragon Net and of the PC service are apart)
+    'There is no room with that code on Dragon Net. Check the code (it lasts ten minutes). A room made in PC mode does not show here: both players need the same service.': ('Não existe sala com esse código no Dragon Net. Confira o código (ele dura dez minutos). Se a sala foi criada no modo PC, ela não aparece aqui: os dois jogadores precisam usar o mesmo serviço.', 'No existe una sala con ese código en Dragon Net. Revisa el código (dura diez minutos). Si la sala se creó en modo PC, no aparece aquí: los dos jugadores necesitan el mismo servicio.'),
+    'There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service.': ('Não existe sala com esse código no serviço do PC. Confira o código (ele dura dez minutos). Se a sala foi criada no Dragon Net, ela não aparece aqui: os dois jogadores precisam usar o mesmo serviço.', 'No existe una sala con ese código en el servicio de PC. Revisa el código (dura diez minutos). Si la sala se creó en Dragon Net, no aparece aquí: los dos jugadores necesitan el mismo servicio.'),
 }
 
 # Lines that are not words to translate: keys of the settings, the keypads' rows, names and codes.

@@ -331,8 +331,6 @@
     <string name="frame_skip_text">Quando a GPU não dá conta, o jogo mantém a velocidade e pula um quadro.</string>
     <string name="lite">Modo Lite (GPUs fracas)</string>
     <string name="lite_text">Para GPUs do nível do Mali-G52: renderizador na própria thread, e brilho e reflexo do céu desligados (ligar o modo põe os dois em 0). Vale na próxima vez que o jogo abrir.</string>
-    <string name="tag_team">Mod Tag Team</string>
-    <string name="tag_team_text">Até dez lutadores: SELECT no menu principal abre Batalha em Equipe, Todos Contra Todos e os ajustes do mod. Vale na próxima vez que o jogo abrir.</string>
     <string name="gpu_opt_lite">Modo Lite: thread de renderização, brilho e reflexo desligados</string>
     <string name="bt4_weak_cpu">Este aparelho tem pouca CPU para o BT4: a luta vai rodar abaixo da velocidade normal.</string>
     <string name="orientation">Orientação da tela</string>
@@ -372,6 +370,8 @@
     <string name="lastrun_engine_title">O jogo fechou: o motor não iniciou</string>
     <string name="lastrun_engine">O motor do jogo não conseguiu iniciar neste celular. Tente o outro renderizador (Configurações → Renderizador) e, se usa um driver customizado, volte para o driver do sistema.</string>
     <string name="lastrun_crash_title">O jogo fechou inesperadamente</string>
+    <string name="lastrun_driver_title">O driver de vídeo foi desligado</string>
+    <string name="lastrun_driver">O jogo fechou ao iniciar com o driver de vídeo personalizado, então voltou ao driver do sistema. O driver continua importado: você pode escolhê-lo de novo nas configurações.</string>
     <string name="lastrun_crash">A última execução terminou com um travamento. Se acontecer de novo, exporte o log e mande para a gente (Discord ou GitHub) com o modelo do seu celular. Trocar o renderizador ou o driver da GPU costuma ajudar.</string>
     <string name="err_mod_incompatible">Esta imagem de disco foi modificada de um jeito que o Dragon Rage não consegue rodar (o DBZP.BIN dela é menor do que o jogo precisa). Use um dump americano sem modificações (SLUS-21678).</string>
     <string name="err_copy_short">%1$s não foi copiado por completo (armazenamento cheio ou o arquivo não pôde ser lido). Libere espaço e importe de novo.</string>
@@ -469,6 +469,8 @@
     <string name="select_classic">Clássica</string>
     <string name="select_classic_text">A tela original do jogo.</string>
     <string name="select_style_text">Para o BT3 e o Tag Team. Vale na próxima vez que o jogo abrir; dá para trocar em Ajustes.</string>
+    <string name="select_new_text_bt4">Grade, lutador 3D grande descendo do céu, Visualizar Equipe, em grafite e prata.</string>
+    <string name="select_style_text_bt4">Para o Budokai Tenkaichi 4. Cada jogador vê a que escolheu: no online, o outro pode usar a outra e nada muda para ele. Vale na próxima vez que o jogo abrir.</string>
     <string name="select_style_ok">Usar esta</string>
     <string name="tp_title">Toque Pro</string>
     <string name="tp_intro">Ajuste o controle na tela para jogar sem controle físico, também no online: como o analógico segue o polegar, o tamanho de cada botão para o toque e o que fica segurado sozinho.</string>
@@ -544,4 +546,9 @@
     <string name="bt4dec_err_file">Um arquivo da imagem não é o da Beta 14 Rev2 (%1$s): a imagem pode estar danificada. Nada foi instalado.</string>
     <string name="bt4dec_err_space">Falta espaço: o jogo precisa de %1$d MB livres e há %2$d MB.</string>
     <string name="bt4dec_data_ok">Beta 14 Rev2 verificada · %1$d arquivos · %2$s</string>
+    <string name="tab_scripts">Scripts (%1$d)</string>
+    <string name="count_scripts">%1$d mod(s) de script</string>
+    <string name="scripts_how">Mods de script (Lua, feitos para o port de PC) desenham um HUD novo, mudam a câmera da luta ou o visual. Adicione aqui um .zip com mod.lua ou um arquivo .lua; ligue e ajuste no jogo: F1 (ou o botão voltar) &gt; Mods. Eles não mudam nada da luta: o online continua funcionando com quem não tem mods.</string>
+    <string name="scripts_empty">Nenhum mod de script</string>
+    <string name="scripts_empty_text">Os exemplos (HUD, câmera e visual modernos) vêm com o app, desligados: ligue no jogo, F1 &gt; Mods.</string>
 </resources>

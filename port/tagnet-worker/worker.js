@@ -13,13 +13,19 @@
 //   /v1/addrs  {code, key, addrs}                    -> {}   (one's addresses again: the owner's relay address, found later)
 //   /v1/relay  {code, key}                           -> {turn: {server, username, credential}} | {noRelay: why}   (the owner only)
 //   /v1/leave  {code, key}                           -> {}   (the owner leaving closes the room)
+//   /v1/quick  {v, name, addrs, ticket?, key?}       -> {ticket, key, state: "waiting", waiting}  or  {state: "matched", ...}
+//                      the quick 2 vs 2: a ticket in the queue (signed like host and join); with four waiting the room is made, the four
+//                      shuffled into two teams (role 0, 1: one team; 2, 3: the other), role 0 its owner: {code, roomKey, id, role, team,
+//                      host: {name, addrs, seen}, players: [{role, name}]} (the owner then goes on as /v1/host's, the others as /v1/join's)
+//   /v1/quickpoll {ticket, key}                      -> the same ("no ticket": it was dropped; polled every 2 s)
+//   /v1/quickleave {ticket, key}                     -> {}
 //   GET /v1/ws?code=&key=   (a WebSocket)            the room's relay, for players who cannot reach each other directly:
 //                      a room's own Durable Object (TagRelay) passes binary messages between its owner and its members.
 //                      A member's message reaches the owner with the member's number before it (one byte); the owner
 //                      sends a member's with that number before it. Needs the Durable Object binding RELAY (class TagRelay).
 // `v` is the mod's network version (the game's PROTOCOL): rooms only take games of their own. `addrs` is a list of up to
 // eight "ip:port" (the owner's relay address as "relay=ip:port"); `seen` is the address this Worker saw a player under
-// (the relay must be told whom to let through). A room nobody asked about for two minutes is gone.
+// (the relay must be told whom to let through). A room its owner has not asked about for five minutes is gone.
 //
 // Settings (Cloudflare dashboard, the Worker's variables and secrets):
 //   DB                 the D1 database (binding)
@@ -29,9 +35,17 @@
 //   TURN_DAILY_MAX     relay logins a day, all rooms together (default 300)
 //   ALLOWED_VERSIONS   the network versions taken, "5" or "5,6" (default: any)
 //   MAX_MEMBERS        players and spectators a room takes besides its owner (default 19: ten players, ten watching)
+//   BUILD_KEYS (secret), REQUIRE_KEY   signed requests: see keyGate below (default: nothing is checked)
 
-const ROOM_IDLE = 120;      // seconds a room lives with nobody asking about it
-const MEMBER_IDLE = 45;     // seconds a member lives without a poll (the owner is told it is gone)
+// A phone in the background may not poll at all (Android freezes a cached app; the game asks every 15 s while it can):
+// the owner sharing the room's code in another app, a player answering a message. With two minutes for a room and 45 s
+// for a member, the room was gone (a friend's code: "no room") or the player out of it (its relay refused) when they
+// came back. A room and a member's place now outlive five minutes away; the owner's list still shows only the members
+// heard from in the last MEMBER_IDLE seconds, and only those count towards a full room.
+const ROOM_IDLE = 300;      // seconds a room lives without its owner's poll
+const MEMBER_IDLE = 45;     // seconds without a poll after which a member leaves the owner's list (it is told it is gone)
+const MEMBER_TOP = 255;     // the largest member number (one byte through the room's relay)
+const MEMBER_KEEP = 300;    // seconds without a poll after which a member's place (its key, its relay) is gone
 const RELAY_PER_DAY = 300;
 // D1's free plan counts every row read and written (100,000 written a day): a poll every 2 s that wrote its room's and
 // its member's time each time was most of the writes (68,000 on 2026-11-09). The time is now written only when it is
@@ -39,6 +53,9 @@ const RELAY_PER_DAY = 300;
 // instance), and what is read checks the times itself, so nothing gone is ever answered in between.
 const TOUCH_EVERY = 15;     // seconds
 const SWEEP_EVERY = 30;     // seconds
+const QUICK_IDLE = 20;     // seconds a waiting ticket lives without a poll
+const QUICK_KEEP = 90;     // seconds a matched ticket is kept, for the players that have not asked yet
+const QUICK_PLAYERS = 4;
 let lastSweep = 0;
 
 function reply(obj, status = 200) {
@@ -78,8 +95,56 @@ async function sweep(env, now) {
     await env.DB.batch([
         env.DB.prepare("DELETE FROM tag_members WHERE code IN (SELECT code FROM tag_rooms WHERE touched < ?)").bind(now - ROOM_IDLE),
         env.DB.prepare("DELETE FROM tag_rooms WHERE touched < ?").bind(now - ROOM_IDLE),
-        env.DB.prepare("DELETE FROM tag_members WHERE touched < ?").bind(now - MEMBER_IDLE),
+        env.DB.prepare("DELETE FROM tag_members WHERE touched < ?").bind(now - MEMBER_KEEP),
+        env.DB.prepare("DELETE FROM tag_quick WHERE (code IS NULL AND touched < ?) OR (code IS NOT NULL AND touched < ?)").bind(now - QUICK_IDLE, now - QUICK_KEEP),
     ]);
+}
+
+// The quick 2 vs 2 queue. A ticket answers with where the line stands, or, once four are together, with its place in their room.
+async function quickState(env, t, now) {
+    if (t.code) {
+        const room = await env.DB.prepare("SELECT host_name, host_addrs, host_seen FROM tag_rooms WHERE code = ?").bind(t.code).first();
+        if (!room) return { error: "no ticket" };
+        const all = await env.DB.prepare("SELECT name, role FROM tag_quick WHERE code = ? ORDER BY role").bind(t.code).all();
+        return {
+            state: "matched", code: t.code, roomKey: t.mkey, id: t.id, role: t.role, team: t.role >> 1,
+            host: { name: room.host_name, addrs: JSON.parse(room.host_addrs), seen: room.host_seen },
+            players: all.results.map((p) => ({ role: p.role, name: p.name })),
+        };
+    }
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ?").bind(t.v, now - QUICK_IDLE).first();
+    return { state: "waiting", waiting: n.n, need: QUICK_PLAYERS };
+}
+
+// Four live tickets that wait, the oldest first, make a room: shuffled, the first is its owner (the room is /v1/host's), the others its
+// members (/v1/join's), two teams of two. Returns whether a room was made.
+async function quickMatch(env, v, now) {
+    const rows = await env.DB.prepare("SELECT * FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ? ORDER BY created, ticket LIMIT ?")
+        .bind(v, now - QUICK_IDLE, QUICK_PLAYERS).all();
+    if (rows.results.length < QUICK_PLAYERS) return false;
+    const order = rows.results.slice();
+    for (let i = order.length - 1; i > 0; i--) { // (the teams are drawn: partner and rivals)
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+    const hostKey = randomKey();
+    let code = null;
+    for (let tries = 0; tries < 8 && !code; tries++) {
+        const c = randomCode();
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO tag_rooms (code, v, host_key, host_name, host_addrs, host_seen, created, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(c, v, hostKey, order[0].name, order[0].addrs, order[0].seen, now, now).run();
+        if (r.meta.changes === 1) code = c;
+    }
+    if (!code) return false;
+    const writes = [env.DB.prepare("UPDATE tag_quick SET code = ?, mkey = ?, id = 0, role = 0, touched = ? WHERE ticket = ?").bind(code, hostKey, now, order[0].ticket)];
+    for (let i = 1; i < order.length; i++) {
+        const mkey = randomKey();
+        writes.push(env.DB.prepare("INSERT INTO tag_members (code, id, key, name, addrs, seen, watch, touched) VALUES (?, ?, ?, ?, ?, ?, 0, ?)")
+            .bind(code, i, mkey, order[i].name, order[i].addrs, order[i].seen, now));
+        writes.push(env.DB.prepare("UPDATE tag_quick SET code = ?, mkey = ?, id = ?, role = ?, touched = ? WHERE ticket = ?").bind(code, mkey, i, i, now, order[i].ticket));
+    }
+    await env.DB.batch(writes);
+    return true;
 }
 
 async function whoIs(env, code, key, now) {
@@ -88,7 +153,7 @@ async function whoIs(env, code, key, now) {
     if (!room || room.touched < now - ROOM_IDLE) return null;
     if (room.host_key === key) return { room, owner: true };
     const m = await env.DB.prepare("SELECT * FROM tag_members WHERE code = ? AND key = ?").bind(code, key).first();
-    return m && m.touched >= now - MEMBER_IDLE ? { room, owner: false, member: m } : null;
+    return m && m.touched >= now - MEMBER_KEEP ? { room, owner: false, member: m } : null;
 }
 
 // The relay of Metered (metered.ca, free plan): METERED_APP is the app's name (<name>.metered.live), METERED_KEY its
@@ -145,6 +210,58 @@ async function relayLogin(env, now) {
     }
 }
 
+// Signed requests (net_sign.c in the game): a release's build sends X-BT3-Release, X-BT3-Time and X-BT3-Sign, an HMAC of
+// the request made with that release's key. BUILD_KEYS (a secret) is a JSON object {"<release>": "<key>"}; REQUIRE_KEY is
+// "off" (nothing is checked), "count" (every host and join is counted by result, country and version in tag_key_days,
+// nobody is refused) or "on" (a request not signed by an official build is refused with 403).
+const KEY_SECONDS = 600;
+function buildKeys(env) {
+    const keys = new Map();
+    try {
+        const j = JSON.parse(String(env.BUILD_KEYS ?? "{}"));
+        for (const [release, key] of Object.entries(j && typeof j === "object" && !Array.isArray(j) ? j : {})) {
+            if (/^[1-9]\d{0,5}$/.test(release) && typeof key === "string" && key.length >= 16) keys.set(release, key);
+        }
+    } catch (e) {
+    }
+    return keys;
+}
+function requireKey(env) {
+    const mode = String(env.REQUIRE_KEY ?? "off").trim().toLowerCase();
+    return mode === "count" || mode === "on" ? mode : "off";
+}
+function toHex(bytes) {
+    return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function keyCheck(request, keys, path, raw, now) {
+    const release = request.headers.get("x-bt3-release") ?? "", time = request.headers.get("x-bt3-time") ?? "", sign = request.headers.get("x-bt3-sign") ?? "";
+    if (sign === "") return "none";
+    const key = keys.get(release);
+    if (key === undefined) return "release";
+    if (!/^\d{1,12}$/.test(time) || !/^[0-9a-f]{64}$/.test(sign)) return "sign";
+    const enc = new TextEncoder();
+    const text = ["BT3-SIGN-1", request.method, path, release, time, toHex(await crypto.subtle.digest("SHA-256", raw))].join("\n");
+    const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const want = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(text)));
+    let differ = 0;
+    for (let i = 0; i < 32; i++) differ |= want[i] ^ parseInt(sign.slice(i * 2, i * 2 + 2), 16);
+    if (differ !== 0) return "sign";
+    return Math.abs(now - Number(time)) > KEY_SECONDS ? "time" : null;
+}
+async function keyGate(request, env, raw, body, now, what) {
+    const mode = requireKey(env);
+    if (mode === "off") return null;
+    const why = await keyCheck(request, buildKeys(env), new URL(request.url).pathname, raw, now);
+    const country = String(request.cf && request.cf.country || "??").replace(/[^A-Z?]/g, "").slice(0, 2);
+    const v = Number.isInteger(body.v) ? body.v : 0;
+    try {
+        await env.DB.prepare("INSERT INTO tag_key_days (day, what, n) VALUES (?, ?, 1) ON CONFLICT (day, what) DO UPDATE SET n = n + 1").bind(now - now % 86400, `${why ?? "ok"} ${what} v${v} ${country}`).run();
+    } catch (e) {
+    }
+    if (why === null || mode !== "on") return null;
+    if (why === "time") return reply({ error: "time", now }, 403);
+    return reply({ error: "official" }, 403);
+}
 export async function handle(request, env, now) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
@@ -166,9 +283,9 @@ export async function handle(request, env, now) {
         return stub.fetch(new Request(request.url, { headers }));
     }
     if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return reply({ error: "bad request" }, 404);
-    let body;
+    let body, raw;
     try {
-        const raw = await request.arrayBuffer();
+        raw = await request.arrayBuffer();
         if (raw.byteLength > 2048) return reply({ error: "bad request" }, 413);
         body = JSON.parse(new TextDecoder().decode(raw));
     } catch (e) {
@@ -178,8 +295,13 @@ export async function handle(request, env, now) {
     const what = url.pathname.slice(4);
     const ip = request.headers.get("cf-connecting-ip") ?? "";
 
-    if (what === "hello") return reply({ ok: versionAllowed(env, body.v), v: body.v ?? null });
+    if (what === "hello") return reply({ ok: versionAllowed(env, body.v), v: body.v ?? null, now });
     await sweep(env, now);
+
+    if (what === "host" || what === "join" || (what === "quick" && !body.ticket)) {
+        const refused = await keyGate(request, env, raw, body, now, what);
+        if (refused) return refused;
+    }
 
     if (what === "host") {
         if (!versionAllowed(env, body.v)) return reply({ error: "version" }, 409);
@@ -201,11 +323,63 @@ export async function handle(request, env, now) {
         const max = Number(env.MAX_MEMBERS) || 19;
         const count = await env.DB.prepare("SELECT COUNT(*) FILTER (WHERE touched >= ?) AS n, COALESCE(MAX(id), 0) AS top FROM tag_members WHERE code = ?").bind(now - MEMBER_IDLE, code).first();
         if (count.n >= max) return reply({ error: "full" }, 409);
-        const key = randomKey(), id = count.top + 1;
-        await env.DB.prepare("INSERT INTO tag_members (code, id, key, name, addrs, seen, watch, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(code, id, key, cleanName(body.name), JSON.stringify(cleanAddrs(body.addrs)), ip, body.watch ? 1 : 0, now).run();
+        // A member's number goes through the room's relay as one byte (TagRelay below, tag_link.c's relay addresses):
+        // it stays within 1..MEMBER_TOP. The next number after the largest, as always; past MEMBER_TOP (a long-lived
+        // room whose newest member stays), the smallest free one. Two joins at once may want the same number: the one
+        // that finds it taken takes another (the members' primary key) instead of failing.
+        const key = randomKey();
+        let id = 0, candidates = count.top < MEMBER_TOP ? [count.top + 1] : null;
+        for (let round = 0; round < 2 && !id; round++) {
+            if (candidates === null) {
+                const taken = new Set((await env.DB.prepare("SELECT id FROM tag_members WHERE code = ?").bind(code).all()).results.map((r) => r.id));
+                candidates = [];
+                for (let n = 1; n <= MEMBER_TOP && candidates.length < 4; n++) if (!taken.has(n)) candidates.push(n);
+            }
+            for (const n of candidates) {
+                const r = await env.DB.prepare("INSERT OR IGNORE INTO tag_members (code, id, key, name, addrs, seen, watch, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                    .bind(code, n, key, cleanName(body.name), JSON.stringify(cleanAddrs(body.addrs)), ip, body.watch ? 1 : 0, now).run();
+                if (r.meta.changes === 1) { id = n; break; }
+            }
+            candidates = null;
+        }
+        if (!id) return reply({ error: "full" }, 409);
         await env.DB.prepare("UPDATE tag_rooms SET touched = ? WHERE code = ?").bind(now, code).run();
         return reply({ key, id, you: ip, host: { name: room.host_name, addrs: JSON.parse(room.host_addrs), seen: room.host_seen } });
+    }
+
+    if (what === "quick") {
+        if (!versionAllowed(env, body.v)) return reply({ error: "version" }, 409);
+        let t = null;
+        if (typeof body.ticket === "string" && typeof body.key === "string") {
+            t = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ? AND key = ?").bind(body.ticket, body.key).first();
+        }
+        if (!t) {
+            const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE seen = ? AND touched >= ?").bind(ip, now - QUICK_KEEP).first();
+            if (open.n >= 2) return reply({ error: "busy" }, 429); // (one address does not fill a line on its own: two friends on one network may)
+            const ticket = randomKey(), key = randomKey();
+            await env.DB.prepare("INSERT INTO tag_quick (ticket, key, v, name, addrs, seen, created, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                .bind(ticket, key, body.v, cleanName(body.name), JSON.stringify(cleanAddrs(body.addrs)), ip, now, now).run();
+            t = { ticket, key, v: body.v, code: null };
+        }
+        if (!t.code) await quickMatch(env, t.v, now);
+        t = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ?").bind(t.ticket).first();
+        return reply({ ticket: t.ticket, key: t.key, ...(await quickState(env, t, now)) });
+    }
+    if (what === "quickpoll" || what === "quickleave") {
+        const t = typeof body.ticket === "string" && typeof body.key === "string"
+            ? await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ? AND key = ?").bind(body.ticket, body.key).first() : null;
+        if (!t) return reply({ error: "no ticket" }, 404);
+        if (what === "quickleave") {
+            if (!t.code) await env.DB.prepare("DELETE FROM tag_quick WHERE ticket = ?").bind(t.ticket).run();
+            return reply({});
+        }
+        if (!t.code) {
+            if (now - t.touched >= TOUCH_EVERY / 2) await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run();
+            await quickMatch(env, t.v, now);
+            const again = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ?").bind(t.ticket).first();
+            return reply(await quickState(env, again ?? t, now));
+        }
+        return reply(await quickState(env, t, now));
     }
 
     const who = await whoIs(env, body.code, body.key, now);

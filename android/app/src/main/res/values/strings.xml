@@ -332,8 +332,6 @@
     <string name="frame_skip_text">When the GPU is behind, the game keeps its speed and leaves a picture out.</string>
     <string name="lite">Lite mode (weak GPUs)</string>
     <string name="lite_text">For Mali-G52 class GPUs: the renderer on its own thread and the glow and the sky\'s glare off (turning it on sets both to 0). Takes effect the next time the game starts.</string>
-    <string name="tag_team">Tag Team mod</string>
-    <string name="tag_team_text">Up to ten fighters: SELECT in the main menu opens Team Battle, Free For All and the mod\'s settings. Takes effect the next time the game opens.</string>
     <string name="gpu_opt_lite">Lite mode: render thread, glow and glare off</string>
     <string name="bt4_weak_cpu">This device has too little CPU for BT4: the fight will run below normal speed.</string>
     <string name="orientation">Screen orientation</string>
@@ -373,6 +371,8 @@
     <string name="lastrun_engine_title">The game closed: the engine did not start</string>
     <string name="lastrun_engine">The game\'s engine could not start on this phone. Try the other renderer (Settings → Renderer), and if you use a custom driver, go back to the system driver.</string>
     <string name="lastrun_crash_title">The game closed unexpectedly</string>
+    <string name="lastrun_driver_title">The GPU driver was turned off</string>
+    <string name="lastrun_driver">The game closed while starting with the custom GPU driver, so it went back to the system\'s driver. The driver is still imported: you can choose it again in the settings.</string>
     <string name="lastrun_crash">The last run ended with a crash. If it happens again, export the log and send it to us (Discord or GitHub) with your phone\'s model. Switching the renderer or the GPU driver often helps.</string>
     <string name="err_mod_incompatible">This disc image is modified in a way Dragon Rage cannot run (its DBZP.BIN is smaller than the game needs). Use an unmodified USA dump (SLUS-21678).</string>
     <string name="err_copy_short">%1$s was not copied completely (storage full or the file could not be read). Free some space and import again.</string>
@@ -470,6 +470,8 @@
     <string name="select_classic">Classic</string>
     <string name="select_classic_text">The game\'s original screen.</string>
     <string name="select_style_text">For BT3 and the Tag Team. Applies the next time the game opens; you can change it in Settings.</string>
+    <string name="select_new_text_bt4">Grid, large 3D fighter coming down from the sky, Team view, in graphite and silver.</string>
+    <string name="select_style_text_bt4">For Budokai Tenkaichi 4. Each player sees the one they chose: online, the other player may use the other one and nothing changes for them. Applies the next time the game opens.</string>
     <string name="select_style_ok">Use this one</string>
     <string name="tp_title">Touch Pro</string>
     <string name="tp_intro">Tune the on-screen controller for playing without a physical controller, online too: how the stick follows your thumb, how big each button is to the touch, and what holds by itself.</string>
@@ -545,4 +547,9 @@
     <string name="bt4dec_err_file">A file of the image is not the one of Beta 14 Rev2 (%1$s): the image may be damaged. Nothing was installed.</string>
     <string name="bt4dec_err_space">Not enough room: the game needs %1$d MB free and there are %2$d MB.</string>
     <string name="bt4dec_data_ok">Beta 14 Rev2 verified · %1$d files · %2$s</string>
+    <string name="tab_scripts">Scripts (%1$d)</string>
+    <string name="count_scripts">%1$d script mod(s)</string>
+    <string name="scripts_how">Script mods (Lua, made for the PC port) draw a new HUD, change the fight camera or the look. Add a .zip with a mod.lua or a .lua file here; switch them on and set them in the game: F1 (or the back button) &gt; Mods. They change nothing of a fight: online play keeps working with players who have none.</string>
+    <string name="scripts_empty">No script mods</string>
+    <string name="scripts_empty_text">The examples (modern HUD, camera and look) come with the app, switched off: turn them on in the game, F1 &gt; Mods.</string>
 </resources>

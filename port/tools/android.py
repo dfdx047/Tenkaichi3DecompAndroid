@@ -67,7 +67,7 @@ for p in (LLVM / "lib/python3/site-packages", TC / "clang-bindings"):
         sys.path.insert(0, str(p))
 os.environ["LD_LIBRARY_PATH"] = os.pathsep.join([str(LLVM / "lib"), str(pathlib.Path(GLSLC).parent), os.environ.get("LD_LIBRARY_PATH", "")])
 sys.path.insert(0, str(HERE))
-import portsrc, eeconst, irfix  # noqa: E402
+import portsrc, eeconst, irfix, buildkey  # noqa: E402
 try:
     import clang.cindex as _ci
     if (LLVM / "lib/libclang.so").exists():
@@ -168,9 +168,16 @@ def port_source(f):
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 
+# the build key (port/tools/buildkey.py, from BT3_BUILD_KEY in the environment): only net_sign.c is given it, so that
+# the official game signs its requests to the online services (Dragon Net, Tag Team Online); [] without one
+KEY = buildkey.flags()
+ZW_KEY = buildkey.flags("ZW_BUILD_KEY")  # Z Warriors Online's own key (zw_net.c)
+
+
 def gs_source(f):
     o = OBJ / ("gs_" + f.stem + ".o")
-    r = run(HARD + SUPABASE_FLAGS + ["-std=gnu99", "-Wall", "-Wno-unused", "-Wno-misleading-indentation", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}", str(f), "-o", str(o)])
+    key = KEY if f.name == "net_sign.c" else ZW_KEY if f.name == "zw_net.c" else []
+    r = run(HARD + SUPABASE_FLAGS + ["-std=gnu99", "-Wall", "-Wno-unused", "-Wno-misleading-indentation", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}"] + key + [str(f), "-o", str(o)])
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 
@@ -627,6 +634,10 @@ def install():
         shutil.rmtree(eng)
     shutil.copytree(ROOT / "port/third_party/fonts", eng / "fonts", ignore=shutil.ignore_patterns("*.txt", "LICENSE*", "OFL*"))
     shutil.copytree(ROOT / "port/tbo/ui", eng / "tbo/ui", ignore=shutil.ignore_patterns("*.md"))
+    # the script mods' examples (gs/mods.c reads mods/<name>/mod.lua beside the game: the app copies them there, each
+    # switched off until the player switches it on in F1 > Mods; the player's own mods are never touched)
+    if (ROOT / "port/examples/mods").exists():
+        shutil.copytree(ROOT / "port/examples/mods", eng / "mods", ignore=shutil.ignore_patterns("*.md"))
     # the PC port's text catalogs (0.1.37: menu_translation.c reads translations/labels/en.json and the others there)
     if (ROOT / "port/translations").exists():
         shutil.copytree(ROOT / "port/translations", eng / "translations")

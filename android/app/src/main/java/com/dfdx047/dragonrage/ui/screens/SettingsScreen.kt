@@ -259,11 +259,6 @@ fun SettingsScreen(vm: AppViewModel) {
             ToggleRow(stringResource(R.string.lite), stringResource(R.string.lite_text), get(EngineSettings.LITE, 0) != 0) {
                 vm.setLite(it)
             }
-            if (vm.game == com.dfdx047.dragonrage.data.Game.BT3) {
-                ToggleRow(stringResource(R.string.tag_team), stringResource(R.string.tag_team_text), get(EngineSettings.TAG_TEAM, EngineSettings.TAG_TEAM_DEFAULT) != 0) {
-                    vm.setting(EngineSettings.TAG_TEAM, if (it) 1 else 0)
-                }
-            }
             run { // (smooth motion: BT3's engine, and BT4decomp's)
                 Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
                 ChipRow(
@@ -300,11 +295,12 @@ fun SettingsScreen(vm: AppViewModel) {
         }
 
 
-        if (vm.game == com.dfdx047.dragonrage.data.Game.BT3) { // (the new select is BT3's engine: BT3 and the Tag Team)
+        if (vm.game == com.dfdx047.dragonrage.data.Game.BT3 || vm.game == com.dfdx047.dragonrage.data.Game.BT4) { // (the new select: BT3 and the Tag Team; BT4's own, select_classic in its bt4/ settings)
             SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
-                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0) != 0, { vm.setting(EngineSettings.SELECT_CLASSIC, if (it) 1 else 0) })
+                val bt4 = vm.game == com.dfdx047.dragonrage.data.Game.BT4
+                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0) != 0, { vm.setting(EngineSettings.SELECT_CLASSIC, if (it) 1 else 0) }, bt4 = bt4)
                 Text(
-                    stringResource(R.string.select_style_text),
+                    stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

@@ -133,6 +133,9 @@ extern "C" unsigned Port_TouchButtons(void); // gs/gs_input.c: the on-screen con
 #endif
 extern "C" void Port_UiNotice(const char *text);
 static void spec_view_next(void);               // watching a match: the next view (player 1, player 2, both)
+void ModsUi_Tab(void);                          // gs/mods_ui.cpp: the settings window's Mods tab
+void ModsUi_Draw(void);                         // ... the script mods' shapes over the picture
+extern "C" int Mods_HudActive(void);            // gs/mods.c: they drew something at the last blank
 static const char *spec_view_name(int view);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sTagSettingsRequest;
@@ -2515,7 +2518,7 @@ static void build(void) {
         open = false;
     }
     if (sForceTab < 0 && (pad_pressed(ImGuiKey_GamepadL1) || pad_pressed(ImGuiKey_GamepadR1))) {
-        const int tabCount = getenv("BT3_TAG_TEAM") ? 9 : 8;
+        const int tabCount = getenv("BT3_TAG_TEAM") ? 10 : 9; /* (Mods 8; the Tag Team's Mod Settings 9) */
         sForceTab = (sTab + (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ? tabCount - 1 : 1)) % tabCount;
         sPadTab = true;
     }
@@ -2647,7 +2650,8 @@ static void build(void) {
             if (tab("Cheats", 5)) { cheats_tab(); ImGui::EndTabItem(); }
             if (tab("Misc", 6)) { misc_tab(); ImGui::EndTabItem(); }
             if (tab("Online", 7)) { online_tab(); ImGui::EndTabItem(); }
-            if (getenv("BT3_TAG_TEAM") && tab(Port_TagText("Mod Settings"), 8)) {
+            if (tab("Mods", 8)) { ModsUi_Tab(); ImGui::EndTabItem(); }
+            if (getenv("BT3_TAG_TEAM") && tab(Port_TagText("Mod Settings"), 9)) {
                 TagHud_Settings();
                 ImGui::EndTabItem();
             }
@@ -3330,10 +3334,11 @@ static bool frame_build(void) {
     Uint64 now = SDL_GetTicks();
     bool saving = save_icon_on(now) && sReady && gUiPresentW > 0 && gUiPresentH > 0;
     bool watched = sReady && Port_NetWatchers() > 0 && !sOpen;  // a player's: who watches the match
+    bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
     meter_count();
     sBuilt = false;
     bool upd = updLine[0] != '\0';
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !TagHud_Visible() && !TagNet_Enabled())) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !TagHud_Visible() && !TagNet_Enabled() && !mods)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3377,6 +3382,7 @@ static bool frame_build(void) {
     if (bars) {
         bars_draw();
     }
+    ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
     if (sOpen) {
         if (sNet) {
             build_net();
@@ -3444,6 +3450,15 @@ static bool frame_build(void) {
             }
         }
         dl->AddText(font, size, ImVec2(x, y), IM_COL32(255, 236, 120, 255), sBanner, NULL, wrap);
+        if (sBannerUntil == 0) { // still waiting (the start of a match: up to a second and a half): a ring of dots that turns,
+                                 // so that the held picture does not look hung (the held frames come 30 times a second)
+            float r = size * 0.55f, cx2 = io.DisplaySize.x * 0.5f, cy2 = y + extent.y + size * 0.6f + size * 1.4f;
+            float turn = (float)(SDL_GetTicks() % 1000) / 1000.0f;
+            for (int i = 0; i < 8; i++) {
+                float a = ((float)i / 8.0f + turn) * 6.2831853f;
+                dl->AddCircleFilled(ImVec2(cx2 + cosf(a) * r, cy2 + sinf(a) * r), size * 0.12f, IM_COL32(255, 236, 120, 50 + 205 * i / 7), 12);
+            }
+        }
     }
     if (saving) {
         save_icon_draw(now);
