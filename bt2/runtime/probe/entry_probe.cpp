@@ -516,7 +516,7 @@ int main(int argc, char** argv) {
             // BT2_PLAYER_SETTINGS=<settings file>: a player's run (host/player_session.h). Set by the game program only.
             if (const char* settings_path = std::getenv("BT2_PLAYER_SETTINGS")) {
                 player = std::make_unique<PlayerSession>(settings_path, viewer, *host_input, runtime.audio_mixer, pacer.get());
-                player->online = std::getenv("BT2_NET") != nullptr;
+                player->online = std::getenv("BT2_NET") != nullptr || std::getenv("BT2_ONLINE_PLUGIN") != nullptr;
                 runtime.on_pad_input = [] { return player->padInput(); };
                 if (player->settings.second_controller) runtime.on_pad2_input = [] { return player->pad2Input(); }; // Port 2 connected.
             }
@@ -793,7 +793,7 @@ int main(int argc, char** argv) {
             // the next picture (drawn by then) goes out, at the moment such pictures are usually ready, before the field's
             // deadline is waited for. Not with BT2_PICTURE_AT_DEADLINE or in an online session.
             if (viewer_mode && pacer && std::getenv("BT2_LOW_INPUT_LAG") && std::string_view(std::getenv("BT2_LOW_INPUT_LAG")) == "1"
-                && !std::getenv("BT2_PICTURE_AT_DEADLINE") && !std::getenv("BT2_NET")) {
+                && !std::getenv("BT2_PICTURE_AT_DEADLINE") && !std::getenv("BT2_NET") && !std::getenv("BT2_ONLINE_PLUGIN")) {
                 low_lag::field_picture = [&runtime] {
                     const auto registers = low_lag::early.fieldEnded(runtime.gs_sink.transfers);
                     if (!registers) return;
@@ -1160,7 +1160,7 @@ int main(int argc, char** argv) {
         {
             const char* battle = std::getenv("BT2_START_BATTLE");
             const char* screen = std::getenv("BT2_START_SCREEN");
-            if ((battle || (screen && !std::getenv("BT2_NET"))) && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_START_BATTLE and BT2_START_SCREEN are for tool runs, not a player's session");
+            if ((battle || (screen && !std::getenv("BT2_NET") && !std::getenv("BT2_ONLINE_PLUGIN"))) && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_START_BATTLE and BT2_START_SCREEN are for tool runs, not a player's session");
             if ((std::getenv("BT2_PAD2_SCRIPT") || std::getenv("BT2_PAD2_LIVE")) && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_PAD2_SCRIPT and BT2_PAD2_LIVE are for tool runs, not a player's session");
             const char* episode = std::getenv("BT2_START_EPISODE");
             if ((battle != nullptr) + (screen != nullptr) + (episode != nullptr) > 1) throw std::runtime_error("BT2_START_BATTLE, BT2_START_SCREEN and BT2_START_EPISODE exclude each other");

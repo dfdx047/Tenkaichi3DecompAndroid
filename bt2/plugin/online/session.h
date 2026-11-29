@@ -13,7 +13,7 @@
 class SessionControl {
 public:
     enum Type : std::uint8_t {tConfig = 6, tConfigAck = 7, tArrived = 8};   // the line's message types (link.h)
-    static constexpr std::uint32_t version = 1;                          // what goes over the line: a game with another one does not start a match
+    static constexpr std::uint32_t version = 2;                          // what goes over the line: a game with another one does not start a match
     struct Config {std::uint8_t delay = 3; bool hostIsP1 = true; std::uint32_t seed = 0;};
 
     // The host offers `offer`; the other side takes what it is given.

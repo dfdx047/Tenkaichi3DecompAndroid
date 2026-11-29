@@ -332,6 +332,18 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* ar
                 setEnv("BT2_GAME_PATCHES","widescreen");
                 setEnv("BT2_SCREEN_ASPECT","");
                 setEnv("BT2_QUICK_START",""); // (both games walk the same start)
+                // BT2-Recomp's online start (runtime/probe/online_session.cpp, prepareOnlineSession): the game opens at the Dueling
+                // screen, every fighter selectable, each player seeing only their own side (the host: player 1); settings that change
+                // the fight alike on both phones; the connection and the lockstep are Dragon Rage's (plugin/online/fight_session.h).
+                bool host=false;
+                {std::ifstream in(user/"online_session");std::string line;while(std::getline(in,line))if(line.rfind("role=",0)==0)host=line.substr(5)=="host";}
+                setenv("BT2_ONLINE_PLUGIN","1",1);
+                setenv("BT2_START_SCREEN","30",1);
+                setenv("BT2_START_SCREEN_PLAYERS","1",1);
+                setenv("BT2_UNLOCK_ROSTER","1",1);
+                setenv("BT2_ONLINE_VIEW",host?"1":"2",1);
+                setEnv("BT2_STRUGGLE_BUTTONS","1");
+                setEnv("BT2_FAST_LOADING","");
                 std::fprintf(stderr,"Online match: the memory card is user/online-card; 60 fps off, the widescreen patch on\n");
             }
         }

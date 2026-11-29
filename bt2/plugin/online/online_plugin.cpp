@@ -469,7 +469,12 @@ void startFightProcess(const SessionFile& file) {
     H->set_master_percent(0);
     H->set_stream_percent(0);
     fight_on.store(true,std::memory_order_release);
-    // the walk of the lobby's own session (duel_lock, auto_pick): from the main menu to the character select of "1P VS 2P"
+    // The engine starts the game at the Dueling screen itself (BT2_START_SCREEN=30, BT2-Recomp's online start: android_main.cpp), and
+    // both games run in lockstep from their first field. From there the short way to the character select is taken in both games alike
+    // (the same frames, the players' buttons left out, the picture covered): the cursor to "1P VS 2P" and Cross, then Cross on "Single
+    // Battle". Before, each game walked from its own start-up to the main menu and on, and one went astray (to the Dueling menu) while
+    // the other waited for it for good.
+    fight_booted.store(true,std::memory_order_release);
     session=true;duel_lock=true;auto_phase=true;auto_pick=duel_mode;mode_frames=0;ready_frames=0;walk_end_wait=0;down_sent=false;auto_frames=0;
     cover.store(1<<30);
 }
@@ -539,8 +544,8 @@ void framePad(std::uint8_t* rdram,R5900Context* c,PS2Runtime* runtime) {
     if(transition_mute && ++mute_frames>1800) {transition_mute=false;mute_frames=0;H->set_stream_percent(music_volume);}
     if(session && auto_phase) {
         const std::uint32_t pressed=read32(rdram,pad+0x134);
-        if(duel_lock && mode_frames>20 && (pressed&0x1000))leaveSession(false); // triangle: the game's own way back, and the line closes
-        else if(!fight_on.load(std::memory_order_relaxed)) {write32(rdram,pad+0x144,0);write32(rdram,pad+0x134,0);} // (nobody presses while the game takes itself to the selection; in a match's process the controllers are the session's: Env::bootPress)
+        if(!fight_on.load(std::memory_order_relaxed) && duel_lock && mode_frames>20 && (pressed&0x1000))leaveSession(false); // triangle: the game's own way back, and the line closes
+        else {write32(rdram,pad+0x144,0);write32(rdram,pad+0x134,0);} // (nobody presses while the game takes itself to the selection; in a match, alike in both games: the lockstep) // (nobody presses while the game takes itself to the selection; in a match's process the controllers are the session's: Env::bootPress)
     }
     if(session && duel_lock) {
         if(mode==duel_mode)++mode_frames;
@@ -567,8 +572,9 @@ void framePad(std::uint8_t* rdram,R5900Context* c,PS2Runtime* runtime) {
         if(fight_on.load(std::memory_order_relaxed) && !fight_booted.load(std::memory_order_relaxed)) {} // (the start-up is still on its way to the main menu)
         else if((walk_end_wait && --walk_end_wait==0) || ++auto_frames>2400) {
             auto_phase=false;
-            if(fight_on.load(std::memory_order_relaxed)) { // the picture stays covered until the other side is here too (FightSession::onMet)
+            if(fight_on.load(std::memory_order_relaxed)) { // both games are at the character select together (the lockstep): the picture comes back
                 fight.arrived();
+                cover.store(0);
                 std::fprintf(stderr,"online: the walk reached the character select (%u frames after the main menu)\n",auto_frames);
             } else {
                 cover.store(0);

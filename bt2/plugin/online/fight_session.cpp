@@ -47,9 +47,15 @@ bool FightSession::begin(const SessionFile& file, Env env) {
     if (!link_.open(file.port)) {log("online: the match could not open its socket"); return false;}
     link_.setGiveUpMs(90000);                    // (the other side's engine starts a few seconds either way)
     link_.start(file.code, file.addresses);
-    if (!file.host) {ctl_.begin(false, SessionControl::Config{}); ctlBegun_ = true;}
+    // As BT2-Recomp's online battle (runtime/probe/online_session.cpp): the engine starts both games at the Dueling screen
+    // (BT2_START_SCREEN=30, android_main.cpp) and the two run in lockstep from the first field, the host's controller
+    // leading the menus. There is no walk through the menus to wait for: both are "at the meeting" before their first field.
+    haveArrival_ = true;
+    arrivalField_ = 0;
+    booted_ = 0;
+    if (!file.host) {ctl_.begin(false, SessionControl::Config{}); ctlBegun_ = true; ctl_.setArrived(0);}
     active_ = true;
-    phase_ = Phase::Booting;
+    phase_ = Phase::Meeting;
     log("online: match " + std::string(file.host ? "(host)" : "(guest)") + " with " + file.peerName + ", room " + file.code + ", socket on port " + std::to_string(link_.port()));
     return true;
 }
@@ -69,7 +75,7 @@ void FightSession::pump() {
         if (link_.roundTripMs() >= 0 || t - upSince_ > 1500) {
             std::mt19937 rng(std::random_device{}() ^ t);
             cfg_.delay = std::uint8_t(Lockstep::delayFor(link_.roundTripMs()));
-            cfg_.hostIsP1 = (rng() & 1) != 0;                 // who is player 1 is drawn
+            cfg_.hostIsP1 = true;                             // the host is player 1 and leads the menus (its view: BT2_ONLINE_VIEW=1)
             cfg_.seed = rng();
             ctl_.begin(true, cfg_);
             ctlBegun_ = true;
@@ -149,6 +155,7 @@ int FightSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
         log("online: at the character select after " + std::to_string(booted_) + " fields; waiting for the other game");
     }
     if (phase_ == Phase::Meeting) {
+        log("online: waiting for the other game at the start");
         const std::uint32_t since = now();
         while (!ctl_.met()) {                    // the game's time stands still here: the one that arrived first does not go on
             pump();
