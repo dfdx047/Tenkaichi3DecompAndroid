@@ -37,6 +37,7 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
 </p>
 
 - **Menu lateral minimalista e translúcido** com o tema de cada jogo (**laranja BT3, azul BT4 e verde Scouter BT2**), ocupando apenas uma faixa lateral sem tampar a luta inteira.
+- **Perfis gráficos rápidos com marcação visual (`✓`) e sincronização real** (**Auto / Ultra Leve / Equilibrado / Qualidade**) na launcher e no menu lateral in-game dos 3 jogos — ao escolher um perfil, o card fica destacado na cor do jogo e atualiza na hora resolução, renderizador e efeitos abaixo (incluindo **Desfoque de movimento** no BT3 e BT4).
 - **`START + SELECT` corrigido**: agora abre e fecha sempre o novo menu lateral compacto nos 3 jogos (o gatilho do menu ImGui antigo foi removido no Android).
 - Expandido com todas as configurações da launcher, legendas explicativas e selo **`Reiniciar`** (PT/EN/ES) nas opções que só valem ao reabrir o jogo.
 - **ZeroFG (geração de quadros 2x / 3x / 4x offline)** implementado e controlável ao vivo pelo menu in-game nos **3 jogos (BT3, BT4 e BT2)**, com troca automática de taxa de atualização (Hz) e desligamento automático no online.
@@ -49,25 +50,26 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
 </p>
 
 - Remapeamento completo de controle físico para **Player 1 e Player 2** (e P3/P4 no Tag Team do BT3/BT4) em **BT3, BT4 e BT2**, com nomes exatos das ações de PS2 adaptados para as diferenças do BT2, presets **PS2/Xbox** e **Nintendo**, zona morta independente, vibração e aplicação **em tempo real** sem reiniciar.
+- **Vistoria profunda e correções de controle físico + Analógico Esquerdo (BT3, BT4 e BT2)**: entrega direta de eventos de controles combinados (como Xbox / Odin 3), restauração imediata de foco da superfície de jogo e liberação de `START/SELECT`/hotkeys ao abrir ou fechar menus laterais, proteção anti-travamento de input (`600 ms`), reset automático dos assentos ao sair do **Tag Team** e navegação completa por **D-Pad e Analógico Esquerdo** no Menu Principal, Tag Team, Seleção de Personagens (1v1 e Equipes), Seleção de Mapas Scouter, Seleção de Música e Dragon Net Online.
 - **Multiplayer local 2P nativo no BT2**: use 2 controles Bluetooth/USB ou ative **Segundo controle** para jogar P1 no toque + P2 no controle físico.
 - **Hotkeys determinísticas**: atalhos opcionais de botão único para **Menu Lateral**, **Contador de FPS**, **Acelerar Jogo (offline)**, **Ocultar/Mostrar Toque** e **Sair Rápido (2 toques)**.
 
 ## BT3 — Z Warriors, Seleção de Mapas Scouter, Tag Team & Mods
 - **Z Warriors (Editor de Guerreiros + Z Warriors Online)**: crie, customize, pinte e batalhe online com guerreiros criados, com nova tela de nome animada com o **Shin** (toque direto, botão `Aa` e teclado do celular), navegação por controle/toque sem repetição acidental e salvamento corrigido para mods com modelo cortado (como **Granola Mod**).
-- **Nova Seleção de Mapas Scouter** (no **1 contra 1** e na **Luta em Equipe**): abertura animada, mapa em movimento, coluna giratória, rastreador que trava no alvo e lista de músicas no Quadrado (substituindo o antigo `PortMapSel`).
-- **Novo Menu do Tag Team + 2 contra 2 na Partida Rápida**: agora sempre disponível direto no menu principal do BT3, com arena animada, Goku em filme, placas inclinadas, música *CAUTION!* e fila 2v2 no Dragon Net.
+- **Nova Seleção de Mapas Scouter** (no **1 contra 1** e na **Luta em Equipe**): abertura animada com **visor do Scouter e 35 cards em HD**, mapa em movimento, coluna giratória, rastreador que trava no alvo, navegação por D-Pad/Analógico Esquerdo e lista de músicas no Quadrado (substituindo o antigo `PortMapSel`).
+- **Novo Menu do Tag Team + 2 contra 2 na Partida Rápida**: agora sempre disponível direto no menu principal do BT3, com arena animada, Goku em filme, placas inclinadas, música *CAUTION!*, suporte completo a controles físicos em todas as telas do Tag Team e fila 2v2 no Dragon Net.
 - **Novo servidor Dragon Net (VPS dedicada + failover automático `VPS → A → B`)**: Partida Rápida, Salas por Código (com busca automática entre servidores), Lobbies e Espectador agora passam primeiro pela nova VPS (`dragonnetandroid.duckdns.org`), com fallback automático para os servidores A e B — refletido também no indicador de status da launcher.
 - **Novo servidor Ranqueada & Amistoso (`v6001`)**: identidade única assinada, **Ranqueada 3v3 / Melhor de 3 (BO3)**, tela de seleção com **31 bandeiras de países**, **Top 10 Mundial** com sua posição, animações novas do **Raditz**, página de perfil renovada (Quadrado abre o ranking), pareamento por proximidade e diagnósticos detalhados pós-luta.
 - **Gerenciador de Mods 2 + Mods em Lua** (`Mods → Scripts`) com exemplos prontos (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`), seguros no online, além de **Modo Foto/Captura**.
 
 ## BT4 — Nova Seleção 3D & Online Renovado
 - **Seleção de Personagens renovada**: novo visual em resolução nítida da tela com retratos grandes do disco, fumaça na entrada da luta, equipe agrupada em profundidade no *Ver equipe* e câmera mais próxima.
-- **BT4 Online atualizado**: novas telas do **Trunks**, radar na Partida Rápida, medalha compacta no canto superior direito (fechável com X), perfil com **10 conquistas**, últimas 10 lutas e lutadores mais usados, correção do bug de desconexão na revanche e ranqueada dessincronizada encerrando sem perda de pontos.
+- **BT4 Online atualizado + VPS dedicada para amistosos**: seletor de VPS com **failover automático após 3 falhas** nas partidas amistosas (mantendo a Ranqueada D20 dedicada), novas telas do **Trunks**, radar na Partida Rápida, medalha compacta no canto superior direito (fechável com X), perfil com **10 conquistas**, últimas 10 lutas e lutadores mais usados, correção do bug de desconexão na revanche e ranqueada dessincronizada encerrando sem perda de pontos.
 
 ## BT2 — Motor `BT2-Recomp` (`f04a804`), 21 Patches `paraLLEl-GS` & BT2 Online
 - **Motor atualizado com o `BT2-Recomp` do Oric (`f04a804`)** (mantendo FPU/VU0 estáveis) + **21 patches do `paraLLEl-GS`** + shaders nativos, iniciando direto da ISO com filmes em IDCT fiel ao PCSX2.
 - **BT2 Online no novo servidor Amistoso (`v6001`) + início sincronizado**: matchmaking unificado no novo servidor compartilhado com long-polling e a partida agora abre direto na **tela de Duelo sincronizada** nos dois aparelhos juntos (sem travar esperando no menu), com visão individual de cada jogador.
-- **8 novas opções integradas ao menu lateral compacto do BT2**: volume separado de **Vozes**, **Segundo controle**, **Choque de poderes por botões** (Quadrado e X), **Carregamento rápido**, **Começo rápido**, **Imagem mais cedo** (menor latência), **Contorno HD** e **Desfoque de distância leve**.
+- **8 novas opções integradas ao visual minimalista da launcher e ao menu lateral compacto do BT2** (sem menus sobrepostos nem cards duplicados): volume separado de **Vozes**, **Segundo controle** e **Choque de poderes por botões** (Quadrado e X, integrados ao card de controle físico), **Carregamento rápido**, **Começo rápido**, **Imagem mais cedo** (menor latência), **Contorno HD** e **Desfoque de distância leve**.
 
 ## Desempenho & Otimização para Aparelhos Fracos (30 FPS Estáveis)
 - **Perfil automático por nível de GPU na primeira abertura** + presets rápidos em 1 toque (**Auto / Ultra Leve / Equilibrado / Qualidade**) nos 3 jogos.

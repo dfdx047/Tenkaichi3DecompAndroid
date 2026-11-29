@@ -168,9 +168,20 @@ static int sChatKey = SDL_SCANCODE_TAB; /* opens the online chat's line (setting
 static int sComboLatch; /* START + SELECT has opened or closed the window and is still held */
 static int sTouchSwallow; /* the on-screen START + SELECT opened the window: its two buttons are not the game's until let go */
 static int sSwallow; /* a controller opened or closed the window: nothing of the controllers reaches the game until those buttons are let go */
+static Uint64 sSwallowUntil; /* safety ceiling (ms) so a missed button-up can never permanently silence controllers */
 static volatile int sKeySwallow; /* the chat's line was sent or put away: nothing of the keyboard reaches the game until no bound key is held
                                     (Enter, which sends it, is START) */
+static Uint64 sKeySwallowUntil;
 static pthread_once_t sLoadOnce = PTHREAD_ONCE_INIT;
+
+static void swallow_set(int level) {
+    sSwallow = level;
+    sSwallowUntil = level ? SDL_GetTicks() + 600 : 0;
+}
+static void key_swallow_set(int on) {
+    sKeySwallow = on;
+    sKeySwallowUntil = on ? SDL_GetTicks() + 600 : 0;
+}
 
 static void defaults(int player) {
     int a;
@@ -262,10 +273,15 @@ int PortInput_Hotkey(const SDL_Event *ev) {
         return sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
     }
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+#ifdef __ANDROID__
+        /* On Android, GameActivity.kt handles physical controller hotkeys and START+SELECT to open the native
+           Compose side drawer (GameMenu), so avoid double-handling them here. */
+        return 0;
+#else
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
         int b = (int)ev->gbutton.button;
         if (sOverlayPad >= 0 && b == sOverlayPad) {
-            sSwallow = 1;
+            swallow_set(1);
             return 1;
         }
         /* START + SELECT counts once per press of the two (sComboLatch, cleared when either is let go). Pressed
@@ -274,19 +290,20 @@ int PortInput_Hotkey(const SDL_Event *ev) {
            worked. */
         if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
             SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
-            sSwallow = 1;
+            swallow_set(1);
             if (sComboLatch) {
                 return 0;
             }
             sComboLatch = 1;
             return 1;
         }
+#endif
     }
     return 0;
 }
 /* The settings window closed, or its exit question was answered, with a controller button: that press is not the game's. */
-void PortInput_Swallow(void) { sSwallow = 2; }
-void PortInput_SwallowKeys(void) { sKeySwallow = 1; }
+void PortInput_Swallow(void) { swallow_set(2); }
+void PortInput_SwallowKeys(void) { key_swallow_set(1); }
 
 /* Tenkaichi Budokai Online's keypads (src/menu/port_tbo.c): while one takes text (gPortTboTyping), what is typed
    goes to it, a character at a time (PortTbo_TextRead: the character, 8 backspace, 13 enter, 27 escape, 0 none),
@@ -699,11 +716,13 @@ int PortInput_ComboPoll(void) {
         sTouchSwallow = 1;
         return 1;
     }
+#ifndef __ANDROID__
     if (padBoth) {
         sComboLatch = 1;
-        sSwallow = 1;
+        swallow_set(1);
         return 1;
     }
+#endif
     return 0;
 }
 
@@ -787,6 +806,9 @@ static void pads_refresh(void) {
             }
         }
     }
+    if (sIdCount > 0 && (sPadSlot[0] < 0 || sPadSlot[0] >= sIdCount)) {
+        sPadSlot[0] = 0;
+    }
     if (calls < 400) {
         test_pad_axes();
     }
@@ -804,7 +826,11 @@ static SDL_Gamepad *pad_of(int player) {
     int slot = sPadSlot[player], k;
     if(sSeatsActive) return pad_id(sSeats.device[player]);
     if (slot < 0 || slot >= sIdCount) {
-        return NULL;
+        if (player == 0 && sIdCount > 0) {
+            slot = 0;
+        } else {
+            return NULL;
+        }
     }
     for (k = 0; k < MAX_PADS; k++) {
         if (sOpen[k].pad != NULL && sOpen[k].id == sIds[slot]) {
@@ -991,13 +1017,13 @@ int Port_TagControllersReady(int players) {
 }
 int Port_TagControllersCommit(void) {
     if(!Port_TagControllersReady(sSeats.count)) return 0;
-    sChecking=0; sSwallow=2; sKeySwallow=1;
+    sChecking=0; swallow_set(2); key_swallow_set(1);
     return 1;
 }
 void Port_TagControllersCancel(void) {
     if(!sChecking) return;
     sSeats=sSavedSeats; sSeatsActive=sSeatsSavedActive; sChecking=0;
-    sSwallow=2; sKeySwallow=1;
+    swallow_set(2); key_swallow_set(1);
 }
 int Port_TagControllersActive(void) {return sChecking;}
 void Port_TagControllersName(int player,unsigned address,int capacity) {
@@ -1750,21 +1776,27 @@ int Port_PadRead(int socket, unsigned char *data) {
     checkin_test();
     if (sSwallow) { /* the buttons that opened or closed the settings window are not the game's (START would pause) */
         int k, b, held = 0;
-        for (k = 0; k < MAX_PADS && sSwallow == 2; k++) { /* (2: whichever button it was) */
-            for (b = 0; sOpen[k].pad != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
-                if (SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)b)) {
-                    held = 2;
+        if (sSwallowUntil != 0 && SDL_GetTicks() >= sSwallowUntil) {
+            sSwallow = 0;
+            sSwallowUntil = 0;
+        } else {
+            for (k = 0; k < MAX_PADS && sSwallow == 2; k++) { /* (2: whichever button it was) */
+                for (b = 0; sOpen[k].pad != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+                    if (SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)b)) {
+                        held = 2;
+                    }
                 }
             }
-        }
-        for (k = 0; k < MAX_PADS; k++) {
-            if (sOpen[k].pad != NULL &&
-                (SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_START) || SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_BACK) ||
-                 (sOverlayPad >= 0 && sOverlayPad < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)sOverlayPad)))) {
-                held = held != 0 ? held : 1;
+            for (k = 0; k < MAX_PADS; k++) {
+                if (sOpen[k].pad != NULL &&
+                    (SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_START) || SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_BACK) ||
+                     (sOverlayPad >= 0 && sOverlayPad < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)sOverlayPad)))) {
+                    held = held != 0 ? held : 1;
+                }
             }
+            sSwallow = held;
+            if (!held) sSwallowUntil = 0;
         }
-        sSwallow = held;
     }
     /* (the settings window is worked with the controller too while it is open: nothing of it for the game) */
     g = gPortInputCapture || gPortOverlayOpen || sSwallow ? NULL : pad_of(socket);
@@ -1781,14 +1813,20 @@ int Port_PadRead(int socket, unsigned char *data) {
         stick_bytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
     }
     if (sKeySwallow) {
-        const bool *ks = SDL_GetKeyboardState(NULL);
-        int p, held = 0;
-        for (p = 0; p < 4; p++) {
-            for (a = 0; a < PORT_ACTIONS; a++) {
-                held = held || (sKeys[p][a] > 0 && sKeys[p][a] < SDL_SCANCODE_COUNT && ks[sKeys[p][a]]);
+        if (sKeySwallowUntil != 0 && SDL_GetTicks() >= sKeySwallowUntil) {
+            sKeySwallow = 0;
+            sKeySwallowUntil = 0;
+        } else {
+            const bool *ks = SDL_GetKeyboardState(NULL);
+            int p, held = 0;
+            for (p = 0; p < 4; p++) {
+                for (a = 0; a < PORT_ACTIONS; a++) {
+                    held = held || (sKeys[p][a] > 0 && sKeys[p][a] < SDL_SCANCODE_COUNT && ks[sKeys[p][a]]);
+                }
             }
+            sKeySwallow = held;
+            if (!held) sKeySwallowUntil = 0;
         }
-        sKeySwallow = held;
     }
     /* the settings window takes the keyboard while it is open, and the online chat while a line is typed (the
        controller still plays then) */

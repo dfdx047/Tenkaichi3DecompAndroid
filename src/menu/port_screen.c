@@ -114,9 +114,9 @@ s32 Ps_Move(s32 *cur, s32 count) {
     Pad *pad = &gPad[0];
     s32 was = *cur;
 
-    if (pad->gameRepeat & (PADG_DOWN | PADG_DOWN2)) {
+    if ((pad->gameRepeat & (PADG_DOWN | PADG_DOWN2)) || (pad->repeat & PAD_LSTICK_DOWN)) {
         *cur = (*cur + 1) % count;
-    } else if (pad->gameRepeat & (PADG_UP | PADG_UP2)) {
+    } else if ((pad->gameRepeat & (PADG_UP | PADG_UP2)) || (pad->repeat & PAD_LSTICK_UP)) {
         *cur = (*cur + count - 1) % count;
     }
     if (*cur != was) {
@@ -128,10 +128,10 @@ s32 Ps_Move(s32 *cur, s32 count) {
 s32 Ps_Side(void) {
     Pad *pad = &gPad[0];
 
-    if (pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2)) {
+    if ((pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2)) || (pad->repeat & PAD_LSTICK_RIGHT)) {
         return 1;
     }
-    if (pad->gameRepeat & (PADG_LEFT | PADG_LEFT2)) {
+    if ((pad->gameRepeat & (PADG_LEFT | PADG_LEFT2)) || (pad->repeat & PAD_LSTICK_LEFT)) {
         return -1;
     }
     return 0;

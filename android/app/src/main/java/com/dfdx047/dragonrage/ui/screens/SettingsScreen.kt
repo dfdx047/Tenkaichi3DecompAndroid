@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -74,8 +76,10 @@ import kotlin.math.roundToInt
 @Composable
 fun GraphicsScreen(vm: AppViewModel) {
     val s by vm.engineSettings.collectAsStateWithLifecycle()
+    val gpu by vm.gpuName.collectAsStateWithLifecycle()
     fun get(k: String, d: Int) = s[k] ?: d
     val bt3 = vm.game == Game.BT3
+    val activePreset = GpuProfiles.activePreset(gpu, s)
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -102,7 +106,9 @@ fun GraphicsScreen(vm: AppViewModel) {
                     lt("Balanced", "Equilibrado", "Equilibrado") to 2,
                     lt("Quality", "Qualidade", "Calidad") to 3,
                 ),
-                selected = -1,
+                selected = activePreset,
+                exact = true,
+                showCheck = true,
                 onSelect = { idx ->
                     val preset = when (idx) {
                         1 -> GpuProfiles.Preset.ULTRA_LITE
@@ -165,7 +171,6 @@ fun GraphicsScreen(vm: AppViewModel) {
         }
 
         SectionCard(stringResource(R.string.performance), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.secondary) {
-            val gpu by vm.gpuName.collectAsStateWithLifecycle()
             val choice = get(EngineSettings.RENDERER, Renderer.AUTO).coerceIn(0, 2)
             Text(stringResource(R.string.renderer), style = MaterialTheme.typography.titleSmall)
             ChipRow(
@@ -239,6 +244,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 Triple(4, R.string.fx_depth, R.string.fx_depth_text),
                 Triple(8, R.string.fx_glow, R.string.fx_glow_text),
                 Triple(16, R.string.fx_blur, R.string.fx_blur_text),
+                Triple(32, R.string.fx_motion, R.string.fx_motion_text),
             ).forEach { (bit, title, sub) ->
                 ToggleRow(stringResource(title), stringResource(sub), fxOff and bit == 0) { on ->
                     vm.setting(EngineSettings.FX_OFF, if (on) fxOff and bit.inv() else fxOff or bit)
@@ -416,19 +422,35 @@ internal fun StepSlider(label: String, format: (Int) -> String, value: Int, rang
 }
 
 @Composable
-internal fun ChipRow(options: List<Pair<String, Int>>, selected: Int, onSelect: (Int) -> Unit) {
-    // the nearest option counts as selected (an aspect written by the engine may be in between)
-    val best = options.minByOrNull { kotlin.math.abs(it.second - selected) }?.second
+internal fun ChipRow(
+    options: List<Pair<String, Int>>,
+    selected: Int,
+    exact: Boolean = false,
+    showCheck: Boolean = false,
+    onSelect: (Int) -> Unit,
+) {
+    // Unless exact=true, the nearest option counts as selected (an aspect written by the engine may be in between).
+    val best = if (exact) selected else options.minByOrNull { kotlin.math.abs(it.second - selected) }?.second
     val ctx = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         options.forEach { (label, v) ->
+            val isSelected = v == best
             FilterChip(
-                selected = v == best,
+                selected = isSelected,
                 onClick = {
                     LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
                     onSelect(v)
                 },
                 label = { Text(label) },
+                leadingIcon = if (showCheck && isSelected) {
+                    { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                } else null,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = scheme.primary,
+                    selectedLabelColor = scheme.onPrimary,
+                    selectedLeadingIconColor = scheme.onPrimary,
+                ),
                 modifier = Modifier.gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
             )
         }

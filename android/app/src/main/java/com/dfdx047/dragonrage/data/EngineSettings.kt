@@ -9,6 +9,7 @@ import java.io.File
  */
 class EngineSettings(private val file: File) {
     private val values = linkedMapOf<String, Int>()
+    private val textLines = linkedMapOf<String, String>()
 
     init {
         load()
@@ -17,13 +18,20 @@ class EngineSettings(private val file: File) {
     @Synchronized
     fun load() {
         values.clear()
+        textLines.clear()
         if (!file.exists()) return
         file.forEachLine { line ->
             val eq = line.indexOf('=')
             if (eq <= 0) return@forEachLine
             val name = line.substring(0, eq).trim()
-            val v = line.substring(eq + 1).trim().toIntOrNull() ?: return@forEachLine
-            if (name.isNotEmpty() && name.length < 24) values[name] = v
+            if (name.isEmpty() || name.length >= 24) return@forEachLine
+            val raw = line.substring(eq + 1).trim()
+            val v = raw.toIntOrNull()
+            if (v != null) {
+                values[name] = v
+            } else if (raw.startsWith("\"")) {
+                textLines[name] = raw
+            }
         }
     }
 
@@ -44,7 +52,11 @@ class EngineSettings(private val file: File) {
     private fun write() {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(values.entries.joinToString(separator = "\n", postfix = "\n") { "${it.key}=${it.value}" })
+        val body = buildString {
+            values.forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
+            textLines.forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
+        }
+        tmp.writeText(body)
         if (!tmp.renameTo(file)) {
             file.writeText(tmp.readText())
             tmp.delete()
@@ -88,6 +100,7 @@ class EngineSettings(private val file: File) {
         const val GLARE = "glare"                 // the sky's glare: 0..200 %, the glow's until set
         const val TAG_LITE_ASKED = "dr_tag_lite_asked" // 1: the light graphics offer (weak GPUs) was answered, not asked again
         const val GPU_TIER = "dr_gpu_tier"        // the GPU's tier the launcher's optimisations were made for (GpuProfiles)
+        const val GPU_PRESET = "dr_gpu_preset"    // active graphics preset: 0 auto, 1 ultra light, 2 balanced, 3 quality, -1 custom
         const val TOUCH = "dr_touch"              // on-screen controls: 0 off, 1 automatic, 2 always
         const val TOUCH_OPACITY = "dr_touch_alpha" // 10..100 %
         // Deterministic physical controller hotkeys (-1 = unbound, GamepadMap code)

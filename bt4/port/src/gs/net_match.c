@@ -61,6 +61,7 @@ static struct {
     char code[8], name[20]; /* (role 3, a quick match: `code` is the queue's name until the service gives a room) */
     char queue[8];
     char area[8];           /* a quick match: what the player chose to look for ("auto", "any", a region) */
+    char url[256];          /* the friendly service fixed at Match_Begin: kept until the next search (failover then) */
     int watch;              /* a host that lets spectators in: they are asked for with every poll, and once the other
                                player has come the room is kept for as long as the match is on (Match_Keep) */
     char watchAddr[MATCH_WATCH_ADDRS][64]; /* the spectators' addresses, all together ("seen=" ones too) */
@@ -372,22 +373,109 @@ static void clock_learn(const char *answer) {
 extern const char *Bt4Online_Url(void);
 static int ranked_search(void) { return sM.role == 3 && SDL_strcmp(sM.queue, "D20") == 0; }
 #endif
+
+/* Friendly matches (never Ranked, Tag or the profile service) start on this VPS and fall back to the BT4 service
+   after three failed requests in a day. The same design as BT3's port/src/gs/net_match.c:174-231. */
+#define MATCH_VPS_URL "https://dragonnetandroid.duckdns.org"
+#define MATCH_FAILS 3
+static SDL_Mutex *sMatchServerLock;
+static int sMatchServerIndex, sMatchServerFails, sMatchServerDay;
+
+static int utc_day(void) {
+    return (int)(time(NULL) / 86400);
+}
+
+static int match_server_selector_active(void) {
+    if (SDL_getenv("BT3_MATCH_URL") != NULL || supabase_discovery()) return 0;
+    if (sM.role < 1 || sM.role > 5) return 0;
+#ifdef __ANDROID__
+    if (ranked_search()) return 0;
+#endif
+    return 1;
+}
+
+static void match_server_urls(const char *urls[2]) {
+    urls[0] = MATCH_VPS_URL;
+    urls[1] = match_url(); /* the service the BT4 build used before the selector */
+}
+
+static SDL_Mutex *match_server_mutex(void) {
+    if (sMatchServerLock == NULL) sMatchServerLock = SDL_CreateMutex();
+    return sMatchServerLock;
+}
+
+static const char *match_server_active_url(void) {
+    const char *urls[2], *url;
+    SDL_Mutex *lock = match_server_mutex();
+    int day = utc_day();
+    match_server_urls(urls);
+    if (lock != NULL) SDL_LockMutex(lock);
+    if (sMatchServerDay != day) {
+        sMatchServerIndex = 0;
+        sMatchServerFails = 0;
+        sMatchServerDay = day;
+    }
+    url = urls[sMatchServerIndex];
+    if (lock != NULL) SDL_UnlockMutex(lock);
+    return url;
+}
+
+/* Only a friendly request that really went to the VPS counts: hello, Ranked, Tag and profiles never do. */
+static void match_server_result(const char *base, const char *what, int failed) {
+    SDL_Mutex *lock;
+    int day;
+
+    if (SDL_strcmp(what, "hello") == 0) return;
+    if (SDL_getenv("BT3_MATCH_URL") != NULL || supabase_discovery()) return;
+    if (SDL_strcmp(base, MATCH_VPS_URL) != 0) return;
+    lock = match_server_mutex();
+    day = utc_day();
+    if (lock != NULL) SDL_LockMutex(lock);
+    if (sMatchServerDay != day) {
+        sMatchServerIndex = 0;
+        sMatchServerFails = 0;
+        sMatchServerDay = day;
+    }
+    if (!failed) {
+        sMatchServerFails = 0;
+    } else if (sMatchServerIndex == 0 && ++sMatchServerFails >= MATCH_FAILS) {
+        sMatchServerIndex = 1; /* the next search uses the old service; this match keeps its fixed URL */
+        sMatchServerFails = 0;
+    }
+    if (lock != NULL) SDL_UnlockMutex(lock);
+}
+
+static const char *friendly_url(void) {
+    if (sM.url[0] != '\0') return sM.url; /* fixed for this match, even after a failover */
+    if (SDL_getenv("BT3_MATCH_URL") == NULL && !supabase_discovery()) return match_server_active_url();
+    return match_url();
+}
+
+const char *Match_ServerUrl(void) { return friendly_url(); }
+
 static const char *search_url(void) {
 #ifdef __ANDROID__
     if (ranked_search()) return Bt4Online_Url();
 #endif
-    return match_url();
+    return friendly_url();
 }
 static int http_post_at(const char *base, const char *what, const char *json, char *out, size_t size);
-static int http_post_once(const char *what, const char *json, char *out, size_t size) {
-    return http_post_at(search_url(), what, json, out, size);
+/* A "hello" keeps the old service: it asks for the release gate, which the VPS does not answer. */
+static int http_post_base(const char *base, const char *what, const char *json, char *out, size_t size) {
+    int ok = http_post_at(base, what, json, out, size);
+    /* refused for the time it was signed for: the answer says the service's time; once more by that */
+    if (ok && Sign_HasKey() && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
+        clock_learn(out);
+        ok = http_post_at(base, what, json, out, size);
+    }
+    return ok;
 }
 static int http_post_at(const char *base, const char *what, const char *json, char *out, size_t size) {
     char url[256], path[64], sig[65], head[3][96];
     const char *args[20], *headers[4] = {NULL, NULL, NULL, NULL};
     SDL_Process *p;
     size_t got = 0;
-    int code = 0, n = 0, i;
+    int code = 0, n = 0, i, ok = 0;
     void *data;
     long long when = (long long)time(NULL) + SDL_GetAtomicInt(&sClockAhead);
 
@@ -402,12 +490,13 @@ static int http_post_at(const char *base, const char *what, const char *json, ch
         }
     }
     if (SDL_getenv("BT3_MATCH_CURL") == NULL && http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, size)) {
-        return 1;
+        ok = 1;
+        goto done;
     }
 #ifdef __ANDROID__
     (void)args; (void)p; (void)got; (void)code; (void)n; (void)data;
-    return 0; /* (no curl program to fall back on) */
-#endif
+    goto done; /* (no curl program to fall back on) */
+#else
 #ifdef _WIN32
     args[n++] = "curl.exe";
 #else
@@ -428,26 +517,24 @@ static int http_post_at(const char *base, const char *what, const char *json, ch
     args[n] = NULL;
     p = SDL_CreateProcess(args, true);
     if (p == NULL) {
-        return 0;
+        goto done;
     }
     data = SDL_ReadProcess(p, &got, &code);
     SDL_DestroyProcess(p);
     if (data == NULL) {
-        return 0;
+        goto done;
     }
     SDL_strlcpy(out, (const char *)data, size);
     SDL_free(data);
-    return got > 0;
+    ok = got > 0;
+#endif
+done:
+    match_server_result(base, what, !ok);
+    return ok;
 }
 
 static int http_post(const char *what, const char *json, char *out, size_t size) {
-    int ok = http_post_once(what, json, out, size);
-    /* refused for the time it was signed for: the answer says the service's time; once more by that */
-    if (ok && Sign_HasKey() && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
-        clock_learn(out);
-        ok = http_post_once(what, json, out, size);
-    }
-    return ok;
+    return http_post_base(search_url(), what, json, out, size);
 }
 
 /* For TAG TEAM's rooms through Dragon Net (dragonnet_tag.cpp): this file's HTTPS (WinHTTP, the curl library, Android's
@@ -1154,6 +1241,17 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     sM.code[n] = '\0';
     SDL_strlcpy(sM.queue, role == 3 ? sM.code : "", sizeof(sM.queue));
     SDL_strlcpy(sM.name, name != NULL ? name : "Player", sizeof(sM.name));
+    /* Fix this match's service now: host/join/poll/relay/leave keep it to the end; a failover only changes the next one. */
+#ifdef __ANDROID__
+    if (ranked_search()) {
+        sM.url[0] = '\0'; /* Ranked uses Bt4Online_Url() through search_url() */
+    } else
+#endif
+    if (match_server_selector_active()) {
+        SDL_strlcpy(sM.url, match_server_active_url(), sizeof(sM.url));
+    } else {
+        SDL_strlcpy(sM.url, match_url(), sizeof(sM.url));
+    }
     sM.watchCount = 0;
     sM.watchGen++;
     SDL_SetAtomicInt(&sM.relayAsk, 0);
@@ -1181,7 +1279,7 @@ static int SDLCALL queues_thread(void *arg) {
         SDL_SetAtomicInt(&sQueueBusy,0);return 0;
     }
     SDL_snprintf(body, sizeof(body), "{\"v\":%d}", sQueueVersion);
-    if (http_post_at(match_url(), "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
+    if (http_post_at(friendly_url(), "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
         for (i = 0; i < MATCH_QUEUES; i++) {
             char key[16];
             const char *p;
@@ -1213,7 +1311,7 @@ static int SDLCALL hello_thread(void *arg) {
 
     (void)arg;
     SDL_snprintf(body, sizeof(body), "{\"rel\":%d}", PORT_RELEASE);
-    if (http_post("hello", body, answer, sizeof(answer)) && (p = SDL_strstr(answer, "\"min\":")) != NULL) {
+    if (http_post_base(match_url(), "hello", body, answer, sizeof(answer)) && (p = SDL_strstr(answer, "\"min\":")) != NULL) {
         SDL_SetAtomicInt(&sRelMin, SDL_atoi(p + 6));
         p = SDL_strstr(answer, "\"latest\":");
         SDL_SetAtomicInt(&sRelLatest, p != NULL ? SDL_atoi(p + 9) : 0);
@@ -1353,7 +1451,7 @@ int Match_SignTest(void) {
             return 1;
         }
         SDL_snprintf(body, sizeof(body), "{\"rel\":%d}", PORT_RELEASE);
-        printf("sign: post %s\n", http_post("hello", body, answer, sizeof(answer)) ? answer : "no answer");
+        printf("sign: post %s\n", http_post_base(url, "hello", body, answer, sizeof(answer)) ? answer : "no answer");
     }
     fflush(stdout);
     return 0;

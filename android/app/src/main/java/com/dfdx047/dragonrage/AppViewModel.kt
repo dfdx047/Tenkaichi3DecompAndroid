@@ -799,6 +799,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             settings.set(EngineSettings.GLOW, 0)
             settings.set(EngineSettings.GLARE, 0)
         }
+        val matched = GpuProfiles.activePreset(_gpuName.value, settings.snapshot(), ignoreSaved = true)
+        settings.set(EngineSettings.GPU_PRESET, matched)
         _settings.value = settings.snapshot()
     }
 
@@ -808,6 +810,10 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             // Smooth motion (interp) and ZeroFG are alternative frame-multiplication modes: enabling one turns off the other
             if (name == EngineSettings.ZERO_FG && value > 0) settings.set(EngineSettings.INTERP, 0)
             else if (name == EngineSettings.INTERP && value > 0) settings.set(EngineSettings.ZERO_FG, 0)
+            if (name in GpuProfiles.PRESET_KEYS) {
+                val matched = GpuProfiles.activePreset(_gpuName.value, settings.snapshot(), ignoreSaved = true)
+                settings.set(EngineSettings.GPU_PRESET, matched)
+            }
             _settings.value = settings.snapshot()
         }
     }

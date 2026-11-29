@@ -1270,87 +1270,26 @@ void MainMenu_Input(s32 *result) {
         if(action>0) { Snd_PlaySe(1,1); MAINMENU_CHOOSE(40); }
         return;
     }
-    if(tagPage!=TAG_MENU_PRESET && tagPage>=5 && (gPad[0].gameRepeat&(PADG_LEFT|PADG_RIGHT))) {
-        TagMenu_SettingChange(TagMenu_Cur(),(gPad[0].gameRepeat&PADG_LEFT)?-1:1); return;
-    }
-    if(tagPage==1 && (gPad[0].gamePressed&PADG_SQUARE)) { /* the language: PT, EN, ES in turn */
-        extern int Port_TagLang(void);
-        extern void Port_TagLangSet(int);
-        s32 lang=Port_TagLang(); /* (0 English, 1 Portuguese, 2 Spanish; in the switch's order PT, EN, ES) */
-        Port_TagLangSet(lang==1?0:lang==0?2:1);
-        Snd_PlaySe(1,1); return;
-    }
-    /* up / down on the mod's pages at once (the game's plates are not shown there: no waiting for their movie) */
-    if(tagPage && !(gPad[0].gamePressed&(PADG_CROSS|PADG_TRIANGLE)) && (gPad[0].gameRepeat&(PADG_UP|PADG_DOWN)) && TagMenu_Count(tagPage)>0) {
-        s32 n=TagMenu_Count(tagPage);
-        TagMenu_Goto((TagMenu_Cur()+((gPad[0].gameRepeat&PADG_UP)?n-1:1))%n);
-        Snd_PlaySe(1,0); return;
-    }
-#endif
-    if (!(gMainMenu->flash[0].flags & MFLASH_PAD)) {
-        return;
-    }
-#ifdef PORT
-    {   /* In a lobby (joined from the Dragon Net Battle window, or back here after its match): its screen, in
-           Tenkaichi Budokai Online (menu/port_tbo.c; port/src/gs/net_lobby.c) */
-        extern int Port_LobbyWantsScreen(void);
-
-        if (!(gMainMenu->flags & MAINMENU_LEAVING) && Port_LobbyWantsScreen()) {
-            gPortScreen = PORT_SCREEN_TBO;
-            MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
-            return;
+    /* All Tag Team mod pages handle directions (D-pad + left stick), confirm (Cross) and back (Triangle)
+       directly without waiting on the hidden stock Flash movie's MFLASH_PAD flag. */
+    if(tagPage) {
+        u32 tagNav=gPad[0].gameRepeat;
+        u32 tagRaw=gPad[0].repeat;
+        if(tagRaw&PAD_LSTICK_LEFT) tagNav|=PADG_LEFT;
+        if(tagRaw&PAD_LSTICK_RIGHT) tagNav|=PADG_RIGHT;
+        if(tagRaw&PAD_LSTICK_UP) tagNav|=PADG_UP;
+        if(tagRaw&PAD_LSTICK_DOWN) tagNav|=PADG_DOWN;
+        if(tagPage!=TAG_MENU_PRESET && tagPage>=5 && (tagNav&(PADG_LEFT|PADG_RIGHT))) {
+            TagMenu_SettingChange(TagMenu_Cur(),(tagNav&PADG_LEFT)?-1:1); return;
         }
-    }
-#endif
-    if (!(gMainMenu->flags & MAINMENU_STARTED)) {
-        MainMenu_PlateGoto(0, "fl_on_start");
-        if ((gSaveData->unlockFlags & 0x7F) == 0x7F) {
-            MainMenu_StartBallLoops();
+        if(tagPage==1 && (gPad[0].gamePressed&PADG_SQUARE)) { /* the language: PT, EN, ES in turn */
+            extern int Port_TagLang(void);
+            extern void Port_TagLangSet(int);
+            s32 lang=Port_TagLang(); /* (0 English, 1 Portuguese, 2 Spanish; in the switch's order PT, EN, ES) */
+            Port_TagLangSet(lang==1?0:lang==0?2:1);
+            Snd_PlaySe(1,1); return;
         }
-        gMainMenu->flags |= MAINMENU_STARTED;
-    }
-    if (gPad[0].gameRepeat & 8) {
-        MainMenu_PlateGoto(0, "fl_off_start");
-        gMainMenu->iconTimer = 0;
-        gMainMenu->iconFrame = 0;
-        gMainMenu->cursor--;
-        if (gMainMenu->cursor < 0) {
-            gMainMenu->cursor = 0;
-            Flash_GotoLabel(&gMainMenu->flash[0], "fl_menu_down", 1);
-            gMainMenu->top--;
-            if (gMainMenu->top < 0) {
-                gMainMenu->top += gMainMenu->itemCount;
-            }
-            gMainMenu->extra = (gMainMenu->top + 6) % gMainMenu->itemCount;
-        }
-        goto moved;
-    } else if (gPad[0].gameRepeat & 4) {
-        MainMenu_PlateGoto(0, "fl_off_start");
-        gMainMenu->iconTimer = 0;
-        gMainMenu->iconFrame = 0;
-        gMainMenu->cursor++;
-        if (gMainMenu->cursor >= MAINMENU_ROWS) {
-            gMainMenu->cursor = MAINMENU_ROWS - 1;
-            Flash_GotoLabel(&gMainMenu->flash[0], "fl_menu_up", 1);
-            gMainMenu->extra = gMainMenu->top;
-            gMainMenu->top++;
-            if (gMainMenu->top >= gMainMenu->itemCount) {
-                gMainMenu->top -= gMainMenu->itemCount;
-            }
-        }
-    moved:
-        MainMenu_PlateGoto(0, "fl_on_start");
-        gMainMenu->guide = Rand_Range(4);
-        if (MAINMENU_VOICED(MAINMENU_CUR(gMainMenu))) {
-            gMainMenu->voiceLine = MAINMENU_CUR(gMainMenu) * 4 + gMainMenu->guide + 0x10;
-            Voice_PlayWithSubtitle(gMainMenu->subtitles, MAINMENU_VOICE_BASE, gMainMenu->voiceLine);
-        } else {
-            gMainMenu->voiceLine = -1;
-        }
-        Snd_PlaySe(1, 0);
-    } else if (gPad[0].gamePressed & 0x200) {
-#ifdef PORT
-        if(tagPage) {
+        if(gPad[0].gamePressed&PADG_CROSS) {
             s32 item=TagMenu_Cur();
             if(tagPage==TAG_MENU_PRESET) {
                 s32 n=preset_rows(),pages=(preset_count()+7)/8;
@@ -1383,7 +1322,90 @@ void MainMenu_Input(s32 *result) {
             } else { tagMode=item; TagMenu_SetPage(2); }
             Snd_PlaySe(1,1); return;
         }
+        if(gPad[0].gamePressed&PADG_TRIANGLE) {
+            if(tagPage==1 && TagNet_HostMenu()){Snd_PlaySe(1,2);return;}
+            TagMenu_SetPage(tagPage==TAG_MENU_PRESET?(TagNet_HostMenu()?1:2):tagPage>=5?4:tagPage==4?1:tagPage==3?2:tagPage==2?1:0);
+            Snd_PlaySe(1,2); return;
+        }
+        if(TagMenu_Count(tagPage)>0 && (tagNav&(PADG_UP|PADG_DOWN|(tagPage==1?(PADG_LEFT|PADG_RIGHT):0)))) {
+            s32 n=TagMenu_Count(tagPage);
+            s32 prev=(tagNav&(PADG_UP|(tagPage==1?PADG_LEFT:0)))!=0;
+            TagMenu_Goto((TagMenu_Cur()+(prev?n-1:1))%n);
+            Snd_PlaySe(1,0); return;
+        }
+        return;
+    }
 #endif
+    if (!(gMainMenu->flash[0].flags & MFLASH_PAD)) {
+        return;
+    }
+#ifdef PORT
+    {   /* In a lobby (joined from the Dragon Net Battle window, or back here after its match): its screen, in
+           Tenkaichi Budokai Online (menu/port_tbo.c; port/src/gs/net_lobby.c) */
+        extern int Port_LobbyWantsScreen(void);
+
+        if (!(gMainMenu->flags & MAINMENU_LEAVING) && Port_LobbyWantsScreen()) {
+            gPortScreen = PORT_SCREEN_TBO;
+            MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
+            return;
+        }
+    }
+#endif
+    if (!(gMainMenu->flags & MAINMENU_STARTED)) {
+        MainMenu_PlateGoto(0, "fl_on_start");
+        if ((gSaveData->unlockFlags & 0x7F) == 0x7F) {
+            MainMenu_StartBallLoops();
+        }
+        gMainMenu->flags |= MAINMENU_STARTED;
+    }
+#ifdef PORT
+    if ((gPad[0].gameRepeat & 8) || (gPad[0].repeat & PAD_LSTICK_UP)) {
+#else
+    if (gPad[0].gameRepeat & 8) {
+#endif
+        MainMenu_PlateGoto(0, "fl_off_start");
+        gMainMenu->iconTimer = 0;
+        gMainMenu->iconFrame = 0;
+        gMainMenu->cursor--;
+        if (gMainMenu->cursor < 0) {
+            gMainMenu->cursor = 0;
+            Flash_GotoLabel(&gMainMenu->flash[0], "fl_menu_down", 1);
+            gMainMenu->top--;
+            if (gMainMenu->top < 0) {
+                gMainMenu->top += gMainMenu->itemCount;
+            }
+            gMainMenu->extra = (gMainMenu->top + 6) % gMainMenu->itemCount;
+        }
+        goto moved;
+#ifdef PORT
+    } else if ((gPad[0].gameRepeat & 4) || (gPad[0].repeat & PAD_LSTICK_DOWN)) {
+#else
+    } else if (gPad[0].gameRepeat & 4) {
+#endif
+        MainMenu_PlateGoto(0, "fl_off_start");
+        gMainMenu->iconTimer = 0;
+        gMainMenu->iconFrame = 0;
+        gMainMenu->cursor++;
+        if (gMainMenu->cursor >= MAINMENU_ROWS) {
+            gMainMenu->cursor = MAINMENU_ROWS - 1;
+            Flash_GotoLabel(&gMainMenu->flash[0], "fl_menu_up", 1);
+            gMainMenu->extra = gMainMenu->top;
+            gMainMenu->top++;
+            if (gMainMenu->top >= gMainMenu->itemCount) {
+                gMainMenu->top -= gMainMenu->itemCount;
+            }
+        }
+    moved:
+        MainMenu_PlateGoto(0, "fl_on_start");
+        gMainMenu->guide = Rand_Range(4);
+        if (MAINMENU_VOICED(MAINMENU_CUR(gMainMenu))) {
+            gMainMenu->voiceLine = MAINMENU_CUR(gMainMenu) * 4 + gMainMenu->guide + 0x10;
+            Voice_PlayWithSubtitle(gMainMenu->subtitles, MAINMENU_VOICE_BASE, gMainMenu->voiceLine);
+        } else {
+            gMainMenu->voiceLine = -1;
+        }
+        Snd_PlaySe(1, 0);
+    } else if (gPad[0].gamePressed & 0x200) {
         switch (MAINMENU_CUR(gMainMenu)) {
         case 0:
             MAINMENU_CHOOSE(6);
@@ -1467,10 +1489,6 @@ void MainMenu_Input(s32 *result) {
         MainMenu_PlateGoto(0, "fl_ok");
         Snd_PlaySe(1, 1);
     } else if (gPad[0].gamePressed & 0x400) {
-#ifdef PORT
-        if(tagPage==1 && TagNet_HostMenu()){Snd_PlaySe(1,2);return;}
-        if(tagPage) { TagMenu_SetPage(tagPage==TAG_MENU_PRESET?(TagNet_HostMenu()?1:2):tagPage>=5?4:tagPage==4?1:tagPage==3?2:tagPage==2?1:0); Snd_PlaySe(1,2); return; }
-#endif
         Flash_GotoLabel(&gMainMenu->flash[0], "fl_cancel", 1);
         IconWin_Close();
         MsgWin_Close();

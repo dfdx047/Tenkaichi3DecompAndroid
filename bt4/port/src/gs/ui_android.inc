@@ -881,6 +881,7 @@ static void nm_snapshot(void) {
     nm_put("dr_sustained", Port_Setting("dr_sustained", 0) != 0);
     nm_put("select_classic", Port_Setting("select_classic", 0) != 0);
     nm_put("dr_orient", Port_Setting("dr_orient", 0));
+    nm_put("dr_gpu_preset", Port_Setting("dr_gpu_preset", -1));
     nm_put("glare", Port_Setting("glare", v.glow));
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0);
@@ -995,7 +996,7 @@ static void nm_apply(const char *key, int value) {
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "select_classic") == 0 || strcmp(key, "dr_orient") == 0 ||
-               strcmp(key, "glare") == 0) {
+               strcmp(key, "dr_gpu_preset") == 0 || strcmp(key, "glare") == 0) {
         save_setting(key, value);
     } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
                strncmp(key, "vibration_p", 11) == 0 || strcmp(key, "pad_overlay") == 0 ||

@@ -37,6 +37,7 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
 </p>
 
 - **Panel lateral minimalista y translúcido** con la paleta de cada juego (**naranja BT3, azul BT4 y verde Scouter BT2**), sin tapar toda la pantalla durante la pelea.
+- **Perfiles gráficos rápidos con selección visual (`✓`) y sincronización real** (**Auto / Ultra Ligero / Equilibrado / Calidad**) en el launcher y en el menú lateral in-game de los 3 juegos — al elegir un perfil, la tarjeta se resalta en el color del juego y actualiza al instante resolución, renderizador y efectos inferiores (incluido **Desenfoque de movimiento** en BT3 y BT4).
 - **`START + SELECT` corregido**: ahora abre y cierra siempre el nuevo menú lateral compacto en los 3 juegos (se retiró el disparador del antiguo ImGui en Android).
 - Ampliado con todas las opciones del launcher, subtítulos claros e insignia **`Reiniciar`** (ES/PT/EN) donde se requiere reabrir el juego.
 - **ZeroFG (generación de cuadros 2x / 3x / 4x offline)** disponible y ajustable en vivo desde el menú lateral en los **3 juegos (BT3, BT4 y BT2)**, con cambio automático de Hz y desactivación automática en línea.
@@ -49,25 +50,26 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
 </p>
 
 - Remapeo completo para **Jugador 1 y Jugador 2** (y P3/P4 en Tag Team de BT3/BT4) en **BT3, BT4 y BT2**, con descripciones precisas de PS2 adaptadas a BT2, perfiles **PS2/Xbox** y **Nintendo**, zona muerta, vibración y aplicación **en vivo** sin reiniciar.
+- **Revisión profunda y correcciones de controles físicos + Stick Izquierdo (BT3, BT4 y BT2)**: entrega directa para mandos combinados (como Xbox / Odin 3), recuperación instantánea del foco de la superficie de juego y liberación de `START/SELECT`/hotkeys al abrir o cerrar menús laterales, protección antibloqueo de entrada (`600 ms`), reinicio automático de asientos al salir de **Tag Team** y navegación completa con **Cruceta y Stick Izquierdo** en Menú Principal, Tag Team, Selección de Personajes (1v1 y Equipos), Selección de Escenarios Scouter, Selección de Música y Dragon Net Online.
 - **Soporte local nativo de 2 jugadores en BT2**: conecta dos mandos Bluetooth/USB o activa **Segundo control** para jugar P1 táctil + P2 en mando físico.
 - **Hotkeys determinísticas**: atajos opcionales de un botón para **Menú Lateral**, **FPS**, **Cámara Rápida (offline)**, **Control Táctil** y **Salida Rápida (2 toques)**.
 
 ## BT3 — Z Warriors, Selección de Escenarios Scouter, Tag Team & Mods
 - **Z Warriors (Editor + Z Warriors Online)**: crea, personaliza, pinta y lucha en línea con guerreros personalizados, con la nueva pantalla animada de nombre con **Shin** (toque directo, botón `Aa` y teclado del teléfono), navegación sin rebotes y corrección de guardado para mods como **Granola Mod**.
-- **Nueva Selección de Escenarios Scouter** (**1v1** y **Combate en Equipo**): apertura animada, vista en movimiento, columna giratoria, rastreador con fijación de objetivo y lista de música con Cuadrado (reemplaza al antiguo `PortMapSel`).
-- **Nuevo Menú Tag Team + Partida Rápida 2v2**: siempre disponible directo en el menú principal de BT3, con arena animada, video de Goku, placas inclinadas, música *CAUTION!* y cola 2v2 en Dragon Net.
+- **Nueva Selección de Escenarios Scouter** (**1v1** y **Combate en Equipo**): apertura animada con **visor Scouter y 35 tarjetas HD**, vista en movimiento, columna giratoria, rastreador con fijación de objetivo, navegación con Cruceta/Stick Izquierdo y lista de música con Cuadrado (reemplaza al antiguo `PortMapSel`).
+- **Nuevo Menú Tag Team + Partida Rápida 2v2**: siempre disponible directo en el menú principal de BT3, con arena animada, video de Goku, placas inclinadas, música *CAUTION!*, soporte completo de controles físicos en todas las pantallas de Tag Team y cola 2v2 en Dragon Net.
 - **Nuevo servidor Dragon Net (VPS dedicada + failover automático `VPS → A → B`)**: Partida Rápida, Salas por Código (con búsqueda cruzada automática entre servidores), Lobbies y Espectador ahora usan primero la nueva VPS (`dragonnetandroid.duckdns.org`) con respaldo automático en servidores A y B — reflejado también en el indicador del launcher.
 - **Nuevo servidor Clasificatoria & Amistoso (`v6001`)**: identidad única firmada, **Clasificatoria 3v3 / Al mejor de 3 (BO3)**, selector de **31 banderas de países**, **Top 10 Mundial** con tu posición, animaciones nuevas de **Raditz**, perfil renovado (Cuadrado abre el ranking), emparejamiento regional y diagnósticos detallados tras cada combate.
 - **Gestor de Mods 2 + Mods Lua** (`Mods → Scripts`) con ejemplos incluidos seguros en línea (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) y **Modo Foto/Captura**.
 
 ## BT4 — Nueva Selección 3D & Online Renovado
 - **Selección de Personajes renovada**: menús nítidos a resolución de pantalla, retratos grandes del disco, humo en la entrada, equipo agrupado en profundidad en *Ver equipo* y cámara más cercana.
-- **BT4 Online actualizado**: pantallas nuevas de **Trunks**, radar en Partida Rápida, medalla compacta en la esquina superior derecha (se cierra con X), perfil con **10 logros**, últimas 10 peleas y luchadores más usados, corrección de desconexión en revancha y clasificatoria desincronizada sin pérdida de puntos.
+- **BT4 Online actualizado + VPS dedicada para amistosos**: selector de VPS con **failover automático tras 3 fallos** en partidas amistosas (manteniendo la Clasificatoria D20 dedicada), pantallas nuevas de **Trunks**, radar en Partida Rápida, medalla compacta en la esquina superior derecha (se cierra con X), perfil con **10 logros**, últimas 10 peleas y luchadores más usados, corrección de desconexión en revancha y clasificatoria desincronizada sin pérdida de puntos.
 
 ## BT2 — Motor `BT2-Recomp` (`f04a804`), 21 Parches `paraLLEl-GS` & BT2 Online
 - **Actualizado con `BT2-Recomp` de Oric (`f04a804`)** (manteniendo FPU/VU0 estables) + **21 parches de `paraLLEl-GS`** + shaders nativos, arrancando directo desde el disco con videos IDCT fieles a PCSX2.
 - **BT2 Online en el nuevo servidor Amistoso (`v6001`) + inicio sincronizado**: emparejamiento unificado en el nuevo servidor compartido con long-polling, y la partida comienza directo en la **pantalla de Duelo sincronizada** en ambos dispositivos juntos (sin bloqueos en el menú), con vista propia para cada jugador.
-- **8 nuevas opciones integradas en el menú lateral compacto de BT2**: volumen de **Voces**, **Segundo control**, **Choque de poderes con botones** (Cuadrado y X), **Carga rápida**, **Inicio rápido**, **Menor latencia de imagen**, **Contorno HD** y **Desenfoque leve**.
+- **8 nuevas opciones integradas al diseño minimalista del launcher y al menú lateral compacto de BT2** (sin menús superpuestos ni tarjetas duplicadas): volumen de **Voces**, **Segundo control** y **Choque de poderes con botones** (Cuadrado y X, unificados en la tarjeta de mando físico), **Carga rápida**, **Inicio rápido**, **Menor latencia de imagen**, **Contorno HD** y **Desenfoque leve**.
 
 ## Rendimiento & Optimización para Equipos de Entrada (30 FPS Estables)
 - **Perfil automático de GPU al primer inicio** + perfiles rápidos en 1 toque (**Auto / Ultra Ligero / Equilibrado / Calidad**) en los 3 juegos.

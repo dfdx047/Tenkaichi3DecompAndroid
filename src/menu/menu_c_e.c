@@ -1750,6 +1750,20 @@ static void CharSel_PortStageStep(s32 dir) {
     CharSel_RequestStage();
 }
 #endif
+#ifdef PORT
+static u32 CharSel_NavRepeat(s32 p) {
+    u32 r = gPad[p].gameRepeat;
+    if (!Port_NetActive() && !Port_NetSession()) {
+        if (gPad[p].repeat & PAD_LSTICK_UP) r |= PADG_UP;
+        if (gPad[p].repeat & PAD_LSTICK_DOWN) r |= PADG_DOWN;
+        if (gPad[p].repeat & PAD_LSTICK_LEFT) r |= PADG_LEFT;
+        if (gPad[p].repeat & PAD_LSTICK_RIGHT) r |= PADG_RIGHT;
+    }
+    return r;
+}
+#else
+#define CharSel_NavRepeat(p) (gPad[(p)].gameRepeat)
+#endif
 void CharSel_Input(s32 *running) {
     s32 count = 0;
     s32 i;
@@ -1786,7 +1800,12 @@ void CharSel_Input(s32 *running) {
                keys: the other one may be of a release without these): up and down, and left and right too, go to the
                stage before or after in the grid's order; Square opens the music list. */
             if (PortStageSel_Shown() && !Port_NetActive() && !Port_NetSession()) {
-                s32 dir = (gPad[0].gameRepeat & (8 | 1)) ? -1 : (gPad[0].gameRepeat & (4 | 2)) ? 1 : 0;
+                u32 ssNav = gPad[0].gameRepeat;
+                if (gPad[0].repeat & PAD_LSTICK_UP) ssNav |= PADG_UP;
+                if (gPad[0].repeat & PAD_LSTICK_DOWN) ssNav |= PADG_DOWN;
+                if (gPad[0].repeat & PAD_LSTICK_LEFT) ssNav |= PADG_LEFT;
+                if (gPad[0].repeat & PAD_LSTICK_RIGHT) ssNav |= PADG_RIGHT;
+                s32 dir = (ssNav & (8 | 1)) ? -1 : (ssNav & (4 | 2)) ? 1 : 0;
 
                 if (dir != 0) {
                     CharSel_PortStageStep(dir);
@@ -1906,13 +1925,21 @@ void CharSel_Input(s32 *running) {
             }
             break;
         case CHARSEL_ST_BGM:
+#ifdef PORT
+            if ((gPad[0].gameRepeat & 8) || (!Port_NetActive() && !Port_NetSession() && (gPad[0].repeat & PAD_LSTICK_UP))) {
+#else
             if (gPad[0].gameRepeat & 8) {
+#endif
                 gCharSel->stage->bgm--;
                 if (gCharSel->stage->bgm < 0) {
                     gCharSel->stage->bgm = gCharSel->bgmCount - 1;
                 }
                 Snd_PlaySe(1, 0);
+#ifdef PORT
+            } else if ((gPad[0].gameRepeat & 4) || (!Port_NetActive() && !Port_NetSession() && (gPad[0].repeat & PAD_LSTICK_DOWN))) {
+#else
             } else if (gPad[0].gameRepeat & 4) {
+#endif
                 gCharSel->stage->bgm++;
                 if (gCharSel->stage->bgm > gCharSel->bgmCount - 1) {
                     gCharSel->stage->bgm = 0;
@@ -1969,21 +1996,21 @@ void CharSel_Input(s32 *running) {
                 break;
             }
 #endif
-            if (gPad[i].gameRepeat & 1) {
+            if (CharSel_NavRepeat(i) & 1) {
                 CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CHIP, "fl_off_start");
                 ChrGrid_MoveLeft(gCharSel->cells[CS_N], &CS_SIDE->col, CS_SIDE->row);
                 CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CHIP, "fl_on_start");
                 CS_SIDE->chara = CS_SIDE->chip[CS_SIDE->col];
                 CharSel_RequestFace(CS_N);
                 Snd_PlaySe(2, 0);
-            } else if (gPad[i].gameRepeat & 2) {
+            } else if (CharSel_NavRepeat(i) & 2) {
                 CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CHIP, "fl_off_start");
                 ChrGrid_MoveRight(gCharSel->cells[CS_N], &CS_SIDE->col, CS_SIDE->row);
                 CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CHIP, "fl_on_start");
                 CS_SIDE->chara = CS_SIDE->chip[CS_SIDE->col];
                 CharSel_RequestFace(CS_N);
                 Snd_PlaySe(2, 0);
-            } else if (gPad[i].gameRepeat & 8) {
+            } else if (CharSel_NavRepeat(i) & 8) {
                 if (gCharSel->rows[CS_N] < 2) {
                     continue;
                 }
@@ -1996,7 +2023,7 @@ void CharSel_Input(s32 *running) {
                 CS_SIDE->chara = CS_SIDE->chip[CS_SIDE->col];
                 CharSel_RequestFace(CS_N);
                 Snd_PlaySe(2, 2);
-            } else if (gPad[i].gameRepeat & 4) {
+            } else if (CharSel_NavRepeat(i) & 4) {
                 if (gCharSel->rows[CS_N] < 2) {
                     continue;
                 }

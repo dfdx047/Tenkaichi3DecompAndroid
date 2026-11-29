@@ -137,6 +137,8 @@
     <string name="fx_glow_text">O bloom em volta de coisas brilhantes e o reflexo do céu</string>
     <string name="fx_blur">Desfoque à distância</string>
     <string name="fx_blur_text">O foco suave no cenário distante</string>
+    <string name="fx_motion">Desfoque de movimento</string>
+    <string name="fx_motion_text">O rastro de câmera em golpes e avanços rápidos</string>
     <string name="glow_strength">Intensidade do brilho</string>
     <string name="audio">Áudio</string>
     <string name="music">Música</string>

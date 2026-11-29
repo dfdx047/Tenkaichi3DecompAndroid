@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.LockOpen
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -38,6 +41,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -95,7 +99,7 @@ class GameMenu(
         view = null
         (v.parent as? ViewGroup)?.removeView(v)
         MenuBridge.open(false)
-        if (resume) actions.resumed()
+        if (resume) actions.resumed() else (activity as? GameActivity)?.onOverlayClosed()
     }
 }
 
@@ -108,9 +112,14 @@ private class MenuValues(private val file: () -> EngineSettings) {
 
     fun get(k: String, d: Int): Int = map[k] ?: d
 
-    fun set(k: String, v: Int) {
+    fun set(k: String, v: Int, fromPreset: Boolean = false) {
         map[k] = v
         MenuBridge.set(k, v)
+        if (!fromPreset && k in GpuProfiles.PRESET_KEYS) {
+            val matched = GpuProfiles.activePreset(texts["gpu"].orEmpty(), map, ignoreSaved = true)
+            map[EngineSettings.GPU_PRESET] = matched
+            MenuBridge.set(EngineSettings.GPU_PRESET, matched)
+        }
     }
 
     suspend fun load() {
@@ -138,7 +147,7 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
             "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained",
-            "select_classic", "dr_orient", "unlock_done", "online", "fps", "net_spectators",
+            "select_classic", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
         val TEXT_KEYS = listOf("gpu", "device", "fonts_menu", "fonts_battle", "fonts_text", "lobby_code", "lobby_server", "spec_names")
@@ -279,15 +288,29 @@ private fun CompactNetBar(l: OverlayLang, v: MenuValues, onDone: () -> Unit) {
 }
 
 @Composable
-private fun SmallPillButton(label: String, onClick: () -> Unit) {
+private fun SmallPillButton(label: String, selected: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(7.dp),
-        color = scheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f)),
+        color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (selected) {
+                Icon(Icons.Rounded.Check, null, Modifier.size(12.dp), tint = scheme.onPrimary)
+            }
+            Text(
+                label,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) scheme.onPrimary else scheme.onSurface,
+            )
+        }
     }
 }
 
@@ -297,37 +320,37 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
     val scales = listOf(2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24)
     val s = v.get("scale4", 8)
     val nearestScale = scales.minByOrNull { kotlin.math.abs(it - s) } ?: 8
+    val activePreset = GpuProfiles.activePreset(gpu, v.map)
 
     CompactGroup(l.t("Quick Profile", "Perfil Rápido", "Perfil Rápido")) {
         CompactNote(l.t("Applies balanced graphics for your GPU immediately.", "Aplica os gráficos ideais para sua GPU na hora.", "Aplica gráficos ideales para tu GPU al instante."))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            fun applyQuick(scale4: Int, fragDepth: Int, fxOff: Int, glow: Int, interp: Int, lite: Int) {
-                v.set("scale4", scale4)
-                v.set("frag_depth", fragDepth)
-                v.set("fx_off", fxOff)
-                v.set("glow", glow)
-                v.set("glare", glow)
-                v.set("interp", interp)
-                v.set("zero_fg", 0)
-                v.set("dr_lite", lite)
-                (activity as? GameActivity)?.applyPreferredRefreshRate(interp > 0)
+            fun applyPreset(preset: GpuProfiles.Preset) {
+                val spec = GpuProfiles.specFor(preset, gpu)
+                v.set("scale4", spec.scale4, fromPreset = true)
+                v.set("frag_depth", spec.fragDepth, fromPreset = true)
+                v.set("fx_off", spec.fxOff, fromPreset = true)
+                v.set("glow", spec.glow, fromPreset = true)
+                v.set("glare", spec.glare, fromPreset = true)
+                v.set("interp", spec.interp, fromPreset = true)
+                v.set("zero_fg", spec.zeroFg, fromPreset = true)
+                v.set("filter", spec.filter, fromPreset = true)
+                v.set("dr_lite", spec.lite, fromPreset = true)
+                v.set("tag_lite", spec.tagLite, fromPreset = true)
+                v.set(EngineSettings.GPU_PRESET, preset.ordinal, fromPreset = true)
+                (activity as? GameActivity)?.applyPreferredRefreshRate(spec.interp > 0)
             }
-            SmallPillButton(l.t("Auto", "Auto", "Auto")) {
-                val p = GpuProfiles.profile(gpu)
-                val sc = p?.scale4 ?: 4
-                val fd = p?.fragDepth ?: 0
-                val fx = p?.fxOffAdd ?: (16 or 32)
-                val glw = if (p?.lite == true) 0 else if ((p?.tier ?: 1) <= 1) 30 else 60
-                applyQuick(sc, fd, fx, glw, p?.interp ?: 0, if (p?.lite == true) 1 else 0)
+            SmallPillButton(l.t("Auto", "Auto", "Auto"), selected = activePreset == GpuProfiles.Preset.AUTO.ordinal) {
+                applyPreset(GpuProfiles.Preset.AUTO)
             }
-            SmallPillButton(l.t("Ultra Light", "Ultra Leve", "Ultra Ligero")) {
-                applyQuick(3, 0, 1 or 2 or 4 or 8 or 16 or 32, 0, 0, 1)
+            SmallPillButton(l.t("Ultra Light", "Ultra Leve", "Ultra Ligero"), selected = activePreset == GpuProfiles.Preset.ULTRA_LITE.ordinal) {
+                applyPreset(GpuProfiles.Preset.ULTRA_LITE)
             }
-            SmallPillButton(l.t("Balanced", "Equilibrado", "Equilibrado")) {
-                applyQuick(6, 0, 32, 50, 0, 0)
+            SmallPillButton(l.t("Balanced", "Equilibrado", "Equilibrado"), selected = activePreset == GpuProfiles.Preset.BALANCED.ordinal) {
+                applyPreset(GpuProfiles.Preset.BALANCED)
             }
-            SmallPillButton(l.t("Quality", "Qualidade", "Calidad")) {
-                applyQuick(8, 1, 0, 60, 1, 0)
+            SmallPillButton(l.t("Quality", "Qualidade", "Calidad"), selected = activePreset == GpuProfiles.Preset.QUALITY.ordinal) {
+                applyPreset(GpuProfiles.Preset.QUALITY)
             }
         }
     }
@@ -711,8 +734,9 @@ private fun ExtrasTab(l: OverlayLang, v: MenuValues) {
                 unit = "%",
             ) { v.set("game_speed", it) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val curSpd = v.get("game_speed", 100)
                 listOf(100, 114, 150).forEach { pct ->
-                    SmallPillButton("$pct%") { v.set("game_speed", pct) }
+                    SmallPillButton("$pct%", selected = curSpd == pct) { v.set("game_speed", pct) }
                 }
             }
         }

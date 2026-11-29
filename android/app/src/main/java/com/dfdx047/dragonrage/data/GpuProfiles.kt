@@ -95,6 +95,90 @@ object GpuProfiles {
 
     enum class Preset { AUTO, ULTRA_LITE, BALANCED, QUALITY }
 
+    /** Exact settings bundle applied by a graphics preset (shared by launcher and in-game side menu). */
+    data class PresetSpec(
+        val scale4: Int,
+        val interp: Int,
+        val zeroFg: Int,
+        val fragDepth: Int,
+        val fxOff: Int,
+        val glow: Int,
+        val glare: Int,
+        val filter: Int,
+        val lite: Int,
+        val tagLite: Int,
+    )
+
+    /** Settings keys that belong to a graphics preset; editing any of them re-evaluates the active preset. */
+    val PRESET_KEYS = setOf(
+        EngineSettings.SCALE4, EngineSettings.SCALE, EngineSettings.INTERP, EngineSettings.ZERO_FG,
+        EngineSettings.FRAG_DEPTH, EngineSettings.FX_OFF, EngineSettings.GLOW, EngineSettings.GLARE,
+        EngineSettings.FILTER, EngineSettings.LITE,
+    )
+
+    fun specFor(preset: Preset, gpu: String): PresetSpec = when (preset) {
+        Preset.AUTO -> {
+            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+            val glowVal = if (p.lite) 0 else if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT
+            PresetSpec(
+                scale4 = p.scale4,
+                interp = p.interp,
+                zeroFg = 0,
+                fragDepth = p.fragDepth,
+                fxOff = p.fxOffAdd,
+                glow = glowVal,
+                glare = glowVal,
+                filter = p.filter,
+                lite = if (p.lite) 1 else 0,
+                tagLite = if (p.lite || p.tier <= 1) 1 else 0,
+            )
+        }
+        Preset.ULTRA_LITE -> PresetSpec(
+            scale4 = 3, interp = 0, zeroFg = 0, fragDepth = 0,
+            fxOff = 1 or 2 or 4 or 8 or 16 or 32, glow = 0, glare = 0, filter = 0, lite = 1, tagLite = 1,
+        )
+        Preset.BALANCED -> PresetSpec(
+            scale4 = 6, interp = 0, zeroFg = 0, fragDepth = 0,
+            fxOff = 32, glow = 50, glare = 50, filter = 0, lite = 0, tagLite = 0,
+        )
+        Preset.QUALITY -> PresetSpec(
+            scale4 = 8, interp = 1, zeroFg = 0, fragDepth = 1,
+            fxOff = 0, glow = 60, glare = 60, filter = 0, lite = 0, tagLite = 0,
+        )
+    }
+
+    fun matchesPreset(preset: Preset, gpu: String, map: Map<String, Int>): Boolean {
+        val spec = specFor(preset, gpu)
+        val curScale4 = map[EngineSettings.SCALE4]?.takeIf { it > 0 }
+            ?: ((map[EngineSettings.SCALE] ?: EngineSettings.SCALE_DEFAULT) * 4)
+        val curInterp = map[EngineSettings.INTERP] ?: 0
+        val curZeroFg = map[EngineSettings.ZERO_FG] ?: 0
+        val curFragDepth = map[EngineSettings.FRAG_DEPTH] ?: 1
+        val curFxOff = map[EngineSettings.FX_OFF] ?: 0
+        val curGlow = map[EngineSettings.GLOW] ?: EngineSettings.GLOW_DEFAULT
+        val curFilter = map[EngineSettings.FILTER] ?: 0
+        val curLite = if ((map[EngineSettings.LITE] ?: 0) != 0) 1 else 0
+        return curScale4 == spec.scale4 &&
+            curInterp == spec.interp &&
+            curZeroFg == spec.zeroFg &&
+            curFragDepth == spec.fragDepth &&
+            curFxOff == spec.fxOff &&
+            curGlow == spec.glow &&
+            curFilter == spec.filter &&
+            curLite == spec.lite
+    }
+
+    /** Returns the active preset ordinal (0..3), or -1 if customized. Honors saved [EngineSettings.GPU_PRESET] when tied (e.g. Auto == Quality on Tier 3/4). */
+    fun activePreset(gpu: String, map: Map<String, Int>, ignoreSaved: Boolean = false): Int {
+        if (!ignoreSaved) {
+            val saved = map[EngineSettings.GPU_PRESET] ?: -1
+            if (saved in Preset.entries.indices && matchesPreset(Preset.entries[saved], gpu, map)) {
+                return saved
+            }
+        }
+        return Preset.entries.firstOrNull { matchesPreset(it, gpu, map) }?.ordinal ?: -1
+    }
+
     fun profile(gpu: String): Profile? {
         val t = tierOf(gpu)
         return when (t) {
@@ -130,61 +214,33 @@ object GpuProfiles {
             s.set(EngineSettings.LITE, 0)
             s.set(EngineSettings.GLOW, if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT)
             s.set(EngineSettings.GLARE, if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT)
-            if (p.tier <= 1) s.set(EngineSettings.TAG_LITE, 1)
+            s.set(EngineSettings.TAG_LITE, if (p.tier <= 1) 1 else 0)
         }
         s.set(EngineSettings.GPU_TIER, p.tier)
+        s.set(EngineSettings.GPU_PRESET, Preset.AUTO.ordinal)
     }
 
     /** One-tap preset for non-technical players (both launcher and in-game side menu). */
     fun applyPreset(preset: Preset, gpu: String, s: EngineSettings) {
-        when (preset) {
-            Preset.AUTO -> {
-                val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
-                apply(p, s)
-            }
-            Preset.ULTRA_LITE -> {
-                s.set(EngineSettings.SCALE4, 3)
-                s.set(EngineSettings.SCALE, 1)
-                s.set(EngineSettings.INTERP, 0)
-                s.set(EngineSettings.ZERO_FG, 0)
-                s.set(EngineSettings.FRAG_DEPTH, 0)
-                s.set(EngineSettings.FRAME_SKIP, 0)
-                s.set(EngineSettings.FX_OFF, 1 or 2 or 4 or 8 or 16 or 32)
-                s.set(EngineSettings.GLOW, 0)
-                s.set(EngineSettings.GLARE, 0)
-                s.set(EngineSettings.FILTER, 0)
-                s.set(EngineSettings.LITE, 1)
-                s.set(EngineSettings.TAG_LITE, 1)
-                s.set(EngineSettings.ADPF, 1)
-            }
-            Preset.BALANCED -> {
-                s.set(EngineSettings.SCALE4, 6)
-                s.set(EngineSettings.SCALE, 2)
-                s.set(EngineSettings.INTERP, 0)
-                s.set(EngineSettings.ZERO_FG, 0)
-                s.set(EngineSettings.FRAG_DEPTH, 0)
-                s.set(EngineSettings.FRAME_SKIP, 0)
-                s.set(EngineSettings.FX_OFF, 32)
-                s.set(EngineSettings.GLOW, 50)
-                s.set(EngineSettings.GLARE, 50)
-                s.set(EngineSettings.FILTER, 0)
-                s.set(EngineSettings.LITE, 0)
-                s.set(EngineSettings.ADPF, 1)
-            }
-            Preset.QUALITY -> {
-                s.set(EngineSettings.SCALE4, 8)
-                s.set(EngineSettings.SCALE, 2)
-                s.set(EngineSettings.INTERP, 1)
-                s.set(EngineSettings.ZERO_FG, 0)
-                s.set(EngineSettings.FRAG_DEPTH, 1)
-                s.set(EngineSettings.FRAME_SKIP, 0)
-                s.set(EngineSettings.FX_OFF, 0)
-                s.set(EngineSettings.GLOW, 60)
-                s.set(EngineSettings.GLARE, 60)
-                s.set(EngineSettings.FILTER, 0)
-                s.set(EngineSettings.LITE, 0)
-                s.set(EngineSettings.ADPF, 1)
-            }
+        if (preset == Preset.AUTO) {
+            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+            apply(p, s)
+            return
         }
+        val spec = specFor(preset, gpu)
+        s.set(EngineSettings.SCALE4, spec.scale4)
+        s.set(EngineSettings.SCALE, (spec.scale4 + 2) / 4)
+        s.set(EngineSettings.INTERP, spec.interp)
+        s.set(EngineSettings.ZERO_FG, spec.zeroFg)
+        s.set(EngineSettings.FRAG_DEPTH, spec.fragDepth)
+        s.set(EngineSettings.FRAME_SKIP, 0)
+        s.set(EngineSettings.FX_OFF, spec.fxOff)
+        s.set(EngineSettings.GLOW, spec.glow)
+        s.set(EngineSettings.GLARE, spec.glare)
+        s.set(EngineSettings.FILTER, spec.filter)
+        s.set(EngineSettings.LITE, spec.lite)
+        s.set(EngineSettings.TAG_LITE, spec.tagLite)
+        s.set(EngineSettings.ADPF, 1)
+        s.set(EngineSettings.GPU_PRESET, preset.ordinal)
     }
 }

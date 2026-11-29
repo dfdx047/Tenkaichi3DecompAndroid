@@ -36,6 +36,7 @@ import com.dfdx047.dragonrage.touch.view
 import com.dfdx047.dragonrage.touch.TouchStore
 import java.io.File
 import org.libsdl.app.SDLActivity
+import org.libsdl.app.SDLControllerManager
 
 /**
  * The game itself: SDL's activity, which loads libSDL3.so and libmain.so (the engine's loader,
@@ -58,6 +59,33 @@ open class GameActivity : SDLActivity() {
     private var touchHiddenByHotkey = false
     private var fastForwardHotkeyOn = false
     private var lastQuitHotkeyMs = 0L
+    @Volatile private var cachedHotkeys: Map<String, Int>? = null
+
+    /** Restores Android view focus back to SDL's surface so physical gamepad keys & axes always reach the engine. */
+    fun restoreSurfaceFocus() {
+        val surface = mSurface ?: return
+        surface.isFocusable = true
+        surface.isFocusableInTouchMode = true
+        surface.requestFocus()
+        surface.post {
+            if (menu?.isShown != true && !overlayOpen) surface.requestFocus()
+        }
+    }
+
+    /** Called whenever an in-game overlay drawer or dialog closes. */
+    fun onOverlayClosed() {
+        cachedHotkeys = null
+        comboHeld = 0
+        restoreSurfaceFocus()
+    }
+
+    /** Clears held combo/hotkey buttons in SDL so a consumed key-down can never leave a button stuck down. */
+    protected fun releaseButtonsInSdl(deviceId: Int, vararg keyCodes: Int) {
+        if (deviceId < 0 || !SDLControllerManager.isDeviceSDLJoystick(deviceId)) return
+        for (kc in keyCodes) {
+            runCatching { SDLControllerManager.onNativePadUp(deviceId, kc, 0) }
+        }
+    }
 
     /** Which game this screen runs (the menu's look and pages). */
     protected open val game: com.dfdx047.dragonrage.data.Game get() = com.dfdx047.dragonrage.data.Game.BT3
@@ -203,6 +231,7 @@ open class GameActivity : SDLActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             hideBars()
+            if (menu?.isShown != true && !overlayOpen) restoreSurfaceFocus()
             handler.removeCallbacks(rehideBars)
             handler.postDelayed(rehideBars, 600) // (once more: some devices show them again as the window gets its focus)
         }
@@ -238,6 +267,7 @@ open class GameActivity : SDLActivity() {
 
             override fun onEditDone() {
                 view.editing = false
+                restoreSurfaceFocus()
             }
         }
         layout.addView(view.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -246,6 +276,7 @@ open class GameActivity : SDLActivity() {
         if (usesGameMenu()) menu = GameMenu(this, game, { EngineSettings(paths.settings) }, object : GameMenu.Actions {
             override fun resumed() {
                 pad?.suppressed = TouchBridge.menuOpen()
+                onOverlayClosed()
             }
 
             override fun quit() = quitToApp()
@@ -316,6 +347,9 @@ open class GameActivity : SDLActivity() {
             if (!lock.isHeld) lock.acquire()
         }
         pad?.let { it.config = store.load() }
+        cachedHotkeys = null
+        comboHeld = 0
+        if (menu?.isShown != true && !overlayOpen) restoreSurfaceFocus()
         handler.post(watchMenu)
         runCatching { (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(devices, handler) }
     }
@@ -390,6 +424,7 @@ open class GameActivity : SDLActivity() {
                 store.save(c)
             }
             .setNegativeButton(R.string.close, null)
+            .setOnDismissListener { restoreSurfaceFocus() }
             .show()
     }
 
@@ -435,8 +470,18 @@ open class GameActivity : SDLActivity() {
             source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (fromController(ev.source) && realDevice(ev.device)) padUsed()
-        return super.dispatchGenericMotionEvent(ev)
+        val isPad = fromController(ev.source) && realDevice(ev.device)
+        if (isPad) padUsed()
+        val overlayUp = menu?.isShown == true || overlayOpen || pad?.editing == true
+        if (isPad && !overlayUp && mSurface?.hasFocus() != true) {
+            restoreSurfaceFocus()
+        }
+        if (super.dispatchGenericMotionEvent(ev)) return true
+        // Fail-safe: if no view consumed a physical joystick motion event while playing, deliver straight to SDL.
+        if (isPad && !overlayUp && !mBrokenLibraries) {
+            return SDLControllerManager.handleJoystickMotionEvent(ev)
+        }
+        return false
     }
 
     /** The Tag Team rooms' relay (RelaySocket; port/src/gs/tag_link.c, through JNI on the engine's threads). */
@@ -645,10 +690,16 @@ open class GameActivity : SDLActivity() {
         MenuBridge.set("game_speed", if (fastForwardHotkeyOn) 150 else 100)
     }
 
+    /** Cached physical controller hotkeys (invalidated on resume & overlay close; never blocks UI thread per keypress). */
+    private fun hotkeys(): Map<String, Int> = cachedHotkeys ?: loadHotkeyMap().also { cachedHotkeys = it }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (pad?.editing == true) {
-                if (event.action == KeyEvent.ACTION_UP) pad?.editing = false
+                if (event.action == KeyEvent.ACTION_UP) {
+                    pad?.editing = false
+                    restoreSurfaceFocus()
+                }
                 return true
             }
             if (onBackKey(event)) return true
@@ -660,20 +711,28 @@ open class GameActivity : SDLActivity() {
             val bit = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START) 1 else 2
             comboHeld = if (event.action == KeyEvent.ACTION_DOWN) comboHeld or bit else comboHeld and bit.inv()
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && comboHeld == 3) {
+                // Release both buttons in SDL before opening/closing so SDL never sees a stuck held START/SELECT.
+                releaseButtonsInSdl(event.deviceId, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT)
                 if (usesGameMenu()) toggleMenu() else onPadMenu()
                 return true
             }
-            if ((menu?.isShown == true || overlayOpen) && event.action == KeyEvent.ACTION_DOWN) {
+            if (menu?.isShown == true || overlayOpen) {
+                // Always propagate UP to SDL if the button had gone down before the drawer opened.
+                if (event.action == KeyEvent.ACTION_UP) {
+                    releaseButtonsInSdl(event.deviceId, event.keyCode)
+                }
                 return true
             }
         }
+        val overlayUp = menu?.isShown == true || overlayOpen || pad?.editing == true
         // Deterministic single-button physical hotkeys (when side menu is not capturing)
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && menu?.isShown != true && !overlayOpen) {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !overlayUp) {
             val code = com.dfdx047.dragonrage.ui.screens.GamepadMap.fromKeyCode(event.keyCode)
             if (code != null) {
-                val hk = loadHotkeyMap()
+                val hk = hotkeys()
                 when (code) {
                     hk[EngineSettings.HK_MENU] -> {
+                        releaseButtonsInSdl(event.deviceId, event.keyCode)
                         if (usesGameMenu()) toggleMenu() else onPadMenu()
                         return true
                     }
@@ -704,7 +763,19 @@ open class GameActivity : SDLActivity() {
                 }
             }
         }
-        if ((KeyEvent.isGamepadButton(event.keyCode) || fromController(event.source)) && realDevice(event.device)) padUsed()
+        val isPadKey = (KeyEvent.isGamepadButton(event.keyCode) || fromController(event.source)) && realDevice(event.device)
+        if (isPadKey) padUsed()
+        // When playing (no overlay drawer open), guarantee SDL's surface has focus so physical controller events never vanish.
+        if (isPadKey && !overlayUp && !mBrokenLibraries) {
+            if (mSurface?.hasFocus() != true) {
+                restoreSurfaceFocus()
+            }
+            if (super.dispatchKeyEvent(event)) return true
+            val surface = mSurface
+            if (surface != null) {
+                return SDLActivity.handleKeyEvent(surface, event.keyCode, event, null)
+            }
+        }
         return super.dispatchKeyEvent(event)
     }
 

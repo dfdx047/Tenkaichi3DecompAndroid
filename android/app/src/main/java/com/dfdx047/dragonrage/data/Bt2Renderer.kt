@@ -29,6 +29,7 @@ class Bt2Renderer(paths: GamePaths) {
         val smooth2d: Boolean = true,
         val openGl: Boolean = false,  // "gpu_api" 1: BT3's renderer's OpenGL ES back end (offered for Mali GPUs; Vulkan is the default)
         val renderThread: Boolean = true, // "render_thread" in <root>/bt2/user/android: the GIF packets on a thread of their own (Vulkan)
+        val preset: Int = -1,         // "dr_gpu_preset": 0 auto, 1 ultra light, 2 balanced, 3 quality, -1 custom
     )
 
     fun load(): Values {
@@ -44,6 +45,7 @@ class Bt2Renderer(paths: GamePaths) {
             present = n("present", d.present),
             fxOff = n("fx_off", d.fxOff), glow = n("glow", d.glow), smooth2d = n("smooth_2d", 1) != 0,
             openGl = n("gpu_api", 0) == 1,
+            preset = n("dr_gpu_preset", d.preset),
         )
     }
 
@@ -55,7 +57,7 @@ class Bt2Renderer(paths: GamePaths) {
             "scale4" to v.scale4.toString(), "filter" to v.filter.toString(), "frame_skip" to "0",
             "frag_depth" to bit(v.preciseDepth), "interp" to smooth.toString(), "zero_fg" to zfg.toString(), "present" to v.present.toString(),
             "fx_off" to v.fxOff.toString(), "glow" to v.glow.toString(), "smooth_2d" to bit(v.smooth2d),
-            "gpu_api" to bit(v.openGl),
+            "gpu_api" to bit(v.openGl), "dr_gpu_preset" to v.preset.toString(),
         ))
     }
 
@@ -65,7 +67,7 @@ class Bt2Renderer(paths: GamePaths) {
         val hasTier = "dr_gpu_tier" in read(file)
         if (!hasRenderer || !file.exists() || !hasTier) {
             val tier = if (gpu.isNotBlank()) GpuProfiles.tierOf(gpu) else 1
-            val auto = presetForTier(tier, load())
+            val auto = presetForTier(tier, load()).copy(preset = GpuProfiles.Preset.AUTO.ordinal)
             save(auto)
             write(file, mapOf("dr_gpu_tier" to tier.toString()))
         } else {
@@ -74,12 +76,7 @@ class Bt2Renderer(paths: GamePaths) {
         }
     }
 
-    fun presetForTier(tier: Int, base: Values = Values()): Values = when (tier) {
-        0 -> base.copy(bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 8 or 16 or 32, glow = 0, filter = 0, frameSkip = false, renderThread = true)
-        1 -> base.copy(bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 16 or 32, glow = 30, filter = 0, frameSkip = false, renderThread = true)
-        2 -> base.copy(bt3 = true, scale4 = 6, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true)
-        else -> base.copy(bt3 = true, scale4 = 8, preciseDepth = true, smoothMotion = 1, zeroFg = 0, fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true)
-    }
+    fun presetForTier(tier: Int, base: Values = Values()): Values = presetForTierStatic(tier, base)
 
     private fun bit(b: Boolean) = if (b) "1" else "0"
 
@@ -106,5 +103,80 @@ class Bt2Renderer(paths: GamePaths) {
         /** The internal resolutions offered, in quarters (BT3's steps, including 0.5x and 0.75x for weak GPUs). */
         val SCALES = listOf(2, 3, 4, 5, 6, 7, 8, 12, 16)
         fun scaleLabel(q: Int) = if (q % 4 == 0) "${q / 4}x" else "%.2fx".format(q / 4f).trimEnd('0').replace('.', ',')
+
+        fun presetForTierStatic(tier: Int, base: Values = Values()): Values = when (tier) {
+            0 -> base.copy(bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 8 or 16 or 32, glow = 0, filter = 0, frameSkip = false, renderThread = true)
+            1 -> base.copy(bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 16 or 32, glow = 30, filter = 0, frameSkip = false, renderThread = true)
+            2 -> base.copy(bt3 = true, scale4 = 6, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true)
+            else -> base.copy(bt3 = true, scale4 = 8, preciseDepth = true, smoothMotion = 1, zeroFg = 0, fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true)
+        }
+
+        fun presetValues(preset: GpuProfiles.Preset, gpu: String, base: Values = Values()): Values {
+            val tier = GpuProfiles.tierOf(gpu).let { if (it < 0) 1 else it }
+            val out = when (preset) {
+                GpuProfiles.Preset.AUTO -> presetForTierStatic(tier, base)
+                GpuProfiles.Preset.ULTRA_LITE -> base.copy(
+                    bt3 = true, scale4 = 3, preciseDepth = false, smoothMotion = 0, zeroFg = 0,
+                    fxOff = 1 or 2 or 4 or 8 or 16 or 32, glow = 0, filter = 0, frameSkip = false, renderThread = true,
+                )
+                GpuProfiles.Preset.BALANCED -> base.copy(
+                    bt3 = true, scale4 = 6, preciseDepth = false, smoothMotion = 0, zeroFg = 0,
+                    fxOff = 16, glow = 45, filter = 0, frameSkip = false, renderThread = true,
+                )
+                GpuProfiles.Preset.QUALITY -> base.copy(
+                    bt3 = true, scale4 = 8, preciseDepth = true, smoothMotion = 1, zeroFg = 0,
+                    fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true,
+                )
+            }
+            return out.copy(preset = preset.ordinal)
+        }
+
+        fun settingsForPreset(preset: GpuProfiles.Preset, gpu: String, base: Bt2Settings.Values): Bt2Settings.Values {
+            val tier = GpuProfiles.tierOf(gpu).let { if (it < 0) 1 else it }
+            return when (preset) {
+                GpuProfiles.Preset.AUTO -> when (tier) {
+                    0 -> base.copy(superSampling = 1, outputScale = 50, blendDemote = true, noMipmaps = true, unsyncedReadbacks = true, screenEffects = false, fog = false, sixtyFps = false, hdOutline = false, lightDepthOfField = true)
+                    1 -> base.copy(superSampling = 1, outputScale = 75, blendDemote = true, noMipmaps = false, unsyncedReadbacks = true, screenEffects = true, fog = true, sixtyFps = false, hdOutline = true, lightDepthOfField = true)
+                    2 -> base.copy(superSampling = 1, outputScale = 100, blendDemote = false, noMipmaps = false, unsyncedReadbacks = true, screenEffects = true, fog = true, sixtyFps = false, hdOutline = true, lightDepthOfField = true)
+                    else -> base.copy(superSampling = 2, outputScale = 100, blendDemote = false, noMipmaps = false, unsyncedReadbacks = true, screenEffects = true, fog = true, sixtyFps = false, hdOutline = true, lightDepthOfField = false)
+                }
+                GpuProfiles.Preset.ULTRA_LITE -> base.copy(
+                    superSampling = 1, outputScale = 50, blendDemote = true, noMipmaps = true,
+                    unsyncedReadbacks = true, screenEffects = false, fog = false, sixtyFps = false,
+                    hdOutline = false, lightDepthOfField = true,
+                )
+                GpuProfiles.Preset.BALANCED -> base.copy(
+                    superSampling = 1, outputScale = 75, blendDemote = true, noMipmaps = false,
+                    unsyncedReadbacks = true, screenEffects = true, fog = true, sixtyFps = false,
+                    hdOutline = true, lightDepthOfField = true,
+                )
+                GpuProfiles.Preset.QUALITY -> base.copy(
+                    superSampling = 2, outputScale = 100, blendDemote = false, noMipmaps = false,
+                    unsyncedReadbacks = true, screenEffects = true, fog = true, sixtyFps = false,
+                    hdOutline = true, lightDepthOfField = false,
+                )
+            }
+        }
+
+        fun matchesPreset(preset: GpuProfiles.Preset, gpu: String, rv: Values): Boolean {
+            if (!rv.bt3) return false
+            val target = presetValues(preset, gpu, rv)
+            return rv.scale4 == target.scale4 &&
+                rv.preciseDepth == target.preciseDepth &&
+                rv.smoothMotion == target.smoothMotion &&
+                rv.zeroFg == target.zeroFg &&
+                rv.fxOff == target.fxOff &&
+                rv.glow == target.glow &&
+                rv.filter == target.filter
+        }
+
+        /** Active BT2 preset ordinal (0..3) or -1 if customized. Honors saved [Values.preset] on ties. */
+        fun activePreset(gpu: String, rv: Values, ignoreSaved: Boolean = false): Int {
+            if (!rv.bt3) return -1
+            if (!ignoreSaved && rv.preset in GpuProfiles.Preset.entries.indices && matchesPreset(GpuProfiles.Preset.entries[rv.preset], gpu, rv)) {
+                return rv.preset
+            }
+            return GpuProfiles.Preset.entries.firstOrNull { matchesPreset(it, gpu, rv) }?.ordinal ?: -1
+        }
     }
 }

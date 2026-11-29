@@ -429,7 +429,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         save()
         box.clearFocus()
         (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(box.windowToken, 0)
-        layout?.requestFocus()
+        (activity as? GameActivity)?.restoreSurfaceFocus() ?: layout?.requestFocus()
     }
 
     private fun save() {

@@ -56,6 +56,7 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
     val paths = GamePaths(app).also { it.ensure() }
     private val installer = GameDataInstaller(app, paths, app.contentResolver)
     private val settingsFile = Bt2Settings(paths)
+    private val rendererFile = Bt2Renderer(paths)
     private val runLog = File(paths.bt2Root, "user/last-run.log")
     private val runs = File(paths.bt2Root, "user/runs")
     private val imported = File(paths.bt2Root, "user/.last-run-kept")
@@ -89,6 +90,9 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
     private val _settings = MutableStateFlow(settingsFile.load())
     val settings: StateFlow<Bt2Settings.Values> = _settings.asStateFlow()
 
+    private val _renderer = MutableStateFlow(rendererFile.load())
+    val renderer: StateFlow<Bt2Renderer.Values> = _renderer.asStateFlow()
+
     /** The HD texture packs in bt2/data/textures (PCSX2's layout: a folder holding "replacements"). */
     private val _packs = MutableStateFlow<List<String>>(emptyList())
     val texturePacks: StateFlow<List<String>> = _packs.asStateFlow()
@@ -118,8 +122,9 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
             val gpu = runCatching { Renderer.gpuName(paths) }.getOrDefault("")
             _gpuName.value = gpu
             settingsFile.applyPhoneDefaults()
-            Bt2Renderer(paths).applyPhoneDefaults(gpu)
+            rendererFile.applyPhoneDefaults(gpu)
             _settings.value = settingsFile.load()
+            _renderer.value = rendererFile.load()
         }
     }
 
@@ -193,6 +198,7 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
     fun refresh() = viewModelScope.launch(Dispatchers.IO) {
         if (installJob?.isActive != true) _install.value = installer.currentStateBt2()
         _settings.value = settingsFile.load()
+        _renderer.value = rendererFile.load()
         _packs.value = findPacks()
         _touch.value = touchStore.load() // (the game's quick menu may have changed it)
         _drivers.value = drivers.list()
@@ -310,6 +316,27 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
         val next = change(_settings.value)
         _settings.value = next
         viewModelScope.launch(Dispatchers.IO) { settingsFile.save(next) }
+    }
+
+    fun updateRenderer(change: (Bt2Renderer.Values) -> Bt2Renderer.Values) {
+        val raw = change(_renderer.value)
+        val matched = Bt2Renderer.activePreset(_gpuName.value, raw, ignoreSaved = true)
+        val next = raw.copy(preset = matched)
+        _renderer.value = next
+        viewModelScope.launch(Dispatchers.IO) { rendererFile.save(next) }
+    }
+
+    fun applyGraphicsPreset(preset: com.dfdx047.dragonrage.data.GpuProfiles.Preset) {
+        val gpu = _gpuName.value
+        val nextR = Bt2Renderer.presetValues(preset, gpu, _renderer.value)
+        val nextS = Bt2Renderer.settingsForPreset(preset, gpu, _settings.value)
+        _renderer.value = nextR
+        _settings.value = nextS
+        viewModelScope.launch(Dispatchers.IO) {
+            rendererFile.save(nextR)
+            settingsFile.save(nextS)
+        }
+        say(str(R.string.gpu_opt_done))
     }
 
     private fun findPacks(): List<String> {

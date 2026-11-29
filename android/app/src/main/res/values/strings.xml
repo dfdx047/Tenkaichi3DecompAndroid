@@ -138,6 +138,8 @@
     <string name="fx_glow_text">The bloom around bright things and the sky\'s glare</string>
     <string name="fx_blur">Distance blur</string>
     <string name="fx_blur_text">The soft focus on distant scenery</string>
+    <string name="fx_motion">Motion blur</string>
+    <string name="fx_motion_text">The dash and camera movement blur</string>
     <string name="glow_strength">Glow strength</string>
     <string name="audio">Audio</string>
     <string name="music">Music</string>

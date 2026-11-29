@@ -24,6 +24,7 @@ void Port_TagControllersPoll(void);
 int Port_TagControllersReady(int players);
 int Port_TagControllersCommit(void);
 void Port_TagControllersCancel(void);
+void Port_TagControllersReset(void);
 void Port_TagControllersName(int player,unsigned address,int capacity);
 int Port_TagControllersActive(void);
 #endif

@@ -6,12 +6,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +92,7 @@ class Bt2Menu(
         (v.parent as? ViewGroup)?.removeView(v)
         Bt2Bridge.setPaused(false)
         onClose()
+        activity.onOverlayClosed()
     }
 }
 
@@ -121,9 +126,10 @@ private fun Bt2OverlayScreen(
         store.save(next)
     }
 
-    fun saveR(next: Bt2Renderer.Values) {
-        r = next
-        rstore.save(next)
+    fun saveR(next: Bt2Renderer.Values, fromPreset: Boolean = false) {
+        val resolved = if (fromPreset) next else next.copy(preset = Bt2Renderer.activePreset(gpu, next, ignoreSaved = true))
+        r = resolved
+        rstore.save(resolved)
         Bt2Bridge.reloadSettings()
     }
 
@@ -156,9 +162,9 @@ private fun Bt2OverlayScreen(
         footerText = footer,
     ) {
         when (tab) {
-            Bt2Tab.VIDEO -> Bt2VideoTab(activity, l, v, r, rstore, gpu, ::saveV, ::saveR)
-            Bt2Tab.PERFORMANCE -> Bt2PerformanceTab(activity, l, v, r, ::saveV, ::saveR)
-            Bt2Tab.EFFECTS -> Bt2EffectsTab(activity, l, v, r, ::saveV, ::saveR)
+            Bt2Tab.VIDEO -> Bt2VideoTab(activity, l, v, r, gpu, ::saveV, ::saveR)
+            Bt2Tab.PERFORMANCE -> Bt2PerformanceTab(activity, l, v, r, ::saveV) { saveR(it) }
+            Bt2Tab.EFFECTS -> Bt2EffectsTab(activity, l, v, r, ::saveV) { saveR(it) }
             Bt2Tab.AUDIO -> Bt2AudioTab(activity, l, v, ::saveV)
             Bt2Tab.CONTROLS -> Bt2ControlsTab(activity, l, v, ::saveV, onEditLayout, onControls) { showPadMapper = true }
             Bt2Tab.EXTRAS -> Bt2ExtrasTab(activity, l, v, ::saveV, unlockOn) { on ->
@@ -188,15 +194,29 @@ private fun Bt2OverlayScreen(
 }
 
 @Composable
-private fun Bt2QuickPill(label: String, onClick: () -> Unit) {
+private fun Bt2QuickPill(label: String, selected: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(7.dp),
-        color = scheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.4f)),
+        color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (selected) {
+                Icon(Icons.Rounded.Check, null, Modifier.size(12.dp), tint = scheme.onPrimary)
+            }
+            Text(
+                label,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) scheme.onPrimary else scheme.onSurface,
+            )
+        }
     }
 }
 
@@ -206,32 +226,33 @@ private fun Bt2VideoTab(
     l: OverlayLang,
     v: Bt2Settings.Values,
     r: Bt2Renderer.Values,
-    rstore: Bt2Renderer,
     gpu: String,
     saveV: (Bt2Settings.Values) -> Unit,
-    saveR: (Bt2Renderer.Values) -> Unit,
+    saveR: (Bt2Renderer.Values, Boolean) -> Unit,
 ) {
+    val activePreset = Bt2Renderer.activePreset(gpu, r)
     if (r.bt3) {
         CompactGroup(l.t("Quick Profile", "Perfil Rápido", "Perfil Rápido")) {
             CompactNote(l.t("Applies balanced graphics for your GPU immediately.", "Aplica os gráficos ideais para sua GPU na hora.", "Aplica gráficos ideales para tu GPU al instante."))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Bt2QuickPill(l.t("Auto", "Auto", "Auto")) {
-                    val tier = GpuProfiles.tierOf(gpu).let { if (it < 0) 1 else it }
-                    val next = rstore.presetForTier(tier, r)
-                    saveR(next)
-                    activity.applyPreferredRefreshRate(next.smoothMotion > 0 || next.zeroFg >= 2)
+                fun applyPreset(preset: GpuProfiles.Preset) {
+                    val nextR = Bt2Renderer.presetValues(preset, gpu, r)
+                    val nextV = Bt2Renderer.settingsForPreset(preset, gpu, v)
+                    saveV(nextV)
+                    saveR(nextR, true)
+                    activity.applyPreferredRefreshRate(nextR.smoothMotion > 0 || nextR.zeroFg >= 2)
                 }
-                Bt2QuickPill(l.t("Ultra Light", "Ultra Leve", "Ultra Ligero")) {
-                    saveR(r.copy(scale4 = 3, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 1 or 2 or 4 or 8 or 16, glow = 0, filter = 0))
-                    activity.applyPreferredRefreshRate(false)
+                Bt2QuickPill(l.t("Auto", "Auto", "Auto"), selected = activePreset == GpuProfiles.Preset.AUTO.ordinal) {
+                    applyPreset(GpuProfiles.Preset.AUTO)
                 }
-                Bt2QuickPill(l.t("Balanced", "Equilibrado", "Equilibrado")) {
-                    saveR(r.copy(scale4 = 6, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 16, glow = 45, filter = 0))
-                    activity.applyPreferredRefreshRate(false)
+                Bt2QuickPill(l.t("Ultra Light", "Ultra Leve", "Ultra Ligero"), selected = activePreset == GpuProfiles.Preset.ULTRA_LITE.ordinal) {
+                    applyPreset(GpuProfiles.Preset.ULTRA_LITE)
                 }
-                Bt2QuickPill(l.t("Quality", "Qualidade", "Calidad")) {
-                    saveR(r.copy(scale4 = 8, preciseDepth = true, smoothMotion = 1, zeroFg = 0, fxOff = 0, glow = 60, filter = 0))
-                    activity.applyPreferredRefreshRate(true)
+                Bt2QuickPill(l.t("Balanced", "Equilibrado", "Equilibrado"), selected = activePreset == GpuProfiles.Preset.BALANCED.ordinal) {
+                    applyPreset(GpuProfiles.Preset.BALANCED)
+                }
+                Bt2QuickPill(l.t("Quality", "Qualidade", "Calidad"), selected = activePreset == GpuProfiles.Preset.QUALITY.ordinal) {
+                    applyPreset(GpuProfiles.Preset.QUALITY)
                 }
             }
         }
@@ -244,7 +265,7 @@ private fun Bt2VideoTab(
                 subtitle = l.t("1x is lightest for weak GPUs.", "1x é o mais leve em GPUs fracas.", "1x es más ligero en GPUs débiles."),
                 options = Bt2Renderer.SCALES.map { Bt2Renderer.scaleLabel(it) to it },
                 selected = r.scale4,
-            ) { saveR(r.copy(scale4 = it)) }
+            ) { saveR(r.copy(scale4 = it), false) }
 
             CompactDivider()
             CompactChoice(
@@ -252,7 +273,7 @@ private fun Bt2VideoTab(
                 subtitle = l.t("Bilinear has zero extra GPU load.", "Bilinear não pesa na GPU.", "Bilineal no pesa en la GPU."),
                 options = listOf(l.t("Bilinear", "Bilinear", "Bilineal") to 0, l.t("Sharp", "Nítido", "Nítido") to 1, "FXAA" to 2, "FSR 1" to 3, "GSR" to 4),
                 selected = r.filter.coerceIn(0, 4),
-            ) { saveR(r.copy(filter = it)) }
+            ) { saveR(r.copy(filter = it), false) }
 
             CompactDivider()
             CompactChoice(
@@ -260,7 +281,7 @@ private fun Bt2VideoTab(
                 subtitle = l.t("Menus, portraits and HUD.", "Menus, retratos e HUD.", "Menús, retratos y HUD."),
                 options = listOf(l.t("Sharp", "Nítido", "Nítido") to false, l.t("Smooth", "Suave", "Suave") to true),
                 selected = r.smooth2d,
-            ) { saveR(r.copy(smooth2d = it)) }
+            ) { saveR(r.copy(smooth2d = it), false) }
         } else {
             CompactChoice(
                 title = l.t("Output scale", "Escala de saída", "Escala de salida"),
@@ -332,7 +353,7 @@ private fun Bt2VideoTab(
             options = listOf(activity.getString(R.string.bt2_renderer_fast) to true, activity.getString(R.string.bt2_renderer_exact) to false),
             selected = r.bt3,
             restartLabel = l.restartLabel,
-        ) { saveR(r.copy(bt3 = it)) }
+        ) { saveR(r.copy(bt3 = it), false) }
 
         if (r.bt3 && Renderer.isMali(gpu)) {
             CompactDivider()
@@ -341,7 +362,7 @@ private fun Bt2VideoTab(
                 options = listOf("Vulkan" to false, "OpenGL ES" to true),
                 selected = r.openGl,
                 restartLabel = l.restartLabel,
-            ) { saveR(r.copy(openGl = it)) }
+            ) { saveR(r.copy(openGl = it), false) }
         }
 
         CompactDivider()
@@ -492,6 +513,7 @@ private fun Bt2EffectsTab(
                 4 to l.t("Depth fog", "Névoa de distância", "Niebla de distancia"),
                 8 to l.t("Glare & glow", "Brilho e reflexo", "Brillo y resplandor"),
                 16 to l.t("Distance blur", "Desfoque de distância", "Desenfoque distancia"),
+                32 to l.t("Motion blur", "Desfoque de movimento", "Desenfoque movimiento"),
             )
             fx.forEachIndexed { i, (bit, name) ->
                 if (i > 0) CompactDivider()

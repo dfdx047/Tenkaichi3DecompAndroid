@@ -92,9 +92,11 @@ s32 TagSession_Owner(s32 side,s32 member) {
 }
 void TagSession_Leave(void) {
     extern void TeamSel_ResetTagRoster(void);
+    extern void Port_TagControllersReset(void);
     memset(cpuSetting,0xFF,sizeof(cpuSetting));
     selected=0; TagTeam_Enable(0);
     TagTournament_End();
+    Port_TagControllersReset();
     /* Keep selections only while returning inside this battle session. A new
        mode or a visit back to the main/setup menu starts a fresh roster. */
     TeamSel_ResetTagRoster();

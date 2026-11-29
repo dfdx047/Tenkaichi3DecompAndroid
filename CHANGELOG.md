@@ -37,6 +37,7 @@ You need your own disc image (`.iso`) for each game:
 </p>
 
 - **Minimalist translucent side drawer** styled with each game's palette (**BT3 orange, BT4 blue, BT2 Scouter green**), occupying a sleek left strip instead of covering the entire fight.
+- **Quick graphics profiles with clear active selection (`✓`) and live sync** (**Auto / Ultra Light / Balanced / Quality**) in both the launcher and in-game side drawer across all 3 games — tapping a card highlights it in the game's accent color and immediately updates resolution, renderer, and effects below (including **Motion blur** on BT3 and BT4).
 - **`START + SELECT` fixed**: always opens and closes the new compact side drawer across all 3 games (legacy ImGui settings overlay trigger removed on Android).
 - Expanded with all launcher options, clear subtitles, and explicit **`Restart`** badges (EN/PT/ES) where reopening is required.
 - **ZeroFG (2x / 3x / 4x offline frame generation)** supported and toggleable live from the in-game drawer across **all 3 games (BT3, BT4 and BT2)**, with automatic high-refresh-rate switching and automatic disable in online play.
@@ -49,25 +50,26 @@ You need your own disc image (`.iso`) for each game:
 </p>
 
 - Full physical controller remapping for **Player 1 and Player 2** (plus P3/P4 in BT3/BT4 Tag Team) across **BT3, BT4 and BT2**, with accurate localized PS2 action names (adapted for BT2's differences), **PS2/Xbox** and **Nintendo** presets, per-player deadzone, rumble, and **live reload** without restarting.
+- **Deep physical gamepad & Left Stick audit and fixes (BT3, BT4 and BT2)**: direct event delivery for composite controllers (such as Xbox / Odin 3), instant game-surface focus recovery and `START/SELECT`/hotkey release when opening or closing side overlays, `600 ms` anti-lockout input guard, automatic **Tag Team** seat reset on exit, and full **D-Pad + Left Stick** navigation across Main Menu, Tag Team, Character Select (1v1 & Team), Scouter Stage Select, Music Select, and Dragon Net Online.
 - **Native 2-player local support in BT2**: connect two Bluetooth/USB pads or enable **Second controller** to play P1 on touch + P2 on a physical gamepad.
 - **Deterministic hotkeys**: optional single-button shortcuts for **Side Menu**, **FPS Counter**, **Fast Forward (offline)**, **Touch Pad Toggle**, and **Quick Exit (double-press)**.
 
 ## BT3 — Z Warriors, Scouter Stage Select, Tag Team & Mods
 - **Z Warriors (Fighter Editor + Z Warriors Online)**: create, customize, paint and battle online with custom warriors, featuring the new animated **Shin** name screen (direct touch, `Aa` key, and phone keyboard), bounce-free gamepad/touch navigation, and fixed saving for truncated-model mods (such as **Granola Mod**).
-- **New Scouter Stage Select** (**1v1** and **Team Battle**): animated opening, moving stage preview, spinning column, target lock-on tracker, and music list on Square (replaces the old `PortMapSel`).
-- **Redesigned Tag Team Menu + 2v2 Quick Match**: always directly available in BT3's main menu, with animated arena, Goku film, tilted plaques, *CAUTION!* music, and 2v2 Quick Match queue on Dragon Net.
+- **New Scouter Stage Select** (**1v1** and **Team Battle**): animated opening with **Scouter visor & 35 HD stage cards**, moving stage preview, spinning column, target lock-on tracker, full D-Pad/Left Stick navigation, and music list on Square (replaces the old `PortMapSel`).
+- **Redesigned Tag Team Menu + 2v2 Quick Match**: always directly available in BT3's main menu, with animated arena, Goku film, tilted plaques, *CAUTION!* music, full physical controller support across every Tag Team screen, and 2v2 Quick Match queue on Dragon Net.
 - **New Dragon Net server (dedicated VPS + automatic `VPS → A → B` failover)**: Quick Match, Room Codes (with automatic cross-server lookup), Lobbies, and Spectator now route through the new VPS (`dragonnetandroid.duckdns.org`) first with seamless Worker A/B failover — also reflected in the launcher's live status indicator.
 - **New Ranked & Friendly server (`v6001`)**: single signed identity, **Ranked 3v3 / Best-of-3 (BO3)** series flow, **31 country flags** picker, **World Top 10** leaderboard with your position, animated **Raditz** screen, redesigned profile page (Square opens full rankings), proximity-first matchmaking, and detailed post-fight diagnostics.
 - **Mod Manager 2 + Lua Script Mods** (`Mods → Scripts`) with built-in online-safe examples (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) plus **Photo/Capture mode**.
 
 ## BT4 — Redesigned 3D Character Select & Online
 - **Upgraded Character Select**: crisp native-resolution menus, large disc portraits, entrance smoke, depth-grouped *View Team* formation, and closer camera.
-- **Upgraded BT4 Online**: **Trunks** online screens, Quick Match radar, compact upper-right Ranked medal (dismissible with Cross), profile with **10 achievements**, last 10 battles & most-used fighters, rematch disconnect bug fix, and desynced Ranked matches ending without point penalty.
+- **Upgraded BT4 Online + dedicated VPS for friendly matches**: VPS selector with **automatic failover after 3 failures** for friendly play (keeping D20 Ranked dedicated), **Trunks** online screens, Quick Match radar, compact upper-right Ranked medal (dismissible with Cross), profile with **10 achievements**, last 10 battles & most-used fighters, rematch disconnect bug fix, and desynced Ranked matches ending without point penalty.
 
 ## BT2 — `BT2-Recomp` (`f04a804`), 21 `paraLLEl-GS` Patches & BT2 Online
 - **Updated to Oric's `BT2-Recomp` (`f04a804`)** (keeping stable FPU/VU0) + **21 `paraLLEl-GS` patches** + native shaders, booting directly from the disc image with PCSX2-accurate integer IDCT movies.
 - **BT2 Online on the new Friendly server (`v6001`) + synced Duel start**: unified matchmaking on the new shared server with long-polling, and both devices now launch directly into the **Duel screen in lockstep** without menu desyncs, each with its own player HUD/radar.
-- **8 new BT2 options integrated into the compact side drawer**: separate **Voices** volume, **Second controller**, **Button-mash beam struggles** (Square & Cross), **Fast loading**, **Quick start**, **Low input lag**, **HD outline**, and **Light depth of field**.
+- **8 new BT2 options cleanly integrated into both the minimalist launcher and compact side drawer** (no overlapping legacy menus or duplicate cards): separate **Voices** volume, **Second controller** and **Button-mash beam struggles** (Square & Cross, unified inside the Physical Gamepad card), **Fast loading**, **Quick start**, **Low input lag**, **HD outline**, and **Light depth of field**.
 
 ## Performance & Weak-Device Optimization (Locked 30 FPS)
 - **Automatic first-run GPU tier profile** + 1-tap quick profiles (**Auto / Ultra Light / Balanced / Quality**) across all 3 games.
