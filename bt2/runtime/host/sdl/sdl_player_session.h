@@ -41,6 +41,7 @@ public:
         apply();
     }
     bool fastForward() const {return fast_;}
+    bool online=false; // (BT2-Recomp's own online battle: not on Android)
     std::function<DisplayFrame()> picture_source; // (For the in-game menu's background, when there is one.)
 
     // Once per field: the controller state for the game.
@@ -55,7 +56,10 @@ public:
             reloaded_=wanted;
             if(auto loaded=Settings::load(path_)) {settings=*loaded;apply();}
         }
-        const auto pad=input_.gamepad();
+        // "Second controller" (Bt2Menu.kt): with two gamepads the second is player 2's; with one, it is player 2's and
+        // player 1 plays on the touch controls (and the keyboard).
+        const bool one_for_two=settings.second_controller && !input_.gamepad(1).connected;
+        const auto pad=one_for_two?GamepadState{}:input_.gamepad();
 #ifdef __ANDROID__
         // On Android a controller is only the PS2's: Guide and L3 + R3 are the game's (L3 and R3 its buttons), not a way
         // out; the app's own menu (the back key, the touch controls' menu button) leaves the game.
@@ -67,6 +71,13 @@ public:
         const bool fast_button=settings.fast_forward_button<GamepadState::Count && pad.connected && pad.held(GamepadState::Button(settings.fast_forward_button));
         setFast(fast_switch_.update((settings.fast_forward_key && HostInput::keyDown(std::uint8_t(settings.fast_forward_key))) || fast_button,settings.fast_forward_toggle));
         return TouchPad::merge(mapInput(settings.mapping,masked(pad),&HostInput::keyDown),TouchPad::get());
+    }
+    // Once per field with "Second controller" (asked before padInput): player 2's controller, the second gamepad, or the
+    // only one (then player 1 has the touch controls).
+    PadInput pad2Input() {
+        if(!window_.focused())return {};
+        const auto second=input_.gamepad(1);
+        return mapInput(settings.mapping,second.connected?second:input_.gamepad(),[](std::uint8_t){return false;});
     }
     // Each picture shown: counted for the frame rate (written to the log while fast forward or the
     // frame rate display is on, as there is no text on the picture yet).
@@ -102,7 +113,7 @@ private:
     void apply() {
         window_.setScaling(settings.integer_scaling?ViewerWindow::Scaling::Integer:ViewerWindow::Scaling::Stretch);
         window_.setLayout(settings.window_scale,settings.fullscreen);
-        mixer_.master_percent=settings.master_volume;mixer_.stream_percent=settings.music_volume;mixer_.extra_percent=settings.effects_volume;
+        mixer_.master_percent=settings.master_volume;mixer_.music_percent=settings.music_volume;mixer_.speech_percent=settings.voice_volume;mixer_.extra_percent=settings.effects_volume;
     }
     void setFast(bool on) {
         if(on==fast_)return;

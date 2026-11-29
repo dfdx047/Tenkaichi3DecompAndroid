@@ -20,6 +20,12 @@ set(BT2_EE_RUNTIME_SOURCES
     "${BT2_SOURCE_ROOT}/runtime/ee/ps2_runtime_services.cpp"
     "${BT2_SOURCE_ROOT}/runtime/ee/ps2_runtime_syscalls.cpp"
     "${BT2_SOURCE_ROOT}/runtime/ee/vu0_macro.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/services/sif_system.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/ee/online_view.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/ee/online_menus.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/ee/online_lock_on.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/ee/guest_image.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/ee/struggle_buttons.cpp"
 )
 
 # The part of the runtime that generated code and the frame loop call constantly (guest memory, guest
@@ -49,6 +55,9 @@ set(BT2_EE_HOT_SOURCES
     "${BT2_SOURCE_ROOT}/runtime/ee/state_hash.cpp"
     "${BT2_SOURCE_ROOT}/runtime/ee/game_patches.cpp"
     "${BT2_SOURCE_ROOT}/runtime/vu/vif1_blend.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/textures/texture_colours.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/ee/ee_hardware_registers.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/vu/gs_packet_blend.cpp"
 )
 
 # The entry probe (the runtime program the player's game starts): its handwritten units and the
@@ -63,6 +72,13 @@ set(BT2_ENTRY_PROBE_SOURCES
     "${BT2_SOURCE_ROOT}/runtime/probe/checkpoint_checks.cpp"
     "${BT2_SOURCE_ROOT}/runtime/probe/probe_reports.cpp"
     "${BT2_SOURCE_ROOT}/runtime/probe/game_starter.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/probe/quick_start.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/probe/call_replay.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/probe/call_sums.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/probe/call_ram.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/probe/call_set.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/probe/rpc_log.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/android/online_session_none.cpp"
     "${BT2_SOURCE_ROOT}/game/generated/bt2-runtime/FUN_00100008_0x100008.cpp"
     "${BT2_SOURCE_ROOT}/game/generated/bt2-runtime/FUN_00338520_0x338520.cpp"
     "${BT2_SOURCE_ROOT}/game/generated/bt2-runtime/FUN_0033A238_0x33a238.cpp"

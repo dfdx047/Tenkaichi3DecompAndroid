@@ -68,8 +68,9 @@ void apiReturn(Bt2Call* call, Bt2Regs* m, std::uint32_t ra, std::uint32_t self) 
     call->runtime->dispatchGuestBranch(call->rdram, call->c, ra, self, 0, PS2Runtime::GuestBranchKind::Return, "JR $ra");
     toMirror(*call->c, *m);
 }
-unsigned apiStreamPercent() {return engine->audio_mixer.stream_percent;}
-void apiSetStreamPercent(unsigned percent) {engine->audio_mixer.stream_percent = percent;}
+// The streams' volume (the engine has music and speech apart since BT2-Recomp's voices of 2026-11): music's, and set on both.
+unsigned apiStreamPercent() {return engine->audio_mixer.music_percent;}
+void apiSetStreamPercent(unsigned percent) {engine->audio_mixer.music_percent = engine->audio_mixer.speech_percent = percent;}
 unsigned apiMasterPercent() {return engine->audio_mixer.master_percent;}
 void apiSetMusicMix(void (*mix)(std::int16_t*, std::size_t, unsigned)) {
     music_mix = mix;

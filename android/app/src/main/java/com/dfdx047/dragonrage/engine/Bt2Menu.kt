@@ -47,7 +47,7 @@ class Bt2Menu(
     private val pageButtons = mutableListOf<TextView>()
     private var page = 0
 
-    private enum class Page(val label: Int) { VIDEO(R.string.video), PERFORMANCE(R.string.performance), EFFECTS(R.string.bt2_page_effects), AUDIO(R.string.audio), CONTROLS(R.string.nav_controls), CHEATS(R.string.nav_cheats) }
+    private enum class Page(val label: Int) { VIDEO(R.string.video), PERFORMANCE(R.string.performance), EFFECTS(R.string.bt2_page_effects), AUDIO(R.string.audio), CONTROLS(R.string.nav_controls), GAME(R.string.bt2_page_game), CHEATS(R.string.nav_cheats) }
 
     val isShown get() = root.parent != null
 
@@ -122,6 +122,7 @@ class Bt2Menu(
             Page.EFFECTS -> effects()
             Page.AUDIO -> audio()
             Page.CONTROLS -> controls()
+            Page.GAME -> game()
             Page.CHEATS -> cheats()
         }
     }
@@ -157,6 +158,8 @@ class Bt2Menu(
         val steps = listOf(1 to R.string.bt2_ss_1, 2 to R.string.bt2_ss_2, 4 to R.string.bt2_ss_4, 8 to R.string.bt2_ss_8, 16 to R.string.bt2_ss_16)
         chips(activity.getString(R.string.bt2_set_ss), steps.map { activity.getString(it.second) }, steps.indexOfFirst { it.first == v.superSampling },
             later(activity.getString(R.string.bt2_set_ss_text))) { n -> change(v.copy(superSampling = steps[n].first)) }
+        toggle(activity.getString(R.string.bt2_hd_outline), later(activity.getString(R.string.bt2_hd_outline_text)), v.hdOutline) { change(v.copy(hdOutline = it)) }
+        toggle(activity.getString(R.string.bt2_light_dof), later(activity.getString(R.string.bt2_light_dof_text)), v.lightDepthOfField) { change(v.copy(lightDepthOfField = it)) }
         toggle(activity.getString(R.string.bt2_screen_fill), later(activity.getString(R.string.bt2_screen_fill_text)), v.screenFill) { change(v.copy(screenFill = it)) }
         toggle(activity.getString(R.string.bt2_patch_widescreen), later(activity.getString(R.string.bt2_patch_widescreen_text)), v.widescreen) { change(v.copy(widescreen = it)) }
         toggle(activity.getString(R.string.bt2_set_integer), activity.getString(R.string.bt2_set_integer_text), v.integerScaling) { change(v.copy(integerScaling = it)); Bt2Bridge.reloadSettings() }
@@ -222,6 +225,7 @@ class Bt2Menu(
         section(activity.getString(R.string.bt2_set_sound))
         volume(activity.getString(R.string.bt2_set_master), v.masterVolume) { change(v.copy(masterVolume = it)) }
         volume(activity.getString(R.string.bt2_set_music), v.musicVolume) { change(v.copy(musicVolume = it)) }
+        volume(activity.getString(R.string.bt2_set_voices), v.voiceVolume) { change(v.copy(voiceVolume = it)) }
         volume(activity.getString(R.string.bt2_set_effects), v.effectsVolume) { change(v.copy(effectsVolume = it)) }
     }
 
@@ -229,6 +233,19 @@ class Bt2Menu(
         section(activity.getString(R.string.nav_controls))
         row(activity.getString(R.string.bt2_menu_touch), activity.getString(R.string.bt2_menu_touch_text),
             pill(activity.getString(R.string.touch_controls), selected = true) { onControls() })
+        toggle(activity.getString(R.string.bt2_second_controller), later(activity.getString(R.string.bt2_second_controller_text)), v.secondController) {
+            change(v.copy(secondController = it))
+        }
+        toggle(activity.getString(R.string.bt2_struggle_buttons), later(activity.getString(R.string.bt2_struggle_buttons_text)), v.struggleButtons) {
+            change(v.copy(struggleButtons = it))
+        }
+    }
+
+    private fun game() {
+        section(activity.getString(R.string.bt2_page_game))
+        toggle(activity.getString(R.string.bt2_fast_loading), later(activity.getString(R.string.bt2_fast_loading_text)), v.fastLoading) { change(v.copy(fastLoading = it)) }
+        toggle(activity.getString(R.string.bt2_quick_start), later(activity.getString(R.string.bt2_quick_start_text)), v.quickStart) { change(v.copy(quickStart = it)) }
+        toggle(activity.getString(R.string.bt2_low_lag), later(activity.getString(R.string.bt2_low_lag_text)), v.lowInputLag) { change(v.copy(lowInputLag = it)) }
     }
 
     private fun cheats() {

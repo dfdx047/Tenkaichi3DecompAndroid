@@ -46,7 +46,7 @@
     <string name="bt2_set_nomip_text">Textures always at full detail, without their smaller copies. Can be faster; distant surfaces may shimmer.</string>
     <string name="bt2_set_sound">Sound</string>
     <string name="bt2_set_master">Master</string>
-    <string name="bt2_set_music">Music and voices</string>
+    <string name="bt2_set_music">Music</string>
     <string name="bt2_set_effects">Effects</string>
     <string name="bt2_debug_sub">Every BT2 run is logged: the device, the GPU and the settings when it starts, the engine\'s messages when it ends.</string>
     <string name="bt2_debug_save">Save the BT2 report to Downloads</string>
@@ -109,4 +109,20 @@
     <string name="bt2_online_text">Open the game and choose Online Mode on the main menu: create a room, join with a code or use quick match. Both players need the same version of Dragon Rage.</string>
     <string name="found_no_ps2_program">no PlayStation 2 program</string>
     <string name="bt2_engine_replaced">The BT2 engine now comes with the app, so the motor package you imported was deleted. Nothing else changes: your ISO and saves are as they were.</string>
+    <string name="bt2_set_voices">Voices</string>
+    <string name="bt2_page_game">Game</string>
+    <string name="bt2_second_controller">Second controller</string>
+    <string name="bt2_second_controller_text">A controller connected to the phone (Bluetooth or USB) plays as player 2 in Dueling on the same device. With two controllers, the second is player 2.</string>
+    <string name="bt2_struggle_buttons">Beam struggles by buttons</string>
+    <string name="bt2_struggle_buttons_text">In a beam struggle, Square and Cross push too, as well as the directions.</string>
+    <string name="bt2_fast_loading">Fast loading</string>
+    <string name="bt2_fast_loading_text">Silent loading waits run as fast as the phone can. Fights and music are unchanged.</string>
+    <string name="bt2_quick_start">Quick start</string>
+    <string name="bt2_quick_start_text">The game opens at its main menu with the save loaded: logos, films and the title screen pass unseen.</string>
+    <string name="bt2_low_lag">Earlier picture</string>
+    <string name="bt2_low_lag_text">Each picture appears as soon as the game draws it, a frame sooner: less delay between a button and the screen. Off with 60 fps.</string>
+    <string name="bt2_hd_outline">HD outline</string>
+    <string name="bt2_hd_outline_text">At 2x and above: the fighters\' outline computed per sample, thin and without jaggies.</string>
+    <string name="bt2_light_dof">Light distance blur</string>
+    <string name="bt2_light_dof_text">The fights\' background blur weaker, so distant textures do not look smeared.</string>
 </resources>

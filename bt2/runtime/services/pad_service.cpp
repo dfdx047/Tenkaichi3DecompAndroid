@@ -16,6 +16,8 @@
 //   0x1038002) or 1 (query 0x101800C); port 1 is unchanged. Word 35 is the result.
 // - port requests (services 0x8000131E/F) {port, ...}: echo; word 35 is the result.
 // Results: 1 for the connected port 0, -23 for the empty port 1.
+// With BT2_PAD2_SCRIPT or live input for port 2 (the player's setting "Player 2 controller", or BT2_PAD2_LIVE in
+// tool runs), port 1 (the game's port 2) answers as connected too, and its slot's buffers get that controller's blocks.
 // Online play (pad_second, set by the library through the plugin API): a second DualShock 2 on port 1 that answers every request as port 0
 // does (the game's pad library treats its two sockets alike: it copies the socket table, opens socket k only when word k of it is 1, then reads
 // the slot's two buffers; docs/plans/online/LOCKSTEP_PLAN.md). The other player's controller is written to slot 1's buffers like port 0's.
@@ -23,9 +25,12 @@
 // written to the slot's two buffers alternately: a 128-byte block in the DualShock 2 report layout.
 
 struct NativePadState {
-    DualShock2 pad,pad2;
-    std::array<std::uint32_t,2> buffers{},buffers2{};std::uint32_t table=0;bool open=false,open2=false;
-    unsigned fields_open=0,transfers=0,transfers2=0;
+    DualShock2 pad;
+    std::array<std::uint32_t,2> buffers{};std::uint32_t table=0;bool open=false;
+    unsigned fields_open=0,transfers=0;
+    // A second DualShock 2 in port 2 (slot 1), scripted (BT2_PAD2_SCRIPT) or live (on_pad2_input).
+    bool second=false;DualShock2 pad2;
+    std::array<std::uint32_t,2> buffers2{};bool open2=false;unsigned transfers2=0;
 };
 
 namespace {
@@ -45,7 +50,8 @@ bool EeRuntime::nativePadCall(std::uint8_t* rdram,R5900Context* context,const Si
     if(r.send_size!=dbc_words*4 || r.recv_size!=dbc_words*4 || r.receive!=r.send_source)throw UnsupportedSyscall(0x77,context->pc);
     auto& state=nativePadState();
     std::array<std::uint32_t,dbc_words> w;for(unsigned n=0;n<dbc_words;++n)w[n]=read32(rdram,r.send_source+n*4);
-    const bool second=pad_second.load(std::memory_order_relaxed);
+    // A second pad: the player's second controller or BT2_PAD2_SCRIPT (state.second), or the online opponent (pad_second).
+    const bool second=state.second || pad_second.load(std::memory_order_relaxed);
     const auto connected=[&](std::uint32_t port){return port==0 || (port==1 && second);};
     const auto port_result=[&](std::uint32_t port){return connected(port)?dbc_connected:dbc_no_device;};
     bool startup=false;
@@ -76,10 +82,10 @@ bool EeRuntime::nativePadCall(std::uint8_t* rdram,R5900Context* context,const Si
     } else throw UnsupportedSyscall(0x77,context->pc);
     for(unsigned n=0;n<dbc_words;++n)write32(rdram,r.receive+n*4,w[n]);
     completeNativeCall(rdram,context,r,server);
-    ++sif_dma_submissions;++native_pad_requests;
-    if(startup){++dbc_rpc_calls;context->r[2].low=0x70000+dbc_rpc_binds+dbc_rpc_calls;}
-    else if(server.id==dbc_main){++dbc_main_calls;context->r[2].low=0x7C0000+dbc_main_calls;}
-    else {++dbc_port_calls;context->r[2].low=0x7B0000+dbc_port_calls;}
+    ++native_pad_requests;context->r[2].low=submitSifDma(context);
+    if(startup)++dbc_rpc_calls;
+    else if(server.id==dbc_main)++dbc_main_calls;
+    else ++dbc_port_calls;
     return true;
 }
 
@@ -90,16 +96,31 @@ NativePadState& EeRuntime::nativePadState() {
         // ("pad_script" in the app's file: the same fight in every measurement) plays over the touch controls.
         const bool over_live=std::getenv("BT2_PAD_SCRIPT_OVER_LIVE")!=nullptr;
         if(const char* script=std::getenv("BT2_PAD_SCRIPT");script && (!on_pad_input || over_live))native_pad_->pad.script=PadScript::parse(script);
+        if(const char* script=std::getenv("BT2_PAD2_SCRIPT");script && !on_pad2_input) {native_pad_->pad2.script=PadScript::parse(script);native_pad_->second=true;}
+        if(on_pad2_input)native_pad_->second=true;
     }
     return *native_pad_;
+}
+
+bool EeRuntime::padButtonsHeld() const {
+    return native_pad_ && native_pad_->pad.buttons!=0xFFFF;
 }
 
 void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
     auto& state=nativePadState();
     state.pad.advanceField(); // Scripted input changes at field starts; fields count every VBlank.
-    const bool second=pad_second.load(std::memory_order_relaxed);
+    const bool online=pad_second.load(std::memory_order_relaxed);
+    const bool second=state.second || online;
+    if(state.second && !online) { // the player's second controller (Oric: "Player 2 controller"), or BT2_PAD2_SCRIPT
+        state.pad2.advanceField();
+        if(on_pad2_input) {
+            const auto input=on_pad2_input();
+            const PadInput before{std::uint16_t(~state.pad2.buttons),state.pad2.sticks};state.pad2.hold(input);
+            if(on_pad2_change && input!=before)on_pad2_change(state.pad2.field,input);
+        }
+    }
     bool exchanged=false;
-    if(second && on_pad_exchange) {
+    if(online && on_pad_exchange) {
         // Online play: the controller of this field goes to the other side and what both players made comes back (it may wait for it).
         // Until the exchange begins (the start-up walks the menus by script) the script holds player 1's buttons and player 2 is neutral.
         const PadInput local=on_pad_input?on_pad_input():PadInput{};
@@ -108,8 +129,9 @@ void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
         else {state.pad2.hold(PadInput{});if(state.pad.script.empty())state.pad.hold(local);}
     } else if(on_pad_input && !state.pad.script.empty()) on_pad_input(); // (the session's pause and settings still run)
     else if(on_pad_input) {
-        const auto before=state.pad.buttons;state.pad.hold(on_pad_input());
-        if(on_pad_change && state.pad.buttons!=before)on_pad_change(state.pad.field,std::uint16_t(~state.pad.buttons));
+        const auto input=on_pad_input();
+        const PadInput before{std::uint16_t(~state.pad.buttons),state.pad.sticks};state.pad.hold(input);
+        if(on_pad_change && input!=before)on_pad_change(state.pad.field,input);
     }
     if(!state.open || ++state.fields_open<pad_detection_fields)return;
     if(!state.transfers) {
@@ -125,7 +147,11 @@ void EeRuntime::nativePadVblank(std::uint8_t* rdram) {
         ++state.transfers2;
     }
     const auto buffer=state.buffers[state.transfers%2];checkMemory(rdram,buffer,128);
+    // Presses made for the player go into what the game reads this field only (the buttons are active low).
+    const std::uint16_t own=state.pad.buttons;
+    if(pad_presses)state.pad.buttons&=std::uint16_t(~pad_presses());
     const auto block=nativePadBlock(state.pad,state.transfers);
+    state.pad.buttons=own;
     for(unsigned n=0;n<block.size();++n)write32(rdram,buffer+n*4,block[n]);
     ++state.transfers;++native_pad_transfers;
 }

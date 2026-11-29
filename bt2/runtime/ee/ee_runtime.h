@@ -21,17 +21,15 @@
 #include <immintrin.h>
 #include "ps2_runtime.h"
 #include "ee_interpreter_handlers.h"
-#include "intc_checkpoint.h"
 #include "retained_ee_stack.h"
-#include "gs/gif_dma_staging.h"
+#include "gs/cpu/gs_command_sink.h"
 #include "logical_timer2.h"
 #include "logical_timer1.h"
 #include "post_reset_sif.h"
-#include "gs/vif_startup.h"
-#include "gs/texture_gif_startup.h"
 #include "ipu_device.h"
 #include "services/sif_rpc.h"
 #include "services/iop_heap.h"
+#include "services/module_loads.h"
 #include "services/cri_audio.h"
 #include "services/audio_mixer.h"
 #include "services/card_folder.h"
@@ -60,11 +58,6 @@ struct UnsupportedGuestMemory : std::runtime_error {
     std::uint32_t address;
     std::size_t size;
 };
-
-struct UnsupportedVuStatus : std::runtime_error {
-    UnsupportedVuStatus():std::runtime_error("Unsupported VU0 VPU_STAT read") {}
-};
-
 
 class EeRuntime : public PS2Runtime {
 public:
@@ -152,6 +145,7 @@ public:
     void registerFunction(std::uint32_t address, RecompiledFunction function) {
         if (address >= 0x80000000 || !function || !functions_.emplace(address, function).second)
             throw std::runtime_error("Invalid or duplicate guest registration");
+        clearDispatchCache();
     }
 
     // Tool runs only (the game starter, runtime/probe/game_starter.cpp): a host function in place of
@@ -160,7 +154,7 @@ public:
         const auto found = functions_.find(address);
         if (found == functions_.end() || !function) throw std::runtime_error("Invalid guest replacement");
         const auto replaced = found->second;
-        found->second = function;
+        found->second = function;clearDispatchCache();
         return replaced;
     }
 
@@ -171,6 +165,9 @@ public:
                 || !functions_.emplace(address, function).second)
             throw std::runtime_error("Invalid or duplicate overlay registration");
         overlay_code_bindings_.emplace(address, std::vector<std::uint8_t>(expected.begin(), expected.end()));
+        overlay_bindings_begin_=std::min(overlay_bindings_begin_,address);
+        overlay_bindings_end_=std::max(overlay_bindings_end_,address+static_cast<std::uint32_t>(expected.size()));
+        clearDispatchCache();
         registerFunctionExtent(address, address + static_cast<std::uint32_t>(expected.size()));
     }
 
@@ -201,6 +198,7 @@ public:
         if (address <= owner || address % 4 || found == functions_.end() || found->second != function
                 || functions_.contains(address) || !interior_entries_.emplace(address, InteriorEntry{function, owner}).second)
             throw std::runtime_error("Invalid or duplicate interior entry registration");
+        clearDispatchCache();
     }
 
     void registerKernelFunction(std::uint32_t address, RecompiledFunction function,
@@ -259,11 +257,11 @@ public:
     }
     unsigned scratchpad_accesses = 0;
 
-    // PS2SDK UNCACHED_SEG: reached low 32 MiB main-RAM alias only.
-    // Enabled after the explicit RPCINIT query; no TLB/MMIO or cache state.
+    // PS2SDK UNCACHED_SEG: the low 32 MiB main-RAM alias (owned RAM is coherent: no TLB, MMIO or
+    // cache state).
     std::uint32_t uncachedWordAddress(std::uint8_t* rdram, std::uint32_t address) {
         if (address < 0x20000000 || address >= 0x22000000) return address;
-        if (sif_rpc_reads != 1 || address % 4) throw UnsupportedGuestMemory(address, 4);
+        if (address % 4) throw UnsupportedGuestMemory(address, 4);
         const auto physical = address - 0x20000000;
         checkMemory(rdram, physical, 4);
         ++uncached_word_accesses;
@@ -272,7 +270,6 @@ public:
     unsigned uncached_word_accesses = 0;
     std::uint32_t uncachedByteAddress(std::uint8_t* rdram, std::uint32_t address) {
         if (address < 0x20000000 || address >= 0x22000000) return address;
-        if (sif_rpc_reads != 1) throw UnsupportedGuestMemory(address, 1);
         const auto physical = address - 0x20000000;
         checkMemory(rdram, physical, 1);
         ++uncached_byte_accesses;
@@ -280,9 +277,8 @@ public:
     }
     unsigned uncached_byte_accesses = 0;
     // The same alias for halfword, doubleword and quadword accesses (owned RAM is coherent).
-    std::uint32_t uncachedWideAddress(std::uint32_t address, unsigned size) {
+    std::uint32_t uncachedWideAddress(std::uint32_t address) {
         if (address < 0x20000000 || address >= 0x22000000) return address;
-        if (sif_rpc_reads != 1) throw UnsupportedGuestMemory(address, size);
         ++uncached_wide_accesses;
         return address - 0x20000000;
     }
@@ -297,21 +293,21 @@ public:
 
     std::uint16_t read16(std::uint8_t* rdram,std::uint32_t address) {
         if(auto* spr=scratchpadAt(address,2)){std::uint16_t value;std::memcpy(&value,spr,2);return value;}
-        address=uncachedWideAddress(address,2);
+        address=uncachedWideAddress(address);
         checkMemory(rdram,address,2);
         if(address%2)throw std::runtime_error("Unsupported unaligned halfword load");
         std::uint16_t value;std::memcpy(&value,memory_.data()+address,2);return value;
     }
     void write16(std::uint8_t* rdram,std::uint32_t address,std::uint16_t value) {
         if(auto* spr=scratchpadAt(address,2)){std::memcpy(spr,&value,2);return;}
-        address=uncachedWideAddress(address,2);
+        address=uncachedWideAddress(address);
         checkMemory(rdram,address,2);
         if(address%2)throw std::runtime_error("Unsupported unaligned halfword store");
         std::memcpy(memory_.data()+address,&value,2);++halfword_writes;
     }
     ProbeGpr read128(std::uint8_t* rdram,std::uint32_t address) {
         if(auto* spr=scratchpadAt(address,16)){ProbeGpr value;std::memcpy(&value,spr,16);return value;}
-        address=uncachedWideAddress(address,16);
+        address=uncachedWideAddress(address);
         if(address==0x10005000)[[unlikely]]return vif1FifoRead(); // VIF1 FIFO: local->host GS data.
         checkMemory(rdram,address,sizeof(ProbeGpr));
         if(address%16)throw std::runtime_error("Unsupported unaligned quadword load");
@@ -321,7 +317,7 @@ public:
     void write128(std::uint8_t* rdram, std::uint32_t address, __m128i value) { write128(rdram, address, std::bit_cast<ProbeGpr>(value)); }
     void write128(std::uint8_t* rdram, std::uint32_t address, const ProbeGpr& value) {
         if (auto* spr = scratchpadAt(address, 16)) {std::memcpy(spr, &value, 16); return;}
-        address = uncachedWideAddress(address, 16);
+        address = uncachedWideAddress(address);
         checkMemory(rdram, address, sizeof(value));
         if (address % 16) throw std::runtime_error("Unsupported unaligned quadword store");
         if (address == quadword_watch_address && on_watched_quadword) on_watched_quadword(value);
@@ -347,7 +343,7 @@ public:
     }
     void write64(std::uint8_t* rdram, std::uint32_t address, std::uint64_t value) {
         if (auto* spr = scratchpadAt(address, 8)) {std::memcpy(spr, &value, 8); return;}
-        address = uncachedWideAddress(address, 8);
+        address = uncachedWideAddress(address);
         checkMemory(rdram, address, 8);
         if (address % 8) throw std::runtime_error("Unsupported unaligned doubleword store");
         std::memcpy(memory_.data() + address, &value, 8);
@@ -361,7 +357,7 @@ public:
     }
     std::uint64_t read64(std::uint8_t* rdram, std::uint32_t address) {
         if (auto* spr = scratchpadAt(address, 8)) {std::uint64_t value; std::memcpy(&value, spr, 8); return value;}
-        address = uncachedWideAddress(address, 8); // E.g. bounded searches copying owned results.
+        address = uncachedWideAddress(address); // E.g. bounded searches copying owned results.
         checkMemory(rdram, address, 8);
         if (address % 8) throw std::runtime_error("Unsupported unaligned doubleword read");
         std::uint64_t value;
@@ -369,15 +365,16 @@ public:
         return value;
     }
 
-    static constexpr std::size_t kernel_snapshot_size = 0x80004;
-    void loadKernelSnapshot(std::span<const std::uint8_t> bytes) {
-        if (bytes.size() != kernel_snapshot_size) throw std::runtime_error("Kernel snapshot must cover physical [0, 0x80004)");
-        if (kernel_patch_end_) throw std::runtime_error("Cannot replace a kernel baseline with enabled patches");
-        kernel_snapshot_.assign(bytes.begin(), bytes.end());
-    }
+    // The kernel's memory as the game reads it (0x80000000 to 0x80080004, read32): the syscall table at 0x80014D00 holds
+    // the handlers the game registered with SetSyscall, the game's own kernel patches what it wrote, the rest is zero.
+    // The game reads the kernel only to find its own handlers in that table (FindAddress, syscall 0x83, at its start:
+    // slots 0x5A and 0x83; every kernel read of a boot, a fight, a story episode and a two-player fight recorded,
+    // 2026-11-04, docs/plans/launcher/RELEASE_PLAN.md), so the console's kernel itself is not needed.
+    static constexpr std::size_t kernel_memory_size = 0x80004;
+    static constexpr std::uint32_t syscall_table = 0x14D00;
 
     void enableStartupKernelPayload(std::span<const std::uint8_t> expected) {
-        if (!kernel_patch_end_ || kernel_snapshot_.empty() || !startup_kernel_payload_.empty() || expected.size() != 0x330)
+        if (!kernel_patch_end_ || !startup_kernel_payload_.empty() || expected.size() != 0x330)
             throw std::runtime_error("Invalid startup kernel payload capability");
         if (kernel_patch_start_ < 0x80075330 && 0x80075000 < kernel_patch_end_)
             throw std::runtime_error("Startup kernel payload overlaps existing patch");
@@ -386,23 +383,23 @@ public:
     unsigned startup_kernel_word_writes = 0;
 
     void enableKernelPatch(std::uint32_t start, std::uint32_t size) {
-        if (kernel_snapshot_.empty() || kernel_patch_end_ || !size || start % 4 || size % 4
+        if (kernel_patch_end_ || !size || start % 4 || size % 4
                 || start < 0x80000000 || start >= 0x80080000 || size > 0x80080000 - start)
             throw std::runtime_error("Invalid bounded kernel patch range");
         kernel_patch_start_ = start;
         kernel_patch_end_ = start + size;
     }
-    std::span<const std::uint8_t> kernelBaseline() const { return kernel_snapshot_; }
-    bool log_kernel_reads = false; // BT2_SELF_STARTUP: name each kernel baseline word the game reads (read32).
+    std::map<std::uint32_t, std::uint32_t>* kernel_word_reads = nullptr; // Diagnostics (BT2_KERNEL_READS): each kernel word read (not the game's patches).
 
-    // Single captured startup read, not a timer scheduler or mutable register model.
+    // The boot's OSD configuration word (a capture), and the word the original read back after the game's
+    // first SetOsdConfigParam (checked: the game sets its language field only).
     void supplyOsdConfig(std::uint32_t word) {
         if (osd_config_supplied) throw std::runtime_error("Duplicate OSD checkpoint");
         osd_config_word = word;
         osd_config_supplied = true;
     }
     void supplyOsdReadback(std::uint32_t expected) {
-        if (!osd_config_supplied || osd_readback_supplied || osd_config_reads || expected != osd_config_word
+        if (!osd_config_supplied || osd_readback_supplied || expected != osd_config_word
                 || ((expected & 0xFFFF1FFF) | 0x2000) != expected)
             throw std::runtime_error("Unsupported OSD same-value readback checkpoint");
         osd_readback_supplied = true;
@@ -437,7 +434,6 @@ public:
     // Validate a complete aligned line; this does not perform DMA or synchronize an IOP.
     void dataCacheLine(std::uint8_t* rdram, std::uint32_t address) {
         if (address >= 0x20000000 && address < 0x22000000) {
-            if (sif_rpc_reads != 1) throw UnsupportedGuestMemory(address, 64);
             address -= 0x20000000;
         }
         if (address & 63) throw UnsupportedGuestMemory(address, 64);
@@ -459,28 +455,32 @@ public:
     unsigned indexed_cache_operations=0, indexed_cache_tag_reads=0;
     bool indexed_cache_tag_ready=false;
     unsigned data_cache_lines = 0;
-    static constexpr std::size_t sif_iop_size = 2 * 1024 * 1024;
     void supplySifRpcState(std::uint32_t word) {
-        if (sif_iop_.empty() || sif_rpc_supplied_ || word != 1)
+        if (!sif_dma_supplied_ || sif_rpc_supplied_ || word != 1)
             throw std::runtime_error("SIF RPC state checkpoint differs or was already supplied");
+        sif_sregs[2] = word; // RPC initialized, as the BIOS's IOP left it.
         sif_rpc_supplied_ = true;
     }
-    unsigned sif_rpc_reads = 0;
-    void supplySifDma(std::span<const std::uint8_t> before, std::uint32_t result);
-    void supplySifBind(std::span<const std::uint8_t> bundle);
-    void supplyCdInit(std::span<const std::uint8_t> bundle);
-    void supplyScmdBind(std::span<const std::uint8_t> bundle);
+    // The SIF as the boot leaves it: the IOP's command buffers at 0x19600 and 0x19680, the EE's receive buffer at 0x93640.
+    void supplySifDma();
+    // The RPC bind of the disc service and its call semaphore, as the boot leaves them.
+    void supplySifBind();
+    // The console's state when the game starts, as the boot leaves it (timers, interrupts, DMA, SIF, the IOP services'
+    // first binds and replies), set before the game's first instruction. The values were observed on the original once
+    // (PCSX2 captures of 2026-10, each compared there with what the native services answer) and are kept here as facts;
+    // the captures are gone (docs/plans/launcher/RELEASE_PLAN.md).
+    void bootState();
     bool iop_reset_pending=false, prior_iop_services_valid=true;
-    GifDmaStaging gif_dma;
+    GsCommandSink gs_sink; // Every GIF transfer, VIF1 DIRECT and VU1 XGKICK reaches the GS through it.
     PostResetSif post_sif;
     PostResetCd post_cd;
     PostResetLoadfile post_loadfile;
-    unsigned native_module_loads=0;
+    ModuleLoads module_loads;
     std::string native_module_request,native_iop_error;
     unsigned native_iop_steps=0,native_iop_targets=0,native_iop_waiters=0;
     std::uint32_t native_iop_pc=0;
     unsigned heap_binds=0,heap_calls=0,heap_frees=0;
-    bool sound_thread_start_supplied=false,sound_thread_checkpoint=false;
+    bool sound_thread_start_supplied=false;
     unsigned sound_thread_queries=0,sound_thread_starts=0;
     void supplySoundThreadStart(std::span<const std::uint8_t> evidence) {
         const std::array<std::uint32_t,14> expected={0x70030C11,3,0x10,0x315380,0x3A5CC0,0x1000,0x38BDF0,5,5,0,0,0,0,0};
@@ -500,27 +500,30 @@ public:
     std::vector<std::string> ee_console_messages;
     unsigned dmac_startup_writes=0;
     std::uint32_t dmac_control=0,dmac_priority=0;
-    VifStartup vif_startup;
-    TextureGifStartup texture_gif;
+    // VIF1 and GIF control (ee_hardware_registers.cpp): ERR's masks and diagnostic counters; VIF1 as the
+    // last GIF reset left it (the startup setup: the comparison with the original reads it).
+    std::uint32_t vif1_error=0;unsigned vif1_resets=0,vif1_fifo_writes=0,vif1_fifo_codes=0,vu1_resets=0,gif_resets=0;
+    struct VifSetup {Vif1::Registers registers;std::uint32_t error=0;unsigned fifo_writes=0,codes=0,vif_resets=0,vu_resets=0;} vif_setup;
     unsigned ee_heap_lock_waits=0,ee_heap_lock_signals=0,heap_end_queries=0;
-    unsigned timer1_setup_writes=0;
-    std::uint32_t timer1_mode=0;
     // GS privileged display registers (0x12000000 + 16*n) as last written; PMODE n=0 .. BGCOLOR n=14.
     std::array<std::uint64_t,15> gs_privileged{};unsigned gs_display_writes=0,gs_display_flips=0;
     // Frame-phase GIF DMA (channel 2), normal mode from main RAM; transfers complete synchronously
     // into the general GS path (FRAME_GIF_PLAN.md).
-    struct FrameGif {std::uint32_t chcr=0,madr=0,qwc=0,tadr=0;unsigned starts=0,chain_starts=0;std::uint64_t bytes=0;} frame_gif;unsigned frame_syncs=0; // Frame GIF: normal and source-chain mode.
+    // The GIF channel (2): normal and source-chain mode from main RAM, complete when they start.
+    struct GifChannel {std::uint32_t chcr=0,madr=0,qwc=0,tadr=0;unsigned starts=0,chain_starts=0;std::uint64_t bytes=0;} gif_channel;unsigned frame_syncs=0;
+    // What the startup left for the first display flip (diagnostics: the startup comparisons read it).
+    struct FirstFlip {std::array<std::uint64_t,0x64> gs_registers{};unsigned gif_starts=0;} first_flip;
     // Frame-phase VIF1 DMA (channel 1), chain mode with tag transfer; tags are walked synchronously
     // and their VIF codes run by the VIF1 interpreter, which owns VU1 (VU1_PIPELINE_PLAN.md).
     Vif1 vif1;
-    struct FrameVif1 {std::uint32_t chcr=0,madr=0,tadr=0,qwc=0;bool cis=false;unsigned sends=0,starts=0,tags=0,codes=0,directs=0;std::uint64_t direct_qwords=0;
+    struct FrameVif1 {std::uint32_t chcr=0,madr=0,tadr=0,qwc=0;unsigned sends=0,starts=0,tags=0,codes=0,directs=0;std::uint64_t direct_qwords=0;
         std::uint32_t blocked_code=0,blocked_tag=0,blocked_tadr=0;unsigned unsupported=0;} frame_vif1;
     struct FrameVif1Unsupported {std::uint32_t code,tag;};
     // GS readback (ee_gs_readback.cpp): FIFO and bus direction, the FINISH events already cleared in
     // CSR, and counters. gs_download_source supplies local->host pixels when the GPU renderer holds VRAM.
     struct GsReadback {bool fdr=false,busdir=false;unsigned finishes_cleared=0,downloads=0;std::uint64_t dma_qwords=0,fifo_qwords=0;} gs_readback;
     std::function<void(std::span<std::uint8_t>)> gs_download_source;
-    bool gsFinishPending() const {return gif_dma.gs.state.finishes!=gs_readback.finishes_cleared;}
+    bool gsFinishPending() const {return gs_sink.state.finishes!=gs_readback.finishes_cleared;}
     void frameVif1Codes(std::span<const std::uint32_t> words);
     void frameVif1Send(std::uint32_t value);
     void frameVif1Receive(std::uint32_t value);
@@ -532,9 +535,7 @@ public:
     void vif1FifoWrite(const ProbeGpr& value);
     void frameVif1Start(std::uint32_t value);void frameGifChainStart(std::uint32_t value);
     bool frameGifContext() const {return gs_display_flips>=1 && current_thread_id==1 && !in_interrupt_;}
-    // Main running the game's own code past the replayed startup checkpoints, outside an interrupt.
-    bool mainGameContext() const {return current_thread_id==1 && main_priority_admissions && !startup_scheduler_active && !in_interrupt_;}
-    LogicalTimer1 timer1;unsigned timer1_frame_writes=0,timer1_starts=0,timer1_polls=0,timer1_wait_polls=0,timer1_stops=0,timer1_vblanks=0,sound_tick_boundaries=0;
+    LogicalTimer1 timer1;unsigned timer1_starts=0,timer1_polls=0,timer1_wait_polls=0,timer1_stops=0,timer1_vblanks=0,sound_tick_boundaries=0;
     unsigned frame_limit=0;bool frame_budget_reached=false; // Optional probe frame budget (display flips).
     // Diagnostic float watch (probe: BT2_EE_WATCH_FLOAT=<hex address>:<limit>): the run stops at the first
     // guest call that finds the float at the address non-finite or above the limit in magnitude.
@@ -542,6 +543,9 @@ public:
     // Diagnostic call trace (probe: BT2_EE_CALL_TRACE): called before each guest call or jump the
     // dispatcher sees, with the source and target addresses. Never changes guest state.
     std::function<void(const R5900Context&,std::uint32_t,std::uint32_t)> on_guest_call;
+    // Comparison runs only (probe: BT2_EE_CALL_SET): called before on_guest_call and may change the call's argument
+    // registers, as a PCSX2 comparison session's --set steers the game.
+    std::function<void(R5900Context&,std::uint32_t,std::uint32_t)> on_guest_call_edit;
     // Diagnostic store watch (probe: BT2_EE_WATCH_QUADWORD): called before each 128-bit store to the address.
     std::uint32_t quadword_watch_address=0;std::function<void(const ProbeGpr&)> on_watched_quadword;
     const R5900Context* mainContext() const {return main_context_;}
@@ -552,14 +556,27 @@ public:
     // Each VIF1 transfer's words before it runs (diagnostics): a copy, never guest memory; a change to it
     // changes only what VU1 and the GS receive.
     std::function<void(std::span<std::uint32_t>)> on_vif1_transfer;
+    // Each VIF1 transfer's words before it runs, taken whole (60 fps recording): the hook may swap the vector for
+    // a spare buffer and returns where the same words now lie; the transfer runs from there.
+    std::function<std::span<const std::uint32_t>(std::vector<std::uint32_t>&)> take_vif1_transfer;
     bool vif1_running=false; // While a VIF1 transfer runs: what reaches the GS sink is VU1's and VIF1's output.
     std::function<void()> on_field_end; // At each VBLANK, before anything of the next field runs (state hash); never changes guest state.
     std::function<PadInput()> on_pad_input; // Live controller input, asked once per field; unset for scripted runs.
+    std::function<PadInput()> on_pad2_input; // Live input of a controller in port 2, asked before on_pad_input (none: port 2 empty, or BT2_PAD2_SCRIPT).
+    // Buttons pressed for the player in port 1 this field (a PadScript bit each, as PadInput::pressed), asked once per field
+    // after the controller's own input; added to what the game reads, not to the controller's state (quick start,
+    // probe/quick_start.h). padButtonsHeld still tells the player's own buttons.
+    std::function<std::uint16_t()> pad_presses;
+    std::function<void(unsigned field,const PadInput& input)> on_pad2_change; // Port 2's live input that changed, as on_pad_change.
+    bool padButtonsHeld() const; // A button of the controller in port 1 is held now (live or scripted).
+    std::function<void(unsigned field,const PadInput& input)> on_pad_change; // Live input whose buttons or sticks changed, with the pad script's field number.
+    // Online sessions' drift check (host/net_lockstep.h): each native service request's server, function and sent
+    // bytes, hashed in order; alike on two machines while their games go alike, whatever their settings and patches.
+    bool hash_service_requests=false;std::uint64_t service_request_hash=0xCBF29CE484222325ull;
     // Online play: with a second pad on (pad_second), asked once per field with the local controller; fills both players' controllers (it may
     // wait inside for the other side's). False: no exchange now (the local controller is player 1's, player 2's is neutral).
     std::function<bool(const PadInput& local,PadInput& player1,PadInput& player2)> on_pad_exchange;
     std::atomic<bool> pad_second{false};
-    std::function<void(unsigned field,std::uint16_t pressed)> on_pad_change; // Live input whose buttons changed, with the pad script's field number.
     unsigned graph_startup_phase=0;
     // Main's display re-initialization after the first archive load. The startup clear routine
     // (0x100624 -> 0x100258) runs again: 0 CSR reset, 1 CSR read, 2 IMR, 3 VSync handler removed,
@@ -581,32 +598,18 @@ public:
             || (!in_interrupt_ && main_priority_admissions && current_thread_id==1 && !startup_scheduler_active)) && context;
     }
     std::uint32_t vsync_flag=0,vsync_csr=0;unsigned frame_vsync_deliveries=0;
-    std::uint32_t display_intc_stat=0;
-    bool display_field=true; // Toggles at every VBlank; anchored to the original 0x271178 sample (field 1).
-    std::optional<GifDmaStaging> clear_repeat_gif;
+    // INTC_STAT's VBLANK bits: both latched at boot (the first boot's captured status, 12).
+    std::uint32_t display_intc_stat=0xC;
+    // Toggles at every VBlank; anchored to the original's samples: FIELD 1 at the first boot's VSync wait
+    // and at 0x271178 (the display re-initialization's field sample).
+    bool display_field=false;
+    unsigned display_clear_transfers=0; // GIF transfers of the display re-initialization's clear (phase 6).
+    std::uint32_t intcStatusPoll(std::uint8_t* rdram,R5900Context* context);
     // Frame-phase GS reset (the GS library reset routine 0x30FDC0, mode 0, called again after display
-    // setup for a new scene): CSR reset, CSR read, PutIMR, VSync handler removal, SetGsCrt. Separate
-    // from the startup sequence above; each step is checked by its program counter.
+    // setup for a new scene): CSR reset, CSR read, PutIMR, VSync handler removal, SetGsCrt. Diagnostic
+    // steps, separate from the startup sequence above.
     unsigned frame_gs_reset_step=0,frame_gs_resets=0;bool frame_vsync_handler_removed=false;
     std::array<std::uint32_t,3> frame_gs_crt_request{};std::uint32_t frame_vsync_handler=0;
-    bool frameGsResetStep(const R5900Context* context,unsigned step,std::uint32_t pc) const {
-        return frame_gs_reset_step==step && display_reset_phase==13 && gs_display_flips>=1 && current_thread_id==1
-            && !in_interrupt_ && context->pc==pc;
-    }
-    bool displayResetStep(const R5900Context* context,unsigned phase,std::uint32_t pc,std::uint32_t frame) const {
-        return display_reset_phase==phase && main_priority_admissions && current_thread_id==1 && !startup_scheduler_active
-            && !in_interrupt_ && graph_startup_phase==4 && gs_csr_reset_writes==1 && cri_rpc_calls==42
-            && context->pc==pc && context->r[29].low==initial_sp-frame;
-    }
-    // Main's second embedded-buffer load (0x100634 -> 0x320580), between the field sample and display setup.
-    bool embeddedReload() const {
-        return display_reset_phase==8 && main_priority_admissions && current_thread_id==1 && !startup_scheduler_active
-            && !in_interrupt_ && cri_rpc_calls==42 && iop_epoch==1;
-    }
-    bool displayVsyncWait(const R5900Context* context,std::uint32_t pc,std::uint32_t offset) const {
-        // SyncV without a callback polls INTC_STAT directly while cause 2 is disabled.
-        return !(intc_mask&4) && (displayResetStep(context,5,pc,656-offset) || displayResetStep(context,7,pc,96-offset));
-    }
     std::uint64_t graph_halfword_checkpoint=0;
     bool heap_allocation_supplied=false,heap_copy_supplied=false;
     unsigned heap_transfers=0,heap_dma_polls=0;
@@ -628,9 +631,7 @@ public:
             throw std::runtime_error("IOP heap bind evidence differs or repeated");
         heap_bind_supplied=true;
     }
-    unsigned serviceOperations() const {return cri_rpc_calls+cri_rpc_binds+ncmd_ready_calls+ncmd_rpc_binds+disc_rpc_calls+disc_rpc_binds+mc_rpc_binds+mc_rpc_calls+ post_cd.operations()+post_loadfile.operations()+native_module_loads+heap_binds+heap_calls+heap_frees+sound_rpc_binds+sound_rpc_calls+sounds_rpc_binds+sounds_rpc_calls+dbc_rpc_binds+dbc_rpc_calls;}
-    IntcCheckpoint gs_interrupt;
-    unsigned gs_field_reads=0;
+    unsigned serviceOperations() const {return cri_rpc_calls+cri_rpc_binds+ncmd_ready_calls+ncmd_rpc_binds+disc_rpc_calls+disc_rpc_binds+mc_rpc_binds+mc_rpc_calls+ post_cd.operations()+post_loadfile.operations()+module_loads.loads()+heap_binds+heap_calls+heap_frees+sound_rpc_binds+sound_rpc_calls+sounds_rpc_binds+sounds_rpc_calls+dbc_rpc_binds+dbc_rpc_calls;}
     // The GS library's reset path (ee_gs_privileged.cpp). The four counters mark the first reset's steps
     // (the startup checks read them); gs_resets counts every CSR reset.
     unsigned gs_csr_reset_writes=0,gs_csr_reads=0,gs_imr_writes=0,gs_crt_calls=0,gs_resets=0;
@@ -641,43 +642,56 @@ public:
     std::uint32_t gsPutImr(std::uint64_t mask,std::uint32_t pc);
     void gsSetCrt(std::uint64_t interlace,std::uint64_t mode,std::uint64_t field_mode,std::uint32_t pc);
     std::array<std::uint32_t,3> gs_crt_request{};
-    unsigned iop_epoch=0, reset_clear_writes=0, reset_ready_checkpoint_reads=0;
-    std::uint32_t reset_rpcinit=1, reset_subaddr=0x19600;
-    unsigned sif_stop_calls = 0, sif_reset_subaddr_reads = 0, reset_smflag_writes = 0;
+    // The SIF (services/sif_system.cpp): SMFLG as the IOP sets it and EE writes clear it, the kernel's
+    // software registers (0x80000000 + n), the SIF0 and SIF2 channels' control, the IOP boot (the BIOS's
+    // IOP is epoch 0, each reboot the next) and when the EE first saw it ready.
+    unsigned iop_epoch=0, iop_ready_epoch=0;
     std::uint32_t sif_smflag = 0;
-    std::uint32_t sif2_chcr = 0, sif2_qwc = 0;
+    std::array<std::uint32_t,32> sif_sregs{};
+    std::uint32_t sif0_chcr = 0, sif2_chcr = 0, sif2_qwc = 0;
+    unsigned sif_stop_calls = 0, sif_register_reads = 0, sif_register_writes = 0, sif_system_commands = 0;
+    std::uint32_t iopCommandBuffer() const {return iop_epoch?0x1E640u:0x19600u;} // SIFCMD's buffer: the BIOS's, then IOPRP300's.
+    bool handleSifSystemSyscall(std::uint8_t* rdram,std::uint32_t selector,R5900Context* context);
+    bool sifSystemCommand(std::uint8_t* rdram,R5900Context* context);
     unsigned scmd_bind_calls = 0, scmd_mmode_calls = 0;
     unsigned semaphore_polls = 0;
-    unsigned cd_init_calls = 0, cd_init_context_preservations = 0, cd_semaphores_created = 0;
-    unsigned sif_bind_callbacks = 0;
-    unsigned sif_bind_context_preservations = 0;
+    unsigned cd_init_calls = 0, cd_semaphores_created = 0;
+    unsigned sif_bind_callbacks = 0; // Binds of the BIOS's CD-init server.
     unsigned semaphore_deletions = 0;
     unsigned rpc_call_semaphores = 0;
     std::uint32_t rpc_call_sema_attributes = 0;
-    std::span<const std::uint8_t> sifIopMemory() const { return sif_iop_; }
     unsigned sif_dma_submissions = 0;
+    // sceSifSetDma's transfer id, for every transfer: the kernel numbers the transfers, the low byte is the
+    // descriptor count. The BIOS's boot made six before the game's first (captures: the first CHANGE_SADDR
+    // 0x701, the first bind 0x801, the CD-init call with its send data 0x902).
+    std::uint32_t submitSifDma(const R5900Context* context) {
+        return ((sif_dma_submissions++ + 7u) << 8) | static_cast<std::uint32_t>(context->r[5].low);
+    }
     std::uint32_t sif_ee_receive_address = 0;
+    // The boot's state, as the BIOS left it (captures): SIFCMD's buffer in software register 0, the DMAC
+    // status (D_STAT: SIF1's channel interrupt, SIF2 masked) and SIF0's chain receive running.
     void supplySifCommand(std::uint32_t word) {
         if (!dma5_control_supplied_ || sif_command_supplied_ || word != 0x19600)
             throw std::runtime_error("SIF checkpoint differs or was already supplied");
-        sif_command_word_ = word;
+        sif_sregs[0] = word;
         sif_command_supplied_ = true;
     }
-    unsigned sif_command_reads = 0;
     void supplyDmaStatus(std::uint32_t word) {
         if (dma_status_supplied_ || word != 0x00800040)
             throw std::runtime_error("Unsupported/repeated DMA status checkpoint");
-        dma_status_word_ = word;
+        dma_cis = word & 0xFFFF;
         dmac_mask = word & 0xFFFF0000;
         dma_status_supplied_ = true;
     }
     void supplyDma5Control(std::uint32_t word) {
         if (!dma_status_supplied_ || dma5_control_supplied_ || word != 0x184)
             throw std::runtime_error("Unsupported/repeated DMA 5 control checkpoint");
-        dma5_control_word_ = word;
+        sif0_chcr = word;
         dma5_control_supplied_ = true;
     }
     unsigned dma_status_reads = 0, dma5_control_reads = 0;
+    // D_STAT's channel status bits (CIS): set when a GIF or VIF1 transfer completes, cleared by writing 1.
+    std::uint32_t dma_cis = 0;
     struct DmacHandler { std::uint32_t channel, address, arg, gp; };
     std::vector<DmacHandler> dmac_handlers;
     std::vector<std::uint32_t> dmac_handler_order;
@@ -693,15 +707,8 @@ public:
     bool ipuRead(std::uint32_t address,std::uint32_t& value);
     bool ipuWrite(std::uint32_t address,std::uint32_t value);
     // Emitted slow-path memory ABI; unsupported MMIO still fails explicitly.
-    void Store128(std::uint8_t* rdram,R5900Context* context,std::uint32_t address,const ProbeGpr& value) {
-        if(address==0x10005000 && context->r[29].low==initial_sp-32
-            && ((vif_startup.phase==3 && context->pc==0x30FFB4) || (vif_startup.phase==4 && context->pc==0x30FFBC))) {
-            const auto expected=read128(rdram,0x3680A0+(vif_startup.phase-3)*16);
-            if(value.low!=expected.low || value.high!=expected.high)throw UnsupportedGuestMemory(address,16);
-            std::array<std::uint32_t,4> words;std::memcpy(words.data(),&value,16);
-            vif_startup.consume(words);++vif_startup.phase;return;
-        }
-        if(address==0x10005000 && frameGifContext()) {checkMemory(rdram,0,0);vif1FifoWrite(value);return;}
+    void Store128(std::uint8_t* rdram,R5900Context*,std::uint32_t address,const ProbeGpr& value) {
+        if(address==0x10005000 && !in_interrupt_) {checkMemory(rdram,0,0);vif1FifoWrite(value);return;}
         if(address==0x10007010 && ipuContext()) {
             std::array<std::uint32_t,4> words;std::memcpy(words.data(),&value,16);
             try {ipu.writeFifo(address,words);} catch(const std::runtime_error& e) {std::cerr<<"IPU refused: "<<e.what()<<std::endl;throw UnsupportedGuestMemory(address,16);}
@@ -709,11 +716,16 @@ public:
         }
         write128(rdram,address,value); // Other FIFO/MMIO paths still reject through checked RAM bounds.
     }
-    void writeVuFbrst(R5900Context* context,std::uint32_t value) {
-        if(context->pc!=0x30FF90 || context->r[29].low!=initial_sp-32 || vif_startup.phase!=2 || value!=0x200)
-            throw std::runtime_error("Unsupported VU control write");
-        ++vif_startup.vu_resets;vif_startup.phase=3;context->vu0_fbrst=value&0xC0C;
-    }
+    void writeVuFbrst(R5900Context* context,std::uint32_t value);
+    // General register behavior (ee_hardware_registers.cpp): false or empty for other addresses.
+    bool timer1Store(std::uint32_t address,std::uint32_t value);
+    std::optional<std::uint32_t> timer1Load(std::uint8_t* rdram,R5900Context* context,std::uint32_t address);
+    bool timer2Store(const R5900Context* context,std::uint32_t address,std::uint32_t value);
+    std::optional<std::uint32_t> timer2Load(const R5900Context* context,std::uint32_t address);
+    std::uint32_t timer2Mode() const {return timer2.started()?timer2.mode():timer2_mode_;} // MODE as a read would see it.
+    std::optional<std::uint32_t> timer3Load(std::uint32_t address);
+    bool dmacStore(std::uint32_t address,std::uint32_t value);
+    bool vifGifControlStore(std::uint32_t address,std::uint32_t value);
     void handleBreak(std::uint8_t*,R5900Context*) {
         throw std::runtime_error("Unsupported guest BREAK instruction");
     }
@@ -741,9 +753,9 @@ public:
         return false; // Run to a checked boundary, rather than pretending to schedule the EE.
     }
     unsigned checkpointLimit() const {return checkpoint_limit ? checkpoint_limit : gs_display_flips ? frame_checkpoint_limit : post_cd.supplied ? 2000000u : 1000000u;}
-    // `count` checkpoints at once, for a native function that stands for a generated loop (native_functions.cpp):
-    // taken only when none of them would stop the run or deliver main's busy-field VBlank (false: nothing is counted
-    // and the caller runs the generated code instead). (oric212/BT2-Recomp 7a4c3be)
+    // `count` checkpoints at once, for a native function that stands for a generated loop
+    // (native_functions.cpp): taken only when none of them would stop the run or deliver main's
+    // busy-field VBlank (false: nothing is counted and the caller runs the generated code instead).
     bool takeCheckpoints(std::uint64_t count) {
         if (!count) return true;
         const bool fresh = gs_display_flips != checkpoint_flips_ || vblank_deliveries != checkpoint_fields_;
@@ -780,18 +792,7 @@ public:
     unsigned cri_rpc_binds=0,cri_rpc_calls=0;
     unsigned ncmd_bind_semaphores=0,ncmd_rpc_binds=0,ncmd_ready_calls=0,ncmd_read_calls=0;
     bool ncmd_bind_supplied=false;
-    void supplyNcmdBind(std::span<const std::uint8_t> b) {
-        const std::array<unsigned,16> expected={0,0,0x80000008,0,0,0x203A97C0,0,0x369590,0x80000009,0x43418,0x43DB8,0,0,0,0,0};
-        if(ncmd_bind_supplied || b.size()!=sizeof(expected) || std::memcmp(b.data(),expected.data(),sizeof(expected)))throw std::runtime_error("Invalid command bind evidence");
-        ncmd_bind_supplied=true;
-    }
     bool disc_bind_supplied=false;
-    void supplyDiscBind(std::span<const std::uint8_t> bundle) {
-        const std::array<std::uint32_t,16> reply={0,0,0x80000008,0,0,0x203A97C0,0,0x3A8780,0x80000009,0x433D0,0x441C8,0,0,0,0,0};
-        if(disc_bind_supplied || bundle.size()!=sizeof(reply) || std::memcmp(bundle.data(),reply.data(),sizeof(reply)))
-            throw std::runtime_error("Invalid disc-search bind evidence");
-        disc_bind_supplied=true;
-    }
     struct Semaphore { std::uint32_t count, maximum, option; bool deleted = false; };
     // Bounded bootstrap objects; no wait queues or scheduling implementation.
     std::vector<Semaphore> semaphores;
@@ -811,7 +812,6 @@ public:
     std::uint64_t startup_quadword_writes = 0, startup_byte_writes = 0;
     std::uint64_t kernel_word_writes = 0;
     unsigned timer3_mode_reads = 0, timer2_mode_reads = 0, timer2_mode_writes = 0;
-    std::uint32_t timer2_mode_after_write = 0;
     unsigned cache_requests = 0, instruction_cache_invalidations = 0;
     unsigned kernel_dispatch_validations = 0;
     unsigned returns = 0, guest_calls = 0;
@@ -823,6 +823,8 @@ public:
     std::array<std::uint32_t,16384> recently_entered_{},recently_completed_{};
     void noteEntered(std::uint32_t target) {auto& slot=recently_entered_[(target>>2)&16383];if(slot!=target){slot=target;entered_functions.insert(target);}}
     void noteCompleted(std::uint32_t target) {auto& slot=recently_completed_[(target>>2)&16383];if(slot!=target){slot=target;completed_functions.insert(target);}}
+    // Stores through the runtime's accessors (diagnostics). Generated code stores to main RAM inline
+    // (ps2_runtime_macros.h), except halfwords, so these count those only when ps2GuestRamChecked is set.
     std::uint64_t halfword_writes=0;
     std::uint64_t doubleword_writes = 0, word_writes = 0;
     std::uint64_t byte_writes = 0, quadword_writes = 0;
@@ -835,35 +837,38 @@ public:
     std::uint64_t interior_entry_dispatches=0; // Dispatches that entered a function at an interior entry.
     bool interior_entries_disabled=false; // BT2_NO_INTERIOR_ENTRIES: dispatch knows function starts only (diagnostic comparison).
 private:
-    void receiveFirstRpcBind(std::uint8_t* rdram, R5900Context* context);
     // An IOP->EE SIF command handler call: packet header at the EE command buffer (0x3A94C0),
     // run on a CPU copy below the interrupted stack, as RPC_END is.
     void deliverEeCommand(std::uint8_t* rdram,R5900Context* context,std::uint32_t handler,std::uint32_t argument);
     void deliverRpcEnd(std::uint8_t* rdram, R5900Context* context,
-                       std::uint32_t client = 0x3A87A8, unsigned semaphore = 3,
-                       std::uint32_t server = 0x3F570, std::uint32_t buffer = 0x3FB20);
+                       std::uint32_t client, unsigned semaphore, std::uint32_t server, std::uint32_t buffer);
     // Native SIF RPC services (runtime/services/). A server's handles are the opaque IOP addresses
-    // the EE stores at bind time; calls route by the handle in the client (client+36).
+    // the EE stores at bind time; calls route by the handle in the client (client+36). Each IOP boot
+    // has its own servers: the BIOS's modules (boot 0) until the reset, IOPRP300's (boot 1) after it.
     struct NativeServer {
-        std::uint32_t id,server,buffer,bind_token;bool native_bind;
+        std::uint32_t id,server,buffer,boot;
     };
     static constexpr std::uint32_t sif_receive_buffer=0x3A94C0; // EE SIF command receive buffer.
-    std::array<NativeServer,14> native_servers_{{
-        {0x80000597,0x433D0,0x441C8,0x740001,true},  // CDVD file search
-        {0x80000595,0x43418,0x43DB8,0x760001,true},  // CDVD N-commands
-        {0x80000593,0x434F0,0x439A8,0,false},        // CDVD S-commands (bound with CD init)
-        {0x80000001,0x47788,0x477D0,0x70001,true}, // FILEIO file server
-        {0x80000400,0x536F8,0x532B0,0x70001,true},   // MCSERV memory card
-        {0x80001300,0x62DE0,0x62F08,0,true},          // DBCMAN main
-        {0x8000131C,0x62E28,0x62F98,0,true},          // DBCMAN (bound, unused)
-        {0x8000131E,0x62E70,0x65028,0,true},          // DBCMAN port 1
-        {0x8000131F,0x62EB4,0x650B8,0,true},          // DBCMAN port 0
-        {0x80000003,0x48438,0x48480,0x40001,true},    // IOP heap
-        {0x80000006,0x22568,0x225B0,0,false},         // LOADFILE (bound with the captured replay)
-        {0x80000701,0xA15E0,0xA1C30,0x60001,true},    // SDRDRV sound driver
-        {0x02000004,0x1E5D90,0x1D16E0,0x60003,true},  // SOUNDS
-        {0x90000200,0x1B5D30,0x1B57C0,0x780001,true}, // CRI ADX
+    std::array<NativeServer,17> native_servers_{{
+        {0x80000592,0x3F570,0x3FB20,0},   // CDVD init (the BIOS's)
+        {0x80000593,0x3F690,0x3F6D8,0},   // CDVD S-commands (the BIOS's)
+        {0x80000592,0x43388,0x441B8,1},   // CDVD init
+        {0x80000597,0x433D0,0x441C8,1},   // CDVD file search
+        {0x80000595,0x43418,0x43DB8,1},   // CDVD N-commands
+        {0x80000593,0x434F0,0x439A8,1},   // CDVD S-commands
+        {0x80000001,0x47788,0x477D0,1},   // FILEIO file server
+        {0x80000400,0x536F8,0x532B0,1},   // MCSERV memory card
+        {0x80001300,0x62DE0,0x62F08,1},   // DBCMAN main
+        {0x8000131C,0x62E28,0x62F98,1},   // DBCMAN (bound, unused)
+        {0x8000131E,0x62E70,0x65028,1},   // DBCMAN port 1
+        {0x8000131F,0x62EB4,0x650B8,1},   // DBCMAN port 0
+        {0x80000003,0x48438,0x48480,1},   // IOP heap
+        {0x80000006,0x22568,0x225B0,1},   // LOADFILE
+        {0x80000701,0xA15E0,0xA1C30,1},   // SDRDRV sound driver
+        {0x02000004,0x1E5D90,0x1D16E0,1}, // SOUNDS
+        {0x90000200,0x1B5D30,0x1B57C0,1}, // CRI ADX
     }};
+    unsigned first_bind_epoch_=0; // The IOP boot whose first bind request was answered.
     const NativeServer* nativeServerById(std::uint32_t id) const;
     const NativeServer* nativeServerByHandle(std::uint32_t handle) const;
     bool decodeSifRpc(std::uint8_t* rdram,const R5900Context* context,SifRpcRequest& out);
@@ -894,7 +899,7 @@ private:
     bool native_sounds_started_=false;
     unsigned native_sounds_banks_=0; // Sound banks loaded by SOUNDS 0x20 and not unloaded by 0x30 (status word 5).
     std::uint32_t native_cri_players_=0; // Live 0x408 player slots (bit n); a new player takes the lowest free one.
-    std::map<std::uint32_t,NativeFile> native_files_;std::uint32_t native_next_fd_=1;
+    std::map<std::uint32_t,NativeFile> native_files_;
     std::array<std::uint32_t,2> native_fileio_buffers_{};std::uint32_t native_fileio_next_buffer_=0;
 public:
     unsigned native_disc_requests=0,native_fileio_requests=0,native_card_requests=0,native_pad_requests=0,native_pad_transfers=0,native_other_binds=0;
@@ -908,42 +913,25 @@ public:
     AudioMixer audio_mixer;
     SoundSampler sound_sampler; // Effects: banks, sound memory and voices behind SOUNDS and the sound driver.
     std::function<void(std::span<const std::int16_t>)> on_audio_field;
-    std::uint64_t audio_fields=0,audio_stream_bytes=0,audio_single_stream_bytes=0; // `single`: of one-channel streams.
+    std::uint64_t audio_fields=0,audio_stream_bytes=0,audio_speech_stream_bytes=0; // `speech`: of one-channel streams.
     void nativePadVblank(std::uint8_t* rdram);
     void nativeCriVblank(const R5900Context* interrupted);
     bool handleNativeDmaStat(R5900Context* context);
     const std::vector<std::uint8_t>& nativeIopMemory() const {return native_iop_ram_;}
     bool handleNativeSifDma(std::uint8_t* rdram,R5900Context* context);
 private:
-    void receiveFreshLoadfile(std::uint8_t* rdram,R5900Context* context);
-    void receiveFreshScmd(std::uint8_t* rdram,R5900Context* context);
-    void receiveFreshCd(std::uint8_t* rdram,R5900Context* context);
-    void receiveFirstCdInit(std::uint8_t* rdram, R5900Context* context);
-    void receiveScmdBind(std::uint8_t* rdram, R5900Context* context);
-    void receiveScmdMmode(std::uint8_t* rdram,R5900Context* context);
-    bool gif_dma_supplied_=false;
-    bool gs_interrupt_supplied_=false,gs_field_supplied_=false;
     bool reset_submission_supplied_=false, reset_ready_supplied_=false;
     std::array<std::uint8_t,104> reset_request_{};
     bool sif_stop_supplied_ = false, sif_reset_subaddr_supplied_ = false, reset_smflag_supplied_ = false;
-    bool scmd_mmode_supplied_ = false;
-    std::array<std::uint8_t,64> scmd_mmode_reply_{};
-    bool scmd_bind_supplied_ = false;
-    std::array<std::uint8_t,64> scmd_reply_{};
+    bool scmd_mmode_supplied_ = false, scmd_bind_supplied_ = false;
     bool cd_init_supplied_ = false, cd_semaphores_supplied_ = false;
-    std::array<std::uint8_t, 88> cd_init_bundle_{};
-    bool sif_call_sema_supplied_ = false;
-    std::vector<std::uint8_t> sif_bind_iop_;
-    std::array<std::uint8_t, 64> sif_bind_reply_{};
+    bool sif_call_sema_supplied_ = false, sif_bind_supplied_ = false;
 
-    std::vector<std::uint8_t> sif_iop_;
-    std::uint32_t sif_dma_result_ = 0;
+    bool sif_dma_supplied_ = false;
     bool sif_rpc_supplied_ = false;
     bool rpc_end_callback_active_ = false;
     bool sif_command_supplied_ = false;
-    std::uint32_t sif_command_word_ = 0;
     bool dma_status_supplied_ = false, dma5_control_supplied_ = false;
-    std::uint32_t dma_status_word_ = 0, dma5_control_word_ = 0;
     bool osd_config_supplied = false, osd_readback_supplied = false;
     std::uint32_t osd_config_word = 0;
     std::uint64_t addIntcHandler(std::uint32_t cause, std::uint32_t address, std::uint32_t arg, std::uint32_t gp) {
@@ -957,6 +945,13 @@ private:
     void verifyKernelBinding(std::uint32_t address);
     std::unordered_map<std::uint32_t, std::vector<std::uint8_t>> kernel_code_bindings_;
     std::unordered_map<std::uint32_t, std::vector<std::uint8_t>> overlay_code_bindings_;
+    std::uint32_t overlay_bindings_begin_=UINT32_MAX,overlay_bindings_end_=0; // The range overlay bindings cover.
+    // Dispatch's lookup in front of functions_ and interior_entries_, direct-mapped by the target (the
+    // function and the function counted as entered); every registration or replacement clears it.
+    struct DispatchSlot {std::uint32_t target=UINT32_MAX,counted=0;RecompiledFunction function=nullptr;};
+    std::array<DispatchSlot,16384> dispatch_cache_{}; // (16384: with fewer the overlay's and the main program's functions shared slots, measured on Android)
+    bool dispatch_cache_used_=false;
+    void clearDispatchCache() {if(dispatch_cache_used_){dispatch_cache_.fill({});dispatch_cache_used_=false;}}
     // An aligned word of main RAM, or null for every other address (devices, scratchpad, kernel
     // views, unaligned or out-of-range accesses), which take the checked paths.
     std::uint8_t* ramWord(std::uint8_t* rdram,std::uint32_t address) {
@@ -976,8 +971,7 @@ private:
     void runInterpretedInstruction(std::uint8_t* rdram, R5900Context* context, std::uint32_t pc, std::uint32_t word, bool& vu_flags_reported);
     bool interpretControl(std::uint8_t* rdram, R5900Context* context, std::uint32_t pc, std::uint32_t word,
                           std::uint32_t start, std::uint32_t end, bool& vu_flags_reported);
-    std::vector<std::uint8_t> memory_, kernel_snapshot_, startup_kernel_payload_;
-    std::set<std::uint32_t> kernel_reads_logged_;
+    std::vector<std::uint8_t> memory_, startup_kernel_payload_;
     std::vector<std::uint8_t> scratchpad_ = std::vector<std::uint8_t>(scratchpad_size);
     std::unordered_map<std::uint32_t, std::uint32_t> kernel_patch_words_;
     std::uint32_t kernel_patch_start_ = 0, kernel_patch_end_ = 0;

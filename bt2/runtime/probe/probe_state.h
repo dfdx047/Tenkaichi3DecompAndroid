@@ -2,20 +2,15 @@
 #include "ee/ee_runtime.h"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <stdexcept>
 #include <vector>
 
-// Shared state of the entry probe (entry_probe.cpp runs the stages below in order): the replayed
-// checkpoint selected by the number of evidence arguments, and the boundary where the run stopped.
+// Shared state of the entry probe (entry_probe.cpp runs the stages below in order): the boundary
+// where the run stopped.
 
-// Each optional evidence argument enables one more replayed startup checkpoint (see the usage text).
-struct ProbeModes {
-    int argc=0;
-    bool snapshot,timer,timer2,intc,readback,osd,osd_readback,dma_status,dma5,sif,sif_dma,sif_rpc,bind,cd;
-    static ProbeModes fromArgc(int argc) {
-        return {argc,argc>=4,argc>=5,argc>=6,argc>=7,argc>=8,argc>=9,argc>=10,argc>=11,argc>=12,argc>=13,argc>=14,argc>=15,argc>=16,argc>=17};
-    }
-};
+// The program, the guest image, the report, 20 evidence files, the disc image and the command bind.
+inline constexpr int probe_argument_count=3; // STOP_REPORT DISC_IMAGE
 
 // The checked boundary where the generated entry stopped.
 struct ProbeStop {
@@ -32,30 +27,31 @@ inline void require(bool value,const char* message) {
     if(!value)throw std::runtime_error(message);
 }
 
-// Evidence inputs (probe_inputs.cpp): captured words and bundles replayed into the runtime, in the
-// order the startup reaches them. loadStartupEvidence returns the OSD configuration word.
-std::uint32_t loadStartupEvidence(EeRuntime& runtime,const ProbeModes& modes,char** argv);
-void loadContinuationEvidence(EeRuntime& runtime,const ProbeModes& modes,char** argv);
-void loadScmdEvidence(EeRuntime& runtime,char** argv);
+// Evidence inputs (probe_inputs.cpp): the boot's state and the captures the native services' answers
+// are checked against, in the order the startup reaches them.
+void loadStartupEvidence(EeRuntime& runtime,char** argv);
 
 // Generated-code bindings (startup_bindings.cpp).
 void registerStartupFunctions(EeRuntime& runtime);
-void registerKernelPayloads(EeRuntime& runtime,const ProbeModes& modes);
+void registerKernelPayloads(EeRuntime& runtime);
 void registerSelectedStartup(EeRuntime& runtime);  // selected_bindings.cpp
 void registerSelectedOverlays(EeRuntime& runtime); // overlay_bindings.cpp
+// BT2_REPLAY_CALL: one guest function on a state captured from PCSX2 (call_replay.cpp).
+void replayCall(EeRuntime& runtime,const R5900Context& prepared,const std::string& spec);
+// GS memory as the GPU renderer has drawn it (set where the renderer is attached; empty without one).
+extern std::function<std::vector<std::uint32_t>()> probe_gs_memory;
+// BT2_EE_CALL_SUMS: the field, flips, a word and range checksums at every call from one call address (call_sums.cpp).
+void installCallSums(EeRuntime& runtime,const std::string& spec);
+// BT2_EE_CALL_RAM: EE RAM written whole before the n-th call from one call address (call_ram.cpp).
+void installCallRam(EeRuntime& runtime,const std::string& spec);
+// BT2_EE_CALL_SET: registers set at a function's n-th entry, as a comparison session's --set (call_set.cpp).
+void installCallSet(EeRuntime& runtime,const std::string& spec);
+// BT2_RPC_LOG: every SIF RPC request and synchronous reply, as a comparison session's service log (rpc_log.cpp).
+void installRpcLog(EeRuntime& runtime,const std::string& file);
 
 // Checkpoint validation (checkpoint_checks.cpp): each throws if the reached state differs.
-void checkCdContinuation(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop);
 void checkRuntimeBoundary(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop);
-void checkBindContinuation(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,const std::vector<std::uint8_t>& kernel_before);
-void checkEntryBoundary(EeRuntime& runtime,R5900Context& context,const ProbeModes& modes,const ProbeStop& stop,
-    const std::vector<std::uint8_t>& kernel_before,const std::vector<std::uint8_t>& image,const std::array<std::uint32_t,5>& args);
 
-// Reports (probe_reports.cpp): the private JSON stop report at argv[2] and its evidence sidecars.
-void writeCdReport(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,char** argv);
+// Reports (probe_reports.cpp): the private JSON stop report at argv[1] and its evidence sidecars.
 void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,char** argv);
 void writeEvidenceDumps(EeRuntime& runtime,char** argv);
-void writeBindReport(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,char** argv);
-void writeEntryReport(EeRuntime& runtime,R5900Context& context,const ProbeModes& modes,const ProbeStop& stop,
-    const std::array<std::uint32_t,5>& args,char** argv);
-void printEntrySummary(R5900Context& context,const ProbeModes& modes,const ProbeStop& stop);

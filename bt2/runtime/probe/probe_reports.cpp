@@ -56,38 +56,6 @@ std::string jsonStartupThreads(const EeRuntime& runtime) {
 }
 }
 
-void writeCdReport(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,char** argv) {
-    const auto stop_selector=stop.selector;
-    const auto stop_target=stop.target;
-    const auto stop_source=stop.source;
-    const auto stop_resume=stop.resume;
-    std::ofstream report(argv[2]);
-    if (!report) throw std::runtime_error("Could not write CD continuation report");
-    report << "{\"status\":\"blocked at unsupported syscall\",\"entry_executed\":true,\"game_booted\":false,\"pc\":" << context.pc << ",\"selector\":" << stop_selector
-        << ",\"target\":" << stop_target << ",\"source_pc\":" << stop_source
-        << ",\"resume_pc\":" << stop_resume << ",\"calls\":" << runtime.guest_calls
-        << ",\"distinct_ee_entered\":" << std::count_if(runtime.entered_functions.begin(),runtime.entered_functions.end(),[](auto a){return a<0x80000000;})
-        << ",\"distinct_ee_completed\":" << std::count_if(runtime.completed_functions.begin(),runtime.completed_functions.end(),[](auto a){return a<0x80000000;})
-        << ",\"ee_entered_addresses\":" << jsonEEAddresses(runtime.entered_functions)
-        << ",\"ee_completed_addresses\":" << jsonEEAddresses(runtime.completed_functions)
-        << ",\"distinct_kernel_entered\":" << std::count_if(runtime.entered_functions.begin(),runtime.entered_functions.end(),[](auto a){return a>=0x80000000;})
-        << ",\"distinct_kernel_completed\":" << std::count_if(runtime.completed_functions.begin(),runtime.completed_functions.end(),[](auto a){return a>=0x80000000;})
-        << ",\"returns\":" << runtime.returns << ",\"words\":" << runtime.word_writes
-        << ",\"doublewords\":" << runtime.doubleword_writes << ",\"bytes\":" << runtime.byte_writes
-        << ",\"quads\":" << runtime.quadword_writes << ",\"cache_lines\":" << runtime.data_cache_lines
-        << ",\"aliases\":" << runtime.uncached_word_accesses << ",\"byte_aliases\":" << runtime.uncached_byte_accesses
-        << ",\"waits\":" << runtime.semaphore_waits << ",\"signals\":" << runtime.semaphore_signals
-        << ",\"semas\":" << runtime.semaphores.size() << ",\"sp\":" << context.r[29].low
-        << ",\"lo\":" << context.lo << ",\"cd_init_calls\":" << runtime.cd_init_calls
-        << ",\"deletions\":" << runtime.semaphore_deletions
-        << ",\"polls\":" << runtime.semaphore_polls << ",\"cd_semaphores\":" << runtime.cd_semaphores_created
-        << ",\"arguments\":[" << GPR_U32(&context, 4) << "," << GPR_U32(&context, 5) << "]"
-        << ",\"descriptor_words\":[";
-    for (unsigned index = 0; index < (stop_target ? 0u : 6u); ++index)
-        report << (index ? "," : "") << runtime.read32(runtime.memory().data(), GPR_U32(&context, 4) + index * 4);
-    report << "]}\n";
-}
-
 void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,char** argv) {
     const auto execution_budget_exhausted=stop.execution_budget_exhausted;
     const auto stop_address=stop.address;
@@ -96,7 +64,7 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
     const auto stop_target=stop.target;
     const auto stop_source=stop.source;
     const auto stop_resume=stop.resume;
-    std::ofstream report(argv[2]);
+    std::ofstream report(argv[1]);
     if (!report) throw std::runtime_error("Could not write SCMD report");
     report << "{\"status\":\"blocked at checked runtime boundary\",\"entry_executed\":true,\"game_booted\":false,\"pc\":" << context.pc
         << ",\"selector\":" << stop_selector << ",\"target\":" << stop_target << ",\"source_pc\":" << stop_source
@@ -104,12 +72,12 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
         << ",\"interior_entry_dispatches\":" << runtime.interior_entry_dispatches
         << interpreterReport(runtime)
         << ",\"sound_tick_boundaries\":" << runtime.sound_tick_boundaries << ",\"timer1_starts\":" << runtime.timer1_starts << ",\"frame_budget_reached\":" << (runtime.frame_budget_reached?1:0) << ",\"timer1_counting\":" << (runtime.timer1.counting()?1:0) << ",\"timer1_mode\":" << runtime.timer1.mode() << ",\"timer1_polls\":" << runtime.timer1_polls
-        << ",\"frame_gif_starts\":" << runtime.frame_gif.starts << ",\"frame_gif_chain_starts\":" << runtime.frame_gif.chain_starts << ",\"frame_gif_bytes\":" << runtime.frame_gif.bytes << ",\"frame_syncs\":" << runtime.frame_syncs
+        << ",\"frame_gif_starts\":" << runtime.gif_channel.starts << ",\"frame_gif_chain_starts\":" << runtime.gif_channel.chain_starts << ",\"frame_gif_bytes\":" << runtime.gif_channel.bytes << ",\"frame_syncs\":" << runtime.frame_syncs
         << ",\"vif1_unpacks\":" << runtime.vif1.unpacks << ",\"vif1_programs\":" << runtime.vif1.programs << ",\"vu1_runs\":" << runtime.vif1.vu.runs
         << ",\"vu1_instructions\":" << runtime.vif1.vu.instructions << ",\"vu1_native_runs\":" << runtime.vif1.vu.native_runs << ",\"vu1_hand_written_runs\":" << runtime.vif1.vu.hand_written_runs << ",\"vu1_verified_runs\":" << runtime.vif1.vu.verified_runs << ",\"vu1_kicks\":" << runtime.vif1.vu.kicks << ",\"vu1_kick_hash\":\"" << std::hex << runtime.vif1.vu.kick_hash << std::dec << "\""
         << ",\"vu1_early_q_reads\":" << runtime.vif1.vu.early_q_reads << ",\"vu1_early_clip_reads\":" << runtime.vif1.vu.early_clip_reads
         << ",\"vif1_starts\":" << runtime.frame_vif1.starts << ",\"vif1_tags\":" << runtime.frame_vif1.tags << ",\"vif1_codes\":" << runtime.frame_vif1.codes << ",\"vif1_directs\":" << runtime.frame_vif1.directs << ",\"vif1_direct_qwords\":" << runtime.frame_vif1.direct_qwords << ",\"vif1_blocked_code\":" << runtime.frame_vif1.blocked_code << ",\"vif1_blocked_tag\":" << runtime.frame_vif1.blocked_tag << ",\"vif1_blocked_tadr\":" << runtime.frame_vif1.blocked_tadr
-        << ",\"gs_transfers\":" << runtime.gif_dma.gs.transfers << ",\"gs_register_writes\":" << runtime.gif_dma.gs.register_writes
+        << ",\"gs_transfers\":" << runtime.gs_sink.transfers << ",\"gs_register_writes\":" << runtime.gs_sink.register_writes
         << ",\"frame_gs_resets\":" << runtime.frame_gs_resets << ",\"frame_gs_reset_step\":" << runtime.frame_gs_reset_step << ",\"frame_gs_crt_request\":[" << runtime.frame_gs_crt_request[0] << "," << runtime.frame_gs_crt_request[1] << "," << runtime.frame_gs_crt_request[2] << "],\"frame_vsync_handler_removed\":" << (runtime.frame_vsync_handler_removed?1:0) << ",\"frame_vsync_handler\":" << runtime.frame_vsync_handler
                 << ",\"gs_display_flips\":" << runtime.gs_display_flips << ",\"gs_display_writes\":" << runtime.gs_display_writes
         << ",\"gs_pmode\":" << runtime.gs_privileged[0] << ",\"gs_dispfb2\":" << runtime.gs_privileged[9] << ",\"gs_display2\":" << runtime.gs_privileged[10] << ",\"gs_dispfb1\":" << runtime.gs_privileged[7] << ",\"gs_display1\":" << runtime.gs_privileged[8]
@@ -127,13 +95,13 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
         << ",\"bytes\":" << runtime.byte_writes << ",\"quads\":" << runtime.quadword_writes
         << ",\"waits\":" << runtime.semaphore_waits << ",\"signals\":" << runtime.semaphore_signals
         << ",\"deletions\":" << runtime.semaphore_deletions << ",\"dma_disables\":" << runtime.dmac_disable_calls
-        << ",\"dma_removals\":" << runtime.dmac_removals << ",\"media_mode_calls\":" << runtime.scmd_mmode_calls
-        << ",\"sif_stops\":" << runtime.sif_stop_calls << ",\"reset_subaddr_reads\":" << runtime.sif_reset_subaddr_reads
-        << ",\"smflag_writes\":" << runtime.reset_smflag_writes
-        << ",\"reset_clear_writes\":" << runtime.reset_clear_writes << ",\"iop_epoch\":" << runtime.iop_epoch
+        << ",\"dma_removals\":" << runtime.dmac_removals << ",\"media_mode_calls\":" << runtime.scmd_mmode_calls << ",\"first_cd_init_calls\":" << runtime.cd_init_calls
+        << ",\"sif_stops\":" << runtime.sif_stop_calls << ",\"sif_register_reads\":" << runtime.sif_register_reads
+        << ",\"sif_register_writes\":" << runtime.sif_register_writes << ",\"sif_system_commands\":" << runtime.sif_system_commands
+        << ",\"sif_smflag\":" << runtime.sif_smflag << ",\"iop_epoch\":" << runtime.iop_epoch
         << ",\"halfwords\":" << runtime.halfword_writes << ",\"gs_reset_writes\":" << runtime.gs_csr_reset_writes
         << ",\"gs_imr_writes\":" << runtime.gs_imr_writes << ",\"gs_crt_calls\":" << runtime.gs_crt_calls
-        << ",\"native_module_loads\":" << runtime.native_module_loads
+        << ",\"native_module_loads\":" << runtime.module_loads.loads()
         << ",\"native_module_request\":" << std::quoted(runtime.native_module_request)
         << ",\"heap_transfers\":" << runtime.heap_transfers << ",\"heap_dma_polls\":" << runtime.heap_dma_polls
         << ",\"console_messages\":" << runtime.ee_console_messages.size()
@@ -218,7 +186,7 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
         << "," << gameStarterReport() << ",\"sounds_bank_replacements\":" << runtime.sounds_bank_replacements << ",\"sound_effects_played\":" << runtime.sound_sampler.played << ",\"sound_effects_looping\":" << runtime.sound_sampler.looping << ",\"sound_effects_kept\":" << runtime.sound_sampler.kept << ",\"sound_effects_kept_refused\":" << runtime.sound_sampler.kept_refused
         << ",\"sound_effects_stopped\":" << runtime.sound_sampler.stopped << ",\"sound_effects_stops_unmatched\":" << runtime.sound_sampler.stops_unmatched << ",\"sound_effects_silenced\":" << runtime.sound_sampler.silenced
         << ",\"sound_voices_peak\":" << runtime.sound_sampler.peak_voices << ",\"sound_voices_stolen\":" << runtime.sound_sampler.stolen
-        << ",\"audio_fields\":" << runtime.audio_fields << ",\"audio_stream_bytes\":" << runtime.audio_stream_bytes << ",\"audio_single_stream_bytes\":" << runtime.audio_single_stream_bytes << ",\"audio_voice_samples\":" << runtime.audio_mixer.voice_samples << ",\"audio_underruns\":" << runtime.audio_mixer.underruns
+        << ",\"audio_fields\":" << runtime.audio_fields << ",\"audio_stream_bytes\":" << runtime.audio_stream_bytes << ",\"audio_speech_stream_bytes\":" << runtime.audio_speech_stream_bytes << ",\"cri_stream_mixes\":[" << [&]{std::string s;for(const auto& [key,bytes]:runtime.native_cri_audio.mixes){if(!s.empty())s+=',';s+="["+std::to_string(key[0])+","+std::to_string(key[1])+","+std::to_string(key[2])+","+std::to_string(key[3])+","+std::to_string(bytes)+"]";}return s;}() << "]" << ",\"audio_voice_samples\":" << runtime.audio_mixer.voice_samples << ",\"audio_underruns\":" << runtime.audio_mixer.underruns
         << ",\"gs_downloads\":" << runtime.gs_readback.downloads << ",\"gs_download_qwords\":" << runtime.gs_readback.dma_qwords+runtime.gs_readback.fifo_qwords << ",\"vif1_sends\":" << runtime.frame_vif1.sends
         << ",\"busy_main_vblanks\":" << runtime.busy_main_vblanks << ",\"ipu_commands\":" << runtime.ipu.commands << ",\"ipu_vlc_decodes\":" << runtime.ipu.vlc_decodes << ",\"ipu_macroblocks\":" << runtime.ipu.macroblocks << ",\"ipu_converted_macroblocks\":" << runtime.ipu.converted_macroblocks << ",\"ipu_output_qwords\":" << runtime.ipu.output_qwords << ",\"ipu_input_qwords\":" << runtime.ipu.input.dma_qwords << ",\"scratchpad_transfers\":" << runtime.scratchpad_transfers
         << ",\"scheduled_priority_changes\":" << runtime.scheduled_priority_changes << ",\"scheduled_resumes\":" << runtime.scheduled_resumes << ",\"scheduled_wakes\":" << runtime.scheduled_wakes << ",\"main_yields\":" << runtime.main_yields << ",\"native_disc_requests\":" << runtime.native_disc_requests << ",\"native_fileio_requests\":" << runtime.native_fileio_requests << ",\"native_card_requests\":" << runtime.native_card_requests << ",\"native_pad_requests\":" << runtime.native_pad_requests << ",\"native_pad_transfers\":" << runtime.native_pad_transfers << ",\"native_cri_requests\":" << runtime.native_cri_requests << ",\"native_cri_returns\":" << runtime.native_cri_returns << ",\"native_cri_commands\":" << runtime.native_cri_commands << ",\"main_sleeps\":" << runtime.main_sleeps << ",\"main_wakes\":" << runtime.main_wakes << ",\"main_sleep_fields\":" << runtime.main_sleep_fields << ",\"frame_csr_reads\":" << runtime.frame_csr_reads
@@ -247,46 +215,25 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
         << ",\"heap_end_queries\":" << runtime.heap_end_queries
         << ",\"ee_heap_lock_waits\":" << runtime.ee_heap_lock_waits
         << ",\"ee_heap_lock_signals\":" << runtime.ee_heap_lock_signals
-        << ",\"timer1_setup_writes\":" << runtime.timer1_setup_writes
-        << ",\"timer1_mode\":" << runtime.timer1_mode
-        << ",\"texture_gif_phase\":" << runtime.texture_gif.phase
-        << ",\"texture_gif_starts\":" << runtime.texture_gif.starts
-        << ",\"texture_gif_completions\":" << runtime.texture_gif.completions
-        << ",\"texture_gif_polls\":" << runtime.texture_gif.polls
-        << ",\"tex0\":[" << runtime.gif_dma.gs.tex0[0] << "," << runtime.gif_dma.gs.tex0[1] << "]"
-        << ",\"pabe\":" << runtime.gif_dma.gs.pabe
-        << ",\"vif_phase\":" << runtime.vif_startup.phase << ",\"vif_commands\":" << runtime.vif_startup.commands
+        << ",\"first_flip_gif_starts\":" << runtime.first_flip.gif_starts
+        << ",\"tex0\":[" << runtime.first_flip.gs_registers[8] << "," << runtime.first_flip.gs_registers[9] << "]"
+        << ",\"pabe\":" << (runtime.first_flip.gs_registers[0x49]&1)
         << ",\"graph_startup_phase\":" << runtime.graph_startup_phase
-        << ",\"vif_words\":" << runtime.vif_startup.words << ",\"vif_fifo_writes\":" << runtime.vif_startup.fifo_writes
-        << ",\"vu_resets\":" << runtime.vif_startup.vu_resets << ",\"gif_resets\":" << runtime.vif_startup.gif_resets
-        << ",\"vif_registers\":[" << runtime.vif_startup.error << ',' << runtime.vif_startup.cycle << ',' << runtime.vif_startup.mode
-        << ',' << runtime.vif_startup.mask << ',' << runtime.vif_startup.code << ',' << runtime.vif_startup.itops
-        << ',' << runtime.vif_startup.base << ',' << runtime.vif_startup.offset << ',' << runtime.vif_startup.tops << ']'
+        << ",\"vif_resets\":" << runtime.vif_setup.vif_resets << ",\"vif_commands\":" << runtime.vif_setup.codes
+        << ",\"vif_words\":" << runtime.vif_setup.fifo_writes*4 << ",\"vif_fifo_writes\":" << runtime.vif_setup.fifo_writes
+        << ",\"vu_resets\":" << runtime.vif_setup.vu_resets << ",\"gif_resets\":" << runtime.gif_resets
+        << ",\"vif_registers\":[" << runtime.vif_setup.error << ',' << runtime.vif_setup.registers.cycle << ',' << runtime.vif_setup.registers.mode
+        << ',' << runtime.vif_setup.registers.mask << ',' << runtime.vif_setup.registers.code << ',' << runtime.vif_setup.registers.itops
+        << ',' << runtime.vif_setup.registers.base << ',' << runtime.vif_setup.registers.ofst << ',' << runtime.vif_setup.registers.tops << ']'
         << ",\"heap_binds\":" << runtime.heap_binds
         << ",\"loadfile_binds\":" << runtime.post_loadfile.binds << ",\"loadfile_versions\":" << runtime.post_loadfile.versions
         << ",\"post_cd_binds\":" << runtime.post_cd.binds << ",\"post_cd_calls\":" << runtime.post_cd.calls << ",\"post_scmd_binds\":" << runtime.post_cd.scmd_binds << ",\"post_scmd_modes\":" << runtime.post_cd.modes
-        << ",\"post_sif_phase\":" << runtime.post_sif.phase
+        << ",\"post_sif_rpc_initialized\":" << (runtime.post_sif.rpc_initialized ? 1 : 0)
         << ",\"post_sif_submissions\":" << runtime.post_sif.submissions
         << ",\"post_sif_responses\":" << runtime.post_sif.sreg_responses
-        << ",\"gif_completions\":" << runtime.gif_dma.completions
-        << ",\"gif_sync_reads\":" << runtime.gif_dma.sync_reads
-        << ",\"gs_packets\":" << runtime.gif_dma.gs.packets
-        << ",\"gs_sprites\":" << runtime.gif_dma.gs.sprites
-        << ",\"gs_pixels\":" << runtime.gif_dma.gs.pixels
-        << ",\"gif_starts\":" << runtime.gif_dma.starts
-        << ",\"gif_idle_reads\":" << runtime.gif_dma.idle_reads
-        << ",\"gif_staging_writes\":" << runtime.gif_dma.staging_writes
-        << ",\"gif_qwc\":" << runtime.gif_dma.qwc
-        << ",\"gif_madr\":" << runtime.gif_dma.madr
-        << ",\"gif_reserved_difference_words\":" << runtime.gif_dma.reserved_difference_words
-        << ",\"gif_packet_verified\":" << (runtime.gif_dma.packet_verified ? "true" : "false")
-        << ",\"intc_acks\":" << runtime.gs_interrupt.acknowledgements
-        << ",\"intc_polls\":" << runtime.gs_interrupt.polls
-        << ",\"intc_events\":" << runtime.gs_interrupt.events
-        << ",\"gs_field_reads\":" << runtime.gs_field_reads
+        << ",\"gif_starts\":" << runtime.gif_channel.starts
         << ",\"gs_csr_reads\":" << runtime.gs_csr_reads
         << ",\"memory_address\":" << stop_address << ",\"memory_size\":" << stop_size
-        << ",\"reset_ready_checkpoint_reads\":" << runtime.reset_ready_checkpoint_reads
         << ",\"iop_reset_pending\":" << (runtime.iop_reset_pending ? "true" : "false")
         << ",\"prior_iop_services_valid\":" << (runtime.prior_iop_services_valid ? "true" : "false")
         << ",\"sp\":" << context.r[29].low << ",\"scmd_binds\":" << runtime.scmd_bind_calls << ",\"arguments\":[" << GPR_U32(&context,4) << "," << GPR_U32(&context,5) << "]"
@@ -304,137 +251,13 @@ void writeRuntimeBoundaryReport(EeRuntime& runtime,R5900Context& context,const P
 void writeEvidenceDumps(EeRuntime& runtime,char** argv) {
     if(runtime.heap_calls) {
         if(runtime.ncmd_read_calls) { // After the first disc read.
-            std::ofstream ee_dump(std::string(argv[2])+".ee.bin",std::ios::binary);
+            std::ofstream ee_dump(std::string(argv[1])+".ee.bin",std::ios::binary);
             ee_dump.write(reinterpret_cast<const char*>(runtime.memory().data()),runtime.memory().size());
             if(!ee_dump)throw std::runtime_error("EE evidence dump failed");
         }
         const auto& iop=runtime.nativeIopMemory(); // Native IOP memory store (uploaded data).
-        std::ofstream dump(std::string(argv[2])+".iop.bin",std::ios::binary);
+        std::ofstream dump(std::string(argv[1])+".iop.bin",std::ios::binary);
         if(!dump.write(reinterpret_cast<const char*>(iop.data()),iop.size()))throw std::runtime_error("IOP checkpoint write failed");
     }
 }
 
-void writeBindReport(EeRuntime& runtime,R5900Context& context,const ProbeStop& stop,char** argv) {
-    const auto stop_address=stop.address;
-    const auto stop_selector=stop.selector;
-    std::ofstream report(argv[2]);
-    if (!report) throw std::runtime_error("Could not write bind continuation report");
-    report << "{\"status\":\"blocked at unsupported syscall\",\"entry_executed\":true,\"game_booted\":false,\"pc\":" << context.pc << ",\"selector\":" << stop_selector
-        << ",\"target\":" << stop_address << ",\"calls\":" << runtime.guest_calls
-        << ",\"distinct_ee_entered\":" << std::count_if(runtime.entered_functions.begin(),runtime.entered_functions.end(),[](auto a){return a<0x80000000;})
-        << ",\"distinct_ee_completed\":" << std::count_if(runtime.completed_functions.begin(),runtime.completed_functions.end(),[](auto a){return a<0x80000000;})
-        << ",\"ee_entered_addresses\":" << jsonEEAddresses(runtime.entered_functions)
-        << ",\"ee_completed_addresses\":" << jsonEEAddresses(runtime.completed_functions)
-        << ",\"distinct_kernel_entered\":" << std::count_if(runtime.entered_functions.begin(),runtime.entered_functions.end(),[](auto a){return a>=0x80000000;})
-        << ",\"distinct_kernel_completed\":" << std::count_if(runtime.completed_functions.begin(),runtime.completed_functions.end(),[](auto a){return a>=0x80000000;})
-        << ",\"returns\":" << runtime.returns << ",\"words\":" << runtime.word_writes
-        << ",\"doublewords\":" << runtime.doubleword_writes << ",\"bytes\":" << runtime.byte_writes
-        << ",\"quads\":" << runtime.quadword_writes << ",\"cache_lines\":" << runtime.data_cache_lines
-        << ",\"aliases\":" << runtime.uncached_word_accesses << ",\"byte_aliases\":" << runtime.uncached_byte_accesses
-        << ",\"waits\":" << runtime.semaphore_waits << ",\"signals\":" << runtime.semaphore_signals
-        << ",\"semas\":" << runtime.semaphores.size() << ",\"sp\":" << context.r[29].low
-        << ",\"lo\":" << context.lo << ",\"bind_callbacks\":" << runtime.sif_bind_callbacks
-        << ",\"bind_context_preservations\":" << runtime.sif_bind_context_preservations
-        << ",\"semaphore_deletions\":" << runtime.semaphore_deletions
-        << ",\"call_semaphore_unused_attr\":" << runtime.rpc_call_sema_attributes
-        << ",\"arguments\":[" << GPR_U32(&context, 4) << "," << GPR_U32(&context, 5) << "]"
-        << ",\"descriptor_words\":[";
-    for (unsigned index = 0; index < (stop_selector == 0x77 ? 8u : 6u); ++index)
-        report << (index ? "," : "") << runtime.read32(runtime.memory().data(), GPR_U32(&context, 4) + index * 4);
-    report << "],\"packet_words\":[";
-    for (unsigned index = 0; index < 16; ++index)
-        report << (index ? "," : "") << runtime.read32(runtime.memory().data(), 0x3A97C0 + index * 4);
-    report << "]}\n";
-}
-
-void writeEntryReport(EeRuntime& runtime,R5900Context& context,const ProbeModes& modes,const ProbeStop& stop,const std::array<std::uint32_t,5>& args,char** argv) {
-    const bool snapshot_mode=modes.snapshot,timer_mode=modes.timer,timer2_mode=modes.timer2,
-        intc_mode=modes.intc,readback_mode=modes.readback,osd_readback_mode=modes.osd_readback,
-        dma5_mode=modes.dma5;
-    const auto stop_address=stop.address;
-    const auto stop_size=stop.size;
-    const auto stop_selector=stop.selector;
-    const auto stop_handler=stop.handler;
-    const auto stop_target=stop.target;
-    const auto stop_source=stop.source;
-    const auto stop_resume=stop.resume;
-    std::ofstream report(argv[2]);
-    if (!report) throw std::runtime_error("Could not write entry stop report");
-    report << "{\"status\":\"" << (dma5_mode ? "blocked at unsupported syscall" : osd_readback_mode ? "blocked at unsupported guest memory" : readback_mode ? "blocked at unsupported syscall" : intc_mode ? "blocked at unsupported guest memory" : timer2_mode ? "blocked at unsupported syscall" : "blocked at unsupported guest memory") << "\",\"entry_executed\":true,"
-           << "\"target\":" << stop_target << ",\"source_pc\":" << stop_source << ",\"resume_pc\":" << stop_resume << ","
-           << "\"selector\":" << stop_selector << ","
-           << "\"kernel_word_writes\":" << runtime.kernel_word_writes << ",\"access\":\"" << (dma5_mode ? "syscall" : osd_readback_mode ? "read" : readback_mode ? "syscall" : intc_mode ? "read" : timer2_mode ? "syscall" : "read") << "\",\"address\":" << stop_address << ",\"size\":" << stop_size
-           << ",\"timer3_interrupt_handler\":" << runtime.timer3_interrupt_handler
-           << ",\"timer3_interrupt_enable_requested\":" << (runtime.timer3_interrupt_enable_requested ? "true" : "false")
-           << ",\"extended_registrations\":" << runtime.extended_registrations
-           << ",\"startup_zero_verified\":" << (runtime.startup_zero_verified ? "true" : "false")
-           << ",\"kernel_dispatch_validations\":" << runtime.kernel_dispatch_validations
-           << ",\"overlay_dispatch_validations\":" << runtime.overlay_dispatch_validations
-           << ",\"interior_entry_dispatches\":" << runtime.interior_entry_dispatches
-        << interpreterReport(runtime)
-           << ",\"sif_dma_submissions\":" << runtime.sif_dma_submissions << ",\"sif_rpc_reads\":" << runtime.sif_rpc_reads
-           << ",\"uncached_word_accesses\":" << runtime.uncached_word_accesses << ",\"uncached_byte_accesses\":" << runtime.uncached_byte_accesses
-           << ",\"sif_command_reads\":" << runtime.sif_command_reads << ",\"data_cache_lines\":" << runtime.data_cache_lines
-           << ",\"dma_status_reads\":" << runtime.dma_status_reads << ",\"dma5_control_reads\":" << runtime.dma5_control_reads
-           << ",\"dmac_handlers\":" << runtime.dmac_handlers.size() << ",\"dmac_mask\":" << runtime.dmac_mask
-           << ",\"dmac_enable_calls\":" << runtime.dmac_enable_calls
-           << ",\"cache_requests\":" << runtime.cache_requests << ",\"instruction_cache_invalidations\":" << runtime.instruction_cache_invalidations << ",\"syscall_selector\":" << (osd_readback_mode ? stop_selector : GPR_U32(&context, 3))
-           << ",\"write_value\":" << (osd_readback_mode ? 0 : runtime.timer2_mode_writes ? 0x382 : 0)
-           << ",\"osd_config_reads\":" << runtime.osd_config_reads << ",\"osd_config_sets\":" << runtime.osd_config_sets
-           << ",\"ee_sound_probe_attempted\":" << runtime.ee_sound_probe_attempted
-            << ",\"ee_sound_probe_waits\":" << runtime.ee_sound_probe_waits
-            << ",\"ee_sound_probe_parent_pc\":" << runtime.ee_sound_probe_parent.pc
-            << ",\"ee_sound_probe_frontier\":[" << runtime.ee_sound_probe_frontier.pc << "," << runtime.ee_sound_probe_frontier.r[28].low
-            << "," << runtime.ee_sound_probe_frontier.r[29].low << "," << runtime.ee_sound_probe_frontier.r[31].low
-            << "," << runtime.ee_sound_probe_frontier.r[16].low << "," << runtime.ee_sound_probe_frontier.cop0_status << "]"
-            << ",\"main_thread_priority\":" << runtime.main_thread_priority << ",\"main_thread_queries\":" << runtime.main_thread_queries << ",\"startup_worker_state\":" << jsonStartupThreads(runtime)
-            << ",\"startup_worker_queries\":" << runtime.startup_worker_queries << ",\"startup_worker_starts\":" << runtime.startup_worker_starts
-            << ",\"startup_ready_queries\":" << runtime.startup_ready_queries
-            << ",\"startup_worker_suspends\":" << runtime.startup_worker_suspends << ",\"startup_worker_priority_changes\":" << runtime.startup_worker_priority_changes << ",\"priority_changes\":" << runtime.priority_changes
-           << ",\"intc_mask\":" << runtime.intc_mask << ",\"intc_enable_calls\":" << runtime.intc_enable_calls
-           << ",\"timer2_mode_writes\":" << runtime.timer2_mode_writes
-           << ",\"timer2_mode_after_write\":" << runtime.timer2_mode_after_write
-           << ",\"timer2_mode_reads\":" << runtime.timer2_mode_reads
-           << ",\"timer3_mode_reads\":" << runtime.timer3_mode_reads << ",\"kernel_snapshot_loaded\":" << (snapshot_mode ? "true" : "false") << ",\"handler\":" << (timer_mode ? stop_handler : runtime.syscall_handlers[0x83]) << ",\"pc\":" << context.pc << ",\"arguments\":[";
-    for (unsigned index = 0; index < args.size(); ++index) report << (index ? "," : "") << args[index];
-    report << "],\"quadword_writes\":" << runtime.quadword_writes
-           << ",\"guest_calls\":" << runtime.guest_calls << ",\"doubleword_writes\":" << runtime.doubleword_writes
-           << ",\"semaphore_waits\":" << runtime.semaphore_waits << ",\"semaphore_signals\":" << runtime.semaphore_signals
-           << ",\"semaphores_created\":" << runtime.semaphores.size() << ",\"distinct_ee_entered\":" << std::count_if(runtime.entered_functions.begin(),runtime.entered_functions.end(),[](auto a){return a<0x80000000;})
-            << ",\"distinct_ee_completed\":" << std::count_if(runtime.completed_functions.begin(),runtime.completed_functions.end(),[](auto a){return a<0x80000000;})
-            << ",\"ee_entered_addresses\":" << jsonEEAddresses(runtime.entered_functions)
-            << ",\"ee_completed_addresses\":" << jsonEEAddresses(runtime.completed_functions)
-            << ",\"distinct_kernel_entered\":" << std::count_if(runtime.entered_functions.begin(),runtime.entered_functions.end(),[](auto a){return a>=0x80000000;})
-            << ",\"distinct_kernel_completed\":" << std::count_if(runtime.completed_functions.begin(),runtime.completed_functions.end(),[](auto a){return a>=0x80000000;})
-            << ",\"returns\":" << runtime.returns
-           << ",\"syscall_registrations\":" << runtime.syscall_registrations
-           << ",\"word_writes\":" << runtime.word_writes
-           << ",\"byte_writes\":" << runtime.byte_writes << ",\"game_booted\":false}\n";
-    report.close();
-    require(!report.fail(), "Entry stop report write failed");
-}
-
-void printEntrySummary(R5900Context& context,const ProbeModes& modes,const ProbeStop& stop) {
-    const bool snapshot_mode=modes.snapshot,timer_mode=modes.timer,timer2_mode=modes.timer2,
-        intc_mode=modes.intc,readback_mode=modes.readback,osd_mode=modes.osd,
-        osd_readback_mode=modes.osd_readback,dma_status_mode=modes.dma_status,sif_rpc_mode=modes.sif_rpc,
-        sif_dma_mode=modes.sif_dma,sif_mode=modes.sif,dma5_mode=modes.dma5;
-    const auto stopped=stop.stopped;
-    const auto stop_address=stop.address;
-    std::cout << "BT2 entry CPU initialization, zeroing and bootstrap state verified.\n";
-    if (sif_rpc_mode) std::cout << "Generated initialization returned; native RPC bind packet reached unsupported IOP service 0x80000592.\n";
-    else if (sif_dma_mode) std::cout << "Validated CHANGE_SADDR receive effects completed; reached RPCINIT query selector 0x80000002.\n";
-    else if (sif_mode) std::cout << "Captured SIF query returned; generated descriptor/cache path reached SifSetDma syscall 0x77.\n";
-    else if (dma5_mode) std::cout << "DMA checkpoints replayed; channel 5 handler/enable request recorded; reached SifGetReg selector 0x80000000.\n";
-    else if (dma_status_mode) std::cout << "Captured D_STAT replayed; reached channel 5 control read 0x1000C000.\n";
-    else if (osd_readback_mode) std::cout << "Generated helper tail chain returned; DMA initialization reached unsupported D_STAT read 0x1000E010.\n";
-    else if (osd_mode) std::cout << "Captured OSD configuration returned; reached SetOsdConfigParam syscall 0x4A.\n";
-    else if (readback_mode) std::cout << "Dormant thread ID 2 created; generated setup helper returned; main priority changed to 1; reached GetOsdConfigParam syscall 0x4B.\n";
-    else if (intc_mode) std::cout << "EnableIntc changed cause 11; timer startup returned; stopped at a second Timer 2 read, PC 0x00338DD8.\n";
-    else if (timer2_mode) std::cout << "Timer 2 startup mode write completed; generated ErrorEPC/ERET returned; stopped at EnableIntc syscall 0x14, cause 11.\n";
-    else if (timer_mode) std::cout << "Interrupt handler ID 2 stored; generated status helper returned; stopped at Timer 2 MMIO read 0x10001010 at PC 0x00338C58.\n";
-    else if (snapshot_mode) std::cout << "Snapshot scans returned; FUN_00338A00 reached unsupported MMIO read 0x"
-                                 << std::hex << stop_address << " at PC 0x" << context.pc << std::dec << "\n";
-    else std::cout << "No kernel snapshot supplied; stopped at first kernel read 0x80000000.\n";
-    std::cout << "Game boot remains incomplete.\n";
-}

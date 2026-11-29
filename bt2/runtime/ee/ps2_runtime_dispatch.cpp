@@ -16,16 +16,10 @@ void EeRuntime::registerKernelFunction(std::uint32_t address, RecompiledFunction
     if (!function || (!primary && !startup) || functions_.contains(address))
         throw std::runtime_error("Invalid copied kernel binding");
     kernel_code_bindings_.emplace(address, std::vector<std::uint8_t>(expected_payload.begin(), expected_payload.end()));
-    functions_.emplace(address, function);
+    functions_.emplace(address, function);clearDispatchCache();
 }
 
 namespace {
-// The generated functions already found by address, in front of functions_ (an unordered_map searched at every
-// guest call: about 2.5% of the game thread in a fight on Android, measured). functions_ is only ever added to,
-// so a function found once stays the one for that address. Only hits are kept: interior entries, the interpreter
-// and the diagnostic modes take the map's path as before. (BT2_PERF_BASELINE: always the map, to measure against.)
-struct DispatchSlot {const EeRuntime* runtime=nullptr;std::uint32_t target=0;EeRuntime::RecompiledFunction function=nullptr;};
-DispatchSlot dispatch_slots[16384]; // (16384: with 4096 functions of the overlay and the main program shared slots)
 // verifyKernelBinding's "no binding here", by address slot: most calls are to functions with neither an overlay nor
 // a kernel binding, and both maps were searched for each (about 2% of the game thread in a fight). Valid while the
 // maps have the sizes they had (they are only ever added to); a function that has a binding is validated at every
@@ -72,6 +66,7 @@ bool EeRuntime::dispatchGuestBranch(std::uint8_t* rdram, R5900Context* context, 
             float_watch_address=0;throw std::runtime_error(text);
         }
     }
+    if(on_guest_call_edit)on_guest_call_edit(*context,source,target);
     if(on_guest_call)on_guest_call(*context,source,target);
     last_branch_source_=source;last_branch_target_=target;
     if(target==0x2EF218 && source==0x1007F0 && current_thread_id==1 && main_priority_admissions && !startup_scheduler_active) {
@@ -97,28 +92,23 @@ bool EeRuntime::dispatchGuestBranch(std::uint8_t* rdram, R5900Context* context, 
         main_context_=context;
         if((kind==GuestBranchKind::DirectCall || kind==GuestBranchKind::IndirectCall) && ++main_calls_since_field_>main_calls_per_field)busyMainField();
     }
-    DispatchSlot& slot = dispatch_slots[(target >> 2) & 16383];
-    const bool cached = dispatchCacheOn() && slot.runtime == this && slot.target == target && slot.function;
-    const auto found = cached ? functions_.end() : functions_.find(target);
-    if(target==0x32FDA0 && source==0x315210 && sound_rpc_calls==1) {
-        if(!sound_thread_start_supplied || sound_thread_checkpoint || current_thread_id!=1 || main_thread_priority!=2
-            || threads.size()!=2 || threads[1].id!=3 || context->r[4].low!=3 || context->r[5].low
-            || context->cop0_status!=0x10000)throw UnsupportedGuestBranch(target,source,resume);
-        // Independent caller capture supplies only the reached IE/EIE bits.
-        // Other CP0 fields remain outside this bootstrap compatibility scope.
-        context->cop0_status|=0x10001;sound_thread_checkpoint=true;
-    }
     // The function to run and the function that counts as entered: an interior entry runs the function
-    // holding it, which resumes at the label the pc names.
+    // holding it, which resumes at the label the pc names. The cache in front of the maps holds both.
     RecompiledFunction function;
     std::uint32_t counted = target;
-    if (cached) function = slot.function;
-    else if (found != functions_.end()) {function = found->second; if (dispatchCacheOn()) slot = {this, target, function};}
-    else if (const auto entry = interior_entries_.find(target); entry != interior_entries_.end() && !interior_entries_disabled) {
-        function = entry->second.function; counted = entry->second.owner; ++interior_entry_dispatches;
-    } else if (!interpreter_handlers_.empty() && target < ram_size && !(target & 3)) {
-        function = interpretEntry; // Code no generated function holds runs interpreted (ee_interpreter.cpp).
-    } else throw UnsupportedGuestBranch(target, source, resume);
+    auto& slot = dispatch_cache_[(target >> 2) & (dispatch_cache_.size() - 1)];
+    if (slot.target == target) {
+        function = slot.function; counted = slot.counted;
+        if (counted != target) ++interior_entry_dispatches;
+    } else {
+        if (const auto found = functions_.find(target); found != functions_.end()) function = found->second;
+        else if (const auto entry = interior_entries_.find(target); entry != interior_entries_.end() && !interior_entries_disabled) {
+            function = entry->second.function; counted = entry->second.owner; ++interior_entry_dispatches;
+        } else if (!interpreter_handlers_.empty() && target < ram_size && !(target & 3)) {
+            function = interpretEntry; // Code no generated function holds runs interpreted (ee_interpreter.cpp).
+        } else throw UnsupportedGuestBranch(target, source, resume);
+        if (function != interpretEntry) {slot = {target, counted, function};dispatch_cache_used_ = true;}
+    }
     // BT2_EE_INTERPRET=all: generated functions run interpreted as well (a diagnostic comparison).
     if (interpret_all && function != interpretEntry && function_extents_.contains(counted)) function = interpretEntry;
     verifyKernelBinding(counted);
@@ -152,6 +142,7 @@ bool EeRuntime::dispatchGuestBranch(std::uint8_t* rdram, R5900Context* context, 
 }
 
 void EeRuntime::verifyKernelBinding(std::uint32_t address) {
+    if (address < 0x80000000 && (address < overlay_bindings_begin_ || address >= overlay_bindings_end_)) return; // Neither kind.
     UnboundSlot& unbound = unbound_slots[(address >> 2) & 16383];
     const std::size_t sizes = overlay_code_bindings_.size() * 65536 + kernel_code_bindings_.size();
     if (dispatchCacheOn() && unbound.runtime == this && unbound.target == address && unbound.sizes == sizes) return;

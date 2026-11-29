@@ -1,0 +1,89 @@
+{
+  "about": "EE RAM regions that differ between PCSX2 and the port at the same event for a known reason (tools/pcsx2_compare/loaded_data.py, docs/plans/validation/PCSX2_COMPARISON_PLAN.md, step 5). start and end in hex, end exclusive. The session's patched call words are read from its session.json.",
+  "regions": [
+    {
+      "start": "0x0",
+      "end": "0x100000",
+      "name": "kernel",
+      "reason": "The EE kernel's memory: PCSX2 runs the BIOS kernel there, the port answers the kernel natively and keeps its state in the runtime."
+    },
+    {
+      "start": "0x34BC90",
+      "end": "0x34C490",
+      "name": "thread 4 stack",
+      "reason": "A thread's stack (thread 4, entry 0x2EDE58), at the address the game gives CreateThread (read from the port's threads, BT2_EE_CALL_RAM's .threads.txt, 2026-11-16): what lies below its frames is left by earlier calls, and where each thread waits differs (PCSX2 runs the BIOS kernel, the port answers the kernel natively)."
+    },
+    {
+      "start": "0x34D490",
+      "end": "0x351490",
+      "name": "threads 5 to 7 stacks",
+      "reason": "A thread's stack (threads 5, 6 and 7, entries 0x2EDF48, 0x2EE050, 0x2EE140; one after another), at the address the game gives CreateThread (read from the port's threads, BT2_EE_CALL_RAM's .threads.txt, 2026-11-16): what lies below its frames is left by earlier calls, and where each thread waits differs (PCSX2 runs the BIOS kernel, the port answers the kernel natively)."
+    },
+    {
+      "start": "0x36A3B8",
+      "end": "0x36A3C0",
+      "name": "random state",
+      "reason": "The random generator's state (two words, changed before about 450,000 calls of 0x325388 along the route): it advances with time, and PCSX2 reaches the fight 600 fields later than the port (2026-11-16)."
+    },
+    {
+      "start": "0x38B980",
+      "end": "0x38B9D4",
+      "name": "session program name",
+      "reason": "The game's argument block: PCSX2's session boots the game as host:capture.elf (the session's own ELF), the port without arguments."
+    },
+    {
+      "start": "0x3A5CC0",
+      "end": "0x3A6CC0",
+      "name": "thread 3 stack",
+      "reason": "A thread's stack (thread 3, entry 0x315380), at the address the game gives CreateThread (read from the port's threads, BT2_EE_CALL_RAM's .threads.txt, 2026-11-16): what lies below its frames is left by earlier calls, and where each thread waits differs (PCSX2 runs the BIOS kernel, the port answers the kernel natively)."
+    },
+    {
+      "start": "0x3A8840",
+      "end": "0x3A8C40",
+      "name": "thread 2 stack",
+      "reason": "A thread's stack (thread 2, entry 0x32F960), at the address the game gives CreateThread (read from the port's threads, BT2_EE_CALL_RAM's .threads.txt, 2026-11-16): what lies below its frames is left by earlier calls, and where each thread waits differs (PCSX2 runs the BIOS kernel, the port answers the kernel natively)."
+    },
+    {
+      "start": "0x430000",
+      "end": "0x457000",
+      "name": "display lists A",
+      "reason": "One of the two display-list buffers the frames alternate between; before a fight's first frame it holds the previous screen's lists (2026-11-12: PCSX2's title demo, none after the port's starter)."
+    },
+    {
+      "start": "0x530000",
+      "end": "0x557000",
+      "name": "display lists B",
+      "reason": "The other display-list buffer, as A."
+    },
+    {
+      "start": "0x64BBC0",
+      "end": "0x6B0D64",
+      "name": "stream buffer",
+      "reason": "A 416 KB heap block at the same place in both, filled by streaming during the fight (2026-11-12: full in PCSX2 at the fight's first frame, filled in the port by frame 600); its contents follow when the reads land."
+    },
+    {
+      "start": "0x6B97C0",
+      "end": "0x6C5FC0",
+      "name": "ADX stream buffer (port)",
+      "reason": "An ADX stream's buffer (a CRI header at its start) the port's run had in use at the event, PCSX2's run another (below): which buffer of the pool is current follows the stream's timing."
+    },
+    {
+      "start": "0x6E3240",
+      "end": "0x6EB56C",
+      "name": "ADX stream buffer (PCSX2)",
+      "reason": "The pool's buffer PCSX2's run had in use, as above."
+    },
+    {
+      "start": "0x1D00000",
+      "end": "0x1EFD000",
+      "name": "session stubs",
+      "reason": "The comparison session's stubs, their data and rings, in the region the game leaves empty (session.py)."
+    },
+    {
+      "start": "0x1FF0000",
+      "end": "0x2000000",
+      "name": "main stack",
+      "reason": "The top of RAM holds the main thread's stack: words left by earlier calls differ by route and timing."
+    }
+  ]
+}

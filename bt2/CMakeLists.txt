@@ -27,11 +27,61 @@ target_compile_options(bt2-port PRIVATE /W4 /permissive- /utf-8)
 
 # EE runtime: the EeRuntime and GS implementation, built once as the bt2-ee-runtime library and linked by
 # every probe and test target that includes ee_runtime.h.
-set(BT2_SOURCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
-set(BT2_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2" CACHE PATH "Ignored generated BT2 sources")
-include(cmake/bt2_sources.cmake) # BT2_EE_RUNTIME_SOURCES, BT2_EE_HOT_SOURCES, BT2_ENTRY_PROBE_SOURCES
-# BT2_EE_HOT_SOURCES: Debug compiles them optimized so the gate's Debug probe runs take a quarter of the
-# time; they keep the debug standard library checks but not /RTC1.
+set(BT2_EE_RUNTIME_SOURCES
+    runtime/ee/ee_sound_dispatch.cpp
+    runtime/ee/ee_thread_scheduler.cpp
+    runtime/services/sif_rpc.cpp
+    runtime/services/sif_system.cpp
+    runtime/ee/native_functions.cpp
+    runtime/ee/online_view.cpp
+    runtime/ee/online_menus.cpp
+    runtime/ee/online_lock_on.cpp
+    runtime/ee/guest_image.cpp
+    runtime/ee/struggle_buttons.cpp
+    runtime/services/disc_service.cpp
+    runtime/services/fileio_service.cpp
+    runtime/services/memory_card_service.cpp
+    runtime/services/pad_service.cpp
+    runtime/services/iop_memory_service.cpp
+    runtime/services/module_service.cpp
+    runtime/services/sound_service.cpp
+    runtime/services/cri_service.cpp
+    runtime/ee/retained_ee_stack.cpp
+    runtime/ee/dma_chain.cpp
+    runtime/ee/ps2_runtime_services.cpp
+    runtime/ee/ps2_runtime_syscalls.cpp
+    runtime/ee/vu0_macro.cpp)
+
+# The part of the runtime that generated code and the frame loop call constantly (guest memory, guest
+# calls, the CPU renderer, movie decoding, the FPU). Debug compiles it optimized so the gate's Debug probe
+# runs take a quarter of the time; it keeps the debug standard library checks but not /RTC1.
+set(BT2_EE_HOT_SOURCES
+    runtime/ee/ps2_fpu.cpp
+    runtime/gs/cpu/gs_command_sink.cpp
+    runtime/gs/textures/gs_texture_names.cpp
+    runtime/gs/textures/texture_colours.cpp
+    runtime/ee/guest_interface.cpp
+    runtime/ee/ps2_runtime_dispatch.cpp
+    runtime/ee/ps2_runtime_memory.cpp
+    runtime/ee/ee_hardware_registers.cpp
+    runtime/ee/ipu_device.cpp
+    runtime/ee/ipu_input.cpp
+    runtime/ee/ipu_vlc.cpp
+    runtime/ee/ipu_block.cpp
+    runtime/ee/ipu_csc.cpp
+    runtime/vu/vu1.cpp
+    runtime/vu/vu1_handwritten_registry.cpp
+    runtime/vu/vu1_skinned_vertex_programs.cpp
+    runtime/vu/vu1_triangle_strip_program.cpp
+    runtime/vu/vu1_triangle_clipper.cpp
+    runtime/vu/vif1.cpp
+    runtime/ee/ee_gs_readback.cpp
+    runtime/ee/ee_gs_privileged.cpp
+    runtime/ee/ee_interpreter.cpp
+    runtime/ee/state_hash.cpp
+    runtime/ee/game_patches.cpp
+    runtime/vu/vif1_blend.cpp
+    runtime/vu/gs_packet_blend.cpp)
 
 # XXH3 for PCSX2-compatible texture names (docs/plans/graphics/HD_TEXTURES_PLAN.md); fetch it with
 # tools/graphics/textures/fetch_xxhash.py.
@@ -87,7 +137,11 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-gs-command-tests runtime/tests/gs_command_tests.cpp)
     bt2_ee_target(bt2-gs-command-tests)
     add_test(NAME gs-command-consumption COMMAND bt2-gs-command-tests)
-    add_executable(bt2-texture-names-tests runtime/tests/texture_names_tests.cpp runtime/gs/textures/gs_texture_names.cpp)
+    add_executable(bt2-gs-render-thread-tests runtime/tests/gs_render_thread_tests.cpp runtime/gs/gpu/gs_render_thread.cpp)
+    bt2_target_defaults(bt2-gs-render-thread-tests)
+    target_link_libraries(bt2-gs-render-thread-tests PRIVATE winmm) # The diagnostic sampler (host/sample_profiler.h).
+    add_test(NAME gs-render-thread COMMAND bt2-gs-render-thread-tests)
+    add_executable(bt2-texture-names-tests runtime/tests/texture_names_tests.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/texture_colours.cpp)
     bt2_ee_target(bt2-texture-names-tests)
     target_include_directories(bt2-texture-names-tests PRIVATE "${BT2_XXHASH_DIR}")
     add_test(NAME texture-names COMMAND bt2-texture-names-tests)
@@ -100,6 +154,10 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-host-input-tests runtime/tests/host_input_tests.cpp)
     bt2_target_defaults(bt2-host-input-tests)
     add_test(NAME host-input COMMAND bt2-host-input-tests)
+    add_executable(bt2-frame-pacer-tests runtime/tests/frame_pacer_tests.cpp)
+    bt2_target_defaults(bt2-frame-pacer-tests)
+    target_link_libraries(bt2-frame-pacer-tests PRIVATE winmm)
+    add_test(NAME frame-pacer COMMAND bt2-frame-pacer-tests)
     add_executable(bt2-menu-tests runtime/tests/menu_tests.cpp)
     bt2_target_defaults(bt2-menu-tests)
     # The launcher's tests build its screens (host input, the logo) and read the logo from the sources.
@@ -118,12 +176,33 @@ if(BT2_BUILD_GENERATED_PROBE)
         # The launcher's logo goes into the assets folder next to the program, so it is always there.
         add_custom_command(TARGET ${bt2_player_program} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${bt2_player_program}>/assets"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/launcher/logo.png" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/logo.png")
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/launcher/logo.png" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/logo.png"
+            # The beam struggle prompt for "Beam struggles by buttons" (runtime/ee/struggle_buttons.h).
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/struggle-buttons" "$<TARGET_FILE_DIR:${bt2_player_program}>/assets/struggle-buttons")
     endforeach()
     target_compile_definitions(bt2-launcher PRIVATE BT2_LAUNCHER_ALWAYS=1)
-    add_executable(bt2-vif1-blend-tests runtime/tests/vif1_blend_tests.cpp runtime/vu/vif1_blend.cpp)
+    # Their icons (assets/icons/, tools/build/make_icons.py).
+    target_sources(bt2-game PRIVATE runtime/game/bt2_game.rc)
+    target_sources(bt2-launcher PRIVATE runtime/game/bt2_launcher.rc)
+    add_executable(bt2-vif1-blend-tests runtime/tests/vif1_blend_tests.cpp runtime/vu/vif1_blend.cpp runtime/vu/gs_packet_blend.cpp)
     bt2_target_defaults(bt2-vif1-blend-tests)
     add_test(NAME vif1-blend COMMAND bt2-vif1-blend-tests)
+    add_executable(bt2-fpu-tests runtime/tests/fpu_tests.cpp runtime/ee/ps2_fpu.cpp)
+    bt2_target_defaults(bt2-fpu-tests)
+    add_test(NAME fpu COMMAND bt2-fpu-tests)
+    add_executable(bt2-early-picture-tests runtime/tests/early_picture_tests.cpp)
+    bt2_target_defaults(bt2-early-picture-tests)
+    add_test(NAME early-picture COMMAND bt2-early-picture-tests)
+    add_executable(bt2-loading-skip-tests runtime/tests/loading_skip_tests.cpp)
+    bt2_target_defaults(bt2-loading-skip-tests)
+    add_test(NAME loading-skip COMMAND bt2-loading-skip-tests)
+    add_executable(bt2-net-lockstep-tests runtime/tests/net_lockstep_tests.cpp runtime/host/net_lockstep.cpp)
+    bt2_target_defaults(bt2-net-lockstep-tests)
+    add_test(NAME net-lockstep COMMAND bt2-net-lockstep-tests)
+    add_executable(bt2-guest-image-tests runtime/tests/guest_image_tests.cpp runtime/ee/guest_image.cpp)
+    bt2_target_defaults(bt2-guest-image-tests)
+    target_compile_definitions(bt2-guest-image-tests PRIVATE "BT2_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    add_test(NAME guest-image COMMAND bt2-guest-image-tests)
     add_executable(bt2-game-patches-tests runtime/tests/game_patches_tests.cpp runtime/ee/game_patches.cpp)
     bt2_target_defaults(bt2-game-patches-tests)
     add_test(NAME game-patches COMMAND bt2-game-patches-tests)
@@ -146,10 +225,11 @@ if(BT2_BUILD_GENERATED_PROBE)
         set(PARALLEL_GS_STANDALONE ON CACHE BOOL "" FORCE)
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL") # Match our targets.
         add_subdirectory("${BT2_PARALLEL_GS_DIR}" parallel-gs EXCLUDE_FROM_ALL)
-        add_library(bt2-gpu-gs STATIC runtime/gs/gpu/gpu_gs_backend.cpp runtime/gs/gpu/gpu_gs_mirror.cpp runtime/gs/gpu/hd_texture_pack.cpp runtime/gs/gpu/gpu_window_presenter.cpp)
+        add_library(bt2-gpu-gs STATIC runtime/gs/gpu/gpu_gs_backend.cpp runtime/gs/gpu/gpu_gs_mirror.cpp runtime/gs/gpu/gs_render_thread.cpp runtime/gs/gpu/hd_texture_pack.cpp runtime/gs/gpu/gpu_window_presenter.cpp runtime/gs/gpu/native/native_passes.cpp runtime/gs/gpu/native/alpha_fill.cpp runtime/gs/gpu/native/ink_edges.cpp runtime/gs/gpu/native/glow.cpp runtime/gs/gpu/native/fighters.cpp runtime/gs/gpu/native/dof_weight.cpp runtime/gs/gpu/native/underwater.cpp)
         bt2_target_defaults(bt2-gpu-gs)
         target_link_libraries(bt2-gpu-gs PRIVATE parallel-gs)
-        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/gs_texture_names.cpp)
+        target_link_libraries(bt2-gpu-gs PUBLIC winmm) # The GS threads' diagnostic sampler (host/sample_profiler.h).
+        add_executable(bt2-gpu-gs-tests runtime/tests/gpu_gs_tests.cpp runtime/gs/cpu/gs_command_sink.cpp runtime/gs/textures/gs_texture_names.cpp runtime/gs/textures/texture_colours.cpp)
         target_include_directories(bt2-gpu-gs-tests PRIVATE "${BT2_XXHASH_DIR}")
         bt2_ee_target(bt2-gpu-gs-tests)
         target_link_libraries(bt2-gpu-gs-tests PRIVATE bt2-gpu-gs)
@@ -159,6 +239,15 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_executable(bt2-post-sif-tests runtime/tests/post_reset_sif_tests.cpp)
     bt2_ee_target(bt2-post-sif-tests)
     add_test(NAME post-reset-sif COMMAND bt2-post-sif-tests)
+    add_executable(bt2-native-function-tests runtime/tests/native_function_tests.cpp)
+    bt2_ee_target(bt2-native-function-tests)
+    add_test(NAME native-functions COMMAND bt2-native-function-tests)
+    add_executable(bt2-struggle-buttons-tests runtime/tests/struggle_buttons_tests.cpp)
+    bt2_ee_target(bt2-struggle-buttons-tests)
+    add_test(NAME struggle-buttons COMMAND bt2-struggle-buttons-tests)
+    add_executable(bt2-online-lock-on-tests runtime/tests/online_lock_on_tests.cpp)
+    bt2_ee_target(bt2-online-lock-on-tests)
+    add_test(NAME online-lock-on COMMAND bt2-online-lock-on-tests)
     # Single generated functions checked against handwritten expectations.
     function(bt2_generated_test target test_name source strict)
         add_executable(${target} runtime/tests/${source} ${ARGN})
@@ -186,7 +275,76 @@ if(BT2_BUILD_GENERATED_PROBE)
     bt2_ee_target(bt2-rpc-bind-probe)
     target_compile_definitions(bt2-rpc-bind-probe PRIVATE PS2X_STRICT_RETURN_DIAGNOSTICS=1)
     # Compile/link entry separately so future blockers do not break the independent host/probe.
-    add_executable(bt2-entry-probe EXCLUDE_FROM_ALL ${BT2_ENTRY_PROBE_SOURCES})
+    add_executable(bt2-entry-probe EXCLUDE_FROM_ALL runtime/probe/entry_probe.cpp
+        runtime/probe/probe_inputs.cpp runtime/probe/startup_bindings.cpp
+        runtime/probe/selected_bindings.cpp runtime/probe/overlay_bindings.cpp
+        runtime/probe/checkpoint_checks.cpp runtime/probe/probe_reports.cpp runtime/probe/game_starter.cpp runtime/probe/quick_start.cpp runtime/probe/call_replay.cpp runtime/probe/call_sums.cpp runtime/probe/call_ram.cpp runtime/probe/call_set.cpp runtime/probe/rpc_log.cpp
+        runtime/probe/online_session.cpp runtime/host/net_lockstep.cpp runtime/host/upnp_port.cpp
+        runtime/game/bt2_game.rc # The game window's icon.
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00100008_0x100008.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00338520_0x338520.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_0033A238_0x33a238.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00321E50_0x321e50.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00321D90_0x321d90.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00322F90_0x322f90.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032EC80_0x32ec80.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032ECA0_0x32eca0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003242D0_0x3242d0.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00331FE8_0x331fe8.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00331888_0x331888.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003382B8_0x3382b8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032E970_0x32e970.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032F878_0x32f878.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032E9C0_0x32e9c0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032F070_0x32f070.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00331D70_0x331d70.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00331C38_0x331c38.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00331B70_0x331b70.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0031F8B0_0x31f8b0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0031F638_0x31f638.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00332B70_0x332b70.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00332790_0x332790.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003321B0_0x3321b0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032F020_0x32f020.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/generated/bt2-runtime/FUN_00331F38_0x331f38.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00100388_0x100388.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003382D0_0x3382d0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032EC60_0x32ec60.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338410_0x338410.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338510_0x338510.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003383C8_0x3383c8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338388_0x338388.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338A00_0x338a00.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338998_0x338998.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003389A8_0x3389a8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003389B8_0x3389b8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032EEE0_0x32eee0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003389F0_0x3389f0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338B78_0x338b78.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003251DC_0x3251dc.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00339E48_0x339e48.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032E950_0x32e950.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338268_0x338268.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338B58_0x338b58.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338AD8_0x338ad8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032F7A8_0x32f7a8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032E9A0_0x32e9a0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338DB8_0x338db8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032FA38_0x32fa38.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032EA60_0x32ea60.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032FDA0_0x32fda0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032F730_0x32f730.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032EB50_0x32eb50.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032EAF0_0x32eaf0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_00338648_0x338648.cpp"
+        "${BT2_GENERATED_DIR}/FUN_003385E0_0x3385e0.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032ED10_0x32ed10.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0032ED00_0x32ed00.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0033A820_0x33a820.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0033A810_0x33a810.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0033A7B8_0x33a7b8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0033A7C8_0x33a7c8.cpp"
+        "${BT2_GENERATED_DIR}/FUN_0033A800_0x33a800.cpp")
     # The player's programs start this runtime and share its settings file: building them builds it,
     # so the two are never from different sources.
     foreach(bt2_player_program bt2-game bt2-launcher)
@@ -249,9 +407,6 @@ if(BT2_BUILD_GENERATED_PROBE)
     target_precompile_headers(bt2-entry-probe PRIVATE
         <algorithm> <array> <bit> <cstdint> <cstdlib> <cstring> <functional> <iostream> <map> <memory>
         <optional> <set> <span> <stdexcept> <string> <unordered_map> <vector> <immintrin.h>)
-    add_test(NAME generated-entry-probe COMMAND bt2-entry-probe
-        "${CMAKE_CURRENT_SOURCE_DIR}/work/bt2-generation/guest-memory.bin"
-        "${CMAKE_CURRENT_BINARY_DIR}/ctest-entry-stop.json") # Its own report: the gate's runs own work/bt2-generation.
 endif()
 
 if(BT2_BUILD_GENERATED_PROBE)
@@ -260,7 +415,7 @@ if(BT2_BUILD_GENERATED_PROBE)
     add_test(NAME disc-sector-bounds COMMAND bt2-disc-sector-tests)
 endif()
 
-foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
+foreach(bt2_ee_runtime_target bt2-bootstrap-tests bt2-generated-probe bt2-gs-command-tests bt2-post-sif-tests bt2-native-function-tests bt2-struggle-buttons-tests bt2-online-lock-on-tests bt2-kernel-handler-tests bt2-buffer-fill-tests bt2-timer-write-tests bt2-copy-handler-tests bt2-compare-bytes-tests bt2-rpc-bind-probe)
     if(TARGET ${bt2_ee_runtime_target})
         target_link_libraries(${bt2_ee_runtime_target} PRIVATE bt2-ee-runtime)
     endif()

@@ -44,7 +44,7 @@
     <string name="bt2_set_nomip_text">Texturas sempre no detalhe máximo, sem as cópias menores. Pode ser mais rápido; superfícies distantes podem cintilar.</string>
     <string name="bt2_set_sound">Som</string>
     <string name="bt2_set_master">Geral</string>
-    <string name="bt2_set_music">Música e vozes</string>
+    <string name="bt2_set_music">Música</string>
     <string name="bt2_set_effects">Efeitos</string>
     <string name="bt2_debug_sub">Cada partida do BT2 é registrada: o aparelho, a GPU e as configurações ao iniciar, as mensagens do motor ao terminar.</string>
     <string name="bt2_debug_save">Salvar o relatório do BT2 em Downloads</string>
@@ -108,4 +108,20 @@
     <!-- o pacote do motor (data/Bt2Engine.kt) -->
     <string name="found_no_ps2_program">nenhum programa de PlayStation 2</string>
     <string name="bt2_engine_replaced">O motor do BT2 agora vem com o app, então o pacote de motor que você importou foi apagado. Nada mais muda: sua ISO e seus saves continuam como estavam.</string>
+    <string name="bt2_set_voices">Vozes</string>
+    <string name="bt2_page_game">Jogo</string>
+    <string name="bt2_second_controller">Segundo controle</string>
+    <string name="bt2_second_controller_text">Um controle ligado ao celular (Bluetooth ou USB) joga como jogador 2, no Duelo do mesmo aparelho. Com dois controles, o segundo é o jogador 2.</string>
+    <string name="bt2_struggle_buttons">Choque de poderes por botões</string>
+    <string name="bt2_struggle_buttons_text">Na disputa de raios, Quadrado e X empurram também, além dos direcionais.</string>
+    <string name="bt2_fast_loading">Carregamento rápido</string>
+    <string name="bt2_fast_loading_text">As esperas em silêncio dos carregamentos correm o mais rápido que o celular consegue. A luta e a música não mudam.</string>
+    <string name="bt2_quick_start">Começo rápido</string>
+    <string name="bt2_quick_start_text">O jogo abre direto no menu principal com o save carregado: logos, filmes e tela de título passam sem aparecer.</string>
+    <string name="bt2_low_lag">Imagem mais cedo</string>
+    <string name="bt2_low_lag_text">Cada imagem aparece assim que o jogo a desenha, um quadro antes: menos atraso entre o botão e a tela. Desligado com 60 fps.</string>
+    <string name="bt2_hd_outline">Contorno HD</string>
+    <string name="bt2_hd_outline_text">Com 2x ou mais: o contorno dos lutadores calculado em cada amostra, fino e sem serrilhado.</string>
+    <string name="bt2_light_dof">Desfoque de distância leve</string>
+    <string name="bt2_light_dof_text">O desfoque do fundo das lutas mais fraco, para as texturas distantes não parecerem borradas.</string>
 </resources>

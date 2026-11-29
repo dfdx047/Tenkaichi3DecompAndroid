@@ -196,29 +196,41 @@ int main() {
     }
     {
         // Logical Timer 1, H-BLANK clock: 525 half-lines per field, one count per HBLANK while CUE.
-        LogicalTimer1 t;reject([&]{t.writeMode(0x83);});reject([&]{t.configure(1);});
-        t.configure(3);t.field();require(t.halflines()==525 && t.count()==0); // Stopped: no counting.
+        LogicalTimer1 t;reject([&]{t.writeMode(1);});reject([&]{t.writeMode(0x183);});require(!t.counting() && !t.mode());
+        t.writeMode(3);t.field();require(t.halflines()==525 && t.count()==0); // Stopped: no counting.
         t.writeMode(0x83);require(t.counting());
         for(unsigned n=0;n<10;++n){const auto target=t.nextLine();require(!t.crossesField(target));t.lineTo(target);}
         require(t.count()==10 && t.halflines()==545);
         t.field();require(t.halflines()==1050 && t.count()==10+(1050/2-545/2)); // 253 more HBLANKs.
         const auto before=t.count();
         t.field();require(t.count()==before+(1575/2-1050/2));
-        reject([&]{t.writeCount(0);});reject([&]{t.writeMode(0x82);});
-        t.writeMode(3);require(!t.counting());t.writeCount(0);require(t.count()==0);
+        t.writeMode(3);require(!t.counting());t.writeCount(0x10005);require(t.count()==5);
         // A line that reaches the boundary: the field is delivered first, then the line completes.
-        LogicalTimer1 u;u.configure(3);u.writeMode(0x83);
+        LogicalTimer1 u;u.writeMode(0x83);
         while(!u.crossesField(u.nextLine()))u.lineTo(u.nextLine());
         const auto target=u.nextLine();u.field();u.lineTo(target);require(u.halflines()==target && u.count()==target/2);
         // COUNT wraps at 16 bits without a flag (MODE 3 enables no overflow interrupt).
-        LogicalTimer1 w;w.configure(3);w.writeMode(0x83);
+        LogicalTimer1 w;w.writeMode(0x83);
         for(unsigned f=0;f<250;++f)w.field();
         require(w.count()==(250*525/2)%0x10000 && w.mode()==0x83);
         // Frame-phase BUSCLK/256: 9,609.6 ticks per field, exact over five fields; H-BLANK modes unchanged.
-        LogicalTimer1 b;b.configure(3);b.reconfigure(0x82);b.setCount(0);
+        LogicalTimer1 b;b.writeMode(0x82);require(!b.hblankClock());
         b.field();require(b.count()==9609);for(unsigned f=0;f<4;++f)b.field();require(b.count()==48048);
-        reject([&]{b.reconfigure(0x182);});reject([&]{b.reconfigure(0x81);});
-        b.reconfigure(0xC83);require(b.mode()==0x83);b.reconfigure(0x82); // Flag acknowledgement bits are not mode bits.
+        reject([&]{b.writeMode(0x182);});reject([&]{b.writeMode(0x81);});
+        b.writeMode(0xC83);require(b.mode()==0x83);b.writeMode(0x82); // Flag acknowledgement bits are not mode bits.
+        // Timer 1 through the registers, from any pc outside interrupts: CUE starts and stops the count; a
+        // COUNT read of the H-BLANK clock on main's thread waits one line, other reads do not advance time.
+        EeRuntime t1;t1.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));auto* t1_ram=t1.memory().data();
+        R5900Context t1c;t1c.pc=0x123450;t1.current_thread_id=1;
+        t1.Store32(t1_ram,&t1c,0x10000810,3);require(t1.Load32(t1_ram,&t1c,0x10000810)==3 && !t1.timer1_starts);
+        t1.Store32(t1_ram,&t1c,0x10000810,0x83);t1c.pc=0x200000;
+        for(unsigned n=0;n<3;++n)require(t1.Load32(t1_ram,&t1c,0x10000800)==n+1);
+        require(t1.timer1_starts==1 && t1.timer1_polls==3);
+        t1.current_thread_id=2;require(t1.Load32(t1_ram,&t1c,0x10000800)==3);t1.current_thread_id=1; // Another thread: no wait.
+        t1.Store32(t1_ram,&t1c,0x10000810,3);t1.Store32(t1_ram,&t1c,0x10000800,0);
+        require(t1.timer1_stops==1 && t1.Load32(t1_ram,&t1c,0x10000800)==0 && t1.timer1_polls==3);
+        t1.Store32(t1_ram,&t1c,0x10000810,0x82);require(t1.Load32(t1_ram,&t1c,0x10000800)==0 && t1.timer1_starts==2); // BUSCLK/256.
+        reject([&]{t1.Store32(t1_ram,&t1c,0x10000810,0x100);});
     }
     {
         // Logical Timer 2: one NTSC field = 9,609.6 BUSCLK/256 ticks; W1C flags; compare and wrap latch.
@@ -235,6 +247,13 @@ int main() {
         require(t.wraps==1 && !t.interruptPending());t.advanceField();
         require(t.wraps==2 && (t.mode()&0xC00)==0xC00); // COMP 0 matches at the wrap itself.
         reject([&]{t.writeComp(0x10000);});
+        // Reads within a field move one tick each (two random picks in one frame differ); the field's step does not change.
+        LogicalTimer2 r;r.start(0x382,0,0xFFFF);r.advanceField();
+        const auto first=r.read(),second=r.read();
+        require(first==9610 && second==9611 && r.count()==9611);
+        r.advanceField();require(r.count()==19219); // 2 x 9,609.6 ticks, whatever was read.
+        for(unsigned n=0;n<20000;++n)r.read();
+        require(r.count()==19219+9608); // Held inside the field.
     }
     {
         EeRuntime cache; cache.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size)); R5900Context ctx;
@@ -449,8 +468,8 @@ int main() {
         }
         {
             EeRuntime console;console.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
-            console.sound_rpc_calls=1;console.native_module_loads=14;
-            R5900Context cpu;cpu.pc=0x32F098;cpu.r[3].low=0x7C;cpu.r[4].low=16;cpu.r[5].low=cpu.r[29].low=0x1000;
+            // Deci2Call kputs from any pc and parameter block.
+            R5900Context cpu;cpu.pc=0x123450;cpu.r[3].low=0x7C;cpu.r[4].low=16;cpu.r[5].low=0x1000;cpu.r[29].low=0x2000;
             console.write32(console.memory().data(),0x1000,0x1100);std::memcpy(console.memory().data()+0x1100,"synthetic log",14);
             console.handleSyscall(console.memory().data(),&cpu,0);require(console.ee_console_messages.size()==1 && cpu.r[2].low==UINT64_MAX);
             cpu.r[4].low=17;reject([&]{console.handleSyscall(console.memory().data(),&cpu,0);});require(console.ee_console_messages.size()==1);
@@ -461,48 +480,24 @@ int main() {
         }
 
         {
-            std::vector<std::uint8_t> packet(240,0x5A),ram(512,0);
-            std::copy(packet.begin(),packet.end(),ram.begin()+16);
-            GifDmaStaging stage;reject([&]{stage.readIdle();});reject([&]{stage.setCount(15);});
-            reject([&]{stage.supply(std::span(packet).first(16));});stage.supply(packet);
-            reject([&]{stage.supply(packet);});require(stage.readIdle()==0);
-            reject([&]{stage.readIdle();});reject([&]{stage.setCount(0);});stage.setCount(15);
-            reject([&]{stage.setCount(15);});
-            reject([&]{stage.setAddress(17,17,ram);});reject([&]{stage.setAddress(16,32,ram);});
-            reject([&]{stage.setAddress(496,496,ram);});reject([&]{stage.setAddress(528,528,ram);});
-            ram[16]^=1;reject([&]{stage.setAddress(16,16,ram);});ram[16]^=1;
-            stage.setAddress(16,16,ram);require(stage.ready() && stage.packet_verified && stage.qwc==15
-                && stage.madr==16 && stage.idle_reads==1 && stage.staging_writes==2);
-            reject([&]{stage.setAddress(16,16,ram);});
-        }
-        {
-            // Authored A+D words: semantic bit mutations must still fail.
-            std::vector<std::uint8_t> packet(240,0),ram(256,0);
-            const std::array<std::uint64_t,3> registers{0x1A,0x46,0x45};
-            for(unsigned i=0;i<3;++i)std::memcpy(packet.data()+24+i*16,&registers[i],8);
-            std::copy(packet.begin(),packet.end(),ram.begin()+16);
-            for(unsigned i=0;i<3;++i)ram[32+i*16]=0x80;
-            GifDmaStaging stage;stage.supply(packet);stage.readIdle();stage.setCount(15);
-            ram[32]|=1;reject([&]{stage.setAddress(16,16,ram);});ram[32]&=0xFE;
-            ram[40]^=1;reject([&]{stage.setAddress(16,16,ram);});ram[40]^=1;
-            ram[16]^=1;reject([&]{stage.setAddress(16,16,ram);});ram[16]^=1;
-            ram[80]^=1;reject([&]{stage.setAddress(16,16,ram);});ram[80]^=1;
-            stage.setAddress(16,16,ram);require(stage.ready() && stage.reserved_difference_words==3);
-            require(ram[32]==0x80 && ram[48]==0x80 && ram[64]==0x80);
-        }
-        {
-            IntcCheckpoint wait;reject([&]{wait.acknowledge(4);});
-            wait.arm(12,0x1802);reject([&]{wait.arm(12,0x1802);});
-            reject([&]{wait.acknowledge(8);});wait.acknowledge(4);
-            require(wait.status()==8 && wait.events==0 && !wait.callbackPending());
-            reject([&]{wait.acknowledge(4);});
-            require(wait.poll()==8 && wait.events==0);
-            require(wait.poll()==12 && wait.events==1 && !wait.callbackPending());
-            require(wait.poll()==12 && wait.events==1);wait.acknowledge(4);
-            require(wait.status()==8);reject([&]{wait.acknowledge(4);});
-            IntcCheckpoint absent;absent.arm(12,0x1802);absent.acknowledge(4);
-            for(unsigned i=0;i<64;++i)require(absent.poll(false)==8);
-            reject([&]{absent.poll(false);});require(absent.events==0);
+            // The GIF channel from any pc (normal mode, complete when it starts): CHCR reads back with STR
+            // clear, GIF_STAT and the VIF1 channel read idle. INTC_STAT is write-one-to-clear; main polling
+            // with VBLANK_START clear and cause 2 masked latches the next VBlank (FIELD toggles).
+            EeRuntime gif;gif.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));auto* ram=gif.memory().data();
+            R5900Context c;c.pc=0x123450;gif.current_thread_id=1;
+            gif.write64(ram,0x1000,0x1000000000008001ULL);gif.write64(ram,0x1008,0xE);gif.write64(ram,0x1010,1);gif.write64(ram,0x1018,0x49); // A+D: PABE.
+            gif.Store32(ram,&c,0x1000A020,2);gif.Store32(ram,&c,0x1000A010,0x1000);gif.Store32(ram,&c,0x1000A000,0x101);
+            require(gif.Load32(ram,&c,0x1000A000)==1 && gif.Load32(ram,&c,0x1000A020)==0 && gif.Load32(ram,&c,0x1000A010)==0x1020
+                && gif.Load32(ram,&c,0x10003020)==0 && gif.Load32(ram,&c,0x10009000)==0 && gif.Load32(ram,&c,0x10003C00)==0x40
+                && gif.gif_channel.starts==1 && gif.gs_sink.state.regs[0x49]==1);
+            reject([&]{gif.Store32(ram,&c,0x1000A010,0x1001);}); // Unaligned source.
+            reject([&]{gif.Store32(ram,&c,0x1000A000,0x101);}); // Nothing to send.
+            gif.Store32(ram,&c,0x1000F000,4);require(gif.display_intc_stat==8);
+            const bool field=gif.display_field;
+            require(gif.Load32(ram,&c,0x1000F000)==12 && gif.polled_vblanks==1 && gif.display_field!=field);
+            require(gif.Load32(ram,&c,0x1000F000)==12 && gif.polled_vblanks==1); // Already latched.
+            gif.current_thread_id=2;gif.Store32(ram,&c,0x1000F000,4);
+            require(gif.Load32(ram,&c,0x1000F000)==8 && gif.polled_vblanks==1); // Other threads see the status as it is.
         }
         {
             EeRuntime widths;std::vector<std::uint8_t> image(EeRuntime::ram_size,0xA5);
@@ -556,22 +551,23 @@ int main() {
             sif_context.r[3].low = 0x7A;
             sif_context.r[4].low = 0xFFFFFFFF80000000ull;
             sif_context.r[2] = {0xA5, 0xB6};
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
+            // SifGetReg of a software register, any number of times: 0 until the boot's SIFCMD buffer is supplied.
+            sif.handleSyscall(sif_ram, &sif_context, 0);
+            require(sif_context.r[2].low == 0 && sif_context.r[2].high == 0xB6);
             reject([&] { sif.supplySifCommand(0x19600); });
             sif.supplyDmaStatus(0x800040);
             sif.supplyDma5Control(0x184);
             reject([&] { sif.supplySifCommand(0x19601); });
             sif.supplySifCommand(0x19600);
             reject([&] { sif.supplySifCommand(0x19600); });
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
-            sif.dmac_enable_calls = 1; // Synthetic prerequisite fixture.
-            sif_context.r[4].low = 0x80000001;
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
-            require(sif.sif_command_reads == 0 && sif_context.r[2].low == 0xA5);
+            sif_context.r[4].low = 0x80000020;
+            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); }); // Past the 32 software registers.
             sif_context.r[4].low = 0xFFFFFFFF80000000ull;
-            sif.handleSyscall(sif_ram, &sif_context, 0);
-            require(sif_context.r[2].low == 0x19600 && sif_context.r[2].high == 0xB6 && sif.sif_command_reads == 1);
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
+            for (unsigned read = 0; read < 2; ++read) {
+                sif.handleSyscall(sif_ram, &sif_context, 0);
+                require(sif_context.r[2].low == 0x19600 && sif_context.r[2].high == 0xB6);
+            }
+            require(sif.sif_register_reads == 3);
             sif.memory().back() = 0xF1;
             require(sif.read8(sif_ram, EeRuntime::ram_size - 1) == 0xF1);
             reject([&] { sif.read8(sif_ram, EeRuntime::ram_size); });
@@ -584,19 +580,16 @@ int main() {
             require(sif_context.r[2].low == 0x80000000 && sif_context.r[2].high == 0xB6);
             SET_GPR_ZE32(&sif_context, 0, 1);
             require(GPR_U32(&sif_context, 0) == 0 && SUB32(0, 1) == UINT32_MAX);
-            std::vector<std::uint8_t> iop_fixture(EeRuntime::sif_iop_size, 0xA5);
-            const std::array<std::uint32_t, 3> iop_table{0x19600, 0x19680, 0x93640};
-            std::memcpy(iop_fixture.data() + 0x196C0, iop_table.data(), 12);
-            reject([&] { sif.supplySifDma(iop_fixture, 0x702); });
-            sif.supplySifDma(iop_fixture, 0x701);
+            sif.supplySifDma();
+            require(sif.sif_ee_receive_address == 0x93640); // The SIF as the boot leaves it.
             reject([&] { sif.supplySifRpcState(0); });
             sif.supplySifRpcState(1);
             reject([&] { sif.supplySifRpcState(1); });
             sif_context.r[4].low = 0x80000002;
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
-            reject([&] { sif.read32(sif_ram, 0x20000200); });
-            require(sif.sif_rpc_reads == 0);
-            reject([&] { sif.supplySifDma(iop_fixture, 0x701); });
+            sif.handleSyscall(sif_ram, &sif_context, 0);
+            require(sif_context.r[2].low == 1); // RPC initialized, as the BIOS's IOP left it.
+            require(sif.read32(sif_ram, 0x20000200) == sif.read32(sif_ram, 0x200)); // The uncached alias.
+            reject([&] { sif.supplySifDma(); });
             const std::array<std::uint32_t, 4> descriptor{0x3A9580, 0x19600, 20, 0x44};
             const std::array<std::uint32_t, 5> packet{20, 0, 0x80000000, 0, 0x3A94C0};
             for (unsigned index = 0; index < descriptor.size(); ++index) sif.write32(sif_ram, 0x200 + index * 4, descriptor[index]);
@@ -608,25 +601,15 @@ int main() {
             sif_context.r[5].low = 1;
             sif.write32(sif_ram, 0x3A9588, 0x80000009);
             reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
-            require(std::equal(iop_fixture.begin(), iop_fixture.end(), sif.sifIopMemory().begin()) && sif.sif_dma_submissions == 0);
+            require(sif.sif_dma_submissions == 0);
             sif.write32(sif_ram, 0x3A9588, 0x80000000);
             const std::vector<std::uint8_t> ee_before_dma(sif.memory().begin(), sif.memory().end());
-            sif.handleSyscall(sif_ram, &sif_context, 0);
-            auto expected_iop = iop_fixture;
-            std::memcpy(expected_iop.data() + 0x19600, packet.data(), 20);
-            expected_iop[0x19600] = 0;
-            const std::uint32_t new_receive = 0x3A94C0;
-            std::memcpy(expected_iop.data() + 0x196C8, &new_receive, 4);
-            require(std::equal(expected_iop.begin(), expected_iop.end(), sif.sifIopMemory().begin())
-                    && sif.sif_dma_submissions == 1 && sif.sif_ee_receive_address == new_receive
-                    && sif_context.r[2].low == 0x701 && sif_context.r[2].high == 0xB6
+            sif.handleSyscall(sif_ram, &sif_context, 0); // CHANGE_SADDR into the BIOS's SIFCMD buffer.
+            require(sif.sif_dma_submissions == 1 && sif.sif_ee_receive_address == 0x3A94C0 && sif.sif_system_commands == 1
+                    && sif_context.r[2].low != 0 && sif_context.r[2].high == 0xB6
                     && std::equal(ee_before_dma.begin(), ee_before_dma.end(), sif.memory().begin()));
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
-            sif_context.r[3].low = 0x7A;
-            sif_context.r[4].low = 0xFFFFFFFF80000002ull;
-            sif.handleSyscall(sif_ram, &sif_context, 0);
-            require(sif.sif_rpc_reads == 1 && sif_context.r[2].low == 1 && sif_context.r[2].high == 0xB6);
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); });
+            sif.write32(sif_ram, 0x204, 0x1E640);
+            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); }); // Not this boot's SIFCMD buffer.
             sif.write32(sif_ram, 0x20000100, 0x89ABCDEF);
             require(sif.read32(sif_ram, 0x100) == 0x89ABCDEF && sif.read32(sif_ram, 0x20000100) == 0x89ABCDEF);
             sif.write32(sif_ram, 0x104, 0x76543210);
@@ -634,7 +617,7 @@ int main() {
             reject([&] { sif.read32(sif_ram, 0x20000001); });
             reject([&] { sif.write32(sif_ram, 0x22000000, 0); });
             reject([&] { sif.read32(nullptr, 0x20000000); });
-            require(sif.uncached_word_accesses == 3);
+            require(sif.uncached_word_accesses == 4);
             sif.write8(sif_ram, 0x20000101, 0x55);
             require(sif.read8(sif_ram, 0x101) == 0x55 && sif.read8(sif_ram, 0x20000101) == 0x55);
             reject([&] { sif.read8(sif_ram, 0x22000000); });
@@ -642,23 +625,8 @@ int main() {
             require(sif.uncached_byte_accesses == 2 && sif.data_cache_lines == 2);
             // Authored hostile callback fixture checks interruption isolation,
             // not the generated callback's implementation.
-            std::vector<std::uint8_t> bind_bundle(EeRuntime::sif_iop_size + 96);
-            auto put = [&](std::size_t offset, std::uint32_t value) {
-                std::memcpy(bind_bundle.data() + offset, &value, 4);
-            };
-            const std::array<std::uint32_t, 16> reply{0, 0, 0x80000008, 0, 0, 0x203A97C0, 0,
-                0x3A87A8, 0x80000009, 0x3F570, 0x3FB20, 0, 0, 0, 0, 0};
-            std::memcpy(bind_bundle.data() + EeRuntime::sif_iop_size, reply.data(), 64);
-            put(EeRuntime::sif_iop_size + 64, 0x801);
-            put(0x3F570, 0x80000592); put(0x3F578, 0x3FB20);
-            put(0x3F5B0, 0x3F558); put(0x3F560, 0x3F570);
-            const std::array<std::uint32_t, 7> call_sema{0, 1, 0, 0, 0, 0x3838E8, 3};
-            std::memcpy(bind_bundle.data() + EeRuntime::sif_iop_size + 68, call_sema.data(), 28);
-            put(0x3F560, 0);
-            reject([&] { sif.supplySifBind(bind_bundle); });
-            put(0x3F560, 0x3F570);
-            sif.supplySifBind(bind_bundle);
-            reject([&] { sif.supplySifBind(bind_bundle); });
+            sif.supplySifBind();
+            reject([&] { sif.supplySifBind(); });
             sif.initial_sp = 0x1FFED60;
             const auto frame = sif.initial_sp - 464;
             const std::array<std::uint32_t, 4> bind_descriptor{0x203A97C0, 0x19600, 64, 0x44};
@@ -681,19 +649,16 @@ int main() {
             sif_context.pc = 0x32F028;
             const auto cpu_before = sif_context;
             std::fill_n(sif_ram + frame - 64, 64, 0xA7);
-            const auto iop_before = std::vector<std::uint8_t>(sif.sifIopMemory().begin(), sif.sifIopMemory().end());
             reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); }); // Missing compiled handler.
-            require(sif.sif_bind_callbacks == 0 && sif.semaphores[3].count == 0
-                    && std::equal(iop_before.begin(), iop_before.end(), sif.sifIopMemory().begin()));
+            require(sif.sif_bind_callbacks == 0 && sif.semaphores[3].count == 0);
             sif.registerFunction(0x3322E8, clobber_rpc_callback);
             sif.registerFunction(0x332258, return_leaf); sif.registerFunction(0x32EC90, return_leaf);
             sif.handleSyscall(sif_ram, &sif_context, 0);
             auto expected_cpu = cpu_before; expected_cpu.r[2].low = 0x801;
             require(std::memcmp(&expected_cpu, &sif_context, sizeof(R5900Context)) == 0
-                    && sif.sif_bind_callbacks == 1 && sif.sif_bind_context_preservations == 1
+                    && sif.sif_bind_callbacks == 1
                     && sif.sif_dma_submissions == 2 && sif.semaphores[3].count == 1
                     && std::all_of(sif_ram + frame - 64, sif_ram + frame, [](auto value) { return value == 0xA7; }));
-            reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); }); // Repeated/unknown transfer.
             sif_context.r[3].low = 0xFFFFFFBD;
             reject([&] { sif.handleSyscall(sif_ram, &sif_context, 0); }); // Scope closed.
         }
@@ -799,12 +764,13 @@ int main() {
         require(runtime.entered_functions.size()==4 && runtime.completed_functions.size()==3);
         runtime.Store32(memory, &context, 0x500, 0x12345678);
         require(runtime.read32(memory, 0x500) == 0x12345678);
-        reject([&] { runtime.Store32(memory, &context, 0x1000E010, 1); });
+        reject([&] { runtime.Store32(memory, &context, 0x1000E040, 1); }); // D_RBOR: no ring buffer is modelled.
         require(runtime.read32(memory, 0x500) == 0x12345678);
         EeRuntime dma_checkpoint;
         dma_checkpoint.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size, 0xA5));
         auto* dma_ram = dma_checkpoint.memory().data();
-        reject([&] { dma_checkpoint.read32(dma_ram, 0x1000E010); });
+        // D_STAT and SIF0's CHCR are registers: readable at any time, the boot's values once supplied.
+        require(dma_checkpoint.read32(dma_ram, 0x1000E010) == 0 && dma_checkpoint.read32(dma_ram, 0x1000C000) == 0);
         reject([&] { dma_checkpoint.supplyDma5Control(0x184); });
         reject([&] { dma_checkpoint.supplyDmaStatus(0); });
         dma_checkpoint.supplyDmaStatus(0x00800040);
@@ -812,21 +778,17 @@ int main() {
         reject([&] { dma_checkpoint.supplyDma5Control(0); });
         dma_checkpoint.supplyDma5Control(0x184);
         reject([&] { dma_checkpoint.supplyDma5Control(0x184); });
-        reject([&] { dma_checkpoint.read32(dma_ram, 0x1000C000); });
         reject([&] { dma_checkpoint.Load32(nullptr, &context, 0x1000E010); });
-        require(dma_checkpoint.dma_status_reads == 0 && dma_checkpoint.dma5_control_reads == 0);
-        require(dma_checkpoint.Load32(dma_ram, &context, 0x1000E010) == 0x00800040);
-        require(dma_checkpoint.read32(dma_ram, 0x1000C000) == 0x184);
-        reject([&] { dma_checkpoint.read32(dma_ram, 0x1000E010); });
-        reject([&] { dma_checkpoint.read32(dma_ram, 0x1000C000); });
-        reject([&] { dma_checkpoint.Store32(dma_ram, &context, 0x1000E010, 0x20); });
-        require(dma_checkpoint.dma_status_reads == 1 && dma_checkpoint.dma5_control_reads == 1
+        for (unsigned read = 0; read < 2; ++read)
+            require(dma_checkpoint.Load32(dma_ram, &context, 0x1000E010) == 0x00800040
+                    && dma_checkpoint.read32(dma_ram, 0x1000C000) == 0x184);
+        dma_checkpoint.Store32(dma_ram, &context, 0x1000E010, 0x20); // CIS5 is clear already: CIS6 and the mask stay.
+        require(dma_checkpoint.read32(dma_ram, 0x1000E010) == 0x00800040);
+        require(dma_checkpoint.dmac_mask == 0x800000 && dma_checkpoint.dma_status_reads == 4 && dma_checkpoint.dma5_control_reads == 3
                 && std::all_of(dma_checkpoint.memory().begin(), dma_checkpoint.memory().end(),
                                [](auto byte) { return byte == 0xA5; }));
         R5900Context dma_context{};
-        dma_context.r[3].low = 0x16;
         dma_context.r[4].low = 5;
-        reject([&] { dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0); });
         dma_context.r[3].low = 0x12;
         dma_context.r[5].low = 0x1000;
         dma_context.r[6].low = 0;
@@ -841,7 +803,7 @@ int main() {
                 && dma_checkpoint.dmac_handler_order == std::vector<std::uint32_t>{1});
         for (const auto index : {4u, 5u, 6u}) {
             const auto saved = dma_context.r[index];
-            dma_context.r[index].low = index == 4 ? 6 : index == 5 ? 0x1001 : 1;
+            dma_context.r[index].low = index == 4 ? 10 : index == 5 ? 0x1001 : 1;
             reject([&] { dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0); });
             dma_context.r[index] = saved;
         }
@@ -852,11 +814,29 @@ int main() {
                 && dma_checkpoint.dmac_enable_calls == 1);
         dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
         require(dma_context.r[2].low == 0 && dma_checkpoint.dmac_enable_calls == 2);
-        dma_context.r[4].low = 6;
+        dma_context.r[4].low = 6; // Any channel 0 to 9.
+        dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
+        require(dma_context.r[2].low == 1 && dma_checkpoint.dmac_mask == 0x00E00000 && dma_checkpoint.dmac_enable_calls == 3);
+        dma_context.r[3].low = 0x17;
+        dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
+        require(dma_context.r[2].low == 1 && dma_checkpoint.dmac_mask == 0x00A00000 && dma_checkpoint.dmac_disable_calls == 1);
+        dma_context.r[4].low = 10;
         reject([&] { dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0); });
-        require(dma_checkpoint.dmac_mask == 0x00A00000 && dma_checkpoint.dmac_enable_calls == 2);
-        dma_context.r[4].low = 5;
+        // A second handler takes id 2; removing the first frees id 1, which the next one takes.
         dma_context.r[3].low = 0x12;
+        dma_context.r[4].low = 6;
+        dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
+        require(dma_context.r[2].low == 2 && dma_checkpoint.dmac_handler_order == std::vector<std::uint32_t>{2, 1});
+        dma_context.r[3].low = 0x13;
+        dma_context.r[4].low = 5;
+        dma_context.r[5].low = 1;
+        dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
+        require(dma_context.r[2].low == 0 && dma_checkpoint.dmac_removals == 1);
+        reject([&] { dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0); });
+        dma_context.r[3].low = 0x12;
+        dma_context.r[5].low = 0x1000;
+        dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
+        require(dma_context.r[2].low == 1 && dma_checkpoint.dmac_handlers.size() == 2);
         dma_checkpoint.dmac_handlers.resize(128);
         dma_checkpoint.handleSyscall(dma_ram, &dma_context, 0);
         require(dma_context.r[2].low == UINT64_MAX && dma_checkpoint.dmac_handlers.size() == 128);
@@ -992,9 +972,11 @@ int main() {
         try { (void)runtime.Load32(memory, &context, 0x10001810); }
         catch (const UnsupportedGuestMemory& stop) { mmio_stop = stop.address == 0x10001810 && stop.size == 4; }
         require(mmio_stop);
+        // Timers 2 and 3 before Timer 2 counts: MODE as the boot left it (the supplied captures), read any
+        // number of times; a MODE write (through either alias) acknowledges the flags and sets bits 0-9.
         runtime.supplyTimer3Mode(0x83);
-        require(runtime.Load32(memory, &context, 0x10001810) == 0x83 && runtime.timer3_mode_reads == 1);
-        reject([&] { (void)runtime.Load32(memory, &context, 0x10001810); });
+        require(runtime.Load32(memory, &context, 0x10001810) == 0x83 && runtime.Load32(memory, &context, 0xB0001810) == 0x83
+                && runtime.timer3_mode_reads == 2);
         reject([&] { runtime.supplyTimer3Mode(0x83); });
         reject([&] { runtime.write32(memory, 0x10001810, 0); });
         reject([&] { (void)runtime.Load32(memory, &context, 0x10001800); });
@@ -1002,55 +984,41 @@ int main() {
         reject([&] { invalid_timer.supplyTimer3Mode(0x10000); });
         reject([&] { (void)runtime.Load32(memory, &context, 0x10001010); });
         reject([&] { invalid_timer.supplyTimer2Mode(0x10000); });
-        reject([&] { runtime.write32(memory, 0xB0001010, 0x382); });
-        runtime.supplyTimer2Mode(0x80);
-        reject([&] { runtime.write32(memory, 0xB0001010, 0x382); });
+        reject([&] { runtime.Store32(memory, &context, 0xB0001010, 0x382); });
+        runtime.supplyTimer2Mode(0xC80);
         reject([&] { runtime.supplyTimer2Mode(0x80); });
-        reject([&] { (void)runtime.Load32(nullptr, &context, 0x10001010); });
-        require(runtime.timer2_mode_reads == 0);
-        require(runtime.Load32(memory, &context, 0x10001010) == 0x80 && runtime.timer2_mode_reads == 1);
-        reject([&] { (void)runtime.Load32(memory, &context, 0x10001010); });
-        reject([&] { runtime.write32(memory, 0x10001010, 0x382); });
-        reject([&] { runtime.write32(memory, 0xB0001020, 0x382); });
-        reject([&] { runtime.write32(memory, 0xB0001010, 0x381); });
-        reject([&] { runtime.write32(nullptr, 0xB0001010, 0x382); });
-        runtime.write32(memory, 0xB0001010, 0x382);
-        require(runtime.timer2_mode_writes == 1 && runtime.timer2_mode_after_write == 0x382);
-        reject([&] { runtime.write32(memory, 0xB0001010, 0x382); });
-        reject([&] { (void)runtime.Load32(memory, &context, 0x10001010); });
+        require(runtime.Load32(memory, &context, 0x10001010) == 0xC80 && runtime.Load32(memory, &context, 0x10001010) == 0xC80
+                && runtime.timer2_mode_reads == 2);
+        reject([&] { runtime.Store32(memory, &context, 0xB0001020, 0x382); }); // COUNT and COMP are not modelled before it counts.
+        reject([&] { (void)runtime.Load32(memory, &context, 0x10001000); });
+        runtime.Store32(memory, &context, 0xB0001010, 0x482); // Acknowledges EQUF.
+        require(runtime.timer2_mode_writes == 1 && runtime.Load32(memory, &context, 0x10001010) == 0x882);
+        runtime.Store32(memory, &context, 0x10001010, 0xB82); // Acknowledges OVFF.
+        require(runtime.timer2_mode_writes == 2 && runtime.Load32(memory, &context, 0x10001010) == 0x382);
         reject([&] { runtime.supplyTimer2Readback(0x10000); });
         runtime.supplyTimer2Readback(0x382);
         reject([&] { runtime.supplyTimer2Readback(0x382); });
-        reject([&] { (void)runtime.Load32(nullptr, &context, 0x10001010); });
-        require(runtime.timer2_mode_reads == 1);
-        require(runtime.Load32(memory, &context, 0x10001010) == 0x382 && runtime.timer2_mode_reads == 2);
-        reject([&] { (void)runtime.Load32(memory, &context, 0x10001010); });
+        require(runtime.Load32(memory, &context, 0x10001010) == 0x382);
         EeRuntime mismatch;
         mismatch.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
         mismatch.supplyTimer2Mode(0x80);
         mismatch.supplyTimer2Readback(0x782);
         auto* mismatch_ram = mismatch.memory().data();
         require(mismatch.Load32(mismatch_ram, &context, 0x10001010) == 0x80);
-        reject([&] { (void)mismatch.Load32(mismatch_ram, &context, 0x10001010); });
-        mismatch.write32(mismatch_ram, 0xB0001010, 0x382);
-        reject([&] { (void)mismatch.Load32(mismatch_ram, &context, 0x10001010); });
-        require(mismatch.timer2_mode_reads == 1 && mismatch.timer2_mode_after_write == 0x382);
+        mismatch.Store32(mismatch_ram, &context, 0xB0001010, 0x382);
+        reject([&] { (void)mismatch.Load32(mismatch_ram, &context, 0x10001010); }); // The captured readback differs.
         context.ll_bit = true;
         runtime.clearLLBit(&context);
         require(!context.ll_bit);
         EeRuntime patched;
         patched.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
         auto* patch_ram = patched.memory().data();
-        reject([&] { patched.enableKernelPatch(0x80076000, 8); });
-        const std::vector<std::uint8_t> baseline(EeRuntime::kernel_snapshot_size, 0x5A);
-        patched.loadKernelSnapshot(baseline);
         reject([&] { patched.enableKernelPatch(0x80076001, 8); });
         reject([&] { patched.enableKernelPatch(0x80076000, 0); });
         reject([&] { patched.enableKernelPatch(0x8007FFFC, 8); });
         reject([&] { patched.enableKernelPatch(0x80076000, UINT32_MAX); });
         patched.enableKernelPatch(0x80076000, 8);
         reject([&] { patched.enableKernelPatch(0x80076000, 8); });
-        reject([&] { patched.loadKernelSnapshot(baseline); });
         patched.write32(patch_ram, 0x80076000, 0x12345678);
         patched.write32(patch_ram, 0x80076004, 0xABCDEF01);
         require(patched.read32(patch_ram, 0x80076000) == 0x12345678
@@ -1060,9 +1028,8 @@ int main() {
         reject([&] { patched.write32(patch_ram, 0x80076002, 0); });
         reject([&] { patched.write32(nullptr, 0x80076000, 0); });
         reject([&] { patched.write32(patch_ram, 0xA0076000, 0); });
-        require(std::equal(baseline.begin(), baseline.end(), patched.kernelBaseline().begin()));
         require(patched.kernel_word_writes == 2 && patched.word_writes == 2
-                && patched.read32(patch_ram, 0x80076008) == 0x5A5A5A5A);
+                && patched.read32(patch_ram, 0x80076008) == 0); // Unwritten kernel words read as zero.
         R5900Context registration{};
         registration.r[3].low = 0x74;
         registration.r[4].low = 0x5B;
@@ -1074,7 +1041,6 @@ int main() {
         }
         EeRuntime unwritten;
         unwritten.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
-        unwritten.loadKernelSnapshot(baseline);
         unwritten.enableKernelPatch(0x80076000, 8);
         registration.r[5].low = 0x80076000;
         reject([&] { unwritten.handleSyscall(unwritten.memory().data(), &registration, 0); });
@@ -1282,81 +1248,48 @@ int main() {
         require(priority_context.r[2].low == 0 && priority_context.r[2].high == UINT64_MAX && priority.main_thread_priority == 1);
         priority.handleSyscall(nullptr, &priority_context, 0);
         require(priority_context.r[2].low == 1 && priority.priority_changes == 2);
+        // GetOsdConfigParam / SetOsdConfigParam from any pc: Get writes the kernel's word (the boot's until
+        // a Set) to an aligned RAM word, Set stores the word; v0 is kept. The readback capture is checked.
         EeRuntime osd;
         osd.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
         R5900Context osd_context{};
+        osd_context.pc = 0x123450;
         osd_context.r[3].low = 0x4B;
         osd_context.r[4].low = 0x100;
         osd_context.r[2] = {0xABCD, UINT64_MAX};
-        reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); });
+        reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); }); // No boot word yet.
+        reject([&] { osd.supplyOsdReadback(0x21C12010); });
         osd.supplyOsdConfig(0x21C12010);
         reject([&] { osd.supplyOsdConfig(0); });
+        reject([&] { osd.supplyOsdReadback(0); });
+        osd.supplyOsdReadback(0x21C12010);
+        reject([&] { osd.supplyOsdReadback(0x21C12010); });
         reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 1); });
         reject([&] { osd.handleSyscall(nullptr, &osd_context, 0); });
-        osd_context.r[4].low = 0x101;
-        reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); });
-        osd_context.r[4].low = EeRuntime::ram_size;
-        reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); });
-        osd_context.r[4].low = UINT64_MAX;
-        reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); });
+        for (const auto address : {std::uint64_t{0x101}, std::uint64_t{EeRuntime::ram_size}, UINT64_MAX}) {
+            osd_context.r[4].low = address;
+            reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); });
+        }
         require(osd.osd_config_reads == 0 && osd.word_writes == 0);
         osd_context.r[4].low = 0x100;
         osd.memory()[0xFF] = osd.memory()[0x104] = 0xA5;
+        for (unsigned read = 1; read <= 2; ++read) {
+            osd.handleSyscall(osd.memory().data(), &osd_context, 0);
+            require(osd.read32(osd.memory().data(), 0x100) == 0x21C12010 && osd.osd_config_reads == read
+                    && osd_context.r[2].low == 0xABCD && osd_context.r[2].high == UINT64_MAX
+                    && osd.memory()[0xFF] == 0xA5 && osd.memory()[0x104] == 0xA5);
+        }
+        osd.write32(osd.memory().data(), 0x100, 0x21C10010);
+        osd_context.r[3].low = 0x4A;
         osd.handleSyscall(osd.memory().data(), &osd_context, 0);
-        require(osd.read32(osd.memory().data(), 0x100) == 0x21C12010 && osd.osd_config_reads == 1
-                && osd.word_writes == 1 && osd_context.r[2].low == 0xABCD && osd_context.r[2].high == UINT64_MAX
-                && osd.memory()[0xFF] == 0xA5 && osd.memory()[0x104] == 0xA5);
-        reject([&] { osd.handleSyscall(osd.memory().data(), &osd_context, 0); });
-        EeRuntime osd_sequence;
-        osd_sequence.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
-        R5900Context sequence_context{};
-        sequence_context.r[3].low = 0x4B;
-        sequence_context.r[4].low = 0x100;
-        sequence_context.r[2] = {0xABCD, UINT64_MAX};
-        reject([&] { osd_sequence.supplyOsdReadback(0x21C12010); });
-        osd_sequence.supplyOsdConfig(0x21C12010);
-        reject([&] { osd_sequence.supplyOsdReadback(0); });
-        osd_sequence.supplyOsdReadback(0x21C12010);
-        reject([&] { osd_sequence.supplyOsdReadback(0x21C12010); });
-        sequence_context.r[3].low = 0x4A;
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[3].low = 0x4B;
-        osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0);
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[3].low = 0x4A;
-        sequence_context.r[4].low = 0x104;
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[4].low = EeRuntime::ram_size;
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[4].low = UINT64_MAX;
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[4].low = 0x101;
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[4].low = 0x100;
-        reject([&] { osd_sequence.handleSyscall(nullptr, &sequence_context, 0); });
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 1); });
-        require(osd_sequence.osd_config_sets == 0 && osd_sequence.osd_config_reads == 1);
-        osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0);
-        require(osd_sequence.osd_config_sets == 1 && osd_sequence.word_writes == 1);
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[3].low = 0x4B;
-        sequence_context.r[4].low = 0x104;
-        osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0);
-        require(osd_sequence.read32(osd_sequence.memory().data(), 0x104) == 0x21C12010
-                && osd_sequence.osd_config_reads == 2 && osd_sequence.word_writes == 2
-                && sequence_context.r[2].low == 0xABCD && sequence_context.r[2].high == UINT64_MAX);
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[3].low = 0x4A;
-        osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0);
-        require(osd_sequence.osd_config_sets == 2 && osd_sequence.word_writes == 2);
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
-        sequence_context.r[3].low = 0x4B;
-        reject([&] { osd_sequence.handleSyscall(osd_sequence.memory().data(), &sequence_context, 0); });
+        osd.write32(osd.memory().data(), 0x100, 0);
+        osd_context.r[3].low = 0x4B;
+        osd.handleSyscall(osd.memory().data(), &osd_context, 0);
+        require(osd.read32(osd.memory().data(), 0x100) == 0x21C10010 && osd.osd_config_sets == 1 && osd.osd_config_reads == 3);
         EeRuntime second_overlay;
         second_overlay.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
         const std::vector<std::uint8_t> payload(0x330, 0xC3);
         reject([&] { second_overlay.enableStartupKernelPayload(payload); });
-        second_overlay.loadKernelSnapshot(baseline);
         second_overlay.enableKernelPatch(0x80076000, 8);
         reject([&] { second_overlay.enableStartupKernelPayload(std::span<const std::uint8_t>(payload).first(4)); });
         second_overlay.enableStartupKernelPayload(payload);
@@ -1382,8 +1315,10 @@ int main() {
         require(second_overlay.syscall_handlers[0x5B] == 0x80075000
                 && second_overlay.startup_kernel_word_writes == 204 && second_overlay.kernel_word_writes == 204
                 && second_overlay.word_writes == 204 && second_overlay.read32(overlay_ram, 0x8007532C) == 0xC3C3C3C3
-                && second_overlay.read32(overlay_ram, 0x80075330) == 0x5A5A5A5A
-                && std::equal(baseline.begin(), baseline.end(), second_overlay.kernelBaseline().begin()));
+                && second_overlay.read32(overlay_ram, 0x80075330) == 0
+                // The syscall table shows the registration; the rest of the kernel reads as zero.
+                && second_overlay.read32(overlay_ram, 0x80014D00 + 0x5B * 4) == 0x80075000
+                && second_overlay.read32(overlay_ram, 0x80014D00 + 0x5A * 4) == 0);
         overlay_registration.r[5].low = 0x80075004;
         reject([&] { second_overlay.handleSyscall(overlay_ram, &overlay_registration, 0); });
         reject([&] { second_overlay.registerKernelFunction(0x80075000, return_leaf, std::span<const std::uint8_t>(payload).first(4)); });
@@ -1400,7 +1335,6 @@ int main() {
         require(second_overlay.kernel_dispatch_validations == 1 && second_overlay.returns == 1);
         EeRuntime incomplete_binding;
         incomplete_binding.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
-        incomplete_binding.loadKernelSnapshot(baseline);
         incomplete_binding.enableKernelPatch(0x80076000, 8);
         incomplete_binding.enableStartupKernelPayload(payload);
         incomplete_binding.registerKernelFunction(0x80075000, return_leaf, payload);
@@ -1409,7 +1343,6 @@ int main() {
         require(incomplete_binding.kernel_dispatch_validations == 0 && incomplete_binding.guest_calls == 0);
         EeRuntime table_registration;
         table_registration.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
-        table_registration.loadKernelSnapshot(baseline);
         table_registration.enableKernelPatch(0x80076000, 8);
         auto table_payload = payload;
         const std::array<std::uint32_t, 4> test_pairs{0x55, 0x80075038, 0x56, 0x800750C8};
@@ -1474,46 +1407,41 @@ int main() {
         require(cache.cache_requests == 2 && cache.instruction_cache_invalidations == 1);
         EeRuntime shutdown;
         R5900Context shutdown_context{};
-        shutdown_context.r[3].low = 0x17; shutdown_context.r[4].low = 5;
+        // DMAC channels and handlers, the SIF stop and SMFLG from any context (services/sif_system.cpp).
+        shutdown_context.r[3].low = 0x17; shutdown_context.r[4].low = 10;
         shutdown_context.r[2].high = 0x1122334455667788ULL;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        shutdown.scmd_mmode_calls = 1;
+        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); }); // No channel 10.
         shutdown.dmac_handlers.push_back({5, 0x331DF0, 0, 0x38BDF0});
         shutdown.dmac_handler_order.push_back(1); shutdown.dmac_mask = 0xA00000;
         shutdown_context.r[4].low = 4;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        require(shutdown.dmac_mask == 0xA00000 && shutdown.dmac_disable_calls == 0);
+        shutdown.handleSyscall(nullptr, &shutdown_context, 0);
+        require(shutdown.dmac_mask == 0xA00000 && shutdown_context.r[2].low == 0 && shutdown.dmac_disable_calls == 1); // Already off.
         shutdown_context.r[4].low = 5;
         shutdown.handleSyscall(nullptr, &shutdown_context, 0);
         require(shutdown.dmac_mask == 0x800000 && shutdown_context.r[2].low == 1
                 && shutdown_context.r[2].high == 0x1122334455667788ULL);
         shutdown_context.r[3].low = 0x13; shutdown_context.r[5].low = 2;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        require(shutdown.dmac_handlers.size() == 1 && shutdown.dmac_removals == 0);
+        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); }); // No handler 2.
+        require(shutdown.dmac_removals == 0);
         shutdown_context.r[5].low = 1;
         shutdown.handleSyscall(nullptr, &shutdown_context, 0);
-        require(shutdown.dmac_handlers.empty() && shutdown.dmac_handler_order.empty()
-                && shutdown.dmac_removals == 1 && shutdown_context.r[2].low == 0
+        require(shutdown.dmac_handler_order.empty() && shutdown.dmac_removals == 1 && shutdown_context.r[2].low == 0
                 && shutdown_context.r[2].high == 0x1122334455667788ULL);
+        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); }); // Already removed.
+        shutdown_context.r[3].low = 0x6B; shutdown_context.r[4].low = 2;
         reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        shutdown_context.r[3].low = 0x6B; shutdown_context.r[4].low = 1;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        require(shutdown.sif_stop_calls == 0);
-        shutdown_context.r[3].low = 0x79; shutdown_context.r[4].low = 4;
-        shutdown_context.r[5].low = 0x40000; shutdown.sif_stop_calls = 1;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        require(shutdown.reset_smflag_writes == 0);
-        shutdown_context.r[3].low = 0x7A; shutdown_context.r[4].low = 0x80000000;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        require(shutdown.sif_reset_subaddr_reads == 0);
-        shutdown_context.r[3].low = 0x77;
+        shutdown_context.r[4].low = 1; shutdown.sif2_qwc = 5;
+        shutdown.handleSyscall(nullptr, &shutdown_context, 0);
+        require(shutdown.sif_stop_calls == 1 && !shutdown.sif2_qwc && shutdown_context.r[2].low == 0);
+        shutdown.sif_smflag = 0x30000; // An EE write to SMFLG clears bits and returns what remains.
+        shutdown_context.r[3].low = 0x79; shutdown_context.r[4].low = 4; shutdown_context.r[5].low = 0x10000;
+        shutdown.handleSyscall(nullptr, &shutdown_context, 0);
+        require(shutdown.sif_smflag == 0x20000 && shutdown_context.r[2].low == 0x20000);
+        shutdown_context.r[4].low = 3;
+        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); }); // MSFLG is not reached.
+        shutdown_context.r[3].low = 0x77; shutdown_context.r[5].low = 2;
         reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
         require(shutdown.iop_epoch == 0 && !shutdown.iop_reset_pending && shutdown.prior_iop_services_valid);
-        shutdown.iop_reset_pending = true;
-        shutdown_context.r[3].low = 0x79; shutdown_context.r[4].low = 4;
-        shutdown_context.r[5].low = 0x10000;
-        reject([&] { shutdown.handleSyscall(nullptr, &shutdown_context, 0); });
-        require(shutdown.reset_clear_writes == 0);
         EeRuntime zero_checkpoint;
         reject([&] { zero_checkpoint.expectStartupZeroRegion(16, 32); });
         zero_checkpoint.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size, 0xA5));
@@ -1555,23 +1483,19 @@ int main() {
             const float max=std::bit_cast<float>(0x7F7FFFFFu),third=std::bit_cast<float>(0x3EAAAAABu);
             require(FPU_ADD_S(0, 0) == 0 && FPU_ADD_S(1.5f,2.25f)==3.75f);
             require(bits(FPU_MUL_S(third,3.0f))==0x3F800000u && bits(FPU_ADD_S(1.0f,std::bit_cast<float>(0x33C00000u)))==0x3F800000u); // Nearest would give 0x3F800001.
-            require(bits(FPU_ADD_S(1.0f,-std::bit_cast<float>(0x33000000u)))==0x3F7FFFFFu); // 1 - 2^-25 chops.
+            // The adder's single guard bit (ps2_fpu.cpp): 2^-25 against 1 is 25 binades down and drops out entirely.
+            require(bits(FPU_ADD_S(1.0f,-std::bit_cast<float>(0x33000000u)))==0x3F800000u);
             require(bits(FPU_MUL_S(max,2.0f))==0x7F7FFFFFu && bits(FPU_MUL_S(-max,2.0f))==0xFF7FFFFFu);
             require(bits(FPU_MUL_S(std::bit_cast<float>(0x00800000u),0.5f))==0u);  // Denormal result flushes.
             require(bits(FPU_ADD_S(std::bit_cast<float>(0x7F800000u),1.0f))==0x7F7FFFFFu); // Inf operand clamps.
             require(bits(FPU_CVT_S_W(16777217))==0x4B800000u);              // 2^24+1 chops to 2^24.
-            require(bits(FPU_SUB_S(1.0f,std::bit_cast<float>(0x33C00000u)))==0x3F7FFFFEu && FPU_SQRT_S(-4.0f)==2.0f
+            // 1.5 x 2^-24 is 24 binades down: its low 23 bits go, leaving 2^-24, so 1 - 2^-24 exactly.
+            require(bits(FPU_SUB_S(1.0f,std::bit_cast<float>(0x33C00000u)))==0x3F7FFFFFu && FPU_SQRT_S(-4.0f)==2.0f
                 && bits(FPU_SQRT_S(2.0f))==0x3FB504F3u && bits(FPU_NEG_S(0.0f))==0x80000000u && FPU_ABS_S(-3.5f)==3.5f
                 && FPU_C_OLT_S(-1.0f,0.0f) && !FPU_C_OLT_S(std::bit_cast<float>(1u),0.0f) && FPU_C_OLE_S(0.0f,-0.0f));
             require(FPU_CVT_W_S(-2.75f)==-2 && FPU_CVT_W_S(2.75f)==2 && FPU_CVT_W_S(3.0e9f)==INT32_MAX
                 && FPU_CVT_W_S(-3.0e9f)==INT32_MIN && FPU_CVT_W_S(std::bit_cast<float>(0x80000001u))==0);
         }
-        EeRuntime start_boundary;R5900Context start_context{};
-        start_boundary.registerFunction(0x32FDA0,return_leaf);start_boundary.sound_rpc_calls=1;
-        start_context.r[2].low=0x1234;
-        reject([&]{start_boundary.dispatchGuestBranch(nullptr,&start_context,0x32FDA0,0x315210,0x315218,
-            EeRuntime::GuestBranchKind::DirectCall,"checked StartThread");});
-        require(start_boundary.guest_calls==0 && start_context.r[2].low==0x1234);
         {
             EeRuntime rt;rt.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));
             const std::array<std::uint32_t,14> data={0x70030C11,3,0x10,0x315380,0x3A5CC0,0x1000,0x38BDF0,5,5,0,0,0,0,0};
@@ -1584,7 +1508,7 @@ int main() {
             std::memcpy(ram+0x2000,descriptor.data(),sizeof(descriptor));R5900Context cpu{};cpu.r[3].low=0x20;cpu.r[4].low=0x2000;
             rt.handleSyscall(ram,&cpu,0);require(cpu.r[2].low==3 && !rt.threads[1].ready);
             auto& t=rt.threads[1];require(rt.read32(ram,t.context_address+31*16)==0x100250);
-            rt.sound_thread_checkpoint=true;cpu.pc=0x32EB68;cpu.cop0_status=1;cpu.r[3].low=0x30;cpu.r[4].low=3;cpu.r[5].low=rt.initial_sp-256;
+            cpu.pc=0x32EB68;cpu.cop0_status=1;cpu.r[3].low=0x30;cpu.r[4].low=3;cpu.r[5].low=rt.initial_sp-256;
             const std::vector<std::uint8_t> untouched(rt.memory().begin(),rt.memory().end());cpu.r[4].low=9;reject([&]{rt.handleSyscall(ram,&cpu,0);});require(std::equal(rt.memory().begin(),rt.memory().end(),untouched.begin()) && !rt.sound_thread_queries);
             cpu.r[4].low=3;rt.handleSyscall(ram,&cpu,0);require(cpu.r[2].low==0x10 && rt.sound_thread_queries==1);
             // The full descriptor, as the startup capture of this query shows.
@@ -1675,31 +1599,38 @@ int main() {
         heap_allocation_runtime.supplyHeapAllocation(allocation_bytes);
         require(heap_allocation_runtime.heap_allocation_supplied && !heap_allocation_runtime.heap_copy_supplied);
         reject([&]{heap_allocation_runtime.supplyHeapAllocation(allocation_bytes);});
-        EeRuntime dmac;dmac.loadMemory(std::vector<std::uint8_t>(32*1024*1024));
-        R5900Context dc;dc.r[29].low=dmac.initial_sp-32;dc.pc=0x28B2B4;
-        reject([&]{dmac.Store32(dmac.memory().data(),&dc,0x1000E000,1);});
-        dmac.heap_frees=1;dmac.native_module_loads=14;
-        dmac.Store32(dmac.memory().data(),&dc,0x1000E000,1);dc.pc=0x28B2B8;
-        reject([&]{dmac.Store32(dmac.memory().data(),&dc,0x1000E020,0);});
-        dmac.Store32(dmac.memory().data(),&dc,0x1000E020,0x83FF0002);dmac.dmac_mask=0xA00000;
-        dmac.write32(dmac.memory().data(),0x1000E010,0);
+        // The DMAC's control registers from any pc: D_CTRL (DMAE only), D_PCR (all channels enabled under
+        // priority control), D_STAT (status bits write-one-to-clear, mask bits toggle).
+        EeRuntime dmac;dmac.loadMemory(std::vector<std::uint8_t>(32*1024*1024));auto* dmac_ram=dmac.memory().data();
+        R5900Context dc;dc.pc=0x123450;
+        dmac.Store32(dmac_ram,&dc,0x1000E000,1);dmac.Store32(dmac_ram,&dc,0x1000E020,0x83FF0002);
+        reject([&]{dmac.Store32(dmac_ram,&dc,0x1000E000,5);}); // Stall control.
+        reject([&]{dmac.Store32(dmac_ram,&dc,0x1000E020,0x80010000);}); // Channels held by the priority control.
+        dmac.dmac_mask=0xA00000;dmac.write32(dmac_ram,0x1000E010,0);
         require(dmac.dmac_startup_writes==3 && dmac.dmac_control==1 && dmac.dmac_priority==0x83FF0002 && dmac.dmac_mask==0xA00000);
-        reject([&]{dmac.write32(dmac.memory().data(),0x1000E010,0);});
-        VifStartup stream;stream.consume(std::array<std::uint32_t,2>{0x03000080,0x02000020});
-        require(stream.base==128 && stream.offset==32 && stream.tops==128 && !stream.double_buffer);
-        stream.consume(std::array<std::uint32_t,1>{0x20000000});require(stream.pending_mask);
-        stream.consume(std::array<std::uint32_t,2>{0xFFFFFFFF,0x01000804});
-        require(!stream.pending_mask && stream.mask==UINT32_MAX && stream.cycle==0x804 && stream.commands==4 && stream.words==5);
-        const auto before=stream;
-        reject([&]{stream.consume(std::array<std::uint32_t,2>{0x05000001,0x14000000});});
-        require(stream.mode==before.mode && stream.commands==before.commands && stream.words==before.words);
-        reject([&]{stream.consume(std::array<std::uint32_t,1>{0x81000404});});
-        reject([&]{stream.consume(std::array<std::uint32_t,1>{0x01010404});});
+        dmac.write32(dmac_ram,0x1000E010,0x200000);require(dmac.dmac_mask==0x800000);
+        dmac.write32(dmac_ram,0x1000E010,0x200000);require(dmac.dmac_mask==0xA00000);
+        dmac.dma_cis=6;dmac.gs_display_flips=1;dmac.write32(dmac_ram,0x1000E010,2);
+        require(dmac.dma_cis==4 && dmac.dmac_mask==0xA00000 && dmac.dmac_startup_writes==5); // CIS1 cleared, CIS2 kept.
+        require(dmac.read32(dmac_ram,0x1000E010)==0xA00004);
+        // VIF1 and GIF setup from any pc: VIF1 reset and error masks, the VU1 reset, configuration codes
+        // through the VIF1 FIFO; a GIF reset records VIF1 as the setup left it.
+        EeRuntime vif;vif.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));auto* vif_ram=vif.memory().data();
+        R5900Context vc;vc.pc=0x123450;
+        vif.Store32(vif_ram,&vc,0x10003C10,1);vif.Store32(vif_ram,&vc,0x10003C20,2);vif.writeVuFbrst(&vc,0x200);
+        reject([&]{vif.Store32(vif_ram,&vc,0x10003C10,2);}); // Force break.
+        reject([&]{vif.Store32(vif_ram,&vc,0x10003C20,8);});
+        reject([&]{vif.writeVuFbrst(&vc,0x1000);});
+        const auto fifo=[&](std::array<std::uint32_t,4> words) {ProbeGpr q;std::memcpy(&q,words.data(),16);vif.Store128(vif_ram,&vc,0x10005000,q);};
+        fifo({0x01000404,0x20000000,0,0x05000000});fifo({0x06000000,0x03000000,0x02000000,0x04000000});
+        vif.write32(vif_ram,0x10003000,1);
+        reject([&]{vif.write32(vif_ram,0x10003000,8);}); // Temporary stop.
+        const auto& setup=vif.vif_setup;
+        require(setup.registers.cycle==0x404 && !setup.registers.mask && setup.registers.code==0x04000000 && setup.error==2
+            && setup.fifo_writes==2 && setup.codes==7 && setup.vif_resets==1 && setup.vu_resets==1 && vif.gif_resets==1);
         EeRuntime disc_alias;disc_alias.loadMemory(std::vector<std::uint8_t>(32*1024*1024));
         auto* disc_ram=disc_alias.memory().data();disc_alias.write64(disc_ram,0x3A8600,0x123456789ABCDEF0);
-        // The uncached alias at every width follows the word/byte rule: only after RPCINIT; owned RAM is
-        // coherent, so the alias reads and writes the same bytes.
-        reject([&]{disc_alias.read64(disc_ram,0x203A8600);});disc_alias.sif_rpc_reads=1;
+        // The uncached alias at every width: owned RAM is coherent, so the alias reads and writes the same bytes.
         require(disc_alias.read64(disc_ram,0x203A8600)==0x123456789ABCDEF0);
         disc_alias.write64(disc_ram,0x20BC9880,0x0102030405060708);require(disc_alias.read64(disc_ram,0xBC9880)==0x0102030405060708);
         disc_alias.write16(disc_ram,0x20BC9890,0xBEEF);require(disc_alias.read16(disc_ram,0xBC9890)==0xBEEF && disc_alias.uncached_wide_accesses==3);
@@ -1831,7 +1762,10 @@ int main() {
             R5900Context add{};add.pc=0x32E948;add.r[3].low=0x10;add.r[4].low=2;add.r[5].low=0x1006D8;add.r[6].low=UINT64_MAX;add.r[28].low=0x38BDF0;
             sched.handleSyscall(ram,&add,0);
             require(add.r[2].low==1 && sched.intc_handlers.back().address==0x1006D8 && sched.intc_handlers.back().gp==0x38BDF0);
-            reject([&]{sched.handleSyscall(ram,&add,0);});                       // Second cause-2 handler is unobserved.
+            sched.handleSyscall(ram,&add,0);require(add.r[2].low==2);           // A second handler joins the chain with a fresh id.
+            R5900Context remove{};remove.pc=0x123450;remove.r[3].low=0x11;remove.r[4].low=2;remove.r[5].low=2;
+            sched.handleSyscall(ram,&remove,0);require(remove.r[2].low==0 && sched.intc_handler_order.size()==1); // From any pc.
+            reject([&]{sched.handleSyscall(ram,&remove,0);});                    // Already removed.
             require(call(0x14,2,0)==1 && sched.vblank_deliveries==1 && call(0x14,2,0)==0 && (sched.intc_mask&4) && call(0x15,2,0)==1 && call(0x15,2,0)==0);
             reject([&]{call(0x14,3,0);});
         }
@@ -1906,15 +1840,15 @@ int main() {
             c.r[4].low=0x1000;c.r[5].low=0x1008;vs.handleSyscall(ram,&c,0);
             require(c.r[2].low==0x12345678 && vs.vsync_flag==0x1000 && vs.vsync_csr==0x1008);
             vs.deliverVblank(ram,&c);
-            require(vs.read32(ram,0x1000)==1 && vs.read32(ram,0x1008)==0x551B400C && !vs.vsync_flag && vs.frame_vsync_deliveries==1);
+            require(vs.read32(ram,0x1000)==1 && vs.read32(ram,0x1008)==0x551B600C && !vs.vsync_flag && vs.frame_vsync_deliveries==1);
             vs.write32(ram,0x1000,7);vs.deliverVblank(ram,&c);
             require(vs.read32(ram,0x1000)==7 && vs.frame_vsync_deliveries==1);
-            // In the frame phase no VU microprogram runs: VPU_STAT reads idle from any code or thread, and the COP2
-            // condition is false; before the first frame the read stays refused.
+            // No VU microprogram runs behind the EE: VPU_STAT reads idle from any code or thread, and the COP2
+            // condition is false.
             R5900Context stat{};stat.pc=0x123456;
             require(vs.readVuStatus(&stat)==0 && !vs.cop2Condition(&stat));
             vs.current_thread_id=2;require(vs.readVuStatus(&stat)==0 && !vs.cop2Condition(&stat));vs.current_thread_id=1; // Whoever asks.
-            {auto early=std::make_unique<EeRuntime>();reject([&]{early->readVuStatus(&stat);});} // Heap: main's frame is already large.
+            {auto early=std::make_unique<EeRuntime>();require(early->readVuStatus(&stat)==0 && !early->cop2Condition(&stat));} // Also before the first frame. Heap: main's frame is already large.
             // Admitted main that keeps calling without an idle point gets a VBLANK after a field's worth
             // of calls (a busy-wait on a flag); each delivery restarts the count.
             vs.main_priority_admissions=1;vs.registerFunction(0x300,return_leaf);
@@ -1943,21 +1877,21 @@ int main() {
             EeRuntime vf;vf.loadMemory(std::vector<std::uint8_t>(EeRuntime::ram_size));auto* ram=vf.memory().data();
             auto tag=[&](std::uint32_t at,std::uint64_t lo,std::uint64_t hi){std::memcpy(ram+at,&lo,8);std::memcpy(ram+at+8,&hi,8);};
             tag(0x2000,0x70000000,0);vf.frame_vif1.tadr=0x2000;vf.frameVif1Start(0x145);
-            require(vf.frame_vif1.starts==1 && vf.frame_vif1.tags==1 && vf.frame_vif1.tadr==0x2010 && vf.frame_vif1.cis);
+            require(vf.frame_vif1.starts==1 && vf.frame_vif1.tags==1 && vf.frame_vif1.tadr==0x2010 && (vf.dma_cis&2));
             tag(0x2100,0x10000001,0x5000000110000000ull);tag(0x2110,0x8000,0);tag(0x2120,0x70000000,0); // FLUSHE, DIRECT 1: empty GIFtag (EOP).
             vf.frame_vif1.tadr=0x2100;vf.frameVif1Start(0x145);
-            require(vf.frame_vif1.starts==2 && vf.frame_vif1.directs==1 && vf.frame_vif1.direct_qwords==1 && vf.gif_dma.gs.transfers==1 && vf.frame_vif1.tadr==0x2130);
+            require(vf.frame_vif1.starts==2 && vf.frame_vif1.directs==1 && vf.frame_vif1.direct_qwords==1 && vf.gs_sink.transfers==1 && vf.frame_vif1.tadr==0x2130);
             auto refuse=[&](std::uint32_t at,std::uint32_t code) {
-                vf.frame_vif1.cis=false;vf.frame_vif1.tadr=at;const auto before=vf.frame_vif1.unsupported;const auto starts=vf.frame_vif1.starts,transfers=vf.gif_dma.gs.transfers;
+                vf.dma_cis=0;vf.frame_vif1.tadr=at;const auto before=vf.frame_vif1.unsupported;const auto starts=vf.frame_vif1.starts,transfers=vf.gs_sink.transfers;
                 bool refused=false;try{vf.frameVif1Start(0x145);}catch(const UnsupportedGuestMemory&){refused=true;}
-                require(refused && vf.frame_vif1.starts==starts && vf.frame_vif1.tadr==at && !vf.frame_vif1.cis && vf.gif_dma.gs.transfers==transfers
+                require(refused && vf.frame_vif1.starts==starts && vf.frame_vif1.tadr==at && !vf.dma_cis && vf.gs_sink.transfers==transfers
                     && vf.frame_vif1.blocked_code==code && vf.frame_vif1.unsupported==before+1);
             };
             tag(0x3000,0x10000001,0x0800000000000000ull);tag(0x3010,0,0);tag(0x3020,0x70000000,0);refuse(0x3000,0x08000000); // Undefined VIF command.
             // DIRECT 2 whose second quadword is the next tag's upper half and the first half of its data.
             tag(0x3100,0x10000001,0x5000000200000000ull);tag(0x3110,0x8000,0);tag(0x3120,0x70000001,0);tag(0x3130,0,0);
-            vf.frame_vif1.cis=false;vf.frame_vif1.tadr=0x3100;vf.frameVif1Start(0x145);
-            require(vf.frame_vif1.starts==3 && vf.frame_vif1.directs==2 && vf.frame_vif1.direct_qwords==3 && vf.gif_dma.gs.transfers==2 && vf.frame_vif1.tadr==0x3140);
+            vf.dma_cis=0;vf.frame_vif1.tadr=0x3100;vf.frameVif1Start(0x145);
+            require(vf.frame_vif1.starts==3 && vf.frame_vif1.directs==2 && vf.frame_vif1.direct_qwords==3 && vf.gs_sink.transfers==2 && vf.frame_vif1.tadr==0x3140);
             tag(0x3200,0x10000001,0x5000000100000000ull);tag(0x3210,0x1000000000008001ull,0xE);tag(0x3220,0x70000000,0);
             refuse(0x3200,0x50000000); // DIRECT whose PACKED GIF packet claims more data than it holds: refused by the GS.
         }
@@ -1982,11 +1916,11 @@ int main() {
             require(!rb.gsFinishPending() && rb.vif1Status()==0x40);
             rb.frame_vif1.madr=0x4000;rb.frame_vif1.qwc=7;rb.frameVif1Send(0x101);
             require(rb.frame_vif1.sends==1 && !rb.frame_vif1.qwc && rb.frame_vif1.madr==0x4070 && rb.frame_vif1.chcr==1 && rb.vif1.r.mskpath3
-                && rb.gsFinishPending() && rb.gif_dma.gs.downloadQwords()==8);
+                && rb.gsFinishPending() && rb.gs_sink.downloadQwords()==8);
             require(rb.gsReadbackStore64(0x12001000,2) && !rb.gsFinishPending() && !rb.gsReadbackStore64(0x12000000,0));
             // Nothing is delivered before both directions are turned; the GIF channel stays held.
             rb.frame_vif1.madr=0x5000;rb.frame_vif1.qwc=6;reject([&]{rb.frameVif1Receive(0x100);});reject([&]{rb.vif1FifoRead();});
-            rb.frame_gif.tadr=0x4010;reject([&]{rb.frameGifChainStart(0x105);});
+            rb.gif_channel.tadr=0x4010;reject([&]{rb.frameGifChainStart(0x105);});
             reject([&]{rb.gsReadbackStore32(0x10003C00,0x40);});
             require(rb.gsReadbackStore32(0x10003C00,0x800000) && !rb.gsReadbackStore32(0x10003C10,0) && (rb.vif1Status()>>24)==0);
             reject([&]{rb.gsReadbackStore64(0x12001040,2);});
@@ -2004,5 +1938,7 @@ int main() {
         }
         std::cout << "Bootstrap register, saturation, memory bounds and unsupported FPU checks passed.\n";
         return 0;
-    } catch (const UnsupportedSyscall& s) { std::cerr << "Unsupported syscall 0x" << std::hex << s.selector << " at pc 0x" << s.resume_pc << '\n'; return 1; } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
+    } catch (const UnsupportedSyscall& s) { std::cerr << "Unsupported syscall 0x" << std::hex << s.selector << " at pc 0x" << s.resume_pc << '\n'; return 1; }
+    catch (const UnsupportedGuestMemory& m) { std::cerr << "Unsupported guest memory 0x" << std::hex << m.address << " (" << std::dec << m.size << " bytes)\n"; return 1; }
+    catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
