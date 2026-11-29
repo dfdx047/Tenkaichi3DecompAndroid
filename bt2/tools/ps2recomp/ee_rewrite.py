@@ -87,6 +87,12 @@ def move_if(text):
 
 def rewrite(text):
     """The source with those statements as the EE does them."""
+    # Dragon Rage (Android, 2026-11-29): off unless BT2_EE_REWRITE=1. The rewritten statements call the rounding
+    # helpers of BT2-Recomp's FPU (ps2_fpu_div, ps2_vu_div, ps2_vu_sqrt), which this port's FPU does not have yet: the
+    # user kept the float changes out ("sem ponto flutuante"), and the engine compiled without them stays valid.
+    import os
+    if os.environ.get('BT2_EE_REWRITE') != '1':
+        return text
     text = fpu_sqrt(move_if(text))
     text = FPU_DIV.sub(r'if (ctx->f[\1] == 0.0f) ctx->fcr31 |= 0x100000; /* DZ flag */ ctx->f[\2] = ps2_fpu_div(ctx->f[\3], ctx->f[\1]);', text)
     text = text.replace(VU_DIV, 'ctx->vu0_q = ps2_vu_div(fs, ft);').replace(VU_SQRT, 'ctx->vu0_q = ps2_vu_sqrt(ft);')
