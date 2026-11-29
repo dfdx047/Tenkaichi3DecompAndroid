@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <chrono>
 
 class ViewerWindow {
 public:
@@ -28,7 +29,7 @@ public:
     ViewerWindow& operator=(const ViewerWindow&)=delete;
 
     void present(const DisplayFrame& frame,unsigned flip) {
-        present(frame,"BT2 Recomp - frame "+std::to_string(flip)+(frame.unwritten?" (unwritten pixels)":""));
+        present(covered_?cover_:frame,"BT2 Recomp - frame "+std::to_string(flip)+(frame.unwritten?" (unwritten pixels)":""));
     }
     void present(const DisplayFrame& frame,const std::string& title) {
         if(closed_)return;
@@ -37,14 +38,34 @@ public:
         if(presenter_)showOnGpu(&frame,frame.width,frame.height);
         pump();
     }
+    // While covered the game's pictures are shown as black: quick start passes the logos, the films and the title
+    // unseen (probe/quick_start.h), as the Windows viewer (host/viewer_window.h).
+    void setCovered(bool covered) {
+        covered_=covered;
+        if(covered && cover_.bgra.empty()) {cover_.width=640;cover_.height=448;cover_.bgra.assign(std::size_t(640)*448,0xFF000000u);}
+    }
+    bool covered() const {return covered_;}
+    // The renderer's picture, presented no earlier than `at` (WindowPresenter::presentAt).
+    void presentRendererAt(unsigned width,unsigned height,unsigned flip,std::chrono::steady_clock::time_point at) {
+        if(presenter_)presenter_->presentAt(at);
+        presentRenderer(width,height,flip);
+    }
     // The renderer's last scanout (width x height), shown by the presenter.
     void presentRenderer(unsigned width,unsigned height,unsigned flip) {
         if(closed_)return;
         if(!presenter_)throw std::runtime_error("Viewer: the renderer's picture needs a GPU presenter");
         if(!window_)create();
         setTitle("BT2 Recomp - frame "+std::to_string(flip));
-        showOnGpu(nullptr,width,height);
+        if(covered_)showOnGpu(&cover_,cover_.width,cover_.height);else showOnGpu(nullptr,width,height);
         pump();
+    }
+    // Fast forward or fast loading (WindowPresenter::freeRun).
+    void setFreeRun(bool free_run) {if(presenter_)presenter_->freeRun(free_run);}
+    // The height the picture takes in the window when it fills it at its proportions (the renderer picks its
+    // scanout's resolution by it).
+    unsigned fittedHeight() const {
+        const auto [width,height]=clientSize();
+        return std::min<unsigned>(height,unsigned(std::uint64_t(width)*448/pictureWidth(640,448)));
     }
     void setPresenter(WindowPresenter* presenter) {presenter_=presenter;}
     bool gpuPresented() const {return presenter_!=nullptr;}
@@ -102,6 +123,7 @@ public:
     bool backPressed() {const bool pressed=back_;back_=false;return pressed;}
 
 private:
+    bool covered_=false;DisplayFrame cover_; // setCovered: black at the game's size.
     Scaling scaling_;SDL_Window* window_=nullptr;bool closed_=false,focused_=true,background_=false,back_=false;
     unsigned scale_=2;bool fullscreen_=false,widescreen_=false;int screen_shape_=0;std::string title_,status_;
     WindowPresenter* presenter_=nullptr;DisplayFrame no_status_;

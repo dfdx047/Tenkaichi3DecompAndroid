@@ -159,9 +159,9 @@ private fun Bt2OverlayScreen(
             Bt2Tab.VIDEO -> Bt2VideoTab(activity, l, v, r, rstore, gpu, ::saveV, ::saveR)
             Bt2Tab.PERFORMANCE -> Bt2PerformanceTab(activity, l, v, r, ::saveV, ::saveR)
             Bt2Tab.EFFECTS -> Bt2EffectsTab(activity, l, v, r, ::saveV, ::saveR)
-            Bt2Tab.AUDIO -> Bt2AudioTab(l, v, ::saveV)
-            Bt2Tab.CONTROLS -> Bt2ControlsTab(l, onEditLayout, onControls) { showPadMapper = true }
-            Bt2Tab.EXTRAS -> Bt2ExtrasTab(activity, l, unlockOn) { on ->
+            Bt2Tab.AUDIO -> Bt2AudioTab(activity, l, v, ::saveV)
+            Bt2Tab.CONTROLS -> Bt2ControlsTab(activity, l, v, ::saveV, onEditLayout, onControls) { showPadMapper = true }
+            Bt2Tab.EXTRAS -> Bt2ExtrasTab(activity, l, v, ::saveV, unlockOn) { on ->
                 Bt2Unlock.set(activity, paths, on)
                 unlockOn = Bt2Unlock.isOn(paths)
                 v = store.load()
@@ -288,6 +288,22 @@ private fun Bt2VideoTab(
                 selected = v.superSampling,
                 restartLabel = l.restartLabel,
             ) { saveV(v.copy(superSampling = it)) }
+
+            CompactDivider()
+            CompactSwitch(
+                title = activity.getString(R.string.bt2_hd_outline),
+                subtitle = activity.getString(R.string.bt2_hd_outline_text),
+                checked = v.hdOutline,
+                restartLabel = l.restartLabel,
+            ) { saveV(v.copy(hdOutline = it)) }
+
+            CompactDivider()
+            CompactSwitch(
+                title = activity.getString(R.string.bt2_light_dof),
+                subtitle = activity.getString(R.string.bt2_light_dof_text),
+                checked = v.lightDepthOfField,
+                restartLabel = l.restartLabel,
+            ) { saveV(v.copy(lightDepthOfField = it)) }
         }
 
         CompactDivider()
@@ -447,6 +463,14 @@ private fun Bt2PerformanceTab(
                 restartLabel = l.restartLabel,
             ) { saveV(v.copy(sixtyFps = it)) }
         }
+
+        CompactDivider()
+        CompactSwitch(
+            title = activity.getString(R.string.bt2_low_lag),
+            subtitle = activity.getString(R.string.bt2_low_lag_text),
+            checked = v.lowInputLag,
+            restartLabel = l.restartLabel,
+        ) { saveV(v.copy(lowInputLag = it)) }
     }
 }
 
@@ -505,6 +529,7 @@ private fun Bt2EffectsTab(
 
 @Composable
 private fun Bt2AudioTab(
+    activity: Bt2GameActivity,
     l: OverlayLang,
     v: Bt2Settings.Values,
     saveV: (Bt2Settings.Values) -> Unit,
@@ -542,12 +567,26 @@ private fun Bt2AudioTab(
             saveV(v.copy(effectsVolume = it))
             Bt2Bridge.reloadSettings()
         }
+        CompactDivider()
+        CompactSlider(
+            title = activity.getString(R.string.bt2_set_voices),
+            value = v.voiceVolume.coerceIn(0, 100),
+            range = 0..100,
+            step = 5,
+            unit = "%",
+        ) {
+            saveV(v.copy(voiceVolume = it))
+            Bt2Bridge.reloadSettings()
+        }
     }
 }
 
 @Composable
 private fun Bt2ControlsTab(
+    activity: Bt2GameActivity,
     l: OverlayLang,
+    v: Bt2Settings.Values,
+    saveV: (Bt2Settings.Values) -> Unit,
     onEditLayout: () -> Unit,
     onControls: () -> Unit,
     onOpenPadMapper: () -> Unit,
@@ -568,6 +607,13 @@ private fun Bt2ControlsTab(
     }
 
     CompactGroup(l.t("Physical Gamepad (P1 / P2)", "Controle Físico (P1 / P2)", "Control Físico (P1 / P2)")) {
+        CompactSwitch(
+            title = activity.getString(R.string.bt2_second_controller),
+            subtitle = activity.getString(R.string.bt2_second_controller_text),
+            checked = v.secondController,
+            restartLabel = l.restartLabel,
+        ) { saveV(v.copy(secondController = it)) }
+        CompactDivider()
         CompactAction(
             title = l.t("Remap P1/P2 & Hotkeys", "Mapear P1/P2 e Atalhos", "Mapear P1/P2 y Atajos"),
             subtitle = l.t("Configure 2-player local pads & quick shortcuts live.", "Configure 2 controles locais e hotkeys em tempo real.", "Configura 2 mandos locales y atajos en vivo."),
@@ -582,10 +628,35 @@ private fun Bt2ControlsTab(
 private fun Bt2ExtrasTab(
     activity: Bt2GameActivity,
     l: OverlayLang,
+    v: Bt2Settings.Values,
+    saveV: (Bt2Settings.Values) -> Unit,
     unlockOn: Boolean,
     onToggleUnlock: (Boolean) -> Unit,
 ) {
     var toggled by remember { mutableStateOf(false) }
+    CompactGroup(activity.getString(R.string.bt2_page_game)) {
+        CompactSwitch(
+            title = activity.getString(R.string.bt2_struggle_buttons),
+            subtitle = activity.getString(R.string.bt2_struggle_buttons_text),
+            checked = v.struggleButtons,
+            restartLabel = l.restartLabel,
+        ) { saveV(v.copy(struggleButtons = it)) }
+        CompactDivider()
+        CompactSwitch(
+            title = activity.getString(R.string.bt2_fast_loading),
+            subtitle = activity.getString(R.string.bt2_fast_loading_text),
+            checked = v.fastLoading,
+            restartLabel = l.restartLabel,
+        ) { saveV(v.copy(fastLoading = it)) }
+        CompactDivider()
+        CompactSwitch(
+            title = activity.getString(R.string.bt2_quick_start),
+            subtitle = activity.getString(R.string.bt2_quick_start_text),
+            checked = v.quickStart,
+            restartLabel = l.restartLabel,
+        ) { saveV(v.copy(quickStart = it)) }
+    }
+
     CompactGroup(activity.getString(R.string.bt2_unlock_title)) {
         if (!Bt2Unlock.available(activity)) {
             CompactNote(activity.getString(R.string.bt2_unlock_missing))

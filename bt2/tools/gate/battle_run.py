@@ -13,7 +13,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/ps2recomp'))
 FRAMES = 5100
-BASELINE = {'vu1_kick_hash': '5a4960667d4a3dff', 'vu1_instructions': 724698589, 'vu1_runs': 2140195}
+# 2026-10-26: Timer 2 moves one tick per read within a field (ee/logical_timer2.h), so the fight's second
+# random seed at its load differs from the first as on hardware; the CPU fighters' choices follow it
+# (before: 5a4960667d4a3dff, 724698589, 2140195, which the run gives again without the tick).
+# 2026-10-27: the first boot's VSync wait latches a logical VBlank like every other wait (runtime
+# generalization group 4), so Timer 2 counts one field more from the boot and the random seeds follow
+# (before: 94b27c5bb9a49166, 724713805, 2140205, which the run gives again without that field).
+# 2026-11-03: the EE's float rounding as the original's (VU0 add, subtract, multiply, divide and roots toward zero,
+# FPU division to nearest, the FPU adder's operand alignment; the CPU opponent's AI matched PCSX2 exactly,
+# docs/plans/ee/AI_VERIFICATION_PLAN.md), so the scripted fight goes slightly differently (was 7f996c1524a22bea,
+# 724707622, 2140202).
+# 2026-11-12: SQRT.S reads ft and rounds to nearest, MOVN/MOVZ copy 64 bits (the fight's logic step then matched
+# PCSX2 exactly, docs/plans/validation/PCSX2_COMPARISON_PLAN.md): the same work, other values (was
+# 11860f808d115d87; the instruction and start counts unchanged).
+# 2026-11-12: an I-bit pair's upper instruction reads the I before the pair (VU1's memory after a frame's chain then
+# matched PCSX2's exactly, step 6): the strip program's clipper pushes clipped triangles out from their true centre
+# (was 3b1d549c9add3d06, 724706804; the start count unchanged).
+BASELINE = {'vu1_kick_hash': 'aeff76be1011da3b', 'vu1_instructions': 724712690, 'vu1_runs': 2140194}
 ENTERED_AT_LEAST = 3700 # 3,731 at the baseline; the exact count moves when the map splits functions.
 
 
@@ -46,9 +62,10 @@ def main():
         print('Battle run skipped: the Release build has no GPU renderer, and only it draws the 3D frames.')
         return 0
     script = (Path(__file__).with_name('pad-fight.txt')).read_text(encoding='utf-8').strip()
-    env = dict(os.environ, BT2_VU1_VERIFY='1')
+    env = dict(os.environ, BT2_VU1_VERIFY='1', BT2_VU1_KICK_HASH='1')
     for name in ('BT2_CARD_FOLDER', 'BT2_PLAYER_SETTINGS', 'BT2_VU1_INTERPRET', 'BT2_VU1_NO_HAND_WRITTEN', 'BT2_GPU_GS_SNAPSHOT'):
         env.pop(name, None)
+    args.report.unlink(missing_ok=True)  # A failed run leaves no report, never the last run's.
     done = subprocess.run([sys.executable, str(ROOT / 'tools/ps2recomp/run_startup_probe.py'), '--disc', str(args.disc), '--config', 'Release',
                            '--frames', str(FRAMES), '--pad-script', script, '--report', str(args.report)],
                           cwd=ROOT, env=env, capture_output=True, text=True, errors='replace')

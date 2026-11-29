@@ -1,0 +1,62 @@
+diff --git a/Granite b/Granite
+--- a/Granite
++++ b/Granite
+@@ -1 +1 @@
+-Subproject commit 976ebeeb61914b7f4f723826813fa04b4a66a8f4
++Subproject commit 976ebeeb61914b7f4f723826813fa04b4a66a8f4-dirty
+diff --git a/Granite/vulkan/wsi.hpp b/Granite/vulkan/wsi.hpp
+index 2aad1797..81c0eaac 100644
+--- a/Granite/vulkan/wsi.hpp
++++ b/Granite/vulkan/wsi.hpp
+@@ -206,6 +206,16 @@ public:
+ 		return bool(dxgi);
+ #else
+ 		return false;
++#endif
++	}
++	// BT2 Recomp patch: DXGI's frame statistics (DXGIInteropSwapchain::frame_statistics); false without DXGI.
++	bool get_dxgi_frame_statistics(uint64_t &last_present, uint64_t &shown_present, int64_t &shown_qpc)
++	{
++#ifdef HAVE_WSI_DXGI_INTEROP
++		return dxgi && dxgi->frame_statistics(last_present, shown_present, shown_qpc);
++#else
++		(void)last_present; (void)shown_present; (void)shown_qpc;
++		return false;
+ #endif
+ 	}
+ 	void set_backbuffer_format(BackbufferFormat format);
+diff --git a/Granite/vulkan/wsi_dxgi.cpp b/Granite/vulkan/wsi_dxgi.cpp
+index 4880faab..ebb3d30e 100644
+--- a/Granite/vulkan/wsi_dxgi.cpp
++++ b/Granite/vulkan/wsi_dxgi.cpp
+@@ -517,4 +517,16 @@ bool DXGIInteropSwapchain::present(Vulkan::Semaphore release_semaphore, bool vsy
+ 	completed_presents++;
+ 	return true;
+ }
++
++bool DXGIInteropSwapchain::frame_statistics(uint64_t &last_present, uint64_t &shown_present, int64_t &shown_qpc)
++{
++	UINT count = 0;
++	DXGI_FRAME_STATISTICS stats = {};
++	if (!swapchain || FAILED(swapchain->GetLastPresentCount(&count)) || FAILED(swapchain->GetFrameStatistics(&stats)))
++		return false;
++	last_present = count;
++	shown_present = stats.PresentCount;
++	shown_qpc = stats.SyncQPCTime.QuadPart;
++	return true;
++}
+ }
+diff --git a/Granite/vulkan/wsi_dxgi.hpp b/Granite/vulkan/wsi_dxgi.hpp
+index b9f1a93f..ee8428d0 100644
+--- a/Granite/vulkan/wsi_dxgi.hpp
++++ b/Granite/vulkan/wsi_dxgi.hpp
+@@ -48,6 +48,9 @@ public:
+ 	bool acquire(Semaphore &acquire_semaphore);
+ 	bool present(Semaphore release_semaphore, bool vsync);
+ 	bool wait_latency(unsigned latency_frames);
++	// BT2 Recomp patch: the count of the last present, and the last present the display showed with the
++	// QueryPerformanceCounter time of the refresh it appeared at.
++	bool frame_statistics(uint64_t &last_present, uint64_t &shown_present, int64_t &shown_qpc);
+ 
+ private:
+ 	Device *vk_device = nullptr;

@@ -9,20 +9,31 @@
 #include "gs/textures/gs_texture_names.h"
 #include "probe_state.h"
 #include "game_starter.h"
+#include "online_session.h"
+#include "quick_start.h"
 #ifdef BT2_HW_GS
 #include "plugin/plugin_host.h"
 #endif
 #include "host/audio_device.h"
+#include "host/early_picture.h"
 #include "host/frame_pacer.h"
 #include "host/host_input.h"
 #include "host/input_mapping.h"
+#include "host/loading_skip.h"
 #include "host/player_session.h"
+#include "host/power_throttling.h"
 #include "host/sample_profiler.h"
 #include "host/utf8.h"
 #include "host/wav_writer.h"
 #include "vu/vu1_program.h"
 #include "ee/ee_runtime.h"
 #include "ee/game_patches.h"
+#include "ee/guest_image.h"
+#include "ee/struggle_buttons.h"
+#include "ee/native_functions.h"
+#include "ee/online_view.h"
+#include "ee/online_menus.h"
+#include "ee/online_lock_on.h"
 #include "ee/ps2_runtime_macros.h"
 #include "ee/state_hash.h"
 #ifdef BT2_HW_GS
@@ -31,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <thread>
 #include <deque>
 #include <functional>
 #include <tuple>
@@ -39,40 +51,75 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#if defined(_WIN32) && defined(_DEBUG)
+#include <crtdbg.h>
+#endif
 
-// Entry probe: runs the generated BT2 entry on a prepared guest image with the supplied evidence,
-// classifies the checked boundary where it stops, validates the reached checkpoint and writes the
-// private report. Stages live in probe_inputs.cpp, startup_bindings.cpp, checkpoint_checks.cpp and
-// probe_reports.cpp.
+// Entry probe: runs the generated BT2 entry on a prepared guest image with the startup evidence (every
+// input; tools/ps2recomp/run_startup_probe.py passes them), classifies the checked boundary where it
+// stops, validates the reached state and writes the private report. Stages live in probe_inputs.cpp,
+// startup_bindings.cpp, checkpoint_checks.cpp and probe_reports.cpp.
 
 // 60 fps battles (gs/gpu/in_between_frames.h): the picture shown in the field between two fight flips,
 // and the fight's 30 fps waits counted per frame (a frame that waited is a fight frame).
 namespace sixty_fps {
 std::function<void()> field_picture; // Called at each field's end before its deadline is waited for.
+unsigned main_flip = 0; // The last flip whose own picture was handed to the window (its in-between picture goes a field later).
+// The in-between picture shown from its own thread the moment it is drawn (on_picture), a field after its flip's picture:
+// the game's thread is busy with the next field's work then and handed it over 7 ms late. `direct`: that way is on;
+// `shown_main_flip`: the flip whose own picture went out last; `job_flip`: the flip each recent job belongs to;
+// `keeping_up`: the in-between pictures keep up (InBetweenFrames::keepsUp); `direct_shown`: one went out since the
+// game's thread last looked.
+std::atomic<bool> direct{false}, keeping_up{true}, direct_shown{false};
+std::atomic<unsigned> shown_main_flip{0};
+std::array<std::atomic<unsigned>, 16> job_flip{};
+// How long after its flip each recent in-between picture was ready: it is drawn from the next frame's commands, which the
+// game sends during the field after the flip, so the flip's own picture waits until its partner can follow a field later.
+std::chrono::steady_clock::time_point main_flipped{};
+std::array<std::chrono::steady_clock::duration, 120> partner_ready{};
+std::size_t partner_count = 0, partner_next = 0;
+inline void notePartnerReady(std::chrono::steady_clock::time_point ready_at) {
+    partner_ready[partner_next++ % partner_ready.size()] = ready_at - main_flipped;
+    partner_count = std::min(partner_count + 1, partner_ready.size());
+}
+// When 99% of recent in-between pictures were ready after their flip, plus a millisecond (zero before any).
+inline std::chrono::steady_clock::duration partnerReadyAfterFlip() {
+    if (!partner_count) return std::chrono::steady_clock::duration::zero();
+    auto recent = partner_ready;
+    std::sort(recent.begin(), recent.begin() + partner_count);
+    return recent[std::min(partner_count - 1, partner_count * 99 / 100)] + std::chrono::milliseconds(1);
+}
 unsigned fight_waits = 0;
 bool counting = false;
 }
 
+// "Low input lag" (BT2_LOW_INPUT_LAG=1, the setting; host/early_picture.h): the picture after a flip goes out at the end
+// of the flip's field instead of at the next flip.
+namespace low_lag {
+std::function<void()> field_picture; // Called at each field's end, after sixty_fps::field_picture, before the deadline.
+EarlyPicture early;
+std::chrono::steady_clock::time_point shown_at{}; // When the last early picture was handed to the window.
+}
+
+#ifndef _WIN32
+// (Android: the Windows waits the 60 fps and low input lag code uses, as yields)
+static inline void Sleep(unsigned) {std::this_thread::yield();}
+static inline void YieldProcessor() {std::this_thread::yield();}
+#endif
+
 int main(int argc, char** argv) {
+#if defined(_WIN32) && defined(_DEBUG)
+    // Automated runs: the debug library's assertions and heap reports go to the error output, not a dialog.
+    for (const int kind : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {_CrtSetReportMode(kind, _CRTDBG_MODE_FILE);_CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);}
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
+    stopPowerThrottling();
     try {
-        if (argc < 3 || argc > 25) throw std::runtime_error("Usage: bt2-entry-probe MEMORY_IMAGE STOP_REPORT [KERNEL_SNAPSHOT [TIMER3_CAPTURE_WORD [TIMER2_CAPTURE_WORD [INTC_MASK_WORD [TIMER2_READBACK_WORD [OSD_CONFIG_WORD [OSD_READBACK_WORD [DMA_STATUS_WORD [DMA5_CONTROL_WORD [SIF_COMMAND_WORD [SIF_DMA_BUNDLE [SIF_RPC_STATE_WORD [SIF_BIND_BUNDLE]]]]]]]]]]]]]");
-        const ProbeModes modes=ProbeModes::fromArgc(argc);
-        const bool cd_mode=modes.cd,bind_mode=modes.bind,snapshot_mode=modes.snapshot,timer_mode=modes.timer,timer2_mode=modes.timer2,
-            intc_mode=modes.intc,readback_mode=modes.readback,osd_mode=modes.osd,osd_readback_mode=modes.osd_readback,
-            dma_status_mode=modes.dma_status,sif_rpc_mode=modes.sif_rpc,sif_dma_mode=modes.sif_dma,sif_mode=modes.sif,dma5_mode=modes.dma5;
-        std::ifstream input(argv[1], std::ios::binary | std::ios::ate);
-        if (!input || input.tellg() != static_cast<std::streamoff>(EeRuntime::ram_size))
-            throw std::runtime_error("Invalid prepared guest image size");
-        std::vector<std::uint8_t> image(EeRuntime::ram_size);
-        input.seekg(0);
-        if (!input.read(reinterpret_cast<char*>(image.data()), static_cast<std::streamsize>(image.size())))
-            throw std::runtime_error("Could not read guest image");
+        prepareOnlineSession(); // BT2_NET: before anything reads the switches a session sets.
+        if (argc != probe_argument_count) throw std::runtime_error("Usage: bt2-entry-probe STOP_REPORT DISC_IMAGE");
+        // The game's memory at its start, made from the player's disc image (ee/guest_image.h).
+        const std::vector<std::uint8_t> image = guestImage(gameExecutableFromDisc(argv[2]));
         EeRuntime runtime;
-        // BT2_SELF_STARTUP: the startup inputs were made from the disc alone (game/startup_inputs.h): the GS
-        // packets they leave as zeros are taken from the game. BT2_KERNEL_READ_LOG: the kernel words read from
-        // the BIOS-less baseline are named (diagnostic: over twenty thousand lines at each start).
-        if (std::getenv("BT2_SELF_STARTUP")) runtime.gif_dma.take_game_packets = runtime.texture_gif.take_game_packets = true;
-        if (std::getenv("BT2_KERNEL_READ_LOG")) runtime.log_kernel_reads = true;
         runtime.ee_sound_dispatch_probe = std::getenv("BT2_EE_SOUND_DISPATCH_PROBE") != nullptr;
         runtime.ee_queued_sound_rpc = !runtime.ee_sound_dispatch_probe;
         // Frame budget: stop after this many display flips (default 1000, none in viewer mode;
@@ -105,6 +152,28 @@ int main(int argc, char** argv) {
                 state_hash->field(static_cast<unsigned>(runtime.vblank_deliveries + 1), static_cast<unsigned>(runtime.gs_display_flips), regions);
             };
         }
+        // BT2_FIELD_LOG=<path>: one line per field (where loading time goes): the field, flips, the disc's
+        // sector reads, file and CRI stream requests, the load-wait idle points so far, the peak of the
+        // field's mixed audio (0: silent), and the IPU's decoded macroblocks so far (the films).
+        static std::ofstream field_log;
+        static int field_audio_peak = -1;
+        if (const char* path = std::getenv("BT2_FIELD_LOG")) {
+            field_log.open(path);
+            if (!field_log) throw std::runtime_error(std::string("Cannot write the field log ") + path);
+            field_log << "field,microseconds,calls,flips,sector_reads,file_requests,stream_transfers,load_idles,audio_peak,ipu_macroblocks\n";
+            auto previous = std::move(runtime.on_field_end);
+            runtime.on_field_end = [&runtime, previous] {
+                if (previous) previous();
+                // The field's time on the game's thread (with the pacer's wait, when there is one).
+                static auto last = std::chrono::steady_clock::now();
+                const auto now = std::chrono::steady_clock::now();
+                const auto microseconds = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();last = now;
+                field_log << runtime.vblank_deliveries + 1 << ',' << microseconds << ',' << runtime.guest_calls << ',' << runtime.gs_display_flips << ',' << runtime.ncmd_read_calls << ','
+                    << runtime.fileio_calls << ',' << runtime.cri_stream_transfers << ','
+                    << runtime.load_poll_idles + runtime.file_load_idles + runtime.asset_poll_idles << ',' << field_audio_peak << ',' << runtime.ipu.macroblocks << '\n';
+                field_audio_peak = -1;
+            };
+        }
         // BT2_NO_INTERIOR_ENTRIES: dispatch knows function starts only (compare with the default).
         if (std::getenv("BT2_NO_INTERIOR_ENTRIES")) runtime.interior_entries_disabled = true;
         // BT2_AUDIO_WAV=<path>: the mixed audio of the run as a 48 kHz stereo WAV file.
@@ -125,19 +194,45 @@ int main(int argc, char** argv) {
         };
         static Speaker speaker; // Static, so the summary is also printed when the viewer's closing ends the run.
         static std::unique_ptr<FramePacer> pacer;
+        static bool quick_title = false; // BT2_QUICK_TITLE: the startup still in fast forward.
+        // Without a playback device (none set as default, disabled or unplugged) the run goes on in
+        // silence, paced by the clock alone as with the viewer; the log names the reason.
         if (std::getenv("BT2_AUDIO_DEVICE")) {
-            speaker.device = std::make_unique<AudioDevice>(AudioMixer::rate, 2, AudioMixer::rate / 4);
-            speaker.device->fillTo(AudioMixer::rate / 20); // The queue starts at its target level.
+            try {
+                speaker.device = std::make_unique<AudioDevice>(AudioMixer::rate, 2, AudioMixer::rate / 4);
+                speaker.device->fillTo(AudioMixer::rate / 20); // The queue starts at its target level.
+            } catch (const std::exception& error) {
+                speaker.device.reset();
+                std::cerr << "Sound off: " << error.what() << ". The game runs without sound." << std::endl;
+            }
         }
+        // BT2_MASTER_VOLUME=<percent> (tool runs): the mix's volume, as the setting (0: the device paces the run in silence).
+        if (const char* volume = std::getenv("BT2_MASTER_VOLUME")) runtime.audio_mixer.master_percent = static_cast<unsigned>(std::stoul(volume));
         if (viewer_mode || speaker.device) pacer = std::make_unique<FramePacer>();
         // BT2_FAST_FORWARD: the whole run in fast forward, as when its key is held (to measure it).
         if (pacer && std::getenv("BT2_FAST_FORWARD")) pacer->free_run = true;
-        if (wav || pacer)
-            runtime.on_audio_field = [&wav](std::span<const std::int16_t> pcm) {
+        // BT2_FAST_LOADING=1 (the setting "Fast loading"): silent loading waits run free (host/loading_skip.h).
+        static struct FastLoading {
+            bool on = false;LoadingSkip skip;
+            ~FastLoading() {if (on) std::cerr << std::dec << "Fast loading: " << skip.fields << " fields run free." << std::endl;}
+        } fast_loading;
+        fast_loading.on = pacer && std::getenv("BT2_FAST_LOADING") && std::string_view(std::getenv("BT2_FAST_LOADING")) == "1";
+        if (wav || pacer || field_log.is_open())
+            runtime.on_audio_field = [&wav, &runtime](std::span<const std::int16_t> pcm) {
+                if (field_log.is_open() || fast_loading.on) {
+                    int peak = 0;for (const auto sample : pcm) peak = std::max(peak, std::abs(int(sample)));
+                    field_audio_peak = std::max(field_audio_peak, peak);
+                    // This field's wait too: it loaded in silence.
+                    if (fast_loading.on)
+                        pacer->loading_run = fast_loading.skip.update({std::uint64_t(runtime.ncmd_read_calls) + runtime.fileio_calls + runtime.load_poll_idles
+                            + runtime.file_load_idles + runtime.asset_poll_idles, peak == 0, runtime.padButtonsHeld()});
+                }
                 if (wav) wav->write(pcm);
                 if (pacer) {
+                    if (quick_title && runtime.padButtonsHeld()) quick_title = pacer->free_run = false; // The player takes over.
                     if (sixty_fps::field_picture) sixty_fps::field_picture(); // An in-between picture, at this field's deadline.
-                    pacer->wait(); // The field that ends here, if it showed no picture.
+                    if (low_lag::field_picture) low_lag::field_picture(); // The next picture, when this field flipped.
+                    pacer->wait(); // The field that ends here (with low input lag also a field that flipped).
                     // A queue above its target means the fields come faster than the device plays them: lengthen the period a little.
                     const double excess = speaker.device ? (double(speaker.device->queuedFrames()) - AudioMixer::rate / 20) / AudioMixer::rate : 0;
                     pacer->fieldStarted(1.0 + excess * 0.1);
@@ -145,10 +240,15 @@ int main(int argc, char** argv) {
                 // Fast forward is silent; when it ends the device's queue, run empty meanwhile, is filled
                 // to its target with silence at once instead of running dry for seconds.
                 static bool was_fast = false;
-                const bool fast = pacer && pacer->fast();
+                const bool fast = pacer && pacer->freeRun();
                 if (speaker.device && !fast) {
-                    if (was_fast) speaker.device->fillTo(AudioMixer::rate / 20);
-                    speaker.device->write(pcm);
+                    try {
+                        if (was_fast) speaker.device->fillTo(AudioMixer::rate / 20);
+                        speaker.device->write(pcm);
+                    } catch (const std::exception& error) { // The device went away during the run: on in silence.
+                        std::cerr << "Sound off: " << error.what() << " after " << speaker.device->fields << " fields. The game runs on without sound." << std::endl;
+                        speaker.device.reset();
+                    }
                 }
                 was_fast = fast;
             };
@@ -208,9 +308,65 @@ int main(int argc, char** argv) {
                 auto& c = census.cost[census.key_at[start]];++c.runs;c.pairs += pairs;c.nanoseconds += nanoseconds;
             };
         }
+        // BT2_FIELD_CALLS=<file>:<field>: how often each function and call site was called in that field (the
+        // functions behind a field's work), written when the field ends: target, calls, the busiest caller.
+        if (const char* spec = std::getenv("BT2_FIELD_CALLS")) {
+            const std::string text = spec;const auto colon = text.rfind(':');
+            if (colon == std::string::npos) throw std::runtime_error("BT2_FIELD_CALLS needs <file>:<field>");
+            static const std::string path = text.substr(0, colon);
+            static const unsigned field = static_cast<unsigned>(std::stoul(text.substr(colon + 1)));
+            static std::map<std::uint32_t, std::map<std::uint32_t, unsigned>> calls; // target -> caller -> calls
+            runtime.on_guest_call = [&runtime](const R5900Context&, std::uint32_t source, std::uint32_t target) {
+                if (runtime.vblank_deliveries + 1 == field) ++calls[target][source];
+            };
+            auto previous = std::move(runtime.on_field_end);
+            runtime.on_field_end = [&runtime, previous] {
+                if (previous) previous();
+                if (runtime.vblank_deliveries + 1 != field) return;
+                std::vector<std::tuple<unsigned, std::uint32_t, std::uint32_t, unsigned>> rows;
+                for (const auto& [target, sources] : calls) {
+                    unsigned total = 0, top = 0;std::uint32_t top_source = 0;
+                    for (const auto& [source, count] : sources) {total += count;if (count > top) {top = count;top_source = source;}}
+                    rows.emplace_back(total, target, top_source, top);
+                }
+                std::sort(rows.rbegin(), rows.rend());
+                std::ofstream out(path);
+                for (const auto& [total, target, source, top] : rows) out << std::hex << target << std::dec << ' ' << total << ' ' << std::hex << source << std::dec << ' ' << top << '\n';
+            };
+        }
+        // BT2_EE_WATCH_WORD=<file>:<hex address>[,<hex address>...]: one line each time a word there is found changed at
+        // a guest call: the flip, the call (source and target) it changed before, the old and new words in hex, and with
+        // several addresses the address first. Finds which function wrote a scalar (the store watch below sees 128-bit
+        // stores only). Not with BT2_EE_CALL_TRACE.
+        static std::ofstream word_watch;
+        if (const char* watch = std::getenv("BT2_EE_WATCH_WORD")) {
+            const std::string text = watch;
+            const auto colon = text.rfind(':');
+            if (colon == std::string::npos || colon < 2) throw std::runtime_error("BT2_EE_WATCH_WORD needs <file>:<address>[,<address>...]");
+            word_watch.open(text.substr(0, colon));
+            if (!word_watch) throw std::runtime_error("Cannot write the word watch " + text.substr(0, colon));
+            std::vector<std::uint32_t> addresses;
+            for (std::size_t at = colon + 1; at < text.size();) {
+                const auto end = std::min(text.find(',', at), text.size());
+                addresses.push_back(static_cast<std::uint32_t>(std::stoul(text.substr(at, end - at), nullptr, 16)));
+                at = end + 1;
+            }
+            if (addresses.empty()) throw std::runtime_error("BT2_EE_WATCH_WORD needs an address");
+            runtime.on_guest_call = [&runtime, addresses, last = std::vector<std::optional<std::uint32_t>>(addresses.size())](const R5900Context&, std::uint32_t source, std::uint32_t target) mutable {
+                for (std::size_t n = 0; n < addresses.size(); ++n) {
+                    std::uint32_t now;std::memcpy(&now, runtime.memory().data() + addresses[n], 4);
+                    if (last[n] && *last[n] != now) {
+                        if (addresses.size() > 1) word_watch << std::hex << addresses[n] << ' ';
+                        word_watch << std::dec << runtime.gs_display_flips << std::hex << " before " << source << "->" << target << ' ' << *last[n] << ' ' << now << std::endl;
+                    }
+                    last[n] = now;
+                }
+            };
+        }
         // BT2_EE_CALL_TRACE=<file>:<from flip>:<hex address>[,<hex address>...]: one line per call of those
         // functions from that display flip on: the flip, the calling address, the target, a0 to a3,
-        // f12, f13 and f0 (the previous call's result), and the four floats at each of a0 to a2 that points into RAM. Local evidence, not committed.
+        // f12, f13 and f0 (the previous call's result), v0 (the previous call's integer result, if nothing changed it since),
+        // and the four floats at each of a0 to a2 that points into RAM. Local evidence, not committed.
         static std::ofstream call_trace;
         if (const char* trace = std::getenv("BT2_EE_CALL_TRACE")) {
             const std::string text = trace;
@@ -219,16 +375,19 @@ int main(int argc, char** argv) {
             call_trace.open(text.substr(0, from));
             if (!call_trace) throw std::runtime_error("Cannot write the call trace " + text.substr(0, from));
             const unsigned first = static_cast<unsigned>(std::stoul(text.substr(from + 1, list - from - 1)));
-            std::vector<std::uint32_t> targets;
-            for (std::size_t at = list + 1; at < text.size();) {
+            // "a0=<hex>" in place of the addresses: every call whose a0 holds that value (a structure's users).
+            std::vector<std::uint32_t> targets;std::optional<std::uint32_t> a0_filter;
+            if (text.compare(list + 1, 3, "a0=") == 0) a0_filter = static_cast<std::uint32_t>(std::stoul(text.substr(list + 4), nullptr, 16));
+            else for (std::size_t at = list + 1; at < text.size();) {
                 const auto end = std::min(text.find(',', at), text.size());
                 targets.push_back(static_cast<std::uint32_t>(std::stoul(text.substr(at, end - at), nullptr, 16)));at = end + 1;
             }
-            runtime.on_guest_call = [&runtime, targets, first](const R5900Context& context, std::uint32_t source, std::uint32_t target) {
-                if (runtime.gs_display_flips < first || std::find(targets.begin(), targets.end(), target) == targets.end()) return;
+            runtime.on_guest_call = [&runtime, targets, a0_filter, first](const R5900Context& context, std::uint32_t source, std::uint32_t target) {
+                if (runtime.gs_display_flips < first) return;
+                if (a0_filter ? context.r[4].low != *a0_filter : std::find(targets.begin(), targets.end(), target) == targets.end()) return;
                 call_trace << std::dec << runtime.gs_display_flips << std::hex << ' ' << source << ' ' << target;
                 for (unsigned reg = 4; reg < 8; ++reg) call_trace << ' ' << context.r[reg].low;
-                call_trace << std::dec << ' ' << context.f[12] << ' ' << context.f[13] << ' ' << context.f[0];
+                call_trace << std::dec << ' ' << context.f[12] << ' ' << context.f[13] << ' ' << context.f[0] << std::hex << " v0 " << context.r[2].low << std::dec;
                 for (unsigned reg = 4; reg < 7; ++reg) {
                     const std::uint32_t address = context.r[reg].low;
                     if (address < 0x80000 || address > runtime.memory().size() - 16) continue;
@@ -239,6 +398,15 @@ int main(int argc, char** argv) {
                 call_trace << '\n';
             };
         }
+        // BT2_EE_CALL_SUMS=<file>:<hex call address>[,...]:<hex word>[:<start>-<end>...]: the field, flips, a word and
+        // checksums at every call from that address, as the PCSX2 comparison's logging sites write them (call_sums.cpp).
+        if (const char* sums = std::getenv("BT2_EE_CALL_SUMS")) installCallSums(runtime, sums);
+        // BT2_EE_CALL_RAM=<file>:<hex call address>:<n>: EE RAM before the n-th call from that address (call_ram.cpp).
+        if (const char* ram = std::getenv("BT2_EE_CALL_RAM")) installCallRam(runtime, ram);
+        // BT2_EE_CALL_SET=%<hex function>:<n>:<reg>=<value>,...[;...]: a comparison session's --set (call_set.cpp).
+        if (const char* set = std::getenv("BT2_EE_CALL_SET")) installCallSet(runtime, set);
+        // BT2_RPC_LOG=<file>: every SIF RPC request and synchronous reply with its buffer's checksum (rpc_log.cpp).
+        if (const char* rpc = std::getenv("BT2_RPC_LOG")) installRpcLog(runtime, rpc);
         // BT2_EE_WATCH_QUADWORD=<file>:<from flip>:<hex address>: one line per 128-bit store to that EE
         // address from that display flip on: the flip, main's program counter and return address, the
         // last call (source and target) and the four floats stored. Local evidence, not committed.
@@ -247,6 +415,7 @@ int main(int argc, char** argv) {
             const std::string text = watch;
             const auto address = text.rfind(':'), from = text.rfind(':', address - 1);
             if (address == std::string::npos || from == std::string::npos) throw std::runtime_error("BT2_EE_WATCH_QUADWORD needs <file>:<from flip>:<address>");
+            ps2GuestRamChecked = true; // RAM stores through the runtime, which watches them.
             store_trace.open(text.substr(0, from));
             if (!store_trace) throw std::runtime_error("Cannot write the store trace " + text.substr(0, from));
             const unsigned first = static_cast<unsigned>(std::stoul(text.substr(from + 1, address - from - 1)));
@@ -272,6 +441,9 @@ int main(int argc, char** argv) {
             // Elsewhere the environment is UTF-8 already.
             if (const char* card = std::getenv("BT2_CARD_FOLDER"); card && *card) runtime.memory_card_folder = pathFromUtf8(card);
 #endif
+            // Named in the run's log: the card the game loads from and saves to (in a player's run, the launcher's).
+            if (!runtime.memory_card_folder.empty())
+                std::cerr << "Memory card in slot 1: " << reinterpret_cast<const char*>(runtime.memory_card_folder.u8string().c_str()) << std::endl;
         }
         // BT2_VU1_INTERPRET: run every VU1 microprogram in the interpreter, also where the build has a native translation.
         if (std::getenv("BT2_VU1_INTERPRET")) runtime.vif1.vu.use_native = false;
@@ -279,15 +451,17 @@ int main(int argc, char** argv) {
         if (std::getenv("BT2_VU1_NO_HAND_WRITTEN")) runtime.vif1.vu.use_hand_written = false;
         // BT2_VU1_VERIFY: run every start that has a native program in the interpreter as well and stop at the first difference.
         if (std::getenv("BT2_VU1_VERIFY")) runtime.vif1.vu.verify_native = true;
+        // BT2_VU1_KICK_HASH: hash every packet VU1 sends (the report's vu1_kick_hash; the gate's battle run).
+        if (std::getenv("BT2_VU1_KICK_HASH")) runtime.vif1.vu.hash_kicks = true;
         // BT2_PROFILE_TOTALS: the frame profile's sums over the whole run, printed at exit (headless runs).
         if (std::getenv("BT2_PROFILE_TOTALS")) {
             frame_profile.enabled = true;
             static const struct Totals {
                 ~Totals() {
                     std::cerr << "Profile totals: VIF1 without VU1 " << frame_profile.vif1 - frame_profile.vu1 << " s, VU1 without its GS packets "
-                              << frame_profile.vu1 - frame_profile.vu1_gs << " s, GS packet handling " << frame_profile.gs - frame_profile.renderer
-                              << " s (of VU1's packets " << frame_profile.vu1_gs << " s with the renderer's share), GPU renderer intake "
-                              << frame_profile.renderer << " s, GPU flush " << frame_profile.flush << " s" << std::endl;
+                              << frame_profile.vu1 - frame_profile.vu1_gs << " s, GS packet handling " << frame_profile.gs
+                              << " s (of VU1's packets " << frame_profile.vu1_gs << " s), the GS threads' work " << frame_profile.renderer
+                              << " s, waited for them " << frame_profile.gs_wait << " s, GPU flush " << frame_profile.flush << " s" << std::endl;
                 }
             } totals;
         }
@@ -305,14 +479,14 @@ int main(int argc, char** argv) {
             if (const char* shape = std::getenv("BT2_SCREEN_ASPECT"); shape && *shape) viewer.setScreenShape(std::atoi(shape));
 #endif
         }
+        if (std::getenv("BT2_VIEWER_FULLSCREEN")) viewer.setLayout(2, true); // Tool runs: the player's fullscreen layout.
         struct ViewerHold {bool active;~ViewerHold(){if(active && viewer.opened())viewer.waitUntilClosed();}} viewer_hold{viewer_mode && !std::getenv("BT2_VIEWER_CLOSE")}; // BT2_VIEWER_CLOSE: the window closes with the run (automated runs with a window).
 #ifndef BT2_GPU_GS
         if (viewer_mode) throw std::runtime_error("The viewer needs a probe built with -DBT2_GPU_GS=ON (the GPU renderer draws every picture)");
 #endif
         // BT2_HOST_INPUT: the keyboard and a gamepad play the game while the viewer window has the focus
         // (default mapping, host/input_mapping.h); a pad script is then ignored.
-        // BT2_PAD_RECORD=<path>: the buttons played, written as a pad script that replays the session
-        // (stick positions are not part of a pad script).
+        // BT2_PAD_RECORD=<path>: the buttons and sticks played, written as a pad script that replays the session.
         static std::unique_ptr<HostInput> host_input;
         static std::unique_ptr<PlayerSession> player;
         static std::ofstream pad_record;
@@ -323,11 +497,28 @@ int main(int argc, char** argv) {
                 if (!viewer.focused()) return PadInput{};
                 return mapInput(InputMapping{}, host_input->gamepad(), &HostInput::keyDown);
             };
+            // BT2_PAD2_LIVE (tool runs): a controller in port 2 too. "gamepad": the same input as port 1, so both
+            // sides do what the player does; "keyboard": the gamepad in port 1 and the keyboard in port 2.
+            if (const char* live = std::getenv("BT2_PAD2_LIVE")) {
+                const std::string_view source(live);
+                if (source == "gamepad") runtime.on_pad2_input = runtime.on_pad_input;
+                else if (source == "keyboard") {
+                    runtime.on_pad_input = [] {
+                        if (!viewer.focused()) return PadInput{};
+                        return mapInput(InputMapping{}, host_input->gamepad(), [](std::uint8_t) { return false; });
+                    };
+                    runtime.on_pad2_input = [] {
+                        if (!viewer.focused()) return PadInput{};
+                        return mapInput(InputMapping{}, GamepadState{}, &HostInput::keyDown);
+                    };
+                } else throw std::runtime_error("BT2_PAD2_LIVE is gamepad or keyboard");
+            }
             // BT2_PLAYER_SETTINGS=<settings file>: a player's run (host/player_session.h). Set by the game program only.
             if (const char* settings_path = std::getenv("BT2_PLAYER_SETTINGS")) {
                 player = std::make_unique<PlayerSession>(settings_path, viewer, *host_input, runtime.audio_mixer, pacer.get());
+                player->online = std::getenv("BT2_NET") != nullptr || std::getenv("BT2_ONLINE_PLUGIN") != nullptr;
                 runtime.on_pad_input = [] { return player->padInput(); };
-                runtime.on_pad2_input = [] { return player->pad2Input(); };
+                if (player->settings.second_controller) runtime.on_pad2_input = [] { return player->pad2Input(); }; // Port 2 connected.
             }
             // BT2_INPUT_RECORD=<path>: every field's controller (buttons and sticks, 6 bytes) as it reached the game;
             // BT2_INPUT_REPLAY=<path>: such a file played in place of the live controller, then nothing pressed (the
@@ -358,16 +549,34 @@ int main(int argc, char** argv) {
             if (const char* path = std::getenv("BT2_PAD_RECORD")) {
                 pad_record.open(path);
                 if (!pad_record) throw std::runtime_error(std::string("Cannot write ") + path);
-                runtime.on_pad_change = [](unsigned field, std::uint16_t pressed) {
+                runtime.on_pad_change = [](unsigned field, const PadInput& input) {
                     static bool first = true;
-                    pad_record << (first ? "" : ",") << field << ':';first = false;
-                    if (!pressed) pad_record << '-';
-                    for (unsigned bit = 0, any = 0; bit < 16; ++bit)
-                        if (pressed >> bit & 1) pad_record << (any++ ? "+" : "") << PadScript::names[bit];
+                    pad_record << (first ? "" : ",") << PadScript::step(field, input);first = false;
                     pad_record.flush();
                 };
+                // Live input in port 2: its steps in "<path>.pad2.txt", a script for BT2_PAD2_SCRIPT.
+                if (runtime.on_pad2_input) {
+                    static std::ofstream pad2_record;
+                    pad2_record.open(std::string(path) + ".pad2.txt");
+                    if (!pad2_record) throw std::runtime_error(std::string("Cannot write ") + path + ".pad2.txt");
+                    runtime.on_pad2_change = [](unsigned field, const PadInput& input) {
+                        static bool first = true;
+                        pad2_record << (first ? "" : ",") << PadScript::step(field, input);first = false;
+                        pad2_record.flush();
+                    };
+                }
             }
         }
+#endif
+#ifdef _WIN32
+        // BT2_KERNEL_READS=<path> (docs/plans/launcher/RELEASE_PLAN.md): each kernel word the run read from the snapshot,
+        // "offset value" in hex, written at the end.
+        static struct KernelReads {
+            std::map<std::uint32_t, std::uint32_t> words;std::string path;
+            ~KernelReads() {if (path.empty()) return;std::ofstream out(path);for (const auto& [offset, value] : words) out << std::hex << offset << ' ' << value << '\n';}
+        } kernel_reads;
+        if (const char* path = std::getenv("BT2_KERNEL_READS")) {kernel_reads.path = path;runtime.kernel_word_reads = &kernel_reads.words;}
+        startOnlineSession(runtime, player ? &viewer : nullptr, host_input.get(), player.get(), pacer.get()); // BT2_NET: connects; both ports then play the session's input (online_session.h).
 #endif
         // BT2_TEXTURE_NAMES=<path>: name each texture drawn as PCSX2's texture replacement does and write
         // the names with how often each was named, and what the names' copy of GS memory did not follow,
@@ -389,7 +598,7 @@ int main(int argc, char** argv) {
         } texture_name_log;
         if (const char* path = std::getenv("BT2_TEXTURE_NAMES")) {
             texture_name_log.path = path;
-            runtime.gif_dma.gs.texture_names = &texture_name_log.names;
+            runtime.gs_sink.texture_names = &texture_name_log.names;
         }
 #ifdef BT2_GPU_GS
         // paraLLEl-GS draws every picture; the GS command sink checks the packets and follows the registers.
@@ -400,7 +609,7 @@ int main(int argc, char** argv) {
         // BT2_RENDERER=bt3: the GS drawn by BT3's renderer, with the GPU's rasteriser (gs/hw/hw_gs_mirror.h), in
         // place of paraLLEl-GS. It shows each frame itself and leaves frames out when the game is behind.
 #ifdef BT2_HW_GS
-        if (viewer_mode && HwGs::wanted() && HwGs::attach(runtime.gif_dma.gs, viewer)) {
+        if (viewer_mode && HwGs::wanted() && HwGs::attach(runtime.gs_sink, viewer)) {
             runtime.gs_download_source = [](std::span<std::uint8_t> out) { HwGs::readFifo(out); };
             auto field_end = runtime.on_field_end;
             runtime.on_field_end = [field_end] { HwGs::field(); if (field_end) field_end(); };
@@ -457,16 +666,30 @@ int main(int argc, char** argv) {
         {
             // BT2_SUPER_SAMPLING=<1|2|4|8|16>: samples per pixel; 4 or more scan out at twice the resolution.
             const unsigned super_sampling = std::getenv("BT2_SUPER_SAMPLING") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SUPER_SAMPLING"))) : 1u;
-            gpu_mirror.attach(runtime.gif_dma.gs, super_sampling);
+            gpu_mirror.attach(runtime.gs_sink, super_sampling);
+            probe_gs_memory = [] {return gpu_mirror.readVram();}; // BT2_REPLAY_CALL's GS memory (call_replay.cpp).
+            // The names follow the renderer on the GS thread (gs/gpu/gpu_gs_mirror.h), not the game's sink.
+            if (runtime.gs_sink.texture_names) {gpu_mirror.nameTextures(*runtime.gs_sink.texture_names);runtime.gs_sink.texture_names = nullptr;}
             if (std::getenv("BT2_GPU_TIMESTAMPS")) gpu_mirror.enableTimestamps(); // GPU time by stage, printed at the end.
-            // BT2_HD_TEXTURES=<pack folder>[:<budget in MB, default 2048>]: draw with a PCSX2 texture pack's
-            // replacements (docs/plans/graphics/HD_TEXTURES_PLAN.md).
+            // BT2_HD_TEXTURES=<pack folder>[:<budget in MB; default: half the card's free video memory>]: draw with a
+            // PCSX2 texture pack's replacements (docs/plans/graphics/HD_TEXTURES_PLAN.md). BT2_HD_BUTTONS=xbox: the
+            // pack's Xbox button art instead of its PlayStation art. BT2_TEXTURE_OVERRIDES=<folder>: the port's own
+            // replacements for a setting (the beam struggle prompt, ee/struggle_buttons.h), over the pack's; without a
+            // pack they are the only replacements.
+            const char* overrides = std::getenv("BT2_TEXTURE_OVERRIDES");
+            if (overrides && !std::getenv("BT2_HD_TEXTURES")) {
+                texture_name_log.names.count_drawn = !texture_name_log.path.empty();
+                gpu_mirror.enableHdTextures(overrides, 0, texture_name_log.names, true, overrides);
+            }
             if (const char* hd = std::getenv("BT2_HD_TEXTURES")) {
-                std::string folder = hd;std::uint64_t budget_mb = 2048;
+                std::string folder = hd;std::uint64_t budget_mb = 0;
                 if (const auto colon = folder.rfind(':'); colon != std::string::npos && colon > 1) {budget_mb = std::stoull(folder.substr(colon + 1));folder.resize(colon);}
-                runtime.gif_dma.gs.texture_names = &texture_name_log.names;
                 texture_name_log.names.count_drawn = !texture_name_log.path.empty(); // Only the naming log counts draws.
-                gpu_mirror.enableHdTextures(folder, budget_mb << 20, texture_name_log.names);
+                const char* buttons = std::getenv("BT2_HD_BUTTONS");
+                if (buttons && std::string_view(buttons) != "xbox" && std::string_view(buttons) != "playstation")
+                    throw std::runtime_error("BT2_HD_BUTTONS must be xbox or playstation");
+                gpu_mirror.enableHdTextures(folder, budget_mb << 20, texture_name_log.names, !buttons || std::string_view(buttons) == "playstation",
+                                            overrides ? std::filesystem::path(overrides) : std::filesystem::path());
             }
             // BT2_SIXTY_FPS=1 (the setting "60 fps battles"): a picture between each two fight frames, drawn
             // from the game's commands by a second renderer (gs/gpu/in_between_frames.h); the game is unchanged.
@@ -476,38 +699,87 @@ int main(int argc, char** argv) {
             static std::unique_ptr<InBetweenFrames> in_between;
             // The worker's frame started at the field `in_between_vblank` (after flip `in_between_flip`).
             static bool in_between_started = false;static std::uint64_t in_between_vblank = 0;static unsigned in_between_flip = 0;
+            // Delayed fights (BT2_SIXTY_FPS_DELAY=1; off by default since 2026-11-02, when in-between pictures became cheap
+            // enough to be ready in the flip's own field: 26.5 against 49.2 ms flip to screen, the same pictures shown):
+            // in a fight every picture is shown a field later, the flip's own at the next field and, at the flip's
+            // deadline, the in-between picture of the job started at the flip before; so an in-between picture has a
+            // field more to be drawn (16.7 ms later input in fights).
+            static const bool delay_fights = std::getenv("BT2_SIXTY_FPS_DELAY") && std::string_view(std::getenv("BT2_SIXTY_FPS_DELAY")) == "1";
+            static struct DelayedMain {bool pending = false;unsigned slot = 0, width = 0, height = 0, flip = 0;std::uint64_t vblank = 0;bool presented = false;} delayed_main;
             // A failure ends the in-between pictures, not the game.
             static const auto stop_in_between = [&runtime](const std::exception& e) {
                 std::cerr << "60 fps battles stopped at flip " << runtime.gs_display_flips << ": " << e.what() << std::endl;
-                runtime.on_vif1_transfer = nullptr;runtime.gif_dma.gs.on_input = nullptr; // field_picture checks in_between.
+                runtime.take_vif1_transfer = nullptr;runtime.gs_sink.on_input = nullptr; // field_picture checks in_between.
                 in_between_started = false;in_between.reset();
             };
             if (const char* sixty = std::getenv("BT2_SIXTY_FPS")) {
                 if (std::getenv("BT2_VIF1_DUMP") || std::getenv("BT2_VIF1_REPLACE")) throw std::runtime_error("BT2_SIXTY_FPS excludes BT2_VIF1_DUMP and BT2_VIF1_REPLACE");
-                in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling, std::getenv("BT2_HD_TEXTURES") != nullptr);
-                in_between->replay_only = std::string_view(sixty) == "replay";
+                in_between = std::make_unique<InBetweenFrames>(gpu_mirror, runtime.vif1, super_sampling,
+                                                               std::getenv("BT2_HD_TEXTURES") != nullptr || std::getenv("BT2_TEXTURE_OVERRIDES") != nullptr,
+                                                               std::string_view(sixty) == "replay");
                 in_between->scan_replay = std::string_view(sixty) == "check"; // "In-between" pictures drawn all the way to the newer frame.
-                runtime.on_vif1_transfer = [](std::span<std::uint32_t> words) { in_between->vif1Transfer(words); };
-                runtime.gif_dma.gs.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
+                if (const char* view = std::getenv("BT2_ONLINE_VIEW")) in_between->hideView(3 - unsigned(std::atoi(view))); // As the main renderer (below).
+                runtime.take_vif1_transfer = [](std::vector<std::uint32_t>& words) { return in_between->takeVif1Transfer(words); };
+                runtime.gs_sink.on_input = [&runtime](std::span<const std::uint8_t> data) { in_between->gsInput(data, runtime.vif1_running); };
                 sixty_fps::counting = true;
                 sixty_fps::field_picture = [&runtime, viewer_mode] {
+                    if (pacer && pacer->freeRun()) sixty_fps::direct = false; // Fast forward: only the flips' pictures, when due.
+                    if (delayed_main.pending) {
+                        // A delayed fight: the flip's own picture, held at the flip, a field after it.
+                        // The field after the flip's (the call counted vblank + 1 is the flip's own field's end, where its
+                        // deadline showed the in-between picture).
+                        if (runtime.vblank_deliveries < delayed_main.vblank + 2) return;
+                        delayed_main.pending = false;in_between_started = false;
+                        if (runtime.vblank_deliveries > delayed_main.vblank + 2) return; // Its field has passed.
+                        if (delayed_main.presented) return; // Scheduled at its flip (ahead of the deadline).
+                        if (pacer) pacer->wait();
+                        gpu_mirror.showHeld(nullptr, int(delayed_main.slot));
+                        viewer.presentRenderer(delayed_main.width, delayed_main.height, delayed_main.flip);
+                        gpu_mirror.showPictureOf(nullptr);
+                        if (player) player->shown();
+                        return;
+                    }
                     if (!in_between || !in_between_started) return;
-                    if (runtime.vblank_deliveries != in_between_vblank + 1) {
-                        if (runtime.vblank_deliveries > in_between_vblank + 1) in_between_started = false; // A flip came first.
+                    // The in-between picture goes out exactly a field after the flip's own: with a variable refresh display
+                    // each picture then stays a field, with a fixed one the two stay a field apart. It is drawn from the next
+                    // frame's commands, about 17 ms after the flip, while the game's thread works on the next field: so it is
+                    // shown from its own thread as soon as it is drawn (sixty_fps::direct, on_picture), timed on the
+                    // presenter's thread a field after the flip's picture was presented. Here, at the next field's end (its
+                    // deadline), the game's thread only does the bookkeeping. Without that way (delayed fights, checks,
+                    // pictures at the deadline) the picture is handed over here, at the moment the flips' pictures go out.
+                    static const bool at_deadline = std::getenv("BT2_PICTURE_AT_DEADLINE") != nullptr;
+                    if (runtime.vblank_deliveries != in_between_vblank + 2) {
+                        if (runtime.vblank_deliveries > in_between_vblank + 2) in_between_started = false; // A flip came first.
                         return;
                     }
                     in_between_started = false;
-                    if (!viewer_mode || !viewer.gpuPresented() || (pacer && pacer->fast()) || in_between->replay_only || in_between->scan_replay) return;
-                    // Never waited for: a picture not ready at its field is left out, so the game keeps its pace.
-                    if (!in_between->ready()) {if (in_between->busy()) ++in_between->late;return;}
-                    if (pacer) pacer->wait();
-                    gpu_mirror.submit(); // Between flips: the main renderer's open frame, before the presenter's frame context.
+                    if (!viewer_mode || !viewer.gpuPresented() || (pacer && pacer->freeRun()) || in_between->replay_only || in_between->scan_replay) return;
+                    const bool direct = sixty_fps::direct && sixty_fps::main_flip == in_between_flip;
+                    if (pacer) while (!in_between->ready() && in_between->busy() && std::chrono::steady_clock::now() < pacer->deadline()) Sleep(0);
+                    if (pacer && !direct) {if (at_deadline) pacer->wait(); else pacer->waitToShow();}
+                    const bool ready = in_between->ready(), late = !ready && in_between->busy();
+                    if (late) ++in_between->late;
+                    sixty_fps::keeping_up = in_between->keepsUp(late);
+                    if (!ready || !sixty_fps::keeping_up) return; // None, or they have not been keeping up: a steady 30.
+                    if (direct) {
+                        sixty_fps::notePartnerReady(in_between->readyAt());
+                        if (player && sixty_fps::direct_shown.exchange(false)) player->shown();
+                        return;
+                    }
                     gpu_mirror.showPictureOf(&in_between->renderer());
                     const auto size = in_between->pictureSize();
                     viewer.presentRenderer(size.first, size.second, runtime.gs_display_flips);
                     gpu_mirror.showPictureOf(nullptr);
                     ++in_between->shown;
                     if (player) player->shown();
+                };
+                // On the in-between thread: its picture to the presenter a field after its flip's own, unless a later flip's
+                // picture went out first (never out of order) or they do not keep up.
+                in_between->on_picture = [](std::uint64_t job) {
+                    if (!sixty_fps::direct || !sixty_fps::keeping_up) return;
+                    if (sixty_fps::shown_main_flip != sixty_fps::job_flip[job % sixty_fps::job_flip.size()]) return;
+                    const auto field = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(FramePacer::field_seconds));
+                    if (gpu_mirror.presentPictureOf(in_between->renderer(), field)) {++in_between->shown;sixty_fps::direct_shown = true;}
                 };
                 std::cerr << "60 fps battles: in-between pictures on" << (in_between->replay_only ? " (replay check)" : "") << std::endl;
             }
@@ -516,6 +788,33 @@ int main(int argc, char** argv) {
             if (viewer_mode && !std::getenv("BT2_VIEWER_GDI")) {
                 viewer.setPresenter(&gpu_mirror.windowPresenter());
                 if (player) player->picture_source = [] { return gpu_mirror.readback(); };
+            }
+            // BT2_LOW_INPUT_LAG=1 (the setting "Low input lag"; host/early_picture.h): at the end of a field that flipped,
+            // the next picture (drawn by then) goes out, at the moment such pictures are usually ready, before the field's
+            // deadline is waited for. Not with BT2_PICTURE_AT_DEADLINE or in an online session.
+            if (viewer_mode && pacer && std::getenv("BT2_LOW_INPUT_LAG") && std::string_view(std::getenv("BT2_LOW_INPUT_LAG")) == "1"
+                && !std::getenv("BT2_PICTURE_AT_DEADLINE") && !std::getenv("BT2_NET") && !std::getenv("BT2_ONLINE_PLUGIN")) {
+                low_lag::field_picture = [&runtime] {
+                    const auto registers = low_lag::early.fieldEnded(runtime.gs_sink.transfers);
+                    if (!registers) return;
+                    if (pacer->freeRun() || !viewer.gpuPresented()) {low_lag::early.cancel();return;}
+                    const unsigned next = runtime.gs_display_flips + 1;
+                    // The frame's work so far goes to the GPU first, as the flip's frame change does before its scanout: a
+                    // scanout over work not yet submitted spoiled later pictures where the light depth of field rewrites the
+                    // frame's alpha (a green outline around a fighter in Frieza's Death Ball; the user, 2026-11-11).
+                    gpu_mirror.submit();
+                    const auto [width, height] = gpu_mirror.vsync(*registers, runtime.gs_crt_request[1], next);
+                    if (!width) {low_lag::early.cancel();return;}
+                    pacer->waitToShow();
+                    low_lag::shown_at = std::chrono::steady_clock::now();
+                    if (player) player->shown();
+                    viewer.presentRenderer(width, height, next);
+                };
+                static struct LowLagSummary {
+                    ~LowLagSummary() {std::cerr << std::dec << "Low input lag: " << low_lag::early.shown_early << " pictures shown at the end of the field before their flip, "
+                                                << low_lag::early.shown_at_flip << " at their flip." << std::endl;}
+                } low_lag_summary;
+                std::cerr << "Low input lag: on" << std::endl;
             }
             // GPU-only: VRAM lives in the renderer, which also answers local->host transfers.
             runtime.gs_download_source = [](std::span<std::uint8_t> out) { gpu_mirror.readFifo(out); };
@@ -529,12 +828,23 @@ int main(int argc, char** argv) {
                     const auto end = std::min(list.find(';', at), list.size());
                     const auto entry = list.substr(at, end - at);
                     const auto colon = entry.find(':');
-                    if (colon != std::string::npos) snapshots[static_cast<unsigned>(std::stoul(entry))] = entry.substr(colon + 1);
+                    if (colon != std::string::npos) {
+                        const auto path = entry.substr(colon + 1);
+                        // The file is a PPM whatever its name: another extension makes a file that viewers refuse.
+                        if (path.size() < 4 || path.compare(path.size() - 4, 4, ".ppm") != 0)
+                            throw std::runtime_error("BT2_GPU_GS_SNAPSHOT: the pictures are PPM files; name them .ppm: " + path);
+                        snapshots[static_cast<unsigned>(std::stoul(entry))] = path;
+                    }
                     at = end + 1;
                 }
             }
             runtime.on_display_flip = [&runtime, viewer_mode] {
                 const auto flip = runtime.gs_display_flips;
+                // Low input lag: whether the picture after this flip may go out at the end of its field (not in fast
+                // forward, not in a fight with 60 fps, whose in-between picture needs that time), and whether this
+                // flip's own picture already went out so (host/early_picture.h).
+                const bool low_lag_allowed = low_lag::field_picture && pacer && !pacer->freeRun() && !(in_between && sixty_fps::fight_waits > 0);
+                const bool early_shown = low_lag::field_picture && low_lag::early.flipped(runtime.gs_privileged, runtime.gs_sink.transfers, low_lag_allowed);
                 {   // Frame skipping (gs/gpu/gpu_gs_backend.h): late when the frame took a quarter field longer than
                     // its fields (16.7 ms each), the pace the game set by flipping every one, two or more of them.
                     using Clock = std::chrono::steady_clock;
@@ -546,16 +856,21 @@ int main(int argc, char** argv) {
                     last = now;last_fields = fields;
                 }
                 // BT2_SAMPLE_PROFILE=<path>: sample where this thread executes, from flip
-                // BT2_SAMPLE_FROM (default 1) to the end of the run (host/sample_profiler.h).
+                // BT2_SAMPLE_FROM (default 1) to the end of the run or to flip BT2_SAMPLE_TO (host/sample_profiler.h).
                 static std::unique_ptr<SampleProfiler> profiler;
                 static const char* profile_path = std::getenv("BT2_SAMPLE_PROFILE");
                 static const unsigned profile_from = std::getenv("BT2_SAMPLE_FROM") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SAMPLE_FROM"))) : 1;
-                if (profile_path && !profiler && flip >= profile_from) profiler = std::make_unique<SampleProfiler>(profile_path);
+                static const unsigned profile_to = std::getenv("BT2_SAMPLE_TO") ? static_cast<unsigned>(std::stoul(std::getenv("BT2_SAMPLE_TO"))) : UINT32_MAX;
+                static bool profiled = false;
+                if (profile_path && !profiler && !profiled && flip >= profile_from) {profiler = std::make_unique<SampleProfiler>(profile_path);profiled = true;}
+                if (profiler && flip >= profile_to) profiler.reset(); // Written when it ends.
                 // The worker's last frame ends before the main renderer's flip (they share the device and the HD pack).
                 bool in_between_ready = false;
-                if (in_between) try {in_between_ready = in_between->wait();} catch (const std::exception& e) {stop_in_between(e);}
+                // Checks and snapshots wait for the frame; play only keeps the in-between thread within a frame of the game.
+                static const bool exact_in_between = in_between && (in_between->replay_only || in_between->scan_replay || std::getenv("BT2_SIXTY_FPS_SNAPSHOT"));
+                if (in_between) try {if (exact_in_between) in_between_ready = in_between->wait();else in_between->keepPace();} catch (const std::exception& e) {stop_in_between(e);}
                 gpu_mirror.flip();
-                if (in_between) gpu_mirror.keepState(flip % 2); // The state the next frame starts from, for its in-between picture.
+                if (in_between) gpu_mirror.keepState(flip % GpuGsBackend::kept_slots); // The state the next frame starts from, for its in-between picture.
                 // The next frame goes to the worker when this flip's own work is done (its picture shown):
                 // the presenter's frame context would otherwise wait for the worker.
                 struct StartInBetween {
@@ -567,8 +882,11 @@ int main(int argc, char** argv) {
                         static const std::size_t back = std::getenv("BT2_SIXTY_FPS_DISPLAY") ? std::stoul(std::getenv("BT2_SIXTY_FPS_DISPLAY")) : 1;
                         const auto& display = shown[shown.size() - 1 - std::min(back, shown.size() - 1)];
                         try {
-                            in_between->start(sixty_fps::fight_waits > 0, runtime.vif1, display, runtime.gs_crt_request[1], flip, (flip + 1) % 2);
+                            // A free run (fast forward, fast loading) shows no in-between pictures: its frames are handed on as
+                            // other frames, replayed for the renderer's state without a picture drawn.
+                            in_between->start(sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun()), runtime.vif1, display, runtime.gs_crt_request[1], flip, flip % GpuGsBackend::kept_slots);
                             in_between_started = true;in_between_vblank = runtime.vblank_deliveries;in_between_flip = flip;
+                            sixty_fps::job_flip[in_between->lastJob() % sixty_fps::job_flip.size()] = flip;
                         } catch (const std::exception& e) {stop_in_between(e);}
                         sixty_fps::fight_waits = 0;
                     }
@@ -591,6 +909,15 @@ int main(int argc, char** argv) {
                     // The picture of the frame started at the last flip (BT2_SIXTY_FPS_SNAPSHOT counts that flip).
                     if (in_between && in_between_ready) if (const auto shot = shots.find(in_between_flip); shot != shots.end()) writePpm(shot->second, in_between->renderer().readback());
                 }
+                // The scanout's resolution follows the window: with 16 samples, four times the game's once the
+                // picture is shown taller than twice it (BT2_SCANOUT_QUAD=1 also without a window, for pictures). Set at
+                // every flip, for both renderers alike (the in-between pictures are scanned out on their own thread).
+                static const bool quad_always = std::getenv("BT2_SCANOUT_QUAD") && std::string_view(std::getenv("BT2_SCANOUT_QUAD")) == "1";
+                if ((viewer_mode && viewer.gpuPresented()) || quad_always) {
+                    const bool quad = quad_always || viewer.fittedHeight() > 2 * 448;
+                    gpu_mirror.setQuadResolution(quad);
+                    if (in_between) in_between->renderer().setQuadResolution(quad);
+                }
                 const auto snapshot = snapshots.find(flip);
                 // In fast forward a picture is read back and shown only once per field period of the clock.
                 const bool show = viewer_mode && (!pacer || pacer->pictureDue());
@@ -599,7 +926,7 @@ int main(int argc, char** argv) {
                 // per flip spent on the renderer's flush, on reading the picture back and on showing it.
                 using Clock = std::chrono::steady_clock;
                 static const bool stats = std::getenv("BT2_VIEWER_STATS") != nullptr;
-                frame_profile.enabled = stats;
+                if (stats) frame_profile.enabled = true; // Never off here: BT2_PROFILE_TOTALS may have switched it on.
                 static Clock::time_point window_start = Clock::now();
                 static double scanout_s = 0, present_s = 0, slowest_s = 0, waited_at_window = 0;static unsigned window_fields = 0, late = 0;
                 static Clock::time_point last_flip = Clock::now();
@@ -616,28 +943,114 @@ int main(int argc, char** argv) {
                     std::cerr << "Snapshot: flip " << flip << " at field " << runtime.vblank_deliveries << std::endl;
                 }
                 if (!show || !width) return;
+                viewer.setFreeRun(pacer && pacer->freeRun());
                 const double waited_before = pacer ? pacer->waited_seconds : 0;
-                if (pacer) pacer->wait(); // The picture appears at the field's deadline.
+                const bool delayed = on_gpu && in_between && delay_fights && sixty_fps::fight_waits > 0 && !(pacer && pacer->freeRun())
+                                     && !in_between->replay_only && !in_between->scan_replay;
+                // The picture goes out ahead of its field's deadline, at the same moment in every field (FramePacer::
+                // waitToShow), and the deadline is waited for after it: the game's pace and input are unchanged, the
+                // screen is a field closer to the button. A delayed 60 fps fight does the same with its two pictures:
+                // the in-between picture (usually drawn before the flip: the frame's commands come a frame ahead)
+                // goes out when such pictures are usually ready, and the flip's own exactly a field after it,
+                // scheduled on the presenter's thread (presentRendererAt). Otherwise with 60 fps the in-between picture goes out
+                // a field after the flip's, at the same moment in its field (sixty_fps::field_picture), so the two stay a
+                // field apart. BT2_PICTURE_AT_DEADLINE=1 keeps the deadline for every picture.
+                static const bool at_deadline = std::getenv("BT2_PICTURE_AT_DEADLINE") != nullptr;
+                const bool ahead_sixty = pacer && delayed && on_gpu && !at_deadline;
+                const bool ahead = pacer && !at_deadline && (ahead_sixty || !delayed);
+                // Low input lag: a picture that already went out presents nothing; one that did not goes out now, ahead of
+                // the deadline; either way the field's deadline is waited for at its end, after the next picture is drawn.
+                const bool skip_present = early_shown && !delayed;
+                const bool low_lag_flip = !delayed && on_gpu && (early_shown || low_lag_allowed);
+                Clock::time_point shown_at{};
+                if (low_lag_flip) {
+                    if (!skip_present) pacer->waitToShow();
+                } else if (ahead_sixty) {
+                    // The game's thread waits for this field's deadline anyway: meanwhile, for the in-between picture.
+                    if (in_between_flip + 1 == flip) {
+                        const auto job = in_between->lastJob();
+                        while (!in_between->readyFor(job) && in_between->busy() && Clock::now() < pacer->deadline()) Sleep(0);
+                    }
+                    shown_at = pacer->waitToShow(Clock::now());
+                } else if (ahead && in_between && sixty_fps::fight_waits > 0 && !pacer->freeRun()) {
+                    // A 60 fps fight: the flip's picture no earlier than its in-between partner can follow a field later.
+                    sixty_fps::main_flipped = t0;
+                    const auto partner = t0 + sixty_fps::partnerReadyAfterFlip() - pacer->period();
+                    pacer->waitToShow(std::max(Clock::now(), partner));
+                    while (Clock::now() < partner) YieldProcessor(); // A millisecond or two at most.
+                } else if (ahead) pacer->waitToShow(); else if (pacer) pacer->wait();
                 const auto t_shown = Clock::now();
-                if (player) player->shown(on_gpu ? nullptr : &frame);
-                if (on_gpu) viewer.presentRenderer(width, height, flip); else viewer.present(frame, flip);
+                // The flip's own picture with 60 fps ahead: a field after the in-between picture.
+                const auto main_at = skip_present ? low_lag::shown_at : ahead_sixty ? shown_at + pacer->period() : t_shown;
+                // BT2_LATENCY_LOG=<path>: each shown flip: when the game flipped it and when it was handed to the
+                // window after the pacer's wait (steady clock, microseconds), and whether 60 fps holds it a field;
+                // the presenter writes <path>.presents (gpu_window_presenter.h). tools/perf/latency_report.py.
+                static std::ofstream latency_log = [] {const char* p = std::getenv("BT2_LATENCY_LOG");return p ? std::ofstream(p) : std::ofstream();}();
+                if (latency_log.is_open()) {
+                    const auto us = [](Clock::time_point t) {return std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count();};
+                    latency_log << "flip," << flip << ',' << us(t0) << ',' << us(main_at) << ',' << (delayed && !ahead_sixty ? 1 : 0) << '\n';
+                }
+                if (delayed) {
+                    // This flip's picture is held for the next field; its deadline shows the in-between picture of the
+                    // job started at the last flip (between the picture shown a field ago and this one), when ready.
+                    gpu_mirror.holdPicture(flip % GpuGsBackend::held_slots);
+                    delayed_main = {true, flip % GpuGsBackend::held_slots, width, height, flip, runtime.vblank_deliveries};
+                    if (in_between_flip + 1 == flip) {
+                        const auto job = in_between->lastJob();
+                        const bool ready = in_between->readyFor(job), late = !ready && in_between->busy();
+                        if (late) ++in_between->late;
+                        if (in_between->keepsUp(late) && ready) {
+                            const auto size = in_between->pictureSizeFor(job);
+                            gpu_mirror.showHeld(&in_between->renderer(), int(job % GpuGsBackend::held_slots));
+                            viewer.presentRenderer(size.first, size.second, flip);
+                            gpu_mirror.showPictureOf(nullptr);
+                            ++in_between->shown;
+                            if (player) player->shown();
+                        }
+                    }
+                    if (ahead_sixty) {
+                        gpu_mirror.showHeld(nullptr, int(delayed_main.slot));
+                        viewer.presentRendererAt(width, height, flip, main_at);
+                        gpu_mirror.showPictureOf(nullptr);
+                        if (player) player->shown();
+                        delayed_main.presented = true;
+                    }
+                } else {
+                    delayed_main.pending = false;
+                    if (!skip_present) {
+                        if (player) player->shown(on_gpu ? nullptr : &frame);
+                        if (on_gpu) viewer.presentRenderer(width, height, flip); else viewer.present(frame, flip);
+                    }
+                    sixty_fps::main_flip = flip;sixty_fps::shown_main_flip = flip;
+                    static const bool at_deadline_direct = std::getenv("BT2_PICTURE_AT_DEADLINE") != nullptr;
+                    sixty_fps::direct = in_between && viewer_mode && viewer.gpuPresented() && pacer && !pacer->freeRun() && !delay_fights && !at_deadline_direct
+                                        && !in_between->replay_only && !in_between->scan_replay;
+                }
                 if (stats) {
                     const auto t2 = Clock::now();
                     scanout_s += std::chrono::duration<double>(t1 - t0).count();present_s += std::chrono::duration<double>(t2 - t_shown).count();
                     // The slowest single flip of the window, and how many took more than 1.25 fields (20.9 ms):
                     // at 60 flips per second each of those is a visible dip.
                     const double this_flip = std::chrono::duration<double>(t2 - last_flip).count();last_flip = t2;
+                    // BT2_FLIP_TIMES=<file> (with the stats): each flip's time, the game's wait for the GS threads
+                    // in it and their work, in milliseconds.
+                    static std::ofstream flip_times = [] {const char* p = std::getenv("BT2_FLIP_TIMES");return p ? std::ofstream(p) : std::ofstream();}();
+                    static double last_wait = 0, last_work = 0;
+                    if (flip_times.is_open()) flip_times << flip << ' ' << this_flip * 1000 << ' ' << (frame_profile.gs_wait - last_wait) * 1000 << ' ' << (frame_profile.renderer - last_work) * 1000 << '\n';
+                    last_wait = frame_profile.gs_wait;last_work = frame_profile.renderer;
+                    if (flip % 120 == 0) last_wait = last_work = 0;
                     slowest_s = std::max(slowest_s, this_flip);if (this_flip > 0.0209) ++late;
                     if (flip % 120 == 0) {
                         const double wall = std::chrono::duration<double>(t2 - window_start).count();
                         std::cerr << std::dec << "Viewer stats at flip " << flip << ": " << 120 / wall << " flips/s, " << (runtime.vblank_deliveries - window_fields) / wall
                             << " fields/s; per flip " << wall / 120 * 1000 << " ms (slowest " << slowest_s * 1000 << " ms, " << late << " over 20.9 ms), work " << (wall - ((pacer ? pacer->waited_seconds : 0) - waited_at_window)) / 120 * 1000 << " ms, of it scanout " << scanout_s / 120 * 1000 << " ms, show " << present_s / 120 * 1000
-                            << " ms, VIF1 " << (frame_profile.vif1 - frame_profile.vu1) / 120 * 1000 << " ms, VU1 with its GS packets " << frame_profile.vu1 / 120 * 1000 << " ms, GS packets (all) " << frame_profile.gs / 120 * 1000 << " ms, of it in the GPU renderer " << frame_profile.renderer / 120 * 1000
+                            << " ms, VIF1 " << (frame_profile.vif1 - frame_profile.vu1) / 120 * 1000 << " ms, VU1 with its GS packets " << frame_profile.vu1 / 120 * 1000 << " ms, GS packets (all) " << frame_profile.gs / 120 * 1000 << " ms, the GS threads' work " << frame_profile.renderer / 120 * 1000 << " ms, waited for them " << frame_profile.gs_wait / 120 * 1000
                             << " ms, GPU flush " << frame_profile.flush / 120 * 1000 << " ms" << std::endl;
                         if (const auto times = gpu_mirror.timestamps(); !times.empty()) std::cerr << times << std::endl; // BT2_GPU_TIMESTAMPS
                         window_start = t2;scanout_s = present_s = slowest_s = 0;late = 0;waited_at_window = pacer ? pacer->waited_seconds : 0;(void)waited_before;window_fields = runtime.vblank_deliveries;frame_profile = {};frame_profile.enabled = true;
                     }
                 }
+                if (ahead && !low_lag_flip) pacer->wait(); // The field's deadline, before the game goes on (it reads its input after it).
                 if (viewer.closed()) {std::cerr << "Viewer closed; ending the run." << std::endl; std::exit(0);}
             };
         }
@@ -693,14 +1106,13 @@ int main(int argc, char** argv) {
         // BT2_GAME_PATCHES=<name>[,<name>]: the player's optional patches of the executable (ee/game_patches.h).
         if (const char* list = std::getenv("BT2_GAME_PATCHES"))
             for (const GamePatch* patch : parseGamePatches(list)) {applyGamePatch(runtime.memory(), *patch);std::cerr << "Game patch: " << patch->name << std::endl;}
+        loadStartupEvidence(runtime,argv);
         // BT2_SCREEN_ASPECT=<width / height x 1000>: the screen's shape (Android: "Fill the screen"), the widescreen patch for it.
         if (const char* shape = std::getenv("BT2_SCREEN_ASPECT"); shape && *shape) {
             const auto words=screenShapeWords(std::atoi(shape));
             applyGamePatch(runtime.memory(), GamePatch{"screen shape","",words});
             std::cerr << "Game patch: the screen's shape, " << shape << ":1000" << std::endl;
         }
-        const std::uint32_t osd_word=loadStartupEvidence(runtime,modes,argv);
-        const std::vector<std::uint8_t> kernel_before(runtime.kernelBaseline().begin(), runtime.kernelBaseline().end());
         constexpr std::uint32_t zero_start=startup_zero_start,zero_end=startup_zero_end;
         runtime.expectStartupZeroRegion(zero_start, zero_end);
         // Poison only the observed startup zero region so zero stores are observable.
@@ -711,22 +1123,61 @@ int main(int argc, char** argv) {
         context.hi = context.lo = context.hi1 = context.lo1 = UINT64_MAX;
         context.fcr31 = context.sa = UINT32_MAX;
         context.f_acc = 1.0f;
-        loadContinuationEvidence(runtime,modes,argv);
+        // A user thread runs with IE set (the kernel enters it so; the captured Status at the sound thread's
+        // start is 0x70030C11); EI and DI change EIE.
+        context.cop0_status = 1;
         registerStartupFunctions(runtime);
-        registerKernelPayloads(runtime,modes);
+        registerKernelPayloads(runtime);
         // Game functions as host code (ee/native_functions.h); BT2_NO_NATIVE_FUNCTIONS keeps the generated ones.
         if (!std::getenv("BT2_NO_NATIVE_FUNCTIONS")) registerNativeFunctions(runtime);
+        // BT2_ONLINE_VIEW=1|2 (online battles): the local player, whose view alone is shown full screen (ee/online_view.h).
+        if (const char* view = std::getenv("BT2_ONLINE_VIEW")) {
+            const unsigned player = unsigned(std::atoi(view));
+            if (player != 1 && player != 2) throw std::runtime_error("BT2_ONLINE_VIEW is 1 or 2");
+            if (!registerOnlineView(runtime, player)) throw std::runtime_error("BT2_ONLINE_VIEW: the game's view setup is not the expected code");
+            if (!registerOnlineMenus(runtime)) throw std::runtime_error("BT2_ONLINE_VIEW: the game's pause menu is not the expected code");
+            if (!registerOnlineLockOn(runtime)) throw std::runtime_error("BT2_ONLINE_VIEW: the fighters' frame update is not the expected code");
+            runtime.gs_sink.hidden_view = 3 - player;
+        }
+        // BT2_REPLAY_CALL (docs/plans/validation/PCSX2_COMPARISON_PLAN.md): one function on a state captured from PCSX2, then exit.
+        if (const char* replay = std::getenv("BT2_REPLAY_CALL")) {replayCall(runtime, context, replay);std::exit(0);}
+        // BT2_QUICK_TITLE=1 (the in-game menu's "Return to the title screen"): the startup (logos, films) runs in fast
+        // forward until the title begins or a button is pressed. 0x24BE80 runs once, as the title starts (traced
+        // 2026-11-03: flip 1,498 of a boot with a card, called from the overlay at 0x3BC458).
+        if (pacer && std::getenv("BT2_QUICK_TITLE") && std::string_view(std::getenv("BT2_QUICK_TITLE")) == "1") {
+            static PS2Runtime::RecompiledFunction title_start = nullptr;
+            pacer->free_run = quick_title = true;
+            title_start = runtime.replaceFunction(0x24BE80, [](std::uint8_t* rdram, R5900Context* ctx, PS2Runtime* base) {
+                if (quick_title) {quick_title = pacer->free_run = false;}
+                title_start(rdram, ctx, base);
+            });
+        }
+        // BT2_STRUGGLE_BUTTONS=1 (the setting "Beam struggles by buttons"): Square and Cross push in a beam struggle.
+        if (const char* buttons = std::getenv("BT2_STRUGGLE_BUTTONS"); buttons && std::string_view(buttons) == "1")
+            std::cerr << (struggle_buttons::install(runtime) ? "Beam struggles by buttons: on." : "Beam struggles by buttons: the game's code differs; off.") << std::endl;
         // BT2_START_BATTLE / BT2_START_SCREEN / BT2_START_EPISODE: a CPU-against-CPU battle, a screen or a
         // story episode without input, for tool runs (game_starter.h).
         {
             const char* battle = std::getenv("BT2_START_BATTLE");
             const char* screen = std::getenv("BT2_START_SCREEN");
-            if ((battle || screen) && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_START_BATTLE and BT2_START_SCREEN are for tool runs, not a player's session");
+            if ((battle || (screen && !std::getenv("BT2_NET") && !std::getenv("BT2_ONLINE_PLUGIN"))) && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_START_BATTLE and BT2_START_SCREEN are for tool runs, not a player's session");
+            if ((std::getenv("BT2_PAD2_SCRIPT") || std::getenv("BT2_PAD2_LIVE")) && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_PAD2_SCRIPT and BT2_PAD2_LIVE are for tool runs, not a player's session");
             const char* episode = std::getenv("BT2_START_EPISODE");
             if ((battle != nullptr) + (screen != nullptr) + (episode != nullptr) > 1) throw std::runtime_error("BT2_START_BATTLE, BT2_START_SCREEN and BT2_START_EPISODE exclude each other");
             if (episode && std::getenv("BT2_PLAYER_SETTINGS")) throw std::runtime_error("BT2_START_EPISODE is for tool runs, not a player's session");
-            if (battle) installBattleStarter(runtime, parseBattleStart(battle));
-            if (screen) installScreenStarter(runtime, parseScreenStart(screen));
+            if (battle) {
+                auto start = parseBattleStart(battle);
+                // BT2_START_BATTLE_PLAYER=1: side 0 is played with the controller in port 1 (to play into a situation and record it);
+                // 2: side 1 too, with the controller in port 2 (BT2_PAD2_SCRIPT, BT2_PAD2_LIVE).
+                if (const char* players = std::getenv("BT2_START_BATTLE_PLAYER")) {
+                    start.players = static_cast<std::uint32_t>(std::stoul(players));
+                    if (start.players > 2) throw std::runtime_error("BT2_START_BATTLE_PLAYER is 1 or 2");
+                }
+                if (const char* level = std::getenv("BT2_START_BATTLE_CPU_LEVEL")) start.cpu_level = static_cast<std::uint32_t>(std::stoul(level));
+                start.struggle_cpu = std::getenv("BT2_START_BATTLE_STRUGGLE_CPU") && std::string_view(std::getenv("BT2_START_BATTLE_STRUGGLE_CPU")) == "1";
+                installBattleStarter(runtime, start);
+            }
+            if (screen) installScreenStarter(runtime, parseScreenStart(screen), std::getenv("BT2_START_SCREEN_PLAYERS") && std::string_view(std::getenv("BT2_START_SCREEN_PLAYERS")) == "1");
             if (episode) installEpisodeStarter(runtime, parseEpisodeStart(episode));
 #ifdef BT2_HW_GS
             // BT2_PLUGIN_DIR=<folder>: Dragon Rage's own library (libbt2online.so, plugin/bt2_plugin.h) is loaded from there: the
@@ -739,6 +1190,18 @@ int main(int argc, char** argv) {
             }
 #endif
         }
+#ifdef _WIN32
+        // BT2_QUICK_START=1 (the setting "Quick start"): to the main menu with the card's save loaded, the logos, films and
+        // title passed by the game's own skips, unseen and in fast forward (probe/quick_start.h). Not with the starters,
+        // an online session or the return to the title (BT2_QUICK_TITLE: the player asked for the title).
+        if (const char* quick = std::getenv("BT2_QUICK_START"); quick && std::string_view(quick) == "1" && !std::getenv("BT2_QUICK_TITLE")) {
+            for (const char* name : {"BT2_START_BATTLE", "BT2_START_SCREEN", "BT2_START_EPISODE", "BT2_NET", "BT2_REPLAY_CALL"})
+                if (std::getenv(name)) throw std::runtime_error(std::string("BT2_QUICK_START cannot be used with ") + name);
+            static struct QuickStartEnd {bool on = false;~QuickStartEnd() {if (on && quick_start::running()) std::cerr << quick_start::summary() << std::endl;}} quick_start_end;
+            quick_start_end.on = true;
+            quick_start::install(runtime, {[](bool on) {if (pacer) pacer->starting_run = on;}, [viewer_mode](bool on) {if (viewer_mode) viewer.setCovered(on);}});
+        }
+#endif
         // BT2_FIGHT_UNCAPPED (tool runs; the 60 fps study, docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md): the fight's
         // frame wait (0x28C790: until Timer 1 has counted 400 lines, which makes a fight frame two fields) finds the
         // count reached and returns at once, so the fight steps once per field. Shows whether the engine steps by
@@ -753,7 +1216,7 @@ int main(int argc, char** argv) {
             original_wait = runtime.replaceFunction(0x28C790, [](std::uint8_t* rdram, R5900Context* context, PS2Runtime* base) {
                 auto* ee = static_cast<EeRuntime*>(base);
                 ++sixty_fps::fight_waits;
-                if (ee->gs_display_flips >= from_flip) ee->timer1.setCount(0x190);
+                if (ee->gs_display_flips >= from_flip) ee->timer1.writeCount(0x190);
                 original_wait(rdram, context, base);
             });
         }
@@ -767,7 +1230,6 @@ int main(int argc, char** argv) {
             if (mode != "off") runtime.setInterpreterHandlers({ee_interpreter_handler_parts, ee_interpreter_handler_part_count});
             runtime.interpret_all = mode == "all";
         }
-        if (argc >= 18) loadScmdEvidence(runtime,argv);
         bool stopped = false,execution_budget_exhausted=false;
         std::uint32_t stop_address = 0;
         std::size_t stop_size = 0;
@@ -777,140 +1239,38 @@ int main(int argc, char** argv) {
         catch (const UnsupportedGuestBranch& stop) {
             if(runtime.ee_sound_probe_attempted) context=runtime.ee_sound_probe_frontier;
             std::cerr << "Branch target/source/resume: " << std::hex << stop.target << "/" << stop.source_pc << "/" << stop.resume_pc << "\n";
-            if (!bind_mode) throw;
             stop_target = stop.target; stop_source = stop.source_pc; stop_resume = stop.resume_pc; stopped = true;
-        }
-        catch (const GifPacketMismatch& mismatch) {
-            // Diagnostics follow the caller's report path; pipeline uses ignored work/.
-            for(const auto& item : {std::pair{".gif-expected.bin",&mismatch.expected},
-                                    std::pair{".gif-actual.bin",&mismatch.actual}}) {
-                std::ofstream dump(std::string(argv[2])+item.first,std::ios::binary);
-                if(!dump.write(reinterpret_cast<const char*>(item.second->data()),item.second->size()))
-                    throw std::runtime_error("Could not write GIF mismatch diagnostic");
-            }
-            throw;
         }
         catch (const UnsupportedGuestMemory& stop) {
             if(runtime.ee_sound_probe_attempted) context=runtime.ee_sound_probe_frontier;
-            std::cerr << "Memory address/pc/acks/polls: " << std::hex << stop.address << "/" << context.pc << "/" << runtime.gs_interrupt.acknowledgements << "/" << runtime.gs_interrupt.polls << "\n";
+            std::cerr << "Memory address/pc: " << std::hex << stop.address << "/" << context.pc << "\n";
             std::cerr << "Memory sp-offset/ra/main/cri/graph/display: " << std::hex << (runtime.initial_sp-context.r[29].low) << "/" << context.r[31].low << "/" << runtime.main_priority_admissions << "/" << std::dec << runtime.cri_rpc_calls << "/" << runtime.graph_startup_phase << "/" << runtime.display_reset_phase << " stat/polled/mask " << std::hex << runtime.display_intc_stat << "/" << runtime.polled_vblanks << "/" << runtime.intc_mask << "\n";
-            if (dma5_mode && !(argc>=18 && runtime.reset_ready_checkpoint_reads)) throw;
-            const bool vif_handoff=runtime.native_module_loads==14 && runtime.heap_frees==1 && runtime.dmac_startup_writes==3
-                && stop.address==0x10003C10 && stop.size==4 && context.pc==0x30FF70 && context.r[29].low==runtime.initial_sp-32;
-            const bool texture_handoff=runtime.graph_startup_phase==4 && runtime.vif_startup.phase==6
-                && stop.address==0x1000A000 && stop.size==4 && context.pc==0x28B928
-                && context.r[29].low==runtime.initial_sp-128 && runtime.gif_dma.completions==2;
             // Frame phase (after the first display flip, main thread): a refused access to a hardware
             // register (EE registers or GS privileged registers) is the checked boundary of the next
             // subsystem, named by its address. Refused accesses elsewhere (RAM) remain failures.
             const bool hardware_register=(stop.address>=0x10000000 && stop.address<0x10010000) || (stop.address>=0x12000000 && stop.address<0x12002000);
             const bool frame_register_boundary=runtime.gs_display_flips>=1 && runtime.current_thread_id==1 && (stop.size==4 || stop.size==8 || runtime.frame_budget_reached)
                 && hardware_register;
-            // Frame-phase GS reset (the GS library's CSR reset during the frame loop; next subsystem).
-            const bool frame_gs_reset=runtime.gs_display_flips>=1 && runtime.current_thread_id==1 && runtime.display_reset_phase==13
-                && stop.address==0x12001000 && stop.size==8 && context.pc==0x30FE44;
-            if(runtime.post_sif.supplied && !vif_handoff && !texture_handoff && !frame_register_boundary && !frame_gs_reset) throw; // Explicit subsystem boundaries only.
-            if(vif_handoff || texture_handoff || frame_register_boundary || frame_gs_reset) { /* Preserve the checked memory stop; no unsupported request succeeds. */ }
-            else if (argc>=18 && runtime.reset_ready_checkpoint_reads) require(
-                (stop.address==0x12001000 && stop.size==8 && context.pc==0x30FE44)
-                || (stop.address==0x1000F000 && stop.size==4 && context.pc==0x32F10C)
-                || (runtime.gs_interrupt.acknowledgements==2 && stop.address==0x12001000 && stop.size==8 && context.pc==0x3104F4)
-                || (runtime.gs_field_reads==1 && stop.address==0x1000A000 && stop.size==4 && context.pc==0x3100E4)
-                || (runtime.gif_dma.starts==1 && stop.address==0x10009000 && stop.size==4 && context.pc==0x310560)
-                || (runtime.gif_dma.starts==2 && stop.address==0x1000E010 && stop.size==4 && context.pc==0x3319CC)
-                || (runtime.gif_dma.ready() && stop.address==0x1000A000 && stop.size==4 && context.pc==0x3101A8),
-                "Unexpected GS continuation memory boundary");
-            else if (dma_status_mode) require(stop.address == 0x1000C000 && stop.size == 4
-                    && context.pc == 0x003319EC && runtime.dma_status_reads == 1,
-                    "Unexpected DMA channel control boundary");
-            else if (osd_readback_mode) require(stop.address == 0x1000E010 && stop.size == 4
-                    && context.pc == 0x003319CC && GPR_U32(&context, 4) == 0
-                    && runtime.semaphore_waits == 1 && runtime.semaphore_signals == 1,
-                    "Unexpected DMA status boundary");
-            else if (readback_mode) throw;
-            else if (intc_mode) require(stop.address == 0x10001010 && stop.size == 4 && context.pc == 0x00338DD8
-                    && runtime.intc_mask == 0x1802 && runtime.intc_enable_calls == 1
-                    && runtime.timer2_mode_reads == 1 && runtime.timer2_mode_writes == 1,
-                    "Unexpected post-EnableIntc timer boundary");
-            else if (timer2_mode) throw;
-            else if (timer_mode) require(stop.address == 0x10001010 && stop.size == 4 && context.pc == 0x00338C58,
-                                    "Unexpected Timer 2 MMIO boundary");
-            else if (snapshot_mode) require(stop.address == 0x10001810 && stop.size == 4 && context.pc == 0x00338A1C,
-                                       "Unexpected snapshot MMIO boundary");
-            else require(stop.address == 0x80000000 && stop.size == 4 && context.pc == 0x00338388,
-                         "Unexpected entry memory boundary");
+            if(!frame_register_boundary) throw; // Explicit subsystem boundaries only; no unsupported request succeeds.
             stop_address = stop.address;
             stop_size = stop.size;
             stopped = true;
         }
         catch (const UnsupportedSyscall& stop) {
             if(runtime.ee_sound_probe_attempted) context=runtime.ee_sound_probe_frontier;
-            if (bind_mode) std::cerr << "Syscall selector/handler/pc: " << std::hex << stop.selector << "/" << stop.handler << "/" << context.pc << "\n";
-            else if (sif_rpc_mode) require(stop.selector == 0x77 && !stop.handler && stop.resume_pc == 0x0032F028
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == runtime.initial_sp - 464
-                    && GPR_U32(&context, 5) == 1 && runtime.sif_dma_submissions == 1 && runtime.sif_rpc_reads == 1,
-                    "Unexpected first RPC bind submission boundary");
-            else if (sif_dma_mode) require(stop.selector == 0x7A && !stop.handler && stop.resume_pc == 0x0032F078
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == 0x80000002
-                    && runtime.sif_dma_submissions == 1 && runtime.sif_rpc_reads == 0,
-                    "Unexpected RPCINIT query boundary");
-            else if (sif_mode) require(stop.selector == 0x77 && !stop.handler && stop.resume_pc == 0x0032F028
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == runtime.initial_sp - 240
-                    && GPR_U32(&context, 5) == 1 && runtime.sif_command_reads == 1
-                    && runtime.data_cache_lines == 1, "Unexpected first SIF DMA submission boundary");
-            else if (dma5_mode) require(stop.selector == 0x7A && !stop.handler && stop.resume_pc == 0x0032F078
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == 0x80000000,
-                    "Unexpected first SIF register boundary");
-            else if (osd_readback_mode) throw;
-            else if (osd_mode) require(stop.selector == 0x4A && !stop.handler && stop.resume_pc == 0x0032ED08
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == runtime.initial_sp - 124
-                    && runtime.osd_config_reads == 1 && runtime.priority_changes == 1
-                    && runtime.read32(runtime.memory().data(), runtime.initial_sp - 128) == osd_word
-                    && runtime.read32(runtime.memory().data(), runtime.initial_sp - 124) == ((osd_word & 0xFFFF1FFF) | 0x2000),
-                    "Unexpected SetOsdConfigParam boundary");
-            else if (readback_mode) require(stop.selector == 0x4B && !stop.handler && stop.resume_pc == 0x0032ED18
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == runtime.initial_sp - 128
-                    && runtime.main_thread_priority == 1 && runtime.priority_changes == 1
-                    && runtime.timer2_mode_reads == 2 && runtime.timer2_mode_writes == 1
-                    && runtime.intc_mask == 0x1802 && runtime.intc_enable_calls == 1,
-                    "Unexpected GetOsdConfigParam boundary after priority change");
-            else require(!intc_mode && timer2_mode && stop.selector == 0x14 && !stop.handler && stop.resume_pc == 0x0032E9A8
-                    && context.pc == stop.resume_pc && GPR_U32(&context, 4) == 11
-                    && runtime.timer2_mode_writes == 1 && runtime.timer2_mode_after_write == 0x382
-                    && context.cop0_errorepc == 0x00338C90 && !context.ll_bit,
-                    "Unexpected syscall after generated Timer 2 write/ERET");
+            std::cerr << "Syscall selector/handler/pc: " << std::hex << stop.selector << "/" << stop.handler << "/" << context.pc << "\n";
             stop_selector = stop.selector;
             stop_handler = stop.handler;
             stopped = true;
         }
         catch (const std::runtime_error& error) {
-            if(!bind_mode || !std::string_view(error.what()).starts_with("Bootstrap execution budget exceeded;"))throw;
+            if(!std::string_view(error.what()).starts_with("Bootstrap execution budget exceeded;"))throw;
             std::cerr << error.what() << "\n";execution_budget_exhausted=true;stopped=true;
         }
         const ProbeStop stop{stopped,execution_budget_exhausted,stop_address,stop_size,stop_selector,stop_handler,stop_target,stop_source,stop_resume};
-        if (cd_mode && argc < 18) {
-            checkCdContinuation(runtime,context,stop);
-            writeCdReport(runtime,context,stop,argv);
-            std::cout << "CD-init continuation report written.\n";
-            return 0;
-        }
-        if (argc >= 18) {
-            checkRuntimeBoundary(runtime,context,stop);
-            writeRuntimeBoundaryReport(runtime,context,stop,argv);
-            writeEvidenceDumps(runtime,argv);
-            return 0;
-        }
-        if (bind_mode) {
-            checkBindContinuation(runtime,context,stop,kernel_before);
-            writeBindReport(runtime,context,stop,argv);
-            std::cout << "Generated RPC bind and cleanup returned; first CD-init RPC call reached a checked runtime boundary.\n";
-            return 0;
-        }
-        const std::array<std::uint32_t, 5> args{GPR_U32(&context, 4), GPR_U32(&context, 5),
-            GPR_U32(&context, 6), GPR_U32(&context, 7), GPR_U32(&context, 8)};
-        checkEntryBoundary(runtime,context,modes,stop,kernel_before,image,args);
-        writeEntryReport(runtime,context,modes,stop,args,argv);
-        printEntrySummary(context,modes,stop);
+        checkRuntimeBoundary(runtime,context,stop);
+        writeRuntimeBoundaryReport(runtime,context,stop,argv);
+        writeEvidenceDumps(runtime,argv);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Entry probe failed: " << error.what() << '\n';

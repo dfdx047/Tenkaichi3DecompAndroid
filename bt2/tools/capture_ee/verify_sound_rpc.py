@@ -3,12 +3,16 @@ import argparse,hashlib,json,struct,sys
 from pathlib import Path
 from capture_ee import EXPECTED_SHA,MARKER,FRESH_BIND_STUB,capture_trap,texture_stub
 
+def disc_setup_calls(r):
+    # sceCdInit and the media mode, before and after the IOP reset, also reach the native disc service.
+    return r.get('first_cd_init_calls',0)+r.get('post_cd_calls',0)+r.get('media_mode_calls',0)+r.get('post_scmd_modes',0)
+
 def completed_directory_diagnostics(r):
     names=['ZS2US_1.AFS','ZS2US_2.AFS','ZS2USOP.SFD','ZS2USED.SFD','LOGO_O.SFD']
     expected=['DVCI: "'+name+'" found.\n' for name in names]+['DVCI: Total 5 files.\n']
     # Every EE disc request (search, NCMD ready/read, SCMD) reaches the native disc service exactly once.
     return (r.get('console_messages')==len(r.get('console_messages_text',[])) and r.get('console_messages_text',[])[:6]==expected and r.get('disc_rpc_calls')==6 and r.get('ncmd_read_calls',0)>=1
-        and r.get('native_disc_requests')==r['disc_rpc_calls']+r.get('ncmd_ready_calls',0)+r['ncmd_read_calls']+r.get('scmd_calls',0) and r.get('native_iop_error','')=='')
+        and r.get('native_disc_requests')==r['disc_rpc_calls']+r.get('ncmd_ready_calls',0)+r['ncmd_read_calls']+r.get('scmd_calls',0)+disc_setup_calls(r) and r.get('native_iop_error','')=='')
 
 def require(condition,message):
     if not condition:raise ValueError(message)
@@ -80,7 +84,7 @@ def verify(root,native=None):
     require(console[text:end].decode('ascii'),'Empty DECI2 diagnostic')
     if native:
         r=json.loads(native.read_text(encoding='utf-8'))
-        require((r.get('sound_thread_starts')==1 or (r['target']==0x32FDA0 and r['source_pc']==0x315210)) and (r['console_messages']==0 or completed_directory_diagnostics(r)),'Native checked EE thread-start state differs')
+        require(r.get('sound_thread_starts')==1 and (r['console_messages']==0 or completed_directory_diagnostics(r)),'Native checked EE thread-start state differs')
         later=r.get('display_reset_phase',0)==13 # Main's later sound-driver commands follow the first call.
         require(r['sound_rpc_binds']==1 and (r['sound_rpc_calls']==1 or (later and r['sound_rpc_calls']>1)) and r.get('native_iop_error','')=='','Native sound lifecycle differs')
         descriptor,buffer=SERVERS[0x80000701]

@@ -27,6 +27,14 @@ class Bt2Settings(paths: GamePaths) {
         val masterVolume: Int = 100,
         val musicVolume: Int = 100,
         val effectsVolume: Int = 100,
+        val voiceVolume: Int = 100,          // the voices at the original's level, with their own volume (BT2-Recomp, Nov. 2026)
+        val secondController: Boolean = false, // a gamepad plays as player 2 (with one gamepad, player 1 has the touch controls)
+        val struggleButtons: Boolean = true,   // beam struggles pushed by Square and Cross too
+        val fastLoading: Boolean = true,       // silent loading waits run as fast as the phone can
+        val quickStart: Boolean = false,       // the game opens at its main menu with the save loaded
+        val lowInputLag: Boolean = true,       // each picture shown as soon as the game has drawn it
+        val hdOutline: Boolean = true,         // exact renderer, 2x and more: the ink outline per sample
+        val lightDepthOfField: Boolean = false, // exact renderer: the fights' distance blur at a quarter
         val blendDemote: Boolean = false, // Android: paraLLEl-GS's lighter blending (BT2_GS_HACKS)
         val noMipmaps: Boolean = false,   // Android: paraLLEl-GS without mipmaps
         val unsyncedReadbacks: Boolean = true,    // Android: the game reads drawn pictures back a frame late, without waiting for the GPU
@@ -64,6 +72,14 @@ class Bt2Settings(paths: GamePaths) {
             masterVolume = number("master_volume", d.masterVolume),
             musicVolume = number("music_volume", d.musicVolume),
             effectsVolume = number("effects_volume", d.effectsVolume),
+            voiceVolume = number("voice_volume", d.voiceVolume),
+            secondController = flag("second_controller", d.secondController),
+            struggleButtons = flag("struggle_buttons", d.struggleButtons),
+            fastLoading = flag("fast_loading", d.fastLoading),
+            quickStart = flag("quick_start", d.quickStart),
+            lowInputLag = flag("low_input_lag", d.lowInputLag),
+            hdOutline = flag("hd_outline", d.hdOutline),
+            lightDepthOfField = flag("light_depth_of_field", d.lightDepthOfField),
             blendDemote = "blend_demote" in hacks,
             noMipmaps = "no_mipmaps" in hacks,
             unsyncedReadbacks = "late_readbacks" in hacks,
@@ -82,6 +98,9 @@ class Bt2Settings(paths: GamePaths) {
             "super_sampling" to v.superSampling.toString(), "widescreen" to bit(v.widescreen), "sixty_fps" to bit(v.sixtyFps),
             "show_frame_rate" to bit(v.showFrameRate), "integer_scaling" to bit(v.integerScaling), "hd_textures" to bit(v.hdTextures),
             "master_volume" to v.masterVolume.toString(), "music_volume" to v.musicVolume.toString(), "effects_volume" to v.effectsVolume.toString(),
+            "voice_volume" to v.voiceVolume.toString(), "second_controller" to bit(v.secondController), "struggle_buttons" to bit(v.struggleButtons),
+            "fast_loading" to bit(v.fastLoading), "quick_start" to bit(v.quickStart), "low_input_lag" to bit(v.lowInputLag),
+            "hd_outline" to bit(v.hdOutline), "light_depth_of_field" to bit(v.lightDepthOfField),
         ))
         write(android, mapOf("gs_hacks" to v.hacks(), "output_scale" to v.outputScale.toString(), "present_mode" to v.presentMode.toString(), "screen_fill" to bit(v.screenFill)))
     }

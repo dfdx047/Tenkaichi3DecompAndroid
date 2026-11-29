@@ -9,7 +9,10 @@
 //   sound block from IOP memory to sound RAM and returns its size (word 5); 0x80F0 returns 1.
 // - SOUNDS: 256-byte commands, 64-byte replies. 0x10 initializes (zeros). From 0x20 on every reply is
 //   the module's status block: words 4 and 12 are 1 and 2, word 5 counts the loaded sound banks, words
-//   8 and 13 are module-local values (the worker's IOP thread ID and an IOP address; opaque).
+//   8 and 13 are module-local values (the worker's IOP thread ID and an address in SOUNDS, opaque): they follow
+//   where the IOP placed the module, which differs with the memory cards' state (PCSX2 without cards: SOUNDS's
+//   base 0xA3430; with a card: word 13 0xA5870 and word 8 0xF9F239, docs/plans/validation/PCSX2_COMPARISON_PLAN.md,
+//   step 8). The port's are its own module base's (0x1C0000).
 //   PCSX2 call log 2026-10-12 (capture_ee.py --sounds-log, 40 calls from boot into the menus):
 //   0x20 loads a bank (word 5 + 1) and starts the worker on the first; 0x30 unloads one (word 5 - 1);
 //   0x40 (request a sound), 0x50 and 0x200 leave the block unchanged; so do 0x70 and 0x100, whose
@@ -43,8 +46,7 @@ bool EeRuntime::nativeSoundDriverCall(std::uint8_t* rdram,R5900Context* context,
     }
     for(unsigned n=0;n<4;++n)write32(rdram,r.receive+n*4,reply[n]);
     completeNativeCall(rdram,context,r,server);
-    ++sound_rpc_calls;++sif_dma_submissions;
-    context->r[2].low=sound_rpc_calls==1?0x60002:0x60002+sound_rpc_calls;return true;
+    ++sound_rpc_calls;context->r[2].low=submitSifDma(context);return true;
 }
 
 bool EeRuntime::nativeSoundsCall(std::uint8_t* rdram,R5900Context* context,const SifRpcRequest& r,const NativeServer& server) {
@@ -128,6 +130,5 @@ bool EeRuntime::nativeSoundsCall(std::uint8_t* rdram,R5900Context* context,const
     }
     for(unsigned n=0;n<16;++n)write32(rdram,r.receive+n*4,!native_sounds_started_?0u:n==5?native_sounds_banks_:sounds_status[n]);
     completeNativeCall(rdram,context,r,server);
-    ++sounds_rpc_calls;++sif_dma_submissions;
-    context->r[2].low=sounds_rpc_calls==1?0x60004:0x60004+sounds_rpc_calls;return true;
+    ++sounds_rpc_calls;context->r[2].low=submitSifDma(context);return true;
 }

@@ -10,6 +10,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <optional>
 #include <string>
 #include <stdexcept>
 #include <thread>
@@ -18,8 +21,8 @@
 #include "window_presenter.h"
 
 // Minimal Win32 presentation window: shows the latest decoded frame in the client area, either at the
-// largest integer scale that fits (pixel-exact) or at the largest size of the picture's proportions
-// that fits; centred, with black borders. In widescreen (the game's widescreen patch, ee/game_patches.h)
+// largest integer scale that fits (pixel-exact; windows only) or at the largest size of the picture's
+// proportions that fits (the whole screen always); centred, with black borders. In widescreen (the game's widescreen patch, ee/game_patches.h)
 // the picture is shown 16:9: as wide as its height times 16/9, whole multiples counted vertically.
 // Messages are pumped by the caller at each presentation; closing the window sets closed(). The
 // window does not pace the run (host/frame_pacer.h does). The window's size is a multiple of the game's
@@ -33,8 +36,15 @@ public:
     explicit ViewerWindow(Scaling scaling=Scaling::Integer):scaling_(scaling) {}
     ~ViewerWindow() {if(hwnd_)DestroyWindow(hwnd_);}
     void present(const DisplayFrame& frame,unsigned flip) {
-        present(frame,"BT2 Recomp - frame "+std::to_string(flip)+(frame.unwritten?" (unwritten pixels)":""));
+        present(covered_?cover_:frame,"BT2 Recomp - frame "+std::to_string(flip)+(frame.unwritten?" (unwritten pixels)":""));
     }
+    // While covered the game's pictures are shown as black (the status line stays): quick start passes the logos, the
+    // films and the title unseen (probe/quick_start.h). Menus drawn by the port are not covered.
+    void setCovered(bool covered) {
+        covered_=covered;
+        if(covered && cover_.bgra.empty()) {cover_.width=640;cover_.height=448;cover_.bgra.assign(std::size_t(640)*448,0xFF000000u);}
+    }
+    bool covered() const {return covered_;}
     void present(const DisplayFrame& frame,const std::string& title) {
         if(closed_)return;
         if(!hwnd_)create();
@@ -45,14 +55,21 @@ public:
         pump();
     }
     // The renderer's last scanout (width x height), shown by the presenter.
+    // The renderer's picture, presented no earlier than `at` (WindowPresenter::presentAt).
+    void presentRendererAt(unsigned width,unsigned height,unsigned flip,std::chrono::steady_clock::time_point at) {
+        if(presenter_)presenter_->presentAt(at);
+        presentRenderer(width,height,flip);
+    }
     void presentRenderer(unsigned width,unsigned height,unsigned flip) {
         if(closed_)return;
         if(!presenter_)throw std::runtime_error("Viewer: the renderer's picture needs a GPU presenter");
         if(!hwnd_)create();
         setTitle("BT2 Recomp - frame "+std::to_string(flip));
-        showOnGpu(nullptr,width,height);
+        if(covered_)showOnGpu(&cover_,cover_.width,cover_.height);else showOnGpu(nullptr,width,height);
         pump();
     }
+    // Fast forward or fast loading (WindowPresenter::freeRun).
+    void setFreeRun(bool free_run) {if(presenter_)presenter_->freeRun(free_run);}
     void setPresenter(WindowPresenter* presenter) {presenter_=presenter;}
     bool gpuPresented() const {return presenter_!=nullptr;}
     void setScaling(Scaling scaling) {scaling_=scaling;}
@@ -62,6 +79,12 @@ public:
         if(hwnd_)applyLayout();
     }
     void setStatus(std::string text) {status_=std::move(text);} // Drawn in the top left corner; empty for none.
+    // The status line changed while no picture comes (the game waits): shown at once over the last picture.
+    void showStatusNow(std::string text) {
+        status_=std::move(text);
+        if(presenter_ && hwnd_) {status_drawn_=status_;status_image_=drawStatus(status_);presenter_->showAgain(status_image_);}
+        pump();
+    }
     // The multiple of 640 x 448 nearest to the screen the window is on (the main screen before it
     // exists): the largest that fits, or one more when that is closer, which cuts a little off the
     // picture's edges.
@@ -76,6 +99,12 @@ public:
         if(scale==scale_ && fullscreen==fullscreen_)return;
         scale_=scale;fullscreen_=fullscreen;
         if(hwnd_)applyLayout();
+    }
+    // The height the picture takes in the window when it fills it at its proportions (the renderer picks
+    // its scanout's resolution by it).
+    unsigned fittedHeight() const {
+        const auto [width,height]=clientSize();
+        return std::min<unsigned>(height,unsigned(std::uint64_t(width)*448/pictureWidth(640,448)));
     }
     // The client area in pixels (640 x 448 times the scale before the window exists).
     std::pair<unsigned,unsigned> clientSize() const {
@@ -93,27 +122,48 @@ public:
     }
     bool closed() const {return closed_;}
     bool focused() const {return hwnd_ && GetForegroundWindow()==hwnd_;} // Input is taken only then.
+    // Brings the window forward where Windows allows it, and flashes it in the taskbar until it has the focus (an online
+    // battle connected while the player was in a chat).
+    void attention() {
+        if(!hwnd_ || focused())return;
+        SetForegroundWindow(hwnd_);
+        FLASHWINFO flash{sizeof flash,hwnd_,FLASHW_ALL|FLASHW_TIMERNOFG,0,0};FlashWindowEx(&flash);
+    }
     bool opened() const {return hwnd_!=nullptr;}
     HWND handle() const {return hwnd_;} // For dialogs that belong to the window.
+    // The launcher's window while the game runs (runtime/game/game_main.cpp): hidden once the game's window is up,
+    // shown again when the player comes back to the launcher.
+    void setVisible(bool visible) {
+        if(!hwnd_)return;
+        ShowWindow(hwnd_,visible?SW_SHOW:SW_HIDE);
+        if(visible)SetForegroundWindow(hwnd_);
+    }
+    // The window's top left corner on the screen, for the next window to open in the same place.
+    std::optional<POINT> position() const {
+        RECT at;
+        if(!hwnd_ || !GetWindowRect(hwnd_,&at))return std::nullopt;
+        return POINT{at.left,at.top};
+    }
 private:
     Scaling scaling_;HWND hwnd_=nullptr;bool closed_=false;DisplayFrame frame_;
     unsigned scale_=2;bool fullscreen_=false,widescreen_=false;std::string title_,status_;
     WindowPresenter* presenter_=nullptr;
     std::string status_drawn_;DisplayFrame status_image_; // The status text as a picture, for the presenter.
+    bool covered_=false;DisplayFrame cover_; // setCovered: black at the game's size.
     void setTitle(const std::string& title) {if(title!=title_) {title_=title;SetWindowTextA(hwnd_,title.c_str());}}
-    // Where a picture of width x height goes in a client area: whole multiples of its shown size, or
-    // the largest size of its shown proportions that fits; centred.
+    // Where a picture of width x height goes in a client area: in a window with integer scaling, whole
+    // multiples of its shown size; otherwise (the whole screen, scaling off, or a picture larger than the
+    // window) the largest size of its shown proportions that fits; centred.
     WindowPresenter::Rect placement(LONG client_width,LONG client_height,unsigned width,unsigned height) const {
         const LONG shown_width=LONG(pictureWidth(width,height)),shown_height=LONG(height);
+        // In widescreen the width of a multiple is 16:9 of its height, so a super-sampled picture
+        // (1280 x 896) fills the same window as the game's (640 x 448) at half the multiple.
+        const int scale=int(client_height/shown_height);
         int w,h;
-        if(scaling_==Scaling::Integer) {
-            // A window holds whole pictures; the whole screen takes the nearest multiple. In widescreen the
-            // width of a multiple is 16:9 of its height, so a super-sampled picture (1280 x 896) fills the
-            // same window as the game's (640 x 448) at half the multiple.
-            int scale=std::max(1,int(client_height/shown_height));
-            while(scale>1 && LONG(pictureWidth(width*scale,height*scale))>client_width)--scale;
-            if(fullscreen_)scale=int(nearestScale(client_width,client_height,shown_width,shown_height));
-            w=int(pictureWidth(width*scale,height*scale));h=int(shown_height)*scale;
+        if(scaling_==Scaling::Integer && !fullscreen_ && scale>=1 && LONG(pictureWidth(width,height))<=client_width) {
+            int fitting=scale;
+            while(fitting>1 && LONG(pictureWidth(width*fitting,height*fitting))>client_width)--fitting;
+            w=int(pictureWidth(width*fitting,height*fitting));h=int(shown_height)*fitting;
         } else if(std::int64_t(client_width)*shown_height<=std::int64_t(client_height)*shown_width) {
             w=std::max(1,int(client_width));h=std::max(1,int(std::int64_t(client_width)*shown_height/shown_width));
         } else {
@@ -176,9 +226,14 @@ private:
         SetProcessDPIAware(); // One picture pixel is a whole number of screen pixels; the system does not rescale the window.
         WNDCLASSA wc{};wc.lpfnWndProc=&ViewerWindow::proc;wc.hInstance=GetModuleHandleA(nullptr);
         wc.lpszClassName="BT2RecompViewer";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+        wc.hIcon=LoadIconA(wc.hInstance,MAKEINTRESOURCEA(1)); // The program's icon (runtime/game/*.rc), none in tools.
         RegisterClassA(&wc);
         RECT r{0,0,LONG(pictureWidth(640*scale_,448*scale_)),LONG(448*scale_)};AdjustWindowRect(&r,WS_OVERLAPPEDWINDOW,FALSE);
-        hwnd_=CreateWindowA(wc.lpszClassName,"BT2 Recomp",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,
+        // BT2_WINDOW_AT=<x>,<y>: where the launcher's window was, so the game's opens in its place (and on its screen,
+        // which a fullscreen window then fills): one window from the launcher to the game.
+        int x=CW_USEDEFAULT,y=CW_USEDEFAULT;
+        if(const char* at=std::getenv("BT2_WINDOW_AT")) {int ax=0,ay=0;if(std::sscanf(at,"%d,%d",&ax,&ay)==2) {x=ax;y=ay;}}
+        hwnd_=CreateWindowA(wc.lpszClassName,"BT2 Recomp",WS_OVERLAPPEDWINDOW|WS_VISIBLE,x,y,
             r.right-r.left,r.bottom-r.top,nullptr,nullptr,wc.hInstance,this);
         if(!hwnd_)throw std::runtime_error("Viewer window creation failed");
         SetWindowLongPtrA(hwnd_,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));

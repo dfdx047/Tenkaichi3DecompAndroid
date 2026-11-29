@@ -42,6 +42,10 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
 - **Nuevo Menú Tag Team en BT3 + Partida Rápida 2v2**: arena animada, video de Goku, placas inclinadas, música *CAUTION!*, acceso directo en el menú principal de BT3 y cola 2v2 en Dragon Net.
 - **Dragon Net actualizado**: animaciones nuevas de la pantalla de Raditz, nueva página de perfil (Cuadrado abre el ranking completo), timeout de 30s en BT3 para rival sin respuesta y emparejamiento regional.
 - **BT4 Online & Selección de Personajes renovados**: nueva selección con retratos grandes, humo en la entrada, equipo agrupado en profundidad y cámara más cercana; medalla compacta en la esquina superior derecha, radar en Partida Rápida, 10 logros en el perfil, corrección de revancha y clasificatoria desincronizada sin pérdida de puntos.
+- **BT2 actualizado con BT2-Recomp (`f04a804`) + 21 parches de paraLLEl-GS + corrección de BT2 Online**:
+  - **BT2 Online sincronizado (`d8325913`)**: las partidas en línea inician directo en la pantalla de Duelo sincronizadas en ambos dispositivos (sin bloqueos en el menú), con vista propia para cada jugador.
+  - **Nuevas opciones de BT2 en el menú lateral compacto**: volumen independiente de **Voces**, **Segundo control**, **Choque de poderes con botones** (Cuadrado/X), **Carga rápida**, **Inicio rápido**, **Menor latencia de imagen**, **Contorno HD** y **Desenfoque leve**.
+  - Arranca directo desde el disco con videos IDCT fieles a PCSX2.
 - **Gestor de Mods 2 + Mods Lua** en BT3 (`Mods → Scripts`) con ejemplos incluidos y modo Foto/Captura.
 - **Logs & Estabilidad**: desplazamiento (scroll) en diálogos de error/crash, exportación de logs corregida (ya no genera archivos vacíos que Discord rechaza) y toque en menús de BT3 activo incluso con controles ocultos.
 - **Workflows de compilación corregidos (`android.yml` / `android-beta.yml`)**: build de release separado de `-PsideBySide` y verificación obligatoria de los **3 motores** (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) antes de generar cualquier draft release.

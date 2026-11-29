@@ -43,6 +43,10 @@ You need your own disc image (`.iso`) for each game:
 - **Redesigned BT3 Tag Team Menu + 2v2 Quick Match**: animated arena, Goku film, tilted plaques, *CAUTION!* BGM, direct entry in BT3's main menu, and 2v2 Quick Match queue on Dragon Net.
 - **Upgraded Dragon Net**: animated Raditz screen, new profile page (Square opens full rankings), BT3 30s timeout for unresponsive paired rivals, and proximity-first matchmaking.
 - **Upgraded BT4 Online & Character Select**: redesigned character select with large portraits, entrance smoke, depth-grouped team preview and closer camera; compact upper-right Ranked medal, Quick Match radar, 10 profile achievements, rematch disconnect fix, and desynced Ranked ending without point penalty.
+- **BT2 upgraded to latest BT2-Recomp (`f04a804`) + 21 paraLLEl-GS patches + BT2 Online fix**:
+  - **BT2 Online synced Duel start (`d8325913`)**: online matches start directly on the Duel screen in lockstep on both devices without menu desyncs, with each player's own HUD/view.
+  - **New BT2 options integrated into the compact side drawer**: separate **Voices** volume, **Second controller** toggle, **Button-mash beam struggles** (Square/Cross), **Fast loading**, **Quick start**, **Low input lag**, **HD outline** and **Light depth of field**.
+  - Boots directly from the disc image with PCSX2-accurate integer IDCT movies.
 - **Mod Manager 2 + Lua Script Mods** in BT3 (`Mods → Scripts`) with built-in examples and Photo/Capture support.
 - **Logs & Usability**: scrollable error/crash log dialogs, fixed log export (no longer writes empty files rejected by Discord), and BT3 menu tap support even with touch controls hidden.
 - **CI / Release workflow**: hardened `android.yml` & `android-beta.yml` to build release separately from `-PsideBySide` and verify all 3 engines (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) before creating releases.

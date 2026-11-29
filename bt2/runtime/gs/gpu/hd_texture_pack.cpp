@@ -1,12 +1,17 @@
 #include "gs/gpu/hd_texture_pack.h"
+#include "host/thread_priority.h"
 #include "gs/gpu/hd_texture_image.h"
 #include "device.hpp"
+#include "thread_id.hpp"
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
 
-struct HdTexturePack::Entry {Image image;std::filesystem::path path;std::uint64_t bytes=0,used=0;bool none=false;};
+// `done`: loaded, or refused (`none`).
+struct HdTexturePack::Entry {Image image;std::filesystem::path path;std::uint64_t bytes=0,used=0;bool none=false,done=false;};
 
 namespace {
 std::uint32_t u32(const std::vector<std::uint8_t>& d,std::size_t at) {std::uint32_t v;std::memcpy(&v,d.data()+at,4);return v;}
@@ -22,15 +27,6 @@ std::vector<std::filesystem::path> ddsFiles(const std::filesystem::path& root) {
     std::sort(files.begin(),files.end());
     return files;
 }
-}
-
-std::string HdTexturePack::normalized(const std::string& stem) {
-    const auto dash=stem.rfind('-');
-    if(dash==std::string::npos)return stem;
-    char* end=nullptr;const unsigned long bits=std::strtoul(stem.c_str()+dash+1,&end,16);
-    if(end==stem.c_str()+dash+1 || *end)return stem;
-    char word[16];std::snprintf(word,sizeof word,"%08lx",bits&~0x4000ul);
-    return stem.substr(0,dash+1)+word;
 }
 
 std::optional<HdTexturePack::Dds> HdTexturePack::readDds(const std::vector<std::uint8_t>& file) {
@@ -64,69 +60,235 @@ std::optional<HdTexturePack::Dds> HdTexturePack::readDds(const std::vector<std::
     return dds;
 }
 
-HdTexturePack::HdTexturePack(Vulkan::Device& device,const std::filesystem::path& folder,std::uint64_t budget_bytes,bool playstation_buttons)
+std::optional<HdTexturePack::Key> HdTexturePack::key(const std::string& stem) {
+    // Hexadecimal parts separated by '-': two (texture, format) or three (texture, palette, format).
+    std::uint64_t parts[3]{};unsigned count=0;
+    for(std::size_t at=0;;) {
+        const auto end=std::min(stem.find('-',at),stem.size());
+        if(count==3 || end==at || end-at>16)return std::nullopt; // More than three parts, or an empty or long one.
+        std::uint64_t value=0;
+        for(std::size_t i=at;i<end;++i) {
+            const char c=stem[i];
+            const int digit=c>='0' && c<='9'?c-'0':c>='a' && c<='f'?c-'a'+10:c>='A' && c<='F'?c-'A'+10:-1;
+            if(digit<0)return std::nullopt;
+            value=value<<4|std::uint64_t(digit);
+        }
+        parts[count++]=value;
+        if(end==stem.size())break;
+        at=end+1;
+    }
+    if(count<2 || parts[count-1]>0xFFFFFFFFull)return std::nullopt;
+    Key k;k.texture=parts[0];k.format=std::uint32_t(parts[count-1])&~0x4000u;
+    if(count==3) {k.palette=parts[1];k.has_palette=true;}
+    return k;
+}
+
+HdTexturePack::HdTexturePack(Vulkan::Device& device,const std::filesystem::path& folder,std::uint64_t budget_bytes,bool playstation_buttons,
+                             const std::filesystem::path& overrides)
     :device_(device),budget_(budget_bytes) {
     const auto replacements=std::filesystem::is_directory(folder/"replacements")?folder/"replacements":folder;
     if(!std::filesystem::is_directory(replacements))throw std::runtime_error("HD textures: no pack folder at "+folder.string());
     for(const auto& file:ddsFiles(replacements))
-        if(!index_.emplace(normalized(file.stem().string()),file).second)++duplicates;
-    if(playstation_buttons)for(const auto& file:ddsFiles(folder/"Original Buttons"))index_[normalized(file.stem().string())]=file;
+        if(const auto k=key(file.stem().string()))if(!index_.emplace(*k,file).second)++duplicates;
+    if(playstation_buttons)for(const auto& file:ddsFiles(folder/"Original Buttons"))if(const auto k=key(file.stem().string()))index_[*k]=file;
+    std::vector<Key> overridden;
+    if(!overrides.empty())for(const auto& file:ddsFiles(overrides))if(const auto k=key(file.stem().string())) {index_[*k]=file;overridden.push_back(*k);}
+    // The port's own few files are loaded from the start, so they are there at their first draw.
+    for(const auto& k:overridden)entry(&index_.at(k));
+    for(const auto& named:index_)if(named.first.has_palette)variants_[Key{named.first.texture,0,named.first.format,false}].push_back(&named);
+    for(unsigned n=0;n<reader_threads;++n)readers_.emplace_back([this]{read();});
+    loader_=std::thread([this]{run();});
 }
 
-HdTexturePack::~HdTexturePack() {for(auto& [name,entry]:cache_)delete entry;}
+HdTexturePack::~HdTexturePack() {
+    {std::lock_guard<std::mutex> hold(lock_);stop_=true;}
+    changed_.notify_all();
+    for(auto& reader:readers_)reader.join();
+    loader_.join();
+    for(auto& [name,entry]:cache_)delete entry;
+}
 
-const HdTexturePack::Image* HdTexturePack::find(const std::string& name) {
-    std::lock_guard<std::mutex> hold(lock_);
+HdTexturePack::Entry* HdTexturePack::entry(const std::filesystem::path* file) {
+    if(const auto cached=cache_.find(file);cached!=cache_.end())return cached->second;
+    auto* made=new Entry;made->path=*file;
+    cache_.emplace(file,made);
+    wanted_.push_back({file,false});
+    changed_.notify_all();
+    return made;
+}
+
+HdTexturePack::Found HdTexturePack::find(const Key& name) {
+    std::unique_lock<std::mutex> hold(lock_);
     const std::filesystem::path* file=nullptr;
     if(const auto same=index_.find(name);same!=index_.end())file=&same->second;
-    else if(const auto first=name.find('-'),last=name.rfind('-');first!=last)
-        if(const auto every=index_.find(name.substr(0,first)+name.substr(last));every!=index_.end())file=&every->second;
-    if(!file) {++missing;return nullptr;}
-    const auto key=file->generic_string();
-    auto cached=cache_.find(key);
-    if(cached==cache_.end()) {
-        auto* entry=new Entry;entry->path=*file;
-        cached=cache_.emplace(key,entry).first;
-        pending_.push_back(key); // Loaded at the next frame boundary.
+    else if(name.has_palette)
+        if(const auto every=index_.find(Key{name.texture,0,name.format,false});every!=index_.end())file=&every->second;
+    if(!file) {++missing;return {};}
+    const bool first=!cache_.contains(file);
+    entry(file);
+    // The first time, a little time for the loader (the file is small; most are ready for their first draw),
+    // within what is left of the frame's wait.
+    if(first && wait_left_>0) {
+        const auto began=std::chrono::steady_clock::now();
+        changed_.wait_for(hold,std::chrono::duration<double>(wait_left_),[&]{
+            const auto it=cache_.find(file);return it==cache_.end() || it->second->done;
+        });
+        wait_left_-=std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count();
     }
-    auto* entry=cached->second;
-    if(entry->none) {++missing;return nullptr;}
-    if(!entry->image.handle) {++waiting;return nullptr;} // Drawn as the original until loaded.
-    entry->used=++tick_;++found;
-    return &entry->image;
+    const auto it=cache_.find(file);
+    if(it==cache_.end()) {++waiting;return {nullptr,true};} // Dropped for the budget meanwhile: asked for again next time.
+    auto* e=it->second;
+    if(e->none) {++missing;return {};}
+    if(!e->image.handle) {++waiting;if(first)++late;return {nullptr,true};} // Drawn as the original until loaded.
+    e->used=++tick_;++found;
+    return {&e->image,false};
 }
 
-void HdTexturePack::loadPending() {
+void HdTexturePack::startFrame() {std::lock_guard<std::mutex> hold(lock_);wait_left_=frame_wait_seconds;}
+
+HdTexturePack::Choice HdTexturePack::closest(std::uint64_t texture,std::uint32_t format,const TextureColours& wanted) {
     std::lock_guard<std::mutex> hold(lock_);
-    for(const auto& name:pending_) {
-        const auto it=cache_.find(name);
-        if(it==cache_.end())continue;
-        auto* entry=it->second;
-        std::ifstream in(entry->path,std::ios::binary);
-        const std::vector<std::uint8_t> file((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
-        const auto dds=readDds(file);
-        if(!dds) {entry->none=true;++refused;continue;}
-        auto info=Vulkan::ImageCreateInfo::immutable_2d_image(dds->width,dds->height,VkFormat(dds->format));
-        info.levels=unsigned(dds->levels.size());
-        std::vector<Vulkan::ImageInitialData> initial;
-        std::uint64_t bytes=0;
-        for(const auto& level:dds->levels) {initial.push_back({level.data(),0,0});bytes+=level.size();}
-        entry->image.handle=device_.create_image(info,initial.data());
-        if(!entry->image.handle) {entry->none=true;++refused;continue;}
-        entry->bytes=bytes;entry->used=++tick_;++loaded;resident_bytes+=bytes;peak_bytes=std::max(peak_bytes,resident_bytes);
+    const auto list=variants_.find(Key{texture,0,format,false});
+    if(list==variants_.end())return {};
+    const Key* best=nullptr;float nearest=0;bool loading=false;
+    for(const auto* variant:list->second) {
+        auto& c=colours_[&variant->second];
+        if(!c.done) {
+            if(!c.asked) {c.asked=true;variants_wanted_.push_back({&variant->second,true});changed_.notify_all();}
+            loading=true;continue;
+        }
+        if(c.levels.empty())continue;
+        // The level as wide as the game's texture (the spreads of a cell compare only at one scale), else the
+        // nearest one.
+        const TextureColours* level=&c.levels.front();
+        for(const auto& l:c.levels)
+            if(std::abs(int(l.width)-int(wanted.width))<std::abs(int(level->width)-int(wanted.width)))level=&l;
+        if(const auto d=TextureColours::distance(wanted,*level);d && (!best || *d<nearest)) {best=&variant->first;nearest=*d;}
     }
-    pending_.clear();
-    if(resident_bytes>budget_)evict();
+    if(loading)return {std::nullopt,true};
+    if(!best)return {};
+    if(nearest>variant_limit) {++variants_too_far;return {};}
+    ++variants_chosen;
+    return {*best,false};
+}
+
+void HdTexturePack::waitLoaded() {
+    std::unique_lock<std::mutex> hold(lock_);
+    changed_.wait(hold,[this]{return wanted_.empty() && variants_wanted_.empty() && !reading_ && read_.empty() && !busy_;});
+}
+
+void HdTexturePack::makeImage(const Dds& dds,Entry& entry) {
+    auto info=Vulkan::ImageCreateInfo::immutable_2d_image(dds.width,dds.height,VkFormat(dds.format));
+    info.levels=unsigned(dds.levels.size());
+    std::vector<Vulkan::ImageInitialData> initial;
+    std::uint64_t bytes=0;
+    for(const auto& level:dds.levels) {initial.push_back({level.data(),0,0});bytes+=level.size();}
+    entry.image.handle=device_.create_image(info,initial.data());
+    entry.bytes=bytes;
+}
+
+namespace {
+// A variant's colours at each level of at least 16 x 16 pixels (enough blocks for the cells' averages; a 4 x 4
+// level is a single block's two colours), largest first, or its largest level alone when none is.
+std::vector<TextureColours> variantColours(const HdTexturePack::Dds& dds) {
+    const unsigned bc=dds.block_bytes==8?1:dds.format==VK_FORMAT_BC2_UNORM_BLOCK?2:dds.format==VK_FORMAT_BC3_UNORM_BLOCK?3:0;
+    std::vector<TextureColours> levels;
+    unsigned w=dds.width,h=dds.height;
+    for(std::size_t level=0;level<dds.levels.size() && (level==0 || (w>=16 && h>=16));++level,w/=2,h/=2)
+        if(auto colours=TextureColours::ofBlocks(bc,w,h,dds.levels[level]))levels.push_back(*colours);
+    return levels;
+}
+}
+
+namespace {
+// A whole file in one read (a stream iterator takes it a byte at a time).
+std::vector<std::uint8_t> readFile(const std::filesystem::path& path) {
+    std::ifstream in(path,std::ios::binary|std::ios::ate);
+    if(!in)return {};
+    std::vector<std::uint8_t> file(std::size_t(in.tellg()));
+    in.seekg(0);
+    if(!in.read(reinterpret_cast<char*>(file.data()),std::streamsize(file.size())))return {};
+    return file;
+}
+}
+
+void HdTexturePack::read() {
+    giveWayToTheGame();
+    std::unique_lock<std::mutex> hold(lock_);
+    for(;;) {
+        // While the loader has enough read files waiting, reading more would only hold memory.
+        changed_.wait(hold,[this]{return stop_ || (read_.size()<read_ahead_limit && (!wanted_.empty() || !variants_wanted_.empty()));});
+        if(stop_)return;
+        auto& queue=wanted_.empty()?variants_wanted_:wanted_;
+        const auto job=queue.front();queue.pop_front();
+        if(!job.colours) {
+            const auto it=cache_.find(job.file);
+            if(it==cache_.end() || it->second->done)continue; // Dropped for the budget, or made from a variant's read.
+        }
+        ++reading_;hold.unlock();
+        // A variant's image is made from the same bytes as its colours (read ahead): the game relights a fighter
+        // gradually, so the variants of a texture it draws are soon drawn too.
+        Read done{job,{},{}};
+        const auto began=std::chrono::steady_clock::now();
+        try {
+            done.dds=readDds(readFile(*job.file));
+            if(job.colours && done.dds)done.colours=variantColours(*done.dds);
+        } catch(...) {done.dds.reset();}
+        const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count();
+        hold.lock();
+        --reading_;read_seconds+=seconds;
+        read_.push_back(std::move(done));
+        changed_.notify_all();
+    }
+}
+
+void HdTexturePack::run() {
+    Util::register_thread_index(loader_thread_index);
+    giveWayToTheGame();
+    std::unique_lock<std::mutex> hold(lock_);
+    for(;;) {
+        changed_.wait(hold,[this]{return stop_ || !read_.empty();});
+        if(stop_)return;
+        // A file a renderer asked for before a variant's.
+        auto next=std::find_if(read_.begin(),read_.end(),[](const Read& r){return !r.job.colours;});
+        if(next==read_.end())next=read_.begin();
+        Read done=std::move(*next);read_.erase(next);
+        busy_=true;hold.unlock();
+        changed_.notify_all(); // A reader may read again.
+        Entry made;made.path=*done.job.file;
+        const auto began=std::chrono::steady_clock::now();
+        if(done.dds)try {makeImage(*done.dds,made);} catch(...) {made.image.handle.reset();}
+        done.dds.reset();
+        const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count();
+        hold.lock();
+        busy_=false;image_seconds+=seconds;
+        const auto keep=[&](Entry& e) {
+            e.image=std::move(made.image);e.bytes=made.bytes;e.used=++tick_;++loaded;
+            resident_bytes+=e.bytes;peak_bytes=std::max(peak_bytes,resident_bytes);
+        };
+        if(done.job.colours) {
+            auto& c=colours_[done.job.file];c.done=true;c.levels=std::move(done.colours);
+            if(made.image.handle && !cache_.contains(done.job.file)) {
+                auto* entry=new Entry;entry->path=made.path;entry->done=true;keep(*entry);++read_ahead;
+                cache_.emplace(done.job.file,entry);
+            }
+        } else if(const auto it=cache_.find(done.job.file);it!=cache_.end() && !it->second->done) {
+            auto& e=*it->second;e.done=true;e.none=!made.image.handle;
+            if(e.none)++refused;else keep(e);
+        }
+        if(resident_bytes>budget_)evict();
+        changed_.notify_all();
+    }
 }
 
 void HdTexturePack::evict() {
     // Least recently used first; one dropped is loaded again when it is drawn again.
-    std::vector<std::pair<std::uint64_t,std::string>> order;
-    for(const auto& [name,entry]:cache_)if(entry->image.handle)order.push_back({entry->used,name});
+    std::vector<std::pair<std::uint64_t,const std::filesystem::path*>> order;
+    for(const auto& [file,entry]:cache_)if(entry->image.handle)order.push_back({entry->used,file});
     std::sort(order.begin(),order.end());
-    for(const auto& [used,name]:order) {
+    for(const auto& [used,file]:order) {
         if(resident_bytes<=budget_)break;
-        auto it=cache_.find(name);
+        auto it=cache_.find(file);
         resident_bytes-=it->second->bytes;++evicted;
         delete it->second;cache_.erase(it);
     }

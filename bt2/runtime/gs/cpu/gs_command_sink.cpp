@@ -9,69 +9,18 @@
 // header so changes rebuild one translation unit instead of every generated unit that includes
 // ps2_runtime.h.
 
-void GsCommandSink::consume(std::span<const std::uint8_t> packet) {
-    if(on_input && packet.size()==240)on_input(packet); // Configuration packets are reported by consumeConfiguration.
-    if(packet.size()!=240) {consumeConfiguration(packet);return;}
-    auto read=[&](std::size_t offset) {std::uint64_t v;std::memcpy(&v,packet.data()+offset,8);return v;};
-    auto reject=[](){throw std::runtime_error("Unsupported GS sprite packet/state");};
-    if(!drawing_reset_ || packet.size()!=240)reject();
-    if(read(0)!=0x100000000000800EULL || read(8)!=0xE)reject();
-    constexpr std::array<unsigned,14> regs={0x4C,0x4E,0x18,0x40,0x1A,0x46,0x45,0x47,0x47,0,1,5,5,0x47};
-    std::array<std::uint64_t,14> v{};
-    for(unsigned i=0;i<14;++i) {if(read(24+i*16)!=regs[i])reject();v[i]=read(16+i*16);}
-    unsigned width=unsigned((v[0]>>16)&63),fbp=unsigned(v[0]&511),zbp=unsigned(v[1]&511);
-    if(!width || ((v[0]>>24)&63)!=0 || (v[0]&0xC0C0FE00ULL)
-        || ((v[1]>>24)&63)!=1 || (v[1]&~0x1000001FFULL)!=0x1000000ULL
-        || v[4]%2!=1 || v[5]%2!=1 || v[6]%2!=0 || v[7]!=0x50000
-        || v[8]!=0x30000 || v[9]!=6 || v[13]!=0x50000)reject();
-    // At the draw: alpha/destination tests disabled, depth ALWAYS, no blend,
-    // texture, fog or dither. ZMSK is supported; FRAME mask preserves bits.
-    unsigned ox=unsigned(v[2]&65535),oy=unsigned((v[2]>>32)&65535);
-    if(v[2]&0xFFFF0000FFFF0000ULL || v[3]&0xF800F800F800F800ULL)reject();
-    auto coordinate=[&](std::uint64_t vertex,bool y) {
-        int n=int((vertex>>(y?16:0))&65535)-int(y?oy:ox);
-        if(n%16)reject();return n/16;
-    };
-    int x0=coordinate(v[11],false),y0=coordinate(v[11],true);
-    int x1=coordinate(v[12],false),y1=coordinate(v[12],true);
-    if(x1<x0 || y1<y0)reject();
-    x0=std::max(x0,int(v[3]&2047));y0=std::max(y0,int((v[3]>>32)&2047));
-    x1=std::min(x1,int((v[3]>>16)&2047)+1);y1=std::min(y1,int((v[3]>>48)&2047)+1);
-    if(x0<0 || y0<0 || x1>int(width*64) || y1>2048)reject();
-    // All rejection occurs above: no partial effects on malformed requests.
-    (void)zbp;
-    if(clears.size()==64)clears.erase(clears.begin()); // The startup checks need the last few.
-    clears.push_back({fbp,width,x0,y0,x1,y1,std::uint32_t(v[10]),std::uint32_t(v[0]>>32)});
-    pixels+=std::uint64_t(x1-x0)*std::uint64_t(y1-y0);
-    registers=v;++packets;++sprites;
-    if(on_accepted)on_accepted(packet);
-}
-
-void GsCommandSink::consumeConfiguration(std::span<const std::uint8_t> packet) {
-    if(on_input)on_input(packet);
-    auto reject=[](){throw std::runtime_error("Unsupported GS configuration packet");};
-    if(!drawing_reset_ || packet.size()<32 || packet.size()%16)reject();
-    auto read=[&](std::size_t offset) {std::uint64_t value;std::memcpy(&value,packet.data()+offset,8);return value;};
-    auto tag=read(0);const auto loops=tag&32767;
-    // Packed, one A+D register, EOP, no PRE/primitive side effect.
-    if(tag!=(0x1000000000008000ULL|loops) || read(8)!=14 || loops!=(packet.size()-16)/16)reject();
-    auto next_tex0=tex0;auto next_pabe=pabe;
-    for(std::size_t i=16;i<packet.size();i+=16) {
-        const auto value=read(i),reg=read(i+8);
-        if(reg==0x49)next_pabe=value&1;
-        else if(reg==8 || reg==9) {
-            // CLD requires a CLUT transaction, not a register-only update.
-            if(value>>61)reject();
-            next_tex0[reg-8]=value;
-        } else reject();
-    }
-    tex0=next_tex0;pabe=next_pabe;++packets;++configuration_packets;
-    if(on_accepted)on_accepted(packet);
-}
-
 void GsCommandSink::transferAll(std::span<const std::span<const std::uint8_t>> group) {
     if(on_input)for(const auto& data:group)on_input(data);
     for(const auto& data:group)if(data.empty() || data.size()%16)throw std::runtime_error("Unsupported GIF transfer size");
+    if(hidden_view) {
+        // The transfers that set the hidden view's scissor are replaced by copies (hideView), checked and handed on
+        // in their place.
+        view_copies_.resize(group.size());view_group_.assign(group.begin(),group.end());
+        bool any=false;unsigned image_left=state.image_qwords_left;
+        for(std::size_t n=0;n<group.size();++n)
+            if(hideView(group[n],view_copies_[n],image_left)) {view_group_[n]=view_copies_[n];any=true;}
+        if(any)group=view_group_;
+    }
     // Rollback: the register state and the counters are copied.
     const auto saved_state=state;
     const std::array<unsigned,2> saved_counts{transfers,register_writes};
@@ -91,7 +40,44 @@ void GsCommandSink::transferAll(std::span<const std::span<const std::uint8_t>> g
         streaming_={};
         state=saved_state;transfers=saved_counts[0];register_writes=saved_counts[1];throw;
     }
-    if(on_accepted && !lockstep)for(const auto& data:group)on_accepted(data);
+    if(lockstep)return;
+    if(const auto& accepted=on_accepted_transfer?on_accepted_transfer:on_accepted)for(const auto& data:group)accepted(data);
+}
+
+bool GsCommandSink::hideView(std::span<const std::uint8_t> data,std::vector<std::uint8_t>& copy,unsigned& image_left) const {
+    auto read=[&](std::size_t offset) {std::uint64_t v;std::memcpy(&v,data.data()+offset,8);return v;};
+    // An empty scissor: x0 above x1 and y0 above y1.
+    constexpr std::uint64_t empty=0x7FFull|(0x7FFull<<32);
+    bool changed=false;
+    std::size_t at=std::min<std::size_t>(std::size_t(image_left)*16,data.size());
+    image_left-=unsigned(at/16);
+    while(at+16<=data.size()) {
+        const auto tag=read(at),regs=read(at+8);at+=16;
+        const unsigned nloop=unsigned(tag&0x7FFF),flg=unsigned((tag>>58)&3);
+        const unsigned nreg=unsigned((tag>>60)&15)?unsigned((tag>>60)&15):16;
+        if(flg==0) {
+            for(unsigned l=0;l<nloop;++l)for(unsigned r=0;r<nreg && at+16<=data.size();++r,at+=16) {
+                if(((regs>>(4*r))&15)!=0xE)continue;
+                const unsigned reg=unsigned(read(at+8)&0xFF);
+                if(reg!=0x40 && reg!=0x41)continue;
+                // Also a scissor that is exactly one half of the split screen, unmarked: an effect drawn over a half
+                // (the heat shimmer around a fighter dashing or charging ki copies its half of the frame at half size and
+                // draws it back distorted, clipped to the half). Over a full-screen view it stopped at the middle, a line
+                // the user saw flicker online (2026-11-10); left out for both players.
+                const std::uint64_t scissor=read(at);
+                const unsigned x0=unsigned(scissor&0x7FF),x1=unsigned((scissor>>16)&0x7FF),y0=unsigned((scissor>>32)&0x7FF),y1=unsigned((scissor>>48)&0x7FF);
+                const bool half=y0==0 && y1==447 && ((x0==0 && x1==255) || (x0==256 && x1==511));
+                if(y0!=hidden_view && !half)continue;
+                if(!changed) {copy.assign(data.begin(),data.end());changed=true;}
+                std::memcpy(copy.data()+at,&empty,8);
+            }
+        } else if(flg==1) at+=((std::size_t(nloop)*nreg+1)/2)*16;
+        else {
+            const std::size_t take=std::min<std::size_t>(nloop,(data.size()-at)/16);
+            at+=take*16;image_left=nloop-unsigned(take);
+        }
+    }
+    return changed;
 }
 
 void GsCommandSink::forwardBefore(std::size_t at) {
@@ -117,8 +103,14 @@ void GsCommandSink::run(std::span<const std::uint8_t> data,bool apply) {
             if(!texture_names) {
                 // The renderer draws: this follows only what is set through A+D (the transfer registers,
                 // FINISH); vertex and texture data pass by unread.
-                for(unsigned l=0;l<nloop;++l)for(unsigned r=0;r<nreg;++r,at+=16)
+                bool address_data=false;
+                for(unsigned r=0;r<nreg;++r)address_data=address_data || ((regs>>(4*r))&15)==0xE;
+                if(!address_data)at+=std::size_t(nloop)*nreg*16;
+                else for(unsigned l=0;l<nloop;++l)for(unsigned r=0;r<nreg;++r,at+=16)
                     if(((regs>>(4*r))&15)==0xE)write(unsigned(read(at+8)&0xFF),read(at),apply);
+            } else if(nreg==3 && ((regs&0xFFF)==0x512 || (regs&0xFFF)==0x412)) {
+                if(nloop) {cursor_=at+std::size_t(nloop)*48-16;vertexRun(data.subspan(at,std::size_t(nloop)*48),(regs&0xF00)==0x400,apply);}
+                at+=std::size_t(nloop)*48;
             } else for(unsigned l=0;l<nloop;++l)for(unsigned r=0;r<nreg;++r,at+=16) {cursor_=at;packed(unsigned((regs>>(4*r))&15),read(at),read(at+8),apply);}
         } else if(flg==1) {
             const std::size_t words=std::size_t(nloop)*nreg;
@@ -204,6 +196,32 @@ void GsCommandSink::packed(unsigned d,std::uint64_t lo,std::uint64_t hi,bool app
     case 0xF: break;
     default: write(d,lo,apply);break; // TEX0_1/2, CLAMP_1/2, XYZF3, XYZ3: register-valued.
     }
+}
+
+// PACKED ST, RGBAQ and XYZ2 (or XYZF2) per vertex, the form of nearly every draw: what packed() does with each
+// quadword, decoded in one loop, and handed to the texture names as one run. None of these registers is refused or
+// starts a transfer or a CLUT load.
+void GsCommandSink::vertexRun(std::span<const std::uint8_t> data,bool fog,bool apply) {
+    auto read=[&](std::size_t offset) {std::uint64_t v;std::memcpy(&v,data.data()+offset,8);return v;};
+    const unsigned drawing=fog?0x04:0x05,adc=fog?0x0C:0x0D;
+    run_kicks_.clear();
+    bool drawn=false,skipped=false;
+    for(std::size_t at=0;at<data.size();at+=48) {
+        state.q=std::uint32_t(read(at+8));state.regs[0x02]=read(at);
+        const auto lo=read(at+16),hi=read(at+24);
+        state.regs[0x01]=(lo&0xFF)|((lo>>24)&0xFF00)|((hi&0xFF)<<16)|(((hi>>32)&0xFF)<<24)|(std::uint64_t(state.q)<<32);
+        const auto xyz_lo=read(at+32),xyz_hi=read(at+40);
+        const std::uint64_t xyz=fog?(xyz_lo&0xFFFF)|(((xyz_lo>>32)&0xFFFF)<<16)|(((xyz_hi>>4)&0xFFFFFF)<<32)|(((xyz_hi>>36)&0xFF)<<56)
+                                   :(xyz_lo&0xFFFF)|(((xyz_lo>>32)&0xFFFF)<<16)|((xyz_hi&0xFFFFFFFF)<<32);
+        if((xyz_hi>>47)&1) {state.regs[adc]=xyz;skipped=true;}
+        else {state.regs[drawing]=xyz;drawn=true;run_kicks_.push_back(xyz);}
+    }
+    if(apply)register_writes+=unsigned(data.size()/16);
+    std::pair<unsigned,std::uint64_t> last[4];unsigned count=0;
+    last[count++]={0x02,state.regs[0x02]};last[count++]={0x01,state.regs[0x01]};
+    if(drawn)last[count++]={drawing,state.regs[drawing]};
+    if(skipped)last[count++]={adc,state.regs[adc]};
+    texture_names->vertexRun(std::span(last,count),run_kicks_);
 }
 
 void GsCommandSink::write(unsigned reg,std::uint64_t value,bool apply) {

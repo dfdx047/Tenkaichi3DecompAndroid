@@ -6,15 +6,14 @@
 //   argv[5]  the disc image the app opened (/proc/self/fd/<n>, read where it lies); "": data/BT2.iso, the copy an
 //            install from before 1.0 has
 // and this does what the PC's game program does before it starts the runtime (runtime/game/game_main.cpp):
-// the folders, the settings (the disc image and a memory card chosen when they name none), the startup
-// inputs in the runtime's argument order, and the environment of a player's run. The runtime's main
-// (probe/entry_probe.cpp, built as bt2_entry_main) then runs the game in this process. Its messages go to
-// the log (adb logcat -s bt2) and to user/last-run.log. The startup inputs are made here from the
-// player's disc image (game/startup_inputs.h: no capture, no BIOS), again whenever the image changes.
+// the folders, the settings (the disc image and a memory card chosen when they name none), the runtime's
+// arguments (the stop report and the disc image) and the environment of a player's run. The runtime's main
+// (probe/entry_probe.cpp, built as bt2_entry_main) then runs the game in this process: the game's memory at its
+// start is made from the disc (ee/guest_image.h). Its messages go to the log (adb logcat -s bt2) and to
+// user/last-run.log.
 //
 // The on-screen controller reaches the game through TouchBridge's native functions (host/sdl/touch_pad.h);
 // leaving the game (back twice, host/sdl/sdl_player_session.h) brings the app's launcher forward.
-#include "game/startup_inputs.h"
 #include "services/devices/disc_image.h"
 #include "gs/gpu/gpu_gs_backend.h"
 #include "gs/gpu/gpu_window_presenter.h"
@@ -52,33 +51,6 @@ int bt2_entry_main(int argc,char** argv); // probe/entry_probe.cpp's main (built
 namespace {
 namespace fs=std::filesystem;
 constexpr const char* tag="bt2";
-
-// The startup inputs for `disc` in `folder`: made when missing or when the disc image (its size and time)
-// or the way they are made changed.
-void prepareStartupInputs(const fs::path& folder,const fs::path& disc) {
-    std::error_code error;
-    const auto stamp=folder/".made";
-    std::uint64_t length=0;long long seconds=0;
-    const int fd=disc_image_fd(disc.string());
-    if(fd<0 || !disc_image_stat(fd,length,seconds)) {
-        // (The time as whole seconds: libc++'s file clock counts in a 128-bit type on Android.)
-        seconds=std::chrono::duration_cast<std::chrono::seconds>(fs::last_write_time(disc,error).time_since_epoch()).count();
-        length=fs::file_size(disc,error);
-    }
-    const std::string made="1 "+std::to_string(static_cast<unsigned long long>(length))+" "+std::to_string(seconds);
-    {
-        std::ifstream in(stamp);std::string line;
-        if(std::getline(in,line) && line==made) {
-            bool complete=true;
-            for(const char* name:startup_input_names)complete=complete && fs::is_regular_file(folder/name,error);
-            if(complete)return;
-        }
-    }
-    std::fprintf(stderr,"Making the startup inputs from %s\n",disc.c_str());
-    fs::remove_all(folder,error);
-    writeStartupInputs(folder,readGameProgram(disc));
-    std::ofstream(stamp)<<made<<"\n";
-}
 
 // stdout and stderr, line by line, to the log and to a file the player can send.
 FILE* log_file=nullptr;int log_pipe[2];
@@ -284,7 +256,7 @@ int stop(const std::string& text) {
 extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* argv[]) {
     const fs::path root=argc>1?fs::path(argv[1]):fs::current_path();
     const std::string libdir=argc>2?argv[2]:"";
-    const fs::path user=root/"user",inputs=root/"startup",settings_path=user/"settings";
+    const fs::path user=root/"user",settings_path=user/"settings";
     std::error_code error;
     fs::create_directories(user,error);
     redirectOutput(user/"last-run.log");
@@ -309,26 +281,33 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* ar
         }
         settings.save(settings_path.string());
 
-        // MEMORY_IMAGE STOP_REPORT inputs... with the disc before the last input, as game_main.cpp builds it.
+        // STOP_REPORT DISC_IMAGE, as game_main.cpp builds it: the game's memory at its start is made from the disc
+        // (ee/guest_image.h), and the console's state at the start is the runtime's own (EeRuntime::bootState).
         const fs::path disc=opened.empty()?folders.disc(settings):fs::path(opened);
-        prepareStartupInputs(inputs,disc);
-        const std::size_t count=startup_input_names.size();
-        std::vector<std::string> args{"bt2",(inputs/startup_input_names[0]).string(),(user/"last-run.json").string()};
-        for(std::size_t n=1;n<count;++n) {
-            if(n==count-1)args.push_back(disc.string());
-            args.push_back((inputs/startup_input_names[n]).string());
-        }
+        std::vector<std::string> args{"bt2",(user/"last-run.json").string(),disc.string()};
 
         // A player's run (game_main.cpp: runGame).
         // (BT2_VIEWER_CLOSE: without it the viewer holds the window when the game stops, and the error is said only after it closes: a black screen for good)
         for(const char* name:{"BT2_VIEWER","BT2_VIEWER_CLOSE","BT2_AUDIO_DEVICE","BT2_HOST_INPUT"})setenv(name,"1",1);
         setenv("BT2_GPU_GS","on",1);
-        setenv("BT2_SELF_STARTUP","1",1); // The inputs above are made, not captured (game/startup_inputs.h).
         setEnv("BT2_PLAYER_SETTINGS",settings_path.string());
         setEnv("BT2_HD_TEXTURES",settings.hd_textures?folders.texturePack().string():"");
         setEnv("BT2_SUPER_SAMPLING",std::to_string(settings.super_sampling));
         setEnv("BT2_GAME_PATCHES",settings.widescreen?"widescreen":"");
         setEnv("BT2_SIXTY_FPS",settings.sixty_fps?"1":"");
+        // The BT2-Recomp settings of November 2026 (as runtime/game/game_main.cpp gives them on Windows; Dragon Rage's
+        // in-game menu writes them: Bt2Menu.kt).
+        setEnv("BT2_NATIVE_PASSES",settings.hd_outline?"":"-ink-edges"); // gs/gpu/native/native_passes.h (the exact renderer)
+        setEnv("BT2_DOF_STRENGTH",settings.light_depth_of_field?"25":""); // gs/gpu/native/dof_weight.cpp (the exact renderer)
+        setEnv("BT2_FAST_LOADING",settings.fast_loading?"1":""); // host/loading_skip.h
+        setEnv("BT2_QUICK_START",settings.quick_start?"1":""); // probe/quick_start.h (not online: below)
+        setEnv("BT2_LOW_INPUT_LAG",settings.low_input_lag?"1":""); // host/early_picture.h
+        setEnv("BT2_STRUGGLE_BUTTONS",settings.struggle_buttons?"1":""); // ee/struggle_buttons.h
+        {   // Its prompt (the exact renderer's texture overrides): the port's art over the turning stick, when the app put it there.
+            std::error_code art_error;
+            const fs::path prompt=root/"assets"/"struggle-buttons"/(settings.playstation_buttons?"playstation":"xbox");
+            setEnv("BT2_TEXTURE_OVERRIDES",settings.struggle_buttons && fs::is_directory(prompt,art_error)?prompt.string():"");
+        }
         // "Fill the screen" (Dragon Rage's Bt2Settings.kt): the game's picture drawn in the screen's own shape, which the
         // app measures and writes before each start. It takes the widescreen patch's place. Never in an online match (below).
         {
@@ -353,6 +332,19 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* ar
                 setEnv("BT2_SIXTY_FPS","");
                 setEnv("BT2_GAME_PATCHES","widescreen");
                 setEnv("BT2_SCREEN_ASPECT","");
+                setEnv("BT2_QUICK_START",""); // (both games walk the same start)
+                // BT2-Recomp's online start (runtime/probe/online_session.cpp, prepareOnlineSession): the game opens at the Dueling
+                // screen, every fighter selectable, each player seeing only their own side (the host: player 1); settings that change
+                // the fight alike on both phones; the connection and the lockstep are Dragon Rage's (plugin/online/fight_session.h).
+                bool host=false;
+                {std::ifstream in(user/"online_session");std::string line;while(std::getline(in,line))if(line.rfind("role=",0)==0)host=line.substr(5)=="host";}
+                setenv("BT2_ONLINE_PLUGIN","1",1);
+                setenv("BT2_START_SCREEN","30",1);
+                setenv("BT2_START_SCREEN_PLAYERS","1",1);
+                setenv("BT2_UNLOCK_ROSTER","1",1);
+                setenv("BT2_ONLINE_VIEW",host?"1":"2",1);
+                setEnv("BT2_STRUGGLE_BUTTONS","1");
+                setEnv("BT2_FAST_LOADING","");
                 std::fprintf(stderr,"Online match: the memory card is user/online-card; 60 fps off, the widescreen patch on\n");
             } else {
                 unsetenv("BT2_ONLINE_MATCH");

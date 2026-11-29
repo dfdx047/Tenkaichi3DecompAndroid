@@ -12,35 +12,20 @@ public:
     HostInput() {SDL_InitSubSystem(SDL_INIT_GAMEPAD);}
     HostInput(const HostInput&)=delete;
     HostInput& operator=(const HostInput&)=delete;
-    ~HostInput() {
-        if(pad_)SDL_CloseGamepad(pad_);
-        if(pad2_)SDL_CloseGamepad(pad2_);
-        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
-    }
+    ~HostInput() {for(auto*& pad:pads_)if(pad)SDL_CloseGamepad(pad);SDL_QuitSubSystem(SDL_INIT_GAMEPAD);}
 
-    // Connected gamepad by player slot (0 = Player 1, 1 = Player 2), otherwise a disconnected state.
-    GamepadState gamepad(int index=0) {
+    // The first connected gamepad (index 0) or the second (index 1, "Second controller"), otherwise a disconnected state.
+    GamepadState gamepad(unsigned index=0) {
+        auto*& pad_=pads_[index&1];
         if(pad_ && !SDL_GamepadConnected(pad_)) {SDL_CloseGamepad(pad_);pad_=nullptr;}
-        if(pad2_ && !SDL_GamepadConnected(pad2_)) {SDL_CloseGamepad(pad2_);pad2_=nullptr;}
-        if(!pad_ || (index==1 && !pad2_)) {
+        if(!pad_) {
             int count=0;
             if(SDL_JoystickID* ids=SDL_GetGamepads(&count)) {
-                SDL_JoystickID id1=pad_?SDL_GetGamepadID(pad_):0;
-                SDL_JoystickID id2=pad2_?SDL_GetGamepadID(pad2_):0;
-                if(!pad_) {
-                    for(int i=0;i<count;++i) {
-                        if(ids[i]!=id2) {pad_=SDL_OpenGamepad(ids[i]);id1=pad_?SDL_GetGamepadID(pad_):0;break;}
-                    }
-                }
-                if(!pad2_) {
-                    for(int i=0;i<count;++i) {
-                        if(ids[i]!=id1) {pad2_=SDL_OpenGamepad(ids[i]);break;}
-                    }
-                }
+                if(count>int(index&1))pad_=SDL_OpenGamepad(ids[index&1]);
                 SDL_free(ids);
             }
         }
-        SDL_Gamepad* g=(index==0)?pad_:pad2_;
+        SDL_Gamepad* g=pad_;
         if(!g)return {};
         GamepadState s;s.connected=true;
         const auto set=[&](GamepadState::Button b,bool on){if(on)s.buttons|=1u<<b;};
@@ -72,8 +57,7 @@ public:
 
 private:
     static constexpr Sint16 trigger_threshold=30*32767/255;
-    SDL_Gamepad* pad_=nullptr;
-    SDL_Gamepad* pad2_=nullptr;
+    SDL_Gamepad* pads_[2]={nullptr,nullptr};
 
     // The virtual-key codes a settings file can hold that a phone or PC keyboard has.
     static SDL_Scancode scancode(std::uint8_t key) {

@@ -77,7 +77,14 @@ set(BT2_ANDROID_SOURCES
     "${BT2_SOURCE_ROOT}/runtime/gs/gpu/hd_texture_pack.cpp"
     "${BT2_SOURCE_ROOT}/runtime/gs/gpu/gpu_window_presenter.cpp"
     "${BT2_SOURCE_ROOT}/runtime/gs/gpu/in_between_frames.cpp"
-    "${BT2_SOURCE_ROOT}/runtime/game/startup_inputs.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/gs_render_thread.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/native_passes.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/alpha_fill.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/ink_edges.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/glow.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/fighters.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/dof_weight.cpp"
+    "${BT2_SOURCE_ROOT}/runtime/gs/gpu/native/underwater.cpp"
     "${BT2_SOURCE_ROOT}/runtime/plugin/plugin_host.cpp"
     "${BT2_SOURCE_ROOT}/runtime/android/android_main.cpp")
 
