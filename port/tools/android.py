@@ -663,6 +663,26 @@ def install():
     java = SDL3 / "java/org"
     if java.exists():
         shutil.copytree(java, APP / "java/org", dirs_exist_ok=True)
+        # Fix two SDL3 Android gamepad edge cases: composite SOURCE_JOYSTICK bitmask check and mid-session hotplug refresh.
+        scm = APP / "java/org/libsdl/app/SDLControllerManager.java"
+        if scm.exists():
+            txt = scm.read_text(encoding="utf-8")
+            txt = txt.replace(
+                "if (event.getSource() == InputDevice.SOURCE_JOYSTICK)",
+                "if ((event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)",
+            )
+            old_joy = "            SDLJoystick joystick = getJoystick(event.getDeviceId());\n            if (joystick != null) {"
+            new_joy = (
+                "            SDLJoystick joystick = getJoystick(event.getDeviceId());\n"
+                "            if (joystick == null && SDLControllerManager.isDeviceSDLJoystick(event.getDeviceId())) {\n"
+                "                pollInputDevices();\n"
+                "                joystick = getJoystick(event.getDeviceId());\n"
+                "            }\n"
+                "            if (joystick != null) {"
+            )
+            if old_joy in txt:
+                txt = txt.replace(old_joy, new_joy, 1)
+            scm.write_text(txt, encoding="utf-8")
     print("installed into", jni.relative_to(ROOT))
     return True
 

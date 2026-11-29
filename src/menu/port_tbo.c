@@ -652,8 +652,7 @@ static void Tb_SetMode(s32 mode) {
 static void Tb_ReturnToMenu(void) {
     s32 tab = sTb->subTab;
 
-    if (tab == HUB_FRIENDLY || tab == HUB_TAG || tab == HUB_RANKED ||
-        tab == HUB_LEADERBOARD) {
+    if (tab == HUB_FRIENDLY || tab == HUB_TAG || tab == HUB_RANKED) {
         Tb_SetMode(TB_SUBMENU);
     } else {
         Tb_SetMode(TB_HUB);
@@ -1618,8 +1617,12 @@ static void Tb_HubUpdate(s32 live) {
             Snd_PlaySe(1, 1); Tb_SetMode(TB_SUBMENU);
             break;
         case HUB_LEADERBOARD:
-            sTb->subTab = sTb->hubCur; sTb->subCur = 0;
-            Snd_PlaySe(1, 1); Tb_SetMode(TB_SUBMENU);
+            sTb->subTab = -1;
+            sTbCommunityBoard = 1;
+            Snd_PlaySe(1, 1);
+            Bt3Profile_Save(Port_NetNameGet(), sTbFlags[sTbCommunityFlag]);
+            Bt3Profile_Board();
+            Tb_SetMode(TB_BOARD);
             break;
         case HUB_QUICK:
             Snd_PlaySe(1, 1);
@@ -2427,9 +2430,9 @@ static void Tb_DrawRows(s32 count, s32 cur, f32 y0) {
 
 static const char *Tb_SubmenuLabel(s32 tab, s32 row) {
     static const char labels[3][3][3][24] = {
-        {{"Quick Match", "Partida rápida", "Partida rápida"}, {"Create Room", "Crear sala", "Crear sala"}, {"Join with Code", "Unirse con código", "Unirse con código"}},
+        {{"Quick Match", "Partida rápida", "Partida rápida"}, {"Create Room", "Criar sala", "Crear sala"}, {"Join with Code", "Entrar com código", "Unirse con código"}},
         {{"Find Rival", "Buscar rival", "Buscar rival"}, {"", "", ""}, {"", "", ""}},
-        {{"Username", "Username", "Username"}, {"Flag", "Flag", "Flag"}, {"", "", ""}}
+        {{"Username", "Nome de usuário", "Nombre de usuario"}, {"Flag", "Bandeira", "Bandera"}, {"", "", ""}}
     };
     s32 group = tab == HUB_FRIENDLY || tab == HUB_TAG ? 0 : tab == HUB_RANKED ? 1 : 2;
     return labels[group][row][sTb->lang];
@@ -2582,18 +2585,19 @@ static void Tb_DrawRankedWaitText(void) {
     Ps_Text(22.0f, 214.0f, line, 0.8f, 150.0f, 0);
 }
 
-/* Ranked's table: the nine best, their points. */
-#define TB_BOARD_Y 66.0f
-#define TB_BOARD_ROW 27.0f
+/* Ranked's table: the top 10 (community) or 9 (ranked) best, sized cleanly above the bottom legend box (TB_TALK_TOP = 320). */
+#define TB_BOARD_Y 56.0f
+#define TB_BOARD_ROW 22.0f
 static void Tb_DrawBoard(void) {
     s32 i;
+    f32 panelBottom = sTbCommunityBoard ? 310.0f : TB_BOARD_Y + TB_BOARD_ROW * 9.0f + 8.0f;
 
     Tb_RaditzBust(0.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, TB_BOARD_Y - 8.0f, 306.0f, TB_BOARD_Y + TB_BOARD_ROW * (sTbCommunityBoard ? 10.0f : 9.0f) + 6.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, TB_BOARD_Y - 6.0f, 306.0f, panelBottom, 0x80);
     for (i = 0; i < (sTbCommunityBoard ? 10 : 9); i++) {
         f32 y = TB_BOARD_Y + TB_BOARD_ROW * (f32)i;
 
-        Ps_Pill(TBO_KIT_BAR, 18.0f, y, 296.0f, y + TB_BOARD_ROW - 3.0f, i % 2 ? 0x60 : 0x80);
+        Ps_Pill(TBO_KIT_BAR, 18.0f, y, 296.0f, y + TB_BOARD_ROW - 2.5f, i % 2 ? 0x60 : 0x80);
     }
 }
 
@@ -2601,44 +2605,41 @@ static void Tb_DrawBoardText(void) {
     static char line[96];
     s32 i;
 
-    if (sTbCommunityBoard && (sTbCommunity.board_http_status >= 400 || sTbCommunity.board_error_field[0])) {
-        sprintf(line, "http=%d error=%s", sTbCommunity.board_http_status, sTbCommunity.board_error_field);
-        Ps_Text(30.0f, Ps_TextTop(386.0f, 0.52f), line, 0.52f, 290.0f, 0);
-    }
     if (sTbCommunityBoard && sTbCommunity.board_state != 2) {
-        if (sTbCommunity.http_status || sTbCommunity.error_field[0]) sprintf(line, "http=%d error=%s", sTbCommunity.http_status, sTbCommunity.error_field);
+        if (sTbCommunity.board_http_status || sTbCommunity.board_error_field[0]) sprintf(line, "http=%d error=%s", sTbCommunity.board_http_status, sTbCommunity.board_error_field);
+        else if (sTbCommunity.http_status || sTbCommunity.error_field[0]) sprintf(line, "http=%d error=%s", sTbCommunity.http_status, sTbCommunity.error_field);
         else Ps_Copy(line, sTbCommunity.board_state == 1 ? "Updating the ranking..." : "The ranking did not answer: X tries again.", sizeof(line));
-        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.5f, 0.7f), line, 0.7f, 260.0f, 0);
+        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.0f, 0.62f), line, 0.62f, 260.0f, 0);
         return;
     }
     if (!sTbCommunityBoard && sTbRk.board != 2) {
-        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.5f, 0.7f), sTbRk.board == 1 ? "Updating the ranking..." : "The ranking did not answer: X tries again.",
-                0.7f, 260.0f, 0);
+        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.0f, 0.62f), sTbRk.board == 1 ? "Updating the ranking..." : "The ranking did not answer: X tries again.",
+                0.62f, 260.0f, 0);
         return;
     }
     if (sTbCommunityBoard) {
         for (i = 0; i < 10 && i < sTbCommunity.board_count; i++) {
-            f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + TB_BOARD_ROW * 0.5f - 1.5f;
+            f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + (TB_BOARD_ROW - 2.5f) * 0.5f;
             sprintf(line, "%d.", sTbCommunity.board_position[i] ? sTbCommunity.board_position[i] : i + 1);
-            Ps_Text(26.0f, Ps_TextTop(mid, 0.7f), line, 0.7f, 30.0f, i == 0 ? 2 : 0);
-            Ps_Text(54.0f, Ps_TextTop(mid, 0.62f), sTbCommunity.board_flag[i], 0.62f, 34.0f, i == 0 ? 2 : 0);
-            Ps_Text(88.0f, Ps_TextTop(mid, 0.7f), sTbCommunity.board_name[i], 0.7f, 130.0f, i == 0 ? 2 : 0);
+            Ps_Text(24.0f, Ps_TextTop(mid, 0.58f), line, 0.58f, 28.0f, i == 0 ? 2 : 0);
+            Ps_Text(52.0f, Ps_TextTop(mid, 0.54f), sTbCommunity.board_flag[i], 0.54f, 32.0f, i == 0 ? 2 : 0);
+            Ps_Text(84.0f, Ps_TextTop(mid, 0.58f), sTbCommunity.board_name[i], 0.58f, 114.0f, i == 0 ? 2 : 0);
             sprintf(line, Tb_Fmt("%d %dW/%dL"), sTbCommunity.board_rating[i], sTbCommunity.board_wins[i], sTbCommunity.board_losses[i]);
-            Ps_Align(2); Ps_Text(302.0f, Ps_TextTop(mid, 0.58f), line, 0.58f, 104.0f, 3); Ps_Align(0);
+            Ps_Align(2); Ps_Text(290.0f, Ps_TextTop(mid, 0.52f), line, 0.52f, 94.0f, 3); Ps_Align(0);
         }
         sprintf(line, Tb_Fmt("Your position: %d  %dW / %dL"), sTbCommunity.position, sTbCommunity.wins, sTbCommunity.losses);
-        Ps_Text(28.0f, Ps_TextTop(354.0f, 0.58f), line, 0.58f, 240.0f, 2);
+        Ps_Text(24.0f, Ps_TextTop(294.0f, 0.56f), line, 0.56f, 270.0f, 2);
         return;
     }
     for (i = 0; i < 9 && i < sTbRk.boardCount; i++) {
-        f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + TB_BOARD_ROW * 0.5f - 1.5f;
+        f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + (TB_BOARD_ROW - 2.5f) * 0.5f;
 
         sprintf(line, "%d.", i + 1);
-        Ps_Text(30.0f, Ps_TextTop(mid, 0.7f), line, 0.7f, 30.0f, i == 0 ? 2 : 0);
-        Ps_Text(62.0f, Ps_TextTop(mid, 0.7f), sTbRk.boardName[i], 0.7f, 150.0f, i == 0 ? 2 : 0);
+        Ps_Text(28.0f, Ps_TextTop(mid, 0.60f), line, 0.60f, 30.0f, i == 0 ? 2 : 0);
+        Ps_Text(60.0f, Ps_TextTop(mid, 0.60f), sTbRk.boardName[i], 0.60f, 150.0f, i == 0 ? 2 : 0);
         sprintf(line, "%d", sTbRk.boardRating[i]);
         Ps_Align(2);
-        Ps_Text(284.0f, Ps_TextTop(mid, 0.7f), line, 0.7f, 70.0f, 3);
+        Ps_Text(284.0f, Ps_TextTop(mid, 0.60f), line, 0.60f, 70.0f, 3);
         Ps_Align(0);
     }
 }
@@ -4878,9 +4879,15 @@ static char *Tb_Help(void) {
         sprintf(rankedDiagnostic, "http=%d error=%s", sTbRk.http_status, sTbRk.error_field);
         return rankedDiagnostic;
     }
-    if (sTb->mode == TB_BOARD && sTbCommunityBoard && (sTbCommunity.http_status >= 400 || sTbCommunity.error_field[0])) {
-        sprintf(rankedDiagnostic, "http=%d error=%s", sTbCommunity.http_status, sTbCommunity.error_field);
-        return rankedDiagnostic;
+    if (sTb->mode == TB_BOARD && sTbCommunityBoard) {
+        if (sTbCommunity.board_http_status >= 400 || sTbCommunity.board_error_field[0]) {
+            sprintf(rankedDiagnostic, "http=%d error=%s", sTbCommunity.board_http_status, sTbCommunity.board_error_field);
+            return rankedDiagnostic;
+        }
+        if (sTbCommunity.http_status >= 400 || sTbCommunity.error_field[0]) {
+            sprintf(rankedDiagnostic, "http=%d error=%s", sTbCommunity.http_status, sTbCommunity.error_field);
+            return rankedDiagnostic;
+        }
     }
     if (sTb->say > 0) { /* (why a search failed: Tb_Say) */
         return sTb->sayLine;
@@ -5018,7 +5025,9 @@ static char *Tb_Help(void) {
         }
         return "Searching for a rival of your level...";
     case TB_BOARD:
-        return "The table shows the community's Elo points. X updates it.";
+        return Tb_Tri("Top 10 world fighters by Elo points. Press X to refresh.",
+                      "Top 10 mundial dos melhores guerreiros por pontos Elo. Aperte X para atualizar.",
+                      "Top 10 mundial de los mejores guerreros por puntos Elo. Pulsa X para actualizar.");
     case TB_LOBBY:
         if (sTbLv.state == 1) {
             return !sTbLv.owner ? "Knocking at the lobby's door..." : sTbLv.port > 0 ? "Opening your lobby! The others join it with your address." : "Opening your lobby! The others join it with its code.";

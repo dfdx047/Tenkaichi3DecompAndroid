@@ -238,6 +238,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
             .setPositiveButton(Bt2Online.tr("Join", "Entrar", "Entrar")) { _, _ -> go() }
             .setNegativeButton(Bt2Online.tr("Cancel", "Cancelar", "Cancelar")) { _, _ -> asking = null; back() }
             .setOnCancelListener { asking = null; back() }
+            .setOnDismissListener { (activity as? GameActivity)?.restoreSurfaceFocus() }
             .create().also {
                 it.show()
                 edit.requestFocus()

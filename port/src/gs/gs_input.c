@@ -174,6 +174,7 @@ static volatile int sKeySwallow; /* the chat's line was sent or put away: nothin
                                     (Enter, which sends it, is START) */
 static Uint64 sKeySwallowUntil;
 static pthread_once_t sLoadOnce = PTHREAD_ONCE_INIT;
+static volatile int sPadsStale; /* the list of controllers is read again at the next pads_refresh */
 
 static void swallow_set(int level) {
     sSwallow = level;
@@ -251,6 +252,10 @@ int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverl
 /* 1 = this event opens or closes the settings window. */
 int PortInput_Hotkey(const SDL_Event *ev) {
     pthread_once(&sLoadOnce, load);
+    if (ev->type == SDL_EVENT_GAMEPAD_ADDED || ev->type == SDL_EVENT_GAMEPAD_REMOVED) {
+        sPadsStale = 1;
+        return 0;
+    }
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
         (ev->gbutton.button == SDL_GAMEPAD_BUTTON_START || ev->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
         sComboLatch = 0;
@@ -640,7 +645,7 @@ static void test_pad(void) {
 
 /* The connected controllers, in SDL's order (the order the settings window lists them in), kept open. */
 #define MAX_PADS 8
-static struct { SDL_JoystickID id; SDL_Gamepad *pad; } sOpen[MAX_PADS];
+static struct { SDL_JoystickID id; SDL_Gamepad *pad; unsigned char digL2, digR2; } sOpen[MAX_PADS];
 static SDL_JoystickID sIds[MAX_PADS];
 static int sIdCount, sInit;
 static TagControllerSeats sSeats, sSavedSeats;
@@ -712,11 +717,10 @@ int PortInput_ComboPoll(void) {
    (PortInput_AutoConfigure) gives each a mapping in the PS2 adapters' order, kept in this file next to the settings
    and read again at every start. */
 #define PAD_MAPPINGS "gamepad_mappings.txt"
-static volatile int sPadsStale; /* the list of controllers is read again at the next pads_refresh */
 
 static SDL_Mutex *sPadLock; /* (below, with the vibration's thread) */
 #ifdef __ANDROID__
-static void triggers_from_keys(SDL_Gamepad *pad, SDL_JoystickID id); /* (below, with pad_of) */
+static void setup_digital_triggers(int k, SDL_JoystickID id); /* (below, with pad_of) */
 #endif
 static void pads_refresh(void) {
     static unsigned calls;
@@ -742,7 +746,7 @@ static void pads_refresh(void) {
         test_pad();
     } else if (sPadsStale) {
         sPadsStale = 0;
-    } else if (calls++ % 120 != 0) { /* look for plugged and unplugged controllers about once a second */
+    } else if (calls++ % (sIdCount == 0 ? 30u : 120u) != 0) { /* look for plugged and unplugged controllers */
         return;
     }
     ids = SDL_GetGamepads(&n);
@@ -762,6 +766,7 @@ static void pads_refresh(void) {
             SDL_LockMutex(sPadLock); /* (not while the vibration's thread sends to it) */
             SDL_CloseGamepad(sOpen[k].pad);
             sOpen[k].pad = NULL;
+            sOpen[k].digL2 = sOpen[k].digR2 = 0;
             SDL_UnlockMutex(sPadLock);
         }
     }
@@ -775,9 +780,10 @@ static void pads_refresh(void) {
                 Uint64 t0 = SDL_GetTicksNS();
                 sOpen[k].id = sIds[i];
                 sOpen[k].pad = SDL_OpenGamepad(sIds[i]);
+                sOpen[k].digL2 = sOpen[k].digR2 = 0;
 #ifdef __ANDROID__
                 if (sOpen[k].pad != NULL && !SDL_IsJoystickVirtual(sIds[i])) {
-                    triggers_from_keys(sOpen[k].pad, sIds[i]);
+                    setup_digital_triggers(k, sIds[i]);
                 }
 #endif
                 if (sOpen[k].pad != NULL && !SDL_IsJoystickVirtual(sIds[i])) {
@@ -854,7 +860,53 @@ static void triggers_from_keys(SDL_Gamepad *pad, SDL_JoystickID id) {
     }
     SDL_free(m);
 }
+/* Also cache whether Android's digital KEYCODE_BUTTON_L2/R2 (SDL joystick buttons 15/16) are unmapped on this controller
+   so quick trigger taps or digital-trigger modes register immediately even when trigger axes are present. */
+static void setup_digital_triggers(int k, SDL_JoystickID id) {
+    SDL_Gamepad *pad = sOpen[k].pad;
+    SDL_Joystick *js;
+    char *m;
+    int nbtns;
+    sOpen[k].digL2 = sOpen[k].digR2 = 0;
+    if (pad == NULL || SDL_IsJoystickVirtual(id)) {
+        return;
+    }
+    triggers_from_keys(pad, id);
+    js = SDL_GetGamepadJoystick(pad);
+    nbtns = js != NULL ? SDL_GetNumJoystickButtons(js) : 0;
+    m = SDL_GetGamepadMapping(pad);
+    if (nbtns > 15 && (m == NULL || !mapping_uses(m, "b15"))) {
+        sOpen[k].digL2 = 1;
+    }
+    if (nbtns > 16 && (m == NULL || !mapping_uses(m, "b16"))) {
+        sOpen[k].digR2 = 1;
+    }
+    SDL_free(m);
+}
 #endif
+
+static int trigger_pressed(SDL_Gamepad *g, int right) {
+    if (SDL_GetGamepadAxis(g, right ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PORT_TRIGGER_AT) {
+        return 1;
+    }
+#ifdef __ANDROID__
+    {
+        int k;
+        for (k = 0; k < MAX_PADS; k++) {
+            if (sOpen[k].pad == g) {
+                if (right ? sOpen[k].digR2 : sOpen[k].digL2) {
+                    SDL_Joystick *js = SDL_GetGamepadJoystick(g);
+                    if (js != NULL && SDL_GetJoystickButton(js, right ? 16 : 15)) {
+                        return 1;
+                    }
+                }
+                break;
+            }
+        }
+    }
+#endif
+    return 0;
+}
 
 static SDL_Gamepad *pad_of(int player) {
     int slot = sPadSlot[player], k;
@@ -1428,8 +1480,9 @@ void PortInput_StickView(int player, PortStickView *out) {
         game_stick(out->bytes[s], out->game[s], &out->dir[s]);
         if (g != NULL) {
             int t = SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-            out->trigger[s] = (float)t / 32767.0f;
-            out->triggerHeld[s] = t > PORT_TRIGGER_AT;
+            int held = trigger_pressed(g, s);
+            out->trigger[s] = held && t <= PORT_TRIGGER_AT ? 1.0f : (float)t / 32767.0f;
+            out->triggerHeld[s] = held;
         }
     }
 }
@@ -1850,8 +1903,8 @@ static int pad_read(int socket, unsigned char *data) {
     if (g != NULL) {
         for (a = 0; a < PORT_PAD_BUTTONS; a++) {
             int src = sPadBtn[socket][a];
-            if (src == PORT_PAD_LT ? SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PORT_TRIGGER_AT :
-                src == PORT_PAD_RT ? SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PORT_TRIGGER_AT :
+            if (src == PORT_PAD_LT ? trigger_pressed(g, 0) :
+                src == PORT_PAD_RT ? trigger_pressed(g, 1) :
                 src >= 0 && SDL_GetGamepadButton(g, (SDL_GamepadButton)src)) {
                 btn |= kActions[a].bit;
             }

@@ -6,6 +6,7 @@
 #include "host/gamepad.h"
 #include <SDL3/SDL.h>
 #include <cstdint>
+#include <cstring>
 
 class HostInput {
 public:
@@ -16,12 +17,16 @@ public:
 
     // The first connected gamepad (index 0) or the second (index 1, "Second controller"), otherwise a disconnected state.
     GamepadState gamepad(unsigned index=0) {
-        auto*& pad_=pads_[index&1];
-        if(pad_ && !SDL_GamepadConnected(pad_)) {SDL_CloseGamepad(pad_);pad_=nullptr;}
+        const unsigned slot=index&1;
+        auto*& pad_=pads_[slot];
+        if(pad_ && !SDL_GamepadConnected(pad_)) {SDL_CloseGamepad(pad_);pad_=nullptr;dig_l2_[slot]=dig_r2_[slot]=false;}
         if(!pad_) {
             int count=0;
             if(SDL_JoystickID* ids=SDL_GetGamepads(&count)) {
-                if(count>int(index&1))pad_=SDL_OpenGamepad(ids[index&1]);
+                if(count>int(slot)) {
+                    pad_=SDL_OpenGamepad(ids[slot]);
+                    setupDigitalTriggers(slot,ids[slot]);
+                }
                 SDL_free(ids);
             }
         }
@@ -33,9 +38,14 @@ public:
         set(GamepadState::South,button(SDL_GAMEPAD_BUTTON_SOUTH));set(GamepadState::East,button(SDL_GAMEPAD_BUTTON_EAST));
         set(GamepadState::West,button(SDL_GAMEPAD_BUTTON_WEST));set(GamepadState::North,button(SDL_GAMEPAD_BUTTON_NORTH));
         set(GamepadState::LeftShoulder,button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));set(GamepadState::RightShoulder,button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
-        // Triggers: past about a quarter of their travel, as XInput's threshold (30 of 255).
-        set(GamepadState::LeftTrigger,SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)>trigger_threshold);
-        set(GamepadState::RightTrigger,SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>trigger_threshold);
+        // Triggers: analog axis past XInput's threshold (30 of 255), OR Android digital KEYCODE_BUTTON_L2/R2 (b15/b16) fallback.
+        SDL_Joystick* js=SDL_GetGamepadJoystick(g);
+        const bool lt=SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)>trigger_threshold ||
+            (dig_l2_[slot] && js && SDL_GetJoystickButton(js,15));
+        const bool rt=SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>trigger_threshold ||
+            (dig_r2_[slot] && js && SDL_GetJoystickButton(js,16));
+        set(GamepadState::LeftTrigger,lt);
+        set(GamepadState::RightTrigger,rt);
         set(GamepadState::Back,button(SDL_GAMEPAD_BUTTON_BACK));set(GamepadState::Start,button(SDL_GAMEPAD_BUTTON_START));
         set(GamepadState::LeftStick,button(SDL_GAMEPAD_BUTTON_LEFT_STICK));set(GamepadState::RightStick,button(SDL_GAMEPAD_BUTTON_RIGHT_STICK));
         set(GamepadState::Up,button(SDL_GAMEPAD_BUTTON_DPAD_UP));set(GamepadState::Down,button(SDL_GAMEPAD_BUTTON_DPAD_DOWN));
@@ -58,6 +68,43 @@ public:
 private:
     static constexpr Sint16 trigger_threshold=30*32767/255;
     SDL_Gamepad* pads_[2]={nullptr,nullptr};
+    bool dig_l2_[2]={false,false};
+    bool dig_r2_[2]={false,false};
+
+    static bool mappingUses(const char* m,const char* input) {
+        if(!m)return false;
+        const std::size_t n=std::strlen(input);
+        for(const char* at=std::strstr(m,input);at;at=std::strstr(at+1,input))
+            if(at>m && at[-1]==':' && (at[n]==',' || at[n]=='\0'))return true;
+        return false;
+    }
+    void setupDigitalTriggers(unsigned slot,SDL_JoystickID id) {
+        dig_l2_[slot]=dig_r2_[slot]=false;
+#ifdef __ANDROID__
+        SDL_Gamepad* pad=pads_[slot];
+        if(!pad || SDL_IsJoystickVirtual(id))return;
+        SDL_Joystick* js=SDL_GetGamepadJoystick(pad);
+        const int nbtns=js?SDL_GetNumJoystickButtons(js):0;
+        char* m=SDL_GetGamepadMapping(pad);
+        if(!SDL_GamepadHasAxis(pad,SDL_GAMEPAD_AXIS_LEFT_TRIGGER) && !SDL_GamepadHasAxis(pad,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) {
+            const SDL_GUID guid=SDL_GetGamepadGUIDForID(id);
+            const unsigned keys=unsigned(guid.data[12])|unsigned(guid.data[13])<<8;
+            if((keys&(1u<<15)) && nbtns>=16 && m && !mappingUses(m,"b15") && !mappingUses(m,"b16")) {
+                char* more=nullptr;
+                const bool r2=nbtns>=17;
+                if(SDL_asprintf(&more,"%s%slefttrigger:b15,%s",m,m[0]!='\0' && m[std::strlen(m)-1]!=','?",":"",r2?"righttrigger:b16,":"")>0) {
+                    SDL_AddGamepadMapping(more);
+                    SDL_free(more);
+                }
+            }
+        }
+        if(nbtns>15 && (!m || !mappingUses(m,"b15")))dig_l2_[slot]=true;
+        if(nbtns>16 && (!m || !mappingUses(m,"b16")))dig_r2_[slot]=true;
+        SDL_free(m);
+#else
+        (void)slot;(void)id;
+#endif
+    }
 
     // The virtual-key codes a settings file can hold that a phone or PC keyboard has.
     static SDL_Scancode scancode(std::uint8_t key) {
