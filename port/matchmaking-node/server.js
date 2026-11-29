@@ -2,8 +2,10 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createDatabase } from "./db.js";
+import { createBt4Tag } from "./bt4-tag.js";
 
 const here = new URL(".", import.meta.url);
+const bt4Tag = createBt4Tag();
 async function loadWorker(path) {
     const source = await readFile(new URL(path, here), "utf8");
     // Import from source text so the parent repository does not need a package.json or module-mode change.
@@ -61,6 +63,13 @@ const server = createServer(async (req, res) => {
             init.duplex = "half";
         }
         const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1:8787"}`);
+        if (url.pathname === "/v1/tag") {
+            // BT4's Tag Team signaling stays out of both workers and both SQLite schemas.
+            const result = bt4Tag.handle(body, headers.get("cf-connecting-ip") || "", req.method);
+            res.writeHead(result.status, result.headers);
+            res.end(JSON.stringify(result.body));
+            return;
+        }
         const tag = url.pathname.startsWith("/tag/v1/");
         const request = new Request(url, init);
         // The pathname goes to the worker exactly as it came: keyGate signs it.
@@ -82,6 +91,7 @@ server.listen(8787, "127.0.0.1", () => {
 
 function shutdown() {
     server.close(() => {
+        bt4Tag.close();
         DB.close();
         process.exit(0);
     });
