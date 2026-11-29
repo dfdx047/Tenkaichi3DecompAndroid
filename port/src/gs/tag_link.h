@@ -5,7 +5,7 @@
 
 /* The service built in (port/tagnet-worker); <game folder>/tag_online_url.txt names another. */
 #ifndef TAG_ONLINE_URL
-#define TAG_ONLINE_URL "https://tagteam-online.regulusplay.workers.dev"
+#define TAG_ONLINE_URL "https://dragonnetandroid.duckdns.org/tag"
 
 #endif
 

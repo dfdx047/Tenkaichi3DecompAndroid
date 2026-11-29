@@ -264,10 +264,12 @@ async function keyGate(request, env, raw, body, now, what) {
 }
 export async function handle(request, env, now) {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/") {
+    // The service can be mounted under /tag: dispatch on the rest, but keyGate still signs the original pathname.
+    const routed = url.pathname.startsWith("/tag/v1/") ? url.pathname.slice(4) : url.pathname;
+    if (request.method === "GET" && routed === "/") {
         return new Response("Tag Team Online: rooms for the Tag Team mod of Dragon Rage.\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     }
-    if (request.method === "GET" && url.pathname === "/v1/ws") {
+    if (request.method === "GET" && routed === "/v1/ws") {
         if (request.headers.get("upgrade") !== "websocket") return reply({ error: "bad request" }, 426);
         if (!env.RELAY) return reply({ error: "no relay" }, 503);
         await sweep(env, now);
@@ -282,7 +284,7 @@ export async function handle(request, env, now) {
         const stub = env.RELAY.get(env.RELAY.idFromName(who.room.code), { locationHint: hint });
         return stub.fetch(new Request(request.url, { headers }));
     }
-    if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return reply({ error: "bad request" }, 404);
+    if (request.method !== "POST" || !routed.startsWith("/v1/")) return reply({ error: "bad request" }, 404);
     let body, raw;
     try {
         raw = await request.arrayBuffer();
@@ -292,7 +294,7 @@ export async function handle(request, env, now) {
         return reply({ error: "bad request" }, 400);
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply({ error: "bad request" }, 400);
-    const what = url.pathname.slice(4);
+    const what = routed.slice(4);
     const ip = request.headers.get("cf-connecting-ip") ?? "";
 
     if (what === "hello") return reply({ ok: versionAllowed(env, body.v), v: body.v ?? null, now });
