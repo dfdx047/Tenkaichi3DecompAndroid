@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,13 +16,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -47,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -173,7 +177,11 @@ fun glyphsFor(style: LauncherIconStyle, layout: LauncherButtonLayout): ButtonGly
 }
 
 /** Subtle focus ring shown when navigating with a physical controller (completely invisible in touch mode). */
-fun Modifier.gamepadFocusRing(shape: Shape = RoundedCornerShape(14.dp), color: Color? = null): Modifier = composed {
+fun Modifier.gamepadFocusRing(
+    shape: Shape = RoundedCornerShape(14.dp),
+    color: Color? = null,
+    playSfx: Boolean = true,
+): Modifier = composed {
     val ctx = LocalContext.current
     val ctl = LocalLauncherController.current
     val ui = LocalLauncherUi.current
@@ -182,7 +190,7 @@ fun Modifier.gamepadFocusRing(shape: Shape = RoundedCornerShape(14.dp), color: C
     var focused by remember { mutableStateOf(false) }
     this
         .onFocusChanged {
-            if (it.isFocused && !focused && show) {
+            if (it.isFocused && !focused && show && playSfx) {
                 LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.MOVE)
             }
             focused = it.isFocused
@@ -203,7 +211,7 @@ fun Modifier.gamepadFocusRing(shape: Shape = RoundedCornerShape(14.dp), color: C
         )
 }
 
-/** Ultra-minimalist translucent controller prompt strip (auto-hidden when touching screen or in Touch-Only mode). */
+/** Sleek floating frosted-glass controller HUD capsule (auto-hidden when touching screen or in Touch-Only mode). */
 @Composable
 fun GamepadHintBar(
     hints: List<Pair<String, String>>,
@@ -219,27 +227,96 @@ fun GamepadHintBar(
         modifier = modifier,
     ) {
         val colors = MaterialTheme.colorScheme
+        val pillShape = RoundedCornerShape(999.dp)
+        val fillBrush = Brush.horizontalGradient(
+            listOf(
+                colors.surfaceContainerLowest.copy(alpha = 0.88f),
+                colors.surfaceContainer.copy(alpha = 0.82f),
+                colors.surfaceContainerLowest.copy(alpha = 0.88f),
+            ),
+        )
+        val borderBrush = Brush.horizontalGradient(
+            listOf(
+                colors.primary.copy(alpha = 0.36f),
+                colors.onSurface.copy(alpha = 0.15f),
+                colors.primary.copy(alpha = 0.36f),
+            ),
+        )
         Row(
             Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceContainerLowest.copy(alpha = 0.90f))
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = pillShape,
+                    ambientColor = Color.Black.copy(alpha = 0.55f),
+                    spotColor = colors.primary.copy(alpha = 0.22f),
+                )
+                .clip(pillShape)
+                .background(fillBrush, pillShape)
+                .border(1.dp, borderBrush, pillShape)
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            hints.forEach { (badge, label) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            hints.forEachIndexed { idx, (badge, label) ->
+                if (idx > 0) {
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colors.primary.copy(alpha = 0.18f))
-                            .border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                    ) {
-                        Text(badge, color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            .width(1.dp)
+                            .height(11.dp)
+                            .background(colors.onSurface.copy(alpha = 0.13f)),
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val isFaceBtn = badge.length == 1
+                    if (isFaceBtn) {
+                        Box(
+                            Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary.copy(alpha = 0.18f))
+                                .border(1.dp, colors.primary.copy(alpha = 0.60f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                badge,
+                                color = colors.primary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        val capShape = RoundedCornerShape(6.dp)
+                        Box(
+                            Modifier
+                                .defaultMinSize(minHeight = 20.dp)
+                                .clip(capShape)
+                                .background(colors.onSurface.copy(alpha = 0.08f))
+                                .border(1.dp, colors.onSurface.copy(alpha = 0.22f), capShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                badge,
+                                color = colors.onSurface.copy(alpha = 0.92f),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.3.sp,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                    Text(label, color = colors.onSurfaceVariant, fontSize = 11.sp)
+                    Text(
+                        label,
+                        color = colors.onSurface.copy(alpha = 0.84f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
                 }
             }
         }

@@ -740,7 +740,7 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
             }
         }
 
-        // 3. Bottom Minimalist Controller Hint Bar (only shown in Controller / Auto+Gamepad mode)
+        // 3. Bottom Minimalist Controller Hint Capsule (only shown in Controller / Auto+Gamepad mode)
         GamepadHintBar(
             hints = listOf(
                 (if (landscape) "◀ ▶" else "▲ ▼") to lt("Choose", "Escolher", "Elegir"),
@@ -750,6 +750,7 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
                 .alpha(reveal * uiFade),
         )
 

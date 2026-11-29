@@ -22,7 +22,7 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
   - **7 efectos sonoros icónicos de Dragon Ball**: pitido digital del **Scouter** al mover, fijación de Scouter + impacto de **Ki** al confirmar, **Z-Vanish (teletransporte)** al volver, **Z-Dash** al cambiar pestaña, **chispa eléctrica Super Saiyajin** al alternar, brillo místico de la **Esfera del Dragón** e **ignición de Aura / Ki** al iniciar el juego.
   - Controles independientes de volumen y silencio, pausando automáticamente al abrir un juego o pasar a segundo plano.
 - **Soporte total de controles físicos en todo el launcher** (todas las pantallas, pestañas, diálogos y submenús de BT3, BT4 y BT2):
-  - **Cruceta y Stick Izquierdo** (zona muerta ajustable y repetición suave), **L1/R1** para cambiar pestañas, **START** para iniciar directo, **SELECT** para cambiar de juego, diseño **Estándar (A/✕)** o **Nintendo (B)** y guía minimalista de botones (Auto / PlayStation / Xbox / Nintendo).
+  - **Cruceta y Stick Izquierdo** (zona muerta ajustable y repetición suave), **L1/R1** para cambiar pestañas, **START** para iniciar directo, **SELECT** para cambiar de juego, diseño **Estándar (A/✕)** o **Nintendo (B)** y una **cápsula flotante translúcida** de guía de botones (Auto / PlayStation / Xbox / Nintendo) integrada a la estética del launcher sin cortar las tarjetas.
   - Modos **Automático**, **Solo táctil** o **Solo control** personalizables en Controles, Ajustes o en el acceso rápido superior.
 
 <p align="center">
@@ -36,7 +36,7 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
   <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.1/ingame_drawer_bt3_perf.jpg" alt="Nuevo menú lateral compacto de BT3 (Rendimiento y ZeroFG)" width="49%">
 </p>
 
-- **Panel lateral minimalista y translúcido** con la paleta de cada juego (**naranja BT3, azul BT4 y verde Scouter BT2**), sin tapar toda la pantalla durante la pelea.
+- **Panel lateral minimalista y translúcido** con la paleta de cada juego (**naranja BT3, azul BT4 y verde Scouter BT2**), sin tapar toda la pantalla durante la pelea — ahora con **control completo por mando físico y táctil en modo automático** (tocar cambia al instante a táctil; pulsar un botón o mover el stick activa el foco, `L1/R1` cambia de pestaña, `◀/▶` ajusta deslizadores y `B/○` vuelve/cierra).
 - **Perfiles gráficos rápidos con selección visual (`✓`) y sincronización real** (**Auto / Ultra Ligero / Equilibrado / Calidad**) en el launcher y en el menú lateral in-game de los 3 juegos — al elegir un perfil, la tarjeta se resalta en el color del juego y actualiza al instante resolución, renderizador y efectos inferiores (incluido **Desenfoque de movimiento** en BT3 y BT4).
 - **`START + SELECT` corregido**: ahora abre y cierra siempre el nuevo menú lateral compacto en los 3 juegos (se retiró el disparador del antiguo ImGui en Android).
 - Ampliado con todas las opciones del launcher, subtítulos claros e insignia **`Reiniciar`** (ES/PT/EN) donde se requiere reabrir el juego.
@@ -59,7 +59,7 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
 - **Nueva Selección de Escenarios Scouter** (**1v1** y **Combate en Equipo**): apertura animada con **visor Scouter y 35 tarjetas HD**, vista en movimiento, columna giratoria, rastreador con fijación de objetivo, navegación con Cruceta/Stick Izquierdo y lista de música con Cuadrado (reemplaza al antiguo `PortMapSel`).
 - **Nuevo Menú Tag Team + Partida Rápida 2v2**: siempre disponible directo en el menú principal de BT3, con arena animada, video de Goku, placas inclinadas, música *CAUTION!*, soporte completo de controles físicos en todas las pantallas de Tag Team y cola 2v2 en Dragon Net.
 - **Nuevo servidor Dragon Net (VPS dedicada + failover automático `VPS → A → B`)**: Partida Rápida, Salas por Código (con búsqueda cruzada automática entre servidores), Lobbies y Espectador ahora usan primero la nueva VPS (`dragonnetandroid.duckdns.org`) con respaldo automático en servidores A y B — reflejado también en el indicador del launcher.
-- **Nuevo servidor Clasificatoria & Amistoso (`v6001`)**: identidad única firmada, **Clasificatoria 3v3 / Al mejor de 3 (BO3)**, selector de **31 banderas de países**, **Top 10 Mundial** con tu posición, animaciones nuevas de **Raditz**, perfil renovado (Cuadrado abre el ranking), emparejamiento regional y diagnósticos detallados tras cada combate.
+- **Nuevo servidor Clasificatoria & Amistoso (`v6001`)**: identidad única firmada, **Clasificatoria 3v3 / Al mejor de 3 (BO3)**, selector de **31 banderas de países**, **Top 10 Mundial** con tu posición, animaciones nuevas de **Raditz**, leyendas descriptivas completas en los **3 idiomas (ES/PT/EN)** en todos los menús de Dragon Net Online y perfil renovado (`○` abre **Bandera** y `□` abre el **Ranking Completo**, sin conflicto de botones).
 - **Gestor de Mods 2 + Mods Lua** (`Mods → Scripts`) con ejemplos incluidos seguros en línea (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) y **Modo Foto/Captura**.
 
 ## BT4 — Nueva Selección 3D & Online Renovado

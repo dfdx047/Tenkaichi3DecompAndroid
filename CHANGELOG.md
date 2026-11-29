@@ -22,7 +22,7 @@ You need your own disc image (`.iso`) for each game:
   - **7 iconic Dragon Ball sound effects**: crisp digital **Scouter** cursor beep, Scouter target lock + **Ki burst** confirm, **Z-Vanish (Instant Transmission)** back swoosh, **Z-Dash** tab switch, **Super Saiyan electric spark** toggle, mystical **Dragon Ball chime**, and **Super Saiyan Aura / Ki ignition** launch sound.
   - Independent music & SFX volume/mute toggles, automatically pausing when launching a game or backgrounding the app.
 - **Full physical controller navigation across the entire launcher** (every screen, tab, dialog and submenu of BT3, BT4 and BT2):
-  - **D-Pad & Left Stick** (adjustable deadzone & smooth repeat), **L1/R1** tab switching, **START** quick-play, **SELECT** switch game, **Standard (A/✕)** or **Nintendo (B)** confirm layout, and customizable button hint icons (Auto / PlayStation / Xbox / Nintendo).
+  - **D-Pad & Left Stick** (adjustable deadzone & smooth repeat), **L1/R1** tab switching, **START** quick-play, **SELECT** switch game, **Standard (A/✕)** or **Nintendo (B)** confirm layout, and a sleek **floating frosted-glass button hint capsule** (Auto / PlayStation / Xbox / Nintendo) that blends seamlessly with the launcher without clipping cards.
   - **Automatic**, **Touch only**, or **Controller only** modes selectable from Controls, Settings, or the quick pill on the welcome screen.
 
 <p align="center">
@@ -36,7 +36,7 @@ You need your own disc image (`.iso`) for each game:
   <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.1/ingame_drawer_bt3_perf.jpg" alt="New compact BT3 in-game side drawer (Performance and ZeroFG)" width="49%">
 </p>
 
-- **Minimalist translucent side drawer** styled with each game's palette (**BT3 orange, BT4 blue, BT2 Scouter green**), occupying a sleek left strip instead of covering the entire fight.
+- **Minimalist translucent side drawer** styled with each game's palette (**BT3 orange, BT4 blue, BT2 Scouter green**), occupying a sleek left strip instead of covering the entire fight — now with **full physical controller & touch navigation in automatic mode** (touching switches instantly to touch; pressing a button or moving a stick enables focus rings, `L1/R1` switches tabs, `◀/▶` adjusts sliders, and `B/○` goes back/closes).
 - **Quick graphics profiles with clear active selection (`✓`) and live sync** (**Auto / Ultra Light / Balanced / Quality**) in both the launcher and in-game side drawer across all 3 games — tapping a card highlights it in the game's accent color and immediately updates resolution, renderer, and effects below (including **Motion blur** on BT3 and BT4).
 - **`START + SELECT` fixed**: always opens and closes the new compact side drawer across all 3 games (legacy ImGui settings overlay trigger removed on Android).
 - Expanded with all launcher options, clear subtitles, and explicit **`Restart`** badges (EN/PT/ES) where reopening is required.
@@ -59,7 +59,7 @@ You need your own disc image (`.iso`) for each game:
 - **New Scouter Stage Select** (**1v1** and **Team Battle**): animated opening with **Scouter visor & 35 HD stage cards**, moving stage preview, spinning column, target lock-on tracker, full D-Pad/Left Stick navigation, and music list on Square (replaces the old `PortMapSel`).
 - **Redesigned Tag Team Menu + 2v2 Quick Match**: always directly available in BT3's main menu, with animated arena, Goku film, tilted plaques, *CAUTION!* music, full physical controller support across every Tag Team screen, and 2v2 Quick Match queue on Dragon Net.
 - **New Dragon Net server (dedicated VPS + automatic `VPS → A → B` failover)**: Quick Match, Room Codes (with automatic cross-server lookup), Lobbies, and Spectator now route through the new VPS (`dragonnetandroid.duckdns.org`) first with seamless Worker A/B failover — also reflected in the launcher's live status indicator.
-- **New Ranked & Friendly server (`v6001`)**: single signed identity, **Ranked 3v3 / Best-of-3 (BO3)** series flow, **31 country flags** picker, **World Top 10** leaderboard with your position, animated **Raditz** screen, redesigned profile page (Square opens full rankings), proximity-first matchmaking, and detailed post-fight diagnostics.
+- **New Ranked & Friendly server (`v6001`)**: single signed identity, **Ranked 3v3 / Best-of-3 (BO3)** series flow, **31 country flags** picker, **World Top 10** leaderboard with your position, animated **Raditz** screen, complete **trilingual (EN/PT/ES) descriptions** for every Dragon Net Online menu item, and redesigned profile page (`○` opens **Flag** and `□` opens **Full Ranking** with no button conflict).
 - **Mod Manager 2 + Lua Script Mods** (`Mods → Scripts`) with built-in online-safe examples (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) plus **Photo/Capture mode**.
 
 ## BT4 — Redesigned 3D Character Select & Online

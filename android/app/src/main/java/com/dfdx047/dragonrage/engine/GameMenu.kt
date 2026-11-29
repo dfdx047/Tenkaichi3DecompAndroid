@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.dfdx047.dragonrage.data.EngineSettings
 import com.dfdx047.dragonrage.data.Game
 import com.dfdx047.dragonrage.data.GpuProfiles
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
 import com.dfdx047.dragonrage.ui.screens.CompactGamepadDialog
 import kotlinx.coroutines.delay
 
@@ -205,6 +206,13 @@ private fun GameOverlayScreen(
         onSelectTab = { tab = it },
         onResume = onResume,
         onRequestQuit = { askQuit = true },
+        onBack = {
+            when {
+                showPadMapper -> showPadMapper = false
+                askQuit -> askQuit = false
+                else -> onResume()
+            }
+        },
         topBanner = if (showNetBanner) ({ CompactNetBar(l, v, onDone = onResume) }) else null,
         footerText = footer,
     ) {
@@ -295,6 +303,7 @@ private fun SmallPillButton(label: String, selected: Boolean = false, onClick: (
         shape = RoundedCornerShape(7.dp),
         color = if (selected) scheme.primary else scheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.gamepadFocusRing(RoundedCornerShape(7.dp), playSfx = false),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

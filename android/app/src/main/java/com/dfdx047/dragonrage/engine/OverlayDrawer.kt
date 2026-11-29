@@ -1,14 +1,22 @@
 package com.dfdx047.dragonrage.engine
 
 import android.app.Activity
+import android.view.KeyEvent as AndroidKeyEvent
 import android.view.ViewGroup
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,11 +73,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +96,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
@@ -88,9 +104,18 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dfdx047.dragonrage.data.Game
+import com.dfdx047.dragonrage.data.LauncherInputMode
+import com.dfdx047.dragonrage.data.UiPrefs
+import com.dfdx047.dragonrage.ui.components.LauncherAction
+import com.dfdx047.dragonrage.ui.components.LauncherController
+import com.dfdx047.dragonrage.ui.components.LocalLauncherController
+import com.dfdx047.dragonrage.ui.components.LocalLauncherUi
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
+import com.dfdx047.dragonrage.ui.components.glyphsFor
 import com.dfdx047.dragonrage.ui.components.paletteOf
 import com.dfdx047.dragonrage.ui.theme.DragonRageTheme
 import com.dfdx047.dragonrage.ui.theme.ThemeMode
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -131,6 +156,8 @@ internal fun attachOverlayComposeView(
         setViewTreeSavedStateRegistryOwner(owner)
         setViewTreeViewModelStoreOwner(owner)
     }
+    val controller = (activity as? GameActivity)?.overlayController ?: LauncherController()
+    val uiPrefs = UiPrefs.get(activity)
     val view = ComposeView(activity).apply {
         setViewTreeLifecycleOwner(owner)
         setViewTreeSavedStateRegistryOwner(owner)
@@ -138,9 +165,19 @@ internal fun attachOverlayComposeView(
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         isClickable = true
         isFocusable = true
+        isFocusableInTouchMode = true
         setContent {
-            DragonRageTheme(mode = ThemeMode.DARK, game = game) {
-                content()
+            val rawUi by uiPrefs.state.collectAsStateWithLifecycle()
+            // The in-game side drawer always runs in Automatic mode: touching switches to touch,
+            // pressing any controller button or moving a stick switches immediately to controller navigation.
+            val drawerUi = remember(rawUi) { rawUi.copy(inputMode = LauncherInputMode.AUTO) }
+            CompositionLocalProvider(
+                LocalLauncherController provides controller,
+                LocalLauncherUi provides drawerUi,
+            ) {
+                DragonRageTheme(mode = ThemeMode.DARK, game = game) {
+                    content()
+                }
             }
         }
     }
@@ -160,15 +197,61 @@ internal fun <T> OverlaySideDrawer(
     onSelectTab: (T) -> Unit,
     onResume: () -> Unit,
     onRequestQuit: () -> Unit,
+    onBack: () -> Unit = onResume,
     topBanner: (@Composable () -> Unit)? = null,
     footerText: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val palette = remember(game) { paletteOf(game) }
+    val ctl = LocalLauncherController.current
+    val ui = LocalLauncherUi.current
+    val focusManager = LocalFocusManager.current
+    val tabScroll = rememberScrollState()
+    val drawerFocus = remember { FocusRequester() }
     val slide = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         slide.animateTo(1f, tween(durationMillis = 190, easing = FastOutSlowInEasing))
+    }
+
+    // Handle L1 / R1 tab switching and Back button from physical controllers while the drawer is open.
+    LaunchedEffect(tabs, selectedTab) {
+        ctl.actions.collect { action ->
+            val idx = tabs.indexOfFirst { it.id == selectedTab }.coerceAtLeast(0)
+            when (action) {
+                LauncherAction.PREV_TAB -> onSelectTab(tabs[(idx - 1 + tabs.size) % tabs.size].id)
+                LauncherAction.NEXT_TAB -> onSelectTab(tabs[(idx + 1) % tabs.size].id)
+                LauncherAction.BACK -> onBack()
+                else -> Unit
+            }
+        }
+    }
+
+    // Automatic Touch <-> Gamepad mode switching:
+    // - Touching clears focus rings cleanly;
+    // - Pressing any button or moving a stick immediately focuses the first option in the active tab.
+    LaunchedEffect(ctl.recentGamepad) {
+        if (!ctl.recentGamepad) {
+            focusManager.clearFocus(force = true)
+        } else {
+            delay(30)
+            val ok = runCatching { drawerFocus.requestFocus() }.isSuccess
+            if (!ok) runCatching { focusManager.moveFocus(FocusDirection.Next) }
+        }
+    }
+
+    // Keep the active category tab scrolled into view and re-focus tab content when switching tabs via controller.
+    LaunchedEffect(selectedTab) {
+        val idx = tabs.indexOfFirst { it.id == selectedTab }.coerceAtLeast(0)
+        val frac = if (tabs.size <= 1) 0f else idx.toFloat() / (tabs.size - 1).toFloat()
+        if (tabScroll.maxValue > 0) {
+            tabScroll.animateScrollTo((tabScroll.maxValue * frac).roundToInt())
+        }
+        if (ctl.recentGamepad) {
+            delay(30)
+            val ok = runCatching { drawerFocus.requestFocus() }.isSuccess
+            if (!ok) runCatching { focusManager.moveFocus(FocusDirection.Next) }
+        }
     }
 
     val drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
@@ -190,10 +273,11 @@ internal fun <T> OverlaySideDrawer(
             minOf(maxWidth * 0.86f, 356.dp)
         }
 
-        // Translucent scrim over the live game; tapping outside resumes at once.
+        // Translucent scrim over the live game; tapping outside resumes at once (non-focusable by D-pad).
         Box(
             Modifier
                 .fillMaxSize()
+                .focusProperties { canFocus = false }
                 .background(Color.Black.copy(alpha = 0.38f * slide.value))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -234,6 +318,7 @@ internal fun <T> OverlaySideDrawer(
                         size = androidx.compose.ui.geometry.Size(1.5.dp.toPx(), size.height),
                     )
                 }
+                .focusProperties { canFocus = false }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         ) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides scheme.onBackground) {
@@ -282,6 +367,7 @@ internal fun <T> OverlaySideDrawer(
                             shape = RoundedCornerShape(10.dp),
                             color = scheme.surfaceContainerHigh.copy(alpha = 0.85f),
                             border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp), playSfx = false),
                         ) {
                             Row(
                                 Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -298,6 +384,7 @@ internal fun <T> OverlaySideDrawer(
                             shape = RoundedCornerShape(10.dp),
                             color = scheme.primary,
                             contentColor = scheme.onPrimary,
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp), color = Color.White, playSfx = false),
                         ) {
                             Row(
                                 Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -322,7 +409,7 @@ internal fun <T> OverlaySideDrawer(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(tabScroll),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         tabs.forEach { tab ->
@@ -333,6 +420,7 @@ internal fun <T> OverlaySideDrawer(
                                 color = if (selected) scheme.primary else scheme.surfaceContainer.copy(alpha = 0.72f),
                                 contentColor = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
                                 border = if (selected) null else BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.30f)),
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(9.dp), playSfx = false),
                             ) {
                                 Row(
                                     Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -355,12 +443,14 @@ internal fun <T> OverlaySideDrawer(
                     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.25f))
                     Spacer(Modifier.height(8.dp))
 
-                    // Scrollable tab content
+                    // Scrollable tab content (receives automatic focus when navigating by controller)
                     androidx.compose.runtime.key(selectedTab) {
                         Column(
                             Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .focusRequester(drawerFocus)
+                                .focusGroup()
                                 .verticalScroll(rememberScrollState())
                                 .padding(bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -368,7 +458,7 @@ internal fun <T> OverlaySideDrawer(
                         )
                     }
 
-                    // Minimal status footer
+                    // Minimal status footer + auto-switching compact controller hint bar
                     if (!footerText.isNullOrEmpty()) {
                         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.20f))
                         Spacer(Modifier.height(5.dp))
@@ -379,6 +469,63 @@ internal fun <T> OverlaySideDrawer(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    AnimatedVisibility(
+                        visible = ctl.recentGamepad,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        val glyphs = glyphsFor(ctl.resolvedIconStyle(ui.iconStyle), ui.buttonLayout)
+                        val drawerHints = listOf(
+                            "${glyphs.l1}/${glyphs.r1}" to lang.t("Tabs", "Abas", "Pestañas"),
+                            glyphs.confirm to lang.t("Select", "Selecionar", "Elegir"),
+                            glyphs.back to lang.t("Close", "Voltar", "Volver"),
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(scheme.surfaceContainerLowest.copy(alpha = 0.72f))
+                                .border(1.dp, scheme.primary.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            drawerHints.forEachIndexed { idx, (badge, label) ->
+                                if (idx > 0) {
+                                    Box(Modifier.width(1.dp).height(10.dp).background(scheme.onSurface.copy(alpha = 0.14f)))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (badge.length == 1) {
+                                        Box(
+                                            Modifier
+                                                .size(17.dp)
+                                                .clip(CircleShape)
+                                                .background(scheme.primary.copy(alpha = 0.18f))
+                                                .border(1.dp, scheme.primary.copy(alpha = 0.58f), CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(badge, color = scheme.primary, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    } else {
+                                        Box(
+                                            Modifier
+                                                .defaultMinSize(minHeight = 17.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(scheme.onSurface.copy(alpha = 0.08f))
+                                                .border(1.dp, scheme.onSurface.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(badge, color = scheme.onSurface.copy(alpha = 0.90f), fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                        }
+                                    }
+                                    Text(label, color = scheme.onSurface.copy(alpha = 0.82f), fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -400,8 +547,18 @@ internal fun OverlayQuitDialog(lang: OverlayLang, onDismiss: () -> Unit, onConfi
                 ),
             )
         },
-        confirmButton = { Button(onClick = onConfirm) { Text(lang.t("Quit", "Sair", "Salir")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(lang.t("Cancel", "Cancelar", "Cancelar")) } },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(12.dp), playSfx = false),
+            ) { Text(lang.t("Quit", "Sair", "Salir")) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(12.dp), playSfx = false),
+            ) { Text(lang.t("Cancel", "Cancelar", "Cancelar")) }
+        },
     )
 }
 
@@ -471,9 +628,10 @@ internal fun CompactSwitch(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
+            .gamepadFocusRing(RoundedCornerShape(8.dp), playSfx = false)
             .clickable { onChange(!checked) }
             .heightIn(min = 38.dp)
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -503,7 +661,7 @@ internal fun CompactSwitch(
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            modifier = Modifier.scale(0.80f),
+            modifier = Modifier.scale(0.80f).focusProperties { canFocus = false },
             colors = SwitchDefaults.colors(
                 checkedTrackColor = scheme.primary,
                 checkedThumbColor = scheme.onPrimary,
@@ -547,6 +705,7 @@ internal fun <V> CompactChoice(
                     color = if (isSelected) scheme.primary else scheme.surfaceContainerHigh.copy(alpha = 0.80f),
                     contentColor = if (isSelected) scheme.onPrimary else scheme.onSurface,
                     border = if (isSelected) null else BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.30f)),
+                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp), playSfx = false),
                 ) {
                     Text(
                         label,
@@ -583,7 +742,36 @@ internal fun CompactSlider(
     val scheme = MaterialTheme.colorScheme
     var drag by remember(value) { mutableFloatStateOf(value.toFloat()) }
     fun commit(x: Int) = onChange(x.coerceIn(range.first, range.last))
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .gamepadFocusRing(RoundedCornerShape(8.dp), playSfx = false)
+            .onPreviewKeyEvent { kev ->
+                val nk = kev.nativeKeyEvent
+                if (nk.action == AndroidKeyEvent.ACTION_DOWN) {
+                    when (nk.keyCode) {
+                        AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
+                            val next = (value - step).coerceIn(range.first, range.last)
+                            drag = next.toFloat()
+                            commit(next)
+                            true
+                        }
+                        AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            val next = (value + step).coerceIn(range.first, range.last)
+                            drag = next.toFloat()
+                            commit(next)
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            }
+            .focusable()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
             if (restartLabel != null) RestartBadge(restartLabel)
@@ -593,7 +781,7 @@ internal fun CompactSlider(
         Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(
                 onClick = { commit(value - step) },
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(30.dp).focusProperties { canFocus = false },
                 contentPadding = PaddingValues(0.dp),
             ) { Text("−", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             Slider(
@@ -601,7 +789,7 @@ internal fun CompactSlider(
                 onValueChange = { drag = it },
                 onValueChangeFinished = { commit((drag / step).roundToInt() * step) },
                 valueRange = range.first.toFloat()..range.last.toFloat(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).focusProperties { canFocus = false },
                 colors = SliderDefaults.colors(
                     thumbColor = scheme.primary,
                     activeTrackColor = scheme.primary,
@@ -609,7 +797,7 @@ internal fun CompactSlider(
             )
             TextButton(
                 onClick = { commit(value + step) },
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(30.dp).focusProperties { canFocus = false },
                 contentPadding = PaddingValues(0.dp),
             ) { Text("+", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
@@ -641,6 +829,7 @@ internal fun CompactAction(
             .clip(RoundedCornerShape(10.dp))
             .background(if (primary) scheme.primary.copy(alpha = 0.14f) else scheme.surfaceContainerHigh.copy(alpha = 0.65f))
             .border(1.dp, if (primary) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+            .gamepadFocusRing(RoundedCornerShape(10.dp), playSfx = false)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

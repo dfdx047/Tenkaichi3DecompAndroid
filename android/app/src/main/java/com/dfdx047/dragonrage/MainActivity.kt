@@ -600,7 +600,6 @@ private fun GameShell(
                 bottomBar = {
                     Column {
                         topOfBar()
-                        GamepadHintBar(hints = hints)
                         if (!wide) {
                             Surface(color = colors.surfaceContainer.copy(alpha = 0.94f)) {
                                 Row(
@@ -621,6 +620,13 @@ private fun GameShell(
                         nav, startDestination = Dest.HOME.route,
                         modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
                         builder = graph,
+                    )
+                    GamepadHintBar(
+                        hints = hints,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .then(if (wide) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }

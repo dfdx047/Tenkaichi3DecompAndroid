@@ -133,6 +133,8 @@ class Bt2GameActivity : GameActivity() {
         refreshPerfOverlay()
     }
 
+    override fun isSideDrawerShown(): Boolean = menu.isShown
+
     override fun onPadMenu() = showMenu()
 
     override fun onBackKey(event: KeyEvent): Boolean {

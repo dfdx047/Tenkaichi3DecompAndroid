@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -23,9 +24,11 @@ import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.data.ActivityLog
 import com.dfdx047.dragonrage.data.EngineSettings
 import com.dfdx047.dragonrage.data.GamePaths
+import com.dfdx047.dragonrage.data.LauncherButtonLayout
 import com.dfdx047.dragonrage.data.Renderer
 import com.dfdx047.dragonrage.data.GpuDriver
 import com.dfdx047.dragonrage.data.GpuDrivers
+import com.dfdx047.dragonrage.data.UiPrefs
 import com.dfdx047.dragonrage.touch.PadSkin
 import com.dfdx047.dragonrage.touch.TouchConfig
 import com.dfdx047.dragonrage.touch.TouchMode
@@ -34,7 +37,10 @@ import com.dfdx047.dragonrage.touch.TouchSurface
 import com.dfdx047.dragonrage.touch.createTouchSurface
 import com.dfdx047.dragonrage.touch.view
 import com.dfdx047.dragonrage.touch.TouchStore
+import com.dfdx047.dragonrage.ui.components.LauncherAction
+import com.dfdx047.dragonrage.ui.components.LauncherController
 import java.io.File
+import kotlin.math.abs
 import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLControllerManager
 
@@ -61,6 +67,26 @@ open class GameActivity : SDLActivity() {
     private var lastQuitHotkeyMs = 0L
     @Volatile private var cachedHotkeys: Map<String, Int>? = null
 
+    /** Auto touch/gamepad input controller for the in-game side drawer across BT3, BT4, and BT2. */
+    val overlayController = LauncherController()
+    private var drawerAxisKey = 0
+    private var drawerRepeat: Runnable? = null
+
+    /** True while the compact in-game side drawer (GameMenu or Bt2Menu) is currently visible. */
+    open fun isSideDrawerShown(): Boolean = menu?.isShown == true
+
+    private fun stopDrawerAxisRepeat() {
+        drawerAxisKey = 0
+        drawerRepeat?.let { handler.removeCallbacks(it) }
+        drawerRepeat = null
+    }
+
+    private fun sendDrawerSyntheticDpad(keyCode: Int) {
+        val now = SystemClock.uptimeMillis()
+        super.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, 0, -1, 0, 0, InputDevice.SOURCE_GAMEPAD))
+        super.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, 0, -1, 0, 0, InputDevice.SOURCE_GAMEPAD))
+    }
+
     /** Restores Android view focus back to SDL's surface so physical gamepad keys & axes always reach the engine. */
     fun restoreSurfaceFocus() {
         val surface = mSurface ?: return
@@ -74,6 +100,7 @@ open class GameActivity : SDLActivity() {
 
     /** Called whenever an in-game overlay drawer or dialog closes. */
     fun onOverlayClosed() {
+        stopDrawerAxisRepeat()
         cachedHotkeys = null
         comboHeld = 0
         restoreSurfaceFocus()
@@ -259,7 +286,10 @@ open class GameActivity : SDLActivity() {
         view.listener = object : TouchListener {
             override fun onPad(buttons: Int, lx: Int, ly: Int, rx: Int, ry: Int) = TouchBridge.setPad(buttons, lx, ly, rx, ry)
 
-            override fun onMenu() = onPadMenu()
+            override fun onMenu() {
+                overlayController.onTouchInput()
+                onPadMenu()
+            }
 
             override fun onOptions() = showOptions()
 
@@ -356,6 +386,7 @@ open class GameActivity : SDLActivity() {
 
 
     override fun onPause() {
+        stopDrawerAxisRepeat()
         runCatching { nativeSetOnlineBackground(true) }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
         runCatching { (getSystemService(INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(devices) }
@@ -469,9 +500,62 @@ open class GameActivity : SDLActivity() {
         source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
             source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_DOWN && isSideDrawerShown()) {
+            stopDrawerAxisRepeat()
+            overlayController.onTouchInput()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         val isPad = fromController(ev.source) && realDevice(ev.device)
         if (isPad) padUsed()
+        if (isSideDrawerShown() && !overlayController.capturingGamepadBind) {
+            val isJoy = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+                (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            if (isJoy && ev.action == MotionEvent.ACTION_MOVE) {
+                val dead = (UiPrefs.get(this).state.value.stickDeadzone / 100f).coerceIn(0.18f, 0.7f)
+                val hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X)
+                val hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                val lx = ev.getAxisValue(MotionEvent.AXIS_X)
+                val ly = ev.getAxisValue(MotionEvent.AXIS_Y)
+                val x = if (abs(hatX) > 0.5f) hatX else if (abs(lx) > dead) lx else 0f
+                val y = if (abs(hatY) > 0.5f) hatY else if (abs(ly) > dead) ly else 0f
+                val keyCode = when {
+                    abs(x) >= abs(y) && x < -0.5f -> KeyEvent.KEYCODE_DPAD_LEFT
+                    abs(x) >= abs(y) && x > 0.5f -> KeyEvent.KEYCODE_DPAD_RIGHT
+                    abs(y) > abs(x) && y < -0.5f -> KeyEvent.KEYCODE_DPAD_UP
+                    abs(y) > abs(x) && y > 0.5f -> KeyEvent.KEYCODE_DPAD_DOWN
+                    else -> 0
+                }
+                if (keyCode != 0) {
+                    overlayController.onGamepadInput(ev.device)
+                    if (keyCode != drawerAxisKey) {
+                        stopDrawerAxisRepeat()
+                        drawerAxisKey = keyCode
+                        sendDrawerSyntheticDpad(keyCode)
+                        val r = object : Runnable {
+                            override fun run() {
+                                if (drawerAxisKey == keyCode && isSideDrawerShown()) {
+                                    sendDrawerSyntheticDpad(keyCode)
+                                    handler.postDelayed(this, 160L)
+                                } else {
+                                    stopDrawerAxisRepeat()
+                                }
+                            }
+                        }
+                        drawerRepeat = r
+                        handler.postDelayed(r, 320L)
+                    }
+                    return true
+                } else if (drawerAxisKey != 0) {
+                    stopDrawerAxisRepeat()
+                }
+                return true
+            }
+            return super.dispatchGenericMotionEvent(ev)
+        }
         val overlayUp = menu?.isShown == true || overlayOpen || pad?.editing == true
         if (isPad && !overlayUp && mSurface?.hasFocus() != true) {
             restoreSurfaceFocus()
@@ -702,6 +786,13 @@ open class GameActivity : SDLActivity() {
                 }
                 return true
             }
+            if (!isSideDrawerShown()) {
+                if (fromController(event.source) && realDevice(event.device)) {
+                    overlayController.onGamepadInput(event.device)
+                } else {
+                    overlayController.onTouchInput()
+                }
+            }
             if (onBackKey(event)) return true
             if (event.action == KeyEvent.ACTION_UP) toggleMenu() // (the whole press: down and up are this one key)
             return true
@@ -713,6 +804,7 @@ open class GameActivity : SDLActivity() {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && comboHeld == 3) {
                 // Release both buttons in SDL before opening/closing so SDL never sees a stuck held START/SELECT.
                 releaseButtonsInSdl(event.deviceId, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT)
+                if (!isSideDrawerShown()) overlayController.onGamepadInput(event.device)
                 if (usesGameMenu()) toggleMenu() else onPadMenu()
                 return true
             }
@@ -725,6 +817,64 @@ open class GameActivity : SDLActivity() {
             }
         }
         val overlayUp = menu?.isShown == true || overlayOpen || pad?.editing == true
+        // Full automatic physical controller navigation while the compact side drawer is open (BT3, BT4, BT2).
+        if (isSideDrawerShown()) {
+            if (overlayController.capturingGamepadBind) {
+                return super.dispatchKeyEvent(event)
+            }
+            val code = event.keyCode
+            val isDpad = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
+                code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                code == KeyEvent.KEYCODE_DPAD_CENTER
+            val isGamepadBtn = KeyEvent.isGamepadButton(code)
+            if (isGamepadBtn || isDpad) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    overlayController.onGamepadInput(event.device)
+                }
+                val nintendo = UiPrefs.get(this).state.value.buttonLayout == LauncherButtonLayout.NINTENDO
+                val isConfirm = (code == KeyEvent.KEYCODE_BUTTON_A && !nintendo) ||
+                    (code == KeyEvent.KEYCODE_BUTTON_B && nintendo)
+                val isBack = (code == KeyEvent.KEYCODE_BUTTON_B && !nintendo) ||
+                    (code == KeyEvent.KEYCODE_BUTTON_A && nintendo)
+                when {
+                    code == KeyEvent.KEYCODE_BUTTON_L1 -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            overlayController.emit(LauncherAction.PREV_TAB)
+                        }
+                        return true
+                    }
+                    code == KeyEvent.KEYCODE_BUTTON_R1 -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            overlayController.emit(LauncherAction.NEXT_TAB)
+                        }
+                        return true
+                    }
+                    isConfirm -> {
+                        val translated = KeyEvent(
+                            event.downTime, event.eventTime, event.action,
+                            KeyEvent.KEYCODE_DPAD_CENTER, event.repeatCount, event.metaState,
+                            event.deviceId, event.scanCode, event.flags, event.source,
+                        )
+                        return super.dispatchKeyEvent(translated)
+                    }
+                    isBack -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            overlayController.emit(LauncherAction.BACK)
+                        }
+                        return true
+                    }
+                    isDpad -> return super.dispatchKeyEvent(event)
+                    else -> {
+                        // Consume other gamepad buttons while drawer is up so they never leak to SDL behind the menu.
+                        if (event.action == KeyEvent.ACTION_UP) {
+                            releaseButtonsInSdl(event.deviceId, code)
+                        }
+                        return true
+                    }
+                }
+            }
+            return super.dispatchKeyEvent(event)
+        }
         // Deterministic single-button physical hotkeys (when side menu is not capturing)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !overlayUp) {
             val code = com.dfdx047.dragonrage.ui.screens.GamepadMap.fromKeyCode(event.keyCode)
@@ -733,6 +883,7 @@ open class GameActivity : SDLActivity() {
                 when (code) {
                     hk[EngineSettings.HK_MENU] -> {
                         releaseButtonsInSdl(event.deviceId, event.keyCode)
+                        overlayController.onGamepadInput(event.device)
                         if (usesGameMenu()) toggleMenu() else onPadMenu()
                         return true
                     }
