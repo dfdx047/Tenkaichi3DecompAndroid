@@ -137,7 +137,7 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "frag_depth", "interp", "zero_fg", "present", "meter", "fx_off", "tag_lite", "glow", "glare",
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
-            "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained", "dr_tag_team",
+            "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained",
             "select_classic", "dr_orient", "unlock_done", "online", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
@@ -488,16 +488,6 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
             checked = v.get("dr_sustained", 0) != 0,
             restartLabel = l.restartLabel,
         ) { v.set("dr_sustained", if (it) 1 else 0) }
-
-        if (!bt4) {
-            CompactDivider()
-            CompactSwitch(
-                title = l.t("Tag Team Mod (2v2 / 5v5)", "Modo Tag Team (2v2 / 5v5)", "Modo Tag Team"),
-                subtitle = l.t("Enables multi-fighter modes on SELECT at main menu.", "Ativa lutas em equipe no SELECT do menu.", "Activa peleas en equipo con SELECT."),
-                checked = v.get("dr_tag_team", 0) != 0,
-                restartLabel = l.restartLabel,
-            ) { v.set("dr_tag_team", if (it) 1 else 0) }
-        }
     }
 }
 

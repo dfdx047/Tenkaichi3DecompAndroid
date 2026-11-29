@@ -36,9 +36,12 @@ Necesitas tu propia imagen de disco (`.iso`) de cada juego:
 - **Aceleración de CPU/VIF/IPU en BT2**: acceso directo a RAM + `memcpy` nativo, copia V4-32 completa en VIF1 y decodificación IPU 2.4× más rápida.
 - **Reversión automática de drivers personalizados con crash** antes del frame 0.
 
-## Correcciones & Online
-- **Corrección de crash en BT3** en `PortMapSel_Draw` / `Sprite_DrawPicture`.
-- **Desplazamiento (scroll) en diálogos de error/crash** para leer el log completo.
-- **Mods Lua** en BT3 (`Mods → Scripts`) con ejemplos incluidos.
-- **Mejoras Online**: online de BT4 en Dragon Net con pantallas de Trunks, timeout de 30s en BT3 para rival sin respuesta y clasificatoria desincronizada sin pérdida de puntos en BT4.
+## Nuevos Modos, Correcciones & Online (integración completa de 1.0.2-Regulus)
+- **Z Warriors en BT3 (Editor + Z Warriors Online)**: crea, personaliza, pinta y lucha en línea con guerreros personalizados, con la nueva pantalla animada de nombre de Shin, corrección de guardado para mods como Granola Mod y navegación por mando/toque.
+- **Nueva Selección de Escenarios Scouter en BT3** (1v1 y Combate en Equipo): apertura animada, columna giratoria, rastreador con fijación de objetivo y lista de música con Cuadrado.
+- **Nuevo Menú Tag Team en BT3 + Partida Rápida 2v2**: arena animada, video de Goku, placas inclinadas, música *CAUTION!*, acceso directo en el menú principal de BT3 y cola 2v2 en Dragon Net.
+- **Dragon Net actualizado**: animaciones nuevas de la pantalla de Raditz, nueva página de perfil (Cuadrado abre el ranking completo), timeout de 30s en BT3 para rival sin respuesta y emparejamiento regional.
+- **BT4 Online & Selección de Personajes renovados**: nueva selección con retratos grandes, humo en la entrada, equipo agrupado en profundidad y cámara más cercana; medalla compacta en la esquina superior derecha, radar en Partida Rápida, 10 logros en el perfil, corrección de revancha y clasificatoria desincronizada sin pérdida de puntos.
+- **Gestor de Mods 2 + Mods Lua** en BT3 (`Mods → Scripts`) con ejemplos incluidos y modo Foto/Captura.
+- **Logs & Estabilidad**: desplazamiento (scroll) en diálogos de error/crash, exportación de logs corregida (ya no genera archivos vacíos que Discord rechaza) y toque en menús de BT3 activo incluso con controles ocultos.
 - **Workflows de compilación corregidos (`android.yml` / `android-beta.yml`)**: build de release separado de `-PsideBySide` y verificación obligatoria de los **3 motores** (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) antes de generar cualquier draft release.

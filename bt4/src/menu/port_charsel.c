@@ -51,10 +51,12 @@ extern s32 ChrView_PortPedestal(s32 side, f32 *cx, f32 *cy, f32 *rx, f32 *ry);
 extern f32 sinf(f32), cosf(f32);
 extern s32 ChrTbl_WrapCostume(s32 chara, s32 *costume);
 extern void ChrView_PortStyle(s32 wide, s32 entrance, f32 turn);
+extern void ChrView_PortSplitZoom(f32 zoom);
 extern int Port_SelectEntrance(void);
 extern int Port_SelectTurnMilli(void);
 extern void ChrView_PortAir(s32 side, f32 *air, f32 *land);
 extern void ChrView_PortLineup(s32 n, const s32 *chara, const s32 *costume, const f32 *screenX);
+extern void ChrView_PortCinema(s32 frame, s32 oppChara, s32 oppCostume);
 extern s32 ChrView_PortStageUp(void);
 extern int Port_SelectDemo(void);
 #define MCHR_COLS 7
@@ -83,6 +85,9 @@ extern void Sprite_DrawList(void *res, s32 x, s32 y, CsSprite *list);
 #define GS_MUTE_OFF 0x61
 #define GS_WHOLE_ON 0x62 /* 2D is laid out on the whole window (the scene mode would narrow it to 3/4) */
 #define GS_WHOLE_OFF 0x63
+/* the 2D drawn after them at the screen's own resolution, not into the game's picture (gs_draw.h: the select only) */
+#define GS_NATIVE_ON 0x66
+#define GS_NATIVE_OFF 0x67
 #define GS_CHIP_ON 0x64 /* the chips drawn from here are enlarged when decoded */
 #define GS_CHIP_OFF 0x65
 
@@ -97,6 +102,32 @@ static PORT_HOST s32 sSplit;    /* two people choosing: the screen in two halves
 static PORT_HOST s32 sNow;      /* the half being drawn */
 static PORT_HOST s32 sTopRowOf[2];
 static PORT_HOST s32 sWantChara[2], sWantCostume[2], sShownChara[2], sShownCostume[2];
+/* The way to the battle (PortCharSel_CinemaStart, the user's video of Sparking Zero): its frame (-1 none) and the
+   opponent's fighter. The screen shows only the 3D then, the camera its own (view_a_d.c ChrView_PortCinema). */
+#define CS_CINE_END 270 /* (view_a_d.c CHRVIEW_CINE_END) */
+#define CS_CINE_CUT 55
+/* The dust of the press (Cw_Dust): full over the screen at RISE, the way begins there; it has cleared at END */
+#define CS_DUST 1 /* the grey streaks over the press: back on, at their full strength (the user); 0 takes them off */
+#define CS_FX_RISE (CS_DUST ? 26 : 0)
+#define CS_FX_HOLD 46
+#define CS_FX_END 98
+/* The way to the battle, as the game's own state (NOT host variables: an online session saves and restores the game's variables, so that both
+   copies of the game, and a copy run again after a rollback, are at the same blank of it). sCineBlank: 0 not begun, else the blanks since the
+   press, from 1; it is the only clock: the picture's variables below are worked out from it each frame. */
+static s32 sCineBlank;
+static s32 sCineOpp = -1, sCineOppCostume, sCineLead = -1, sCineLeadCostume, sCineToBattle;
+static PORT_HOST s32 sCine = -1; /* (the picture's frame of the way, from sCineBlank: -1 none; 0 while the dust rises) */
+/* The way to the battle kept up past the screen (the battle's loading): the viewer's last arguments, as drawn. */
+static PORT_HOST s32 sCineHold, sKeepOk, sKeepN, sKeepTeam;
+/* The way to the battle's lead (the player's first fighter, who the select must show, not the cursor's: against the CPU the cursor was last on the
+   other team's pick) and its pre-roll: the clock of the way does not run until he is read and standing (behind the speed lines' flash), so he
+   is not swapped, nor does he come down from the sky, in the middle of it. */
+static PORT_HOST s32 sCinePre, sCinePreFrames;
+static PORT_HOST s32 sCineFx = -1; /* frames since the press that began the way to the battle (the dust: Cw_Dust) */
+extern s32 ChrView_PortLeadReady(s32 chara);
+extern void ChrView_PortCinemaPre(s32 on);
+static PORT_HOST s32 sKeepChara[8], sKeepCostume[8];
+static PORT_HOST f32 sKeepAt[8], sKeepMiddle[2];
 static PORT_HOST s32 sRest[2];
 static PORT_HOST CsView sViews[2];
 /* the roster's place: set for each half */
@@ -112,8 +143,10 @@ static PORT_HOST s32 sFormCell[2]; /* the roster's cell that list is of */
 static PORT_HOST f32 sAlpha = 1.0f;
 static PORT_HOST f32 sShift;  /* what is drawn now is this far to the right */
 static PORT_HOST s32 sWide;   /* BT4's new select: one screen, wide (roster left, fighter large, its name low right) */
-static PORT_HOST f32 sPop;    /* the chip under the cursor growing in (0..1) */
-static PORT_HOST s32 sPopAt;
+static PORT_HOST f32 sPopOf[2];    /* the chip under the cursor growing in (0..1), each half's */
+static PORT_HOST s32 sPopAtOf[2];
+#define sPop sPopOf[sNow]
+#define sPopAt sPopAtOf[sNow]
 static PORT_HOST s32 sDemo, sDemoAt; /* BT4_SELECT_DEMO=<frames>: testing, the fighters shown one after another */
 
 static const char *Cs_Words(s32 id) {
@@ -146,13 +179,14 @@ static const char *Cs_Words(s32 id) {
         { "Remove", "Remover", "Quitar" },
         { "Change", "Alternar", "Cambiar" },
         { "View Team", "Visualizar Equipe", "Ver equipo" },
+        { "Waiting for the opponent", "Aguardando o oponente", "Esperando al rival" },
     };
     s32 lang = Port_Setting("dr_lang", 0);
 
     return kWords[id][lang >= 0 && lang < LANGS ? lang : 0];
 }
 enum { W_P1, W_P2, W_CPU, W_CHOOSE, W_FORMS, W_COSTUME, W_CUSTOM, W_NORMAL, W_C1, W_C2, W_C3, W_COST, W_OK, W_BACK,
-       W_RANDOM, W_LOCKED, W_SAVED, W_ROTATE, W_ITEMS, W_EMPTY, W_TEAM, W_READY, W_END, W_START, W_REMOVE, W_SWAP, W_VIEWTEAM };
+       W_RANDOM, W_LOCKED, W_SAVED, W_ROTATE, W_ITEMS, W_EMPTY, W_TEAM, W_READY, W_END, W_START, W_REMOVE, W_SWAP, W_VIEWTEAM, W_WAIT };
 
 /* The side a screen is about online (this machine's); otherwise the one its caller worked out. */
 s32 PortCharSel_NetSide(s32 fallback) {
@@ -214,11 +248,26 @@ static PORT_HOST f32 sAcrossPerDown = 1.0f;
 static PORT_HOST f32 sTextWide = 1.0f;
 static PORT_HOST s32 sNarrow; /* no room for roster, fighter and details side by side: the details go under the roster */
 
+/* BT4's new select at every shape of the picture (the user: the fighter in the same place as in "Screen", whatever the shape chosen): the one
+   layout, the fighter at the same place across (0.55) and the same size; on a picture narrower than the device's own (2.22: where it was made)
+   the menus are drawn at their size and then shrunk to as much of the picture as they take at 2.22 (sUiK, the same all through: shapes and letters
+   as they are), the left ones from the left edge, the right ones from the right. The old narrow layout is left for the other variant. */
+#define CS_REF_ASPECT 2222
+#define CS_CINE_ASPECT 1750 /* (the way to the battle was tried from here up) */
+static PORT_HOST f32 sUiK = 1.0f;
+static PORT_HOST s32 sNoCine;
 static void Cs_MeasureWindow(void) {
     s32 aspect = Port_PageAspectMilli();
 
     sAcrossPerDown = (512.0f / 448.0f) * 1000.0f / (f32)aspect;
-    sNarrow = aspect < 1900;
+    sNoCine = aspect < CS_CINE_ASPECT;
+    if (gPortVariant != 0) {
+        sNarrow = 0;
+        sUiK = aspect < CS_REF_ASPECT ? (f32)aspect / (f32)CS_REF_ASPECT : 1.0f;
+    } else {
+        sNarrow = aspect < 1900;
+        sUiK = 1.0f;
+    }
 }
 
 static f32 Cs_UnitsAcross(f32 unitsDown) { /* so many units across are as long as this many down */
@@ -372,10 +421,10 @@ static void Cs_Tex(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, s32 u0, s32 v0,
         return;
     }
     list[0].flags = LOAD_SPR_DRAW;
-    list[0].x0 = (s32)(x0 + sShift);
-    list[0].y0 = (s32)y0;
-    list[0].x1 = (s32)(x1 + sShift);
-    list[0].y1 = (s32)y1;
+    list[0].x0 = (s32)Ps_AffX(x0 + sShift); /* (with the select in two halves, the picture goes where the rest of the half goes) */
+    list[0].y0 = (s32)Ps_AffY(y0);
+    list[0].x1 = (s32)Ps_AffX(x1 + sShift);
+    list[0].y1 = (s32)Ps_AffY(y1);
     list[0].u0 = u0;
     list[0].v0 = v0;
     list[0].u1 = u1;
@@ -1103,9 +1152,13 @@ static PORT_HOST s32 sOwnFloor;
 static void Cs_Sharp(s32 on) {
     extern void GsDraw_ScreenScaleFloor(int floor4);
     extern int GsDraw_ScreenScaleFloorNow(void);
+    extern int GsDraw_ScreenScaleNeeded4(void);
 
-    if (on && !sOwnFloor && gPortVariant != 0 && GsDraw_ScreenScaleFloorNow() == 0) {
-        GsDraw_ScreenScaleFloor(16);
+    (void)GsDraw_ScreenScaleNeeded4;
+    if (on && !sOwnFloor && gPortVariant != 0 && GsDraw_ScreenScaleFloorNow() == 0 && !Port_Setting("select_native_ui", 1)) {
+        /* (only without the 2D's own layer: 2x at least. Not more: the stage and fighters are drawn at this size too; on
+           an Adreno 710 the select ran at 100% at 2x and at 50% at 3x) */
+        GsDraw_ScreenScaleFloor(8);
         sOwnFloor = 1;
     } else if (!on && sOwnFloor) {
         GsDraw_ScreenScaleFloor(0);
@@ -1117,12 +1170,24 @@ void PortCharSel_Begin(s32 allow) {
     const char *env = getenv("BT3_SELECT_CLASSIC");
     s32 i;
 
+    PortHold_Release(); /* (a held picture the loading never took) */
+    sKeepOk = 0;
+    if (sCineHold) { /* (a way to the battle that was never loaded behind) */
+        sCineHold = 0;
+        ChrView_PortEnd();
+        Port_MenuScene3D(0);
+    }
     sOn = allow && !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
     Cs_Sharp(sOn);
     s3D = sOn && Port_WorldCan();
     sTick = 0;
     sSplit = 0;
     sInScene = 0;
+    sCine = -1;
+    sCinePre = 0;
+    sCineFx = -1;
+    sCineLead = -1;
+    sCineBlank = 0;
     for (i = 0; i < 2; i++) {
         sTopRowOf[i] = 0;
         sWantChara[i] = sWantCostume[i] = sShownChara[i] = sShownCostume[i] = -1;
@@ -1137,6 +1202,10 @@ void PortCharSel_Begin(s32 allow) {
 
 /* Right before the screen's Term (and before the battle is set up). */
 void PortCharSel_End(void) {
+    extern void Port_SelectStageSet(int stage);
+    Port_GsMarker(GS_NATIVE_OFF); /* (never left on past the select) */
+    Port_SelectStageSet(-1);
+    sCine = -1;
     if (sInScene) {
         Port_MenuScene3D(0);
         sInScene = 0;
@@ -1164,24 +1233,143 @@ void PortCharSel_Abandon(void) {
     Cs_Sharp(0);
 }
 
+/* The fighters chosen: the way to the battle instead of the game's VS (the chosen fighter's opponent: oppChara,
+   oppCostume). 0: it cannot be (no 3D on this screen): the game's own way then. */
+s32 PortCharSel_CinemaStart(s32 oppChara, s32 oppCostume, s32 leadChara, s32 leadCostume) {
+    s32 online = Port_NetActive() || Port_NetSession();
+
+    /* Online, whether this machine can draw it or not must not change the game: the flow (the blanks it takes, the battle that follows) is the
+       same on every copy, so it is always begun; a machine that cannot draw it (no 3D, a narrow screen) shows the select meanwhile. */
+    if (!online && (!sOn || !s3D || sSplit || sNarrow || sNoCine)) {
+        return 0;
+    }
+    if (Cs_IsFighter(leadChara)) {
+        ChrTbl_WrapCostume(leadChara, &leadCostume);
+        sCineLead = leadChara;
+        sCineLeadCostume = leadCostume;
+    } else {
+        sCineLead = -1; /* (not a fighter, a random: whatever the screen shows) */
+    }
+    if (Cs_IsFighter(oppChara)) {
+        ChrTbl_WrapCostume(oppChara, &oppCostume);
+    } else {
+        oppChara = -1;
+    }
+    sCineOpp = oppChara;
+    sCineOppCostume = oppCostume;
+    sCineToBattle = 1;
+    sCineBlank = 1;
+    return 1;
+}
+/* The battle that follows the way to the battle (set at its start, cleared when the battle is freed): the fighters
+   already stand in the stage, so the battle shows no loading screen, no stage presentation and no entrance cameras. */
+s32 PortCharSel_CineBattle(void) {
+    return sCineToBattle;
+}
+void PortCharSel_CineBattleEnd(void) {
+    sCineToBattle = 0;
+}
+/* The way to the battle skipped (a press of the user's): to its end, the battle at once. */
+void PortCharSel_CinemaSkip(void) {
+    /* Online too: the press comes from the pads the two copies exchange (the callers read both, gPad[0] and gPad[1]), so it is the same blank
+       on both: when one player skips, the other's way is skipped with it. Not at once: the press that began the way, or one a moment after, is
+       not a skip (45 blanks). */
+    if ((Port_NetActive() || Port_NetSession()) && sCineBlank < 45) {
+        return;
+    }
+    if (sCineBlank > 0 && sCineBlank <= CS_FX_RISE + CS_CINE_END) {
+        sCineBlank = CS_FX_RISE + CS_CINE_END + 1;
+    }
+}
+/* One blank of the way to the battle: called by the screen's loop (the game's logic, once a blank, as the press was). */
+void PortCharSel_CineBlank(void) {
+    if (sCineBlank > 0 && sCineBlank < CS_FX_RISE + CS_CINE_END + 600) {
+        sCineBlank++;
+    }
+}
+s32 PortCharSel_CineFrame(void) {
+    return sCinePre ? -1 : sCine;
+}
+s32 PortCharSel_InCinema(void) {
+    return sCineBlank > 0; /* (the flow: on every copy, and in a copy run again) */
+}
+s32 PortCharSel_CinemaDone(void) {
+    /* The way to the battle plays out WHOLE inside the select, where the viewer's world is up and alone, and the screen is
+       left when it is over. It cannot go on while the battle is loaded behind it (what the night's build did: the camera, the
+       stage and the objects it draws with are the fight's own modules' (gBtlCamView, gBtlStage, the object table), which
+       Battle_Load initialises again as the viewer draws: the picture flickered between the way's camera, the stage's own
+       camera and black, as in the user's recording). */
+    return sCineBlank > CS_FX_RISE + CS_CINE_END;
+}
+
+/* Non-zero: the new screen is the one shown (not the game's own, select_classic). */
+s32 PortCharSel_On(void) {
+    return sOn;
+}
+
+/* The map chosen before the fighters (the stage-first order, menu_e_b.c / menu_c_e.c): the world behind them is made
+   again with it at the next frame (its fighters read again into it). 0x23 (random) or -1: the usual stage. */
+void PortCharSel_SetStage(s32 stage) {
+    extern void Port_SelectStageSet(int stage);
+    s32 i;
+
+    Port_SelectStageSet(stage == 0x23 ? -1 : stage);
+    if (s3D) {
+        ChrView_PortEnd();
+    }
+    for (i = 0; i < 2; i++) {
+        sShownChara[i] = sShownCostume[i] = -1;
+    }
+}
+
 /* Non-zero: the screen's Draw shows this one instead of its own (asked with the screen in its stage choice or leaving). */
 s32 PortCharSel_Shown(s32 stagePhase) {
-    return sOn && !stagePhase;
+    return sOn && (!stagePhase || sCine >= 0); /* (the way to the battle: shown to its end, the screen leaving) */
 }
 
 void PortCharSel_MuteOn(void) {
     Port_GsMarker(GS_MUTE_ON);
 }
 
+void PortCharSel_MuteOff(void) {
+    Port_GsMarker(GS_MUTE_OFF);
+}
+
 /* Once a frame, before the screen is drawn: what it shows now, which models are wanted, and the 3D view on or off. */
 void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
-    s32 scene = s3D && PortCharSel_Shown(stagePhase);
+    s32 scene;
+
+    /* The way to the battle's picture, from its clock (sCineBlank, the game's): the dust rises for CS_FX_RISE blanks (the fighters stand, the lead
+       out of the picture till he is read: ChrView_PortLeadReady), then the way runs. A machine that cannot draw it (no 3D, a narrow screen) draws
+       the select as it was meanwhile (online the way is always taken: its blanks are the same on every copy). */
+    sCine = -1;
+    sCinePre = 0;
+    sCineFx = -1;
+    if (sCineBlank > 0) {
+        s32 want = sCineLead >= 0 ? sCineLead : sShownChara[0]; /* (a random: whatever stands) */
+
+        ChrView_PortLeadReady(want); /* (always asked: it tells the viewer whom to wait for) */
+        if (sOn && s3D && !sNarrow && !sNoCine && !split) {
+            sCineFx = sCineBlank - 1;
+            sCinePre = sCineFx < CS_FX_RISE;
+            sCine = sCinePre ? 0 : sCineFx - CS_FX_RISE;
+            if (sCine > CS_CINE_END + 600) {
+                sCine = CS_CINE_END + 600;
+            }
+            stagePhase = 0; /* (the way to the battle: the 3D on until the screen is left) */
+        }
+    }
+    scene = s3D && PortCharSel_Shown(stagePhase);
     s32 i;
 
     sSplit = split != 0;
     sViews[0] = view[0];
     if (sSplit) {
         sViews[1] = view[1];
+    }
+    if (sCine >= 0 && sCineLead >= 0) { /* the way to the battle: the player's fighter, not what the cursor rests on */
+        sViews[0].chara = sCineLead;
+        sViews[0].color = sCineLeadCostume;
     }
     sV = sViews[0];
     sNow = 0;
@@ -1215,14 +1403,16 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
             sRest[i]++;
         }
         if (sRest[i] >= CS_WAIT) {
-            sShownChara[i] = sWantChara[i];
+            s32 chara = sWantChara[i];
             /* (the cursor keeps the last fighter's costume: a number this one may not have, whose file is empty) */
-            sShownCostume[i] = sWantCostume[i];
-            if (Cs_IsFighter(sWantChara[i])) {
-                ChrTbl_WrapCostume(sWantChara[i], &sShownCostume[i]);
+            s32 costume = sWantCostume[i];
+            if (Cs_IsFighter(chara)) {
+                ChrTbl_WrapCostume(chara, &costume);
             } else {
-                sShownChara[i] = -1;
+                chara = -1;
             }
+            sShownChara[i] = chara;
+            sShownCostume[i] = costume;
         }
     }
 }
@@ -1242,14 +1432,17 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
 #define CW_CELL 50.0f
 #define CW_GAP 5.0f
 #define CW_ROWS 5
-#define CW_UPRIGHT 0.78f /* a chip's width for its height */
-#define CW_TILT 0.022f   /* each column of the roster so much smaller than the one before (the panel going back) */
-#define CW_PANEL_TOP Ps_Rgba(0x14, 0x14, 0x1A, 0x69)
-#define CW_PANEL_LOW Ps_Rgba(0x0E, 0x0E, 0x14, 0x70)
-#define CW_PANEL_LINE Ps_Rgba(0xDC, 0xE1, 0xF0, 0x4B)
-#define CW_LIT Ps_Rgba(0xF0, 0xF4, 0xFF, 0x80) /* (Instinto Prateado: silver going down to lilac) */
-#define CW_LIT_DEEP Ps_Rgba(0x96, 0x8C, 0xDC, 0x80)
-#define CW_DARK_TEXT Ps_Rgba(0x14, 0x14, 0x1E, 0x80) /* (words on the lit silver) */
+#define CW_UPRIGHT 0.88f /* a chip's width for its height */
+#define CW_TILT 0.0f     /* the roster flat (template of 28/11; it went back 2.2% a column before) */
+/* (the approved template since 20/11, previas-bt4/selecao-nova: indigo glass, a lavender edge, gold for what is
+   chosen; the roster's panel keeps the curve it had) */
+#define CW_PANEL_TOP Ps_Rgba(0x1C, 0x16, 0x40, 0x6C)
+#define CW_PANEL_LOW Ps_Rgba(0x0A, 0x08, 0x1E, 0x73)
+#define CW_PANEL_LINE Ps_Rgba(0x96, 0xAA, 0xFF, 0x3C)
+#define CW_LIT Ps_Rgba(0xFF, 0xC4, 0x40, 0x80) /* (the template's GOLD) */
+#define CW_LIT_DEEP Ps_Rgba(0xE6, 0x8C, 0x1E, 0x80)
+#define CW_DARK_TEXT Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80) /* (words on the lit violet and orange: white) */
+#define CW_FORM_TEXT Ps_Rgba(0xFF, 0xDE, 0x78, 0x80) /* (the template's form and cost: gold) */
 #define CW_CHIP_TOP Ps_Rgba(0x46, 0x48, 0x58, 0x7A)
 #define CW_CHIP_LOW Ps_Rgba(0x1C, 0x1C, 0x26, 0x7C)
 #define CW_X Cs_UnitsAcross(26.0f)      /* the slots' left */
@@ -1319,10 +1512,6 @@ static f32 Cw_SayW(char *s, f32 em) {
 }
 static s32 Cw_TeamCount(void);
 
-/* A chip cut round the face, upright as the cells are. */
-static void Cw_Chip(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey) {
-    Cs_Tex((MTexRes *)MPACK_AT(sV.chipPack, id + 1), x0, y0, x1, y1, 16, 11, 48, 52, grey, 0x80); /* (32 x 41: the face whole) */
-}
 
 /* A box with round corners (four steps each), its colour going down; moved with the tab sliding in (sShift). */
 static void Cw_Box(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, u32 top, u32 bottom) {
@@ -1473,12 +1662,13 @@ static void Cw_Nine(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 pad, f32 c, f32 
 /* A panel (cs_panel: its corners 16 of the template's pixels; r unused, the template's own). */
 static void Cw_Glass(f32 x0, f32 y0, f32 x1, f32 y1, f32 r) {
     (void)r;
-    Cw_Nine(TBO_CS_PANEL, x0, y0, x1, y1, 52.0f, 68.0f, 1.0f, PS_PLAIN);
+    /* (corners 26 of the template's pixels; the rival's half, the second player's, in red) */
+    Cw_Nine(TBO_CS_PANEL, x0, y0, x1, y1, 52.0f, 78.0f, 1.0f, sRed ? Ps_Rgba(0xFF, 0x78, 0x88, 0x80) : PS_PLAIN);
 }
 
 /* A button's pill of glass, round ends (cs_pill, drawn for its height). */
 static void Cw_PillGlass(f32 x0, f32 y0, f32 x1, f32 y1) {
-    Cw_Nine(TBO_CS_PILL, x0, y0, x1, y1, 52.0f, 102.0f, (y1 - y0) / CW_PXU / 100.0f, PS_PLAIN);
+    Cw_Nine(TBO_CS_PILL, x0, y0, x1, y1, 52.0f, 102.0f, (y1 - y0) / CW_PXU / 100.0f, sRed ? Ps_Rgba(0xFF, 0x78, 0x88, 0x80) : PS_PLAIN);
 }
 
 /* The template's lit box (the chosen one): cs_lit, its corners r (units down; the piece's own 26 of its pixels); a pill
@@ -1499,39 +1689,69 @@ static void Cw_Plain(f32 x0, f32 y0, f32 x1, f32 y1, f32 r) {
     Cw_Nine(TBO_CS_PLAIN, x0, y0, x1, y1, 4.0f, 30.0f, r / CW_PXU / 26.0f, PS_PLAIN);
 }
 
-/* A dark card (cs_card), dim: darker. */
-static void Cw_Card(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, s32 dim) {
-    Cw_Nine(TBO_CS_CARD, x0, y0, x1, y1, 12.0f, 34.0f, r / CW_PXU / 22.0f, dim ? 0x484848 : PS_PLAIN);
+/* A fighter's colour on its card (the template's six hues: orange, blue, green, red, yellow, violet, each as light
+   as its cells' tops), as a tint of cs_card (R | G << 8 | B << 16, 0x80 as it is); a place without one, plain. */
+static u32 Cw_Hue(s32 who, s32 dim) {
+    static const u8 kHue[6][3] = {{110, 74, 29}, {44, 52, 96}, {44, 81, 59}, {88, 44, 52}, {104, 88, 36}, {74, 44, 96}}; /* (28/11) */
+    const u8 *h;
+
+    if (!Cs_IsFighter(who)) {
+        return dim ? 0x303030 : 0x5C5C5C;
+    }
+    h = kHue[(u32)(who * 7 + 3) % 6u];
+    return dim ? (u32)(h[0] / 2) | ((u32)(h[1] / 2) << 8) | ((u32)(h[2] / 2) << 16) : (u32)h[0] | ((u32)h[1] << 8) | ((u32)h[2] << 16);
+}
+
+/* A card of the roster (cs_card) in its fighter's colour; dim: darker. */
+static void Cw_Line(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 t, u32 c);
+static void Cw_Card(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, s32 dim, s32 who) {
+    Cw_Nine(TBO_CS_CARD, x0, y0, x1, y1, 12.0f, 34.0f, r / CW_PXU / 22.0f, Cw_Hue(who, dim));
 }
 
 /* A face in an upright card: orange and lined in white when it is the one (chosen, under the cursor), light
    otherwise; dim: one the team already has. */
 /* A face in an upright card: lit (silver, lined in white, a glow) when it is the one (chosen, under the cursor), a
    dark card otherwise; dim: one the team already has. Corners of 20 of the template's pixels. */
+static void Cw_Frame(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, s32 sel) {
+    if (sel) {
+        Cw_Nine(TBO_CS_FRAME_SEL, x0, y0, x1, y1, 24.0f, 40.0f, r / CW_PXU / 16.0f, PS_PLAIN);
+    } else {
+        Cw_Nine(TBO_CS_FRAME, x0, y0, x1, y1, 12.0f, 28.0f, r / CW_PXU / 16.0f, PS_PLAIN);
+    }
+}
+
+/* A fighter's large portrait over a box, cut to the box's shape round the face (136 x 176: port/src/gs/bt4_face.inc). */
+static void Cw_Face(s32 who, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey, f32 alpha) {
+    f32 shape = (x1 - x0) / Cs_UnitsAcross(y1 - y0) / (136.0f / 176.0f);
+    f32 du = shape < 1.0f ? shape : 1.0f;
+    f32 dv = shape > 1.0f ? 1.0f / shape : 1.0f;
+    s32 a = (s32)(alpha * sAlpha * 128.0f);
+
+    if (!Cs_IsFighter(who)) { /* (random, locked, saved: the game's own little picture) */
+        Cs_Tex((MTexRes *)MPACK_AT(sV.chipPack, who + 1), x0, y0, x1, y1, 16, 11, 48, 52, grey, (s32)(alpha * 128.0f));
+        return;
+    }
+    Ps_Sprite(TBO_FACE_BASE + who, Cs_PageX(x0 + sShift), Cs_PageY(y0), Cs_PageX(x1 + sShift), Cs_PageY(y1), 0.5f - du * 0.5f,
+              (1.0f - dv) * 0.55f, 0.5f + du * 0.5f, (1.0f - dv) * 0.55f + dv, (u32)(grey | (grey << 8) | (grey << 16)), a);
+}
+
 static void Cw_FaceCard(s32 who, f32 x0, f32 y0, f32 x1, f32 y1, s32 lit, s32 dim) {
     f32 r = Cw_Y(20.0f);
 
-    if (lit) {
-        Cw_Lit(x0, y0, x1, y1, r, 0.0f);
-    } else {
-        Cw_Card(x0, y0, x1, y1, r, dim);
-    }
+    Cw_Card(x0, y0, x1, y1, r, dim, who);
     if (Cs_IsFighter(who)) {
-        Port_GsMarker(GS_CHIP_ON);
-        Cs_Tex((MTexRes *)MPACK_AT(sV.chipPack, who + 1), x0 + Cw_X(5.0f), y0 + Cw_Y(5.0f), x1 - Cw_X(5.0f), y1 - Cw_Y(3.0f), 12, 11, 52, 52,
-               dim ? 0x3C : 0x80, 0x80);
-        Port_GsMarker(GS_CHIP_OFF);
+        Cw_Face(who, x0 + Cw_X(4.0f), y0 + Cw_Y(4.0f), x1 - Cw_X(4.0f), y1 - Cw_Y(4.0f), dim ? 0x3C : 0x80, 1.0f);
     }
+    Cw_Frame(x0, y0, x1, y1, r, lit);
 }
 
 /* The same, the face cut upright as the roster's chips. */
 /* The same, the face cut upright as the roster's chips (the one under the cursor in the roster). */
 static void Cw_FaceCardCut(s32 who, f32 x0, f32 y0, f32 x1, f32 y1, s32 lit, s32 dim) {
     (void)lit;
-    Cw_Lit(x0, y0, x1, y1, Cw_Y(18.0f), 0.0f);
-    Port_GsMarker(GS_CHIP_ON);
-    Cw_Chip(who, x0 + Cw_X(5.0f), y0 + Cw_Y(7.0f), x1 - Cw_X(5.0f), y1 - Cw_Y(3.0f), dim ? 0x48 : 0x80);
-    Port_GsMarker(GS_CHIP_OFF);
+    Cw_Card(x0, y0, x1, y1, Cw_Y(18.0f), 0, who);
+    Cw_Face(who, x0 + Cw_X(5.0f), y0 + Cw_Y(5.0f), x1 - Cw_X(5.0f), y1 - Cw_Y(5.0f), dim ? 0x48 : 0x80, 1.0f);
+    Cw_Frame(x0, y0, x1, y1, Cw_Y(18.0f), 1);
 }
 
 /* Up on the left. One on one: the fighter's card (the approved preview A): its face in an orange card, its name large,
@@ -1581,9 +1801,10 @@ static void Cw_Strip(void) {
                on ? CW_DARK_TEXT : Ps_Rgba(255, 255, 255, 0x80));
         if (sV.dpMax > 0) {
             snprintf(line, sizeof(line), "DP %d / %d", (int)sV.cost, (int)sV.dpMax);
-            Cw_Say(a + endW * 0.5f, y1 - Cw_Y(40.0f), line, 36.0f, endW, 1, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80), Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+            Cw_Say(a + endW * 0.5f, y1 - Cw_Y(40.0f), line, 36.0f, endW, 1, CW_FORM_TEXT, CW_FORM_TEXT);
         }
     } else {
+    if (sSplit) { /* (two selects side by side: the card with its name, as it was) */
         s32 chara = sV.chara;
         char name[128];
         char form[128];
@@ -1610,18 +1831,82 @@ static void Cw_Strip(void) {
         Cw_FaceCard(chara, f0, y0 + Cw_Y(22.0f), f1, y0 + Cw_Y(22.0f) + fh, 1, 0);
         /* (the name: the template's 62 at y0 + 34; alone, in the card's middle) */
         Cw_Say(nx, form[0] != 0 ? y0 + Cw_Y(34.0f + CW_LA(62.0f)) : (y0 + y1) * 0.5f, name, 62.0f, x1 - nx - Cw_X(30.0f), 0,
-               Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xF2, 0xF4, 0xFA, 0x80));
+               Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xBA, 0xDC, 0xFF, 0x80)); /* (the template's name: white to light blue) */
         if (form[0] != 0) {
-            Cw_Say(nx + Cw_X(4.0f), y1 - Cw_Y(64.0f - CW_LA(44.0f)), form, 44.0f, p0 - nx - Cw_X(24.0f), 0, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80),
-                   Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+            Cw_Say(nx + Cw_X(4.0f), y1 - Cw_Y(64.0f - CW_LA(44.0f)), form, 44.0f, p0 - nx - Cw_X(24.0f), 0, CW_FORM_TEXT,
+                   CW_FORM_TEXT);
         }
         if (Cs_IsFighter(chara)) {
             /* its cost, in a pill at the right of the form's line */
             snprintf(line, sizeof(line), "%d DP", (int)ChrTbl_GetCost(chara));
             Cw_Box(p0, y1 - Cw_Y(76.0f), p1, y1 - Cw_Y(24.0f), Cw_Y(26.0f), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D));
             Cw_Line(p0, y1 - Cw_Y(76.0f), p1, y1 - Cw_Y(24.0f), Cw_Y(26.0f), Cw_Y(3.0f), Ps_Rgba(0xF0, 0xF4, 0xFF, 0x80));
-            Cw_Say((p0 + p1) * 0.5f, y1 - Cw_Y(50.0f), line, 38.0f, p1 - p0, 1, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80), Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+            Cw_Say((p0 + p1) * 0.5f, y1 - Cw_Y(50.0f), line, 38.0f, p1 - p0, 1, CW_FORM_TEXT, CW_FORM_TEXT);
         }
+    } else {
+        s32 chara = sV.chara;
+        f32 fh = (y1 - y0) - Cw_Y(44.0f);
+        f32 f0 = x0 + Cw_X(26.0f);
+        f32 f1 = f0 + Cs_UnitsAcross(fh);
+        f32 p0 = f1 + Cw_X(26.0f);
+        f32 p1 = p0 + Cw_X(170.0f);
+
+        Cw_Glass(x0, y0, Cs_IsFighter(chara) ? p1 + Cw_X(26.0f) : f1 + Cw_X(26.0f), y1, 0.0f);
+        Cw_FaceCard(chara, f0, y0 + Cw_Y(22.0f), f1, y0 + Cw_Y(22.0f) + fh, 1, 0);
+        if (Cs_IsFighter(chara)) {
+            snprintf(line, sizeof(line), "%d DP", (int)ChrTbl_GetCost(chara));
+            Cw_Box(p0, y0 + Cw_Y(52.0f), p1, y0 + Cw_Y(104.0f), Cw_Y(26.0f), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D));
+            Cw_Line(p0, y0 + Cw_Y(52.0f), p1, y0 + Cw_Y(104.0f), Cw_Y(26.0f), Cw_Y(3.0f), Ps_Rgba(0xF0, 0xF4, 0xFF, 0x80));
+            Cw_Say((p0 + p1) * 0.5f, y0 + Cw_Y(78.0f), line, 38.0f, p1 - p0, 1, CW_FORM_TEXT, CW_FORM_TEXT);
+        }
+    }
+    }
+}
+
+/* Up on the right (the template of 28/11): the fighter's name large, its form under it, and "Pericia": its DP cost as
+   seven stars. */
+static void Cw_Name(void) {
+    s32 chara = sV.chara;
+    s32 lang = Port_Setting("dr_lang", 0);
+    char name[128];
+    char form[128];
+    f32 x1 = 512.0f - Cw_X(60.0f);
+    s32 i, stars;
+
+    name[0] = form[0] = 0;
+    if (chara == MCHR_RANDOM) {
+        Ps_Copy(name, Cs_Words(W_RANDOM), sizeof(name));
+    } else if (chara == MCHR_LOCKED) {
+        Ps_Copy(name, Cs_Words(W_LOCKED), sizeof(name));
+    } else if (chara == MCHR_CUSTOM) {
+        Ps_Copy(name, Cs_Words(W_SAVED), sizeof(name));
+    } else if (Cs_IsFighter(chara)) {
+        Cs_Line(name, sizeof(name), (u32 *)sV.nameText, chara);
+        Cs_Line(form, sizeof(form), (u32 *)sV.formText, chara);
+    }
+    Cw_Say(x1, Cw_Y(46.0f), (char *)Cs_Words(sV.side == 1 ? W_P2 : W_P1), 44.0f, 0.0f, 2, Ps_Rgba(0x46, 0xAA, 0xFF, 0x80), Ps_Rgba(0x46, 0xAA, 0xFF, 0x80));
+    for (i = 0; i < 8; i++) { /* (its thick dark outline: the name drawn round itself) */
+        static const f32 kO[8][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.7f, 0.7f}, {-0.7f, 0.7f}, {0.7f, -0.7f}, {-0.7f, -0.7f} };
+
+        Cw_Say(x1 + Cw_X(kO[i][0] * 8.0f), Cw_Y(122.0f + kO[i][1] * 8.0f), name, 112.0f, Cw_X(900.0f), 2, Ps_Rgba(0x08, 0x1E, 0x46, 0x80),
+               Ps_Rgba(0x08, 0x1E, 0x46, 0x80));
+    }
+    Cw_Say(x1, Cw_Y(122.0f), name, 112.0f, Cw_X(900.0f), 2, Ps_Rgba(0xA0, 0xF0, 0xFF, 0x80), Ps_Rgba(0x46, 0xC8, 0xFF, 0x80));
+    if (form[0] != 0) {
+        Cw_Say(x1, Cw_Y(196.0f), form, 40.0f, Cw_X(880.0f), 2, CW_FORM_TEXT, CW_FORM_TEXT);
+    }
+    if (!Cs_IsFighter(chara)) {
+        return;
+    }
+    stars = (s32)ChrTbl_GetCost(chara);
+    stars = stars < 0 ? 0 : stars > 7 ? 7 : stars;
+    Cw_Say(x1 - Cw_X(7.0f * 62.0f + 20.0f), Cw_Y(256.0f), (char *)(lang == 1 ? "Per\303\255cia" : lang == 2 ? "Pericia" : "Skill"), 44.0f, 0.0f, 2,
+           Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(255, 255, 255, 0x80));
+    for (i = 0; i < 7; i++) {
+        f32 cx = x1 - Cw_X((f32)(6 - i) * 62.0f + 30.0f);
+
+        Ps_Sprite(i < stars ? TBO_CS_STAR_ON : TBO_CS_STAR_OFF, Cs_PageX(cx - Cw_X(32.0f)), Cs_PageY(Cw_Y(236.0f - 4.0f * (f32)i)), Cs_PageX(cx + Cw_X(32.0f)),
+                  Cs_PageY(Cw_Y(300.0f - 4.0f * (f32)i)), 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
     }
 }
 
@@ -1665,19 +1950,19 @@ static void Cw_Grid(void) {
         }
         right = colX[MCHR_COLS] - gap * dep[MCHR_COLS - 1];
     }
-    if (row < sTopRowOf[0]) {
-        sTopRowOf[0] = row;
+    if (row < sTopRowOf[sNow]) {
+        sTopRowOf[sNow] = row;
     }
-    if (row >= sTopRowOf[0] + CW_ROWS) {
-        sTopRowOf[0] = row - CW_ROWS + 1;
+    if (row >= sTopRowOf[sNow] + CW_ROWS) {
+        sTopRowOf[sNow] = row - CW_ROWS + 1;
     }
-    if (sTopRowOf[0] > rows - CW_ROWS) {
-        sTopRowOf[0] = rows - CW_ROWS;
+    if (sTopRowOf[sNow] > rows - CW_ROWS) {
+        sTopRowOf[sNow] = rows - CW_ROWS;
     }
-    if (sTopRowOf[0] < 0) {
-        sTopRowOf[0] = 0;
+    if (sTopRowOf[sNow] < 0) {
+        sTopRowOf[sNow] = 0;
     }
-    top = sTopRowOf[0];
+    top = sTopRowOf[sNow];
     at = col + row * MCHR_COLS + (custom ? 1000 : 0);
     if (at != sPopAt) {
         sPopAt = at;
@@ -1721,7 +2006,7 @@ static void Cw_Grid(void) {
                 litK = k;
                 continue;
             }
-            Cw_Card(x0, y0, x0 + cw * k, y0 + CW_CELL * k, Cw_Y(16.0f) * k, Cw_Taken(cells[i].id));
+            Cw_Card(x0, y0, x0 + cw * k, y0 + CW_CELL * k, Cw_Y(16.0f) * k, Cw_Taken(cells[i].id), cells[i].id);
         }
     }
     Port_GsMarker(GS_CHIP_ON);
@@ -1735,11 +2020,22 @@ static void Cw_Grid(void) {
             if (i >= count || cells[i].id == MCHR_EMPTY || (c == col && r + top == row)) {
                 continue;
             }
-            Cw_Chip(cells[i].id, x0 + Cs_UnitsAcross(1.5f * k), y0 + 3.0f * k, x0 + cw * k - Cs_UnitsAcross(1.5f * k), y0 + CW_CELL * k - 1.0f,
-                    Cw_Taken(cells[i].id) ? 0x38 : 0x80);
+            Cw_Face(cells[i].id, x0 + Cs_UnitsAcross(1.5f * k), y0 + 1.5f * k, x0 + cw * k - Cs_UnitsAcross(1.5f * k), y0 + CW_CELL * k - 1.5f * k,
+                    Cw_Taken(cells[i].id) ? 0x38 : 0x80, 1.0f);
         }
     }
     Port_GsMarker(GS_CHIP_OFF);
+    for (r = 0; r < CW_ROWS; r++) { /* the edges, over the faces */
+        for (c = 0; c < MCHR_COLS; c++) {
+            s32 i = c + (r + top) * MCHR_COLS;
+            f32 k = dep[c];
+
+            if (i >= count || cells[i].id == MCHR_EMPTY || (c == col && r + top == row)) {
+                continue;
+            }
+            Cw_Frame(colX[c], rowY[r][c], colX[c] + cw * k, rowY[r][c] + CW_CELL * k, Cw_Y(16.0f) * k, 0);
+        }
+    }
     if (lit) {
         /* the one under the cursor: in orange, a little larger, glowing, lined in white; its face inside the card (the
            user: it came out of the frame) */
@@ -1770,34 +2066,56 @@ static void Cw_Grid(void) {
 /* Under the roster, from its left (the template): each button with its word in a pill of dark glass (100 of the
    template's pixels tall, its mark 72 across, its word of 52); on a team's select View Team after them, lit silver,
    its word dark. */
-static void Cw_FootPill(f32 x, f32 mid, s32 kind, s32 word, f32 k, s32 lit, f32 w) {
-    f32 h = Cw_Y(50.0f);
-
-    (void)k;
-    if (lit) {
-        Cw_Lit(x, mid - h, x + w, mid + h, h, Cw_Y(5.0f));
-    } else {
-        Cw_PillGlass(x, mid - h, x + w, mid + h);
-    }
-    Ps_Button(kind, Cs_PageX(x + Cw_X(52.0f) + sShift), Cs_PageY(mid), 37.5f);
-    Cw_Say(x + Cw_X(104.0f), mid, (char *)Cs_Words(word), 52.0f, 0.0f, 0, lit ? CW_DARK_TEXT : Ps_Rgba(255, 255, 255, 0x80),
-           lit ? CW_DARK_TEXT : Ps_Rgba(255, 255, 255, 0x80));
-}
 
 static void Cw_Foot(void) {
     static const s32 kKind[3] = { 0, 2, 1 };
     static const s32 kWord[3] = { W_OK, W_BACK, W_VIEWTEAM };
-    f32 mid = Cw_RowY(CW_ROWS, 0) + 34.0f;
+    f32 mid = Cw_RowY(CW_ROWS, 0) + 32.0f;
     f32 x = CW_GRID_X - Cw_X(10.0f);
+    f32 h = Cw_Y(46.0f);
+    f32 w[3];
+    f32 all = Cw_X(24.0f);
     s32 n = sV.isTeam && s3D && Cw_TeamCount() > 0 ? 3 : 2; /* (View Team: only on a team's select) */
     s32 i;
 
     for (i = 0; i < n; i++) {
-        f32 w = Cw_X(i == 2 ? 140.0f : 120.0f) + Cw_SayW((char *)Cs_Words(kWord[i]), 52.0f);
-
-        Cw_FootPill(x, mid, kKind[i], kWord[i], 1.0f, i == 2, w);
-        x += w + Cw_X(26.0f);
+        w[i] = Cw_X(110.0f) + Cw_SayW((char *)Cs_Words(kWord[i]), 46.0f);
+        all += w[i] + Cw_X(30.0f);
     }
+    Cw_Glass(x, mid - h, x + all, mid + h, 0.0f);
+    x += Cw_X(24.0f);
+    for (i = 0; i < n; i++) {
+        Ps_Button(kKind[i], Cs_PageX(x + Cw_X(40.0f) + sShift), Cs_PageY(mid), 33.0f);
+        Cw_Say(x + Cw_X(90.0f), mid, (char *)Cs_Words(kWord[i]), 46.0f, 0.0f, 0, i == 2 ? CW_FORM_TEXT : Ps_Rgba(255, 255, 255, 0x80),
+               i == 2 ? CW_FORM_TEXT : Ps_Rgba(255, 255, 255, 0x80));
+        x += w[i] + Cw_X(30.0f);
+    }
+}
+
+/* Online, once this player has chosen: the other is still choosing, and what he chooses is not shown (a surprise, until the way to the battle,
+   which begins by itself the moment he has chosen). A pill of glass at the foot, in the middle, its words breathing. */
+static void Cw_Waiting(void) {
+    char *text = (char *)Cs_Words(W_WAIT);
+    f32 w = Cw_SayW(text, 52.0f);
+    f32 h = Cw_Y(120.0f);
+    f32 mid = 448.0f * 0.80f;
+    f32 pad = Cw_X(70.0f);
+
+    sAlpha = 0.62f + 0.38f * (f32)Cw_Pulse() / 16.0f;
+    Cw_PillGlass(256.0f - w * 0.5f - pad, mid - h * 0.5f, 256.0f + w * 0.5f + pad, mid + h * 0.5f);
+    Cw_Say(256.0f, mid, text, 52.0f, w + 4.0f, 1, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xE0, 0xEA, 0xFF, 0x80));
+    sAlpha = 1.0f;
+}
+
+/* The menus shrunk (sUiK) for a picture narrower than the one they were made for: the left ones from the left edge, the right ones from the right. */
+static void Cw_UiLeft(void) {
+    Ps_SetAffine(sUiK, 0.0f, 0.0f);
+}
+static void Cw_UiRight(void) {
+    Ps_SetAffine(sUiK, 512.0f * (1.0f - sUiK), 0.0f);
+}
+static void Cw_UiOff(void) {
+    Ps_SetAffine(1.0f, 0.0f, 0.0f);
 }
 
 /* The fighter's soft shadow on the grass, small and faint from high up, and the dust of its landing. */
@@ -1843,7 +2161,9 @@ static void Cw_Text(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 
     f32 pageW = Cs_PageX(width) - Cs_PageX(0.0f);
 
     Ps_Align(align);
-    Ps_TextExOuterXY(Cs_PageX(x + sShift), Cs_PageY(y), s, scale * sTextWide, scale, pageW, Cs_A(top), Cs_A(bottom), 0, 0, 0.0f);
+    /* (the template's letters: a dark navy edge round them, readable over the stage) */
+    Ps_TextExOuterXY(Cs_PageX(x + sShift), Cs_PageY(y), s, scale * sTextWide, scale, pageW, Cs_A(top), Cs_A(bottom),
+                     Cs_A(Ps_Rgba(0x12, 0x0E, 0x34, 0x70)), 0, 0.0f);
     Ps_Align(0);
 }
 
@@ -1855,11 +2175,41 @@ static f32 Cw_TextW(char *s, f32 scale) {
 /* A tab's panel (the template's): its heading with the silver mark, the heading's word (46), and on its right a count
    (40, lilac). */
 static void Cw_Head(f32 x0, f32 y, f32 x1, s32 word, char *right) {
-    Cw_Box(x0 + Cw_X(30.0f), y + Cw_Y(4.0f), x0 + Cw_X(40.0f), y + Cw_Y(50.0f), Cw_Y(5.0f), CW_LIT, CW_LIT);
-    Cw_Say(x0 + Cw_X(60.0f), y + Cw_Y(CW_LA(46.0f)), (char *)Cs_Words(word), 46.0f, 0.0f, 0, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(255, 255, 255, 0x80));
+    f32 a = x0 + Cw_X(16.0f);
+    f32 b = x1 - Cw_X(16.0f);
+    f32 y0 = y - Cw_Y(12.0f);
+    f32 y1 = y + Cw_Y(60.0f);
+    f32 mid = (y0 + y1) * 0.5f;
+
+    Cw_Box(a, y0, b, y1, (y1 - y0) * 0.5f, Ps_Rgba(0x0C, 0x0C, 0x1E, 0x70), Ps_Rgba(0x0C, 0x0C, 0x1E, 0x70));
+    Cw_Say(b - Cw_X(80.0f), mid, (char *)Cs_Words(word), 44.0f, b - a - Cw_X(230.0f), 2, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(255, 255, 255, 0x80));
+    Ps_Sprite(TBO_CS_STAR_OFF, Cs_PageX(b - Cw_X(62.0f) + sShift), Cs_PageY(mid - Cw_Y(22.0f)), Cs_PageX(b - Cw_X(18.0f) + sShift),
+              Cs_PageY(mid + Cw_Y(22.0f)), 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * sAlpha));
     if (right != NULL) {
-        Cw_Say(x1 - Cw_X(40.0f), y + Cw_Y(4.0f + CW_LA(40.0f)), right, 40.0f, 0.0f, 2, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80), Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+        Cw_Say(a + Cw_X(30.0f), mid, right, 38.0f, 0.0f, 0, CW_FORM_TEXT, CW_FORM_TEXT);
     }
+}
+
+/* A slanted bar, as the template's technique rows. */
+static void Cw_Slant(f32 x0, f32 y0, f32 x1, f32 y1, u32 c) {
+    f32 k = Cs_UnitsAcross((y1 - y0) * 0.28f);
+
+    c = Cs_A(c);
+    Ps_ScreenQuad(x0 + k + sShift, y0, x1 + sShift, y0, x0 + sShift, y1, x1 - k + sShift, y1, c, c, c, c);
+}
+
+/* A row of the right column: a coloured slanted bar, the chosen one blue lined in gold, a gold dot at its left. */
+static void Cw_Row(f32 x0, f32 y0, f32 x1, f32 y1, s32 lit) {
+    f32 mid = (y0 + y1) * 0.5f;
+    f32 r = (y1 - y0) * 0.2f;
+
+    if (lit) {
+        Cw_Slant(x0 - Cs_UnitsAcross(2.5f), y0 - 1.8f, x1 + Cs_UnitsAcross(2.5f), y1 + 1.8f, Ps_Rgba(0xFF, 0xD7, 0x50, 0x80));
+        Cw_Slant(x0, y0, x1, y1, Ps_Rgba(0x34, 0x70, 0xC4, 0x80));
+    } else {
+        Cw_Slant(x0, y0, x1, y1, Ps_Rgba(0x2D, 0x4E, 0x86, 0x6C));
+    }
+    Cs_Ellipse(x0 + Cw_X(38.0f) + sShift, mid, Cs_UnitsAcross(r), r, Cs_A(Ps_Rgba(0xFF, 0xCD, 0x32, 0x80)), Cs_A(Ps_Rgba(0xF0, 0xB4, 0x20, 0x80)));
 }
 
 static void Cw_Panel(f32 x0, f32 y0, f32 x1, f32 y1, s32 word, char *right) {
@@ -1881,7 +2231,7 @@ static void Cw_Details(void) {
     s32 at = sV.col + sV.row * MCHR_COLS;
     s32 open;
     s32 want = sV.tabWant;
-    f32 y = Cw_Y(60.0f);
+    f32 y = Cw_Y(sSplit ? 60.0f : 290.0f); /* (under the name and its stars) */
     char line[32];
     char form[128];
 
@@ -1892,32 +2242,33 @@ static void Cw_Details(void) {
         }
     }
     open = cell != NULL && (sV.formActive || sV.tabWant || sV.done);
-    if (cell == NULL || (!open && at != sFormCell[0])) {
-        sFormOf[0] = 0.0f;
+    if (cell == NULL || (!open && at != sFormCell[sNow])) {
+        sFormOf[sNow] = 0.0f;
     }
-    sFormCell[0] = at;
-    sFormOf[0] += open ? 0.16f : -0.25f;
-    sFormOf[0] = sFormOf[0] < 0.0f ? 0.0f : sFormOf[0] > 1.0f ? 1.0f : sFormOf[0];
-    if (cell != NULL && sFormOf[0] > 0.0f) {
+    sFormCell[sNow] = at;
+    sFormOf[sNow] += open ? 0.16f : -0.25f;
+    sFormOf[sNow] = sFormOf[sNow] < 0.0f ? 0.0f : sFormOf[sNow] > 1.0f ? 1.0f : sFormOf[sNow];
+    if (cell != NULL && sFormOf[sNow] > 0.0f) {
         s32 n = cell->formCount < 7 ? cell->formCount : 7;
         s32 beside = n <= 3;
-        f32 t = sFormOf[0];
+        f32 t = sFormOf[sNow];
         f32 e = t * t * (3.0f - 2.0f * t);
         f32 cwp = beside ? 150.0f : (680.0f - 26.0f * (f32)(n - 1)) / (f32)n;
         f32 chp;
         f32 cw;
         f32 ch;
-        f32 top = y + Cw_Y(104.0f);
+        f32 top = y + Cw_Y(86.0f);
         f32 bottom;
         f32 rc = Cw_Y(22.0f);
         s32 i;
         s32 now = 0;
 
         cwp = cwp > 118.0f && !beside ? 118.0f : cwp;
+        cwp = beside ? 128.0f : cwp;
         chp = cwp * 192.0f / 150.0f;
         cw = Cw_X(cwp);
         ch = Cw_Y(chp);
-        bottom = beside ? y + Cw_Y(360.0f) : top + ch + Cw_Y(110.0f);
+        bottom = beside ? top + ch + Cw_Y(24.0f) : top + ch + Cw_Y(90.0f);
         for (i = 0; i < n; i++) {
             if (cell->form[i] == chara) {
                 now = i + 1;
@@ -1938,11 +2289,7 @@ static void Cw_Details(void) {
             p = p > 1.0f ? 1.0f : p * p * (3.0f - 2.0f * p);
             a = x0 + Cw_X(40.0f) + (f32)i * (cw + Cw_X(26.0f)) * p;
             sAlpha = p * e;
-            if (lit) {
-                Cw_Lit(a, top - up, a + cw, top + ch - up, rc, Cw_Y(sV.formActive ? 6.0f : 5.0f));
-            } else {
-                Cw_Card(a, top, a + cw, top + ch, rc, 0);
-            }
+            Cw_Card(a, top - up, a + cw, top + ch - up, rc, 0, cell->form[i]); /* (each form in its own colour) */
         }
         Port_GsMarker(GS_CHIP_ON);
         for (i = 0; i < n; i++) {
@@ -1955,10 +2302,30 @@ static void Cw_Details(void) {
             }
             p = p > 1.0f ? 1.0f : p * p * (3.0f - 2.0f * p);
             a = x0 + Cw_X(40.0f) + (f32)i * (cw + Cw_X(26.0f)) * p;
-            Cs_Tex((MTexRes *)MPACK_AT(sV.chipPack, cell->form[i] + 1), a + Cw_X(6.0f), top + Cw_Y(8.0f) - up, a + cw - Cw_X(6.0f), top + ch - Cw_Y(4.0f) - up,
-                   17, 11, 46, 52, 0x80, (s32)(128.0f * p * e)); /* (cut upright, as Cw_Chip) */
+            sAlpha = 1.0f;
+            Cw_Face(cell->form[i], a + Cw_X(5.0f), top + Cw_Y(5.0f) - up, a + cw - Cw_X(5.0f), top + ch - Cw_Y(5.0f) - up, 0x80, p * e);
         }
         Port_GsMarker(GS_CHIP_OFF);
+        for (i = 0; i < n; i++) {
+            f32 p = (t * (f32)(n + 2) - (f32)i) * 0.5f;
+            f32 up = cell->form[i] == chara ? Cw_Y(10.0f) : 0.0f;
+            f32 a;
+
+            if (p <= 0.0f) {
+                continue;
+            }
+            p = p > 1.0f ? 1.0f : p * p * (3.0f - 2.0f * p);
+            a = x0 + Cw_X(40.0f) + (f32)i * (cw + Cw_X(26.0f)) * p;
+            sAlpha = p * e;
+            Cw_Frame(a, top - up, a + cw, top + ch - up, rc, cell->form[i] == chara);
+            {
+                char num[4];
+
+                snprintf(num, sizeof(num), "%d", (int)(i + 1));
+                Cw_Say(a + cw - Cw_X(18.0f), top + ch - Cw_Y(20.0f) - up, num, 60.0f, 0.0f, 1, Ps_Rgba(0x10, 0x10, 0x20, 0x80), Ps_Rgba(0x10, 0x10, 0x20, 0x80));
+                Cw_Say(a + cw - Cw_X(22.0f), top + ch - Cw_Y(24.0f) - up, num, 60.0f, 0.0f, 1, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(255, 255, 255, 0x80));
+            }
+        }
         sAlpha = e;
         form[0] = 0;
         if (Cs_IsFighter(chara)) {
@@ -1968,26 +2335,26 @@ static void Cw_Details(void) {
             if (beside) {
                 f32 fx = x0 + Cw_X(40.0f + (f32)n * 176.0f + 6.0f);
 
-                Cw_Say(fx, y + Cw_Y(160.0f + CW_LA(46.0f)), form, 46.0f, x1 - Cw_X(30.0f) - fx, 0, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80),
-                       Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+                Cw_Say(fx, y + Cw_Y(160.0f + CW_LA(46.0f)), form, 46.0f, x1 - Cw_X(30.0f) - fx, 0, CW_FORM_TEXT,
+                       CW_FORM_TEXT);
             } else {
-                Cw_Say(x0 + Cw_X(40.0f), top + ch + Cw_Y(50.0f), form, 46.0f, x1 - x0 - Cw_X(80.0f), 0, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80),
-                       Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+                Cw_Say(x0 + Cw_X(40.0f), top + ch + Cw_Y(50.0f), form, 46.0f, x1 - x0 - Cw_X(80.0f), 0, CW_FORM_TEXT,
+                       CW_FORM_TEXT);
             }
         }
         sAlpha = 1.0f;
-        y = bottom + Cw_Y(30.0f);
+        y = bottom + Cw_Y(16.0f);
     }
 
     /* Personalization and costume: in from the screen's edge when the fighter is chosen, back with the triangle */
-    sTabOf[0] += ((want ? 1.0f : 0.0f) - sTabOf[0]) * 0.2f;
-    if (sTabOf[0] > 0.01f) {
-        f32 t = sTabOf[0];
+    sTabOf[sNow] += ((want ? 1.0f : 0.0f) - sTabOf[sNow]) * 0.2f;
+    if (sTabOf[sNow] > 0.01f) {
+        f32 t = sTabOf[sNow];
         f32 e = t * t * (3.0f - 2.0f * t);
         s32 sets = sV.plateCount < 4 ? sV.plateCount : 4;
         s32 colors = sV.colorCount < 12 ? sV.colorCount : 12; /* (every costume the fighter has: the game's own count, ChrTbl_WrapCostume) */
-        f32 step = 104.0f; /* (the template's rows, in its pixels; closer when the forms took more room) */
-        f32 room = 1200.0f - y / CW_PXU - 110.0f - 210.0f;
+        f32 step = 80.0f; /* (rows in the template's pixels; closer when the forms took more room) */
+        f32 room = 1200.0f - y / CW_PXU - 90.0f - 170.0f;
         f32 a = x0 + Cw_X(34.0f);
         f32 b = x1 - Cw_X(34.0f);
         f32 rr = Cw_Y(26.0f);
@@ -1996,12 +2363,12 @@ static void Cw_Details(void) {
 
         if (sets > 0 && room < step * (f32)sets) {
             step = room / (f32)sets;
-            step = step < 70.0f ? 70.0f : step;
+            step = step < 56.0f ? 56.0f : step;
         }
         sShift = (1.0f - e) * (x1 - x0 + Cw_X(80.0f));
         sAlpha = e;
-        Cw_Panel(x0, y, x1, y + Cw_Y(110.0f + (f32)sets * step + 210.0f), W_CUSTOM, NULL);
-        ry = y + Cw_Y(110.0f);
+        Cw_Panel(x0, y, x1, y + Cw_Y(90.0f + (f32)sets * step + 170.0f), W_CUSTOM, NULL);
+        ry = y + Cw_Y(90.0f);
         for (i = 0; i < sets; i++) {
             s32 lit = i == sV.plate;
             f32 r0 = ry;
@@ -2009,55 +2376,31 @@ static void Cw_Details(void) {
             f32 mid = (r0 + r1) * 0.5f;
             char num[4];
 
-            if (lit) {
-                Cw_Lit(a, r0, b, r1, rr, Cw_Y(sV.plateActive ? 6.0f : 5.0f));
-                {
-                    /* the tick: a dark ring, a silver tick in it */
-                    f32 cx = b - Cw_X(52.0f);
-                    f32 r = Cw_Y(26.0f);
-
-                    Cs_Ellipse(cx + sShift, mid, Cs_UnitsAcross(r), r, Cs_A(Ps_Rgba(0x1A, 0x1A, 0x24, 0x80)), Cs_A(Ps_Rgba(0x1A, 0x1A, 0x24, 0x80)));
-                    {
-                        f32 tx = cx + sShift;
-                        f32 u = r * 0.4f;
-                        u32 c = Cs_A(CW_LIT);
-
-                        Ps_ScreenQuad(tx - Cs_UnitsAcross(u * 1.3f), mid, tx - Cs_UnitsAcross(u * 0.8f), mid - u * 0.5f, tx - Cs_UnitsAcross(u * 0.3f), mid + u * 1.1f,
-                                      tx - Cs_UnitsAcross(u * 0.3f), mid + u * 0.3f, c, c, c, c);
-                        Ps_ScreenQuad(tx - Cs_UnitsAcross(u * 0.3f), mid + u * 0.3f, tx + Cs_UnitsAcross(u * 1.3f), mid - u * 1.2f, tx - Cs_UnitsAcross(u * 0.3f),
-                                      mid + u * 1.1f, tx + Cs_UnitsAcross(u * 1.5f), mid - u * 0.7f, c, c, c, c);
-                    }
-                }
-            } else {
-                Cw_Plain(a, r0, b, r1, rr);
-            }
+            Cw_Row(a, r0, b, r1, lit);
             num[0] = '0';
             num[1] = (char)('1' + i);
             num[2] = 0;
-            Cw_Say(a + Cw_X(34.0f), mid, num, 42.0f, 0.0f, 0, lit ? CW_DARK_TEXT : Ps_Rgba(0x96, 0x9E, 0xB6, 0x80), lit ? CW_DARK_TEXT : Ps_Rgba(0x96, 0x9E, 0xB6, 0x80));
-            Cs_Rect(a + Cw_X(110.0f) + sShift, r0 + Cw_Y(22.0f), a + Cw_X(113.0f) + sShift, r1 - Cw_Y(22.0f), lit ? Ps_Rgba(0x14, 0x14, 0x1E, 0x40) : Ps_Rgba(0xFF, 0xFF, 0xFF, 0x19),
-                    lit ? Ps_Rgba(0x14, 0x14, 0x1E, 0x40) : Ps_Rgba(0xFF, 0xFF, 0xFF, 0x19));
-            Cw_Say(a + Cw_X(140.0f), mid, (char *)Cs_Words(W_NORMAL + i), 54.0f, b - a - Cw_X(240.0f), 0, lit ? CW_DARK_TEXT : Ps_Rgba(255, 255, 255, 0x80),
-                   lit ? CW_DARK_TEXT : Ps_Rgba(255, 255, 255, 0x80));
+            Cw_Say(a + Cw_X(70.0f), mid, (char *)Cs_Words(W_NORMAL + i), 46.0f, b - a - Cw_X(190.0f), 0, Ps_Rgba(0xFF, 0xF0, 0x96, 0x80),
+                   Ps_Rgba(0xFF, 0xF0, 0x96, 0x80));
+            Cw_Say(b - Cw_X(60.0f), mid + Cw_Y(4.0f), num, 46.0f, 0.0f, 1, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(255, 255, 255, 0x80));
             ry += Cw_Y(step);
         }
         /* the costume: one bar of four */
-        ry += Cw_Y(6.0f);
         snprintf(line, sizeof(line), "%d / %d", (int)(sV.color + 1), (int)colors);
         Cw_Head(x0, ry, x1, W_COSTUME, colors > 0 ? line : NULL);
         ry += Cw_Y(72.0f);
         if (colors > 0) {
-            f32 h = Cw_Y(100.0f);
+            f32 h = Cw_Y(84.0f);
             f32 w = (b - a - Cw_X(16.0f)) / (f32)colors;
 
-            Cw_Plain(a, ry, b, ry + h, h * 0.5f);
+            Cw_Slant(a, ry, b, ry + h, Ps_Rgba(0x6E, 0x34, 0x98, 0x70));
             for (i = 0; i < colors; i++) {
                 f32 s0 = a + Cw_X(8.0f) + w * (f32)i;
                 s32 lit = i == sV.color;
                 char digit[4];
 
                 if (lit) {
-                    Cw_Lit(s0, ry + Cw_Y(8.0f), s0 + w, ry + h - Cw_Y(8.0f), Cw_Y(42.0f), Cw_Y(sV.colorActive ? 6.0f : 5.0f));
+                    Cw_Slant(s0, ry + Cw_Y(6.0f), s0 + w, ry + h - Cw_Y(6.0f), Ps_Rgba(0xF0, 0xA8, 0x28, 0x80));
                 }
                 snprintf(digit, sizeof(digit), "%d", (int)(i + 1));
                 Cw_Say(s0 + w * 0.5f, ry + h * 0.5f, digit, colors > 8 ? 44.0f : 56.0f, 0.0f, 1, lit ? CW_DARK_TEXT : Ps_Rgba(0xC8, 0xCE, 0xE0, 0x80),
@@ -2110,7 +2453,7 @@ static void Cw_Items(s32 side) {
         snprintf(line, sizeof(line), "%d / %d", (int)p->used, (int)p->limit);
         Cw_Box(p0, y + Cw_Y(28.0f), p1, y + Cw_Y(86.0f), Cw_Y(29.0f), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D));
         Cw_Line(p0, y + Cw_Y(28.0f), p1, y + Cw_Y(86.0f), Cw_Y(29.0f), Cw_Y(3.0f), Ps_Rgba(0xF0, 0xF4, 0xFF, 0x80));
-        Cw_Say((p0 + p1) * 0.5f, y + Cw_Y(57.0f), line, 38.0f, p1 - p0, 1, Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80), Ps_Rgba(0xBE, 0xB9, 0xF0, 0x80));
+        Cw_Say((p0 + p1) * 0.5f, y + Cw_Y(57.0f), line, 38.0f, p1 - p0, 1, CW_FORM_TEXT, CW_FORM_TEXT);
     }
     y += Cw_Y(110.0f);
     for (i = 0; i < ITEMPANEL_ROWS; i++) {
@@ -2230,7 +2573,7 @@ static void Cw_Line2D(void) {
         f32 c1 = y0 + Cw_Y(240.0f) - up;
 
         if (!Cs_IsFighter(sV.teamChara[i])) {
-            Cw_Card(a, c0, a + cw, c1, rc, 1);
+            Cw_Plain(a, c0, a + cw, c1, rc); /* (an empty place: the template's indigo slot with its plus) */
             Cw_Say(a + cw * 0.5f, (c0 + c1) * 0.5f, "+", 90.0f, 0.0f, 1, Ps_Rgba(0xFF, 0xFF, 0xFF, 0x64), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x64));
             continue;
         }
@@ -2249,13 +2592,46 @@ static void Cw_Line2D(void) {
     }
 }
 
+/* The dust that covers the screen at the press that starts the battle (the user: the effect must come at that very moment, then the
+   way to the battle begins under it, and the dust clears away on it): brown earth smoke, puffs rising and swirling from the bottom, soft at
+   their edges, over a brown veil. t: frames since the press. It is full over the screen at CS_FX_RISE (the way begins there) and has cleared
+   at CS_FX_END. */
+/* One streak of the effect: a solid core across most of its width and only a narrow soft edge on each side (crisp: the user, "very sharp"), from (cx, cy)
+   along (dx, dy), `len` long and `wid` wide. */
+static void Cw_Wisp(f32 cx, f32 cy, f32 dx, f32 dy, f32 len, f32 wid, u32 mid, u32 edge) {
+    static const f32 kFringe = 0.16f; /* (the share of the width, each side, that fades) */
+    f32 hx = dx * len * 0.5f, hy = dy * len * 0.5f, nx = -dy * wid * 0.5f, ny = dx * wid * 0.5f;
+    f32 ix = nx * (1.0f - 2.0f * kFringe), iy = ny * (1.0f - 2.0f * kFringe); /* (the core's half width) */
+
+    Ps_ScreenQuad(cx - hx - nx, cy - hy - ny, cx + hx - nx, cy + hy - ny, cx - hx - ix, cy - hy - iy, cx + hx - ix, cy + hy - iy, edge, edge, mid, mid);
+    Ps_ScreenQuad(cx - hx - ix, cy - hy - iy, cx + hx - ix, cy + hy - iy, cx - hx + ix, cy - hy + iy, cx + hx + ix, cy + hy + iy, mid, mid, mid, mid);
+    Ps_ScreenQuad(cx - hx + ix, cy - hy + iy, cx + hx + ix, cy + hy + iy, cx - hx + nx, cy - hy + ny, cx + hx + nx, cy + hy + ny, mid, mid, edge, edge);
+}
+
+/* The transition of the press, as the speed lines were, in dust: brown earth smoke streaming across the screen from the bottom left to the top
+   right, in quickly and out quickly, with light and dark streaks racing along it. All drawn; nothing of the game's. t: frames since the press. */
+static void Cw_Dust(s32 t) {
+    /* the user's cartoon smoke (28/11; streaks of dust before): its frames, on the same clock: coming in until the
+       screen is covered at CS_FX_RISE (its frame 11), covered a moment, gone by CS_FX_END */
+    s32 n;
+
+    if (!CS_DUST || t < 0 || t >= CS_FX_END) {
+        return;
+    }
+    n = t < CS_FX_RISE ? t * 12 / CS_FX_RISE : t < CS_FX_HOLD ? 12 + (t - CS_FX_RISE) * 2 / (CS_FX_HOLD - CS_FX_RISE) :
+        14 + (t - CS_FX_HOLD) * (TBO_SMOKE_FRAMES - 14) / (CS_FX_END - CS_FX_HOLD);
+    n = n < 0 ? 0 : n >= TBO_SMOKE_FRAMES ? TBO_SMOKE_FRAMES - 1 : n;
+    Ps_Sprite(TBO_SMOKE_BASE + n, Cs_PageX(-4.0f), Cs_PageY(-2.0f), Cs_PageX(516.0f), Cs_PageY(450.0f), 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+}
+
 static void Cw_Draw(void) {
     f32 middle[2];
     s32 line = (sV = sViews[0], Cw_ViewTeamPad(), Cw_LineShown());
     s32 n = 0;
     s32 i;
 
-    middle[0] = 512.0f * 0.61f; /* (the fighter near the roster, as the user asked) */
+    middle[0] = 512.0f * 0.55f; /* (the fighter between the roster and the panels on the right: at 0.61 he stood too
+                                    far right, as the user saw) */
     middle[1] = 0.0f;
     if (!s3D || !Port_NetListShown() || !ChrView_PortStageUp()) {
         /* (until the stage is up: then it covers all of this. Drawn under it every frame before, full screen four times
@@ -2268,6 +2644,10 @@ static void Cw_Draw(void) {
         s32 costume[CS_TEAM_MAX];
         f32 at[CS_TEAM_MAX];
 
+        if (sCine >= 0) { /* the way to the battle: a team in its row, from where it starts; nothing turned by hand */
+            line = sV.isTeam && Cw_TeamCount() > 0;
+            turn = 0.0f;
+        }
         if (!line && (turn > 0.1f || turn < -0.1f)) {
             sYawOf[0] += turn * 0.06f;
             if (sYawOf[0] > 3.14159265f) {
@@ -2304,11 +2684,35 @@ static void Cw_Draw(void) {
         /* (one on one: turned a little more to the right than on a team's select, as the user asked) */
         ChrView_PortStyle(1, Port_SelectEntrance(), (f32)(Port_SelectTurnMilli() - (sV.isTeam ? 0 : 100)) * 0.001f);
         ChrView_PortLineup(n, chara, costume, at);
+        ChrView_PortCinemaPre(sCinePre);
+        ChrView_PortCinema(sCinePre ? -1 : sCine, sCineOpp, sCineOppCostume);
+        if (sCine >= 0) {
+            s32 k;
+
+            sKeepOk = 1;
+            sKeepN = n;
+            sKeepTeam = sV.isTeam;
+            sKeepMiddle[0] = middle[0];
+            sKeepMiddle[1] = middle[1];
+            for (k = 0; k < n && k < 8; k++) {
+                sKeepChara[k] = chara[k];
+                sKeepCostume[k] = costume[k];
+                sKeepAt[k] = at[k];
+            }
+        }
         if (Port_NetListShown()) {
             ChrView_PortFrame(middle, sYawOf, sShownChara, sShownCostume, 0);
         }
     }
-    if (!line && (!s3D || !ChrView_PortVisible(0))) {
+    if (Port_Setting("select_native_ui", 1)) { /* (on since 2026-11-28, the user: crisp menus; select_native_ui = 0 turns it off) */
+        Port_GsMarker(GS_NATIVE_ON); /* (from here to PortCharSel_DrawEnd: the screen's 2D, at the screen's resolution) */
+    }
+    if (sCine >= 0) { /* the way to the battle: only the 3D, and the speed lines over it */
+        Cw_Dust(sCineFx); /* (from the press: the dust covers the screen, the way begins under it, it clears away on it) */
+        Font_FlushAll();
+        return;
+    }
+    if (!line && !s3D) { /* (the portrait only where there is no 3D model at all: with it, none shows before the model comes, the user) */
         sV = sViews[0];
         Cs_Portrait(middle[0], 330.0f);
     }
@@ -2316,14 +2720,23 @@ static void Cw_Draw(void) {
     sV = sViews[0];
     sRed = 0;
     if (line) {
+        Cw_UiLeft();
         Cw_Line2D();
+        Cw_UiOff();
         Font_FlushAll();
         return;
     }
+    Cw_UiLeft();
     Cw_Strip();
     Cw_Grid();
-    Cw_Details();
     Cw_Foot();
+    Cw_UiRight();
+    Cw_Name();
+    Cw_Details();
+    Cw_UiOff();
+    if (sV.done && sCineBlank == 0 && (Port_NetActive() || Port_NetSession())) {
+        Cw_Waiting();
+    }
     if (sDemo > 0 && sTick == 90) { /* testing: the roster's names, by number, once */
         s32 k;
         char nm[128];
@@ -2335,6 +2748,105 @@ static void Cw_Draw(void) {
             fprintf(stderr, "bt3: select: name %d %s / %s\n", (int)k, nm, fm);
         }
     }
+}
+
+/* Two players choosing on one screen (BT4's new select, the same template as one player's: the user, "use the single mode's template, redo it"):
+   each player has the single screen's card with the name and its roster at its full size, the first player's on the left edge, the second's, in
+   red, on the right edge (the roster of the one player's screen takes a third of the width: two of them leave the middle third), and the two
+   fighters stand close together between, large, the camera nearer than on one player's screen. The panels with the forms and the costumes (the
+   single screen's right side) open smaller over the middle, each player's toward his own side. The buttons are drawn once, at the foot. */
+#define CW_SPLIT_K 0.80f       /* each player's card and roster: this size of the single screen's (the user: the menus smaller, side by side with room) */
+#define CW_SPLIT_DK 0.70f      /* the panels of the forms and costumes: this size, under each player's roster */
+#define CW_SPLIT_DY 297.0f
+#define CW_SPLIT_DY_TAB 62.0f  /* the personalization tab (the sets, the costumes), which is tall: the panel goes up over the roster, which is not used then */
+#define CW_SPLIT_ZOOM 0.72f
+/* (the measures of the one player's screen, in the picture's own units, which change with its shape: where the card and the roster end, where the right
+   panel begins and ends, and the margin at the edge; the second player's half is put by them against the right edge) */
+static f32 Cw_SplitCardRight(void) {
+    return Cw_GridRight() + Cs_UnitsAcross(17.0f);
+}
+static f32 Cw_SplitMargin(void) {
+    return Cs_UnitsAcross(25.0f) * CW_SPLIT_K * sUiK;
+}
+static void Cw_SplitCardAffine(s32 i) {
+    f32 k = CW_SPLIT_K * sUiK;
+
+    Ps_SetAffine(k, i == 0 ? 0.0f : 512.0f - Cw_SplitMargin() - k * Cw_SplitCardRight(), 4.0f);
+}
+static void Cw_SplitPanelAffine(s32 i) {
+    f32 k = CW_SPLIT_DK * sUiK;
+    f32 px0 = 512.0f - Cw_X(60.0f) - Cw_X(760.0f); /* (the single screen's right panel: its left and its right) */
+    f32 px1 = 512.0f - Cw_X(60.0f);
+    f32 t = sTabOf[i] < 0.0f ? 0.0f : sTabOf[i] > 1.0f ? 1.0f : sTabOf[i]; /* (as the tab comes in: the panel rises with it) */
+    f32 oy = (CW_SPLIT_DY + (CW_SPLIT_DY_TAB - CW_SPLIT_DY) * t * t * (3.0f - 2.0f * t)) * sUiK;
+
+    Ps_SetAffine(k, i == 0 ? Cw_SplitMargin() - k * px0 : 512.0f - Cw_SplitMargin() - k * px1, oy);
+}
+
+static void Cw_DrawSplit(void) {
+    f32 middle[2];
+    s32 i;
+
+    middle[0] = 512.0f * 0.385f; /* (apart, in the middle: room on both sides for the menus) */
+    middle[1] = 512.0f * 0.615f;
+    if (!s3D || !Port_NetListShown() || !ChrView_PortStageUp()) {
+        Cs_Field();
+    }
+    if (s3D) {
+        ChrView_PortStyle(0, Port_SelectEntrance(), 0.0f); /* (every fighter comes down in the same entrance, and stays) */
+        ChrView_PortSplitZoom(CW_SPLIT_ZOOM); /* (larger, nearer: not as far as it was) */
+        for (i = 0; i < 2; i++) {
+            f32 turn = gPad[Port_NetActive() || Port_NetSession() ? sViews[i].side : 0].gameRight[0];
+
+            if (turn > 0.1f || turn < -0.1f) {
+                sYawOf[i] += turn * 0.06f;
+                if (sYawOf[i] > 3.14159265f) {
+                    sYawOf[i] -= 6.2831853f;
+                } else if (sYawOf[i] < -3.14159265f) {
+                    sYawOf[i] += 6.2831853f;
+                }
+            }
+            sRed = sViews[i].side == 1;
+            Cs_Pedestal(i);
+            sRed = 0;
+        }
+        if (Port_NetListShown()) {
+            ChrView_PortFrame(middle, sYawOf, sShownChara, sShownCostume, 1);
+        }
+    }
+    if (!s3D) { /* (the portrait only where there is no 3D at all) */
+        for (i = 0; i < 2; i++) {
+            sV = sViews[i];
+            Cs_Portrait(middle[i], 230.0f);
+        }
+    }
+    if (Port_Setting("select_native_ui", 1)) {
+        Port_GsMarker(GS_NATIVE_ON); /* (the two halves' menus at the screen's resolution too) */
+    }
+    for (i = 0; i < 2; i++) {
+        sNow = i;
+        sV = sViews[i];
+        sRed = sV.side == 1;
+        Cw_SplitCardAffine(i);
+        Cw_Strip();
+        Cw_Grid();
+        Cw_SplitPanelAffine(i);
+        Cw_Details();
+        Ps_SetAffine(1.0f, 0.0f, 0.0f);
+    }
+    sRed = 0;
+    sNow = 0;
+    sV = sViews[0];
+    {   /* (the buttons: once, in the middle, above the Android button at the bottom edge) */
+        f32 left = CW_GRID_X - Cw_X(10.0f);
+        f32 wide = Cw_X(120.0f) + Cw_SayW((char *)Cs_Words(W_OK), 52.0f) + Cw_X(26.0f) + Cw_X(120.0f) + Cw_SayW((char *)Cs_Words(W_BACK), 52.0f);
+        f32 mid = Cw_RowY(CW_ROWS, 0) + 34.0f;
+
+        Ps_SetAffine(sUiK, 256.0f - sUiK * (left + wide * 0.5f), 448.0f * 0.80f - sUiK * mid);
+        Cw_Foot();
+        Cw_UiOff();
+    }
+    Font_FlushAll();
 }
 
 static f32 Cs_GridWidth(void) {
@@ -2378,7 +2890,7 @@ void PortCharSel_Draw(void) {
     /* (Always drawn, also on a blank run again: the game's own picture is off, and the list of the last such blank is
        shown. Left out it was a black picture at every rollback. The renderer discards the others.) */
     Ps_PageSet();
-    sWide = !sSplit && !sNarrow && gPortVariant != 0;
+    sWide = !sNarrow && gPortVariant != 0; /* (the two halves too: Cw_DrawSplit) */
     if (sDemo > 0) {
         sViews[0].chara = sShownChara[0]; /* (testing: what the grid and the name show follow the fighters shown) */
         sViews[0].col = sDemoAt % MCHR_COLS;
@@ -2391,13 +2903,18 @@ void PortCharSel_Draw(void) {
         sTextWide = (1220.0f / 448.0f) * (512.0f - 2.0f * Ps_Left()) / (2712.0f * PS_UNIT_X * Port_MenuTextNarrow());
         Ps_SetTextKind(4);
         Ps_SetTextExact(1);
-        Cw_Draw();
+        if (sSplit) {
+            Cw_DrawSplit();
+        } else {
+            Cw_Draw();
+        }
         Font_FlushAll();
         Ps_SetTextKind(0);
         Ps_SetTextExact(0);
         return;
     }
     ChrView_PortStyle(0, Port_SelectEntrance(), 0.0f); /* (BT4: every fighter comes down in the same entrance, and stays) */
+    ChrView_PortSplitZoom(0.8f); /* (the older halves, as they were) */
     sides = sSplit ? 2 : 1;
     /* each fighter in the middle of the room next to its roster */
     if (sSplit) {
@@ -2488,7 +3005,16 @@ void PortCharSel_DrawItems(void) {
         if (sWide) {
             Ps_SetTextKind(4);
             Ps_SetTextExact(1);
+            if (sSplit) {
+                sNow = i;
+                Cw_SplitPanelAffine(i);
+            }
+            if (!sSplit) {
+                Cw_UiRight();
+            }
             Cw_Items(sViews[i].side);
+            Cw_UiOff();
+            sNow = 0;
             Ps_SetTextKind(0);
             Ps_SetTextExact(0);
         } else {
@@ -2500,6 +3026,43 @@ void PortCharSel_DrawItems(void) {
 }
 
 void PortCharSel_DrawEnd(void) {
+    Port_GsMarker(GS_NATIVE_OFF);
     Port_GsMarker(GS_WHOLE_OFF);
 }
 #endif
+
+/* The way to the battle as the battle's loading screen (Load_RunBlocking): one frame of it, the viewer's world kept
+   up past the select. */
+s32 PortCharSel_CineHold(void) {
+    return sCineHold;
+}
+s32 PortCharSel_CineLoadFrame(void) {
+    if (!sCineHold) {
+        return 0;
+    }
+    if (sCine < CS_CINE_END + 600) {
+        sCine++;
+    }
+    fprintf(stderr, "bt3: cine: load frame %d\n", (int)sCine); /* (measured, for the recordings) */
+    Port_MenuScene3D(1);
+    ChrView_PortStyle(1, Port_SelectEntrance(), (f32)(Port_SelectTurnMilli() - (sKeepTeam ? 0 : 100)) * 0.001f);
+    ChrView_PortLineup(sKeepN, sKeepChara, sKeepCostume, sKeepAt);
+    ChrView_PortCinema(sCine, sCineOpp, sCineOppCostume);
+    ChrView_PortFrame(sKeepMiddle, sYawOf, sShownChara, sShownCostume, 0);
+    Cw_Dust(sCineFx);
+    Font_FlushAll();
+    return 1;
+}
+s32 PortCharSel_CineLoadDone(void) {
+    return !sCineHold || sCine >= CS_CINE_END;
+}
+void PortCharSel_CineFinish(void) {
+    if (!sCineHold) {
+        return;
+    }
+    sCineHold = 0;
+    ChrView_PortEnd();
+    Port_MenuScene3D(0);
+    sCine = -1;
+    s3D = 0;
+}

@@ -42,6 +42,7 @@ char gPortMoviePath[512]; /* host path of the movie file opened last */
 int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size);
 extern void *Port_LowAlloc(size_t size); /* plat_mem.c */
 extern void Port_LowFree(void *addr);
+extern const char *Port_ModRedirect(const char *rel); /* plat_mods.c */
 
 static const char *root(void) {
     const char *r = getenv("BT3_DATA");
@@ -130,8 +131,15 @@ int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size) {
             snprintf(rel, sizeof(rel), "%s", a);
         }
     }
-    snprintf(out, (size_t)size, "%s/mods/%s", root(), rel);
-    fp = fopen(out, "rb");
+    fp = NULL;
+    if (Port_ModRedirect(rel) != NULL) { /* a mod that is on has this file (plat_mods.c) */
+        snprintf(out, (size_t)size, "%s", Port_ModRedirect(rel));
+        fp = fopen(out, "rb");
+    }
+    if (fp == NULL) {
+        snprintf(out, (size_t)size, "%s/mods/%s", root(), rel);
+        fp = fopen(out, "rb");
+    }
     if (fp == NULL) {
         snprintf(out, (size_t)size, "%s/%s", root(), rel);
         fp = fopen(out, "rb");
@@ -199,6 +207,22 @@ int ADXF_LoadPartitionNw(int ptid, char *fname, void *dir, void *ptinfo) {
         sPartDir[ptid & 7][n++] = (char)tolower((unsigned char)*p);
     }
     sPartDir[ptid & 7][n] = '\0';
+    /* BT3's three archives are PZS3US0 / 1 / 2. A modified disc whose data moved gives this table another string
+       (a phone's log, 2026-11-27: "pzs3us", and the game asked for its files for ever, a black screen): the
+       archive's own name then, as the disc is installed. */
+    if (!PortGame_IsBT4() && (ptid & 7) < 3) {
+        char want[16];
+        int k;
+
+        snprintf(want, sizeof(want), "pzs3us%d", ptid & 7);
+        for (k = 0; sPartDir[ptid & 7][k] != '\0' && sPartDir[ptid & 7][k] == want[k]; k++) {
+        }
+        if (sPartDir[ptid & 7][k] != '\0' || want[k] != '\0') {
+            fprintf(stderr, "bt3: archive %d is named \"%s\" in this disc's data (a modified disc): %s is used\n", ptid & 7,
+                    sPartDir[ptid & 7], want);
+            snprintf(sPartDir[ptid & 7], sizeof(sPartDir[0]), "%s", want);
+        }
+    }
     return 0;
 }
 
@@ -215,6 +239,17 @@ int Port_FileReadRaw(int ptid, int flid, void *buf, int cap) {
         return 0;
     }
     return (int)Port_FileReadAt(rel, 0, buf, (size_t)cap);
+}
+
+/* The size of that file as the file layer has it (a mod's file under mods/ first, else the disc's): -1 if there is none.
+   (src/sys/file.c File_PortSize: the character selects' viewer, for a mod's file larger than its buffer.) */
+int Port_FileSizeRaw(int ptid, int flid) {
+    char rel[128];
+    long size;
+
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    size = Port_FileSize(rel);
+    return size < 0 ? -1 : size > 0x7FFFFFFF ? 0x7FFFFFFF : (int)size;
 }
 
 /* The same on a thread of their own (plat_fcache.c Port_FcacheReadStart: its table is the host's, not the game's state

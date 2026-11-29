@@ -37,9 +37,12 @@ You need your own disc image (`.iso`) for each game:
 - **BT2 CPU/VIF/IPU acceleration**: direct RAM access + native `memcpy` in generated code, whole V4-32 quadword VIF1 copy, and 2.4× faster IPU video decoding (-14% to -20% CPU frame time measured on Mi A3).
 - **Auto-revert crashing custom GPU drivers**: if a custom Vulkan driver crashes before frame 0, it is automatically disabled on the next launch with a clear warning.
 
-## Fixes & Online Improvements
-- **BT3 crash fix** in `PortMapSel_Draw` / `Sprite_DrawPicture` when stage preview texture is not ready.
-- **Scrollable error/crash log dialogs** so full logs can always be read on phones.
-- **Lua script mods** support in BT3 (`Mods → Scripts`) with built-in examples.
-- **Online improvements**: BT4 Dragon Net online & new Trunks online UI, BT3 30s timeout for unresponsive paired rivals, BT4 desynced Ranked match ends without point penalty.
-- **CI / Release workflow**: hardened `android.yml` & `android-beta.yml` to bundle and verify all 3 engines (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) before creating releases.
+## New Modes, Fixes & Online (Full 1.0.2-Regulus Integration)
+- **Z Warriors in BT3 (Fighter Editor + Z Warriors Online)**: create, customize, paint and battle online with custom warriors, including the new animated Shin name screen (direct touch + phone keyboard), Granola Mod save fix, and gamepad/touch navigation.
+- **New Scouter Stage Select in BT3** (1v1 & Team Battle): animated opening, spinning column, target lock-on tracker, and music list on Square.
+- **Redesigned BT3 Tag Team Menu + 2v2 Quick Match**: animated arena, Goku film, tilted plaques, *CAUTION!* BGM, direct entry in BT3's main menu, and 2v2 Quick Match queue on Dragon Net.
+- **Upgraded Dragon Net**: animated Raditz screen, new profile page (Square opens full rankings), BT3 30s timeout for unresponsive paired rivals, and proximity-first matchmaking.
+- **Upgraded BT4 Online & Character Select**: redesigned character select with large portraits, entrance smoke, depth-grouped team preview and closer camera; compact upper-right Ranked medal, Quick Match radar, 10 profile achievements, rematch disconnect fix, and desynced Ranked ending without point penalty.
+- **Mod Manager 2 + Lua Script Mods** in BT3 (`Mods → Scripts`) with built-in examples and Photo/Capture support.
+- **Logs & Usability**: scrollable error/crash log dialogs, fixed log export (no longer writes empty files rejected by Discord), and BT3 menu tap support even with touch controls hidden.
+- **CI / Release workflow**: hardened `android.yml` & `android-beta.yml` to build release separately from `-PsideBySide` and verify all 3 engines (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) before creating releases.

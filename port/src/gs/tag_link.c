@@ -30,6 +30,7 @@ typedef int socklen_t;
 #include <errno.h>
 #define closesocket close
 #endif
+#include "net_match.h" /* (MATCH_BACKGROUND_POLL_MS) */
 #include "net_relay.h"
 #include "tag_link.h"
 #ifndef _WIN32
@@ -54,7 +55,8 @@ extern const char *Port_FileRoot(void);
 #define TL_CANDS 10
 #define TL_MEMBERS 24
 
-enum { T_SYN = 1, T_SYNACK, T_DATA, T_ACK, T_FIN, T_PUNCH };
+enum { T_SYN = 1, T_SYNACK, T_DATA, T_ACK, T_FIN, T_PUNCH, T_DGRAM };
+#define TL_DGRAMS 32 /* datagrams come in and not yet read (T_DGRAM: outside the stream, no order, no resending) */
 
 typedef struct {
     uint8_t data[TL_PIECE];
@@ -83,6 +85,9 @@ typedef struct {
     uint32_t fastSeq;    /* the piece last sent again early (the other side had later ones), and when */
     Uint64 fastAt;
     int viaRelay;        /* (for the log: the way now used) */
+    int ackOwed;         /* a DATA came in and nothing has carried its acknowledgement back yet (TagLink_FlushAcks) */
+    uint8_t dgram[TL_DGRAMS][TL_PIECE]; /* T_DGRAM that came in (a ring: the oldest goes when it is full) */
+    int dgramLen[TL_DGRAMS], dgramHead, dgramN;
 } Conn;
 
 typedef struct {
@@ -446,10 +451,28 @@ static void send_raw(const uint8_t *pkt, int len, const TlAddr *to) {
     }
 }
 
+/* The same address and port (IPv4, IPv6, or the room relay's stand-in addresses). */
+static int same_addr(const TlAddr *a, const TlAddr *b) {
+    if (a->sa.sa_family != b->sa.sa_family) {
+        return 0;
+    }
+    if (a->sa.sa_family == AF_INET6) {
+        return a->v6.sin6_port == b->v6.sin6_port && SDL_memcmp(&a->v6.sin6_addr, &b->v6.sin6_addr, sizeof(a->v6.sin6_addr)) == 0;
+    }
+    return a->v4.sin_port == b->v4.sin_port && a->v4.sin_addr.s_addr == b->v4.sin_addr.s_addr;
+}
+
 static void send_packet(Conn *c, int type, uint32_t seq, const uint8_t *data, int len, const TlAddr *to) {
     uint8_t pkt[TL_HEAD + TL_PIECE];
     uint32_t sack = 0;
     int i;
+    /* Every packet carries what came in (rcvNext and sack, below), so one sent by the connection's way pays the
+       acknowledgement owed. One sent elsewhere does not: a guest on the room's relay sends a SYN to the owner's direct
+       addresses every second, and those often reach nobody. Taken as paid, the owed acknowledgement was not sent at
+       the end of the pump (TagLink_FlushAcks), and the other side sent its pieces again after its timeout. */
+    if (to == NULL || same_addr(to, &c->to)) {
+        c->ackOwed = 0;
+    }
     for (i = 0; i < 32; i++) {
         const Piece *r = &c->rx[(c->rcvNext + 1 + (uint32_t)i) & (TL_WINDOW - 1)];
         if (r->used) {
@@ -597,6 +620,24 @@ static void take_ack(Conn *c, uint32_t ack, uint32_t sack) {
     }
 }
 
+/* The pieces that came in order, from the window into the inbox, as far as the inbox has room. Also after the game reads
+   the inbox (TagLink_Recv): run only when a DATA arrived, as before, a piece that found the inbox full stayed in the window
+   for good once the other side had nothing more to send (it had every piece acknowledged, the sack saying this side had
+   them): the stream stood still with that piece and all after it (PC harness 2026-11-15, port/tools/taglink_test with 20%
+   loss: a 300 KB echo stopped at 289 of 307 pieces, 2 runs in 29). */
+static void deliver(Conn *c) {
+    for (;;) {
+        Piece *r = &c->rx[c->rcvNext & (TL_WINDOW - 1)];
+        if (!r->used || c->inN + r->len > TL_INBOX) {
+            break;
+        }
+        SDL_memcpy(c->inbox + c->inN, r->data, (size_t)r->len);
+        c->inN += r->len;
+        r->used = 0;
+        c->rcvNext++;
+    }
+}
+
 static void take_data(Conn *c, uint32_t seq, const uint8_t *data, int len) {
     if ((int32_t)(seq - c->rcvNext) < 0 || (int32_t)(seq - c->rcvNext) >= TL_WINDOW) {
         return; /* (old: acknowledged again below; too far ahead: sent again later) */
@@ -609,16 +650,7 @@ static void take_data(Conn *c, uint32_t seq, const uint8_t *data, int len) {
             r->used = 1;
         }
     }
-    for (;;) {
-        Piece *r = &c->rx[c->rcvNext & (TL_WINDOW - 1)];
-        if (!r->used || c->inN + r->len > TL_INBOX) {
-            break;
-        }
-        SDL_memcpy(c->inbox + c->inN, r->data, (size_t)r->len);
-        c->inN += r->len;
-        r->used = 0;
-        c->rcvNext++;
-    }
+    deliver(c);
 }
 
 /* One packet of the room (from the socket, or from the relay: tag_link_relay below), from `from`. */
@@ -694,9 +726,22 @@ static void take_packet(uint8_t *pkt, int len, TlAddr from) {
             return;
         }
         take_ack(c, get32(pkt + 13), get32(pkt + 17));
+        if (type == T_DGRAM && c->state == TK_LINK_OPEN) { /* (its header's acknowledgement counts, as any packet's) */
+            int at;
+            if (c->dgramN == TL_DGRAMS) { c->dgramHead = (c->dgramHead + 1) % TL_DGRAMS; c->dgramN--; }
+            at = (c->dgramHead + c->dgramN) % TL_DGRAMS;
+            SDL_memcpy(c->dgram[at], pkt + TL_HEAD, (size_t)dlen); c->dgramLen[at] = dlen; c->dgramN++;
+            return;
+        }
         if (type == T_DATA && c->state == TK_LINK_OPEN) {
             take_data(c, get32(pkt + 9), pkt + TL_HEAD, dlen);
-            send_packet(c, T_ACK, 0, NULL, 0, NULL);
+            /* Acknowledged by the next packet that goes to this connection, whatever it is: every header carries rcvNext
+               and sack. A bare ACK for each DATA, as before, doubled the packets: a host of ten received ~1,650 a second,
+               half of them these ACKs, and every guest sent one per piece it got (PC harness, 2026-11-15: -48% packets
+               received by the host, -40% sent by a guest, same speed and retransmissions). The ACK still goes alone when
+               nothing else went out by the end of tag_net.c's pump (TagLink_FlushAcks), so it is never later than before
+               by more than that pump's own sending. */
+            c->ackOwed = 1;
         }
     }
 }
@@ -921,6 +966,8 @@ static void say_error(const char *answer, const char *what) {
         set_status("That room is for another version of the mod.");
     } else if (SDL_strcmp(e, "full") == 0) {
         set_status("That room is full.");
+    } else if (SDL_strcmp(e, "official") == 0 || SDL_strcmp(e, "time") == 0) {
+        set_status("Online play is only for the official Dragon Rage. Update it from the official page.");
     } else {
         char line[120];
         SDL_snprintf(line, sizeof(line), "The online service refused (%s: %s).", what, e);
@@ -1012,30 +1059,105 @@ static void take_members(const char *json) {
     SDL_UnlockMutex(L.lock);
 }
 
+/* The wait before the next poll after one that brought nothing usable (no answer, or the service's own error): 2 s,
+   doubling to 20 s, which stays under the service's 45 s without a poll after which it forgets a member. */
+static Uint64 poll_retry(int *failures) {
+    Uint64 wait = 2000ull << (*failures < 4 ? *failures : 4);
+    (*failures)++;
+    return wait > 20000 ? 20000 : wait;
+}
+
+/* A room's service thread can still be at work (an HTTP request, STUN, the relay's allocation: seconds) when its room
+   is left and the next one begins (TagLink_Stop does not wait for it). Nothing it does may then reach the new room:
+   - "busy" and sAllocating hold the number (+1) of the room that set them, are set only while that room is the
+     current one and cleared only by it, all under L.lock as TagLink_Stop's change of room (P3: an old allocation's end
+     cleared the new room's "busy" in the middle of its STUN, whose answer the game thread then read and lost);
+   - the room's sockets belong to its thread while it runs: TagLink_Stop leaves them to it, and it closes them as it
+     ends (closed at once, their number went to the new room's socket, which the old allocation then sent on);
+   - one relay allocation at a time (Relay_AllocateVia starts by clearing net_relay.c's one state), and one opening of
+     the room's relay WebSocket at a time, none by a thread whose room is gone. */
+typedef struct { int gen, sock, sock6, running, closeOnExit; } ServiceArgs;
+static ServiceArgs *sService;           /* the current room's thread (under L.lock) */
+static SDL_Mutex *sAllocLock, *sRelayOpenLock;
+static void owned_set(SDL_AtomicInt *flag, int mine, int on) {
+    SDL_LockMutex(L.lock);
+    if (!on) {
+        if (SDL_GetAtomicInt(flag) == mine + 1) {
+            SDL_SetAtomicInt(flag, 0);
+        }
+    } else if (SDL_GetAtomicInt(&L.gen) == mine) {
+        SDL_SetAtomicInt(flag, mine + 1);
+    }
+    SDL_UnlockMutex(L.lock);
+}
+/* relay_open for a room's thread: one at a time, and not once its room is gone */
+static int relay_open_for(int mine, const char *url) {
+    int ok = 0;
+    SDL_LockMutex(sRelayOpenLock);
+    if (SDL_GetAtomicInt(&L.gen) == mine) {
+        ok = relay_open(url);
+    }
+    SDL_UnlockMutex(sRelayOpenLock);
+    return ok;
+}
+
+/* A room the quick 2 vs 2 queue made at the service (TagQuick_*): its code, this player's key and place are already known, so the
+   room is not made (/v1/host) or joined (/v1/join) but taken as it is. Set by TagLink_Adopt before TagLink_Host / TagLink_Join. */
+static struct { int on; char code[16]; char key[48]; int id; } sAdopt;
+
+void TagLink_Adopt(const char *code, const char *key, int id) {
+    SDL_memset(&sAdopt, 0, sizeof(sAdopt));
+    SDL_strlcpy(sAdopt.code, code != NULL ? code : "", sizeof(sAdopt.code));
+    SDL_strlcpy(sAdopt.key, key != NULL ? key : "", sizeof(sAdopt.key));
+    sAdopt.id = id;
+    sAdopt.on = sAdopt.code[0] && sAdopt.key[0];
+}
+
 #define STOPPED() (SDL_GetAtomicInt(&L.gen) != mine)
-static int SDLCALL service_thread(void *arg) {
+static int service_run(int mine, int sock) {
     char pub[64] = "", lan[64] = "", relay[64] = "", addrs[256], body[1024], answer[4096], name[48], code[16], key[48];
-    int mine = (int)(intptr_t)arg, sock = L.sock, hosting = L.hosting;
+    int hosting = L.hosting;
     struct sockaddr_in me;
     socklen_t ml = sizeof(me);
     Uint64 lastPoll = 0, relayAsked = 0, relayRetry = 0;
     Uint64 pollEvery = 2000; /* (one a second was 60 a minute for each open room, on a free Worker) */
-    int relayRefused = 0, relayWait = 5000, got;
+    int relayRefused = 0, relayWait = 5000, got, pollFailures = 0;
     char ws[400];
-    getsockname(L.sock, (struct sockaddr *)&me, &ml);
-    SDL_SetAtomicInt(&L.busy, 1);
+    getsockname(sock, (struct sockaddr *)&me, &ml);
+    owned_set(&L.busy, mine, 1);
     set_status("Finding this device's internet address...");
-    TagLink_Stun(L.sock, pub, sizeof(pub));
+    TagLink_Stun(sock, pub, sizeof(pub));
+    owned_set(&L.busy, mine, 0);
     if (STOPPED()) { /* (the room is gone, another may have begun: nothing below is this thread's any more) */
         return 0;
     }
-    SDL_SetAtomicInt(&L.busy, 0);
     TagLink_Lan(ntohs(me.sin_port), lan, sizeof(lan));
     { char v6[80]; own_ipv6(v6, sizeof(v6));
       fprintf(stderr, "taglink: addresses: internet %s, own network %s, IPv6 %s\n", pub[0] ? pub : "(not found)", lan[0] ? lan : "(none)", v6[0] ? v6 : "(none)"); }
     my_addrs(addrs, sizeof(addrs), pub, lan, NULL);
     SDL_strlcpy(name, L.name, sizeof(name));
-    if (L.hosting) {
+    if (sAdopt.on) { /* (a room of the quick queue: taken as the service made it; this device's real addresses go to it now) */
+        char line[96];
+        SDL_snprintf(code, sizeof(code), "%s", sAdopt.code);
+        SDL_snprintf(key, sizeof(key), "%s", sAdopt.key);
+        SDL_strlcpy(L.code, code, sizeof(L.code));
+        SDL_strlcpy(L.key, key, sizeof(L.key));
+        if (L.hosting) {
+            L.tag = (uint32_t)SDL_atoi(L.code);
+        } else {
+            L.myId = sAdopt.id;
+        }
+        sAdopt.on = 0;
+        SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":%s}", code, key, addrs);
+        post("addrs", body, answer, sizeof(answer));
+        if (STOPPED()) {
+            return 0;
+        }
+        L.codeReady = 1;
+        SDL_snprintf(line, sizeof(line), L.hosting ? "Online room code: %s" : "Reaching the room's owner...", L.code);
+        set_status(line);
+        fprintf(stderr, "taglink: quick room %s taken (%s)\n", L.code, L.hosting ? "owner" : "member");
+    } else if (L.hosting) {
         set_status("Creating the online room...");
         SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"name\":\"%s\",\"addrs\":%s}", L.version, name, addrs);
         if (!post("host", body, answer, sizeof(answer)) || !json_str(answer, "code", code, sizeof(code)) || !json_str(answer, "key", key, sizeof(key))) {
@@ -1087,7 +1209,7 @@ static int SDLCALL service_thread(void *arg) {
     }
     SDL_snprintf(ws, sizeof(ws), "%s/v1/ws?code=%s&key=%s", L.url, code, key);
     { /* the room's relay at the service: for players whose networks keep them from reaching each other directly */
-        if (relay_open(ws)) {
+        if (relay_open_for(mine, ws)) {
             if (STOPPED()) {
                 if (!L.active) {
                     relay_close();
@@ -1101,14 +1223,14 @@ static int SDLCALL service_thread(void *arg) {
         }
     }
     while (!STOPPED()) {
-        extern volatile int gPortInBackground; /* net_match.c: nobody asks the service from the background */
+        extern volatile int gPortInBackground; /* net_match.c: the app is in the background (polls slow down below) */
         Uint64 now = SDL_GetTicks();
         /* The relay is the way left when the direct one fails, so it comes back when it closes (a phone's network drops
            a connection, the service restarts); it stayed closed for the rest of the room. 5 s, then up to a minute.
            (Not from the background, as the polls below.) */
         if (!gPortInBackground && !SDL_GetAtomicInt(&L.relayOn) && now - relayRetry >= (Uint64)relayWait) {
             relayRetry = now;
-            if (relay_open(ws)) {
+            if (relay_open_for(mine, ws)) {
                 if (STOPPED()) {
                     if (!L.active) {
                         relay_close();
@@ -1123,14 +1245,20 @@ static int SDLCALL service_thread(void *arg) {
             }
             now = SDL_GetTicks();
         }
-        if (now - lastPoll < pollEvery || gPortInBackground) {
+        /* In the background the room is still asked about, every MATCH_BACKGROUND_POLL_MS as the rest of the
+           matchmaking does (net_match.c), not every second: never asked, it was gone from the service in under two
+           minutes (the owner sharing its code in another app) and a player lost its place in 45 s. */
+        if (now - lastPoll < (gPortInBackground && pollEvery < MATCH_BACKGROUND_POLL_MS ? MATCH_BACKGROUND_POLL_MS : pollEvery)) {
             SDL_Delay(50);
             continue;
         }
         lastPoll = now;
         SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", code, key);
         if (!post("poll", body, answer, sizeof(answer)) || STOPPED()) {
-            continue; /* (the service was not reached this time: the room goes on) */
+            if (!STOPPED()) {
+                pollEvery = poll_retry(&pollFailures); /* (the service was not reached this time: the room goes on) */
+            }
+            continue;
         }
         /* over the service's limit (HTTP 429, Cloudflare's error 1027): 30 s, doubling up to 10 minutes */
         if (SDL_strstr(answer, "\"http\":429") != NULL || SDL_strstr(answer, "error code: 1027") != NULL) {
@@ -1139,14 +1267,27 @@ static int SDLCALL service_thread(void *arg) {
             fprintf(stderr, "taglink: the service is over its limit: next poll in %d s\n", (int)(pollEvery / 1000));
             continue;
         }
-        pollEvery = 2000;
         if (SDL_strstr(answer, "\"error\"") != NULL) {
-            say_error(answer, "poll");
-            if (!L.hosting) {
-                break;
+            char e[64] = "";
+            /* Only "no room" says the room (or this player's place in it) is gone. Any other refusal of a poll is the
+               service's own trouble ({"error":"unavailable"}: a database or Worker error, HTTP 503), and is asked
+               again. Before, any error ended a player's service thread: it said "leave" to the service and stopped,
+               so one passing 503 took the player off the owner's list and the room's relay for the rest of the room,
+               although the game itself still played over UDP. */
+            if (json_str(answer, "error", e, sizeof(e)) && SDL_strcmp(e, "no room") == 0) {
+                say_error(answer, "poll");
+                if (!L.hosting) {
+                    break;
+                }
+                pollEvery = 2000;
+                continue;
             }
+            pollEvery = poll_retry(&pollFailures);
+            fprintf(stderr, "taglink: the service refused a poll for now (%s): asked again in %d s\n", e, (int)(pollEvery / 1000));
             continue;
         }
+        pollEvery = 2000;
+        pollFailures = 0;
         if (L.hosting) {
             int i, j, waiting = 0, pending = 0;
             take_members(answer);
@@ -1177,21 +1318,33 @@ static int SDLCALL service_thread(void *arg) {
                     if (STOPPED()) {
                         break;
                     }
+                    SDL_LockMutex(sAllocLock);
+                    if (STOPPED()) {
+                        SDL_UnlockMutex(sAllocLock);
+                        break;
+                    }
                     SDL_LockMutex(L.lock);
                     sBoxN = 0;
                     SDL_UnlockMutex(L.lock);
-                    SDL_SetAtomicInt(&sAllocating, 1);
-                    SDL_SetAtomicInt(&L.busy, 1);
+                    owned_set(&sAllocating, mine, 1);
+                    owned_set(&L.busy, mine, 1);
                     got = Relay_AllocateVia(sock, server, user, pass, relay, sizeof(relay), box_take);
-                    SDL_SetAtomicInt(&sAllocating, 0);
+                    owned_set(&sAllocating, mine, 0);
+                    owned_set(&L.busy, mine, 0);
+                    if (STOPPED()) { /* (an address for a room that is gone: given up, net_relay.c's state cleared) */
+                        if (got) {
+                            Relay_Close(sock);
+                        }
+                        SDL_UnlockMutex(sAllocLock);
+                        break;
+                    }
+                    SDL_UnlockMutex(sAllocLock);
                     if (got) {
                         fprintf(stderr, "taglink: relay address %s\n", relay);
                         my_addrs(addrs, sizeof(addrs), pub, lan, relay);
                         SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":%s}", code, key, addrs);
-                        SDL_SetAtomicInt(&L.busy, 0);
                         post("addrs", body, answer, sizeof(answer));
                     } else {
-                        SDL_SetAtomicInt(&L.busy, 0);
                         relay[0] = 0;
                         fprintf(stderr, "taglink: the relay gave no address\n");
                     }
@@ -1216,6 +1369,25 @@ static int SDLCALL service_thread(void *arg) {
     SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", code, key);
     post("leave", body, answer, sizeof(answer)); /* (the room's owner leaving closes it) */
     (void)hosting;
+    return 0;
+}
+
+static int SDLCALL service_thread(void *arg) {
+    ServiceArgs *a = (ServiceArgs *)arg;
+    service_run(a->gen, a->sock);
+    SDL_LockMutex(L.lock);
+    a->running = 0;
+    if (a->closeOnExit) { /* (its room is gone: the sockets TagLink_Stop left to this thread) */
+        closesocket(a->sock);
+        if (a->sock6 >= 0) {
+            closesocket(a->sock6);
+        }
+    }
+    if (sService == a) {
+        sService = NULL;
+    }
+    SDL_UnlockMutex(L.lock);
+    SDL_free(a);
     return 0;
 }
 
@@ -1248,6 +1420,8 @@ static int start(int hosting, const char *code, const char *name, int version, i
     TagLink_Stop();
     if (L.lock == NULL) {
         L.lock = SDL_CreateMutex();
+        sAllocLock = SDL_CreateMutex();
+        sRelayOpenLock = SDL_CreateMutex();
     }
     if (!service_url()) {
         set_status("No online service is set for Tag Team rooms.");
@@ -1306,7 +1480,7 @@ static int start(int hosting, const char *code, const char *name, int version, i
         }
     }
     L.tag = hosting ? 0 : (uint32_t)SDL_atoi(L.code);
-    SDL_SetAtomicInt(&L.busy, 0);
+    SDL_SetAtomicInt(&L.busy, SDL_GetAtomicInt(&L.gen) + 1); /* (this room's thread begins with STUN on its socket) */
     if (!hosting) {
         Conn *c = &L.conn[0];
         conn_reset(c);
@@ -1314,11 +1488,30 @@ static int start(int hosting, const char *code, const char *name, int version, i
         c->id = (uint32_t)SDL_rand_bits() | 1u;
         c->lastIn = SDL_GetTicks();
     }
-    L.thread = SDL_CreateThread(service_thread, "tag-online", (void *)(intptr_t)SDL_GetAtomicInt(&L.gen));
-    if (L.thread != NULL) {
+    {
+        ServiceArgs *a = (ServiceArgs *)SDL_calloc(1, sizeof(ServiceArgs));
+        if (a == NULL) {
+            return 0;
+        }
+        a->gen = SDL_GetAtomicInt(&L.gen);
+        a->sock = L.sock;
+        a->sock6 = L.sock6;
+        a->running = 1;
+        SDL_LockMutex(L.lock);
+        sService = a;
+        SDL_UnlockMutex(L.lock);
+        L.thread = SDL_CreateThread(service_thread, "tag-online", a);
+        if (L.thread == NULL) {
+            SDL_LockMutex(L.lock);
+            sService = NULL;
+            SDL_SetAtomicInt(&L.busy, 0);
+            SDL_UnlockMutex(L.lock);
+            SDL_free(a);
+            return 0;
+        }
         SDL_DetachThread(L.thread); /* (it ends by itself when the room's number changes: TagLink_Stop) */
     }
-    return L.thread != NULL;
+    return 1;
 }
 
 int TagLink_Host(const char *name, int version) {
@@ -1330,15 +1523,26 @@ int TagLink_Join(const char *code, const char *name, int version, int watch) {
 }
 
 void TagLink_Stop(void) {
-    int i;
+    int i, handed = 0;
+    if (L.lock != NULL) {
+        SDL_LockMutex(L.lock); /* (the change of room and the room-owned flags together: owned_set) */
+    }
     SDL_AddAtomicInt(&L.gen, 1); /* (the room's thread says "leave" to the service and ends, by itself) */
+    SDL_SetAtomicInt(&L.busy, 0);
+    SDL_SetAtomicInt(&sAllocating, 0);
+    if (sService != NULL && sService->running) { /* (its sockets are closed by that thread as it ends) */
+        sService->closeOnExit = 1;
+        handed = 1;
+    }
+    sService = NULL;
+    if (L.lock != NULL) {
+        SDL_UnlockMutex(L.lock);
+    }
     if (SDL_GetAtomicInt(&L.relayOn)) {
         SDL_SetAtomicInt(&L.relayOn, 0);
         relay_close();
     }
     L.thread = NULL;
-    SDL_SetAtomicInt(&L.busy, 0);
-    SDL_SetAtomicInt(&sAllocating, 0);
     if (L.sock >= 0) {
         for (i = 0; i < TL_SLOTS; i++) {
             if (L.conn[i].state == TK_LINK_OPEN) {
@@ -1348,10 +1552,12 @@ void TagLink_Stop(void) {
         if (Relay_Active()) {
             Relay_Close(L.sock);
         }
-        closesocket(L.sock);
+        if (!handed) {
+            closesocket(L.sock);
+        }
         L.sock = -1;
     }
-    if (L.sock6 >= 0) {
+    if (L.sock6 >= 0 && !handed) {
         closesocket(L.sock6);
     }
     L.sock6 = -1;
@@ -1370,6 +1576,7 @@ void TagLink_Pump(void) {
     if (!L.active || L.sock < 0) {
         return;
     }
+    TagLink_FlushAcks(); /* (owed since the last pump and not flushed by its caller: never left behind) */
     receive();
     if (!SDL_GetAtomicInt(&L.busy)) {
         if (Relay_Active()) {
@@ -1379,6 +1586,17 @@ void TagLink_Pump(void) {
         timers();
     } else if (SDL_GetAtomicInt(&sAllocating)) {
         timers(); /* (pieces lost meanwhile go again; the relay's own upkeep waits for the allocation) */
+    }
+}
+
+/* The acknowledgements still owed (a DATA came in, nothing went back to that connection since): a bare ACK each. Called at
+   the end of tag_net.c's pump, after its own sending, which carries most of them for nothing. */
+void TagLink_FlushAcks(void) {
+    int i;
+    for (i = 0; i < TL_SLOTS; i++) {
+        if (L.conn[i].state == TK_LINK_OPEN && L.conn[i].ackOwed && L.sock >= 0) {
+            send_packet(&L.conn[i], T_ACK, 0, NULL, 0, NULL);
+        }
     }
 }
 
@@ -1435,6 +1653,13 @@ int TagLink_Recv(int slot, void *out, int max) {
     SDL_memcpy(out, c->inbox, (size_t)n);
     SDL_memmove(c->inbox, c->inbox + n, (size_t)(c->inN - n));
     c->inN -= n;
+    {
+        uint32_t before = c->rcvNext;
+        deliver(c); /* (room again: pieces that waited in the window for it) */
+        if (c->rcvNext != before) {
+            c->ackOwed = 1; /* (the other side hears of them at the end of this pump: TagLink_FlushAcks) */
+        }
+    }
     return n;
 }
 
@@ -1457,4 +1682,218 @@ void TagLink_Status(char *out, int size, char *code, int codeSize) {
     SDL_strlcpy(out, L.status, (size_t)size);
     SDL_strlcpy(code, L.active && L.codeReady ? L.code : "", (size_t)codeSize);
     SDL_UnlockMutex(L.lock);
+}
+
+/* A datagram to the other side of a connection: outside the stream (never held behind a lost piece, never sent again).
+   The caller makes its own redundancy. -1: no such connection, 0: not open yet. */
+int TagLink_SendDatagram(int slot, const void *data, int len) {
+    Conn *c;
+    if (slot < 0 || slot >= TL_SLOTS || len <= 0 || len > TL_PIECE) {
+        return -1;
+    }
+    c = &L.conn[slot];
+    if (c->state != TK_LINK_OPEN) {
+        return c->state == TK_LINK_CLOSED || c->state == TK_LINK_FREE ? -1 : 0;
+    }
+    send_packet(c, T_DGRAM, 0, (const uint8_t *)data, len, NULL);
+    return len;
+}
+int TagLink_RecvDatagram(int slot, void *out, int max) {
+    Conn *c;
+    int n;
+    if (slot < 0 || slot >= TL_SLOTS) {
+        return -1;
+    }
+    c = &L.conn[slot];
+    if (c->dgramN == 0) {
+        return 0;
+    }
+    n = c->dgramLen[c->dgramHead] < max ? c->dgramLen[c->dgramHead] : max;
+    SDL_memcpy(out, c->dgram[c->dgramHead], (size_t)n);
+    c->dgramHead = (c->dgramHead + 1) % TL_DGRAMS;
+    c->dgramN--;
+    return n;
+}
+
+/* The connection's measured round trip in ms, or -1 while nothing has been measured yet (its first guess, 150 ms, is not
+   a measure). For the prototype's first input delay of a match. */
+int TagLink_RttMs(int slot) {
+    Conn *c;
+    if (slot < 0 || slot >= TL_SLOTS) {
+        return -1;
+    }
+    c = &L.conn[slot];
+    return c->state == TK_LINK_OPEN && c->lastSample != 0 ? c->srtt : -1;
+}
+
+
+/* ---- the quick 2 vs 2 queue (port/tagnet-worker: /v1/quick, /v1/quickpoll, /v1/quickleave) ----
+ * A ticket at the service while four players are found; then the room it made is taken (TagLink_Adopt). A thread of its own: its requests take a
+ * while. The screens read it with TagQuick_Poll. Without the service's side of it (an older Worker answers "bad request") it says so and stops. */
+static struct {
+    SDL_Mutex *lock;
+    SDL_AtomicInt gen;
+    int version;
+    char name[48];
+    TagQuickState st;
+} Q;
+
+static void q_set(int phase, const char *error) {
+    SDL_LockMutex(Q.lock);
+    Q.st.phase = phase;
+    SDL_strlcpy(Q.st.error, error != NULL ? error : "", sizeof(Q.st.error));
+    SDL_UnlockMutex(Q.lock);
+}
+
+/* The answer of /v1/quick or /v1/quickpoll into the state: matched (its room), waiting (how many), or an error (0: could not read). */
+static int q_take(const char *answer) {
+    char state[24], e[64];
+    if (json_str(answer, "error", e, sizeof(e))) {
+        q_set(3, SDL_strcmp(e, "version") == 0 ? "The service does not take this version yet."
+              : SDL_strcmp(e, "busy") == 0 ? "Too many searches from this network."
+              : SDL_strcmp(e, "official") == 0 || SDL_strcmp(e, "time") == 0 ? "Online play is only for the official Dragon Rage."
+              : SDL_strcmp(e, "bad request") == 0 ? "The service does not have the 2 vs 2 search yet."
+              : SDL_strcmp(e, "no ticket") == 0 ? "The search was dropped. Try again." : "The service refused the search.");
+        return 0;
+    }
+    if (!json_str(answer, "state", state, sizeof(state))) {
+        q_set(3, answer[0] ? "The online service gave an unexpected answer." : "The online service could not be reached.");
+        return 0;
+    }
+    SDL_LockMutex(Q.lock);
+    if (SDL_strcmp(state, "matched") == 0) {
+        const char *p = SDL_strstr(answer, "\"players\":[");
+        int n = 0;
+        Q.st.phase = 2;
+        Q.st.role = json_int(answer, "role", 0);
+        Q.st.team = json_int(answer, "team", 0);
+        Q.st.id = json_int(answer, "id", 0);
+        json_str(answer, "code", Q.st.code, sizeof(Q.st.code));
+        json_str(answer, "roomKey", Q.st.roomKey, sizeof(Q.st.roomKey));
+        SDL_memset(Q.st.have, 0, sizeof(Q.st.have));
+        while (p != NULL && n < 4 && (p = SDL_strstr(p, "{\"role\":")) != NULL) {
+            int role = json_int(p, "role", -1);
+            if (role >= 0 && role < 4) {
+                json_str(p, "name", Q.st.names[role], sizeof(Q.st.names[role]));
+                Q.st.have[role] = 1;
+            }
+            p += 8;
+            n++;
+        }
+    } else {
+        Q.st.phase = 1;
+        Q.st.waiting = json_int(answer, "waiting", 0);
+        Q.st.need = json_int(answer, "need", 4);
+    }
+    SDL_UnlockMutex(Q.lock);
+    return 1;
+}
+
+static int SDLCALL quick_thread(void *arg) {
+    int mine = (int)(intptr_t)arg, ok;
+    char body[512], answer[4096], ticket[64] = "", key[64] = "";
+    Uint64 last = 0;
+    SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"name\":\"%s\",\"addrs\":[]}", Q.version, Q.name);
+    answer[0] = 0;
+    ok = post("quick", body, answer, sizeof(answer));
+    if (SDL_GetAtomicInt(&Q.gen) != mine) {
+        if (ok && json_str(answer, "ticket", ticket, sizeof(ticket)) && json_str(answer, "key", key, sizeof(key))) {
+            SDL_snprintf(body, sizeof(body), "{\"ticket\":\"%s\",\"key\":\"%s\"}", ticket, key);
+            post("quickleave", body, answer, sizeof(answer));
+        }
+        return 0;
+    }
+    if (!ok || !q_take(answer) || !json_str(answer, "ticket", ticket, sizeof(ticket)) || !json_str(answer, "key", key, sizeof(key))) {
+        if (Q.st.phase != 3) {
+            q_set(3, "The online service could not be reached.");
+        }
+        return 0;
+    }
+    while (SDL_GetAtomicInt(&Q.gen) == mine && Q.st.phase == 1) {
+        Uint64 now = SDL_GetTicks();
+        if (now - last >= 2000) {
+            last = now;
+            SDL_snprintf(body, sizeof(body), "{\"ticket\":\"%s\",\"key\":\"%s\"}", ticket, key);
+            answer[0] = 0;
+            if (post("quickpoll", body, answer, sizeof(answer)) && SDL_GetAtomicInt(&Q.gen) == mine) {
+                q_take(answer);
+            } else if (SDL_GetAtomicInt(&Q.gen) == mine && !answer[0]) { /* (no answer: tried again at the next poll; the ticket lives 20 s) */
+            }
+        }
+        SDL_Delay(100);
+    }
+    if (SDL_GetAtomicInt(&Q.gen) != mine && Q.st.phase != 2) { /* (cancelled while it waited: the ticket is given up) */
+        SDL_snprintf(body, sizeof(body), "{\"ticket\":\"%s\",\"key\":\"%s\"}", ticket, key);
+        post("quickleave", body, answer, sizeof(answer));
+    }
+    return 0;
+}
+
+int TagQuick_Start(const char *name, int version) {
+    SDL_Thread *t;
+    char *c;
+    if (Q.lock == NULL) {
+        Q.lock = SDL_CreateMutex();
+    }
+    if (L.lock == NULL) {
+        L.lock = SDL_CreateMutex();
+    }
+    TagQuick_Cancel();
+    SDL_LockMutex(Q.lock);
+    SDL_memset(&Q.st, 0, sizeof(Q.st));
+    Q.st.phase = 1;
+    Q.st.need = 4;
+    SDL_UnlockMutex(Q.lock);
+    if (!service_url()) {
+        q_set(3, "No online service is set for the 2 vs 2.");
+        return 0;
+    }
+    Q.version = version;
+    SDL_strlcpy(Q.name, name != NULL ? name : "", sizeof(Q.name));
+    for (c = Q.name; *c; c++) {
+        if (*c == '"' || *c == '\\' || (unsigned char)*c < ' ') {
+            *c = ' ';
+        }
+    }
+    t = SDL_CreateThread(quick_thread, "tag-quick", (void *)(intptr_t)SDL_GetAtomicInt(&Q.gen));
+    if (t == NULL) {
+        q_set(3, "The search could not start.");
+        return 0;
+    }
+    SDL_DetachThread(t);
+    return 1;
+}
+
+void TagQuick_Poll(TagQuickState *out) {
+    if (Q.lock == NULL) {
+        SDL_memset(out, 0, sizeof(*out));
+        return;
+    }
+    SDL_LockMutex(Q.lock);
+    *out = Q.st;
+    SDL_UnlockMutex(Q.lock);
+}
+
+/* The search is given up (the thread leaves the ticket). A found room is kept: it is taken with TagLink_Adopt. */
+void TagQuick_Cancel(void) {
+    if (Q.lock == NULL) {
+        return;
+    }
+    SDL_AddAtomicInt(&Q.gen, 1);
+    SDL_LockMutex(Q.lock);
+    if (Q.st.phase != 2) {
+        SDL_memset(&Q.st, 0, sizeof(Q.st));
+    }
+    SDL_UnlockMutex(Q.lock);
+}
+
+/* After the room was taken (or left): the quick state is cleared. */
+void TagQuick_Clear(void) {
+    if (Q.lock == NULL) {
+        return;
+    }
+    SDL_AddAtomicInt(&Q.gen, 1);
+    SDL_LockMutex(Q.lock);
+    SDL_memset(&Q.st, 0, sizeof(Q.st));
+    SDL_UnlockMutex(Q.lock);
 }

@@ -1573,6 +1573,51 @@ static const char *song_name(int v) {
     return trc("song", "Locked"); /* 0x19, and the disc's four "********" */
 }
 
+/* The stage select's names (src/menu/port_stagesel.c), copied into its buffer in the menus' language (Port_TagText):
+   kind 0 a stage id, 1 a music-list value. */
+extern const char *Port_TagText(const char *english); /* gs/tag_text.c */
+void Port_StageSelName(int kind, int v, char GAME_PTR out, int cap) {
+    const char *en;
+
+    if (out == NULL || cap < 1) {
+        return;
+    }
+    if (kind == 0) {
+        if (v >= 0 && v <= CHARSEL_STAGE_RANDOM) {
+            en = kStageNames[v];
+        } else if (v >= PORT_STAGE_FIRST && v - PORT_STAGE_FIRST < gPortExtraStageCount && v - PORT_STAGE_FIRST < PORT_STAGE_MAX) {
+            en = gPortStageNames[v - PORT_STAGE_FIRST];
+        } else {
+            en = "Locked";
+        }
+    } else if (v >= 0 && v < 20) {
+        en = kSongNames[v];
+    } else if (v == CHARSEL_BGM_RANDOM) {
+        en = "Random";
+    } else if (v >= PORT_SONG_FIRST_OFFSET && v - PORT_SONG_FIRST_OFFSET < gPortSongCount && v - PORT_SONG_FIRST_OFFSET < PORT_SONG_MAX) {
+        en = gPortSongNames[v - PORT_SONG_FIRST_OFFSET];
+    } else {
+        en = "Locked";
+    }
+    en = Port_TagText(en);
+    {
+        int i;
+
+        for (i = 0; i < cap - 1 && en != NULL && en[i] != 0; i++) {
+            out[i] = en[i];
+        }
+        if (i > 0 && cap - 1 == i) { /* (not half a letter of UTF-8 at the end) */
+            while (i > 0 && ((unsigned char)out[i - 1] & 0xC0) == 0x80) {
+                i--;
+            }
+            if (i > 0 && ((unsigned char)out[i - 1] & 0xC0) == 0xC0) {
+                i--;
+            }
+        }
+        out[i] = 0;
+    }
+}
+
 /* The stage and music choice: the stage under the cursor, the music entry with the song that plays, and in the
    music list the song under the cursor. `stStage` and `stBgm` are the select's own state numbers for its stage grid
    and its music list (the team select's stage work has the same layout under other numbers). NULL: it starts

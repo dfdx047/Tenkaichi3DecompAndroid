@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""The pieces of BT4's new character select (port/tbo/ui/cs_*.png), drawn as in its approved template, "Instinto
-Prateado" (previas-bt4/redesign-geral: 2712 x 1220, one pixel of these pictures is one pixel of that screen). Again
-with:  python3 port/tools/cs_select_art.py  (then port/tools/tbo_sizes.py)
+"""The pieces of BT4's new character select (port/tbo/ui/cs_*.png), drawn as in its approved template (since 20/11/2026
+previas-bt4/selecao-nova/selecao.py: indigo glass with a lavender edge, the chosen one violet lined in gold, the
+buttons violet and orange; before it "Instinto Prateado", graphite and silver, which the user found black and
+dull). 2712 x 1220: one pixel of these pictures is one pixel of that screen. Again with:
+python3 port/tools/cs_select_art.py  (then port/tools/tbo_sizes.py)
 
 Each piece is a shape in the middle of its picture with room round it (PAD) for its shadow or glow; the game stretches
 it over a box keeping its corners (src/menu/port_charsel.c Cw_Nine, as the online screens' Td_Nine):
-  cs_panel    a panel: graphite glass going darker down, lit at the top, a thin silver edge, a soft shadow (corners 16)
-  cs_lit      the chosen one: silver going down to lilac, lined in white, a lilac glow round it (corners 26)
-  cs_plain    a plain row: a faint light glass, a thin edge (corners 26)
-  cs_card     a card of the roster: dark, a thin edge (corners 22)
-  cs_pill     a button's pill of glass (100 tall, round ends), with its shadow
-  cs_pill_on  the pill lit (View Team)
+  cs_panel    a panel: indigo glass going darker down, lit at the top, a lavender edge, a soft shadow (corners 26)
+  cs_lit      the chosen one: violet going deeper down, lined in gold, a gold glow round it (corners 26)
+  cs_plain    a plain place (an empty slot, a row): indigo glass, a lavender edge (corners 26)
+  cs_card     a card of the roster: light going dark, a faint edge, tinted by the game per fighter (corners 22)
+  cs_pill     a button: violet, lit at the top, lined in white (100 tall, round ends), with its shadow
+  cs_pill_on  the main button lit (View Team): orange, lined in white, an orange glow
 Only our own drawing; no words in them."""
+import math
 import pathlib
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -84,41 +87,83 @@ def edge(im, box, r, color, width):
     im.alpha_composite(l)
 
 
-def glass(im, box, r):
-    shadow(im, box, r, (10, 16), 16, 110)
-    fill_grad(im, box, r, (46, 46, 58, 230), (14, 14, 20, 240))
-    shine(im, box, r, 0.42, 30)
-    edge(im, box, r, (220, 225, 240, 150), 3)
-
-
-def lit(im, box, r):
+def glow(im, box, r, color, size):
     x0, y0, x1, y1 = box
     g = layer(im.size)
-    ImageDraw.Draw(g).rounded_rectangle((x0 - 10 * K, y0 - 10 * K, x1 + 10 * K, y1 + 10 * K), r + 8 * K, fill=(200, 200, 255, 150))
-    im.alpha_composite(g.filter(ImageFilter.GaussianBlur(12 * K)))
-    fill_grad(im, box, r, (240, 244, 255, 255), (150, 140, 220, 255))
-    shine(im, box, r, 0.45, 70)
-    edge(im, box, r, (255, 255, 255, 255), 5)
+    ImageDraw.Draw(g).rounded_rectangle((x0 - size * K // 2, y0 - size * K // 2, x1 + size * K // 2, y1 + size * K // 2), r + size * K // 2,
+                                        outline=color, width=size * K // 2)
+    im.alpha_composite(g.filter(ImageFilter.GaussianBlur(size * K * 0.6)))
 
 
-def plain(im, box, r):
-    fill_grad(im, box, r, (255, 255, 255, 22), (255, 255, 255, 14))
-    edge(im, box, r, (200, 205, 230, 90), 2)
+def glass(im, box, r):  # (the template of 28/11, mods-zwarriors/previa_bt4sel.py: dark navy, a muted edge)
+    shadow(im, box, r, (4, 10), 14, 110)
+    fill_grad(im, box, r, (14, 14, 34, 218), (10, 10, 28, 228))
+    edge(im, box, r, (120, 130, 190, 175), 3)
 
 
-def card(im, box, r):
-    shadow(im, box, r, (3, 5), 4, 90)
-    fill_grad(im, box, r, (70, 72, 88, 245), (28, 28, 38, 245))
-    edge(im, box, r, (200, 205, 230, 90), 3)
+def lit(im, box, r):  # (the chosen row: the template's blue bar, lined in gold, glowing)
+    glow(im, box, r, (255, 215, 80, 210), 18)
+    fill_grad(im, box, r, (62, 118, 208, 250), (34, 68, 140, 250))
+    shine(im, box, r, 0.45, 55)
+    edge(im, box, r, (255, 232, 140, 255), 5)
+
+
+def plain(im, box, r):  # (the template's empty team slot)
+    fill_grad(im, box, r, (46, 50, 90, 232), (36, 40, 74, 232))
+    edge(im, box, r, (170, 175, 215, 205), 3)
+
+
+def card(im, box, r):  # (the portrait's ground: light going dark, tinted per fighter by the game)
+    shadow(im, box, r, (3, 5), 4, 120)
+    fill_grad(im, box, r, (200, 200, 200, 255), (78, 78, 78, 255))
+
+
+def frame(im, box, r):  # (over the portrait: the template's white edge)
+    edge(im, box, r, (222, 226, 240, 255), 5)
+
+
+def frame_sel(im, box, r):  # (the chosen portrait: gold edge, gold glow outside only)
+    g = layer(im.size)
+    glow(g, box, r, (255, 215, 80, 255), 20)
+    hole = rrect_mask(im.size, box, r)
+    g.paste((0, 0, 0, 0), (0, 0), hole)
+    im.alpha_composite(g)
+    edge(im, box, r, (255, 236, 150, 255), 7)
+
+
+def star(name, fill, line):
+    n = 64 * K
+    im = layer((n, n))
+    pts = []
+    for j in range(10):
+        rr = (29 if j % 2 == 0 else 13) * K
+        pts.append((n / 2 + rr * math.sin(j * math.pi / 5), n / 2 + 2 * K - rr * math.cos(j * math.pi / 5)))
+    d = ImageDraw.Draw(im)
+    d.polygon(pts, fill=fill)
+    d.line(pts + [pts[0], pts[1]], fill=line, width=3 * K, joint="curve")
+    im.resize((64, 64), Image.LANCZOS).save(OUT / f"{name}.png", optimize=True)
+
+
+def button(im, box, r, top, bot, glow_color):  # (the template's big_button())
+    if glow_color:
+        glow(im, box, r, glow_color, 24)
+    shadow(im, box, r, (4, 10), 10, 140)
+    fill_grad(im, box, r, top, bot)
+    shine(im, box, r, 0.48, 110)
+    edge(im, box, r, (255, 214, 232, 235), 4)
 
 
 def main():
-    piece("cs_panel", 200, 200, 52, 16, glass)
+    piece("cs_panel", 200, 200, 52, 26, glass)
     piece("cs_lit", 200, 200, 40, 26, lit)
     piece("cs_plain", 120, 120, 4, 26, plain)
     piece("cs_card", 120, 150, 12, 22, card)
-    piece("cs_pill", 300, 100, 52, 50, glass)
-    piece("cs_pill_on", 300, 100, 40, 50, lit)
+    piece("cs_pill", 300, 100, 52, 50, lambda im, b, r: button(im, b, r, (44, 44, 74, 238), (22, 22, 44, 238), None))
+    piece("cs_pill_on", 300, 100, 40, 50, lambda im, b, r: button(im, b, r, (255, 196, 74, 255), (226, 124, 24, 255), (255, 170, 40, 190)))
+    piece("cs_frame", 120, 150, 12, 16, frame)
+    piece("cs_frame_sel", 120, 150, 24, 16, frame_sel)
+    star("cs_star_on", (60, 230, 255, 255), (235, 250, 255, 255))
+    star("cs_star_off", (95, 100, 120, 230), (150, 155, 175, 255))
 
 
 if __name__ == "__main__":

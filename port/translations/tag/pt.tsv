@@ -399,7 +399,7 @@ MATCH SETTINGS	OPÇÕES DA LUTA
 MOD SETTINGS	OPÇÕES DO MOD
 MODDED DUEL	DUELO MODIFICADO
 MODDED GAUNTLET	DESAFIO MODIFICADO
-MODDED MODES	MODOS MODIFICADOS
+MODDED MODES	MODOS DE BATALHA
 MODDED ONLINE	ONLINE MODIFICADO
 MODDED TRAINING	TREINO MODIFICADO
 NEXT WAVE	PRÓXIMA ONDA
@@ -796,6 +796,7 @@ The online room was closed.	A sala online foi fechada.
 No room has that code.	Nenhuma sala tem esse código.
 That room is for another version of the mod.	Essa sala é de outra versão do mod.
 That room is full.	Essa sala está cheia.
+Online play is only for the official Dragon Rage. Update it from the official page.	O online é só para o Dragon Rage oficial. Atualize pela página oficial.
 No online service is set for Tag Team rooms.	Nenhum serviço online foi configurado para as salas Tag Team.
 Could not open the online connection.	Não foi possível abrir a conexão online.
 Players connected: %d	Jogadores conectados: %d
@@ -908,3 +909,9 @@ After a match the host chooses: rematch, character select or game modes.	Depois 
 The host can remove a CPU fighter with Square.	O anfitrião pode remover um lutador da CPU com Quadrado.
 Connected. The host is choosing a mode.	Conectado. O anfitrião está escolhendo o modo.
 Choose a mode for the lobby.	Escolha um modo para a sala.
+held %d s	travou %d s
+Your game kept the others waiting too long. A CPU took your fighter.	Seu jogo deixou os outros esperando demais. A CPU assumiu o seu lutador.
+A player kept the others waiting too long. A CPU took their fighter.	Um jogador deixou os outros esperando demais. A CPU assumiu o lutador dele.
+BLUE TEAM	EQUIPE AZUL
+RED TEAM	EQUIPE VERMELHA
+NORMAL MODES	MODOS NORMAIS

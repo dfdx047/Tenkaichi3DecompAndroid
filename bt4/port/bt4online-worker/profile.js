@@ -13,6 +13,12 @@
 //   POST /v1/report   {id, secret, rkey, code, n, me, opp, side, winner, ranked, chars?: [[chara, name], ...]}
 //                                             -> {ok, state: "waiting"|"settled"|"casual"|"conflict"|"draw", medal, delta, rating, ranked,
 //                                                 capped, rematches_left}
+//   POST /v1/beat     {id, secret, code, n, me, opp, side}   (every few seconds while a Ranked battle is being played)
+//   POST /v1/gone     {id, secret, code, n, self}            (the battle ended unfinished: the other side is gone, or
+//                                             self: this player left it)  -> {ok, state: "waiting"|"abandon"|"link"|"off"}
+//   POST /v1/exit     {id, secret, code, n, why}             (opened again: "closed" by the player, or "fault")
+//                                             (me also: ach "1100000000" (achievements(), below), ach_p [how far each is], recent "VVD..."
+//                                             newest first, used [[name, battles] x3], used_total)
 //   POST /v1/top      {season?}               -> {ok, season, name, ends, total, closed,
 //                                                 top: [[name, rating, wins, losses, gold, silver, trophy1, trophy2, trophy3, country], ...]}
 //   POST /v1/seasons  {page}                  -> {ok, seasons: [[id, slug, name, starts, ends, status, players], ...]}
@@ -28,6 +34,12 @@
 //    The winner gets a gold medal and Elo points (K 32, from 1000 every season), the loser a silver medal.
 //  - With the same rival, RANKED_PER_PAIR_DAY battles a day count (the match and its three rematches); later ones count
 //    for nothing.
+//  - Abandoning (ABANDON_PENALTY=1; off otherwise): the one who leaves a Ranked battle, or goes silent in it, loses it
+//    and ONE gold medal (never below none); the other wins it as usual. See decide() below. A line that fails between
+//    two players who both still reach the service counts for nobody, and so does a CRASH, a freeze or the system
+//    closing the game for memory (the game says why when it is opened again, however late: silence alone is never judged). Nothing can tell a connection that dropped from
+//    one switched off on purpose: ABANDON_FREE_PER_DAY (default 0) forgives that many silent exits a day (never a
+//    player's own choice to leave).
 //  - A battle's season and career rows, its history row and its claim are written in ONE transaction (env.DB.batch): all
 //    or nothing, never twice (UNIQUE claims), and the rating it read is still the rating it writes (guard).
 //  - Seasons are weeks (seasons.js): Monday 00:00 in Brasilia. Their end archives the table (season_history, trophies for
@@ -110,6 +122,15 @@ export async function schema(env) {
         env.DB.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS presence (who TEXT PRIMARY KEY, at INTEGER NOT NULL)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS ranked_rooms (code TEXT PRIMARY KEY, made INTEGER NOT NULL, host_name TEXT NOT NULL, join_name TEXT NOT NULL)"),
+        // who sat where: the ACCOUNT of the host and of the joiner of a Ranked room, bound when the search admitted them (rooms.js). A battle's reports
+        // are taken only from these accounts, and it scores only when they are the two that settle it.
+        // what the history says of a player (read again only after a new battle): its last battle's time and what was counted from it
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS history_counts (player TEXT PRIMARY KEY, last INTEGER NOT NULL, streak INTEGER NOT NULL, continents INTEGER NOT NULL, rematch INTEGER NOT NULL, recent TEXT NOT NULL)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS achievements (player TEXT NOT NULL, k INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, k))"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS ranked_live (code TEXT NOT NULL, n INTEGER NOT NULL, player TEXT NOT NULL, me TEXT NOT NULL, side INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, gap INTEGER NOT NULL DEFAULT 0, gap_at INTEGER NOT NULL DEFAULT 0, claim INTEGER, claim_gap INTEGER, self INTEGER NOT NULL DEFAULT 0, seen_back INTEGER, outcome TEXT, PRIMARY KEY (code, n, player), UNIQUE (code, n, side))"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS abandons (code TEXT NOT NULL, n INTEGER NOT NULL, loser TEXT NOT NULL, winner TEXT NOT NULL, at INTEGER NOT NULL, self INTEGER NOT NULL, forgiven INTEGER NOT NULL, PRIMARY KEY (code, n))"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS ranked_seats (code TEXT NOT NULL, seat TEXT NOT NULL CHECK (seat IN ('host', 'join')), player TEXT NOT NULL, made INTEGER NOT NULL, PRIMARY KEY (code, seat))"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS ranked_seats_made ON ranked_seats (made)"),
         // seasons and the permanent profile
         env.DB.prepare("CREATE TABLE IF NOT EXISTS seasons (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('scheduled','active','closing','closed')), closed_at INTEGER, players INTEGER NOT NULL DEFAULT 0, CHECK (ends_at > starts_at))"),
         env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS seasons_one_active ON seasons (status) WHERE status = 'active'"),
@@ -128,6 +149,13 @@ export async function schema(env) {
         env.DB.prepare("CREATE TABLE IF NOT EXISTS char_usage (player_id TEXT NOT NULL, chara INTEGER NOT NULL, battles INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', PRIMARY KEY (player_id, chara))"),
         env.DB.prepare("CREATE INDEX IF NOT EXISTS recover_tries_ip ON recover_tries (ip_key, at)"),
     ]);
+    // One RATED settlement per fight: a room's battle number scores once, whatever report keys its two sides use (a restarted game, a replay).
+    // (Left out, with a log line, on a database that already holds two rated rows of one fight: the check in settle() still applies.)
+    try {
+        await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS ranked_matches_one_fight ON ranked_matches (room_code, battle_no) WHERE rated = 1 AND room_code <> ''").run();
+    } catch (e) {
+        console.log("bt4-online: unique index of rated fights not created: " + String(e && e.message || e).slice(0, 120));
+    }
     const cols = await env.DB.prepare("PRAGMA table_info(players)").all();
     if (!cols.results.some((c) => c.name === "recovery_hash")) {
         await env.DB.prepare("ALTER TABLE players ADD COLUMN recovery_hash TEXT").run();
@@ -146,6 +174,12 @@ async function who(env, body) {
     const p = await env.DB.prepare("SELECT * FROM players WHERE id = ?").bind(body.id).first();
     if (!p || p.secret_hash !== await sha256(body.secret)) return null;
     return p;
+}
+// The account a game names in a Ranked search ({id, secret}): its id, or null. The secret is checked here and never kept, logged or returned.
+export async function accountId(env, acct) {
+    if (!acct || typeof acct !== "object") return null;
+    const p = await who(env, acct);
+    return p ? p.id : null;
 }
 const ipKeyOf = async (ip) => (await sha256("bt4-online|" + ip)).slice(0, 24);
 
@@ -243,6 +277,82 @@ async function recover(env, body, ip, now) {
     return json({ ok: true, id: p.id, secret, name: p.name });
 }
 
+// ---- the ten achievements, in the order of the profile's shelf (Ranked battles only; once earned, kept) ----
+//  0 first win            1 ten wins in a row     2 100 Ranked wins        3 50 battles           4 top 10 of a week
+//  5 a week unbeaten (5+) 6 5 weeks played        7 a rematch won          8 500 battles          9 rivals of 3 continents
+const CONTINENTS = {
+    SA: "AR BO BR CL CO EC GF GY PE PY SR UY VE",
+    NA: "AG AW BB BM BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MQ MS MX NI PA PM PR SV TC TT US VC VG VI",
+    EU: "AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA XK",
+    AS: "AE AF AM AZ BD BH BN BT CN GE HK ID IL IN IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE",
+    AF: "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW",
+    OC: "AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PW SB TK TO TV VU WF WS",
+};
+const continentOf = (cc) => Object.keys(CONTINENTS).find((k) => cc && CONTINENTS[k].includes(cc)) || "";
+export const ACHIEVEMENTS = 10;
+const TARGET = [1, 10, 100, 50, 1, 1, 5, 1, 500, 3]; // what each one counts up to
+
+// The player's history counted (longest winning run, rivals' continents, a rematch won, the last ten results), kept until
+// the player has a newer battle: two index seeks say whether there is one.
+async function historyCounts(env, player) {
+    const [w, l, kept] = await env.DB.batch([
+        env.DB.prepare("SELECT MAX(played_at) AS t FROM ranked_matches WHERE winner_id = ?").bind(player),
+        env.DB.prepare("SELECT MAX(played_at) AS t FROM ranked_matches WHERE loser_id = ?").bind(player),
+        env.DB.prepare("SELECT last, streak, continents, rematch, recent FROM history_counts WHERE player = ?").bind(player),
+    ]);
+    const last = Math.max(w.results[0]?.t ?? 0, l.results[0]?.t ?? 0), old = kept.results[0];
+    if (old && old.last === last) return old;
+    const rows = (await env.DB.prepare("SELECT m.winner_id = ?1 AS won, m.room_code AS room, m.battle_no AS n, p.country AS cc FROM ranked_matches m " +
+        "LEFT JOIN players p ON p.id = CASE WHEN m.winner_id = ?1 THEN m.loser_id ELSE m.winner_id END " +
+        "WHERE (m.winner_id = ?1 OR m.loser_id = ?1) AND m.kind = 'ranked' ORDER BY m.played_at, m.id LIMIT 3000").bind(player).all()).results;
+    let row = 0, streak = 0, rematch = 0;
+    const lost = new Set(), where = new Set();
+    for (const m of rows) {
+        row = m.won ? row + 1 : 0;
+        streak = Math.max(streak, row);
+        if (m.room) {
+            if (m.won && lost.has(m.room + ":" + (m.n - 1))) rematch = 1;
+            if (!m.won) lost.add(m.room + ":" + m.n);
+        }
+        const c = continentOf(m.cc);
+        if (c) where.add(c);
+    }
+    const out = { last, streak, continents: where.size, rematch, recent: rows.slice(-10).reverse().map((m) => m.won ? "V" : "D").join("") };
+    await env.DB.prepare("INSERT INTO history_counts (player, last, streak, continents, rematch, recent) VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT (player) DO UPDATE SET last = excluded.last, streak = excluded.streak, continents = excluded.continents, rematch = excluded.rematch, recent = excluded.recent")
+        .bind(player, out.last, out.streak, out.continents, out.rematch, out.recent).run();
+    return out;
+}
+
+async function achievements(env, player, career, now) {
+    const had = new Set((await env.DB.prepare("SELECT k FROM achievements WHERE player = ?").bind(player).all()).results.map((r) => r.k));
+    const got = new Set();
+    const wins = career.wins ?? 0, played = career.ranked_matches ?? 0;
+    let streak = 0, continents = 0;
+    if (wins >= 1) got.add(0);
+    if (wins >= 100) got.add(2);
+    if (played >= 50) got.add(3);
+    if ((career.seasons_played ?? 0) >= 5) got.add(6);
+    if (played >= 500) got.add(8);
+    if (!had.has(4) || !had.has(5)) {
+        const h = await env.DB.prepare("SELECT MIN(final_rank) AS best, MAX(CASE WHEN losses = 0 AND matches >= 5 THEN 1 ELSE 0 END) AS clean FROM season_history WHERE player_id = ?").bind(player).first();
+        if (h && h.best !== null && h.best <= 10) got.add(4);
+        if (h && h.clean === 1) got.add(5);
+    }
+    const h = await historyCounts(env, player);
+    streak = h.streak;
+    continents = h.continents;
+    if (streak >= 10) got.add(1);
+    if (h.rematch) got.add(7);
+    if (continents >= 3) got.add(9);
+    const fresh = [...got].filter((k) => !had.has(k));
+    if (fresh.length) await env.DB.batch(fresh.map((k) => env.DB.prepare("INSERT OR IGNORE INTO achievements (player, k, at) VALUES (?, ?, ?)").bind(player, k, now)));
+    const bits = Array.from({ length: ACHIEVEMENTS }, (_, k) => had.has(k) || got.has(k) ? "1" : "0").join("");
+    // how far each one is (a full one: its target)
+    const count = [wins, streak, wins, played, 0, 0, career.seasons_played ?? 0, 0, played, continents];
+    return { bits, progress: count.map((v, k) => bits[k] === "1" ? TARGET[k] : Math.min(v, TARGET[k] - 1)), recent: h.recent };
+}
+
 async function me(env, body, now, country) {
     const p = await who(env, body);
     if (!p) return json({ error: "who" });
@@ -267,11 +377,18 @@ async function me(env, body, now, country) {
     const t = [0, 0, 0];
     for (const row of trophies.results) if (row.place >= 1 && row.place <= 3) t[row.place - 1] = row.n;
     if (now - p.seen > 3600000) await env.DB.prepare("UPDATE players SET seen = ? WHERE id = ?").bind(now, p.id).run();
+    const [used, usedTotal] = await env.DB.batch([
+        env.DB.prepare("SELECT name, battles FROM char_usage WHERE player_id = ? ORDER BY battles DESC, chara LIMIT 3").bind(p.id),
+        env.DB.prepare("SELECT SUM(battles) AS n FROM char_usage WHERE player_id = ?").bind(p.id),
+    ]);
+    const ach = await achievements(env, p.id, c, now);
     const rated = mine ? mine.matches : 0, opponents = opps.results[0] ? opps.results[0].n : 0;
     return json({
         ok: true, name: p.name, has_recovery: !!p.recovery_hash,
         country: p.country || "", country_name: countryName(p.country || "", body.lang),
         fav: f ? [f.chara, f.battles, f.name] : null,
+        ach: ach.bits, ach_p: ach.progress, recent: ach.recent,
+        used: used.results.map((x) => [x.name, x.battles]), used_total: usedTotal.results[0] ? usedTotal.results[0].n ?? 0 : 0,
         // the career (never reset)
         gold: c.gold ?? 0, silver: c.silver ?? 0, wins: c.wins ?? 0, losses: c.losses ?? 0, ranked_total: c.ranked_matches ?? 0,
         best_rating: c.best_rating ?? START_RATING, best_rating_season: c.best_rating_season ?? null, seasons_played: c.seasons_played ?? 0,
@@ -344,6 +461,14 @@ async function rankedRoom(env, code, nameA, nameB, atMs) {
     return h !== "" && j !== "" && h !== j && ((h === a && j === b) || (h === b && j === a));
 }
 
+// The seats of a Ranked room (see ranked_seats): every seat that was bound must be one of the two accounts that settle the battle, and with
+// RANKED_REQUIRE_ACCOUNT=1 both seats must have been bound (a game that did not name its account in the search cannot score).
+async function seatsOk(env, code, playerA, playerB) {
+    const seats = (await env.DB.prepare("SELECT seat, player FROM ranked_seats WHERE code = ?").bind(code).all()).results;
+    if (env.RANKED_REQUIRE_ACCOUNT === "1" && seats.length < 2) return false;
+    return seats.every((s) => s.player === playerA || s.player === playerB) && (seats.length < 2 || playerA !== playerB);
+}
+
 // The two agreeing reports a and b of one battle: counted once, in one transaction (see the rules above).
 async function settle(env, a, b, now) {
     const first = Math.min(a.rid, b.rid), second = Math.max(a.rid, b.rid), matchKey = first + ":" + second;
@@ -356,7 +481,16 @@ async function settle(env, a, b, now) {
     }
     const win = a.side === a.winner ? a : b, lose = win === a ? b : a;
     const code = a.code || b.code, at = Math.min(a.at, b.at);
-    const ranked = a.ranked === 1 && b.ranked === 1 && await rankedRoom(env, code, win.me, lose.me, at);
+    let ranked = a.ranked === 1 && b.ranked === 1 && await rankedRoom(env, code, win.me, lose.me, at) && await seatsOk(env, code, win.player, lose.player);
+    if (ranked) { // a fight (room, battle number) that already scored is not scored again, whatever keys the reports carry
+        const done = await env.DB.prepare("SELECT 1 AS x FROM ranked_matches WHERE room_code = ? AND battle_no = ? AND rated = 1").bind(code, a.n).first()
+            || await env.DB.prepare("SELECT 1 AS x FROM abandons WHERE code = ? AND n = ? AND forgiven = 0").bind(code, a.n).first();
+        if (done) {
+            const o = { state: "settled", medal: "none", ranked: true, capped: true, duplicate: true, rematches_left: 0 };
+            try { await env.DB.batch([claim(), outcome(a, o), outcome(b, o)]); } catch (e) { if (!String(e).includes("UNIQUE")) throw e; }
+            return;
+        }
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
         const day = dayOf(at), pa = win.player < lose.player ? win.player : lose.player, pb = pa === win.player ? lose.player : win.player;
         const season = seasonOf(now);
@@ -420,6 +554,11 @@ async function settle(env, a, b, now) {
             return;
         } catch (e) {
             const s = String(e);
+            if (s.includes("ranked_matches.room_code")) { // (another settlement of this same fight won the race: this one scores nothing)
+                const o = { state: "settled", medal: "none", ranked: true, capped: true, duplicate: true, rematches_left: 0 };
+                try { await env.DB.batch([claim(), outcome(win, o), outcome(lose, o)]); } catch (e2) { if (!String(e2).includes("UNIQUE")) throw e2; }
+                return;
+            }
             if (s.includes("UNIQUE")) return; // (counted already: the outcome is in the reports)
             if (!s.includes("NOT NULL")) throw e; // a guard: read again, at most three times
             if (attempt === 2) return; // (still moving: the reports stay open; the next report or the sweep settles them)
@@ -433,11 +572,24 @@ function answer(row) {
     return json({ ok: true, ...JSON.parse(row.outcome) });
 }
 
-// The other report of the same battle: the same room (or, from a game that sent none, any room), battle number, names
-// both ways, the other side, within PAIR_WINDOW, not counted yet.
-const OTHER = "SELECT * FROM reports WHERE n = ? AND player <> ? AND me = ? AND opp = ? AND side <> ? AND at >= ? AND at <= ? AND outcome IS NULL " +
-    "AND (code = ? OR code = '' OR ? = '') ORDER BY rid LIMIT 1";
-const findOther = (env, mine) => env.DB.prepare(OTHER).bind(mine.n, mine.player, mine.opp, mine.me, mine.side, mine.at - PAIR_WINDOW, mine.at + PAIR_WINDOW, mine.code, mine.code).first();
+// The other report of the same battle: the same battle number, names both ways, the other side, within PAIR_WINDOW, not
+// counted yet. WHICH room: a Ranked report (the only kind that scores) pairs only with another Ranked report of the SAME
+// non-empty room code. A report with no code used to pair with any room's ("a game before 1.0.3 sent no code from the
+// joiner"); that wildcard let any account, in no room at all, claim the winner's name and take the medal and the points
+// of a battle whose loser had reported first, or place a contradicting report ahead of the real ones so that theirs
+// counted for nothing (tests/ranked_integrity.test.mjs). The room's code is known to the two players of the match, not to
+// a stranger. RANKED_ALLOW_CODELESS=1 brings the old wildcard back for a service that still has such games to serve.
+// A report that is not Ranked pairs only with another that is not (it scores nothing either way).
+const OTHER_BASE = "SELECT * FROM reports WHERE n = ? AND player <> ? AND me = ? AND opp = ? AND side <> ? AND at >= ? AND at <= ? AND outcome IS NULL ";
+const OTHER_LEGACY = OTHER_BASE + "AND (code = ? OR code = '' OR ? = '') ORDER BY rid LIMIT 1";
+const OTHER_RANKED = OTHER_BASE + "AND ranked = 1 AND code = ? AND code <> '' ORDER BY rid LIMIT 1";
+const OTHER_CASUAL = OTHER_BASE + "AND ranked = 0 AND (code = ? OR code = '' OR ? = '') ORDER BY rid LIMIT 1";
+const findOther = (env, mine) => {
+    const common = [mine.n, mine.player, mine.opp, mine.me, mine.side, mine.at - PAIR_WINDOW, mine.at + PAIR_WINDOW];
+    if (env.RANKED_ALLOW_CODELESS === "1") return env.DB.prepare(OTHER_LEGACY).bind(...common, mine.code, mine.code).first();
+    if (mine.ranked === 1) return mine.code ? env.DB.prepare(OTHER_RANKED).bind(...common, mine.code).first() : Promise.resolve(null);
+    return env.DB.prepare(OTHER_CASUAL).bind(...common, mine.code, mine.code).first();
+};
 
 async function report(env, body, now, country) {
     const p = await who(env, body);
@@ -451,8 +603,23 @@ async function report(env, body, now, country) {
     const meName = typeof body.me === "string" ? body.me.slice(0, 24) : "", opp = typeof body.opp === "string" ? body.opp.slice(0, 24) : "";
     if (!rkey || !n || side < 0 || winner < 0 || !meName || !opp || meName === opp) return json({ error: "invalid" });
     let mine = await env.DB.prepare("SELECT * FROM reports WHERE player = ? AND rkey = ?").bind(p.id, rkey).first();
+    if (!mine && body.ranked && code) { // not admitted to this room: nothing is stored (it could only contradict or impersonate)
+        const seats = (await env.DB.prepare("SELECT player FROM ranked_seats WHERE code = ?").bind(code).all()).results;
+        // both seats bound: only those two accounts report. One bound (the other side is a game that did not name its account): the unbound seat cannot be told
+        // from a stranger here, but settle() still needs the bound seat's account to be one of the two that score.
+        if (seats.length >= 2 && !seats.some((x) => x.player === p.id)) return json({ error: "not admitted" });
+        if (seats.length === 1 && seats[0].player !== p.id && env.RANKED_REQUIRE_ACCOUNT === "1") return json({ error: "not admitted" });
+    }
     if (!mine) {
         if (now - p.last_report < REPORT_GAP) return json({ error: "slow" });
+        // Migration telemetry only (no effect on any outcome): how many ranked reports arrive WITHOUT a room code, i.e. from a game that
+        // cannot be credited any more (see findOther). When this stops growing, nobody is left to migrate. Read it with maintain()'s log line.
+        if (body.ranked && !code) {
+            await env.DB.batch([
+                env.DB.prepare("INSERT INTO meta (k, v) VALUES ('codeless_ranked_reports', 1) ON CONFLICT (k) DO UPDATE SET v = v + 1"),
+                env.DB.prepare("INSERT INTO meta (k, v) VALUES ('codeless_ranked_last', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(Math.floor(now / 1000)),
+            ]);
+        }
         await env.DB.batch([
             env.DB.prepare("INSERT OR IGNORE INTO reports (rkey, player, code, n, me, opp, side, winner, ranked, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .bind(rkey, p.id, code, n, meName, opp, side, winner, body.ranked ? 1 : 0, now),
@@ -486,6 +653,194 @@ export async function sweep(env, now) {
         const other = await findOther(env, mine);
         if (other) await settle(env, mine, other, now);
     }
+    if (env.ABANDON_PENALTY === "1") { // (broken-off battles whose games stopped asking)
+        const live = await env.DB.prepare("SELECT DISTINCT code, n FROM ranked_live WHERE outcome IS NULL AND claim IS NOT NULL AND claim > ? LIMIT 40").bind(now - 30 * DAY).all();
+        for (const r of live.results) await decide(env, r.code, r.n, now);
+    }
+}
+
+// ---- abandoned Ranked battles ------------------------------------------------------------------------------------
+const OFFLINE_MS = 7000;  // no word for this long (a game says it is playing every 3 s; it gives up on its rival after 6 s): gone
+const GRACE_MS = 40000;   // how long an older game (never heard playing) is waited for
+const RETURN_MS = 600000; // an account back online that never says why its game stopped is judged after this
+
+const liveCode = (body) => typeof body.code === "string" ? body.code.replace(/[^A-Za-z0-9]/g, "").slice(0, 12).toUpperCase() : "";
+const liveN = (body) => Number.isInteger(body.n) && body.n > 0 && body.n < 100000 ? body.n : 0;
+
+async function beat(env, body, now) {
+    if (env.ABANDON_PENALTY !== "1") return json({ ok: true, state: "off" });
+    const p = await who(env, body);
+    if (!p) return json({ error: "who" });
+    const code = liveCode(body), n = liveN(body), side = body.side === 0 || body.side === 1 ? body.side : -1;
+    const meName = typeof body.me === "string" ? body.me.slice(0, 24) : "", opp = typeof body.opp === "string" ? body.opp.slice(0, 24) : "";
+    if (!code || !n || side < 0 || !meName || !opp) return json({ error: "invalid" });
+    const mine = await env.DB.prepare("SELECT * FROM ranked_live WHERE code = ? AND n = ? AND player = ?").bind(code, n, p.id).first();
+    if (!mine) { // only the two of a Ranked match the queue made, one account a side
+        const seats = (await env.DB.prepare("SELECT player FROM ranked_seats WHERE code = ?").bind(code).all()).results;
+        if (!await rankedRoom(env, code, meName, opp, now) || (seats.length >= 2 && !seats.some((x) => x.player === p.id))) return json({ error: "not admitted" });
+        await env.DB.prepare("INSERT OR IGNORE INTO ranked_live (code, n, player, me, side, first, last) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(code, n, p.id, meName, side, now, now).run();
+    } else {
+        await env.DB.prepare("UPDATE ranked_live SET gap = CASE WHEN ? - last >= gap OR ? - gap_at > 25000 THEN ? - last ELSE gap END, gap_at = CASE WHEN ? - last >= gap OR ? - gap_at > 25000 THEN ? ELSE gap_at END, last = ? WHERE code = ? AND n = ? AND player = ?").bind(now, now, now, now, now, now, now, code, n, p.id).run();
+    }
+    return json({ ok: true, state: "playing" });
+}
+
+async function gone(env, body, now) {
+    if (env.ABANDON_PENALTY !== "1") return json({ ok: true, state: "off" });
+    const p = await who(env, body);
+    if (!p) return json({ error: "who" });
+    const code = liveCode(body), n = liveN(body);
+    const find = () => env.DB.prepare("SELECT * FROM ranked_live WHERE code = ? AND n = ? AND player = ?").bind(code, n, p.id).first();
+    let mine = code && n ? await find() : null;
+    if (!mine) return json({ error: "not playing" });
+    if (!mine.outcome) {
+        await env.DB.prepare("UPDATE ranked_live SET gap = CASE WHEN ? - last >= gap OR ? - gap_at > 25000 THEN ? - last ELSE gap END, gap_at = CASE WHEN ? - last >= gap OR ? - gap_at > 25000 THEN ? ELSE gap_at END, last = ?, claim = COALESCE(claim, ?), self = MAX(self, ?) WHERE code = ? AND n = ? AND player = ?")
+            .bind(now, now, now, now, now, now, now, now, body.self === true ? 1 : 0, code, n, p.id).run();
+        // (the silence this side had when it first said the battle broke off: its later asking changes nothing)
+        await env.DB.prepare("UPDATE ranked_live SET claim_gap = gap WHERE code = ? AND n = ? AND player = ? AND claim_gap IS NULL").bind(code, n, p.id).run();
+        await decide(env, code, n, now);
+        mine = await find();
+    }
+    return answer(mine);
+}
+
+// An account heard of again while a battle it went silent in is still undecided.
+async function cameBack(env, body, now) {
+    const p = await who(env, body);
+    if (p) await env.DB.prepare("UPDATE ranked_live SET seen_back = ? WHERE player = ? AND outcome IS NULL AND claim IS NULL AND seen_back IS NULL AND last < ?")
+        .bind(now, p.id, now - OFFLINE_MS).run();
+}
+
+// A game opened again says why it stopped in that battle: "closed" (the player closed it) or "fault" (a crash, a
+// freeze, the system short of memory, anything not the player's doing). Only the first is ever punished.
+async function exited(env, body, now) {
+    if (env.ABANDON_PENALTY !== "1") return json({ ok: true, state: "off" });
+    const p = await who(env, body);
+    if (!p) return json({ error: "who" });
+    const code = liveCode(body), n = liveN(body);
+    const find = () => env.DB.prepare("SELECT * FROM ranked_live WHERE code = ? AND n = ? AND player = ?").bind(code, n, p.id).first();
+    const mine = code && n ? await find() : null;
+    if (!mine) return json({ error: "not playing" });
+    if (!mine.outcome && body.why === "closed") {
+        await env.DB.prepare("UPDATE ranked_live SET self = 1, claim = COALESCE(claim, ?), claim_gap = COALESCE(claim_gap, 0) WHERE code = ? AND n = ? AND player = ?")
+            .bind(now, code, n, p.id).run();
+        await decide(env, code, n, now);
+    } else if (!mine.outcome) {
+        await env.DB.prepare("UPDATE ranked_live SET outcome = ? WHERE code = ? AND n = ? AND outcome IS NULL").bind(JSON.stringify({ state: "crash" }), code, n).run();
+    }
+    return answer(await find());
+}
+
+// Who abandoned battle n of room `code`, if it can be known yet:
+//  - a player who says it left it (its own menus): that one;
+//  - one says the battle broke off and the other stays silent past the grace: the silent one;
+//  - both say so: the one whose word stopped coming for a while (it was off the network); neither or both: the line.
+export async function decide(env, code, n, now) {
+    const rows = (await env.DB.prepare("SELECT * FROM ranked_live WHERE code = ? AND n = ? AND outcome IS NULL").bind(code, n).all()).results;
+    if (!rows.length) return;
+    const close = (o) => env.DB.prepare("UPDATE ranked_live SET outcome = ? WHERE code = ? AND n = ? AND outcome IS NULL").bind(JSON.stringify(o), code, n).run();
+    const claims = rows.filter((r) => r.claim !== null);
+    if (!claims.length) return;
+    const first = Math.min(...claims.map((r) => r.claim));
+    if (rows.length < 2) { // the other side never said it was playing (an older game): nobody is blamed
+        if (now - first >= GRACE_MS) await close({ state: "link" });
+        return;
+    }
+    const told = (await env.DB.prepare("SELECT COUNT(DISTINCT player) AS c FROM reports WHERE code = ? AND n = ?").bind(code, n).first()).c;
+    if (told >= 2) return close({ state: "finished" }); // both told its result: it counts as any other
+    const [a, b] = rows;
+    let loser = null, self = false;
+    if (a.self !== b.self) {
+        loser = a.self ? a : b;
+        self = true;
+    } else if (a.self && b.self) {
+        return close({ state: "link" });
+    } else if (claims.length === 2) {
+        // the one whose word stopped for longer: it was off the network (alike, or both brief: the line between them)
+        const [hi, lo] = a.claim_gap >= b.claim_gap ? [a, b] : [b, a];
+        if (hi.claim_gap <= 6000 || hi.claim_gap - lo.claim_gap <= 2500) return close({ state: "link" });
+        loser = hi;
+    } else {
+        const claimer = claims[0], other = claimer === a ? b : a;
+        // a silent side is never judged for the silence alone: its game says why when it is opened again (exited);
+        // only an account that comes back and never says is taken to have left
+        if (other.seen_back === null || now - other.seen_back < RETURN_MS) return;
+        if (claimer.claim_gap > OFFLINE_MS) return close({ state: "link" }); // (both were off: not known)
+        loser = other;
+    }
+    await penalize(env, code, n, loser === a ? b : a, loser, self, now, close);
+}
+
+async function penalize(env, code, n, win, lose, self, now, close) {
+    const free = self ? 0 : Math.max(0, Number(env.ABANDON_FREE_PER_DAY) || 0);
+    const used = free ? (await env.DB.prepare("SELECT COUNT(*) AS c FROM abandons WHERE loser = ? AND self = 0 AND at > ?").bind(lose.player, now - DAY).first()).c : 0;
+    const forgiven = free > used;
+    const claim = env.DB.prepare("INSERT INTO abandons (code, n, loser, winner, at, self, forgiven) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(code, n, lose.player, win.player, now, self ? 1 : 0, forgiven ? 1 : 0);
+    const answers = (wo, lo) => [
+        env.DB.prepare("UPDATE ranked_live SET outcome = ? WHERE code = ? AND n = ? AND player = ?").bind(JSON.stringify(wo), code, n, win.player),
+        env.DB.prepare("UPDATE ranked_live SET outcome = ? WHERE code = ? AND n = ? AND player = ?").bind(JSON.stringify(lo), code, n, lose.player),
+    ];
+    const scored = await env.DB.prepare("SELECT 1 AS x FROM ranked_matches WHERE room_code = ? AND battle_no = ? AND rated = 1").bind(code, n).first();
+    if (scored) return close({ state: "finished" });
+    if (forgiven) {
+        try { await env.DB.batch([claim, ...answers({ state: "link" }, { state: "abandon", forgiven: true, left: true })]); }
+        catch (e) { if (!String(e).includes("UNIQUE")) throw e; }
+        return;
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const day = dayOf(now), pa = win.player < lose.player ? win.player : lose.player, pb = pa === win.player ? lose.player : win.player;
+        const season = seasonOf(now);
+        const [pairRow, ratingRows] = await env.DB.batch([
+            env.DB.prepare("SELECT battles, rated FROM pair_day WHERE day = ? AND a = ? AND b = ?").bind(day, pa, pb),
+            env.DB.prepare("SELECT player_id, rating FROM season_stats WHERE season_id = ? AND player_id IN (?, ?)").bind(season, win.player, lose.player),
+        ]);
+        const pair = pairRow.results[0] || { battles: 0, rated: 0 };
+        const rated = pair.rated < RANKED_PER_PAIR_DAY; // (the points; the gold medal is lost either way)
+        const rating = Object.fromEntries(ratingRows.results.map((r) => [r.player_id, r.rating]));
+        const rw = rating[win.player] ?? START_RATING, rl = rating[lose.player] ?? START_RATING;
+        const gain = rated ? elo(rw, rl) : 0, loss = rated ? Math.min(elo(rw, rl), Math.max(0, rl - MIN_RATING)) : 0;
+        const writes = [
+            claim,
+            env.DB.prepare("INSERT INTO ranked_matches (match_key, season_id, played_at, room_code, battle_no, kind, rated, medals, winner_id, loser_id, winner_before, winner_after, loser_before, loser_after) VALUES (?, ?, ?, ?, ?, 'ranked', ?, ?, ?, ?, ?, ?, ?, ?)")
+                .bind("gone:" + code + ":" + n, season, now, code, n, rated ? 1 : 0, rated ? 1 : 0, win.player, lose.player,
+                      rated ? rw : null, rated ? rw + gain : null, rated ? rl : null, rated ? rl - loss : null),
+            env.DB.prepare("INSERT INTO guard SELECT NULL WHERE COALESCE((SELECT rated FROM pair_day WHERE day = ? AND a = ? AND b = ?), 0) <> ?").bind(day, pa, pb, pair.rated),
+            env.DB.prepare("INSERT INTO pair_day (day, a, b, battles, rated) VALUES (?, ?, ?, 1, ?) ON CONFLICT (day, a, b) DO UPDATE SET battles = battles + 1, rated = rated + excluded.rated")
+                .bind(day, pa, pb, rated ? 1 : 0),
+            ensureSeasonStatement(env, season),
+            env.DB.prepare("INSERT INTO guard SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM seasons WHERE id = ? AND status = 'active')").bind(season),
+            env.DB.prepare("INSERT INTO guard SELECT NULL WHERE COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), 1000) <> ? OR COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), 1000) <> ?")
+                .bind(season, win.player, rw, season, lose.player, rl),
+        ];
+        // [account, rating after, gold, wins, losses]: the winner a gold medal (when it counts), the one who left one fewer
+        for (const [id, r, g, w, l] of [[win.player, rw + gain, rated ? 1 : 0, rated ? 1 : 0, 0], [lose.player, rl - loss, -1, 0, 1]]) {
+            if (id === win.player && !rated) continue;
+            writes.push(
+                env.DB.prepare("INSERT OR IGNORE INTO season_stats (season_id, player_id, rating, peak_rating, updated) VALUES (?, ?, 1000, 1000, ?)").bind(season, id, now),
+                env.DB.prepare("UPDATE season_stats SET rating = ?, peak_rating = MAX(peak_rating, ?), gold = MAX(0, gold + ?), wins = wins + ?, losses = losses + ?, matches = matches + 1, updated = ? WHERE season_id = ? AND player_id = ?")
+                    .bind(r, r, g, w, l, now, season, id),
+                env.DB.prepare("INSERT OR IGNORE INTO career_stats (player_id, updated) VALUES (?, ?)").bind(id, now),
+                env.DB.prepare("UPDATE career_stats SET gold = MAX(0, gold + ?), wins = wins + ?, losses = losses + ?, ranked_matches = ranked_matches + 1, best_rating_season = CASE WHEN ? > best_rating THEN ? ELSE best_rating_season END, best_rating = MAX(best_rating, ?), updated = ? WHERE player_id = ?")
+                    .bind(g, w, l, r, season, r, now, id));
+        }
+        writes.push(
+            env.DB.prepare("INSERT OR IGNORE INTO season_opponents (season, player, opp) VALUES (?, ?, ?)").bind(season, win.player, lose.player),
+            env.DB.prepare("INSERT OR IGNORE INTO season_opponents (season, player, opp) VALUES (?, ?, ?)").bind(season, lose.player, win.player),
+            ...answers({ state: "abandon", medal: rated ? "gold" : "none", delta: gain, rating: rw + gain, ranked: true },
+                       { state: "abandon", medal: "lost", delta: -loss, rating: rl - loss, ranked: true, left: true }));
+        try {
+            await env.DB.batch(writes);
+            return;
+        } catch (e) {
+            const t = String(e);
+            if (t.includes("UNIQUE")) return; // (decided already)
+            if (!t.includes("NOT NULL")) throw e; // a guard: read again
+            if (attempt === 2) return;
+            await closeSeasons(env, now);
+        }
+    }
 }
 
 // The players with the online screens open: each game says so every two minutes (bt4_profile.c), with a random word of
@@ -507,17 +862,22 @@ async function presence(env, body, now) {
 // Housekeeping: seasons that are over, then (rarely) old reports and claims. The history tables are never pruned.
 export async function maintain(env, now) {
     await closeSeasons(env, now);
+    const codeless = await env.DB.prepare("SELECT k, v FROM meta WHERE k IN ('codeless_ranked_reports', 'codeless_ranked_last')").all();
+    if (codeless.results.length) console.log("bt4-online migration: ranked reports without a room code so far: " + JSON.stringify(Object.fromEntries(codeless.results.map((r) => [r.k, r.v]))));
     await env.DB.batch([
         env.DB.prepare("DELETE FROM reports WHERE at < ?").bind(now - 7 * DAY),
         env.DB.prepare("DELETE FROM settled WHERE at < ?").bind(now - 7 * DAY),
         env.DB.prepare("DELETE FROM pair_day WHERE day < ?").bind(dayOf(now) - 2),
         env.DB.prepare("DELETE FROM ranked_rooms WHERE made < ?").bind(Math.floor(now / 1000) - 7 * 86400),
+        env.DB.prepare("DELETE FROM ranked_seats WHERE made < ?").bind(Math.floor(now / 1000) - 7 * 86400),
         env.DB.prepare("DELETE FROM recover_tries WHERE at < ?").bind(now - 2 * 3600000),
+        env.DB.prepare("DELETE FROM ranked_live WHERE last < ?").bind(now - 30 * DAY),
+        env.DB.prepare("DELETE FROM abandons WHERE at < ?").bind(now - 7 * DAY),
     ]);
 }
 
 export const PROFILE_PATHS = new Set(["/v1/register", "/v1/rename", "/v1/recover", "/v1/recovery", "/v1/me", "/v1/report", "/v1/top",
-                                      "/v1/seasons", "/v1/history", "/v1/matches", "/v1/presence"]);
+                                      "/v1/seasons", "/v1/history", "/v1/matches", "/v1/presence", "/v1/beat", "/v1/gone", "/v1/exit"]);
 
 export async function profileFetch(request, env) {
     const url = new URL(request.url);
@@ -538,13 +898,18 @@ export async function profileFetch(request, env) {
         case "/v1/rename": return await rename(env, body, now);
         case "/v1/recover": return await recover(env, body, ip, now);
         case "/v1/recovery": return await recovery(env, body);
-        case "/v1/me": return await me(env, body, now, country);
+        case "/v1/me":
+            if (env.ABANDON_PENALTY === "1") await cameBack(env, body, now);
+            return await me(env, body, now, country);
         case "/v1/report": return await report(env, body, now, country);
         case "/v1/top": return await top(env, body, now);
         case "/v1/seasons": return json({ ok: true, seasons: await listSeasons(env, body) });
         case "/v1/history": return await history(env, body);
         case "/v1/matches": return await matches(env, body);
         case "/v1/presence": return await presence(env, body, now);
+        case "/v1/beat": return await beat(env, body, now);
+        case "/v1/gone": return await gone(env, body, now);
+        case "/v1/exit": return await exited(env, body, now);
         default: return json({ error: "path" }, 404);
         }
     } catch (e) {

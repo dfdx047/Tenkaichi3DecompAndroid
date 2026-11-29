@@ -37,9 +37,12 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
 - **Aceleração de CPU/VIF/IPU no BT2**: acesso direto à RAM + `memcpy` nativo no código gerado, cópia completa de quadwords V4-32 no VIF1 e decodificação IPU 2,4× mais rápida (**-14% a -20%** de tempo de CPU por quadro medido no Mi A3).
 - **Proteção contra driver de vídeo custom com crash**: se um driver personalizado fechar o jogo antes do frame 0, ele é desativado automaticamente na próxima abertura com aviso.
 
-## Correções & Online
-- **Correção de crash no BT3** em `PortMapSel_Draw` / `Sprite_DrawPicture` quando a prévia do cenário ainda não estava pronta.
-- **Rolagem nas telas de erro/crash**: agora é possível rolar e ler o log inteiro no celular.
-- **Mods em Lua** no BT3 (`Mods → Scripts`) com exemplos inclusos.
-- **Melhorias no Online**: online do BT4 no Dragon Net com novas telas do Trunks, timeout de 30s no BT3 para rival pareado que não responde e ranqueada dessincronizada no BT4 encerrando sem perda de pontos.
+## Correções, Modos Novos & Online (integração completa da 1.0.2-Regulus)
+- **Z Warriors no BT3 (Editor + Z Warriors Online)**: crie, personalize, pinte e jogue online com guerreiros customizados, com nova tela de nome do Shin animada (teclado por toque e teclado do celular), salvamento corrigido para mods como Granola Mod e navegação por controle/toque.
+- **Nova Seleção de Mapas Scouter no BT3** (1 contra 1 e Luta em Equipe): abertura animada, coluna giratória, rastreador que trava no alvo e lista de músicas no Quadrado.
+- **Novo Menu do Tag Team no BT3 + 2v2 na Partida Rápida**: arena animada, Goku em filme, placas inclinadas, música *CAUTION!*, acesso direto no menu principal do BT3 e fila 2 contra 2 no Dragon Net.
+- **Dragon Net atualizado**: animações novas da tela do Raditz, nova página de perfil (Quadrado abre ranking completo), timeout de 30s no BT3 para rival pareado que não responde e pareamento regional (perto primeiro).
+- **BT4 Online & Seleção de Personagens renovados**: novo visual da seleção com retratos grandes, fumaça na entrada, equipe agrupada em profundidade e câmera mais próxima; medalha compacta no canto superior direito, radar na Partida Rápida, 10 conquistas no perfil, correção de desconexão na revanche e ranqueada dessincronizada sem perda de pontos.
+- **Gerenciador de Mods 2 + Mods em Lua** no BT3 (`Mods → Scripts`) com exemplos inclusos e modo Foto/Captura.
+- **Logs & Estabilidade**: rolagem completa nas telas de erro/crash, exportação de log corrigida (não gera mais arquivo vazio recusado pelo Discord) e toque nos menus do BT3 funcionando mesmo com os controles virtuais ocultos.
 - **Workflows de build corrigidos (`android.yml` / `android-beta.yml`)**: build de release separado do `-PsideBySide` (mantendo o pacote oficial `com.dfdx047.dragonrage`) e verificação obrigatória dos **3 motores** (`libbt3.so`, `libbt4dec.so`, `libbt2.so`) antes de gerar qualquer draft release.

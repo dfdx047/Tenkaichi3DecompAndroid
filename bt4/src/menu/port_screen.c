@@ -38,8 +38,33 @@ u32 Ps_Rgba(s32 r, s32 g, s32 b, s32 a) {
 
 /* Any four-cornered plain shape, in the screen's 512 x 448 (corners in the order of a strip: top left, top right,
    bottom left, bottom right); the radar is drawn of these. */
+/* Everything the screens draw, scaled and moved as a whole (screen units: the 512 x 448): the select in two halves draws each half's screen as
+   the one player's, at half the size (Ps_SetAffine(0.5, 0 or 256, 0)), and back to as it was (1, 0, 0). Only these two places put anything on the
+   screen (flat shapes; pictures, which the letters are too), so the letters, the cards and the chips all follow. */
+static f32 sPsAfK = 1.0f, sPsAfX, sPsAfY;
+
+void Ps_SetAffine(f32 k, f32 ox, f32 oy) {
+    sPsAfK = k;
+    sPsAfX = ox;
+    sPsAfY = oy;
+}
+/* The same for what the game's own sprite drawing is given (a texture's part, Cs_Tex in menu/port_charsel.c): it does not pass through the two places below. */
+f32 Ps_AffX(f32 x) {
+    return x * sPsAfK + sPsAfX;
+}
+f32 Ps_AffY(f32 y) {
+    return y * sPsAfK + sPsAfY;
+}
+
 void Ps_ScreenQuad(f32 x0, f32 y0, f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, u32 c0, u32 c1, u32 c2, u32 c3) {
     u64 *p = Dma_BeginDirect();
+
+    if (sPsAfK != 1.0f || sPsAfX != 0.0f || sPsAfY != 0.0f) {
+        x0 = x0 * sPsAfK + sPsAfX; y0 = y0 * sPsAfK + sPsAfY;
+        x1 = x1 * sPsAfK + sPsAfX; y1 = y1 * sPsAfK + sPsAfY;
+        x2 = x2 * sPsAfK + sPsAfX; y2 = y2 * sPsAfK + sPsAfY;
+        x3 = x3 * sPsAfK + sPsAfX; y3 = y3 * sPsAfK + sPsAfY;
+    }
 
     p[0] = 4 | (1ULL << 15) | (1ULL << 60);
     p[1] = 0xE;
@@ -208,6 +233,10 @@ static void Ps_SpriteScreenFiltered(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 
     }
     if (alpha > 0x80) {
         alpha = 0x80;
+    }
+    if (sPsAfK != 1.0f || sPsAfX != 0.0f || sPsAfY != 0.0f) {
+        x0 = x0 * sPsAfK + sPsAfX; y0 = y0 * sPsAfK + sPsAfY;
+        x1 = x1 * sPsAfK + sPsAfX; y1 = y1 * sPsAfK + sPsAfY;
     }
     p = Dma_BeginDirect();
     p[0] = 4 | (1ULL << 15) | (1ULL << 60); /* A+D x 4 */
@@ -653,6 +682,11 @@ char *Ps_PromptLabel(s32 k) {
     return sPsPromptLabel[k];
 }
 
+/* where each prompt was drawn last, for a finger (Ps_PromptTap) */
+static f32 sPsTapX0[PS_PROMPTS], sPsTapX1[PS_PROMPTS];
+static s32 sPsTapKind[PS_PROMPTS];
+static s32 sPsTapCount;
+
 void Ps_PromptsDrawAt(f32 right) {
     s32 k;
 
@@ -660,6 +694,10 @@ void Ps_PromptsDrawAt(f32 right) {
         f32 bw = Ps_ButtonW(sPsPromptKind[k], 19.0f);
         f32 x = Ps_PromptX(k, right);
 
+        sPsTapKind[k] = sPsPromptKind[k];
+        sPsTapX0[k] = x - 6.0f;
+        sPsTapX1[k] = x + bw + 5.0f + Ps_MsgWidth(sPsPromptLabel[k], 1.0f) + 8.0f;
+        sPsTapCount = k + 1;
         Ps_Button(sPsPromptKind[k], x + bw * 0.5f, 425.0f, 19.0f);
         Ps_Msg(x + bw + 5.0f, 425.0f - (PS_MSG_BASE - PS_MSG_CAP * 0.5f), sPsPromptLabel[k], 1.0f, 0x80); /* its capitals beside the button's middle */
     }
@@ -729,11 +767,18 @@ s32 PortScreen_Main(void) {
         if(back==2)Port_TagClose();
         if(back==1 || (Port_TagPhase()==2 && Port_TagResultChoice()==1)) {
             if(TeamSel_TagRun(2)){result=3;gProgress->mode=80;gPortScreen=PORT_SCREEN_TBO;break;}
+            Adx_StopAll(); /* (back from the select: its music stops before the Online menu's starts) */
         }}
-        Bgm_Play(0x816 + 2);
+        /* the Online menu's music from its start: SUPER SURVIVOR, the last song of the music list before "random" (list
+           id 0xD5: file 0x816 + 0xD5, read from the select's own list, BT3_BGM_DEBUG). Was 0x816 + 2. */
+        Bgm_Play(0x816 + 0xD5);
         do {
             result = PortTbo_Run();
             if (result == 2 && TeamSel_TagRun(2)) { result=3; break; }
+            if (result == 2) { /* back from the Tag Team's select to the Online menu: the select's music off, the menu's again */
+                Adx_StopAll();
+                Bgm_Play(0x816 + 0xD5);
+            }
         } while (result == 2);
         Adx_StopAll();
         if(result==3){gProgress->mode=80;gPortScreen=PORT_SCREEN_TBO;}
@@ -752,3 +797,45 @@ void Ps_TextRaw(f32 x,f32 y,char *s,f32 scale,f32 width,s32 style){
     PortOnline_Raw(1);Ps_Text(x,y,s,scale,width,style);PortOnline_Raw(0);
 }
 #endif
+
+/* A tap on the screen, in the page's units (as everything here is laid out). 1 once per tap. */
+extern s32 Port_MenuTap(u32 out); /* port/src/gs/gs_input.c */
+
+s32 Ps_Tap(f32 *x, f32 *y) {
+    static s32 at[2];
+
+    if (!Port_MenuTap((u32)at)) {
+        return 0;
+    }
+    *x = ((f32)at[0] - sPsPx) * 512.0f / sPsPw;
+    *y = ((f32)at[1] - sPsPy) * 448.0f / sPsPh;
+    return 1;
+}
+
+/* The pad button of the prompt at (x, y), 0 none: a prompt is pressed by touching it. */
+u32 Ps_PromptTap(f32 x, f32 y) {
+    s32 k;
+
+    if (y < 405.0f || y > 448.0f) {
+        return 0;
+    }
+    for (k = 0; k < sPsTapCount && k < PS_PROMPTS; k++) {
+        if (x >= sPsTapX0[k] && x <= sPsTapX1[k]) {
+            switch (sPsTapKind[k]) {
+            case 1:
+                return PADG_SQUARE;
+            case 2:
+                return PADG_TRIANGLE;
+            case 3:
+                return 0; /* (left / right: touch the value's row) */
+            case 4:
+                return PADG_CIRCLE;
+            case 7:
+                return PADG_START;
+            default:
+                return PADG_CROSS;
+            }
+        }
+    }
+    return 0;
+}

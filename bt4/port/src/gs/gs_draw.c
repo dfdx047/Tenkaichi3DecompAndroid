@@ -897,7 +897,7 @@ typedef struct {
 #define TBO_FILM_TRIES 100
 static TboFilm sTboFilm = {"bg", 0};
 static TboFilm sRaditzFilm = {"raditz", 1};
-static TboFilm sGohanFilm = {"gohan", 1}; /* BT4's host, Future Gohan: colours above, how solid below */
+static TboFilm sTrunksFilm = {"trunks", 1}; /* the Online main screen's new look: Trunks */
 
 static uint8_t *tbo_film_read(const char *name, size_t *len) {
     const char *base = SDL_GetBasePath();
@@ -1119,10 +1119,129 @@ static GsTex tbo_film_texture(TboFilm *film) {
     return film->tex;
 }
 
+/* The Profile's avatar (TBO_FAV_PORTRAIT): the portrait of the player's most used character. The menu says which
+   character (Port_TboFavWant, the game's thread); here, when that changes, its portrait file is read and made the
+   picture (gs/fight_panels_ui.cpp, as the fight panels read theirs), and the menu learns where the face is in it
+   (Port_TboFavFace) to frame it. A character without a portrait is not looked for again until another is asked. */
+extern int FightPanels_PortraitPixels(int chara, uint32_t **out, float face[3]);
+static SDL_AtomicInt sFavWant;  /* the character asked for, plus 1 (0: none) */
+static SDL_AtomicInt sFavReady; /* the character the picture and sFavFace are, plus 1 (0: none yet) */
+static float sFavFace[3];
+static GsTex sFavTex, sFavOld;
+static int sFavHave;            /* what was last read (plus 1), found or not */
+static uint32_t sFavShown;      /* the frame sFavTex was last given in */
+
+void Port_TboFavWant(int chara) {
+    SDL_SetAtomicInt(&sFavWant, chara >= 0 && chara < 0x100 ? chara + 1 : 0);
+}
+
+int Port_TboFavFace(int chara, float face[3]) {
+    if (chara < 0 || SDL_GetAtomicInt(&sFavReady) != chara + 1) {
+        return 0;
+    }
+    face[0] = sFavFace[0];
+    face[1] = sFavFace[1];
+    face[2] = sFavFace[2];
+    return 1;
+}
+
+static GsTex tbo_fav_texture(void) {
+    int want = SDL_GetAtomicInt(&sFavWant);
+    GsTex none = sClearTex != 0 ? sClearTex : gsWhite;
+
+    if (sFavOld != 0 && sFavShown != gGsFrame) { /* (one replaced in a frame that had drawn it: freed after it) */
+        sBackend->texDestroy(sFavOld);
+        sFavOld = 0;
+    }
+    if (want != sFavHave) {
+        uint32_t *px = NULL, i;
+        float face[3];
+        if (sBackend->texSlotsLeft() <= 0) {
+            return none; /* (no room this frame: the next one tries again) */
+        }
+        sFavHave = want;
+        SDL_SetAtomicInt(&sFavReady, 0);
+        if (sFavTex != 0) {
+            if (sFavShown == gGsFrame) {
+                if (sFavOld != 0) sBackend->texDestroy(sFavOld);
+                sFavOld = sFavTex;
+            } else {
+                sBackend->texDestroy(sFavTex);
+            }
+            sFavTex = 0;
+        }
+        if (want > 0 && FightPanels_PortraitPixels(want - 1, &px, face)) {
+            for (i = 0; i < 256u * 512u; i++) { /* the GS's alpha: 0x80 is opaque */
+                uint32_t a = px[i] >> 24;
+                px[i] = (px[i] & 0xFFFFFFu) | (((a * 128u + 127u) / 255u) << 24);
+            }
+            sFavTex = tbo_upload(px, 256, 512); /* (takes px) */
+            if (sFavTex != 0) {
+                sFavFace[0] = face[0];
+                sFavFace[1] = face[1];
+                sFavFace[2] = face[2];
+                SDL_SetAtomicInt(&sFavReady, want);
+                fprintf(stderr, "bt3: profile: avatar of character %d (face %.0f,%.0f)\n", want - 1, face[0], face[1]);
+            }
+        }
+    }
+    if (sFavTex == 0) {
+        return none;
+    }
+    sFavShown = gGsFrame;
+    return sFavTex;
+}
+
 /* 1: the picture is on the card; 0: not yet (the first draw asks for it); -1: no such file (src/battle/stg_c.c, the storm). */
 int Port_TboArtState(int id) {
     if (id < 0 || id >= TBO_ART_COUNT || sTboMissing[id]) return -1;
     return sTboTex[id] != 0;
+}
+
+#include "bt4_face.inc"
+
+/* A frame of the smoke, one level (shown larger than it is: no smaller copies needed). */
+static GsTex smoke_texture(int n) {
+    static GsTex tex[TBO_SMOKE_FRAMES];
+    static unsigned char missing[TBO_SMOKE_FRAMES];
+    uint32_t *lv[12], lw[12], lh[12], y, x;
+    SDL_Surface *png, *rgba;
+    char path[1024], cwd[768];
+
+    if (tex[n] != 0 || missing[n] || sBackend->texSlotsLeft() <= 4) {
+        return tex[n]; /* (0: nothing this frame) */
+    }
+    snprintf(path, sizeof(path), "%s/tbo/ui/smoke/%02d.png", getcwd(cwd, sizeof(cwd)) != NULL ? cwd : ".", n);
+    png = SDL_LoadPNG(path);
+    if (png == NULL) {
+        snprintf(path, sizeof(path), "port/tbo/ui/smoke/%02d.png", n);
+        png = SDL_LoadPNG(path);
+    }
+    rgba = png != NULL ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
+    if (png != NULL) {
+        SDL_DestroySurface(png);
+    }
+    if (rgba == NULL || (lv[0] = malloc((size_t)rgba->w * rgba->h * 4)) == NULL) {
+        if (rgba != NULL) {
+            SDL_DestroySurface(rgba);
+        }
+        missing[n] = 1;
+        return 0;
+    }
+    lw[0] = (uint32_t)rgba->w;
+    lh[0] = (uint32_t)rgba->h;
+    for (y = 0; y < lh[0]; y++) {
+        const uint8_t *row = (const uint8_t *)rgba->pixels + (size_t)y * rgba->pitch;
+
+        for (x = 0; x < lw[0]; x++) {
+            const uint8_t *c = row + x * 4;
+
+            lv[0][y * lw[0] + x] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)((c[3] * 128 + 127) / 255) << 24;
+        }
+    }
+    SDL_DestroySurface(rgba);
+    tex[n] = tbo_upload_levels(lv, lw, lh, 1);
+    return tex[n];
 }
 
 static GsTex tbo_texture(uint32_t id) {
@@ -1154,6 +1273,17 @@ static GsTex tbo_texture(uint32_t id) {
     if (id >= TBO_TEXT_BASE && id < TBO_TEXT_BASE + TBO_TEXT_SLOTS) {
         return tbo_text_texture(id);
     }
+    if (id == TBO_FAV_PORTRAIT) {
+        return tbo_fav_texture();
+    }
+    if (id >= TBO_FACE_BASE && id < TBO_FACE_BASE + FACE_COUNT) {
+        return face_texture((int)(id - TBO_FACE_BASE));
+    }
+    if (id >= TBO_SMOKE_BASE && id < TBO_SMOKE_BASE + TBO_SMOKE_FRAMES) {
+        GsTex smoke = smoke_texture((int)(id - TBO_SMOKE_BASE));
+
+        return smoke != 0 ? smoke : face_clear();
+    }
     if (id >= TBO_ART_COUNT && !languageArt) {
         return gsWhite;
     }
@@ -1163,8 +1293,8 @@ static GsTex tbo_texture(uint32_t id) {
             return film;
         }
     }
-    if (id == TBO_GOHAN) { /* (no film, or one that cannot be read: gohan.png, its first picture) */
-        GsTex film = tbo_film_texture(&sGohanFilm);
+    if (id == TBO_TRUNKS) { /* (no film, or one that cannot be read: trunks.png, its first picture) */
+        GsTex film = tbo_film_texture(&sTrunksFilm);
         if (film != 0) {
             return film;
         }
@@ -2465,8 +2595,26 @@ void Port_WallMesh(const void *key, int second, int culled, const float *screen,
 
 /* Two draws can be merged into one call when everything they need is the same. `scissor` is compared as
    four ints (the scissor a draw has recorded). */
+uint32_t gsOverlayFrom[GS_OVERLAY_MAX], gsOverlayTo[GS_OVERLAY_MAX];
+int gsOverlayCount, gsOverlayOn;
+uint32_t gsMergeFloor;
+void GsDraw_OverlayReset(void) {
+    gsOverlayCount = 0;
+    gsMergeFloor = 0;
+    gsOverlayFrom[0] = 0; /* (still on across the frame's end: the next frame's range starts at its first draw) */
+}
+int GsDraw_InOverlay(uint32_t n) {
+    int k;
+    for (k = 0; k < gsOverlayCount; k++) {
+        if (n >= gsOverlayFrom[k] && n < gsOverlayTo[k]) {
+            return 1;
+        }
+    }
+    return gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX && n >= gsOverlayFrom[gsOverlayCount];
+}
+
 static int same_state(const GsDraw *a, const GsDraw *b) {
-    return !a->native && a->portrait[0] == b->portrait[0] && a->portrait[1] == b->portrait[1] && a->hud == b->hud && a->vu == b->vu && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
+    return !a->native && (uint32_t)(a - gsDraws) >= gsMergeFloor && a->portrait[0] == b->portrait[0] && a->portrait[1] == b->portrait[1] && a->hud == b->hud && a->vu == b->vu && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
            memcmp(a->mode, b->mode, sizeof(a->mode)) == 0 && a->misc[0] == b->misc[0] && a->misc[1] == b->misc[1] &&
            a->misc[2] == b->misc[2] && a->misc[3] == b->misc[3] && a->blendc == b->blendc &&
            memcmp(a->rect, b->rect, sizeof(a->rect)) == 0 && memcmp(a->orig, b->orig, sizeof(a->orig)) == 0 &&
@@ -3365,6 +3513,18 @@ static void grade_add(void) {
 
 void GsGpu_Native(int effect) {
     if((effect&0xF0000000)==0x40000000){sPresentationObject=(uint32_t)effect&0x0FFFFFFF;return;}
+    if (effect == 0x66 || effect == 0x67) { /* the select's 2D at the screen's resolution begins / ends (gs_draw.h) */
+        if (effect == 0x66 && !gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX) {
+            gsOverlayFrom[gsOverlayCount] = gsDrawCount;
+            gsOverlayOn = 1;
+            gsMergeFloor = gsDrawCount;
+        } else if (effect == 0x67 && gsOverlayOn) {
+            gsOverlayTo[gsOverlayCount++] = gsDrawCount;
+            gsOverlayOn = 0;
+            gsMergeFloor = gsDrawCount;
+        }
+        return;
+    }
     if(effect==0x70 || effect==0x71){
         sPresentationHudScope=effect==0x70;
         if(effect==0x70 && !GS_NO_PICTURE)grade_add();
@@ -3864,6 +4024,21 @@ void GsDraw_ScreenScaleFloor(int floor4) {
         gsPendingScale4 = sUserScale4 != gsScale4 ? sUserScale4 : 0;
     }
 }
+/* The internal resolution, in quarter steps, that just fills the window's height (448 lines of the PS2's picture to
+   the screen's pixels, rounded up), 2x to 4x: BT4's new select is sharp at it and draws nothing the screen cannot show.
+   At 4x on a phone 1220 pixels high it drew 1792 lines (2048 x 1792) with the stage and the fighter in 3D: 29 fps,
+   half speed; at 2.75x (1408 x 1232) the screen gets the same sharpness with half the pixels. */
+int GsDraw_ScreenScaleNeeded4(void) {
+    int ww = 0, wh = 0, need;
+    if (sWindow == NULL || !SDL_GetWindowSizeInPixels(sWindow, &ww, &wh) || wh <= 0) {
+        return 12;
+    }
+    if (ww < wh) { /* (a window still standing up: its long side is the one the game lies along) */
+        wh = ww;
+    }
+    need = (wh * 4 + 447) / 448;
+    return need < 8 ? 8 : need > 16 ? 16 : need;
+}
 /* The floor set now (0: none): BT4's new select takes one only when nobody else has (menu/port_charsel.c). */
 int GsDraw_ScreenScaleFloorNow(void) {
     return sScreenFloor4;
@@ -3949,6 +4124,22 @@ int GsGpu_Init(void) {
             fprintf(stderr, "bt3: %s unavailable; trying Vulkan\n", sb->name);
             sb = &sVulkanBackend; sBackend = sb;
             if (sb->init()) { goto renderer_ready; }
+        }
+        if (sb == &sVulkanBackend) {
+            /* Vulkan can fail ONCE and work a moment later (2026-11-21, the user's phone: a start-up right after the game was
+               left, "vulkan unsupported!" in a millisecond; the next start was fine): the whole session then ran on OpenGL ES,
+               at half the speed in the select and with its own faults. So it is tried a few times more before it is given up. */
+            int tries;
+
+            for (tries = 1; tries <= 5; tries++) {
+                SDL_Delay(400);
+                sBackend = sb;
+                if (sb->init()) {
+                    fprintf(stderr, "bt3: Vulkan started on try %d (after %d ms)\n", tries + 1, tries * 400);
+                    goto renderer_ready;
+                }
+                sBackend = NULL;
+            }
         }
         fprintf(stderr, "bt3: Vulkan unavailable; trying OpenGL\n");
         sb = &sGlBackend; sBackend = sb;
@@ -6270,7 +6461,7 @@ static void interp_show(int step) {
             sBackend->frameEnd();
             interp_cost(gpu_now() - t0);
         } else {
-            gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; /* (as the back end leaves them) */
+            gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; GsDraw_OverlayReset(); /* (as the back end leaves them) */
         }
         interp_wall_restore();
         gsVuUni = real;
@@ -6305,7 +6496,7 @@ static int interp_show_next(void) {
         sInterpRepeat = 0;
         interp_counts_restore();
         interp_remember();
-        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
+        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; GsDraw_OverlayReset();
         return 0;
     }
     interp_counts_restore();
@@ -6480,7 +6671,7 @@ void GsGpu_FrameEnd(void) {
         }
         sInterpPrevCount = 0;
         sInterpPrevPrimCount = 0;
-        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
+        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; GsDraw_OverlayReset();
         skip_decide();
         return;
     }

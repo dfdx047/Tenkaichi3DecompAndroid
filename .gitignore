@@ -61,4 +61,13 @@ apply_dragonrage_patch*.py
 /APK/
 /previews-animacoes/
 /.wrangler/
+.wrangler/
+.dev.vars
 port/matchmaking-node/node_modules/
+
+# chave de teste (fica só no PC) e relatórios de auditoria
+android/app/dragonrage-test.jks
+bt4/docs/AUDITORIA*
+
+# the stage select's pictures: made from the disc (previas-mapas-scouter/arte_jogo.py), never committed
+port/tbo/ui/stg_*.png

@@ -121,7 +121,14 @@ static int sUserScale4;
    letters) are made for the phone's own pixels, and the player's lower resolution stretched to the screen blurred
    them (BT4's screens had the floor already: bt4/port/src/gs/gs_draw.c). Kept as the cap is. */
 static int sScreenFloor4;
+/* An online session (its character select and fights) runs under the online screens, which stay open meanwhile
+   (menu/port_tbo.c): their cap and floor are set aside for it, the player's own resolution then, and come back after
+   (screen_scale_session, below). */
+static int sScreenAside;
 static int screen_scale_bound(int q) {
+    if (sScreenAside) {
+        return q;
+    }
     if (sScreenFloor4 && q < sScreenFloor4) {
         q = sScreenFloor4;
     }
@@ -288,7 +295,14 @@ static uint64_t sTexBytes; /* the cache's textures' sizes, together */
 static Tex sTex[MAX_TEX];
 static uint16_t sTexBucket[TEX_BUCKETS]; /* index + 1 of a cache entry, 0 = empty (open addressing) */
 
-/* LRU eviction when cache stays full after dropping 2s-old entries: evicts oldest until 7/8 of each cap, never current frame. */
+/* TEX_LRU_BEGIN (free of the rest of this file: it was tested on its own, frame by frame against the old rule, 2026-11-16:
+   reloads halved where the textures used outgrow the cache, the same where they fit, never one of this frame dropped)
+   A full cache still full once the textures unused for two seconds are gone: which to give up. Before, every texture
+   not used in this very frame went: when what the screen uses within two seconds is more than the cache holds (a
+   texture pack's large replacements, ten fighters), nearly all of it was dropped and read back and decoded again at
+   once, frame after frame (a 2026-11-09 log: 42,550 replacements loaded from a pack of 18,710 files, about 85 a second,
+   stalls of 110-250 ms). Now the least recently used go first, until the cache is down to 7/8 of each limit (room for
+   the next ones without a sweep every frame); one this frame uses never goes. drop[i] = 1: give up t[i]. */
 static const Tex *sLruTex;
 static int tex_lru_cmp(const void *a, const void *b) {
     unsigned x = sLruTex[*(const int *)a].last, y = sLruTex[*(const int *)b].last;
@@ -313,6 +327,7 @@ static void tex_lru_pick(const Tex *t, int count, unsigned now, uint64_t bytes, 
         left--;
     }
 }
+/* TEX_LRU_END */
 static Tex *sLast; /* the entry the previous lookup returned */
 
 /* ---- The look script mods ask for (gs/mods.c bt3.look, mods.h ModsLook). Only the picture changes, never the fight.
@@ -765,6 +780,13 @@ typedef struct {
 #define TBO_FILM_TRIES 100
 static TboFilm sTboFilm = {"bg", 0};
 static TboFilm sRaditzFilm = {"raditz", 1};
+static TboFilm sArenaFilm = {"arena", 0}; /* the arena behind the Tag Team menus (db_arena.png): tbo/ui/arena.mpg, port/tools/tag_menu_art.py */
+static TboFilm sZwBgFilm = {"zw_bg", 0};   /* the Kaioshins' world behind Z Warriors (port/tools/zw_kai_films.py) */
+static TboFilm sZwShinFilm = {"zw_shin", 1};
+static TboFilm sMenuBallFilm = {"menu_ball", 1}; /* the main menu's animated icons (port/tools/menu_icon_films.py) */
+static TboFilm sMenuRadarFilm = {"menu_radar", 1};
+static TboFilm sZwCloudFilm = {"zw_cloud", 1};
+static TboFilm sGokuFilm = {"goku", 1}; /* Goku of the Tag Team menus (db_goku.png): tbo/ui/goku.mpg, port/tools/tag_goku_film.py */
 
 static uint8_t *tbo_film_read(const char *name, size_t *len) {
     const char *base = SDL_GetBasePath();
@@ -1010,8 +1032,26 @@ static GsTex tbo_texture(uint32_t id) {
     if (id >= TBO_ART_COUNT && !languageArt) {
         return gsWhite;
     }
-    if (id == TBO_BG || id == TBO_RADITZ_BUST) {
-        GsTex film = tbo_film_texture(id == TBO_BG ? &sTboFilm : &sRaditzFilm);
+    if (id == MENU_BALL || id == MENU_RADAR) {
+        GsTex film = tbo_film_texture(id == MENU_BALL ? &sMenuBallFilm : &sMenuRadarFilm);
+        if (film != 0) {
+            return film;
+        }
+    }
+    if (id == ZW_CLOUD) {
+        GsTex film = tbo_film_texture(&sZwCloudFilm);
+        if (film != 0) {
+            return film;
+        }
+    }
+    if (id == ZW_BG || id == ZW_SHIN) {
+        GsTex film = tbo_film_texture(id == ZW_BG ? &sZwBgFilm : &sZwShinFilm);
+        if (film != 0) {
+            return film;
+        }
+    }
+    if (id == TBO_BG || id == TBO_RADITZ_BUST || id == TBO_DB_GOKU || id == TBO_DB_ARENA) {
+        GsTex film = tbo_film_texture(id == TBO_BG ? &sTboFilm : id == TBO_DB_GOKU ? &sGokuFilm : id == TBO_DB_ARENA ? &sArenaFilm : &sRaditzFilm);
         if (film != 0) {
             return film;
         }
@@ -1154,7 +1194,7 @@ static void pack_arrived(Tex *c) {
         sBackend->texDestroy(old[oldTail++ & 255].tex);
     }
     got = TexPack_Get(c->pack, &pack);
-    if (got < 0 || !sTexPackOn) {
+    if (got < 0 || (!sTexPackOn && !TexPack_IsHd(c->pack))) {
         c->pack = -1;
         return;
     }
@@ -1423,8 +1463,9 @@ static GsTex texture_get(int ctx) {
         }
     }
     tex_t0 = gpu_now();
-    /* a texture pack's replacement for this texture, if there is one (gs_texpack.c) */
-    if (sTexPackOn && TexPack_Count() != 0) {
+    /* a texture pack's replacement for this texture, if there is one (gs_texpack.c; Z Warriors' HD pictures always) */
+    TexPack_SetStatic(sTexPackOn);
+    if ((sTexPackOn && TexPack_Count() != 0) || bits == 8) {
         int id = TexPack_Lookup(tbp, tbw, psm, tw, th, (uint32_t)((t0 >> 34) & 1), cbp, cpsm, &packMaxAlpha);
         int got = id >= 0 ? TexPack_Get(id, &pack) : -1;
         if (got > 0 && sBackend->texSlotsLeft() >= pack.levels && pack_budget_take(&pack)) {
@@ -2981,7 +3022,22 @@ void GsGpu_Native(int effect) {
 
 /* A new resolution multiplier: every render target is dropped and made again at the new size when the game next
    draws to it. Buffers that carry something over from the previous frame start empty for one frame. */
+/* Between two frames: an online session began or ended under the online screens (see sScreenAside). */
+static void screen_scale_session(void) {
+    extern int Port_NetSession(void); /* net.c */
+    int aside = sScreenFloor4 && Port_NetSession();
+    int q;
+    if (aside == sScreenAside) {
+        return;
+    }
+    sScreenAside = aside;
+    q = screen_scale_bound(sUserScale4);
+    gsPendingScale4 = q != gsScale4 ? q : 0;
+    fprintf(stderr, "bt3: online session %s: the online screens' resolution %s\n", aside ? "began" : "ended", aside ? "set aside" : "again");
+}
+
 static void scale_apply(void) {
+    screen_scale_session();
     if (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) {
         gsPendingScale4 = 0;
         return;
@@ -3339,6 +3395,7 @@ void GsDraw_ScreenScaleFloor(int floor4) {
         screen_scale_limits(had);
     } else if (floor4 <= 0 && sScreenFloor4) {
         sScreenFloor4 = 0;
+        sScreenAside = 0;
         screen_scale_limits(had);
     }
 }

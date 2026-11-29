@@ -54,8 +54,8 @@ enum class ClassicCtl(
     R3(CtlKind.BUTTON, Ps2.R3, 50f, 0.56f, 0.70f, shownByDefault = false),
     SELECT(CtlKind.PILL, Ps2.SELECT, 70f, 0.42f, 0.92f),
     START(CtlKind.PILL, Ps2.START, 70f, 0.58f, 0.92f),
-    MENU(CtlKind.SYSTEM, 0, 40f, 0.47f, 0.07f),    // the game's pause / settings window (the back key)
-    OPTIONS(CtlKind.SYSTEM, 0, 40f, 0.53f, 0.07f), // this controller's own quick menu
+    MENU(CtlKind.SYSTEM, 0, 40f, 0.47f, 0.13f),    // the game's pause / settings window (the back key)
+    OPTIONS(CtlKind.SYSTEM, 0, 40f, 0.53f, 0.13f), // this controller's own quick menu
 }
 
 /**
@@ -94,6 +94,8 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
                 invalidate()
             }
         }
+
+    override var tapWhenOff = false
 
     /** The game's own menu is open: the controller is not drawn and touches go to the game (the menu). */
     override var suppressed = false
@@ -184,6 +186,18 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
                         val downAt: Long = SystemClock.uptimeMillis(), var floated: Boolean = false)
 
     private val windowAt = IntArray(2)
+
+    /** With the controls switched off no finger presses a button: a short, still touch is only a tap on the picture. */
+    private fun hiddenTouch(ev: MotionEvent) {
+        val i = ev.actionIndex
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                tracks[ev.getPointerId(i)] = Track(null, ev.getX(i), ev.getY(i), ev.getX(i), ev.getY(i))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                tracks.remove(ev.getPointerId(i))?.let { tapEnded(it, ev.getX(i), ev.getY(i)) }
+            MotionEvent.ACTION_CANCEL -> tracks.clear()
+        }
+    }
 
     /** A short touch that stayed put and was not on a control (or only woke the floating stick) is a tap on the
      *  game's picture: the Tag Team menus press what is under it (TouchBridge.tap, in window pixels). */
@@ -296,7 +310,9 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
                 listener?.onConfigChanged(config)
                 return true
             }
-            return false
+            if (!tapWhenOff) return false
+            hiddenTouch(ev) // (the game's screens are still pressed by touch with the controls hidden)
+            return true
         }
         if (hiddenForPad && !editing) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) {

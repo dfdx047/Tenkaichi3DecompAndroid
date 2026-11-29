@@ -238,15 +238,9 @@ fun HomeScreen(vm: AppViewModel) {
 @Composable
 private fun TagTeamCard(vm: AppViewModel) {
     val s by vm.engineSettings.collectAsStateWithLifecycle()
-    val on = (s[EngineSettings.TAG_TEAM] ?: EngineSettings.TAG_TEAM_DEFAULT) != 0
     SectionCard(stringResource(R.string.tag_team_card), Icons.Rounded.Groups, accent = MaterialTheme.colorScheme.secondary) {
-        ToggleRow(stringResource(R.string.tag_team), stringResource(R.string.tag_team_text), on) {
-            vm.setting(EngineSettings.TAG_TEAM, if (it) 1 else 0)
-        }
-        Box(Modifier.alpha(if (on) 1f else 0.55f)) {
-            ToggleRow(stringResource(R.string.tag_lite), stringResource(R.string.tag_lite_text), (s[EngineSettings.TAG_LITE] ?: 0) != 0) {
-                vm.setting(EngineSettings.TAG_LITE, if (it) 1 else 0)
-            }
+        ToggleRow(stringResource(R.string.tag_lite), stringResource(R.string.tag_lite_text), (s[EngineSettings.TAG_LITE] ?: 0) != 0) {
+            vm.setting(EngineSettings.TAG_LITE, if (it) 1 else 0)
         }
     }
 }

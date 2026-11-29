@@ -75,6 +75,8 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             }
         }
 
+    override var tapWhenOff = false
+
     /** The game's own menu is open: the controller is not drawn and touches go to the game (the menu). */
     override var suppressed = false
         set(v) {
@@ -261,6 +263,18 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                         val downAt: Long = SystemClock.uptimeMillis(), var floated: Boolean = false, var toggle: Boolean = false)
 
     private val windowAt = IntArray(2)
+
+    /** With the controls switched off no finger presses a button: a short, still touch is only a tap on the picture. */
+    private fun hiddenTouch(ev: MotionEvent) {
+        val i = ev.actionIndex
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                tracks[ev.getPointerId(i)] = Track(null, ev.getX(i), ev.getY(i), ev.getX(i), ev.getY(i))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
+                tracks.remove(ev.getPointerId(i))?.let { tapEnded(it, ev.getX(i), ev.getY(i)) }
+            MotionEvent.ACTION_CANCEL -> tracks.clear()
+        }
+    }
 
     /** A short touch that stayed put and was not on a control (or only woke the floating stick) is a tap on the
      *  game's picture: the Tag Team menus press what is under it (TouchBridge.tap, in window pixels). */
@@ -594,7 +608,9 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 listener?.onConfigChanged(config)
                 return true
             }
-            return false
+            if (!tapWhenOff) return false
+            hiddenTouch(ev) // (the game's screens are still pressed by touch with the controls hidden)
+            return true
         }
         if (hiddenForPad && !editing) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) {

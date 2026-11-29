@@ -32,11 +32,6 @@
     X(TBO_KIT_SEL_COMPACT, "kit_sel_compact") \
     X(TBO_RADAR, "radar") \
     X(TBO_DISCORD, "discord") \
-    X(TBO_GOHAN, "gohan")                   /* Future Gohan, the host (a film with its transparency: gohan.mpg) */ \
-    X(TBO_TM_PANEL, "tm_panel")             /* the hub's Time Machine: its gold body, */ \
-    X(TBO_TM_SCREEN, "tm_screen")           /* the green screen of the modes, */ \
-    X(TBO_TM_DIAL, "tm_dial")               /* the destination dial (its needle is drawn), */ \
-    X(TBO_TM_STAMP, "tm_stamp")             /* "DESTINATION LOCKED!" (port/tools/tbo_time_machine.py), */ \
     X(TBO_TM_NAME, "tm_name")               /* the player's name plate at the top, */ \
     X(TBO_TM_KEY, "tm_key")                 /* a key of the keypads, */ \
     X(TBO_TM_KEY_ON, "tm_key_on")           /* the key under the cursor, */ \
@@ -55,7 +50,6 @@
     X(TBO_TD_PLATE, "td_plate")  \
     X(TBO_TD_BAND, "td_band")  \
     X(TBO_TD_CAPS, "td_caps")  \
-    X(TBO_TD_MACHINE, "td_machine")  \
     X(TBO_TD_VIGNETTE, "td_vignette")  \
     X(TBO_STORM_BOLT, "storm_bolt") /* four lightning bolts side by side, 256 x 1024 each (our own drawing): the full power storm (stg_c.c) */ \
     X(TBO_FLAGS, "flags")           /* the countries' flags, Profile and Global Top (port/tools/tbo_flags.py, include/menu/tbo_flags.h) */ \
@@ -64,7 +58,23 @@
     X(TBO_CS_PLAIN, "cs_plain")     /* a plain row, */ \
     X(TBO_CS_CARD, "cs_card")       /* a card, */ \
     X(TBO_CS_PILL, "cs_pill")       /* a button's pill, */ \
-    X(TBO_CS_PILL_ON, "cs_pill_on") /* and lit */
+    X(TBO_CS_PILL_ON, "cs_pill_on") /* and lit */ \
+    X(TBO_HUB_BG, "hub_bg")         /* the Online main screen's new look (port/tools/tbo_hub_art.py): the meadow, */ \
+    X(TBO_HUB_ROW, "hub_row")       /* a mode's row of navy glass, */ \
+    X(TBO_HUB_ROW_ON, "hub_row_on") /* the chosen one's gold plate, */ \
+    X(TBO_HUB_ICONS, "hub_icons")   /* the modes' badges (unlit, lit), */ \
+    X(TBO_HUB_LOGO, "hub_logo")     /* the BT4 ONLINE seal, */ \
+    X(TBO_HUB_CHIP, "hub_chip")     /* a chip of facts, */ \
+    X(TBO_TRUNKS, "trunks")         /* and Trunks (his film trunks.mpg, colours above and how solid below: gs_draw.c) */ \
+    X(TBO_HUB_PAGE, "hub_page")     /* the inner pages' backdrop: the meadow dimmed (port/tools/tbo_kit_template.py) */ \
+    X(TBO_TD_WIN_GOLD, "td_win_gold") /* the inner pages' pieces (port/tools/tbo_page_art.py): a window with a gold edge, */ \
+    X(TBO_TD_CARD_ON, "td_card_on") /* the chosen card, */ \
+    X(TBO_TD_CELL, "td_cell")       /* a light cell, */ \
+    X(TBO_TD_TILE, "td_tile")       /* a room code's letter */ \
+    X(TBO_CS_FRAME, "cs_frame")     /* the select's portrait edge, */ \
+    X(TBO_CS_FRAME_SEL, "cs_frame_sel") /* the chosen one's, */ \
+    X(TBO_CS_STAR_ON, "cs_star_on") /* its stars, */ \
+    X(TBO_CS_STAR_OFF, "cs_star_off") /* and unlit */
 
 #define TBO_MAIN_ONLINE_OFF (TBO_ART_COUNT + 16)
 #define TBO_MAIN_ONLINE_ON (TBO_ART_COUNT + 17)
@@ -87,5 +97,19 @@ enum { TBO_ART_LIST(TBO_ART_ENUM) TBO_ART_COUNT };
 #define TBO_LANG_BG 0x200
 #define TBO_LANG_ARROW_LEFT 0x201
 #define TBO_LANG_ARROW_RIGHT 0x202
+
+/* The Profile's avatar (Android): the large portrait of the player's most used character, the character select's own
+   (256 x 512; gs/gs_draw.c reads it when the character changes, Port_TboFavWant / Port_TboFavFace). */
+#define TBO_FAV_PORTRAIT 0x210
+
+/* BT4's large portraits cut round the face (port/src/gs/bt4_face.inc): TBO_FACE_BASE + fighter, 136 x 176. */
+#define TBO_FACE_BASE 0x1000
+
+/* The cartoon smoke across the way to the battle (the user's film of 28/11, its frames: port/tbo/ui/smoke/NN.png,
+   white and gray on clear). */
+#define TBO_SMOKE_BASE 0x1200
+#define TBO_SMOKE_FRAMES 48
+void Port_TboFavWant(int chara);               /* the character whose portrait the picture is to be (-1: none) */
+int Port_TboFavFace(int chara, float face[3]); /* 1 when the picture is that character's: its face point and head size */
 
 #endif
