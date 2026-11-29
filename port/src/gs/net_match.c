@@ -34,6 +34,7 @@
 #endif
 
 #define MATCH_URL_DEFAULT "https://odd-surf-0af7.bt3decomp.workers.dev"
+#define DRNET_FRIENDLY_URL "https://jeowmebvwxcqfbmcjqlf.supabase.co/functions/v1/bt3"
 #include "net_match.h"
 #include "../port_release.h"
 #include "net_relay.h"
@@ -47,7 +48,7 @@ static struct {
     SDL_AtomicInt sockBusy;    /* the thread is talking to the relay on the match's socket: the lobby keeps off it */
     MatchStatus st;
     int role, sock, localPort, version;
-    char code[8], name[20]; /* (role 3, a quick match: `code` is the queue's name until the service gives a room) */
+    char code[8], name[20], country[3]; /* user-supplied display metadata; VPS must not use it as identity or authority */
     char queue[8];
     char url[256]; /* o servidor desta busca */
     char area[8];           /* a quick match: what the player chose to look for ("auto", "any", a region) */
@@ -156,10 +157,6 @@ const char *DrNet_Url(void) {
 #ifndef DRNET_URL_B
 #define DRNET_URL_B "https://dbt-nx-matchmaking.alexyt2021es.workers.dev"
 #endif
-#ifndef DRNET_URL_RANKED
-#define DRNET_URL_RANKED "https://bt-ranked.arielnndrd.workers.dev"
-#endif
-
 const char *DrNet_UrlB(void) {
     static char f[256];
     static int read;
@@ -167,105 +164,6 @@ const char *DrNet_UrlB(void) {
         read = 1;
         url_file("dragonnet_url_b.txt", f, sizeof(f));
         if (f[0] == '\0') SDL_strlcpy(f, DRNET_URL_B, sizeof(f));
-    }
-    return f;
-}
-
-const char *DrNet_RankedUrl(void) {
-    static char f[256];
-    static int read;
-    if (!read) {
-        read = 1;
-        url_file("dragonnet_ranked_url.txt", f, sizeof(f));
-        if (f[0] == '\0') SDL_strlcpy(f, DRNET_URL_RANKED, sizeof(f));
-    }
-    return f;
-}
-
-static int ranked_debug_url_ok(const char *url) {
-    unsigned a, b, c, d;
-    char tail;
-    const char *host, *port;
-    char name[64], *end;
-    long n;
-    if (SDL_strncmp(url, "http://", 7) != 0) return 0;
-    host = url + 7;
-    port = SDL_strchr(host, ':');
-    if (port == NULL || port == host || SDL_strchr(port + 1, '/') != NULL || SDL_strchr(port + 1, ':') != NULL) return 0;
-    if ((size_t)(port - host) >= sizeof(name)) return 0;
-    SDL_memcpy(name, host, (size_t)(port - host)); name[port - host] = '\0';
-    n = strtol(port + 1, &end, 10);
-    if (*end != '\0' || n < 1 || n > 65535) return 0;
-    if (SDL_strcmp(name, "localhost") == 0) return 1;
-    if (sscanf(name, "%u.%u.%u.%u%c", &a, &b, &c, &d, &tail) != 4 || a > 255 || b > 255 || c > 255 || d > 255) return 0;
-    return a == 10 || (a == 127) || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
-}
-
-static const char *ranked_debug_url_reason(const char *url) {
-    const char *host, *colon, *p;
-    char copy[64], *end;
-    unsigned a, b, c, d; char tail;
-    long port;
-    if (SDL_strncmp(url, "http://", 7) != 0) return "Invalid URL: only http:// is allowed";
-    host = url + 7; colon = SDL_strchr(host, ':');
-    if (colon == NULL) return "Invalid URL: missing :port";
-    if (colon == host) return "Invalid URL: hostname is empty";
-    if (SDL_strchr(colon + 1, '/') != NULL) return "Invalid URL: path/query is not allowed";
-    if (SDL_strchr(colon + 1, ':') != NULL) return "Invalid URL: use one port separator";
-    if ((size_t)(colon - host) >= sizeof(copy)) return "Invalid URL: hostname is too long";
-    SDL_memcpy(copy, host, (size_t)(colon - host)); copy[colon - host] = '\0';
-    if (SDL_strcmp(copy, "localhost") == 0) { /* allowed */ }
-    else {
-        if (sscanf(copy, "%u.%u.%u.%u%c", &a, &b, &c, &d, &tail) != 4 || a > 255 || b > 255 || c > 255 || d > 255)
-            return "Invalid host: expected localhost or private IPv4";
-        if (!(a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31)))
-            return "Rejected host: IPv4 is not loopback/private (RFC1918)";
-    }
-    if (colon[1] == '\0') return "Invalid port: missing digits";
-    for (p = colon + 1; *p; p++) if (*p < '0' || *p > '9') return "Invalid port: digits only";
-    port = strtol(colon + 1, &end, 10);
-    if (*end != '\0' || port < 1 || port > 65535) return "Invalid port: expected 1 to 65535";
-    return "Invalid local URL";
-}
-
-static char sRankedDebugEndpoint[320] = "official";
-static char sRankedDebugError[160];
-static int sRankedDebugFile;
-extern void DrRanked_DebugResultCode(int code);
-const char *DrRanked_DebugEndpoint(void) { (void)DrNet_RankedDebugUrl(); return sRankedDebugError[0] ? "invalid local URL" : sRankedDebugEndpoint; }
-void DrRanked_DebugValidation(const char *reason) { SDL_strlcpy(sRankedDebugError, reason, sizeof(sRankedDebugError)); }
-
-/* Debug APK only: loopback or private-LAN HTTP, no path/userinfo/public hosts. */
-const char *DrNet_RankedDebugUrl(void) {
-    static char f[256];
-    static int read;
-    if (!read) {
-        read = 1;
-#ifdef __ANDROID__
-        extern const char *Port_FileRoot(void);
-        char path[600]; FILE *in;
-        SDL_snprintf(path, sizeof(path), "%s/dragonnet_ranked_debug_url.txt", Port_FileRoot());
-        if ((in = fopen(path, "r")) != NULL) {
-            sRankedDebugFile = 1;
-            if (fgets(f, sizeof(f), in) != NULL) f[strcspn(f, " \r\n")] = '\0';
-            fclose(in);
-        }
-#else
-        const char *env = SDL_getenv("BT3_RANKED_DEBUG_URL");
-        if (env != NULL) SDL_strlcpy(f, env, sizeof(f));
-#endif
-        while (f[0] != '\0' && f[strlen(f) - 1] == '/') f[strlen(f) - 1] = '\0';
-        if (!ranked_debug_url_ok(f)) {
-            if (sRankedDebugFile) {
-                const char *why = ranked_debug_url_reason(f);
-                SDL_strlcpy(sRankedDebugError, why, sizeof(sRankedDebugError));
-                SDL_strlcpy(sRankedDebugEndpoint, "invalid local URL", sizeof(sRankedDebugEndpoint));
-            }
-            f[0] = '\0';
-        } else {
-            SDL_strlcpy(sRankedDebugEndpoint, f, sizeof(sRankedDebugEndpoint));
-            fprintf(stderr, "dragonnet: LOCAL RANKED DEBUG endpoint %s (C/D verification bypassed)\n", f);
-        }
     }
     return f;
 }
@@ -375,7 +273,7 @@ static const char *match_url(void) {
         return e;
     }
     if (DrNet_Mode() == 0) {
-        return DrNet_ActiveUrl();
+        return DRNET_FRIENDLY_URL;
     }
     if (!read) {
         read = 1;
@@ -403,10 +301,10 @@ static void set_state(int state, const char *error) {
     SDL_UnlockMutex(sM.lock);
 }
 
-static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size);
+static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size, int *httpStatus);
 /* The system's HTTPS for another service of the game (gs/zw_net.c). */
 int Match_HttpPost(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
-    return http_post_native(url, json, headers, out, size);
+    return http_post_native(url, json, headers, out, size, NULL);
 }
 
 /* ---- the Worker, through curl ---- */
@@ -415,16 +313,18 @@ int Match_HttpPost(const char *url, const char *json, const char *const *headers
 
 #ifdef _WIN32
 /* Windows: its own HTTPS (WinHTTP), so nothing has to be installed and no other program is started. */
+#include <wchar.h>
 #include <winhttp.h>
 
-static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
-    wchar_t wurl[512], host[256], path[256], whead[512];
+static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size, int *httpStatus) {
+    wchar_t wurl[512], host[256], path[256], extra[256], requestPath[512], whead[512];
     char head[512];
     URL_COMPONENTS uc;
     HINTERNET ses = NULL, con = NULL, req = NULL;
     DWORD got = 0, used = 0, status = 0, len = sizeof(status);
     int ok = 0;
 
+    if (httpStatus) *httpStatus = 0;
     if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 512) == 0) {
         return 0;
     }
@@ -442,8 +342,16 @@ static int http_post_native(const char *url, const char *json, const char *const
     uc.dwHostNameLength = 256;
     uc.lpszUrlPath = path;
     uc.dwUrlPathLength = 256;
+    uc.lpszExtraInfo = extra;
+    uc.dwExtraInfoLength = 256;
     if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) {
         return 0;
+    }
+    wcsncpy(requestPath, path, 511);
+    requestPath[511] = L'\0';
+    if (uc.dwExtraInfoLength != 0) {
+        size_t used = wcslen(requestPath);
+        wcsncat(requestPath, extra, 511 - used);
     }
     ses = WinHttpOpen(L"Tenkaichi3Decomp", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (ses != NULL) {
@@ -451,13 +359,14 @@ static int http_post_native(const char *url, const char *json, const char *const
         con = WinHttpConnect(ses, host, uc.nPort, 0);
     }
     if (con != NULL) {
-        req = WinHttpOpenRequest(con, json != NULL ? L"POST" : L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
+        req = WinHttpOpenRequest(con, json != NULL ? L"POST" : L"GET", requestPath, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
     }
     if (req != NULL &&
         (json != NULL ? WinHttpSendRequest(req, whead, (DWORD)-1, (LPVOID)json, (DWORD)strlen(json), (DWORD)strlen(json), 0)
                       : WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) &&
         WinHttpReceiveResponse(req, NULL)) {
         WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &len, WINHTTP_NO_HEADER_INDEX);
+        if (httpStatus) *httpStatus = (int)status;
         while (used + 1 < size && WinHttpReadData(req, out + used, (DWORD)(size - 1 - used), &got) && got != 0) {
             used += got;
         }
@@ -474,14 +383,15 @@ static int http_post_native(const char *url, const char *json, const char *const
    through JNI on this thread (SDL attaches it). */
 #include <jni.h>
 
-static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
+static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size, int *httpStatus) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject act;
     jclass cls;
     jmethodID m;
     jstring ju, jb, jh, jr;
     char head[512];
-    int ok = 0, i;
+    int ok = 0, i, code = 0;
+    char *end;
 
     if (env == NULL || (act = (jobject)SDL_GetAndroidActivity()) == NULL) {
         return 0;
@@ -491,8 +401,9 @@ static int http_post_native(const char *url, const char *json, const char *const
         SDL_strlcat(head, headers[i], sizeof(head));
         SDL_strlcat(head, "\n", sizeof(head));
     }
+    if (httpStatus) *httpStatus = 0;
     cls = (*env)->GetObjectClass(env, act);
-    m = cls != NULL ? (*env)->GetMethodID(env, cls, "netRequest", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;") : NULL;
+    m = cls != NULL ? (*env)->GetMethodID(env, cls, httpStatus ? "netRequestStatus" : "netRequest", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;") : NULL;
     if (m == NULL) {
         (*env)->ExceptionClear(env);
     } else {
@@ -507,7 +418,10 @@ static int http_post_native(const char *url, const char *json, const char *const
         if (jr != NULL) {
             const char *r = (*env)->GetStringUTFChars(env, jr, NULL);
             if (r != NULL) {
-                SDL_strlcpy(out, r, size);
+                if (httpStatus) {
+                    code = (int)SDL_strtol(r, &end, 10);
+                    if (end != r && *end == '\n') { *httpStatus = code; SDL_strlcpy(out, end + 1, size); }
+                } else SDL_strlcpy(out, r, size);
                 ok = out[0] != '\0';
                 (*env)->ReleaseStringUTFChars(env, jr, r);
             }
@@ -527,18 +441,20 @@ static int http_post_native(const char *url, const char *json, const char *const
 }
 #else
 /* Linux: the system's curl library, if it is there (it nearly always is), loaded when first needed. */
-static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
+static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size, int *httpStatus) {
     typedef void *(*init_fn)(void);
     typedef void *(*append_fn)(void *, const char *);
     typedef void (*freeall_fn)(void *);
     typedef int (*setopt_fn)(void *, int, ...);
     typedef int (*perform_fn)(void *);
+    typedef int (*getinfo_fn)(void *, int, ...);
     typedef void (*cleanup_fn)(void *);
     static SDL_SharedObject *lib;
     static int tried;
     static init_fn init;
     static setopt_fn setopt;
     static perform_fn perform;
+    static getinfo_fn getinfo;
     static cleanup_fn cleanup;
     static append_fn append;
     static freeall_fn freeall;
@@ -547,6 +463,8 @@ static int http_post_native(const char *url, const char *json, const char *const
     FILE *fp;
     int rc;
     long n;
+
+    if (httpStatus) *httpStatus = 0;
 
     if (!tried) {
         static const char *const names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"};
@@ -559,6 +477,7 @@ static int http_post_native(const char *url, const char *json, const char *const
             init = (init_fn)SDL_LoadFunction(lib, "curl_easy_init");
             setopt = (setopt_fn)SDL_LoadFunction(lib, "curl_easy_setopt");
             perform = (perform_fn)SDL_LoadFunction(lib, "curl_easy_perform");
+            getinfo = (getinfo_fn)SDL_LoadFunction(lib, "curl_easy_getinfo");
             cleanup = (cleanup_fn)SDL_LoadFunction(lib, "curl_easy_cleanup");
             append = (append_fn)SDL_LoadFunction(lib, "curl_slist_append");
             freeall = (freeall_fn)SDL_LoadFunction(lib, "curl_slist_free_all");
@@ -590,6 +509,10 @@ static int http_post_native(const char *url, const char *json, const char *const
     setopt(h, 13 /* CURLOPT_TIMEOUT */, 12L);
     setopt(h, 99 /* CURLOPT_NOSIGNAL */, 1L);
     rc = perform(h);
+    if (httpStatus && getinfo != NULL && rc == 0) {
+        long response = 0;
+        if (getinfo(h, 0x200002 /* CURLINFO_RESPONSE_CODE */, &response) == 0) *httpStatus = (int)response;
+    }
     cleanup(h);
     if (list != NULL) {
         freeall(list);
@@ -605,11 +528,19 @@ static int http_post_native(const char *url, const char *json, const char *const
 }
 #endif
 
+/* General HTTPS transport for the online worker (including Supabase Auth/REST). */
+int Match_HttpRequest(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
+    if (out == NULL || size == 0 || url == NULL) return 0;
+    out[0] = '\0';
+    return http_post_native(url, json, headers, out, size, NULL);
+}
+
 /* The build key (net_sign.c). The service checks the time a request is signed for against its own clock (five
    minutes either way), and a player's clock can be wrong by more: so the game keeps how far the service's clock is
    ahead of this computer's. It learns that from the answer to "hello" (asked when the online screen opens), and
    from a request refused for its time, which is then sent once more. */
 static SDL_AtomicInt sClockAhead;
+static void log_version_conflict(const char *what, const char *answer);
 
 static void clock_learn(const char *answer) {
     const char *p = SDL_strstr(answer, "\"now\":");
@@ -621,14 +552,17 @@ static void clock_learn(const char *answer) {
 
 /* POSTs `json` to <url>/v1/<what>; the answer's text in out. 0 = no answer. The system's own HTTPS first (above); if
    that is not to be had, the `curl` program. */
-static int http_post_once(const char *base, const char *what, const char *json, char *out, size_t size) {
+static int http_post_once(const char *base, const char *what, const char *json, char *out, size_t size, int *httpStatus) {
     char url[256], path[64], sig[65], head[3][96];
-    const char *args[20], *headers[4] = {NULL, NULL, NULL, NULL};
+    const char *args[24], *headers[4] = {NULL, NULL, NULL, NULL};
     SDL_Process *p;
     size_t got = 0;
+    char *statusEnd;
     int code = 0, n = 0, i;
     void *data;
     long long when = (long long)time(NULL) + SDL_GetAtomicInt(&sClockAhead);
+
+    if (httpStatus) *httpStatus = 0;
 
     SDL_snprintf(url, sizeof(url), "%s/v1/%s", base, what);
     SDL_snprintf(path, sizeof(path), "/v1/%s", what);
@@ -640,7 +574,7 @@ static int http_post_once(const char *base, const char *what, const char *json, 
             headers[i] = head[i];
         }
     }
-    if (SDL_getenv("BT3_MATCH_CURL") == NULL && http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, size)) {
+    if (SDL_getenv("BT3_MATCH_CURL") == NULL && http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, size, httpStatus)) {
         return 1;
     }
 #ifdef __ANDROID__
@@ -664,6 +598,8 @@ static int http_post_once(const char *base, const char *what, const char *json, 
         args[n++] = "-H";
         args[n++] = headers[i];
     }
+    args[n++] = "-w";
+    args[n++] = "\n%{http_code}";
     args[n] = NULL;
     p = SDL_CreateProcess(args, true);
     if (p == NULL) {
@@ -675,6 +611,16 @@ static int http_post_once(const char *base, const char *what, const char *json, 
         return 0;
     }
     SDL_strlcpy(out, (const char *)data, size);
+    if (httpStatus && got > 0) {
+        size_t end = SDL_strlen(out);
+        while (end > 0 && (out[end - 1] == '\n' || out[end - 1] == '\r')) end--;
+        statusEnd = out + end;
+        while (statusEnd > out && statusEnd[-1] >= '0' && statusEnd[-1] <= '9') statusEnd--;
+        if (statusEnd < out + end && statusEnd > out && statusEnd[-1] == '\n') {
+            *httpStatus = SDL_atoi(statusEnd);
+            statusEnd[-1] = '\0';
+        }
+    }
     SDL_free(data);
     return got > 0;
 }
@@ -839,12 +785,12 @@ static int http_post_to_ex(const char *base, const char *what, const char *json,
         }
         return 1;
     }
-    ok = limit_test(out, size) || http_post_once(base, what, json, out, size);
+    ok = limit_test(out, size) || http_post_once(base, what, json, out, size, NULL);
     limited = limit_after(base, what, ok, out);
     /* refused for the time it was signed for: the answer says the service's time; once more by that */
     if (ok && Sign_HasKey() && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
         clock_learn(out);
-        ok = http_post_once(base, what, json, out, size);
+        ok = http_post_once(base, what, json, out, size, NULL);
     }
     if (countResult && match_server_selector_active()) {
         /* a server that refuses this version or failed inside answers in JSON too: that is a failure of the
@@ -906,11 +852,22 @@ static int retry_code_on_other_dragon_server(char *base, const char *what, const
     return 0;
 }
 
-const char *Match_ServerLabel(void) {
+static const char *Match_ServerUrl(void) {
     static char url[256];
     SDL_LockMutex(sM.lock);
     SDL_strlcpy(url, sM.url[0] != '\0' ? sM.url : match_url(), sizeof(url));
     SDL_UnlockMutex(sM.lock);
+    return url;
+}
+
+static void log_version_conflict(const char *what, const char *answer) {
+    if (SDL_strstr(answer, "\"error\":\"version\"") != NULL || SDL_strstr(answer, "\"error\": \"version\"") != NULL) {
+        fprintf(stderr, "net: %s rejected by %s: HTTP 409 version (requested v=%d)\n", what, DRNET_FRIENDLY_URL, sM.version);
+    }
+}
+
+const char *Match_ServerLabel(void) {
+    const char *url = Match_ServerUrl();
     if (DrNet_Mode() == 0) {
         if (SDL_strcmp(url, MATCH_VPS_URL) == 0) return "VPS";
         if (SDL_strcmp(url, DrNet_Url()) == 0) return "A";
@@ -1122,12 +1079,13 @@ again:
         MatchStatus st;
         /* (`waited` and `area`: this game knows nearby matching, and searches again from its room when the service
            says `again`; see port/matchmaking/worker.js) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s}", sM.version, PORT_RELEASE, name, addrs,
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s}", sM.version, PORT_RELEASE, name, sM.country, addrs,
                      sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "");
         if (!POSTB("quick", body, answer, sizeof(answer))) {
-            set_state(-1, "The matchmaking service could not be reached (is the network up?).");
+            set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
             return 0;
         }
+        log_version_conflict("quick match", answer);
         if (STOPPED()) {
             return 0;
         }
@@ -1162,12 +1120,13 @@ again:
     }
     if (hosting) {
         if (sM.role == 1 || sM.role == 5) {
-            SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s]%s}", sM.version, PORT_RELEASE, name, addrs,
+            SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]%s}", sM.version, PORT_RELEASE, name, sM.country, addrs,
                          sM.role == 5 ? ",\"lobby\":true" : "");
             if (!POSTB("host", body, answer, sizeof(answer))) {
-                set_state(-1, "The matchmaking service could not be reached (is the network up?).");
+                set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
                 return 0;
             }
+            log_version_conflict("room creation", answer);
             if (STOPPED()) {
                 return 0;
             }
@@ -1243,8 +1202,8 @@ again:
                 char ask[768];
                 MatchStatus st;
                 searched = SDL_GetTicks();
-                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"}",
-                             sM.version, PORT_RELEASE, name, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key);
+                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"}",
+                             sM.version, PORT_RELEASE, name, sM.country, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key);
                 if (POSTB("quick", ask, answer, sizeof(answer)) && !STOPPED()) {
                     SDL_memset(&st, 0, sizeof(st));
                     if (SDL_strstr(answer, "\"role\":\"join\"") != NULL && json_peer(answer, &st)) { /* (its own room is gone) */
@@ -1358,7 +1317,7 @@ again:
         set_state(-1, "Nobody joined: the room code has run out. Host again for a new one.");
     } else if (sM.role == 4) { /* a spectator: the host's addresses (and the host learns this one's by its poll) */
         MatchStatus st;
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, addrs);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, sM.country, addrs);
         if (!POSTB("watch", body, answer, sizeof(answer))) {
             set_state(-1, "The matchmaking service could not be reached (is the network up?).");
             return 0;
@@ -1394,11 +1353,12 @@ again:
     } else {
         MatchStatus st;
         /* (`lobby`: this game can be a lobby's member; a code of a lobby is then answered as one) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, addrs);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, sM.country, addrs);
         if (!POSTB("join", body, answer, sizeof(answer))) {
-            set_state(-1, "The matchmaking service could not be reached (is the network up?).");
+            set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
             return 0;
         }
+        log_version_conflict("join by code", answer);
         (void)retry_code_on_other_dragon_server(base, "join", body, answer, sizeof(answer));
         (void)you;
         SDL_memset(&st, 0, sizeof(st));
@@ -1547,7 +1507,9 @@ joined:
 /* Starts looking: role 1 makes a room, role 2 joins room `code`. `sock` is the match's own UDP socket (not blocking),
    bound to `localPort`. */
 void Match_Begin(int role, int sock, int localPort, const char *code, const char *name, int version) {
+    int rankedSearch = DrNet_Mode() == 0 && DrRanked_Active();
     version = DrNet_WireVersion(version); /* (Dragon Net: the netcode and the simulation, net_dragon.h) */
+    if (rankedSearch) version = 6001; /* the production BT3 service's adapted version for this ranked session */
     int i, n = 0;
 
     if (sM.lock == NULL) {
@@ -1581,22 +1543,14 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     sM.code[n] = '\0';
     SDL_strlcpy(sM.queue, role == 3 ? sM.code : "", sizeof(sM.queue));
     SDL_strlcpy(sM.name, name != NULL ? name : "Player", sizeof(sM.name));
+    SDL_strlcpy(sM.country, "UN", sizeof(sM.country)); /* public matchmaking metadata has no community profile dependency */
     sM.url[0] = '\0';
-    if (match_server_selector_active()) {
+    if (DrRanked_Active()) {
+        SDL_strlcpy(sM.url, DRNET_FRIENDLY_URL, sizeof(sM.url));
+    } else if (match_server_selector_active()) {
         SDL_strlcpy(sM.url, match_server_active_url(), sizeof(sM.url));
     } else if (DrNet_Mode() == 0 && SDL_getenv("BT3_MATCH_URL") == NULL) {
-        if (DrRanked_Active()) {
-            if (DrNet_RankedUrl()[0] == '\0') {
-                SDL_LockMutex(sM.lock);
-                sM.st.state = -1;
-                SDL_strlcpy(sM.st.error, "Ranked is unavailable right now.", sizeof(sM.st.error));
-                SDL_UnlockMutex(sM.lock);
-                return;
-            }
-            SDL_strlcpy(sM.url, DrNet_RankedActiveUrl(), sizeof(sM.url));
-        } else {
-            SDL_strlcpy(sM.url, DrNet_ActiveUrl(), sizeof(sM.url));
-        }
+        SDL_strlcpy(sM.url, DRNET_FRIENDLY_URL, sizeof(sM.url));
     }
     sM.watchCount = 0;
     sM.watchGen++;
@@ -1779,326 +1733,9 @@ int Match_SignTest(void) {
     return 0;
 }
 
-/* ---- Ranked C/D (DBT-NX v1.7): C primeiro; D so depois que o C provou a autoridade E ---- */
-#ifndef DRNET_URL_RANKED_D
-#define DRNET_URL_RANKED_D "https://bt3-net-rooms.alexsanchez01es.workers.dev"
-#endif
+/* Ranked C/D Workers disabled: all ranked routes use Match_PostFriendlyRanked. */
 
-static int rk_host_ok(const char *u) {
-    const char *p;
-    size_t n = SDL_strlen(u);
-    if (n < 12 || n > 120 || SDL_strncmp(u, "https://", 8) != 0) {
-        return 0;
-    }
-    for (p = u + 8; *p != '\0'; p++) {
-        if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '.' || *p == '-')) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-const char *DrNet_RankedUrlD(void) {
-    static char f[256];
-    static int read;
-    if (!read) {
-        read = 1;
-        url_file("dragonnet_ranked_url_d.txt", f, sizeof(f));
-        if (f[0] == '\0' || !rk_host_ok(f)) {
-            SDL_strlcpy(f, DRNET_URL_RANKED_D, sizeof(f));
-        }
-    }
-    return f;
-}
-
-static SDL_AtomicInt sRkUseD, sRkDay, sRkFails, sRkShared, sRkVerC, sRkVerD;
-static char sRkAuth[72];
-
-static int rk_text(const char *json, const char *key, char *out, size_t cap) {
-    char field[64];
-    const char *s;
-    size_t n = 0;
-    SDL_snprintf(field, sizeof(field), "\"%s\":", key);
-    s = SDL_strstr(json, field);
-    if (s == NULL) {
-        return 0;
-    }
-    s += SDL_strlen(field);
-    while (*s == ' ') {
-        s++;
-    }
-    if (*s++ != '"') {
-        return 0;
-    }
-    while (*s != '\0' && *s != '"' && n + 1 < cap) {
-        if (*s == '\\') {
-            return 0;
-        }
-        out[n++] = *s++;
-    }
-    out[n] = '\0';
-    return *s == '"';
-}
-
-static int rk_quota(const char *out) {
-    return out[0] != '{' && (SDL_strstr(out, "1027") != NULL || SDL_strstr(out, "1015") != NULL ||
-                             SDL_strstr(out, "Too Many Requests") != NULL);
-}
-
-/* Android puts "@HTTP <code>\n" before the body of every /v1/ranked/ reply (GameActivity), and "@ERROR <text>" in
- * place of one that failed: the body alone is left in out (and 0 returned for an @ERROR). Returns the HTTP code, or 0. */
-static int rk_unwrap(int *ok, char *out) {
-    int code = 0;
-    if (*ok && SDL_strncmp(out, "@HTTP ", 6) == 0) {
-        char *nl = SDL_strchr(out, '\n');
-        code = atoi(out + 6);
-        if (nl != NULL) {
-            memmove(out, nl + 1, SDL_strlen(nl + 1) + 1);
-        } else {
-            out[0] = '\0';
-        }
-    } else if (*ok && SDL_strncmp(out, "@ERROR ", 7) == 0) {
-        *ok = 0;
-    }
-    return code;
-}
-
-static int rk_bad(int ok, const char *out) {
-    return !ok || out[0] != '{' || SDL_strstr(out, "\"ranked unavailable\"") != NULL ||
-           SDL_strstr(out, "\"migration incomplete\"") != NULL;
-}
-
-static const char *rk_pick(void) {
-    if (SDL_GetAtomicInt(&sRkUseD)) {
-        if (SDL_GetAtomicInt(&sRkDay) != utc_day()) {
-            SDL_SetAtomicInt(&sRkUseD, 0); /* novo dia UTC: volta ao C */
-            SDL_SetAtomicInt(&sRkFails, 0);
-            fprintf(stderr, "dragonnet: ranked back to C\n");
-        } else {
-            return DrNet_RankedUrlD();
-        }
-    }
-    return DrNet_RankedUrl();
-}
-
-/* so o C conta; o D falhando nao volta ao C no mesmo dia (como o B) */
-static void rk_note(const char *base, int ok, int exhausted) {
-    if (SDL_strcmp(base, DrNet_RankedUrl()) != 0 || !SDL_GetAtomicInt(&sRkShared) || SDL_GetAtomicInt(&sRkUseD)) {
-        return;
-    }
-    if (ok) {
-        SDL_SetAtomicInt(&sRkFails, 0);
-        return;
-    }
-    if (exhausted || SDL_AddAtomicInt(&sRkFails, 1) + 1 >= DRNET_FAILS) {
-        SDL_SetAtomicInt(&sRkDay, utc_day());
-        SDL_SetAtomicInt(&sRkUseD, 1);
-        SDL_SetAtomicInt(&sRkFails, 0);
-        fprintf(stderr, "dragonnet: ranked C failed, using D until 00:00 UTC\n");
-    }
-}
-
-/* 1 = C/D compartilhado, 0 = C antigo (so C), -1 = inalcancavel ou inseguro */
-static int rk_verify(const char *base) {
-    char url[320], out[2048], a[72], c[256], d[256], body[48];
-    int ok, isD = SDL_strcmp(base, DrNet_RankedUrl()) != 0;
-    if (!SDL_GetAtomicInt(&sRkShared) && DrNet_CdLoad(a, (int)sizeof(a))) {
-        SDL_strlcpy(sRkAuth, a, sizeof(sRkAuth));
-        SDL_SetAtomicInt(&sRkShared, 1);
-    }
-    if (isD) {
-        if (!SDL_GetAtomicInt(&sRkShared)) {
-            return -1;
-        }
-        if (SDL_GetAtomicInt(&sRkVerD)) {
-            return 1;
-        }
-    } else {
-        if (SDL_GetAtomicInt(&sRkVerC) == 1) {
-            return 1;
-        }
-        if (SDL_GetAtomicInt(&sRkVerC) == 2) {
-            return 0;
-        }
-    }
-    SDL_snprintf(url, sizeof(url), "%s/v1/ranked/capabilities", base);
-    out[0] = '\0';
-    /* (asked with this game's own version, the one every Ranked request then carries: a fixed 5001 was taken by an
-       authority that would then refuse this game's 6001 searches, and refused by one that takes only 6001) */
-    SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"cd\":1}", DrNet_ServiceVersion());
-    ok = http_post_native(url, body, NULL, out, sizeof(out));
-    rk_unwrap(&ok, out); /* (before: the Android prefix made every check fail, and every Ranked call with it) */
-    if (rk_bad(ok, out)) {
-        rk_note(base, 0, rk_quota(out));
-        return -1;
-    }
-    if (SDL_strstr(out, "\"cd\":1") == NULL || SDL_strstr(out, "\"migration_complete\":1") == NULL) {
-        if (!isD && !SDL_GetAtomicInt(&sRkShared)) {
-            SDL_SetAtomicInt(&sRkVerC, 2); /* C antigo: segue so com o C */
-            return 0;
-        }
-        return -1;
-    }
-    if (!rk_text(out, "authority", a, sizeof(a)) || !rk_text(out, "url_c", c, sizeof(c)) ||
-        !rk_text(out, "url_d", d, sizeof(d)) || SDL_strcmp(c, DrNet_RankedUrl()) != 0 ||
-        SDL_strcmp(d, DrNet_RankedUrlD()) != 0) {
-        return -1;
-    }
-    if (SDL_GetAtomicInt(&sRkShared)) {
-        if (SDL_strcmp(a, sRkAuth) != 0) {
-            fprintf(stderr, "dragonnet: ranked authority differs: refused\n");
-            return -1;
-        }
-    } else if (!isD) {
-        if (!DrNet_CdSave(a)) {
-            return -1;
-        }
-        SDL_strlcpy(sRkAuth, a, sizeof(sRkAuth));
-        SDL_SetAtomicInt(&sRkShared, 1);
-    } else {
-        return -1;
-    }
-    SDL_SetAtomicInt(isD ? &sRkVerD : &sRkVerC, 1);
-    fprintf(stderr, "dragonnet: ranked c/d verified (%s)\n", isD ? "D" : "C");
-    return 1;
-}
-
-/* salas ranqueadas: o D so entra depois de verificado */
-const char *DrNet_RankedActiveUrl(void) {
-    const char *base = rk_pick();
-    if (SDL_strcmp(base, DrNet_RankedUrl()) != 0 && !SDL_GetAtomicInt(&sRkVerD)) {
-        return DrNet_RankedUrl();
-    }
-    return base;
-}
-
-/* a partida ranqueada fica no servidor (C ou D) em que o servico a colocou */
-#define RK_PINS 2
-static char sRkPinMatch[RK_PINS][33];
-static char sRkPinBack[RK_PINS]; /* 'C' ou 'D' */
-static int sRkPinNext;
-static SDL_AtomicInt sRkPinBusy;
-
-static void rk_pin_lock(void) {
-    while (!SDL_CompareAndSwapAtomicInt(&sRkPinBusy, 0, 1)) {
-        SDL_Delay(1);
-    }
-}
-
-static void rk_pin_unlock(void) {
-    SDL_SetAtomicInt(&sRkPinBusy, 0);
-}
-
-/* acha "match":"<32 hex>" no JSON (pedido ou resposta) */
-static int rk_match_of(const char *json, char *match) {
-    const char *s = SDL_strstr(json, "\"match\":\"");
-    int i;
-    if (s == NULL) {
-        return 0;
-    }
-    s += 9;
-    for (i = 0; i < 32; i++) {
-        char c = s[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
-            return 0;
-        }
-        match[i] = c;
-    }
-    if (s[32] != '"') {
-        return 0;
-    }
-    match[32] = '\0';
-    return 1;
-}
-
-static char rk_pin_get(const char *match) {
-    char back = 0;
-    int i;
-    rk_pin_lock();
-    for (i = 0; i < RK_PINS; i++) {
-        if (sRkPinBack[i] != 0 && SDL_strcmp(sRkPinMatch[i], match) == 0) {
-            back = sRkPinBack[i];
-        }
-    }
-    rk_pin_unlock();
-    return back;
-}
-
-static void rk_pin_set(const char *match, char back) {
-    int i;
-    rk_pin_lock();
-    for (i = 0; i < RK_PINS; i++) {
-        if (sRkPinBack[i] != 0 && SDL_strcmp(sRkPinMatch[i], match) == 0) {
-            rk_pin_unlock(); /* a partida fica onde foi colocada */
-            return;
-        }
-    }
-    i = sRkPinNext;
-    sRkPinNext = (sRkPinNext + 1) % RK_PINS;
-    SDL_strlcpy(sRkPinMatch[i], match, sizeof(sRkPinMatch[i]));
-    sRkPinBack[i] = back;
-    rk_pin_unlock();
-    fprintf(stderr, "dragonnet: ranked match pinned to %c\n", back);
-}
-
-static int rk_post(const char *what, const char *json, char *out, size_t size) {
-    char url[320], a[72], match[33], back[8];
-    const char *base, *debug = DrNet_RankedDebugUrl();
-    char pin = 0;
-    int ok, bad, shared;
-    out[0] = '\0';
-    if (debug[0] != '\0') {
-        SDL_snprintf(url, sizeof(url), "%s/v1/%s", debug, what);
-        fprintf(stderr, "dragonnet: local ranked POST %s\n", url);
-        ok = http_post_native(url, json, NULL, out, size);
-        if (ok && SDL_strncmp(out, "@HTTP ", 6) == 0) {
-            char *nl = SDL_strchr(out, '\n');
-            if (nl != NULL) { int code = atoi(out + 6); memmove(out, nl + 1, SDL_strlen(nl + 1) + 1); if (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0) DrRanked_DebugResultCode(code); }
-        } else if (ok && SDL_strncmp(out, "@ERROR ", 7) == 0) { if (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0) DrRanked_DebugResultError(out + 7); out[0] = '\0'; ok = 0; }
-        else if (!ok && (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0)) DrRanked_DebugResultError("no response from Android network request");
-        if (!ok) fprintf(stderr, "dragonnet: local ranked request failed: %s (%s)\n", what, url);
-        return ok;
-    }
-    if (sRankedDebugError[0] != '\0') {
-        if (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0) DrRanked_DebugResultError(sRankedDebugError);
-        return 0; /* a present but rejected local override must never fall through */
-    }
-    if (DrNet_RankedUrl()[0] == '\0') {
-        return 0; /* sem C: Ranked indisponivel */
-    }
-    if (rk_match_of(json, match)) {
-        pin = rk_pin_get(match);
-    }
-    base = rk_pick();
-    if (pin == 'D') {
-        base = DrNet_RankedUrlD();
-    } else if (pin == 'C') {
-        base = DrNet_RankedUrl();
-    }
-    shared = rk_verify(base);
-    if (shared < 0) {
-        return 0;
-    }
-    SDL_snprintf(url, sizeof(url), "%s/v1/%s", base, what);
-    ok = http_post_native(url, json, NULL, out, size);
-    if (ok && SDL_strncmp(out, "@HTTP ", 6) == 0) {
-        char *nl = SDL_strchr(out, '\n');
-        if (nl != NULL) { int code = atoi(out + 6); memmove(out, nl + 1, SDL_strlen(nl + 1) + 1); if (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0) DrRanked_DebugResultCode(code); }
-    } else if (ok && SDL_strncmp(out, "@ERROR ", 7) == 0) { if (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0) DrRanked_DebugResultError(out + 7); out[0] = '\0'; ok = 0; }
-    else if (!ok && (SDL_strcmp(what, "ranked/register") == 0 || SDL_strcmp(what, "ranked/profile") == 0)) DrRanked_DebugResultError("no response from Android network request");
-    bad = rk_bad(ok, out);
-    rk_note(base, !bad, rk_quota(out));
-    if (!bad && shared && rk_text(out, "authority", a, sizeof(a)) && SDL_strcmp(a, sRkAuth) != 0) {
-        out[0] = '\0';
-        return 0;
-    }
-    if (!bad && shared && rk_match_of(out, match) && rk_text(out, "backend", back, sizeof(back)) &&
-        (back[0] == 'C' || back[0] == 'D') && back[1] == '\0') {
-        rk_pin_set(match, back[0]);
-    }
-    return ok;
-}
-
+/* Dragon Net presence only. Ranked routes must use Match_PostFriendlyRanked. */
 /* Dragon Net (net_dragon.c): a POST to its service whatever the mode, <service>/v1/<what>; the answer's text in out
    (also an error's: {"error":...}). 0 = no answer. Never signed (the build key is the PC port's). */
 int Match_PostDragon(const char *what, const char *json, char *out, size_t size) {
@@ -2106,9 +1743,7 @@ int Match_PostDragon(const char *what, const char *json, char *out, size_t size)
     const char *base;
     int ok, presence = SDL_strcmp(what, "presence") == 0;
     out[0] = '\0';
-    if (SDL_strncmp(what, "ranked/", 7) == 0) {
-        return rk_post(what, json, out, size);
-    } else if (presence) {
+    if (presence) {
         base = DrNet_ActiveUrl();
     } else {
         return 0; /* chat e o resto: desligado */
@@ -2117,7 +1752,7 @@ int Match_PostDragon(const char *what, const char *json, char *out, size_t size)
     if (limit_before(base, out, size)) {
         return 1;
     }
-    ok = limit_test(out, size) || http_post_native(url, json, NULL, out, size);
+    ok = limit_test(out, size) || http_post_native(url, json, NULL, out, size, NULL);
     if (limit_after(base, what, ok, out)) {
         ok = presence ? 0 : ok; /* (server A out of its requests: a failure for the switch to B) */
     }
@@ -2125,6 +1760,23 @@ int Match_PostDragon(const char *what, const char *json, char *out, size_t size)
         DrNet_NoteResult(base, ok && out[0] == '{');
     }
     return ok;
+}
+
+/* Ranked queue and connection lifecycle share the production service and signed headers used by Amistoso. */
+int Match_PostFriendlyRanked(const char *what, const char *json, char *out, size_t size, int *httpStatus) {
+    if (what == NULL || json == NULL || out == NULL || size == 0 ||
+        (SDL_strcmp(what, "ranked/register") != 0 && SDL_strcmp(what, "ranked/profile") != 0 &&
+         SDL_strcmp(what, "ranked/leaderboard") != 0 && SDL_strcmp(what, "ranked/queue") != 0 &&
+         SDL_strcmp(what, "ranked/room") != 0 && SDL_strcmp(what, "ranked/lifecycle") != 0 &&
+         SDL_strcmp(what, "ranked/result") != 0 && SDL_strcmp(what, "ranked/forfeit") != 0 &&
+         SDL_strcmp(what, "ranked/match") != 0 && SDL_strcmp(what, "ranked/cancel") != 0 &&
+         SDL_strcmp(what, "ranked/series") != 0)) {
+        if (out != NULL && size > 0) out[0] = '\0';
+        if (httpStatus) *httpStatus = 0;
+        return 0;
+    }
+    out[0] = '\0';
+    return http_post_once(DRNET_FRIENDLY_URL, what, json, out, size, httpStatus);
 }
 
 /* ---- for the Tag Team mod's rooms over the internet (tag_link.c): the same questions, on its own socket ---- */
@@ -2159,7 +1811,7 @@ int TagLink_Http(const char *url, const char *json, char *out, int size) {
             headers[1] = head[1];
             headers[2] = head[2];
         }
-        ok = http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, (size_t)size);
+        ok = http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, (size_t)size, NULL);
         if (!ok || headers[0] == NULL || SDL_strstr(out, "\"error\":\"time\"") == NULL) {
             break;
         }

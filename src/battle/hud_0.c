@@ -3,6 +3,13 @@
 #include "battle/battle.h"
 #include "sys/pad.h"
 #ifdef PORT
+#include "battle/port_menu.h"
+#include "../../port/src/gs/net_dragon.h"
+extern void BtlMenu_PortDrawRankedHeader(int won, unsigned seconds, int waiting);
+extern s32 BtlMenu_PortLive(void);
+extern s32 BtlMenu_PortVisible(void);
+#endif
+#ifdef PORT
 #include "battle/tag_team.h"
 static BtlMenu tagResultMenu;
 static BtlMenuItem tagResultItems[7];
@@ -10,6 +17,11 @@ static BtlMenuItem tagResultItems[7];
 static BtlMenu tagPauseMenu;
 static BtlMenuItem tagPauseItems[16];
 static s32 tagPauseOn;
+static BtlMenu rankedPostMenu;
+static BtlMenuItem rankedPostItems[3];
+static int rankedPostChoiceSent;
+static unsigned rankedPostOpened;
+static int rankedPostStarted, rankedPostDrawn, rankedPostFallback, rankedPostWaiting;
 #endif
 
 /*
@@ -34,6 +46,7 @@ static s32 tagPauseOn;
 
 extern s32 gBtlGameReplayActive;
 extern s32 gPauseMenuWhich;
+extern s32 BattleResult_IsPlayerWin(void);
 
 extern BtlMenu gPauseMenuVersus;
 extern BtlMenu gPauseMenuResultVersus;
@@ -412,7 +425,7 @@ static void PauseMenu_PortLobbyPick(BtlMenu *menu, s32 pad) {
 #ifdef PORT
 /* The battle's menu work exists (between PauseMenu_Init and PauseMenu_Term): a spectator's own pause menu
    (port/src/spec_menu.c) is drawn with it. Set the same way on every copy. */
-s32 gPortBtlMenuLive;
+int gPortBtlMenuLive;
 #endif
 
 #ifdef PORT
@@ -435,6 +448,17 @@ BtlMenu *PauseMenu_PortConfirmBox(void) {
 /* Battle start: allocates the menu work. */
 void PauseMenu_Init(void) {
 #ifdef PORT
+    {
+        int i;
+        rankedPostMenu=gPauseMenuResultVersus;rankedPostMenu.items=rankedPostItems;rankedPostMenu.count=0;
+        for(i=0;i<gPauseMenuResultVersus.count;i++) {
+            s32 id=gPauseMenuResultVersus.items[i].id;
+            if(id==0x13 || id==0xD || id==0xF) rankedPostItems[rankedPostMenu.count++]=gPauseMenuResultVersus.items[i];
+        }
+        rankedPostMenu.open=-1;rankedPostMenu.cursor=0;rankedPostMenu.state=BTL_MENU_STATE_ACTIVE;
+        rankedPostChoiceSent=0;rankedPostOpened=0;
+        rankedPostStarted=rankedPostDrawn=rankedPostFallback=rankedPostWaiting=0;
+    }
     if(TagTeam_Active()) {
         s32 i;
         tagResultMenu=gPauseMenuResultVersus;
@@ -533,6 +557,7 @@ void PauseMenu_Init(void) {
 void PauseMenu_Term(void) {
 #ifdef PORT
     gPortBtlMenuLive = 0;
+    rankedPostStarted=rankedPostDrawn=rankedPostFallback=rankedPostWaiting=0;
 #endif
     BtlMenu_Term();
 }
@@ -543,6 +568,29 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     void (*set)(s32, s32);
     BtlMenu *menu;
     BtlMenuItem *item;
+
+#ifdef PORT
+    /* The draw hook uses this selector too. Set it before any ranked early return. */
+    gPauseMenuWhich = which;
+    if (which == 1 && DrRanked_InSession()) {
+        /* Ranked, between two fights: as DBT-NX (Switch) does it. Both games stop at this same blank of the result
+           menu and nothing advances while the players choose (the game's thread holds the picture; the overlay,
+           ui_dragonnet.inc SERIES, shows the choice), the service fixes ONE decision and both apply it here: 0x8000
+           the same fight again, 0x10 the character select, 8 the end. Before, this side kept running blanks with
+           its menu while the other side stood still, so the session ran out of input (connection lost) or the two
+           applied the decision at different blanks. A blank run again (rollback) applies the kept decision. */
+        unsigned gap = DrRanked_SessionRound();
+        int reason = DrRanked_SeriesApplied(gap);
+        if (!reason) {
+            reason = DrRanked_SeriesHold(gap);
+        }
+        rankedPostStarted = rankedPostDrawn = rankedPostFallback = rankedPostWaiting = 0;
+        BattleResult_Set(BTL_RESULT_ABORT, reason);
+        return 1;
+    }
+    if (which != 1) { rankedPostStarted=rankedPostDrawn=rankedPostFallback=rankedPostWaiting=0; rankedPostOpened=0; }
+ranked_native_menu:
+#endif
 
     {extern s32 TagChallenge_ResultInput(s32);if(which==1 && TagChallenge_ResultInput(pad))return 1;}
     gPauseMenuWhich = which;
@@ -632,8 +680,10 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
 
 /* Draws the menu when it is shown. */
 void PauseMenu_Draw(void) {
-    {extern s32 TagChallenge_ResultVisible(void);if(TagChallenge_ResultVisible())return;}
 #ifdef PORT
+    if(gPauseMenuWhich==1 && DrRanked_InSession()) {
+        return; /* (the choice between two fights is the overlay's while the game holds: PauseMenu_Update) */
+    }
     {
         /* Online the pause menu belongs to the one who opened it (the fight goes on under it, btl_seq.c): it is
            not drawn on the other screen. The result menu (which = 1) is drawn for both as before. */
@@ -646,5 +696,6 @@ void PauseMenu_Draw(void) {
         }
     }
 #endif
+    {extern s32 TagChallenge_ResultVisible(void);if(TagChallenge_ResultVisible())return;}
     BtlMenu_DrawAll();
 }

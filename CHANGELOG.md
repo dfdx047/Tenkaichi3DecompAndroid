@@ -56,7 +56,8 @@ You need your own disc image (`.iso`) for each game:
 - **Z Warriors (Fighter Editor + Z Warriors Online)**: create, customize, paint and battle online with custom warriors, featuring the new animated **Shin** name screen (direct touch, `Aa` key, and phone keyboard), bounce-free gamepad/touch navigation, and fixed saving for truncated-model mods (such as **Granola Mod**).
 - **New Scouter Stage Select** (**1v1** and **Team Battle**): animated opening, moving stage preview, spinning column, target lock-on tracker, and music list on Square (replaces the old `PortMapSel`).
 - **Redesigned Tag Team Menu + 2v2 Quick Match**: always directly available in BT3's main menu, with animated arena, Goku film, tilted plaques, *CAUTION!* music, and 2v2 Quick Match queue on Dragon Net.
-- **Upgraded Dragon Net**: animated **Raditz** screen, new profile page (Square opens full rankings), proximity-first matchmaking, and 30s timeout for unresponsive paired rivals.
+- **New Dragon Net server (dedicated VPS + automatic `VPS → A → B` failover)**: Quick Match, Room Codes (with automatic cross-server lookup), Lobbies, and Spectator now route through the new VPS (`dragonnetandroid.duckdns.org`) first with seamless Worker A/B failover — also reflected in the launcher's live status indicator.
+- **New Ranked & Friendly server (`v6001`)**: single signed identity, **Ranked 3v3 / Best-of-3 (BO3)** series flow, **31 country flags** picker, **World Top 10** leaderboard with your position, animated **Raditz** screen, redesigned profile page (Square opens full rankings), proximity-first matchmaking, and detailed post-fight diagnostics.
 - **Mod Manager 2 + Lua Script Mods** (`Mods → Scripts`) with built-in online-safe examples (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`) plus **Photo/Capture mode**.
 
 ## BT4 — Redesigned 3D Character Select & Online
@@ -65,7 +66,7 @@ You need your own disc image (`.iso`) for each game:
 
 ## BT2 — `BT2-Recomp` (`f04a804`), 21 `paraLLEl-GS` Patches & BT2 Online
 - **Updated to Oric's `BT2-Recomp` (`f04a804`)** (keeping stable FPU/VU0) + **21 `paraLLEl-GS` patches** + native shaders, booting directly from the disc image with PCSX2-accurate integer IDCT movies.
-- **BT2 Online synced Duel start**: both devices launch directly into the **Duel screen in lockstep** without menu desyncs, each with its own player HUD/radar.
+- **BT2 Online on the new Friendly server (`v6001`) + synced Duel start**: unified matchmaking on the new shared server with long-polling, and both devices now launch directly into the **Duel screen in lockstep** without menu desyncs, each with its own player HUD/radar.
 - **8 new BT2 options integrated into the compact side drawer**: separate **Voices** volume, **Second controller**, **Button-mash beam struggles** (Square & Cross), **Fast loading**, **Quick start**, **Low input lag**, **HD outline**, and **Light depth of field**.
 
 ## Performance & Weak-Device Optimization (Locked 30 FPS)

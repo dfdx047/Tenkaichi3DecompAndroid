@@ -498,12 +498,11 @@ open class GameActivity : SDLActivity() {
 
     @Suppress("unused")
     fun netRequest(url: String, body: String?, headers: String?): String = runCatching {
-        android.util.Log.i("bt3", "ranked/net request ${if (body != null) "POST" else "GET"} $url")
         val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = if (body != null) "POST" else "GET"
             doOutput = body != null
             connectTimeout = 8_000
-            readTimeout = 12_000
+            readTimeout = if (url.contains("/v1/ranked/queue")) 40_000 else 12_000
             if (body != null) setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", "DragonRage-Android")
             headers.orEmpty().lineSequence().forEach { line ->
@@ -517,17 +516,45 @@ open class GameActivity : SDLActivity() {
             val stream = if (code in 200..299) c.inputStream else c.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
             // (in the log for a report about online play: the matchmaking's refusals, limits and outages)
-            if (code !in 200..299) android.util.Log.w("bt3", "ranked/net HTTP $code $url: ${text.take(200)}")
+            if (code !in 200..299) android.util.Log.w("bt3", "net: HTTP $code from ${url.substringAfterLast('/')}: ${text.take(200)}")
             // A 429 is said in the answer, which the engine reads (net_match.c: it then asks nothing for a while). A
             // Worker's own is JSON; Cloudflare's (error 1027, the daily requests) is not.
-            val response = if (code == 429) """{"error":"${if (text.trimStart().startsWith("{") && text.contains("busy")) "busy" else "limit"}","http":429}""" else text
-            if (body != null && url.contains("/v1/ranked/")) "@HTTP $code\n$response" else response
+            if (code == 429) """{"error":"${if (text.trimStart().startsWith("{") && text.contains("busy")) "busy" else "limit"}","http":429}""" else text
         } finally {
             c.disconnect()
         }
     }.getOrElse {
-        android.util.Log.e("bt3", "ranked/net failed $url", it)
-        if (body != null && url.contains("/v1/ranked/")) "@ERROR ${it.javaClass.simpleName}: ${it.message.orEmpty().take(96)}" else ""
+        android.util.Log.w("bt3", "net: ${url.substringAfterLast('/')} failed: $it")
+        ""
+    }
+
+    /** Status preserving transport for the community profile API; called from its native worker thread. */
+    @Suppress("unused")
+    fun netRequestStatus(url: String, body: String, headers: String?): String = runCatching {
+        val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 8_000
+            readTimeout = if (url.contains("/v1/ranked/queue")) 40_000 else 12_000
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("User-Agent", "DragonRage-Android")
+            headers.orEmpty().lineSequence().forEach { line ->
+                val k = line.substringBefore(':', "").trim()
+                if (k.isNotEmpty()) setRequestProperty(k, line.substringAfter(':').trim())
+            }
+        }
+        try {
+            c.outputStream.use { it.write(body.toByteArray()) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            "$code\n$text"
+        } finally {
+            c.disconnect()
+        }
+    }.getOrElse {
+        android.util.Log.w("bt3", "community profile request failed: $it")
+        "0\n"
     }
 
     /**

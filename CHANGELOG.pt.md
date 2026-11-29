@@ -56,7 +56,8 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
 - **Z Warriors (Editor de Guerreiros + Z Warriors Online)**: crie, customize, pinte e batalhe online com guerreiros criados, com nova tela de nome animada com o **Shin** (toque direto, botão `Aa` e teclado do celular), navegação por controle/toque sem repetição acidental e salvamento corrigido para mods com modelo cortado (como **Granola Mod**).
 - **Nova Seleção de Mapas Scouter** (no **1 contra 1** e na **Luta em Equipe**): abertura animada, mapa em movimento, coluna giratória, rastreador que trava no alvo e lista de músicas no Quadrado (substituindo o antigo `PortMapSel`).
 - **Novo Menu do Tag Team + 2 contra 2 na Partida Rápida**: agora sempre disponível direto no menu principal do BT3, com arena animada, Goku em filme, placas inclinadas, música *CAUTION!* e fila 2v2 no Dragon Net.
-- **Dragon Net renovado**: animações novas da tela do **Raditz** (cascata, brilho, contagem e entrada), nova página de perfil (Quadrado abre o ranking completo), pareamento por proximidade (perto primeiro) e timeout de 30s para rival pareado que não responde.
+- **Novo servidor Dragon Net (VPS dedicada + failover automático `VPS → A → B`)**: Partida Rápida, Salas por Código (com busca automática entre servidores), Lobbies e Espectador agora passam primeiro pela nova VPS (`dragonnetandroid.duckdns.org`), com fallback automático para os servidores A e B — refletido também no indicador de status da launcher.
+- **Novo servidor Ranqueada & Amistoso (`v6001`)**: identidade única assinada, **Ranqueada 3v3 / Melhor de 3 (BO3)**, tela de seleção com **31 bandeiras de países**, **Top 10 Mundial** com sua posição, animações novas do **Raditz**, página de perfil renovada (Quadrado abre o ranking), pareamento por proximidade e diagnósticos detalhados pós-luta.
 - **Gerenciador de Mods 2 + Mods em Lua** (`Mods → Scripts`) com exemplos prontos (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`), seguros no online, além de **Modo Foto/Captura**.
 
 ## BT4 — Nova Seleção 3D & Online Renovado
@@ -65,7 +66,7 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
 
 ## BT2 — Motor `BT2-Recomp` (`f04a804`), 21 Patches `paraLLEl-GS` & BT2 Online
 - **Motor atualizado com o `BT2-Recomp` do Oric (`f04a804`)** (mantendo FPU/VU0 estáveis) + **21 patches do `paraLLEl-GS`** + shaders nativos, iniciando direto da ISO com filmes em IDCT fiel ao PCSX2.
-- **BT2 Online corrigido**: a partida agora abre direto na **tela de Duelo sincronizada** nos dois aparelhos juntos (sem travar esperando no menu), com visão individual de cada jogador.
+- **BT2 Online no novo servidor Amistoso (`v6001`) + início sincronizado**: matchmaking unificado no novo servidor compartilhado com long-polling e a partida agora abre direto na **tela de Duelo sincronizada** nos dois aparelhos juntos (sem travar esperando no menu), com visão individual de cada jogador.
 - **8 novas opções integradas ao menu lateral compacto do BT2**: volume separado de **Vozes**, **Segundo controle**, **Choque de poderes por botões** (Quadrado e X), **Carregamento rápido**, **Começo rápido**, **Imagem mais cedo** (menor latência), **Contorno HD** e **Desfoque de distância leve**.
 
 ## Desempenho & Otimização para Aparelhos Fracos (30 FPS Estáveis)

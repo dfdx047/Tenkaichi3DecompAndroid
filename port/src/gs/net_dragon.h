@@ -1,8 +1,9 @@
 /* Dragon Net: online play between Dragon Rage (Android) and DBT-NX (Switch) on a service of their own (port/dragonnet),
- * apart from the PC port's: Ranked (Elo), the general chat and the count of players online. Online against the PC
- * goes on through the PC port's own service (mode 1). See net_dragon.c. */
+ * apart from the PC port's. Ranked uses the signed Amistoso service; Dragon Net still provides presence. Online against
+ * the PC goes on through the PC port's own service (mode 1). See net_dragon.c. */
 #ifndef NET_DRAGON_H
 #define NET_DRAGON_H
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -28,16 +29,6 @@ int DrNet_WireVersion(int netVersion); /* what the service is told as `v` in thi
 int DrNet_ServiceVersion(void);         /* the `v` of Dragon Net's own requests (Ranked, its capabilities, chat, presence) */
 #define DRNET_CHAT 0 /* chat geral desligado */
 const char *DrNet_UrlB(void);       /* dragonnet_url_b.txt ("" se nao existe) */
-const char *DrNet_RankedUrl(void);  /* dragonnet_ranked_url.txt ("" se nao existe) */
-const char *DrNet_RankedDebugUrl(void); /* local/private HTTP test endpoint (debug build) */
-const char *DrRanked_DebugEndpoint(void); /* current base, including validation diagnostics */
-const char *DrRanked_DebugResult(void);   /* last register/profile result */
-void DrRanked_DebugResultCode(int code);
-void DrRanked_DebugResultError(const char *error);
-const char *DrNet_RankedUrlD(void);      /* dragonnet_ranked_url_d.txt (https://host); padrao: D embutido */
-const char *DrNet_RankedActiveUrl(void); /* Ranked: C, ou D ate 00:00 UTC se o C falhar */
-int DrNet_CdLoad(char *out, int n);      /* id da autoridade E aprendido de um C verificado */
-int DrNet_CdSave(const char *authority);
 const char *DrNet_ActiveUrl(void);  /* A, ou B se o A falhou hoje */
 void DrNet_NoteResult(const char *base, int ok);
 int DrRanked_Active(void);
@@ -51,22 +42,62 @@ int DrNet_Online(void);
 enum {
     DRMSG_NONE, DRMSG_SEARCHING, DRMSG_SEARCHING_LEVEL, DRMSG_FOUND, DRMSG_CONFIRMED, DRMSG_ENDED_NO_POINTS, DRMSG_WAIT_RIVAL,
     DRMSG_DISPUTED, DRMSG_VOID, DRMSG_NO_ANSWER, DRMSG_REGISTER_FAILED, DRMSG_PROFILE_FAILED, DRMSG_ROOM_FAILED,
-    DRMSG_FINISH_FIRST, DRMSG_VERSION, DRMSG_UPDATED, DRMSG_BUSY, DRMSG_LIMIT, DRMSG_BACKGROUND_TIMEOUT
+    DRMSG_FINISH_FIRST, DRMSG_VERSION, DRMSG_UPDATED, DRMSG_BUSY, DRMSG_LIMIT, DRMSG_BACKGROUND_TIMEOUT,
+    DRMSG_NO_CONNECTION, DRMSG_NO_RIVAL, DRMSG_CANCELLED, DRMSG_HOST_NO_ROOM
 };
 
 typedef struct DrRanked {
     int state;          /* 0 idle, 1 asking, 2 waiting for a rival, 3 rival found (paired), -1 a problem (msg) */
     int flow;            /* 2: the service negotiated the lifecycle (flow:2) with the rival */
     int searching, role, mode; /* role 1 host, 2 the one who joins; mode 0 single, 1 team */
+    int code_poll_count;
+    int code_change_count;
+    int server_code_burned;
+    int room_kept_old;
+    int cancel_pending;
+    int cancel_unconfirmed;
     int profile;        /* 0 not loaded, 1 loaded */
     int rating, wins, losses, draws, position;
-    char rank[20], peer[20], code[8], match[33];
+    char rank[20], peer[20], code[8], server_code[8], match[33];
+    char room_published_code[8], room_published_match[33], room_response_code[8];
+    char queue_match[5]; /* short match ID last returned by ranked/queue */
+    int queue_same_previous;
     int msg;            /* DRMSG_* */
+    int http_status;
+    char error_field[48];
+    int route_http[4]; /* queue, match, room, lifecycle */
+    char route_error[4][48];
     int board;          /* 0 not asked, 1 asking, 2 there, -1 failed */
     int boardCount;
     char boardName[9][20];
     int boardRating[9];
 } DrRanked;
+
+enum { DR_SERIES_PENDING, DR_SERIES_CONTINUE, DR_SERIES_TEAM, DR_SERIES_OVER };
+typedef struct DrRankedPlayerResult {
+    char name[20], flag[4], rank[20];
+    int elo, wins, losses, delta, before, after;
+} DrRankedPlayerResult;
+typedef struct DrRankedFightResult { unsigned round; int score; char digest[9]; } DrRankedFightResult;
+typedef struct DrRankedSeries {
+    unsigned gap, round;
+    int my_wins, their_wins, played, my_choice, their_choice, remaining, decision, answered;
+    DrRankedPlayerResult me, rival;
+    DrRankedFightResult fights[3];
+} DrRankedSeries;
+void DrRanked_SeriesChoice(unsigned gap, int choice); /* 1 continue, 2 team, 3 forfeit */
+void DrRanked_SeriesPoll(DrRankedSeries *out);
+/* Between two fights of a series: holds the game's thread (the picture stands, the overlay shows the choice:
+   gPortSeriesRequest) until the service's decision, and returns what the result menu applies: 0x8000 the same
+   fight again, 0x10 the character select, 8 the end. DrRanked_SeriesApplied: that answer again for a blank the
+   rollback runs a second time (0: not decided yet for this match and gap). */
+int DrRanked_SeriesHold(unsigned gap);
+void DrRanked_SessionBegins(void); /* net.c, as a session begins: forgets a ranked file no hand-over led to */
+int DrRanked_SeriesApplied(unsigned gap);
+extern volatile int gPortSeriesRequest, gPortSeriesPick, gPortSeriesLeave;
+void DrRanked_PostFightState(int phase, unsigned elapsed_ms); /* 1 menu, 2 waiting, 3 native fallback, 4 server decision */
+unsigned DrRanked_SessionRound(void);
+unsigned DrRanked_Ticks(void); /* monotonic milliseconds for source/battle UI code */
 
 /* flow:2 rematch, after the result (the Revanche screen): 1 asks the state, 2 accepts, 3 leaves. */
 void DrRanked_FlowAct(int act);
@@ -83,9 +114,16 @@ int DrRanked_RematchOffer(void);
 void DrRanked_Open(const char *name);              /* starts the client and loads the profile */
 void DrRanked_Search(const char *name, int mode);  /* 0 single, 1 team */
 void DrRanked_Cancel(void);
+void DrRanked_ResetForNewSearch(void);
+void DrRanked_AbortBeforeStart(void); /* cancel an unstarted assignment without reporting a forfeit */
 void DrRanked_Board(void);
 void DrRanked_Poll(DrRanked *out);
 void DrRanked_SetRoom(const char *code);           /* the host's room code, once the lobby has it */
+void DrRanked_SetRoomForMatch(const char *match, const char *code);
+void DrRanked_RecordLobbyCode(const char *match, const char *code, int host);
+void DrRanked_BurnLobbyCode(const char *match, const char *code);
+int DrRanked_CodeIsBurned(const char *code);
+void DrRanked_DebugLog(const char *event);
 void DrRanked_Connection(int ready);   /* the lobby is connected (flow:2): tells the service */
 void DrRanked_FightStarted(void);      /* the fight begins (flow:2): tells the service */
 int DrRanked_Handover(void);                       /* the match starts: remembered for its result (1 = it was a ranked one) */
@@ -93,7 +131,10 @@ int DrRanked_InSession(void);
 
 /* The battle's end (battle_load.c, BattleResult_Finish) and the end of an online session (net.c, Port_NetLeave). */
 void DrNet_BattleFinished(int flags, int reason, int clock);
+void DrRanked_BattleStart(void);
 void DrNet_SessionEnding(int mine);
+void DrNet_FinishDiagCopy(char *out, size_t size);
+void DrRanked_DiagnosticCopy(char *out, size_t size);
 
 /* The general chat. */
 typedef struct DrChat {

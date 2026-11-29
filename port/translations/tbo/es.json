@@ -1816,10 +1816,174 @@
       "text": "Volver al Lobby"
     },
     "tbo/453": {
+      "original": "Options",
+      "text": "Opciones"
+    },
+    "tbo/454": {
+      "original": "Username",
+      "text": "Nombre de usuario"
+    },
+    "tbo/455": {
+      "original": "Flag",
+      "text": "Bandera"
+    },
+    "tbo/456": {
+      "original": "World top 10 and your position.",
+      "text": "Top 10 mundial y tu posición."
+    },
+    "tbo/457": {
+      "original": "Username and flag.",
+      "text": "Nombre de usuario y bandera."
+    },
+    "tbo/458": {
+      "original": "Change your username or flag.",
+      "text": "Cambia tu nombre de usuario o bandera."
+    },
+    "tbo/459": {
+      "original": "Choose a flag",
+      "text": "Elige una bandera"
+    },
+    "tbo/460": {
+      "original": "No flag",
+      "text": "Sin bandera"
+    },
+    "tbo/461": {
+      "original": "Peru",
+      "text": "Perú"
+    },
+    "tbo/462": {
+      "original": "Mexico",
+      "text": "México"
+    },
+    "tbo/463": {
+      "original": "Argentina",
+      "text": "Argentina"
+    },
+    "tbo/464": {
+      "original": "Chile",
+      "text": "Chile"
+    },
+    "tbo/465": {
+      "original": "Colombia",
+      "text": "Colombia"
+    },
+    "tbo/466": {
+      "original": "Venezuela",
+      "text": "Venezuela"
+    },
+    "tbo/467": {
+      "original": "Ecuador",
+      "text": "Ecuador"
+    },
+    "tbo/468": {
+      "original": "Bolivia",
+      "text": "Bolivia"
+    },
+    "tbo/469": {
+      "original": "Paraguay",
+      "text": "Paraguay"
+    },
+    "tbo/470": {
+      "original": "Uruguay",
+      "text": "Uruguay"
+    },
+    "tbo/471": {
+      "original": "Spain",
+      "text": "España"
+    },
+    "tbo/472": {
+      "original": "United States",
+      "text": "Estados Unidos"
+    },
+    "tbo/473": {
+      "original": "Brazil",
+      "text": "Brasil"
+    },
+    "tbo/474": {
+      "original": "Costa Rica",
+      "text": "Costa Rica"
+    },
+    "tbo/475": {
+      "original": "Panama",
+      "text": "Panamá"
+    },
+    "tbo/476": {
+      "original": "Guatemala",
+      "text": "Guatemala"
+    },
+    "tbo/477": {
+      "original": "Honduras",
+      "text": "Honduras"
+    },
+    "tbo/478": {
+      "original": "El Salvador",
+      "text": "El Salvador"
+    },
+    "tbo/479": {
+      "original": "Nicaragua",
+      "text": "Nicaragua"
+    },
+    "tbo/480": {
+      "original": "Cuba",
+      "text": "Cuba"
+    },
+    "tbo/481": {
+      "original": "Dominican Republic",
+      "text": "Rep. Dominicana"
+    },
+    "tbo/482": {
+      "original": "Puerto Rico",
+      "text": "Puerto Rico"
+    },
+    "tbo/483": {
+      "original": "Canada",
+      "text": "Canadá"
+    },
+    "tbo/484": {
+      "original": "United Kingdom",
+      "text": "Reino Unido"
+    },
+    "tbo/485": {
+      "original": "France",
+      "text": "Francia"
+    },
+    "tbo/486": {
+      "original": "Germany",
+      "text": "Alemania"
+    },
+    "tbo/487": {
+      "original": "Italy",
+      "text": "Italia"
+    },
+    "tbo/488": {
+      "original": "Portugal",
+      "text": "Portugal"
+    },
+    "tbo/489": {
+      "original": "Japan",
+      "text": "Japón"
+    },
+    "tbo/490": {
+      "original": "Iraq",
+      "text": "Irak"
+    },
+    "tbo/491": {
+      "original": "Philippines",
+      "text": "Filipinas"
+    },
+    "tbo/492": {
+      "original": "Your position: %d  %dW / %dL",
+      "text": "Tu posición: %d  %dV / %dD"
+    },
+    "tbo/493": {
+      "original": "%d %dW/%dL",
+      "text": "%d %dV/%dD"
+    },
+    "tbo/494": {
       "original": "There is no room with that code on Dragon Net. Check the code (it lasts ten minutes). A room made in PC mode does not show here: both players need the same service.",
       "text": "No existe una sala con ese código en Dragon Net. Revisa el código (dura diez minutos). Si la sala se creó en modo PC, no aparece aquí: los dos jugadores necesitan el mismo servicio."
     },
-    "tbo/454": {
+    "tbo/495": {
       "original": "There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service.",
       "text": "No existe una sala con ese código en el servicio de PC. Revisa el código (dura diez minutos). Si la sala se creó en Dragon Net, no aparece aquí: los dos jugadores necesitan el mismo servicio."
     }

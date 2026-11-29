@@ -28,13 +28,22 @@ sealed interface OnlineState {
 object OnlineStatus {
     private const val NET_VERSION = 6 // the online protocol's version (port/src/gs/net.c NET_VERSION)
     private const val DRNET_SIM = 1   // Dragon Net's simulation version (port/src/gs/net_dragon.h): v = NET_VERSION * 1000 + DRNET_SIM
-    /** Dragon Net (Android + Switch): the official service of both (the Tenkaichi3DecompAndroidOnline fork's Worker,
-     *  running port/dragonnet); another one in dragonnet_url.txt. */
+    /** Dragon Net (Android + Switch): VPS primary, with A -> B Worker failover matching port/src/gs/net_match.c. */
+    const val DRAGON_VPS_URL = "https://dragonnetandroid.duckdns.org"
     const val DRAGON_URL = "https://mitigo-rooms.minetivacraft.workers.dev"
+    const val DRAGON_URL_B = "https://dbt-nx-matchmaking.alexyt2021es.workers.dev"
     const val MODE = "net_mode" // the engine's setting: 0 Dragon Net (Android + Switch), 1 against PC
 
     fun dragonUrl(paths: GamePaths): String = runCatching { File(paths.root, "dragonnet_url.txt").readText().trim() }.getOrNull()
         ?.takeIf { it.startsWith("https://") }?.trimEnd('/') ?: DRAGON_URL
+
+    fun dragonUrls(paths: GamePaths): List<String> {
+        val customA = runCatching { File(paths.root, "dragonnet_url.txt").readText().trim() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        val customB = runCatching { File(paths.root, "dragonnet_url_b.txt").readText().trim() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        return listOfNotNull(DRAGON_VPS_URL, customA ?: DRAGON_URL, customB ?: DRAGON_URL_B).distinct()
+    }
     const val DEFAULT_URL = "https://odd-surf-0af7.bt3decomp.workers.dev"
 
     /** The service in use: match_url.txt in the game folder (the engine reads it too, net_match.c), else the official. */
@@ -102,20 +111,35 @@ object OnlineStatus {
         OnlineState.Working(mine, searching, latest)
     }
 
-    /** Dragon Net: no release gate (only the netcode: v), so it does not wait for the PC port's releases. */
+    /** Dragon Net: try VPS -> A -> B (matching net_match.c), returning the first working server. */
     private fun checkDragon(paths: GamePaths, mine: Int): OnlineState {
-        val url = dragonUrl(paths)
-        val q = runCatching { post("$url/v1/queues", """{"v":${NET_VERSION * 1000 + DRNET_SIM},"rel":$mine}""") }.getOrElse { failed(url, it) }
-            ?: return OnlineState.Unreachable
-        if (q.first == 409 && q.second.contains("version")) return OnlineState.DragonVersion(mine)
-        if (q.first == 429) return OnlineState.Limited
-        if (q.first !in 200..299) return unreachable(q.first, q.second)
-        var searching = 0
-        runCatching {
-            val o = JSONObject(q.second).getJSONObject("waiting")
-            o.keys().forEach { k -> searching += o.optInt(k, 0).coerceAtLeast(0) }
+        var lastState: OnlineState = OnlineState.Unreachable
+        for (url in dragonUrls(paths)) {
+            val q = runCatching { post("$url/v1/queues", """{"v":${NET_VERSION * 1000 + DRNET_SIM},"rel":$mine}""") }.getOrElse { failed(url, it) }
+            if (q == null) {
+                lastState = OnlineState.Unreachable
+                continue
+            }
+            if (q.first == 409 && q.second.contains("version")) {
+                lastState = OnlineState.DragonVersion(mine)
+                continue
+            }
+            if (q.first == 429) {
+                lastState = OnlineState.Limited
+                continue
+            }
+            if (q.first !in 200..299) {
+                lastState = unreachable(q.first, q.second)
+                continue
+            }
+            var searching = 0
+            runCatching {
+                val o = JSONObject(q.second).getJSONObject("waiting")
+                o.keys().forEach { k -> searching += o.optInt(k, 0).coerceAtLeast(0) }
+            }
+            return OnlineState.Working(mine, searching, 0, dragon = true)
         }
-        return OnlineState.Working(mine, searching, 0, dragon = true)
+        return lastState
     }
 
     fun release(n: Int): String = "0.${n / 100}.${n % 100}"
