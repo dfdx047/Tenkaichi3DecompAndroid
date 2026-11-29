@@ -24,6 +24,7 @@ typedef struct MatchStatus {
 
 #define MATCH_QUEUES 5
 extern const char *const kMatchQueues[MATCH_QUEUES]; /* "S", "T", "D10", "D15", "D20" */
+extern const char *Match_ServerUrl(void); /* friendly matchmaking service: fixed for the session, VPS first */
 
 /* role 1 makes a room, 2 joins room `code`, 3 is a quick match in the queue named by `code`, 4 watches the match of
    room `code` (a spectator: state 3 with the host's addresses), 5 makes a lobby's room (state 2 with its code for as
