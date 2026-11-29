@@ -1293,6 +1293,32 @@ void TeamSel_Term(void) {
 #ifdef PORT
 #include "menu/port_charsel.h"
 #define TEAMSEL_PORT_STAGE() ((gTeamSel->flags & (TEAMSEL_STAGE | TEAMSEL_LEAVING)) != 0)
+#include "menu/port_stagesel.h"
+
+/* The stage and music choice as the new screen sees it (menu/port_stagesel.c), once a frame; not in a Tag Team session
+   (the user, 2026-11-29: the team battles yes, Tag Team no). */
+static void TeamSel_PortStageFrame(void) {
+    extern int Port_NetActive(void);
+    SsView s;
+
+    if (!TEAMSEL_PORT_STAGE() || TagSession_Selected() || !PortStageSel_UsesNew()) {
+        PortStageSel_Off();
+        return;
+    }
+    s.ids = gTeamSel->stageIds;
+    s.count = gTeamSel->stageCount;
+    s.col = gTeamSel->stage->col;
+    s.row = gTeamSel->stage->row;
+    s.stage = gTeamSel->stage->stage;
+    s.inMusic = gTeamSel->stage->state == TEAMSEL_STAGE_BGM;
+    s.bgmIds = gTeamSel->bgmIds;
+    s.bgmCount = gTeamSel->bgmCount;
+    s.bgm = gTeamSel->stage->bgmCursor;  /* (here: the list's cursor) */
+    s.bgmPlaying = gTeamSel->stage->bgm; /* (and the entry chosen) */
+    s.leaving = (gTeamSel->flags & TEAMSEL_LEAVING) != 0;
+    s.online = Port_NetActive() || Port_NetSession();
+    PortStageSel_Frame(&s);
+}
 
 /* What the new screen shows of one side (src/menu/port_charsel.c). */
 static void TeamSel_PortFill(CsView *v, s32 side) {
@@ -1342,6 +1368,7 @@ static void TeamSel_PortFill(CsView *v, s32 side) {
 static void TeamSel_PortFrame(void) {
     CsView v[2];
 
+    TeamSel_PortStageFrame();
     if (gTeamSel->players == 1 && !TagSession_Selected()) {
         TeamSel_PortFill(&v[0], 0);
         TeamSel_PortFill(&v[1], 1);
@@ -1364,7 +1391,7 @@ void TeamSel_Draw(void) {
     s32 cost;
 
 #ifdef PORT
-    if (PortCharSel_Shown(TEAMSEL_PORT_STAGE())) {
+    if (PortCharSel_Shown(TEAMSEL_PORT_STAGE()) || PortStageSel_Shown()) {
         PortCharSel_MuteOn(); /* all of this still runs (the movies' state is the game's); none of it is shown */
     }
 #endif
@@ -1816,6 +1843,11 @@ void TeamSel_Draw(void) {
         PortCharSel_DrawEnd();
         return;
     }
+    if (PortStageSel_Shown()) { /* the stage and music choice: the new screen */
+        Font_FlushAll();
+        PortStageSel_Draw();
+        return;
+    }
 #endif
     if(!practicePickHidden) {
         Font_FlushAll();IconWin_Draw();ItemPanel_Draw(0);ItemPanel_Draw(1);ItemHelp_Draw(gTeamSel->help);
@@ -1905,6 +1937,37 @@ void TeamSel_Update(void) {
  * $v0 as dead at the exit (so it does not return an integer); a function declared `f32` that returns nothing
  * reproduces both. The caller ignores the value.
  */
+#ifdef PORT
+/* The new screen's column (as CharSel_PortStageStep, menu_c_e.c): the stage before or after in the grid's order. */
+static void TeamSel_PortStageStep(s32 dir) {
+    s32 n = gTeamSel->stageCount, idx, k, row;
+
+    if (n <= 0) {
+        return;
+    }
+    idx = gTeamSel->stage->col >= TS_STAGE_COLS ? gTeamSel->stage->row * TS_STAGE_COLS + TS_STAGE_COLS - 1 + (dir < 0 ? 1 : 0)
+                                                : gTeamSel->stage->col + gTeamSel->stage->row * TS_STAGE_COLS;
+    for (k = 0; k < n; k++) {
+        idx = ((idx + dir) % n + n) % n;
+        if (StgGrid_IsSelectable(gTeamSel->stageIds, idx)) {
+            break;
+        }
+    }
+    if (k == n) {
+        return;
+    }
+    row = idx / TS_STAGE_COLS;
+    TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
+    gTeamSel->stage->col = idx % TS_STAGE_COLS;
+    if (row != gTeamSel->stage->row) {
+        gTeamSel->stage->row = row;
+        TeamSel_SetStageChips();
+    }
+    TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
+    gTeamSel->stage->stage = gTeamSel->stageIds[idx];
+    TeamSel_RequestStage();
+}
+#endif
 f32 TeamSel_Input(s32 *result) {
     s32 i;
     s32 pads = 0;
@@ -1951,6 +2014,31 @@ f32 TeamSel_Input(s32 *result) {
     if (gTeamSel->flags & TEAMSEL_STAGE) {
         switch (gTeamSel->stage->state) {
         case TEAMSEL_STAGE_GRID:
+#ifdef PORT
+            /* The new screen (not in Tag Team, not online: there the game's own keys): up, down, left and right go to the
+               stage before or after; Square opens the music list. */
+            if (PortStageSel_Shown() && !Port_NetSession()) {
+                extern int Port_NetActive(void);
+                s32 dir = Port_NetActive() ? 0 : (gPad[0].gameRepeat & (8 | 1)) ? -1 : (gPad[0].gameRepeat & (4 | 2)) ? 1 : 0;
+
+                if (dir != 0) {
+                    TeamSel_PortStageStep(dir);
+                    Snd_PlaySe(2, dir < 0 ? 2 : 1);
+                    break;
+                }
+                if (!Port_NetActive() && (gPad[0].gamePressed & 0x800)) {
+                    gTeamSel->stage->mask = 0;
+                    TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_ok");
+                    Flash_GotoLabel(&gTeamSel->flash[0], "fl_bgm", 1);
+                    IconWin_SetIcon(1);
+                    TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_BGM, "fl_on_start");
+                    gTeamSel->stage->bgmCursor = gTeamSel->stage->bgm;
+                    gTeamSel->stage->state = TEAMSEL_STAGE_BGM;
+                    Snd_PlaySe(1, 1);
+                    break;
+                }
+            }
+#endif
             if (gPad[0].gameRepeat & 1) {
                 TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
                 StgGrid_MoveLeft(gTeamSel->stageIds, &gTeamSel->stage->col, gTeamSel->stage->row);
@@ -3030,6 +3118,7 @@ s32 TeamSel_Run(s32 section) {
 
 #ifdef PORT
     PortCharSel_End();
+    PortStageSel_Off();
 #endif
     if (result != 0) {
         s32 handicap[2] = { 1, 1 };
@@ -3227,6 +3316,7 @@ s32 TeamSel_PickOnline(TsMember *member,s32 cpu,s32 *level,s32 slot) {
         if(done && ColorFade_IsOutDone() && gTeamSel->faceState==TEAMSEL_LOAD_IDLE && gTeamSel->stageState==TEAMSEL_LOAD_IDLE)break;
     }
     PortCharSel_End();
+    PortStageSel_Off();
     TeamSel_Term();if(own){Heap_Free(gMenuArc5);gMenuArc5=NULL;Snd_UnloadBank(2);}
     Dma_ResetBuffers();*gTsProgress=saved;onlinePick=0;cpuPrompt=cpuApproved=-1;
     return accepted && result;
