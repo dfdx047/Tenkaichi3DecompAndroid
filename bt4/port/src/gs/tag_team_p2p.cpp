@@ -210,7 +210,7 @@ struct Session {
                     else pending->second.next=SDL_GetTicks()+2000;
                     continue;
                 }
-                if(number(j,"serial")==initSerial||number(j,"serial")==reconcile){if(body->contains("error")){if(!self){fprintf(stderr,"tag P2P admission failed: %s\n",text(*body,"error").c_str());service.status=-1;}}else if(text(*body,"state")=="waiting"){waiting=true;nextLease=SDL_GetTicks()+60000;}else metadata(*body);}
+                if(number(j,"serial")==initSerial||number(j,"serial")==reconcile){if(body->contains("error")){if(!self){fprintf(stderr,"tag P2P admission failed: %s\n",text(*body,"error").c_str());service.status=-1;}}else if(text(*body,"state")=="waiting"){waiting=true;nextLease=SDL_GetTicks()+5000;}else metadata(*body);}
             }else if(event=="bt4.ready"&&!room.empty()){reconcile=++rpcSerial;rpc("get",Pj::object(),reconcile);
             }else if(event=="bt4.room"&&(!room.empty()||queued))metadata(*body);
             else if(event=="bt4.signal")receiveSignal(*body);
@@ -261,7 +261,7 @@ struct Session {
             /* (how soon news is needed: a negotiation, an admission or a search; the owner's lobby, where players join; else none) */
             TagSignal_Pace(negotiating||(room.empty()&&!waiting)?2:room.empty()||(self==1&&Kernel_Phase()==TT_LOBBY)?1:0);
             if(negotiating&&now>=recoverAt){recovery=++rpcSerial;recoverAt=now+25000;rpc("get_signals",{{"generation",generation},{"after",signalCursor}},recovery);}
-            if(waiting&&now>=nextLease){initSerial=++rpcSerial;rpc("queue",queueProfile,initSerial);nextLease=now+60000;}
+            if(waiting&&now>=nextLease){initSerial=++rpcSerial;rpc("queue",queueProfile,initSerial);nextLease=now+5000;}
             if(service.status==0&&!waiting&&now-began>60000){service.status=-1;break;}
             if(self!=1&&self&&now>=nextPing){nextPing=now+500;if(auto *p=find(1)){Packet packet={};Ttw_Request(packet.data(),pingCommand,epoch);unsigned n=++probeSerial;probes[n%32]={n,now};Ttw_Write(packet.data()+12,n);send(*p,packet,false);
                 if(p->admitted&&Bt4Room_IsIdleMs(now,p->heard)){service.status=-1;break;}}}

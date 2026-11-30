@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const schemaPath = resolve(dirname(fileURLToPath(import.meta.url)), "../matchmaking/schema.sql");
+const here = dirname(fileURLToPath(import.meta.url));
+const defaultSchemaPaths = [resolve(here, "../matchmaking/schema.sql")];
 
-export function createDatabase(path) {
+export function createDatabase(path, schemaPaths = defaultSchemaPaths) {
     const db = new Database(resolve(path));
     db.pragma("journal_mode = WAL");
-    db.exec(readFileSync(schemaPath, "utf8"));
+    for (const schemaPath of schemaPaths) db.exec(readFileSync(schemaPath, "utf8"));
 
     const api = {
         prepare(sql) {

@@ -45,7 +45,7 @@ export const TAG_INBOX_MAX = 256;      // messages waiting for one player
 export const TAG_MAX_PEER = 10;        // peer numbers go 1..10 (the game's limit): a room that has had ten players is full
 const QUICK = {'ffa6-114': 6, '2v2-114': 4, '5v5-114': 10};
 // Requests one identity may make in a minute (BT4decomp's budgets), and polls (in memory: no write for a poll)
-const BUDGET = {create: 6, join: 30, get: 30, lease: 12, leave: 30, queue: 12, cancel: 12, signal: 240, counts: 12};
+const BUDGET = {create: 6, join: 30, get: 30, lease: 12, leave: 30, queue: 24, cancel: 12, signal: 240, counts: 12};
 const POLLS_PER_MINUTE = 300;
 const PER_ADDRESS_PER_MINUTE = 3000;   // all /v1/tag requests from one address (in memory; ten players behind one router)
 const HOSTS_PER_HOUR = 20;             // rooms one address may make in an hour

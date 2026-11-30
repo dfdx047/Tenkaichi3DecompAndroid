@@ -3,17 +3,26 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createDatabase } from "./db.js";
 import { createRequire } from "node:module";
+import { createBt4Tag } from "./bt4-tag.js";
 const maxmind = createRequire(import.meta.url)("maxmind");
 
 const here = new URL(".", import.meta.url);
-const workerPath = new URL("../matchmaking/worker.js", here);
-const workerSource = await readFile(workerPath, "utf8");
-// Import from source text so the parent repository does not need a package.json or module-mode change.
-const workerUrl = `data:text/javascript;base64,${Buffer.from(workerSource).toString("base64")}`;
-const worker = (await import(workerUrl)).default;
+const bt4Tag = createBt4Tag();
+async function loadWorker(path) {
+    const source = await readFile(new URL(path, here), "utf8");
+    // Import from source text so the parent repository does not need a package.json or module-mode change.
+    const url = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+    return (await import(url)).default;
+}
+const worker = await loadWorker("../matchmaking/worker.js");
+const tagWorker = await loadWorker("../tagnet-worker/worker.js");
+const schemaPaths = [
+    fileURLToPath(new URL("../matchmaking/schema.sql", here)),
+    fileURLToPath(new URL("../tagnet-worker/schema.sql", here)),
+];
 let geo = null;
 try { geo = await maxmind.open(process.env.GEO_DB || "/var/lib/dragonnet/dbip-city.mmdb"); } catch (e) { console.error("geo off:", e.message); }
-const DB = createDatabase(process.env.DB_PATH || "./matchmaking.sqlite");
+const DB = createDatabase(process.env.DB_PATH || "./matchmaking.sqlite", schemaPaths);
 const env = {
     DB,
     BUILD_KEYS: process.env.BUILD_KEYS,
@@ -21,6 +30,13 @@ const env = {
     MIN_RELEASE: process.env.MIN_RELEASE,
     LATEST_RELEASE: process.env.LATEST_RELEASE,
     ADMIN_KEY: process.env.ADMIN_KEY,
+};
+const tagEnv = {
+    DB,
+    BUILD_KEYS: process.env.BUILD_KEYS,
+    REQUIRE_KEY: process.env.TAG_REQUIRE_KEY,
+    ALLOWED_VERSIONS: process.env.TAG_ALLOWED_VERSIONS,
+    MAX_MEMBERS: process.env.TAG_MAX_MEMBERS,
 };
 
 function loopback(address) {
@@ -50,7 +66,16 @@ const server = createServer(async (req, res) => {
             init.body = body;
             init.duplex = "half";
         }
-        const request = new Request(new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1:8787"}`), init);
+        const url = new URL(req.url || "/", `http://${req.headers.host || "127.0.0.1:8787"}`);
+        if (url.pathname === "/v1/tag") {
+            // BT4's Tag Team signaling stays out of both workers and both SQLite schemas.
+            const result = bt4Tag.handle(body, headers.get("cf-connecting-ip") || "", req.method);
+            res.writeHead(result.status, result.headers);
+            res.end(JSON.stringify(result.body));
+            return;
+        }
+        const tag = url.pathname.startsWith("/tag/v1/");
+        const request = new Request(url, init);
         let cf = {};
         try {
             const g = geo ? geo.get(headers.get("cf-connecting-ip")) : null;
@@ -58,7 +83,7 @@ const server = createServer(async (req, res) => {
         } catch {}
         Object.defineProperty(request, "cf", { value: cf });
         const ctx = { waitUntil(p) { Promise.resolve(p).catch(console.error); } };
-        const response = await worker.fetch(request, env, ctx);
+        const response = await (tag ? tagWorker : worker).fetch(request, tag ? tagEnv : env, ctx);
         res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
         res.end(Buffer.from(await response.arrayBuffer()));
     } catch (error) {
@@ -74,6 +99,7 @@ server.listen(8787, "127.0.0.1", () => {
 
 function shutdown() {
     server.close(() => {
+        bt4Tag.close();
         DB.close();
         process.exit(0);
     });

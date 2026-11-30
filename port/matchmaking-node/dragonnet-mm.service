@@ -1,5 +1,5 @@
 [Unit]
-Description=Dragon Net matchmaking service
+Description=Dragon Net matchmaking service (1v1 + 2v2)
 After=network.target
 
 [Service]
@@ -8,6 +8,8 @@ User=dragon
 Group=dragon
 WorkingDirectory=/opt/dragonnet-matchmaking
 EnvironmentFile=/etc/dragonnet-matchmaking.env
+# 1v1: BUILD_KEYS, REQUIRE_KEY, MIN_RELEASE, LATEST_RELEASE, ADMIN_KEY
+# 2v2: BUILD_KEYS, TAG_REQUIRE_KEY (count), TAG_ALLOWED_VERSIONS, TAG_MAX_MEMBERS
 ExecStart=/usr/bin/node /opt/dragonnet-matchmaking/server.js
 Restart=always
 RestartSec=3
