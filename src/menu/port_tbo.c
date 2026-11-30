@@ -1200,7 +1200,9 @@ static void Tb_Q22LUpdate(s32 live) {
     if (sQ2.phase == 2) {
         sQ2Found++;
         Ps_Prompt(2, "");
-        if (sQ2Found > 150) { /* (two and a half seconds on the four names) */
+        if (sQ2Found > 150 && !sTb->leaving) { /* (two and a half seconds on the four names; the fade started once:
+                                                   ColorFade_StartOut begins it again from nothing, and called each frame it
+                                                   never ended, so both players stayed on "opening the room") */
             sQ2Take = sQ2;
             sQ2Taken = 1;
             sTb->leaving = 1;
