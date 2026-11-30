@@ -55,6 +55,9 @@ const TOUCH_EVERY = 15;     // seconds
 const SWEEP_EVERY = 30;     // seconds
 const QUICK_IDLE = 20;     // seconds a waiting ticket lives without a poll
 const QUICK_KEEP = 90;     // seconds a matched ticket is kept, for the players that have not asked yet
+const QUICK_LIVE = 8;      // seconds: a waiting ticket goes into a room only if it was polled this recently (the game polls every 2 s).
+                           // With QUICK_IDLE, a game closed or gone off line while it waited was drawn into rooms for 20 s more: a player
+                           // that never came (two phones on the VPS 2v2 met two such "Player"s, 2026-11-30)
 const QUICK_PLAYERS = 4;
 let lastSweep = 0;
 
@@ -112,7 +115,7 @@ async function quickState(env, t, now) {
             players: all.results.map((p) => ({ role: p.role, name: p.name })),
         };
     }
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ?").bind(t.v, now - QUICK_IDLE).first();
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ?").bind(t.v, now - QUICK_LIVE).first();
     return { state: "waiting", waiting: n.n, need: QUICK_PLAYERS };
 }
 
@@ -120,7 +123,7 @@ async function quickState(env, t, now) {
 // members (/v1/join's), two teams of two. Returns whether a room was made.
 async function quickMatch(env, v, now) {
     const rows = await env.DB.prepare("SELECT * FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ? ORDER BY created, ticket LIMIT ?")
-        .bind(v, now - QUICK_IDLE, QUICK_PLAYERS).all();
+        .bind(v, now - QUICK_LIVE, QUICK_PLAYERS).all();
     if (rows.results.length < QUICK_PLAYERS) return false;
     const order = rows.results.slice();
     for (let i = order.length - 1; i > 0; i--) { // (the teams are drawn: partner and rivals)
@@ -356,7 +359,8 @@ export async function handle(request, env, now) {
             t = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ? AND key = ?").bind(body.ticket, body.key).first();
         }
         if (!t) {
-            const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE seen = ? AND touched >= ?").bind(ip, now - QUICK_KEEP).first();
+            // (only the tickets still in the line: the two of a room just made, maybe one that failed, may search again at once)
+            const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE seen = ? AND code IS NULL AND touched >= ?").bind(ip, now - QUICK_IDLE).first();
             if (open.n >= 2) return reply({ error: "busy" }, 429); // (one address does not fill a line on its own: two friends on one network may)
             const ticket = randomKey(), key = randomKey();
             await env.DB.prepare("INSERT INTO tag_quick (ticket, key, v, name, addrs, seen, created, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
@@ -376,7 +380,7 @@ export async function handle(request, env, now) {
             return reply({});
         }
         if (!t.code) {
-            if (now - t.touched >= TOUCH_EVERY / 2) await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run();
+            if (now > t.touched) await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run(); // (each poll: QUICK_LIVE)
             await quickMatch(env, t.v, now);
             const again = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ?").bind(t.ticket).first();
             return reply(await quickState(env, again ?? t, now));

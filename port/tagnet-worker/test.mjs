@@ -257,4 +257,22 @@ assert.equal((await call("quickpoll", { ticket: left.ticket, key: left.key })).e
 for (let i = 0; i < 2; i++) assert.equal((await call("quick", { v: 5, name: "S" + i, addrs: [] }, "203.0.113.99")).state, "waiting");
 assert.equal((await call("quick", { v: 5, name: "S2", addrs: [] }, "203.0.113.99")).error, "busy");
 }
+{
+// a ticket whose game stopped polling is kept a while, but put in no room (QUICK_LIVE): a room gets players that are there
+now += 100; // (the tickets above gone)
+await call("quick", { v: 5, name: "Gone", addrs: [] }, "198.51.100.40"); // (its game closes: it never polls again)
+now += 10;
+const live = [];
+for (let i = 0; i < 3; i++) live.push(await call("quick", { v: 5, name: "L" + i, addrs: [] }, "198.51.100." + (41 + i)));
+for (const t of live) assert.equal(t.state, "waiting", JSON.stringify(t)); // (three there and one silent: no room yet)
+assert.equal(live[2].waiting, 3);
+const fourth = await call("quick", { v: 5, name: "L3", addrs: [] }, "198.51.100.44");
+assert.equal(fourth.state, "matched");
+assert.deepEqual(fourth.players.map((x) => x.name).sort(), ["L0", "L1", "L2", "L3"]);
+// two on one network, just put in a room (one that may fail), can search again at once: only waiting tickets count
+for (let i = 0; i < 2; i++) await call("quick", { v: 5, name: "N" + i, addrs: [] }, "198.51.100.50");
+await call("quick", { v: 5, name: "N2", addrs: [] }, "198.51.100.51");
+assert.equal((await call("quick", { v: 5, name: "N3", addrs: [] }, "198.51.100.52")).state, "matched");
+assert.equal((await call("quick", { v: 5, name: "N0", addrs: [] }, "198.51.100.50")).state, "waiting");
+}
 console.log("tagnet worker: all tests passed (" + minuteWrites + " rows written in the minute of polls)");
