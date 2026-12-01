@@ -89,12 +89,27 @@ function randomHex(bytes) {
     crypto.getRandomValues(a);
     return [...a].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-// A recovery code: 16 letters and digits (80 bits) without the ones read alike (0/O, 1/I/L), as XXXX-XXXX-XXXX-XXXX.
+function safeEq(a, b) {
+    if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+    let d = 0;
+    for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return d === 0;
+}
+// A recovery code: 16 letters and digits (~79.3 bits) without lookalikes (0/O, 1/I/L), rejection-sampled (no modulo bias).
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 function newRecoveryCode() {
-    const a = new Uint8Array(16);
-    crypto.getRandomValues(a);
-    const s = [...a].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+    const out = [];
+    while (out.length < 16) {
+        const buf = new Uint8Array(24);
+        crypto.getRandomValues(buf);
+        for (const b of buf) {
+            if (b < 248) { // 248 = 31 * 8 (exact multiple -> zero modulo bias)
+                out.push(CODE_ALPHABET[b % 31]);
+                if (out.length === 16) break;
+            }
+        }
+    }
+    const s = out.join("");
     return s.slice(0, 4) + "-" + s.slice(4, 8) + "-" + s.slice(8, 12) + "-" + s.slice(12);
 }
 const cleanCode = (raw) => typeof raw === "string" ? raw.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1") : "";
@@ -172,7 +187,7 @@ export async function schema(env) {
 async function who(env, body) {
     if (typeof body.id !== "string" || typeof body.secret !== "string" || body.id.length !== 32 || body.secret.length !== 64) return null;
     const p = await env.DB.prepare("SELECT * FROM players WHERE id = ?").bind(body.id).first();
-    if (!p || p.secret_hash !== await sha256(body.secret)) return null;
+    if (!p || !safeEq(p.secret_hash, await sha256(body.secret))) return null;
     return p;
 }
 // The account a game names in a Ranked search ({id, secret}): its id, or null. The secret is checked here and never kept, logged or returned.
@@ -181,7 +196,17 @@ export async function accountId(env, acct) {
     const p = await who(env, acct);
     return p ? p.id : null;
 }
-const ipKeyOf = async (ip) => (await sha256("bt4-online|" + ip)).slice(0, 24);
+function ipNetOf(ip) {
+    const s = String(ip ?? "").trim().toLowerCase();
+    if (!s.includes(":")) return s;
+    const parts = s.split("::");
+    const left = parts[0] ? parts[0].split(":") : [];
+    const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+    const missing = parts.length === 2 ? Math.max(0, 8 - left.length - right.length) : 0;
+    const full = [...left, ...Array(missing).fill("0"), ...right].slice(0, 8);
+    return full.slice(0, 4).map((h) => h.padStart(4, "0")).join(":") + "::/64";
+}
+const ipKeyOf = async (ip) => (await sha256("bt4-online|" + ipNetOf(ip))).slice(0, 24);
 
 // Cloudflare's country of the request: two capital letters ("XX" unknown and "T1" Tor are none)
 export const cleanCountry = (c) => typeof c === "string" && /^[A-Z]{2}$/.test(c) && c !== "XX" && c !== "T1" ? c : "";
@@ -260,21 +285,28 @@ async function recovery(env, body) {
     return json({ ok: true, recovery: code });
 }
 
-// The account back on a new installation: its name and recovery code. The account gets a new secret (an old copy of the
-// game with the old one is signed out); the recovery code stays. RECOVER_PER_HOUR tries an hour from one address.
+// The account back on a new installation: its name and recovery code. Rotates both secret_hash and recovery_hash
+// so a previously leaked recovery code cannot be replayed to hijack the account back.
 async function recover(env, body, ip, now) {
     const name = cleanName(body.name);
     const code = cleanCode(body.code);
     if (!name || code.length !== 16) return json({ error: "invalid" });
     const ipKey = await ipKeyOf(ip);
+    const acctKey = "acct:" + nameKey(name);
     const tries = await env.DB.prepare("SELECT COUNT(*) AS n FROM recover_tries WHERE ip_key = ? AND at > ?").bind(ipKey, now - 3600000).first();
     if (tries && tries.n >= RECOVER_PER_HOUR) return json({ error: "slow" });
-    await env.DB.prepare("INSERT INTO recover_tries (ip_key, at) VALUES (?, ?)").bind(ipKey, now).run();
+    const acctTries = await env.DB.prepare("SELECT COUNT(*) AS n FROM recover_tries WHERE ip_key = ? AND at > ?").bind(acctKey, now - 3600000).first();
+    if (acctTries && acctTries.n >= 5) return json({ error: "slow" });
+    await env.DB.batch([
+        env.DB.prepare("INSERT INTO recover_tries (ip_key, at) VALUES (?, ?)").bind(ipKey, now),
+        env.DB.prepare("INSERT INTO recover_tries (ip_key, at) VALUES (?, ?)").bind(acctKey, now),
+    ]);
     const p = await env.DB.prepare("SELECT id, name, recovery_hash FROM players WHERE name_key = ?").bind(nameKey(name)).first();
-    if (!p || !p.recovery_hash || p.recovery_hash !== await recoveryHash(code)) return json({ error: "wrong" });
-    const secret = randomHex(32);
-    await env.DB.prepare("UPDATE players SET secret_hash = ?, seen = ? WHERE id = ?").bind(await sha256(secret), now, p.id).run();
-    return json({ ok: true, id: p.id, secret, name: p.name });
+    if (!p || !p.recovery_hash || !safeEq(p.recovery_hash, await recoveryHash(code))) return json({ error: "wrong" });
+    const secret = randomHex(32), nextRecovery = newRecoveryCode();
+    await env.DB.prepare("UPDATE players SET secret_hash = ?, recovery_hash = ?, seen = ? WHERE id = ?")
+        .bind(await sha256(secret), await recoveryHash(nextRecovery), now, p.id).run();
+    return json({ ok: true, id: p.id, secret, name: p.name, recovery: nextRecovery });
 }
 
 // ---- the ten achievements, in the order of the profile's shelf (Ranked battles only; once earned, kept) ----
