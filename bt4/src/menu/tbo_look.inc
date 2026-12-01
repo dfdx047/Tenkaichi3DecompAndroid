@@ -652,10 +652,10 @@ static void Td_Hub(s32 live) {
             n = Td_Wrap(msg, lines, 24.0f, b1 - b0 - 52.0f);
             if (n > 2) n = 2;
             if (n == 1) {
-                Td_Words(b0 + 28.0f, (by0 + by1) * 0.5f, lines[0], TD_C, 24.0f, TD_PALE, 0, b1 - b0 - 52.0f, 1);
+                Td_Words(b0 + 28.0f, (by0 + by1) * 0.5f, lines[0], TD_C, 24.0f, TD_TEXT(248, 234, 224), 0, b1 - b0 - 52.0f, 1);
             } else {
-                Td_Words(b0 + 28.0f, by0 + 36.0f, lines[0], TD_C, 23.0f, TD_PALE, 0, b1 - b0 - 52.0f, 1);
-                Td_Words(b0 + 28.0f, by0 + 68.0f, lines[1], TD_C, 23.0f, TD_PALE, 0, b1 - b0 - 52.0f, 1);
+                Td_Words(b0 + 28.0f, by0 + 36.0f, lines[0], TD_C, 23.0f, TD_TEXT(248, 234, 224), 0, b1 - b0 - 52.0f, 1);
+                Td_Words(b0 + 28.0f, by0 + 68.0f, lines[1], TD_C, 23.0f, TD_TEXT(248, 234, 224), 0, b1 - b0 - 52.0f, 1);
             }
         }
     }
