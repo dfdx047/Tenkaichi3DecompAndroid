@@ -90,7 +90,7 @@ static struct {
     /* a Ranked battle being played: said every 3 s while the game runs it (/v1/beat), so that the service can tell who
        vanished from it; and the battles that broke off, asked about until decided (/v1/gone) */
     /* (off: the service did not take the notices; none more this session. wrote: what the file says, -1 no file) */
-    struct { int on, off, wrote; Uint64 alive, next; char body[420]; } live;
+    struct { int on, off, wrote, battle; Uint64 alive, next; char code[24]; char body[420]; } live;
     struct { int used, crash; Uint64 next, until, since; char body[220]; } left[2];
 } sP;
 
@@ -263,23 +263,21 @@ static void account_keep(const char *id, const char *secret, const char *code) {
     account_write(ACCOUNT_FILE);
     account_write(account_durable());
 }
-/* (the menus' or the game's thread: the settings file is theirs) */
+/* (the menus' or the game's thread: never store secrets in bt3_settings.txt, which is included in bug reports;
+   scrub any legacy bt4_profile_id / bt4_profile_key entries left by older builds) */
 static void account_settings(void) {
-    char id[33], secret[65];
     int save;
     SDL_LockMutex(sP.lock);
     save = sP.saveSettings;
     sP.saveSettings = 0;
-    SDL_strlcpy(id, sP.id, sizeof(id));
-    SDL_strlcpy(secret, sP.secret, sizeof(secret));
     SDL_UnlockMutex(sP.lock);
     if (save) {
         char was[96], wasKey[96];
         Port_SettingText("bt4_profile_id", "", was, sizeof(was));
         Port_SettingText("bt4_profile_key", "", wasKey, sizeof(wasKey));
-        if (SDL_strcmp(was, id) != 0 || SDL_strcmp(wasKey, secret) != 0) { /* (a recovered account keeps its id, with a new secret) */
-            Port_SettingTextSave("bt4_profile_id", id);
-            Port_SettingTextSave("bt4_profile_key", secret);
+        if (was[0] != '\0' || wasKey[0] != '\0') {
+            Port_SettingTextSave("bt4_profile_id", "");
+            Port_SettingTextSave("bt4_profile_key", "");
             Port_SettingsWrite();
         }
     }
@@ -452,6 +450,67 @@ static void take_result(const char *a, int ranked, int battle) {
 static void wake(void);
 static void profile_start(void);
 #define LIVE_FILE "bt4_live.txt" /* the Ranked battle being played: left behind only by a game that stopped */
+#define REPORT_OUTBOX_FILE "bt4_report_outbox.txt" /* pending battle reports persisted across force-kill/crash */
+
+/* Persist pending reports atomically so killing the app right after KO cannot drop a Ranked result (lock held). */
+static void outbox_save(void) {
+    char tmp[64];
+    FILE *f;
+    int i, any = 0;
+    for (i = 0; i < REPORTS; i++) {
+        if (sP.rep[i].used) { any = 1; break; }
+    }
+    if (!any) {
+        remove(REPORT_OUTBOX_FILE);
+        return;
+    }
+    SDL_snprintf(tmp, sizeof(tmp), "%s.new", REPORT_OUTBOX_FILE);
+    f = fopen(tmp, "wb");
+    if (f == NULL) return;
+    for (i = 0; i < REPORTS; i++) {
+        if (sP.rep[i].used && sP.rep[i].body[0] != '\0') {
+            fprintf(f, "%d %d %s\n", sP.rep[i].ranked ? 1 : 0, sP.rep[i].battle, sP.rep[i].body);
+        }
+    }
+    fclose(f);
+    remove(REPORT_OUTBOX_FILE);
+    rename(tmp, REPORT_OUTBOX_FILE);
+}
+
+static void outbox_load(void) {
+    char line[1200];
+    FILE *f = fopen(REPORT_OUTBOX_FILE, "rb");
+    Uint64 now = SDL_GetTicks();
+    int i = 0;
+    if (f == NULL) return;
+    while (i < REPORTS && fgets(line, sizeof(line), f) != NULL) {
+        int ranked = 0, battle = 0;
+        char *p = line, *end;
+        size_t len = SDL_strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+        ranked = SDL_atoi(p);
+        p = SDL_strchr(p, ' ');
+        if (p == NULL) continue;
+        while (*p == ' ') p++;
+        battle = SDL_atoi(p);
+        p = SDL_strchr(p, ' ');
+        if (p == NULL) continue;
+        while (*p == ' ') p++;
+        if (*p != '{') continue;
+        end = SDL_strrchr(p, '}');
+        if (end == NULL) continue;
+        SDL_memset(&sP.rep[i], 0, sizeof(sP.rep[i]));
+        sP.rep[i].used = 1;
+        sP.rep[i].ranked = ranked != 0;
+        sP.rep[i].battle = battle;
+        sP.rep[i].next = now;
+        sP.rep[i].until = now + 180000;
+        SDL_strlcpy(sP.rep[i].body, p, sizeof(sP.rep[i].body));
+        i++;
+    }
+    fclose(f);
+    if (i > 0) SDL_Log("bt4 profile: loaded %d pending report(s) from outbox", i);
+}
 
 /* What became of a Ranked battle that broke off, said on the screen (the lock held). */
 static void left_banner(const char *a, const char *state) {
@@ -489,11 +548,11 @@ static bool SDLCALL app_watch(void *arg, SDL_Event *e) {
 /* (the lock held) "room battle frozen": written only when it says something new */
 static void live_file(void) {
     int frozen = !SDL_GetAtomicInt(&sInBackground) && SDL_GetTicks() - sP.live.alive > 9000;
-    int says = sG.liveN * 2 + frozen;
+    int says = sP.live.battle * 2 + frozen;
     FILE *f;
     if (says == sP.live.wrote) return;
     if ((f = fopen(LIVE_FILE, "w")) != NULL) {
-        fprintf(f, "%s %d %d\n", sG.liveCode, sG.liveN, frozen);
+        fprintf(f, "%s %d %d\n", sP.live.code, sP.live.battle, frozen);
         fclose(f);
         sP.live.wrote = says;
     }
@@ -516,7 +575,9 @@ static int SDLCALL live_thread(void *arg) {
             SDL_UnlockMutex(sP.lock);
             i = post("beat", body, a, sizeof(a));
             SDL_LockMutex(sP.lock);
-            if (i && SDL_strstr(a, "\"playing\"") == NULL) { /* a service without the rule: no more, and no file to answer for */
+            /* Only disable heartbeats when the server explicitly reports state "off" (ABANDON_PENALTY disabled);
+               transient errors/timeouts must keep retrying on the next tick. */
+            if (i && SDL_strstr(a, "\"state\":\"off\"") != NULL) {
                 sP.live.on = 0;
                 sP.live.off = 1;
                 sP.live.wrote = -1;
@@ -582,13 +643,12 @@ static int SDLCALL profile_thread(void *arg) {
             else SDL_snprintf(body, sizeof(body), "{\"name\":\"%s\"}", name);
             SDL_UnlockMutex(sP.lock);
             i = post(had ? "rename" : "register", body, a, sizeof(a));
-            if (i && had && SDL_strstr(a, "\"error\":\"who\"") != NULL) { /* the service no longer knows this account */
-                SDL_snprintf(body, sizeof(body), "{\"name\":\"%s\"}", name);
-                had = 0;
-                i = post("register", body, a, sizeof(a));
-            }
             SDL_LockMutex(sP.lock);
             if (!i) {
+                sP.nick = BT4_NICKNAME_UNAVAILABLE;
+            } else if (had && SDL_strstr(a, "\"error\":\"who\"") != NULL) {
+                /* Never silently wipe or overwrite an existing account when the server rejects its session secret
+                   (e.g. account was recovered on another device): keep the local account intact so recovery can restore it. */
                 sP.nick = BT4_NICKNAME_UNAVAILABLE;
             } else if (SDL_strstr(a, "\"ok\":true") != NULL) {
                 char id[40], secret[80], got[40], code[32] = "";
@@ -662,18 +722,23 @@ static int SDLCALL profile_thread(void *arg) {
             SDL_LockMutex(sP.lock);
             if (i && SDL_strstr(a, "\"ok\":true") != NULL && jstr(a, "id", id, sizeof(id)) && jstr(a, "secret", secret, sizeof(secret)) &&
                 account_valid(id, secret)) {
-                char typed[24];
-                const char *c = sP.recCode;
-                int n = 0;
-                for (; *c && n < 19; c++) { /* the code as the service gave it: XXXX-XXXX-XXXX-XXXX */
-                    char ch = (char)SDL_toupper((unsigned char)*c);
-                    if (!SDL_isalnum((unsigned char)ch)) continue;
-                    if (n == 4 || n == 9 || n == 14) typed[n++] = '-';
-                    typed[n++] = ch;
+                char rotated[32] = "";
+                if (jstr(a, "recovery", rotated, sizeof(rotated)) && SDL_strlen(rotated) == 19) {
+                    account_keep(id, secret, rotated);
+                } else {
+                    char typed[24];
+                    const char *c = sP.recCode;
+                    int n = 0;
+                    for (; *c && n < 19; c++) { /* fallback for older servers that do not rotate on recover */
+                        char ch = (char)SDL_toupper((unsigned char)*c);
+                        if (!SDL_isalnum((unsigned char)ch)) continue;
+                        if (n == 4 || n == 9 || n == 14) typed[n++] = '-';
+                        typed[n++] = ch;
+                    }
+                    typed[n] = '\0';
+                    account_keep(id, secret, n == 19 ? typed : "");
+                    if (n != 19) sP.wantCode = 1;
                 }
-                typed[n] = '\0';
-                account_keep(id, secret, n == 19 ? typed : "");
-                if (n != 19) sP.wantCode = 1;
                 if (jstr(a, "name", got, sizeof(got))) SDL_strlcpy(sP.name, got, sizeof(sP.name));
                 sP.nick = BT4_NICKNAME_READY;
                 sP.wantMe = 1;
@@ -727,13 +792,18 @@ static int SDLCALL profile_thread(void *arg) {
             if (i && SDL_strstr(a, "\"ok\":true") != NULL && SDL_strcmp(state, "waiting") != 0) {
                 take_result(a, ranked, r->battle);
                 r->used = 0;
+                outbox_save();
+                if (ranked && !sP.live.on) remove(LIVE_FILE);
             } else if (i && SDL_strstr(a, "\"error\"") != NULL && SDL_strstr(a, "\"slow\"") == NULL) {
                 SDL_Log("bt4 profile: report refused: %.120s", a);
                 sP.resultBattle = r->battle; sP.resultLeft = -1; /* (no answer will come: the rematch box goes on) */
                 r->used = 0;
+                outbox_save();
+                if (ranked && !sP.live.on) remove(LIVE_FILE);
             } else if (now >= r->until) {
                 SDL_Log("bt4 profile: a battle's report was not paired in time (%s)", i ? state : "no answer");
                 r->used = 0;
+                outbox_save();
             } else {
                 r->next = now + (r->tries < 8 ? 1500 : r->tries < 12 ? 10000 : 30000); /* (the first to tell hears the answer at
                                                      its next ask: soon, for its medal before the rematch box; a rival who never tells: few asks) */
@@ -753,6 +823,7 @@ static void profile_start(void) {
     sP.online = -1;
     random_hex(sP.who, 8); /* (this run's word for /v1/presence: not the account, nothing that stays) */
     account_load();
+    outbox_load();
     if (!sP.has) sP.nick = BT4_NICKNAME_OPTIONAL;
     sP.thread = SDL_CreateThread(profile_thread, "bt4-profile", NULL);
     if (sP.thread != NULL) SDL_DetachThread(sP.thread);
@@ -910,7 +981,7 @@ void Bt4Profile_Left(int how) {
         sP.left[k].crash = 0;
         sP.left[k].since = SDL_GetTicks();
         SDL_snprintf(sP.left[k].body, sizeof(sP.left[k].body), "{\"id\":\"%s\",\"secret\":\"%s\",\"code\":\"%s\",\"n\":%d,\"self\":%s}",
-                     sP.id, sP.secret, sG.liveCode, sG.liveN, how == 1 ? "true" : "false");
+                     sP.id, sP.secret, sP.live.code, sP.live.battle, how == 1 ? "true" : "false");
         sP.left[k].used = 1;
         sP.left[k].next = SDL_GetTicks();
         sP.left[k].until = sP.left[k].next + 1200000;
@@ -1022,6 +1093,21 @@ int Bt4Profile_HasAccount(void) {
     SDL_UnlockMutex(sP.lock);
     return has;
 }
+int Bt4Profile_Account(char *idOut, size_t idCap, char *secretOut, size_t secCap) {
+    int has;
+    profile_start();
+    SDL_LockMutex(sP.lock);
+    has = sP.has;
+    if (has) {
+        if (idOut != NULL && idCap > 0) SDL_strlcpy(idOut, sP.id, idCap);
+        if (secretOut != NULL && secCap > 0) SDL_strlcpy(secretOut, sP.secret, secCap);
+    } else {
+        if (idOut != NULL && idCap > 0) idOut[0] = '\0';
+        if (secretOut != NULL && secCap > 0) secretOut[0] = '\0';
+    }
+    SDL_UnlockMutex(sP.lock);
+    return has;
+}
 void Bt4Profile_Stats(Bt4ProfileStats *out) {
     profile_start();
     account_settings();
@@ -1099,6 +1185,7 @@ static void report(int winner, int me, const char *name0, const char *name1) {
     SDL_snprintf(sP.rep[i].body, sizeof(sP.rep[i].body),
                  "{\"id\":\"%s\",\"secret\":\"%s\",\"rkey\":\"%s\",\"code\":\"%s\",\"n\":%d,\"me\":\"%s\",\"opp\":\"%s\",\"side\":%d,\"winner\":%d,\"ranked\":%s,\"chars\":%s}",
                  sP.id, sP.secret, rkey, code, sG.battle, mine, theirs, me, winner, sG.ranked ? "true" : "false", chars);
+    outbox_save();
     SDL_UnlockMutex(sP.lock);
     SDL_Log("bt4 profile: battle %d of room %s: winner side %d (this player side %d)", sG.battle, sG.code[0] ? sG.code : "-", winner, me);
     wake();
@@ -1118,12 +1205,14 @@ static void live_tick(int me, const char *name0, const char *name1) {
     SDL_LockMutex(sP.lock);
     if (sP.has && !sP.live.off) {
         sP.live.alive = SDL_GetTicks();
-        if (!sP.live.on || sG.liveN != sG.battle) {
+        if (!sP.live.on || sP.live.battle != sG.battle) {
             jesc(mine, sizeof(mine), myName);
             jesc(theirs, sizeof(theirs), their);
             jesc(code, sizeof(code), sG.code);
             sG.liveN = sG.battle;
             SDL_strlcpy(sG.liveCode, code, sizeof(sG.liveCode));
+            sP.live.battle = sG.battle;
+            SDL_strlcpy(sP.live.code, code, sizeof(sP.live.code));
             SDL_snprintf(sP.live.body, sizeof(sP.live.body), "{\"id\":\"%s\",\"secret\":\"%s\",\"code\":\"%s\",\"n\":%d,\"me\":\"%s\",\"opp\":\"%s\",\"side\":%d}",
                          sP.id, sP.secret, code, sG.battle, mine, theirs, me);
             sP.live.on = 1;
@@ -1139,11 +1228,10 @@ int Bt4Profile_Observe(int battleState, int bits, unsigned tick, unsigned confir
                        int me, const char *name0, const char *name1) {
     int over = observe(battleState, bits, tick, confirmed, resimulating, localConcession, me, name0, name1);
     if (!sG.session || !sG.ranked || resimulating || (me != 0 && me != 1)) return over;
-    if (over > 0) { /* (told: a battle that ended is nobody's abandonment) */
+    if (over > 0) { /* (result persisted in outbox: stop beats; LIVE_FILE is removed once the server accepts the report) */
         if (sP.lock != NULL) {
             SDL_LockMutex(sP.lock);
             sP.live.on = 0;
-            remove(LIVE_FILE);
             SDL_UnlockMutex(sP.lock);
         }
     } else if (sG.sawFight) {

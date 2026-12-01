@@ -585,6 +585,9 @@ static int post_ranked(const char *what, const char *extra, char *answer, size_t
     ranked_log_http(what, status, answer);
     if(SDL_strcmp(what,"result")==0 || SDL_strcmp(what,"series")==0) ranked_response_diagnostic(what,status,answer);
     if (SDL_strcmp(what, "profile") == 0 || ranked_route(what) >= 0) ranked_diagnostic(what, status, answer);
+    if (answer[0] != '{') {
+        return 0;
+    }
     if (strstr(answer, "\"error\":\"limit\"") != NULL) {
         if (SDL_strcmp(what, "result") != 0) message(DRMSG_LIMIT, 99); /* result retries must not alter a newer queue's UI */
         return 0;
@@ -1357,7 +1360,7 @@ static int SDLCALL worker(void *unused) {
                 if (ok) {
                     const char *row = answer;
                     sView.boardCount = 0;
-                    for (i = 0; i < 9; i++) {
+                    for (i = 0; i < 10; i++) {
                         row = strstr(row, "\"name\":");
                         if (row == NULL) {
                             break;
@@ -1488,11 +1491,13 @@ static int SDLCALL worker(void *unused) {
            allowance shared by every player); paired, every 3 s (the room code is coming). Nothing searched: the
            loop only looks at what the window asked for, with no request. */
         {
-            Uint64 waited = SDL_GetTicks() - sSearchAt;
+            Uint64 waited, searchAt;
             int paired, rounds;
             SDL_LockMutex(sLock);
             paired = sView.state == 3;
+            searchAt = sSearchAt;
             SDL_UnlockMutex(sLock);
+            waited = SDL_GetTicks() - searchAt;
             rounds = !search ? 100 : gPortInBackground ? 1 : paired ? MATCH_RANKED_PAIRED_MS / 20 : waited < 30000 ? MATCH_RANKED_FIRST_MS / 20 : waited < 120000 ? MATCH_RANKED_MIDDLE_MS / 20 : MATCH_RANKED_LATE_MS / 20;
             for (i = 0; i < rounds; i++) {
                 SDL_LockMutex(sLock);
@@ -1756,7 +1761,23 @@ int DrRanked_Resume(void) {
     return 1;
 }
 
+static int outbox_upsert(const char *matchId, const char *line);
+
 void DrRanked_Open(const char *name) {
+    /* If a previous Ranked match was terminated abnormally (swipe-away / force-kill) leaving an unsent
+       dragonnet-session.txt while no battle is active, record the abandonment so it cannot dodge losses. */
+    if (!Port_NetActive()) {
+        char match[33], line[128];
+        int role, mode, sent;
+        if (session_read(match, &role, &mode, &sent)) {
+            if (!sent) {
+                SDL_snprintf(line, sizeof(line), "%s -1 00000000 1\n", match);
+                outbox_upsert(match, line);
+                fprintf(stderr, "dragonnet: orphaned ranked session %s recorded as forfeit\n", match);
+            }
+            remove_file("dragonnet-session.txt");
+        }
+    }
     start(name);
     SDL_LockMutex(sLock);
     sRefresh = 1;
@@ -2054,6 +2075,52 @@ int DrRanked_InSession(void) {
     return session_read(match, &role, &mode, &sent);
 }
 
+/* Pending result for rollback safety: if KO occurs during resimulation (gPortResim == 1) or is later
+   corrected by rollback, we keep the latest result and flush it reliably on session end instead of
+   dropping the win and falsely sending a -1 forfeit. */
+static char sResimResultMatch[33];
+static char sResimResultLine[128];
+
+/* Replaces an existing unsent line for the same match in outbox, or appends if new. */
+static int outbox_upsert(const char *matchId, const char *line) {
+    char all[OUTBOX_MAX], rebuilt[OUTBOX_MAX];
+    char *p, *next;
+    int replaced = 0;
+    lock_make();
+    SDL_LockMutex(sOutboxLock);
+    all[0] = '\0';
+    rebuilt[0] = '\0';
+    read_text("dragonnet-result.txt", all, sizeof(all));
+    for (p = all; *p != '\0'; p = next) {
+        size_t len;
+        next = strchr(p, '\n');
+        len = next != NULL ? (size_t)(next - p) : strlen(p);
+        if (next != NULL) next++;
+        else next = p + len;
+        if (len >= 32 && strncmp(p, matchId, 32) == 0 && (len == 32 || p[32] == ' ')) {
+            if (!replaced) {
+                SDL_strlcat(rebuilt, line, sizeof(rebuilt));
+                replaced = 1;
+            }
+            continue;
+        }
+        if (len > 0) {
+            size_t cur = strlen(rebuilt);
+            if (cur + len + 2 < sizeof(rebuilt)) {
+                memcpy(rebuilt + cur, p, len);
+                rebuilt[cur + len] = '\n';
+                rebuilt[cur + len + 1] = '\0';
+            }
+        }
+    }
+    if (!replaced) {
+        SDL_strlcat(rebuilt, line, sizeof(rebuilt));
+    }
+    replaced = write_text("dragonnet-result.txt", rebuilt);
+    SDL_UnlockMutex(sOutboxLock);
+    return replaced;
+}
+
 /* The fight is over (BattleResult_Finish): its result, as both games see it, for the service. The host is side 0.
    The digest is DBT-NX's (FNV-1a over the flags, the reason and the battle clock's ticks): the two reports of one
    fight are the same unless the two games disagreed about it. */
@@ -2062,17 +2129,14 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
     int role, mode, sent, score, i;
     uint32_t words[3], hash = 2166136261u;
     char diag[192];
+    lock_make();
     /* BattleResult_Finish normally applies these forced-winner reason bits before calling us. The
        natural-end hook runs earlier, so apply the same normalization here for the same score/digest. */
     if (reason & 0x20) flags |= 2;
     if (reason & 0x40) flags |= 1;
-    /* Result scores use the host's viewpoint on both devices: 2 = host won, 0 = host lost, 1 = draw. */
-    score = (flags & 3) == 1 ? 2 : (flags & 3) == 2 ? 0 : (flags & 4) ? 1 : -1;
-    if (gPortResim) {
-        SDL_snprintf(diag, sizeof(diag), "finish=resim score=%d flags=%x", score, flags);
-        finish_diag(diag);
-        return;
-    }
+    /* Result scores use the host's viewpoint on both devices: 2 = host won, 0 = host lost, 1 = draw
+       (including double-KO where both winner bits (flags & 3) == 3 are set). */
+    score = (flags & 3) == 1 ? 2 : (flags & 3) == 2 ? 0 : ((flags & 3) == 3 || (flags & 4)) ? 1 : -1;
     if (!Port_NetActive()) {
         SDL_snprintf(diag, sizeof(diag), "finish=sem rede score=%d flags=%x", score, flags);
         finish_diag(diag);
@@ -2084,7 +2148,7 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
         return;
     }
     if (!(flags & 8) && score >= 0) SDL_SetAtomicInt(&sRankedWinnerDecided, 1);
-    if (sent) {
+    if (sent && !gPortResim) {
         /* Repeated finish hooks must not replace the diagnostic for the first real send. */
         return;
     }
@@ -2106,7 +2170,16 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
     }
     SDL_snprintf(digest, sizeof(digest), "%08x", hash);
     SDL_snprintf(line, sizeof(line), "%s %d %s %u\n", match, score, digest, sRankedRound);
-    if (!outbox_push(line)) {
+    SDL_LockMutex(sLock);
+    SDL_strlcpy(sResimResultMatch, match, sizeof(sResimResultMatch));
+    SDL_strlcpy(sResimResultLine, line, sizeof(sResimResultLine));
+    SDL_UnlockMutex(sLock);
+    if (gPortResim) {
+        SDL_snprintf(diag, sizeof(diag), "finish=resim score=%d flags=%x", score, flags);
+        finish_diag(diag);
+        return;
+    }
+    if (!outbox_upsert(match, line)) {
         fprintf(stderr, "dragonnet: the ranked result could not be saved\n");
         SDL_snprintf(diag, sizeof(diag), "finish=falha ao salvar score=%d flags=%x", score, flags);
         finish_diag(diag);
@@ -2132,10 +2205,25 @@ void DrRanked_BattleStart(void) {
 /* The online session ends. `mine`: this player left (the pause menu, the game closed); 0: the other side went away
    or the two games disagreed. Leaving a ranked match before its fight was over is this player's loss. */
 void DrNet_SessionEnding(int mine) {
-    char match[33], line[128];
-    int role, mode, sent;
+    char match[33], line[128], pending[128];
+    int role, mode, sent, hasPending = 0;
+    lock_make();
     if (!session_read(match, &role, &mode, &sent)) {
         return;
+    }
+    SDL_LockMutex(sLock);
+    if (strcmp(sResimResultMatch, match) == 0 && sResimResultLine[0] != '\0') {
+        SDL_strlcpy(pending, sResimResultLine, sizeof(pending));
+        hasPending = 1;
+    }
+    sResimResultMatch[0] = sResimResultLine[0] = '\0';
+    SDL_UnlockMutex(sLock);
+    if (hasPending) {
+        /* Ensure a KO that occurred during rollback resimulation is always flushed as the true result (never forfeit). */
+        if (outbox_upsert(match, pending)) {
+            sent = 1;
+            start(NULL);
+        }
     }
     if (!sRankedStarted && !sent) {
         /* No fight began: release the paired match without manufacturing a forfeit. */

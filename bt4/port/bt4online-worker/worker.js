@@ -9,12 +9,28 @@ import { PROFILE_PATHS, profileFetch, schema, maintain, sweep } from "./profile.
 let roomsReady = false;
 async function roomsSchema(env) {
     if (roomsReady) return;
+    // Fast path: if rooms + profile schema are already initialized, avoid DDL writes on every cold start.
+    try {
+        const ver = await env.DB.prepare("SELECT v FROM meta WHERE k = 'rooms_schema_ver'").first();
+        if (ver && Number(ver.v) >= 2) {
+            await schema(env);
+            roomsReady = true;
+            return;
+        }
+    } catch {
+        // Fresh database: fall through to create rooms tables.
+    }
     await env.DB.batch([
         env.DB.prepare("CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, made INTEGER NOT NULL, version INTEGER NOT NULL, ip TEXT NOT NULL, host_key TEXT NOT NULL, join_key TEXT, host_name TEXT NOT NULL, join_name TEXT, host_addrs TEXT NOT NULL, join_addrs TEXT, queue TEXT, who TEXT, lobby INTEGER, loc TEXT, join_region TEXT)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS rooms_made ON rooms (made)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS rooms_ip ON rooms (ip)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS watchers (key TEXT PRIMARY KEY, code TEXT NOT NULL, made INTEGER NOT NULL, name TEXT NOT NULL, addrs TEXT NOT NULL)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS watchers_code ON watchers (code, made)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS watchers_made ON watchers (made)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS used (what TEXT NOT NULL, slot INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (what, slot))"),
     ]);
     await schema(env); // (ranked_rooms, which rooms.js writes, is the profile's)
+    await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('rooms_schema_ver', 2)").run();
     roomsReady = true;
 }
 
@@ -30,14 +46,18 @@ export default {
         try {
             await roomsSchema(env);
         } catch (e) {
+            console.error("bt4-online roomsSchema error", String(e && e.stack || e));
             return new Response(JSON.stringify({ error: "unavailable" }), { status: 503, headers: { "content-type": "application/json" } });
         }
         return rooms.fetch(request, env, ctx);
     },
     async scheduled(event, env, ctx) {
         const now = Date.now();
-        await schema(env);
+        await roomsSchema(env);
         await maintain(env, now);
         await sweep(env, now);
+        if (typeof rooms.scheduled === "function") {
+            await rooms.scheduled(event, env, ctx);
+        }
     },
 };

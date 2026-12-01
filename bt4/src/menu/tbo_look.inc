@@ -1611,7 +1611,11 @@ static void Td_Profile(void) {
     code[0] = 0;
     if (!getenv("BT4_RENDER_TEST")) Bt4Profile_RecoveryCode(code);
     if (code[0]) {
-        sprintf(hint, Tb_Fmt("Recovery code: %s"), code);
+        if (sTbShowCode) {
+            sprintf(hint, Tb_Fmt("Recovery code: %s"), code);
+        } else {
+            sprintf(hint, Tb_Fmt("Recovery code: %s"), "****-****-****-**** (R1 / Tap)");
+        }
         Td_Words(80.0f, 1056.0f, hint, TD_C, 24.0f, TD_TEXT(255, 230, 170), 0, 900.0f, 1);
     }
     if (st.state == 1 && st.bestRating > 0) {
@@ -1785,11 +1789,11 @@ static void Td_Profile(void) {
         Ps_Copy(value, languages[language], sizeof(value));
     }
 #ifdef __ANDROID__
-    {   /* the Name row's hint: the account's recovery code, to be written down (it brings the account back) */
+    {   /* the Name row's hint: masked by default so screenshots/streams never leak the recovery code (press R1 to show) */
         static char hint[96];
         char code[24] = "";
         if (!getenv("BT4_RENDER_TEST")) Bt4Profile_RecoveryCode(code);
-        if (code[0]) sprintf(hint, Tb_Fmt("Recovery code: %s"), code);
+        if (code[0]) sprintf(hint, Tb_Fmt("Recovery code: %s"), sTbShowCode ? code : "****-****-****-**** (R1)");
         else Ps_Copy(hint, "Type Name", sizeof(hint));
         Td_Option(110.0f, 670.0f, 1910.0f, 780.0f, "Name", (char *)Port_NetNameGet(), 0, 1, sTb->prCur == PR_NAME, 1, hint, 1);
     }

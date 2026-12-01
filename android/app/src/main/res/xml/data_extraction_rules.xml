@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Selective Android Auto Backup (Android 12+): backs up ONLY the tiny online account identity files
+     in internal filesDir so players never lose their profile, medals, or trophies on uninstall/reinstall.
+     All large game assets (ISOs, mods, textures, logs, drivers) remain excluded. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="external" path="."/>
+        <include domain="file" path="bt4_profile_account.txt" />
+        <include domain="file" path="dragonnet-device.txt" />
+        <include domain="file" path="bt3-community-private.txt" />
+        <include domain="file" path="account_names.json" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="external" path="."/>
+        <include domain="file" path="bt4_profile_account.txt" />
+        <include domain="file" path="dragonnet-device.txt" />
+        <include domain="file" path="bt3-community-private.txt" />
+        <include domain="file" path="account_names.json" />
     </device-transfer>
 </data-extraction-rules>

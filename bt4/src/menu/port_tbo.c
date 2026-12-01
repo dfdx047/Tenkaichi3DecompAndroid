@@ -1470,7 +1470,7 @@ static void Tb_RankedStart(void){
     Port_NetSpeedSet(Port_NetSpeedStandard());
     Port_NetRulesSet(0,0,3); // 240-second individual matches
     Port_NetOptions(Port_RollCan()?4:0,-2);
-    Port_LobbyQuickArea("any");Port_RankedSearch(1);
+    Port_LobbyQuickArea("auto");Port_RankedSearch(1);
 #ifdef __ANDROID__
     state=Port_LobbyStartQuick(TB_RANKED_QUEUE); /* (Ranked's own queue: only Ranked players meet there) */
 #else
@@ -1789,6 +1789,7 @@ static void Tb_JoinUpdate(s32 live) {
 
 /* ---------------------------------------------------------------------------------------------- Profile */
 static s32 sTbAllAch; /* the profile showing "All achievements" (tbo_look.inc) */
+static s32 sTbShowCode; /* 1 while the player explicitly revealed their recovery code on the Profile screen */
 
 static void Tb_ProfileUpdate(s32 live) {
     extern int MenuTranslation_TboLanguage(void);
@@ -1819,6 +1820,11 @@ static void Tb_ProfileUpdate(s32 live) {
         sTbAllAch = 1;
         return;
     }
+    if (pad->gamePressed & PADG_R1) {
+        Snd_PlaySe(1, 0);
+        sTbShowCode = !sTbShowCode;
+        return;
+    }
     Ps_Move(&sTb->prCur, PR_COUNT);
     side = Ps_Side();
     if (sTb->prCur == PR_LANG && (side != 0 || (pad->gamePressed & PADG_CROSS))) { /* (it changes at once, and is kept) */
@@ -1829,9 +1835,11 @@ static void Tb_ProfileUpdate(s32 live) {
         Snd_PlaySe(1, 0);
     } else if ((pad->gamePressed & PADG_CROSS) && sTb->prCur == PR_NAME) {
         Snd_PlaySe(1, 1);
+        sTbShowCode = 0;
         Tb_OpenName(0);
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
+        sTbShowCode = 0;
         Tb_SaveChoices();
         Tb_SetMode(TB_HUB);
     }
@@ -5082,9 +5090,11 @@ static void Tb_Touch(void) {
     }
     sTdBody = 0;
     switch (sTb->mode) {
-    case TB_PROFILE: /* (Td_Profile: the achievements' shelf opens all of them) */
+    case TB_PROFILE: /* (Td_Profile: the achievements' shelf opens all of them; tapping recovery code toggles reveal) */
         if (!sTbAllAch && Tb_TouchIn(x, y, 1050.0f, 682.0f, 2662.0f, 918.0f)) {
             gPad[0].gamePressed |= PADG_SQUARE;
+        } else if (!sTbAllAch && Tb_TouchIn(x, y, 70.0f, 1030.0f, 980.0f, 1080.0f)) {
+            gPad[0].gamePressed |= PADG_R1;
         }
         break;
     case TB_HUB: /* (Td_Hub: the seven rows beside Trunks) */

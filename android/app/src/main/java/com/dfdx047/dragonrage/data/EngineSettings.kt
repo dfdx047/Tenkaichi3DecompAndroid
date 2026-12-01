@@ -9,7 +9,8 @@ import java.io.File
  */
 class EngineSettings(private val file: File) {
     private val values = linkedMapOf<String, Int>()
-    private val textLines = linkedMapOf<String, String>()
+    private val textValues = linkedMapOf<String, String>()
+    private val otherLines = mutableListOf<String>()
 
     init {
         load()
@@ -18,19 +19,27 @@ class EngineSettings(private val file: File) {
     @Synchronized
     fun load() {
         values.clear()
-        textLines.clear()
+        textValues.clear()
+        otherLines.clear()
         if (!file.exists()) return
         file.forEachLine { line ->
             val eq = line.indexOf('=')
-            if (eq <= 0) return@forEachLine
+            if (eq <= 0) {
+                if (line.isNotBlank()) otherLines.add(line)
+                return@forEachLine
+            }
             val name = line.substring(0, eq).trim()
-            if (name.isEmpty() || name.length >= 24) return@forEachLine
             val raw = line.substring(eq + 1).trim()
             val v = raw.toIntOrNull()
-            if (v != null) {
+            if (v != null && name.isNotEmpty() && name.length < 24) {
                 values[name] = v
-            } else if (raw.startsWith("\"")) {
-                textLines[name] = raw
+            } else if (raw.length >= 2 && raw.startsWith("\"") && raw.endsWith("\"") && name.isNotEmpty() && name.length < 24) {
+                // Keep text settings (net_name, menu_lang, game_language, etc.) intact when saving int settings.
+                if (name != "bt4_profile_id" && name != "bt4_profile_key") {
+                    textValues[name] = raw
+                }
+            } else if (line.isNotBlank()) {
+                otherLines.add(line)
             }
         }
     }
@@ -52,13 +61,14 @@ class EngineSettings(private val file: File) {
     private fun write() {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
-        val body = buildString {
-            values.forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
-            textLines.forEach { (k, v) -> append(k).append('=').append(v).append('\n') }
+        val content = buildString {
+            for ((k, v) in values) append(k).append('=').append(v).append('\n')
+            for ((k, raw) in textValues) append(k).append('=').append(raw).append('\n')
+            for (line in otherLines) append(line).append('\n')
         }
-        tmp.writeText(body)
+        tmp.writeText(content)
         if (!tmp.renameTo(file)) {
-            file.writeText(tmp.readText())
+            file.writeText(content)
             tmp.delete()
         }
     }

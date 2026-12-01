@@ -50,27 +50,27 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16]) {
     static const uint8_t s[64] = {7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
                                   4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21};
     uint32_t k[64], h[4] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
-    uint8_t buf[256 + 72];
-    size_t total, off;
+    uint8_t tail[128];
+    size_t full = len & ~(size_t)63, rem = len - full, tailTotal, off;
     int i;
 
     for (i = 0; i < 64; i++) {
         k[i] = (uint32_t)(SDL_fabs(SDL_sin((double)(i + 1))) * 4294967296.0);
     }
-    if (len > 256) {
-        len = 256; /* (never here: a login is short) */
+    memset(tail, 0, sizeof(tail));
+    if (rem > 0) {
+        memcpy(tail, msg + full, rem);
     }
-    memcpy(buf, msg, len);
-    buf[len] = 0x80;
-    total = (len + 9 + 63) & ~(size_t)63;
-    memset(buf + len + 1, 0, total - len - 1);
+    tail[rem] = 0x80;
+    tailTotal = rem < 56 ? 64 : 128;
     for (i = 0; i < 8; i++) {
-        buf[total - 8 + i] = (uint8_t)((uint64_t)len * 8 >> (8 * i));
+        tail[tailTotal - 8 + i] = (uint8_t)((uint64_t)len * 8 >> (8 * i));
     }
-    for (off = 0; off < total; off += 64) {
+    for (off = 0; off < full + tailTotal; off += 64) {
+        const uint8_t *blk = off < full ? msg + off : tail + (off - full);
         uint32_t w[16], a = h[0], b = h[1], c = h[2], d = h[3];
         for (i = 0; i < 16; i++) {
-            w[i] = (uint32_t)buf[off + i * 4] | (uint32_t)buf[off + i * 4 + 1] << 8 | (uint32_t)buf[off + i * 4 + 2] << 16 | (uint32_t)buf[off + i * 4 + 3] << 24;
+            w[i] = (uint32_t)blk[i * 4] | (uint32_t)blk[i * 4 + 1] << 8 | (uint32_t)blk[i * 4 + 2] << 16 | (uint32_t)blk[i * 4 + 3] << 24;
         }
         for (i = 0; i < 64; i++) {
             uint32_t f, t;
@@ -368,14 +368,19 @@ int Relay_AllocateVia(int sock, const char *server, const char *username, const 
         if (SDL_getenv("BT3_RELAY_LOG") != NULL) {
             fprintf(stderr, "relay: round %d asked (%d bytes)\n", round, at);
         }
-        for (waited = 0; waited < 700; waited += 10) {
+        for (waited = 0; waited < 700; ) {
             struct sockaddr_in from;
             socklen_t fromLen = sizeof(from);
             int n = recvfn != NULL ? recvfn(pkt, (int)sizeof(pkt), &from)
                                    : (int)recvfrom(sock, (char *)pkt, sizeof(pkt), 0, (struct sockaddr *)&from, &fromLen), len = 0;
             unsigned type;
-            if (n < 20 || !same_addr(&from, &sR.server) || memcmp(pkt + 8, m + 8, 12) != 0) {
+            if (n <= 0) {
                 SDL_Delay(10);
+                waited += 10;
+                continue;
+            }
+            if (n < 20 || !same_addr(&from, &sR.server) || memcmp(pkt + 8, m + 8, 12) != 0) {
+                /* Drain unrelated peer traffic immediately without sleeping so TURN replies are not starved. */
                 continue;
             }
             type = (unsigned)(pkt[0] << 8 | pkt[1]);
@@ -474,6 +479,10 @@ void Relay_Permit(int sock, const struct sockaddr_in *peer) {
     }
     if (sR.permits < RELAY_PERMITS) {
         sR.permit[sR.permits++] = *peer;
+    } else if (RELAY_PERMITS > 0) {
+        /* Evict oldest permit entry round-robin so new peers still get periodic 60s refreshes in long lobbies. */
+        memmove(&sR.permit[0], &sR.permit[1], sizeof(sR.permit[0]) * (RELAY_PERMITS - 1));
+        sR.permit[RELAY_PERMITS - 1] = *peer;
     }
     send_permit(sock, peer);
 }
@@ -598,8 +607,15 @@ int Relay_Unwrap(uint8_t *pkt, int n, struct sockaddr_in *from, uint8_t **data, 
             fprintf(stderr, "relay: answer %04x: error %d %.*s\n", type, code, e != NULL && l > 4 ? l - 4 : 0, e != NULL ? (const char *)e + 4 : "");
         }
         if (code == 438 || code == 401) {
+            int j;
             take_login(pkt, n);
             sR.lastPermit = sR.lastRefresh = 0; /* (again at the next tick) */
+            for (j = 0; j < RELAY_PEERS; j++) {
+                if (sR.peer[j].chan != 0) {
+                    sR.peer[j].lastBind = 0;
+                    sR.peer[j].chanBound = 0;
+                }
+            }
         }
     }
     return 0;
