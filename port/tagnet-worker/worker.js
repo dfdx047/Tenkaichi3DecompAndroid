@@ -47,6 +47,10 @@ const MEMBER_IDLE = 45;     // seconds without a poll after which a member leave
 const MEMBER_TOP = 255;     // the largest member number (one byte through the room's relay)
 const MEMBER_KEEP = 300;    // seconds without a poll after which a member's place (its key, its relay) is gone
 const RELAY_PER_DAY = 300;
+const RELAY_PER_DAY_IP = 10;
+const ROOMS_PER_IP = 8;
+const HOSTS_PER_HOUR = 30;
+const WRONG_CODES_PER_HOUR = 30;
 // D1's free plan counts every row read and written (100,000 written a day): a poll every 2 s that wrote its room's and
 // its member's time each time was most of the writes (68,000 on 2026-11-09). The time is now written only when it is
 // older than TOUCH_EVERY, the rooms and members gone quiet are deleted at most every SWEEP_EVERY (each Worker
@@ -54,6 +58,7 @@ const RELAY_PER_DAY = 300;
 const TOUCH_EVERY = 15;     // seconds
 const SWEEP_EVERY = 30;     // seconds
 const QUICK_IDLE = 20;     // seconds a waiting ticket lives without a poll
+const QUICK_LIVE = 8;      // seconds within which a waiting ticket is actively polling and eligible to pair
 const QUICK_KEEP = 90;     // seconds a matched ticket is kept, for the players that have not asked yet
 const QUICK_PLAYERS = 4;
 let lastSweep = 0;
@@ -89,19 +94,37 @@ function randomCode() {
     return String(100000 + (b[0] % 900000)); // six digits: the game's keypad has only digits
 }
 
+async function rateLimit(env, slot, what, who, inc) {
+    try {
+        if (inc) {
+            const r = await env.DB.prepare("INSERT INTO tag_limits (slot, what, who, n) VALUES (?, ?, ?, 1) ON CONFLICT (slot, what, who) DO UPDATE SET n = n + 1 RETURNING n").bind(slot, what, who).first();
+            return r ? r.n : 0;
+        }
+        const r = await env.DB.prepare("SELECT n FROM tag_limits WHERE slot = ? AND what = ? AND who = ?").bind(slot, what, who).first();
+        return r ? r.n : 0;
+    } catch (e) {
+        return 0;
+    }
+}
+
 async function sweep(env, now) {
     if (now >= lastSweep && now - lastSweep < SWEEP_EVERY) return;
     lastSweep = now;
+    const dayCutoff = (now - (now % 86400)) - 30 * 86400;
     await env.DB.batch([
         env.DB.prepare("DELETE FROM tag_members WHERE code IN (SELECT code FROM tag_rooms WHERE touched < ?)").bind(now - ROOM_IDLE),
         env.DB.prepare("DELETE FROM tag_rooms WHERE touched < ?").bind(now - ROOM_IDLE),
         env.DB.prepare("DELETE FROM tag_members WHERE touched < ?").bind(now - MEMBER_KEEP),
         env.DB.prepare("DELETE FROM tag_quick WHERE (code IS NULL AND touched < ?) OR (code IS NOT NULL AND touched < ?)").bind(now - QUICK_IDLE, now - QUICK_KEEP),
+        env.DB.prepare("DELETE FROM tag_key_days WHERE day < ?").bind(dayCutoff),
+        env.DB.prepare("DELETE FROM tag_relay_days WHERE day < ?").bind(dayCutoff),
     ]);
+    await env.DB.prepare("DELETE FROM tag_limits WHERE slot < ?").bind(now - 2 * 86400).run().catch(() => {});
 }
 
 // The quick 2 vs 2 queue. A ticket answers with where the line stands, or, once four are together, with its place in their room.
 async function quickState(env, t, now) {
+    if (!t) return { error: "no ticket" };
     if (t.code) {
         const room = await env.DB.prepare("SELECT host_name, host_addrs, host_seen FROM tag_rooms WHERE code = ?").bind(t.code).first();
         if (!room) return { error: "no ticket" };
@@ -112,38 +135,51 @@ async function quickState(env, t, now) {
             players: all.results.map((p) => ({ role: p.role, name: p.name })),
         };
     }
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ?").bind(t.v, now - QUICK_IDLE).first();
-    return { state: "waiting", waiting: n.n, need: QUICK_PLAYERS };
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ?").bind(t.v, now - QUICK_LIVE).first();
+    return { state: "waiting", waiting: Math.max(1, n ? n.n : 0), need: QUICK_PLAYERS };
 }
 
-// Four live tickets that wait, the oldest first, make a room: shuffled, the first is its owner (the room is /v1/host's), the others its
-// members (/v1/join's), two teams of two. Returns whether a room was made.
+// Four live tickets that wait, the oldest first, make a room atomically: shuffled, the first is its owner (the room is
+// /v1/host's), the others its members (/v1/join's), two teams of two. Returns whether a room was made.
 async function quickMatch(env, v, now) {
     const rows = await env.DB.prepare("SELECT * FROM tag_quick WHERE code IS NULL AND v = ? AND touched >= ? ORDER BY created, ticket LIMIT ?")
-        .bind(v, now - QUICK_IDLE, QUICK_PLAYERS).all();
+        .bind(v, now - QUICK_LIVE, QUICK_PLAYERS).all();
     if (rows.results.length < QUICK_PLAYERS) return false;
     const order = rows.results.slice();
     for (let i = order.length - 1; i > 0; i--) { // (the teams are drawn: partner and rivals)
         const j = Math.floor(Math.random() * (i + 1));
         [order[i], order[j]] = [order[j], order[i]];
     }
-    const hostKey = randomKey();
+    const keys = order.map(() => randomKey());
     let code = null;
     for (let tries = 0; tries < 8 && !code; tries++) {
         const c = randomCode();
         const r = await env.DB.prepare("INSERT OR IGNORE INTO tag_rooms (code, v, host_key, host_name, host_addrs, host_seen, created, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(c, v, hostKey, order[0].name, order[0].addrs, order[0].seen, now, now).run();
+            .bind(c, v, keys[0], order[0].name, order[0].addrs, order[0].seen, now, now).run();
         if (r.meta.changes === 1) code = c;
     }
     if (!code) return false;
-    const writes = [env.DB.prepare("UPDATE tag_quick SET code = ?, mkey = ?, id = 0, role = 0, touched = ? WHERE ticket = ?").bind(code, hostKey, now, order[0].ticket)];
-    for (let i = 1; i < order.length; i++) {
-        const mkey = randomKey();
-        writes.push(env.DB.prepare("INSERT INTO tag_members (code, id, key, name, addrs, seen, watch, touched) VALUES (?, ?, ?, ?, ?, ?, 0, ?)")
-            .bind(code, i, mkey, order[i].name, order[i].addrs, order[i].seen, now));
-        writes.push(env.DB.prepare("UPDATE tag_quick SET code = ?, mkey = ?, id = ?, role = ?, touched = ? WHERE ticket = ?").bind(code, mkey, i, i, now, order[i].ticket));
+    const t0 = order[0].ticket, t1 = order[1].ticket, t2 = order[2].ticket, t3 = order[3].ticket;
+    const claim = env.DB.prepare(
+        "UPDATE tag_quick SET code = ?, " +
+        "mkey = CASE ticket WHEN ? THEN ? WHEN ? THEN ? WHEN ? THEN ? ELSE ? END, " +
+        "id = CASE ticket WHEN ? THEN 0 WHEN ? THEN 1 WHEN ? THEN 2 ELSE 3 END, " +
+        "role = CASE ticket WHEN ? THEN 0 WHEN ? THEN 1 WHEN ? THEN 2 ELSE 3 END, " +
+        "touched = ? " +
+        "WHERE ticket IN (?, ?, ?, ?) AND code IS NULL AND (SELECT COUNT(*) FROM tag_quick WHERE ticket IN (?, ?, ?, ?) AND code IS NULL) = 4")
+        .bind(code, t0, keys[0], t1, keys[1], t2, keys[2], keys[3], t0, t1, t2, t0, t1, t2, now, t0, t1, t2, t3, t0, t1, t2, t3);
+    const place = (i) => env.DB.prepare(
+        "INSERT INTO tag_members (code, id, key, name, addrs, seen, watch, touched) " +
+        "SELECT code, id, mkey, name, addrs, seen, 0, ? FROM tag_quick WHERE ticket = ? AND code = ?")
+        .bind(now, order[i].ticket, code);
+    const done = await env.DB.batch([claim, place(1), place(2), place(3)]);
+    if (!done[0] || !done[0].meta || done[0].meta.changes !== QUICK_PLAYERS) {
+        await env.DB.batch([
+            env.DB.prepare("DELETE FROM tag_members WHERE code = ?").bind(code),
+            env.DB.prepare("DELETE FROM tag_rooms WHERE code = ?").bind(code),
+        ]);
+        return false;
     }
-    await env.DB.batch(writes);
     return true;
 }
 
@@ -177,12 +213,17 @@ async function meteredLogin(env) {
     }
 }
 
-async function relayLogin(env, now) {
+async function relayLogin(env, ip, now) {
     const metered = env.METERED_APP && env.METERED_KEY;
     if (!metered && (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN)) {
         return { why: "this server has no relay (TURN key not set)" };
     }
     const day = now - (now % 86400);
+    // Check per-IP daily limit FIRST so one IP cannot exhaust the global TURN quota.
+    const perIp = await rateLimit(env, day, "relay", ip || "unknown", true);
+    if (perIp > (Number(env.RELAY_PER_DAY_IP) || RELAY_PER_DAY_IP)) {
+        return { why: "too many relay logins for this address today" };
+    }
     const row = await env.DB.prepare("INSERT INTO tag_relay_days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1 RETURNING n").bind(day).first();
     if (row && row.n > (Number(env.TURN_DAILY_MAX) || RELAY_PER_DAY)) {
         return { why: "the relay's logins for today are used up" };
@@ -305,6 +346,12 @@ export async function handle(request, env, now) {
 
     if (what === "host") {
         if (!versionAllowed(env, body.v)) return reply({ error: "version" }, 409);
+        const hour = now - (now % 3600);
+        if ((await rateLimit(env, hour, "host", ip || "unknown", true)) > HOSTS_PER_HOUR) return reply({ error: "busy" }, 429);
+        if (ip) {
+            const openRooms = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_rooms WHERE host_seen = ? AND touched >= ?").bind(ip, now - ROOM_IDLE).first();
+            if (openRooms && openRooms.n >= ROOMS_PER_IP) return reply({ error: "busy" }, 429);
+        }
         const key = randomKey();
         for (let tries = 0; tries < 8; tries++) {
             const code = randomCode();
@@ -316,9 +363,14 @@ export async function handle(request, env, now) {
     }
 
     if (what === "join") {
+        const hour = now - (now % 3600);
+        if ((await rateLimit(env, hour, "wrong", ip || "unknown", false)) >= WRONG_CODES_PER_HOUR) return reply({ error: "busy" }, 429);
         const code = String(body.code ?? "").replace(/\D/g, "");
         const room = await env.DB.prepare("SELECT * FROM tag_rooms WHERE code = ?").bind(code).first();
-        if (!room || room.touched < now - ROOM_IDLE) return reply({ error: "no room" }, 404);
+        if (!room || room.touched < now - ROOM_IDLE) {
+            await rateLimit(env, hour, "wrong", ip || "unknown", true);
+            return reply({ error: "no room" }, 404);
+        }
         if (room.v !== body.v) return reply({ error: "version" }, 409);
         const max = Number(env.MAX_MEMBERS) || 19;
         const count = await env.DB.prepare("SELECT COUNT(*) FILTER (WHERE touched >= ?) AS n, COALESCE(MAX(id), 0) AS top FROM tag_members WHERE code = ?").bind(now - MEMBER_IDLE, code).first();
@@ -343,7 +395,6 @@ export async function handle(request, env, now) {
             candidates = null;
         }
         if (!id) return reply({ error: "full" }, 409);
-        await env.DB.prepare("UPDATE tag_rooms SET touched = ? WHERE code = ?").bind(now, code).run();
         return reply({ key, id, you: ip, host: { name: room.host_name, addrs: JSON.parse(room.host_addrs), seen: room.host_seen } });
     }
 
@@ -354,7 +405,7 @@ export async function handle(request, env, now) {
             t = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ? AND key = ?").bind(body.ticket, body.key).first();
         }
         if (!t) {
-            const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE seen = ? AND touched >= ?").bind(ip, now - QUICK_KEEP).first();
+            const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE seen = ? AND code IS NULL AND touched >= ?").bind(ip, now - QUICK_IDLE).first();
             if (open.n >= 2) return reply({ error: "busy" }, 429); // (one address does not fill a line on its own: two friends on one network may)
             const ticket = randomKey(), key = randomKey();
             await env.DB.prepare("INSERT INTO tag_quick (ticket, key, v, name, addrs, seen, created, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
@@ -363,6 +414,7 @@ export async function handle(request, env, now) {
         }
         if (!t.code) await quickMatch(env, t.v, now);
         t = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ?").bind(t.ticket).first();
+        if (!t) return reply({ error: "no ticket" }, 404);
         return reply({ ticket: t.ticket, key: t.key, ...(await quickState(env, t, now)) });
     }
     if (what === "quickpoll" || what === "quickleave") {
@@ -374,7 +426,7 @@ export async function handle(request, env, now) {
             return reply({});
         }
         if (!t.code) {
-            if (now - t.touched >= TOUCH_EVERY / 2) await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run();
+            await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run();
             await quickMatch(env, t.v, now);
             const again = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ?").bind(t.ticket).first();
             return reply(await quickState(env, again ?? t, now));
@@ -392,12 +444,9 @@ export async function handle(request, env, now) {
             const rows = await env.DB.prepare("SELECT id, name, addrs, seen, watch FROM tag_members WHERE code = ? AND touched >= ? ORDER BY id").bind(code, now - MEMBER_IDLE).all();
             return reply({ members: rows.results.map((m) => ({ id: m.id, name: m.name, addrs: JSON.parse(m.addrs), seen: m.seen, watch: !!m.watch })) });
         }
-        const writes = [];
         if (now - who.member.touched >= TOUCH_EVERY || who.member.seen !== ip) {
-            writes.push(env.DB.prepare("UPDATE tag_members SET touched = ?, seen = ? WHERE code = ? AND id = ?").bind(now, ip, code, who.member.id));
+            await env.DB.prepare("UPDATE tag_members SET touched = ?, seen = ? WHERE code = ? AND id = ?").bind(now, ip, code, who.member.id).run();
         }
-        if (now - who.room.touched >= TOUCH_EVERY) writes.push(env.DB.prepare("UPDATE tag_rooms SET touched = ? WHERE code = ?").bind(now, code));
-        if (writes.length) await env.DB.batch(writes);
         return reply({ host: { name: who.room.host_name, addrs: JSON.parse(who.room.host_addrs), seen: who.room.host_seen } });
     }
 
@@ -410,7 +459,7 @@ export async function handle(request, env, now) {
 
     if (what === "relay") {
         if (!who.owner) return reply({ error: "bad request" }, 403);
-        const login = await relayLogin(env, now);
+        const login = await relayLogin(env, ip, now);
         return reply(login.server ? { turn: { server: login.server, username: login.username, credential: login.credential } } : { noRelay: login.why });
     }
 
@@ -457,8 +506,9 @@ export class TagRelay {
         return new Response(null, { status: 101, webSocket: client });
     }
     webSocketMessage(ws, message) {
-        if (typeof message === "string" || message.byteLength < 2 || message.byteLength > 2048) return;
+        if (typeof message === "string" || message.byteLength < 1 || message.byteLength > 2048) return;
         const tag = this.state.getTags(ws)[0] || "";
+        if (tag === "h" && message.byteLength < 2) return;
         const bytes = new Uint8Array(message);
         // (a socket whose player is gone throws on send: each is tried on its own, so one that is closing never keeps a
         // packet from the others, e.g. a player's new connection beside the old one)

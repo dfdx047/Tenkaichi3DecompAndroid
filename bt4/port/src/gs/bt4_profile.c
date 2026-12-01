@@ -263,23 +263,21 @@ static void account_keep(const char *id, const char *secret, const char *code) {
     account_write(ACCOUNT_FILE);
     account_write(account_durable());
 }
-/* (the menus' or the game's thread: the settings file is theirs) */
+/* (the menus' or the game's thread: never store secrets in bt3_settings.txt, which is included in bug reports;
+   scrub any legacy bt4_profile_id / bt4_profile_key entries left by older builds) */
 static void account_settings(void) {
-    char id[33], secret[65];
     int save;
     SDL_LockMutex(sP.lock);
     save = sP.saveSettings;
     sP.saveSettings = 0;
-    SDL_strlcpy(id, sP.id, sizeof(id));
-    SDL_strlcpy(secret, sP.secret, sizeof(secret));
     SDL_UnlockMutex(sP.lock);
     if (save) {
         char was[96], wasKey[96];
         Port_SettingText("bt4_profile_id", "", was, sizeof(was));
         Port_SettingText("bt4_profile_key", "", wasKey, sizeof(wasKey));
-        if (SDL_strcmp(was, id) != 0 || SDL_strcmp(wasKey, secret) != 0) { /* (a recovered account keeps its id, with a new secret) */
-            Port_SettingTextSave("bt4_profile_id", id);
-            Port_SettingTextSave("bt4_profile_key", secret);
+        if (was[0] != '\0' || wasKey[0] != '\0') {
+            Port_SettingTextSave("bt4_profile_id", "");
+            Port_SettingTextSave("bt4_profile_key", "");
             Port_SettingsWrite();
         }
     }

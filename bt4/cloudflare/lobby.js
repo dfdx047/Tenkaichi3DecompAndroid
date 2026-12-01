@@ -325,6 +325,16 @@ async function relayCheck(env, now) {
     return { measured: true, monthGB: Math.round(monthBytes / 1e7) / 100, limitGB: monthLimit / 1e9, relay: over ? "off until next month" : "on", loginsSeen: (data.logins ?? []).length, loginsEnded: ended };
 }
 
+// Constant-time string comparison for secrets and admin keys.
+function safeEq(a, b) {
+    if (typeof a !== "string" || typeof b !== "string") return false;
+    const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+    if (x.length !== y.length) return false;
+    let diff = 0;
+    for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+    return diff === 0;
+}
+
 // Whether this address may be given a relay login now (and counts it), or why not.
 async function relayAllowed(env, ip, now) {
     if ((await getValue(env, "relayoff", monthStart(now))) !== null) {
@@ -337,15 +347,20 @@ async function relayAllowed(env, ip, now) {
         }
     }
     const day = now - (now % 86400);
+    // Check per-IP limit FIRST so one abusive IP can never exhaust the global daily TURN quota.
+    const perIp = await countUse(env, "relay:" + ip, day);
+    if (perIp === 0) {
+        return "the Worker cannot count relay logins (the table 'used' is missing): none are given";
+    }
+    if (perIp > RELAY_PER_DAY_ADDRESS) {
+        return "too many relay logins for this address today";
+    }
     const all = await countUse(env, "relay", day);
     if (all === 0) {
         return "the Worker cannot count relay logins (the table 'used' is missing): none are given";
     }
     if (all > (Number(env.TURN_DAILY_MAX) || RELAY_PER_DAY)) {
         return "the day's relay logins are used up";
-    }
-    if ((await countUse(env, "relay:" + ip, day)) > RELAY_PER_DAY_ADDRESS) {
-        return "too many relay logins for this address today";
     }
     return null;
 }
@@ -665,7 +680,7 @@ export default {
         const what = url.pathname.slice(4);
 
         if (what === "status") { // for whoever runs the Worker: measures now and says what it found (no secrets in it)
-            if (!env.ADMIN_KEY || String(env.ADMIN_KEY).length < 16 || body.admin !== env.ADMIN_KEY) {
+            if (!env.ADMIN_KEY || String(env.ADMIN_KEY).length < 16 || !safeEq(String(body.admin ?? ""), String(env.ADMIN_KEY))) {
                 return reply({ error: "bad request" }, 404);
             }
             const day = now - (now % 86400);
@@ -755,29 +770,36 @@ export default {
             await env.DB.prepare("DELETE FROM rooms WHERE made < ?").bind(now - ROOM_SECONDS).run();
             // A newer game that waits in its room searches again from it (every ten seconds): the room is held while
             // it looks (nobody can join it meanwhile), and it is given up only if this search joins another.
-            let own = null;
+            let own = null, heldByUs = false;
             if (near && typeof body.code === "string" && typeof body.key === "string") {
                 own = await env.DB.prepare("SELECT * FROM rooms WHERE code = ? AND made >= ?").bind(body.code, now - ROOM_SECONDS).first();
                 if (!own || own.host_key !== body.key || own.queue !== queue || own.version !== body.v) {
                     return reply({ error: "no room" }, 404);
                 }
+                if (own.join_key === HELD) {
+                    return reply({ role: "host", code: own.code, key: own.host_key, you: ip, ...told });
+                }
                 if (own.join_key === null) {
                     const held = await env.DB.prepare("UPDATE rooms SET join_key = ? WHERE code = ? AND join_key IS NULL").bind(HELD, own.code).run();
                     if (!held.meta || held.meta.changes !== 1) {
                         own.join_key = "?"; // someone has joined it this moment
+                    } else {
+                        heldByUs = true;
                     }
                 }
-                if (own.join_key !== null && own.join_key !== HELD) { // (a held one: left by a search that broke off)
+                if (own.join_key !== null && own.join_key !== HELD) {
                     return reply({ role: "host", code: own.code, key: own.host_key, you: ip, joined: true }); // the match it has: its poll tells
                 }
             } else if ((await countUse(env, "quick:" + ip, now - (now % 3600))) > QUICK_PER_HOUR) {
                 return reply({ error: "busy" }, 429);
             }
             const release = async () => {
-                if (own) {
-                    await env.DB.prepare("UPDATE rooms SET join_key = NULL WHERE code = ? AND join_key = ?").bind(own.code, HELD).run();
+                if (own && heldByUs) {
+                    heldByUs = false;
+                    await env.DB.prepare("UPDATE rooms SET join_key = NULL WHERE code = ? AND join_key = ?").bind(own.code, HELD).run().catch(() => {});
                 }
             };
+            try {
             if (!own) {
                 // a room this same game left behind in a queue (it searched, then searched again): gone
                 await env.DB.prepare("DELETE FROM rooms WHERE who = ? AND queue IS NOT NULL AND join_key IS NULL").bind(who).run();
@@ -789,6 +811,7 @@ export default {
                     const joined = await joinRoom(env, waiting, ip, addrs, body.name, regionOf(place));
                     if (joined) {
                         if (own) {
+                            heldByUs = false;
                             await env.DB.prepare("DELETE FROM rooms WHERE code = ?").bind(own.code).run();
                         }
                         const region = near ? regionOf(waiting.loc) : "";
@@ -822,6 +845,9 @@ export default {
             }
             await release();
             return reply({ error: "busy" }, 503);
+            } finally {
+                await release();
+            }
         }
 
         const code = String(body.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -978,9 +1004,14 @@ export default {
         return reply({ error: "bad request" }, 404);
     },
 
-    // the Cron Trigger: the relay's use is measured
+    // the Cron Trigger: the relay's use is measured and stale rate-limit rows are pruned
     async scheduled(event, env, ctx) {
-        ctx.waitUntil(relayCheck(env, Math.floor(Date.now() / 1000)));
+        const now = Math.floor(Date.now() / 1000);
+        ctx.waitUntil((async () => {
+            await relayCheck(env, now);
+            await env.DB.prepare("DELETE FROM used WHERE slot < ? AND slot > 0 AND what != 'relayoff'").bind(now - 2 * 86400).run().catch(() => {});
+            await env.DB.prepare("DELETE FROM used WHERE slot = 0 AND what LIKE 'ended:%' AND n < ?").bind(now - 2 * 86400).run().catch(() => {});
+        })());
     },
 };
 
@@ -1028,11 +1059,13 @@ async function tagRooms(what,body,env,ip,now) {
         return tagError('busy',503);
     }
     const code=String(body.code??'').toUpperCase();
-    if(!/^[A-Z2-9]{6}$/.test(code))return tagError('no room',404);
+    const hour=now-(now%3600);
+    if(what==='tag/join' && (await getValue(env,'wrong:'+ip,hour)??0)>=WRONG_CODES_PER_HOUR)return tagError('busy',429);
+    if(!/^[A-Z2-9]{6}$/.test(code)){if(what==='tag/join')await countUse(env,'wrong:'+ip,hour);return tagError('no room',404);}
     // Revision compare-and-swap serializes simultaneous joins without a full-table lock.
     for(let attempt=0;attempt<8;++attempt) {
         const row=await env.DB.prepare('SELECT * FROM tag_rooms WHERE code = ? AND made >= ?').bind(code,now-ROOM_SECONDS).first();
-        if(!row)return tagError('no room',404);
+        if(!row){if(what==='tag/join')await countUse(env,'wrong:'+ip,hour);return tagError('no room',404);}
         const room=JSON.parse(row.state);let caller=tagMember(room,body.key),joinKey=null;
         if(what==='tag/join') {
             if(caller)return reply(tagPublic(room,caller,code)); // Idempotent retry with returned key.
@@ -1047,6 +1080,8 @@ async function tagRooms(what,body,env,ip,now) {
             if(!caller)return tagError('no room',404);
             if(what==='tag/poll')return reply(tagPublic(room,caller,code));
             if(what==='tag/relay') {
+                const membersCount=room.slots.filter(s=>s.member).length;
+                if(caller.id!==room.host || membersCount<2)return tagError('host only',403);
                 const refused=await relayAllowed(env,ip,now);
                 const turn=refused?{why:refused}:await turnAccess(env);
                 return reply(turn.server?{turn}:{noRelay:turn.why});
@@ -1064,6 +1099,7 @@ async function tagRooms(what,body,env,ip,now) {
                 if(room.phase!=='lobby' || typeof body.ready!=='boolean')return tagError('bad phase',409);caller.ready=body.ready;
             } else if(what==='tag/slot') {
                 if(room.phase!=='lobby')return tagError('bad phase',409);
+                if(!Number.isInteger(body.slot) || body.slot<0 || body.slot>=room.slots.length)return tagError('bad slot');
                 const slot=room.slots[body.slot];if(!slot)return tagError('bad slot');
                 if(body.action==='move') {
                     if(slot.member)return tagError('occupied',409);
