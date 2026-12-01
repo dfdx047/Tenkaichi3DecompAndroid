@@ -606,6 +606,8 @@ static void Td_HubFoot(void) {
     }
 }
 
+static void Td_Panel(f32 x0, f32 y0, f32 x1, f32 y1, s32 gold, char *title);
+
 static void Td_Hub(s32 live) {
     f32 in = Tb_In(0), slide = (1.0f - in) * -700.0f;
     f32 warp = sTb->warp > 0 ? (f32)sTb->warp / (f32)TB_WARP_FRAMES : 0.0f;
@@ -641,7 +643,7 @@ static void Td_Hub(s32 live) {
                 "Enter the bracket and claim the belt.",
                 "Check your record, medals and code."
             };
-            static char lines[2][160];
+            static char lines[3][160];
             char *msg = sTb->say > 0 ? sTb->sayLine : (char *)PortOnline_Text(bardockSay[sTb->hubCur >= 0 && sTb->hubCur < HUB_COUNT ? sTb->hubCur : 0]);
             f32 b0 = 1236.0f - slide * 0.2f, b1 = 1796.0f - slide * 0.2f, by0 = 76.0f, by1 = 176.0f;
             s32 n;
