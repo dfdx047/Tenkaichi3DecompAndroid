@@ -11218,8 +11218,10 @@ static void SDLCALL pick_done(void *user, const char *const *files, int filter) 
     (void)user;
     (void)filter;
     if (files == NULL || files[0] == NULL) {
+        fprintf(stderr, "bt3: portrait: the open dialog gave no file\n");
         return;
     }
+    fprintf(stderr, "bt3: portrait: the open dialog gave \"%.200s\"\n", files[0]);
     if (strncmp(files[0], "content://", 10) == 0) {
         /* Android: the open dialog answers with a content:// address, which has no file name extension and which fopen
            cannot open (the portrait's Port_ModArtSource needs both). SDL can read it: the bytes are kept in a file of
@@ -11241,6 +11243,7 @@ static void SDLCALL pick_done(void *user, const char *const *files, int filter) 
 
                     fclose(fp);
                     if (put == n) {
+                        fprintf(stderr, "bt3: portrait: %lu bytes of the content:// address kept as %s\n", (unsigned long)n, to);
                         SDL_free(d);
                         Port_DropPut(to);
                         return;
@@ -11248,6 +11251,7 @@ static void SDLCALL pick_done(void *user, const char *const *files, int filter) 
                 }
             }
         }
+        fprintf(stderr, "bt3: portrait: the content:// address could not be copied (%s)\n", d == NULL ? SDL_GetError() : "not a PNG, JPG or BMP, or no room to write");
         SDL_free(d);
     }
     Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
@@ -11717,6 +11721,7 @@ int Port_ModArtSet2(int i, int x, int y, int zoom, int zoomY) {
     int w, h, k, ok = 0, hdOk = 0, hk;
 
     if (m == NULL || (src = art_source(m, &w, &h)) == NULL) {
+        fprintf(stderr, "bt3: portrait: fit refused: %s\n", m == NULL ? "no such warrior/mod" : "the saved picture could not be read");
         return 0;
     }
     art_render(src, w, h, x, y, zoom, zoomY, rgba);
@@ -11764,6 +11769,9 @@ int Port_ModArtSet2(int i, int x, int y, int zoom, int zoomY) {
         }
         free(pk);
     }
+    if (!ok) {
+        fprintf(stderr, "bt3: portrait: fit refused: the portrait did not pack into the game's buffers (or could not be written)\n");
+    }
     if (ok) {
         m->artSet = 1;
         m->art[0] = x;
@@ -11810,27 +11818,32 @@ int Port_ModArtSource(int i, uint32_t pathAddr) {
     SDL_Surface *s;
 
     if (m == NULL || ext == NULL || strlen(ext) > 5) {
+        fprintf(stderr, "bt3: portrait: source refused: %s (mod %d, path \"%.120s\")\n", m == NULL ? "no such warrior/mod" : "no usable file name extension", i, path);
         return 0;
     }
     s = SDL_LoadSurface(path);
     if (s == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: SDL could not read the picture (%s)\n", SDL_GetError());
         return 0; /* not a picture this build reads */
     }
     SDL_DestroySurface(s);
     d = read_all(path, &len);
     if (d == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: the file could not be read again\n");
         return 0;
     }
     snprintf(name, sizeof(name), "portrait_src%s", ext);
     snprintf(to, sizeof(to), "%s/%s", m->dir, name);
     fp = fopen(to, "wb");
     if (fp == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: %s could not be written\n", to);
         free(d);
         return 0;
     }
     fwrite(d, 1, (size_t)len, fp);
     fclose(fp);
     free(d);
+    fprintf(stderr, "bt3: portrait: source kept as %s\n", to);
     snprintf(m->artSrc, sizeof(m->artSrc), "%s", name);
     write_settings(m);
     return 1;
