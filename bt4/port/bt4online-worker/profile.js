@@ -136,7 +136,7 @@ function newRecoveryCode() {
 const cleanCode = (raw) => typeof raw === "string" ? raw.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1") : "";
 const recoveryHash = (code) => sha256("bt4-recovery|" + cleanCode(code));
 
-const SCHEMA_VER = 2;
+const SCHEMA_VER = 3;
 let schemaReady = false;
 export async function schema(env) {
     if (schemaReady) return;
@@ -168,6 +168,7 @@ export async function schema(env) {
         env.DB.prepare("CREATE INDEX IF NOT EXISTS trophies_player ON trophies (player)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS presence (who TEXT PRIMARY KEY, at INTEGER NOT NULL)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS presence_at ON presence (at)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS ranked_rooms (code TEXT PRIMARY KEY, made INTEGER NOT NULL, host_name TEXT NOT NULL, join_name TEXT NOT NULL)"),
         // who sat where: the ACCOUNT of the host and of the joiner of a Ranked room, bound when the search admitted them (rooms.js). A battle's reports
         // are taken only from these accounts, and it scores only when they are the two that settle it.
