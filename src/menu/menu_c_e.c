@@ -1005,7 +1005,7 @@ void CharSel_Init(s32 section) {
             CSPROG->side[i].pick = *(CharSelPick *)gCharSel->side[i];
         }
     }
-    if (!StgGrid_IsSelectable(gCharSel->stageIds, CSPROG->stage)) {
+    if (CSPROG->stage < 0 || CSPROG->stage >= gCharSel->stageCount || !StgGrid_IsSelectable(gCharSel->stageIds, CSPROG->stage)) {
         CSPROG->stage = 0;
         gCharSel->stage->col = 0;
         gCharSel->stage->row = 0;
@@ -1639,6 +1639,8 @@ void CharSel_Draw(void) {
         return;
     }
     if (PortStageSel_Shown()) { /* the stage and music choice: the new screen (no item panel is up in it) */
+        gUiNameIdx = -1;
+        gUiSongIdx = -1;
         Font_FlushAll();
         PortStageSel_Draw();
         return;
@@ -1743,7 +1745,9 @@ static void CharSel_PortStageStep(s32 dir) {
     }
     CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_on_start");
     gCharSel->stage->stage = gCharSel->stageIds[idx];
-    CharSel_RequestStage();
+    if (!PortStageSel_Shown()) {
+        CharSel_RequestStage();
+    }
 }
 #endif
 void CharSel_Input(s32 *running) {

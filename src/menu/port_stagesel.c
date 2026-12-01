@@ -33,6 +33,8 @@ extern int Port_Setting(const char *name, int def);
 extern int Port_TboArtState(int id);
 extern void Port_GsMarker(s32 effect);
 extern void GsDraw_ScreenScaleFloor(int floor4);
+extern int GsDraw_ScreenScaleFloorGet(void);
+extern void Port_TboArtFreeStage(void);
 extern u64 SDL_GetTicks(void);
 extern void Port_StageSelName(int kind, int v, char *out, int cap); /* port/src/a11y_game.c */
 extern s32 PortGame_IsBT4(void);
@@ -318,7 +320,17 @@ static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
     s32 id;
 
     if (stage == SS_RANDOM) {
-        stage = (s32)(sNowMs / 220) % SS_STAGES; /* "random": the stages in turn */
+        /* Pick only among already-loaded stage pictures so Random never flashes blue "?" placeholders. */
+        s32 ready[SS_STAGES], n = 0, k;
+        for (k = 0; k < SS_STAGES; k++) {
+            if (Port_TboArtState(STG_PIC_00 + k) > 0) {
+                ready[n++] = k;
+            }
+        }
+        if (n <= 0) {
+            return -1;
+        }
+        return STG_PIC_00 + ready[(s32)(sNowMs / 220) % n];
     }
     if (stage < 0 || stage >= SS_STAGES) {
         return -1;
@@ -326,10 +338,12 @@ static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
     id = STG_PIC_00 + stage;
     return Port_TboArtState(id) > 0 ? id : -1;
 }
-static void Ss_Ask(s32 id) { /* the picture read now, before it is shown (a dot, alpha 1: as the storm's) */
+static s32 Ss_Ask(s32 id) { /* request at most one uncached picture per frame to avoid multi-PNG CPU stalls */
     if (id >= 0 && Port_TboArtState(id) == 0) {
         Ps_SpriteScreen(id, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.01f, 0.01f, PS_PLAIN, 1);
+        return 1;
     }
+    return 0;
 }
 
 /* The part of the stage's picture a box of this shape shows (the picture is 4:3 on the screen, in the upper 448 of
@@ -537,12 +551,12 @@ static void Ss_Movie(s32 stage, s32 prev, f32 t, f32 cut, f32 x0, f32 y0, f32 x1
 }
 
 /* ------------------------------------------------------------------------------------------------ the Scouter */
-/* The lens's width at 20 heights from y 288 to 602 of the film (traced from the approved drawing, anime.py LENS). */
+/* Inner glass opening of stg_scouter.png (20 slices from film y 317 to 570, inside the bright-green rim). */
 static const f32 kLens[20][2] = {
-    {1325.0f, 1744.0f}, {1299.0f, 1756.0f}, {1277.0f, 1766.0f}, {1269.0f, 1770.0f}, {1267.0f, 1770.0f},
-    {1267.0f, 1770.0f}, {1267.0f, 1770.0f}, {1267.0f, 1770.0f}, {1266.0f, 1770.0f}, {1266.0f, 1770.0f},
-    {1266.0f, 1770.0f}, {1265.0f, 1770.0f}, {1265.0f, 1770.0f}, {1265.0f, 1770.0f}, {1264.0f, 1770.0f},
-    {1266.0f, 1770.0f}, {1273.0f, 1769.0f}, {1289.0f, 1762.0f}, {1306.0f, 1747.0f}, {1328.0f, 1730.0f},
+    {1324.0f, 1726.0f}, {1306.0f, 1738.0f}, {1295.0f, 1744.0f}, {1292.0f, 1745.0f}, {1292.0f, 1745.0f},
+    {1292.0f, 1745.0f}, {1292.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f},
+    {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1290.0f, 1745.0f},
+    {1290.0f, 1745.0f}, {1293.0f, 1745.0f}, {1302.0f, 1743.0f}, {1317.0f, 1734.0f}, {1332.0f, 1720.0f},
 };
 
 /* Signs of the Scouter's writing: n of them from (x, y), `size` pixels of the film tall. */
@@ -567,24 +581,33 @@ static void Ss_Glyphs(f32 x, f32 y, s32 n, f32 size, u32 c, s32 seed) {
 static void Ss_Scouter(s32 stage, f32 dx, f32 dy, f32 t, f32 since, s32 alpha) {
     s32 id = Ss_Pic(stage), k;
     f32 u0, v0, u1, v1;
-    f32 bx0 = RX(1250.0f) + dx, bx1 = RX(1790.0f) + dx, by0 = TY(275.0f) + dy, by1 = TY(615.0f) + dy;
+    f32 bx0 = RX(1290.0f) + dx, bx1 = RX(1745.0f) + dx, by0 = TY(317.0f) + dy, by1 = TY(570.0f) + dy;
+    u32 lensTintTop = Ss_C(36, 220, 118, 86 * alpha / 128);
+    u32 lensTintBot = Ss_C(18, 180, 92, 92 * alpha / 128);
+    u32 lensEmpty = Ss_C(18, 95, 62, 235 * alpha / 128);
 
     if (Port_TboArtState(STG_SCOUTER) <= 0) {
         Ss_Ask(STG_SCOUTER);
         return;
     }
-    /* what the lens sees: the stage, a little brighter (the glass's green is in the drawing over it) */
+    /* Draw the Scouter frame first (its lens pixels in stg_scouter.png are opaque), then project the currently
+       selected stage live inside the inner glass opening with a translucent green Scouter tint on top. */
+    Ps_Sprite(STG_SCOUTER, RX(1240.0f) + dx, TY(200.0f) + dy, RX(2000.0f) + dx, TY(720.0f) + dy, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
     if (id >= 0) {
         Ss_Flight(stage, t + 1.3f, bx1 - bx0, by1 - by0, 0, &u0, &v0, &u1, &v1);
-        for (k = 0; k < 20; k++) {
-            f32 a = TY(288.0f + 15.7f * (f32)k) + dy, b = TY(288.0f + 15.7f * (f32)(k + 1)) + dy;
-            f32 l = RX(kLens[k][0]) + dx, r = RX(kLens[k][1]) + dx;
+    }
+    for (k = 0; k < 20; k++) {
+        f32 a = TY(317.0f + 12.65f * (f32)k) + dy, b = TY(317.0f + 12.65f * (f32)(k + 1)) + dy;
+        f32 l = RX(kLens[k][0]) + dx, r = RX(kLens[k][1]) + dx;
 
+        if (id >= 0) {
             Ps_Sprite(id, l, a, r, b, u0 + (u1 - u0) * (l - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (a - by0) / (by1 - by0),
-                      u0 + (u1 - u0) * (r - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (b - by0) / (by1 - by0), 0x909090, alpha);
+                      u0 + (u1 - u0) * (r - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (b - by0) / (by1 - by0), 0x7A9080, alpha);
+            Ps_Rect(l, a, r, b, lensTintTop, lensTintBot);
+        } else {
+            Ps_Rect(l, a, r, b, lensEmpty, lensEmpty);
         }
     }
-    Ps_Sprite(STG_SCOUTER, RX(1240.0f) + dx, TY(200.0f) + dy, RX(2000.0f) + dx, TY(720.0f) + dy, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
     /* the sight: arcs closing in and turning, the four marks, the sweep, the writing, the reading */
     {
         f32 cx = RX(1512.0f) + dx, cy = TY(446.0f) + dy;
@@ -729,6 +752,9 @@ s32 PortStageSel_UsesNew(void) {
 }
 
 void PortStageSel_Off(void) {
+    if (sUp || sWasUp) {
+        Port_TboArtFreeStage();
+    }
     sUp = 0;
     sWasUp = 0;
     if (sFloor) {
@@ -771,8 +797,8 @@ void PortStageSel_Frame(const SsView *v) {
         for (k = 0; k < SS_MAX; k++) {
             sStageNameOf[k] = 0;
         }
-        if (!sFloor) {
-            GsDraw_ScreenScaleFloor(12); /* (at least 3x: no 3D on this screen, the letters and pictures sharp) */
+        if (!sFloor && GsDraw_ScreenScaleFloorGet() == 0) {
+            GsDraw_ScreenScaleFloor(12); /* (at least 3x: no 3D on this screen, the letters and pictures sharp; never clobber Online's 4x floor) */
             sFloor = 1;
         }
     }
@@ -842,6 +868,9 @@ void PortStageSel_Frame(const SsView *v) {
     if (v->leaving && !sLeaving) {
         sLeaving = 1;
         sLeaveMs = sNowMs;
+    } else if (!v->leaving && sLeaving) {
+        /* Online rollback may revert a predicted confirmation; clear the overlay immediately. */
+        sLeaving = 0;
     }
     sUp = 1;
     sWasUp = 1;
@@ -865,15 +894,16 @@ void PortStageSel_Draw(void) {
             since = 0.0f;
         }
     }
-    /* the pictures about to be shown, asked for first (under everything) */
-    Ss_Ask(STG_SCOUTER);
-    for (k = -3; k <= 3; k++) {
-        if (sListN > 0) {
-            s32 cell = sList[((sCur + k) % sListN + sListN) % sListN];
+    /* Preload at most ONE uncached picture per frame (Scouter first, then current stage, then nearest neighbors)
+       so opening or scrolling never stalls the render thread with 8 synchronous PNG decodes in a single frame. */
+    if (!Ss_Ask(STG_SCOUTER) && sListN > 0) {
+        static const s32 kOrder[7] = {0, 1, -1, 2, -2, 3, -3};
+        for (k = 0; k < 7; k++) {
+            s32 cell = sList[((sCur + kOrder[k]) % sListN + sListN) % sListN];
             s32 id = sV.ids[cell];
 
-            if (id >= 0 && id < SS_STAGES) {
-                Ss_Ask(STG_PIC_00 + id);
+            if (id >= 0 && id < SS_STAGES && Ss_Ask(STG_PIC_00 + id)) {
+                break;
             }
         }
     }
@@ -1049,6 +1079,9 @@ void PortStageSel_Draw(void) {
             if (!sV.online) {
                 Ss_Button(1, LX(600.0f), cy, 34.0f);
                 Ss_Text(LX(730.0f), cy, Ss_Word(W_CHANGE), 30.0f, 0.0f, 2, Ss_C(235, 70, 170, 255), Ss_C(215, 50, 150, 255), Ss_C(255, 255, 255, 255), 0, 0.0f);
+            } else if (sOnMusicCol) {
+                Ss_Button(0, LX(600.0f), cy, 34.0f);
+                Ss_Text(LX(730.0f), cy, Ss_Word(W_CHANGE), 30.0f, 0.0f, 2, Ss_C(235, 70, 170, 255), Ss_C(215, 50, 150, 255), Ss_C(255, 255, 255, 255), 0, 0.0f);
             }
         }
     }
@@ -1065,6 +1098,12 @@ void PortStageSel_Draw(void) {
             Ss_Round(x, cy - 32.0f * sKy, x + w, cy + 32.0f * sKy, 32.0f, Ss_C(255, 255, 255, 246));
             if (kKind[k] >= 0) {
                 Ss_Button(kKind[k], x + 32.0f * sKx, cy, 46.0f);
+            } else if (sV.online) { /* online keeps the classic 6xN grid: Left/Right steps 1 & enters Music, Up/Down steps a row */
+                Ps_Disc(x + 32.0f * sKx, cy, 24.0f * sKy, Ss_C(255, 150, 0, 255), Ss_C(255, 150, 0, 255));
+                Ss_Tri(x + 25.0f * sKx, cy - 5.0f * sKy, x + 39.0f * sKx, cy - 5.0f * sKy, x + 32.0f * sKx, cy - 16.0f * sKy, Ss_C(255, 255, 255, 255));
+                Ss_Tri(x + 25.0f * sKx, cy + 5.0f * sKy, x + 39.0f * sKx, cy + 5.0f * sKy, x + 32.0f * sKx, cy + 16.0f * sKy, Ss_C(255, 255, 255, 255));
+                Ss_Tri(x + 26.0f * sKx, cy - 7.0f * sKy, x + 26.0f * sKx, cy + 7.0f * sKy, x + 15.0f * sKx, cy, Ss_C(255, 255, 255, 255));
+                Ss_Tri(x + 38.0f * sKx, cy - 7.0f * sKy, x + 38.0f * sKx, cy + 7.0f * sKy, x + 49.0f * sKx, cy, Ss_C(255, 255, 255, 255));
             } else { /* up and down */
                 Ps_Disc(x + 32.0f * sKx, cy, 24.0f * sKy, Ss_C(255, 150, 0, 255), Ss_C(255, 150, 0, 255));
                 Ss_Tri(x + 22.0f * sKx, cy - 3.0f * sKy, x + 42.0f * sKx, cy - 3.0f * sKy, x + 32.0f * sKx, cy - 15.0f * sKy, Ss_C(255, 255, 255, 255));

@@ -1142,7 +1142,7 @@ void TeamSel_Init(s32 section) {
             }
         }
     }
-    if (!StgGrid_IsSelectable(gTeamSel->stageIds, gTsProgress->stageCell)) {
+    if (gTsProgress->stageCell < 0 || gTsProgress->stageCell >= gTeamSel->stageCount || !StgGrid_IsSelectable(gTeamSel->stageIds, gTsProgress->stageCell)) {
         gTsProgress->stageCell = 0;
         gTeamSel->stage->col = 0;
         gTeamSel->stage->row = 0;
@@ -1844,6 +1844,8 @@ void TeamSel_Draw(void) {
         return;
     }
     if (PortStageSel_Shown()) { /* the stage and music choice: the new screen */
+        gUiNameIdx = -1;
+        gUiSongIdx = -1;
         Font_FlushAll();
         PortStageSel_Draw();
         return;
@@ -1965,7 +1967,9 @@ static void TeamSel_PortStageStep(s32 dir) {
     }
     TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
     gTeamSel->stage->stage = gTeamSel->stageIds[idx];
-    TeamSel_RequestStage();
+    if (!PortStageSel_Shown()) {
+        TeamSel_RequestStage();
+    }
 }
 #endif
 f32 TeamSel_Input(s32 *result) {

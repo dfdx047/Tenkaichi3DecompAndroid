@@ -508,14 +508,14 @@ static unsigned char sLangMissing[3];
    picture per pixel shimmers. Takes `px`; 0 if no texture could be had. */
 /* The smaller copies of a picture (its mipmap levels), each a quarter of the one before, colour weighted by alpha.
    lv[0] = px; returns how many levels there are. (Any thread: it only reads px and allocates.) */
-static int tbo_levels(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12]) {
+static int tbo_levels_cap(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12], int maxLevels) {
     uint32_t x, y;
     int levels = 1, k;
 
     lv[0] = px;
     lw[0] = w;
     lh[0] = h;
-    while (px != NULL && levels < 12 && (lw[levels - 1] > 1 || lh[levels - 1] > 1)) {
+    while (px != NULL && levels < maxLevels && levels < 12 && (lw[levels - 1] > 1 || lh[levels - 1] > 1)) {
         uint32_t pw = lw[levels - 1], ph = lh[levels - 1], nw = pw > 1 ? pw / 2 : 1, nh = ph > 1 ? ph / 2 : 1;
         uint32_t *src = lv[levels - 1], *dst = malloc((size_t)nw * nh * 4);
         if (dst == NULL) {
@@ -548,7 +548,9 @@ static int tbo_levels(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], ui
     return levels;
 }
 
-/* Uploads a picture and its levels (made by tbo_levels, or made here); takes them. 0 when it could not. */
+static int tbo_levels(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12]) {
+    return tbo_levels_cap(px, w, h, lv, lw, lh, 12);
+}
 static GsTex tbo_upload_levels(uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12], int levels) {
     uint32_t *px = lv[0], w = lw[0], h = lh[0];
     GsTex tex;
@@ -573,11 +575,15 @@ static GsTex tbo_upload_levels(uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12
     return tex;
 }
 
-static GsTex tbo_upload(uint32_t *px, uint32_t w, uint32_t h) {
+static GsTex tbo_upload_cap(uint32_t *px, uint32_t w, uint32_t h, int maxLevels) {
     uint32_t *lv[12], lw[12], lh[12];
-    int levels = tbo_levels(px, w, h, lv, lw, lh);
+    int levels = tbo_levels_cap(px, w, h, lv, lw, lh, maxLevels);
 
     return tbo_upload_levels(lv, lw, lh, levels);
+}
+
+static GsTex tbo_upload(uint32_t *px, uint32_t w, uint32_t h) {
+    return tbo_upload_cap(px, w, h, 12);
 }
 
 /* The lines of letters (gs/tbo_text.c): each place's texture and what it shows, and what the place gave in which
@@ -773,6 +779,7 @@ typedef struct {
     int want;        /* the thread makes the next one */
     int fails;       /* pictures in a row that could not be made (the thread's, or the renderer's without it) */
     int failed;      /* the thread gave up and has left (under lock): the renderer takes the film down */
+    int stop;        /* requested clean shutdown when leaving the screen (under lock) */
 } TboFilm;
 /* A film whose pictures cannot be made (a damaged file, no memory) is given up after this many tries in a row,
    about a second, and the picture (tbo/ui/<name>.png) is shown instead. Before, the thread tried again every
@@ -853,8 +860,12 @@ static int tbo_film_thread(void *arg) {
     for (;;) {
         uint32_t *px;
 
-        while (!film->want) {
+        while (!film->want && !film->stop) {
             SDL_WaitCondition(film->wake, film->lock);
+        }
+        if (film->stop) {
+            SDL_UnlockMutex(film->lock);
+            return 0;
         }
         film->want = 0;
         SDL_UnlockMutex(film->lock);
@@ -906,7 +917,60 @@ static void tbo_film_drop(TboFilm *film) {
         sBackend->texDestroy(film->tex);
         film->tex = 0;
     }
-    fprintf(stderr, "bt3: artwork: tbo/ui/%s.mpg: %d pictures in a row could not be decoded: the picture instead\n", film->name, film->fails);
+    if (!film->stop) {
+        fprintf(stderr, "bt3: artwork: tbo/ui/%s.mpg: %d pictures in a row could not be decoded: the picture instead\n", film->name, film->fails);
+    }
+}
+
+/* Cleanly stops a film thread and releases its decoder, RAM buffer and GPU texture so it can be re-opened later. */
+static void tbo_film_release(TboFilm *film) {
+    if (!film->tried && film->plm == NULL && film->tex == 0 && film->thread == NULL) {
+        return;
+    }
+    if (film->lock != NULL) {
+        SDL_LockMutex(film->lock);
+        film->stop = 1;
+        if (film->wake != NULL) {
+            SDL_SignalCondition(film->wake);
+        }
+        SDL_UnlockMutex(film->lock);
+    }
+    tbo_film_drop(film);
+    film->tried = 0;
+    film->failed = 0;
+    film->fails = 0;
+    film->want = 0;
+    film->stop = 0;
+    film->frame = 0;
+    film->last = 0;
+}
+
+static SDL_AtomicInt sPendingStageArtFree;
+static SDL_AtomicInt sPendingZwFilmFree;
+
+void Port_TboArtFreeStage(void) {
+    SDL_SetAtomicInt(&sPendingStageArtFree, 1);
+}
+
+void Port_TboFilmFreeZw(void) {
+    SDL_SetAtomicInt(&sPendingZwFilmFree, 1);
+}
+
+static void tbo_pending_free(void) {
+    if (SDL_CompareAndSwapAtomicInt(&sPendingStageArtFree, 1, 0)) {
+        int i;
+        for (i = STG_SCOUTER; i <= STG_PIC_34 && i < TBO_ART_COUNT; i++) {
+            if (sTboTex[i] != 0) {
+                sBackend->texDestroy(sTboTex[i]);
+                sTboTex[i] = 0;
+            }
+        }
+    }
+    if (SDL_CompareAndSwapAtomicInt(&sPendingZwFilmFree, 1, 0)) {
+        tbo_film_release(&sZwBgFilm);
+        tbo_film_release(&sZwShinFilm);
+        tbo_film_release(&sZwCloudFilm);
+    }
 }
 
 static GsTex tbo_film_texture(TboFilm *film) {
@@ -1128,7 +1192,7 @@ static GsTex tbo_texture(uint32_t id) {
     }
     free(native);
     if (rgba != NULL) SDL_DestroySurface(rgba);
-    tex = tbo_upload(px, w, h);
+    tex = (id >= STG_SCOUTER && id <= STG_PIC_34) ? tbo_upload_cap(px, w, h, 3) : tbo_upload(px, w, h);
     if (tex == 0) {
         return gsWhite;
     }
@@ -3383,6 +3447,9 @@ void GsDraw_ScreenScaleCap(int cap4) {
     }
 }
 /* The redesigned online screens open (floor4 > 0, in quarters) or close (0): see sScreenFloor4. menu/port_tbo.c. */
+int GsDraw_ScreenScaleFloorGet(void) {
+    return sScreenFloor4;
+}
 void GsDraw_ScreenScaleFloor(int floor4) {
     int had = sScreenCap4 || sScreenFloor4;
     if (floor4 > 0 && !sScreenFloor4) {
@@ -6052,7 +6119,8 @@ void GsGpu_FrameEnd(void) {
             /* Smooth motion on and the tick due more than one picture, but not blendable (a cut): its picture is shown
                now and again at the in-between pictures' moments (sInterpRepeat), from the same list, kept as an
                in-between tick keeps it. Not where nothing is shown (BT3_INTERP_REALONLY, a run without pictures). */
-            int repeat = gsInterp > 0 && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
+            int hasPendingFree = SDL_GetAtomicInt(&sPendingStageArtFree) != 0 || SDL_GetAtomicInt(&sPendingZwFilmFree) != 0;
+            int repeat = !hasPendingFree && gsInterp > 0 && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
                          getenv("BT3_INTERP_NOREPEAT") == NULL &&
                          /* not when the resolution changes after this picture (scale_apply below): every render target the
                             kept list draws to is dropped there, and replaying it crashed in SDL (BeginRenderPass on a
@@ -6081,6 +6149,7 @@ void GsGpu_FrameEnd(void) {
             interp_present_log('S');
             scale_apply();
             menu_labels_apply();
+            tbo_pending_free();
             if (repeat) {
                 sInterpBlendShown = gpu_now();
                 sInterpBlendTook = sInterpBlendShown - t1 < 4000000ull ? sInterpBlendShown - t1 : 4000000ull;
