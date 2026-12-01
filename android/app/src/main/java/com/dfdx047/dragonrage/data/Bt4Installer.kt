@@ -133,46 +133,54 @@ class Bt4Installer(
                 if (end > iso.size) throw GameDataInstaller.Stop(context.getString(R.string.err_image_short, (iso.size shr 20).toInt(), (end shr 20).toInt()))
                 val need = (total shr 20) + 256
                 target.parentFile?.mkdirs()
+                // what an earlier failed run left goes before the space is measured: it is not kept, and counted
+                // it could refuse a phone that has the room
+                part.deleteRecursively()
                 val free = target.parentFile!!.usableSpace shr 20
                 if (free < need) throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_space, need.toInt(), free.toInt()))
 
-                part.deleteRecursively()
                 part.mkdirs()
                 val started = System.nanoTime()
                 val buf = ByteBuffer.allocate(1 shl 20)
                 val crc = CRC32()
                 val made = HashSet<String>()
                 var lastReport = 0L
-                for (k in from.indices) {
-                    val (off, len) = from[k]
-                    val name = to[k]
-                    val out = File(part, name)
-                    val dir = name.substringBeforeLast('/', "")
-                    if (made.add(dir)) out.parentFile?.mkdirs()
-                    crc.reset()
-                    java.io.FileOutputStream(out).use { os ->
-                        var at = 0L
-                        while (at < len) {
-                            buf.clear()
-                            buf.limit(minOf(buf.capacity().toLong(), len - at).toInt())
-                            iso.readInto(off + at, buf)
-                            crc.update(buf.array(), 0, buf.limit())
-                            os.write(buf.array(), 0, buf.limit())
-                            at += buf.limit()
+                // a run that stops half way (a read error, the image going away) takes its gigabytes with it: a 1.1.0
+                // log has three failed runs that each left theirs in private storage, out of the player's reach
+                try {
+                    for (k in from.indices) {
+                        val (off, len) = from[k]
+                        val name = to[k]
+                        val out = File(part, name)
+                        val dir = name.substringBeforeLast('/', "")
+                        if (made.add(dir)) out.parentFile?.mkdirs()
+                        crc.reset()
+                        java.io.FileOutputStream(out).use { os ->
+                            var at = 0L
+                            while (at < len) {
+                                buf.clear()
+                                buf.limit(minOf(buf.capacity().toLong(), len - at).toInt())
+                                iso.readInto(off + at, buf)
+                                crc.update(buf.array(), 0, buf.limit())
+                                os.write(buf.array(), 0, buf.limit())
+                                at += buf.limit()
+                            }
+                        }
+                        if (len != (t.size[k].toLong() and 0xFFFFFFFFL) || crc.value != (t.crc[k].toLong() and 0xFFFFFFFFL)) {
+                            diary.warn("iso", "bt4: $name: $len bytes CRC %08X, the table has %d bytes CRC %08X".format(crc.value, t.size[k], t.crc[k]))
+                            throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_file, name))
+                        }
+                        files++
+                        bytes += len
+                        val now = System.nanoTime()
+                        if (now - lastReport > 200_000_000L) {
+                            lastReport = now
+                            report(InstallState.Working(context.getString(R.string.step_extracting), bytes.toFloat() / total, "$files / ${from.size} · ${bytes shr 20} / ${total shr 20} MB"))
                         }
                     }
-                    if (len != (t.size[k].toLong() and 0xFFFFFFFFL) || crc.value != (t.crc[k].toLong() and 0xFFFFFFFFL)) {
-                        diary.warn("iso", "bt4: $name: $len bytes CRC %08X, the table has %d bytes CRC %08X".format(crc.value, t.size[k], t.crc[k]))
-                        part.deleteRecursively()
-                        throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_file, name))
-                    }
-                    files++
-                    bytes += len
-                    val now = System.nanoTime()
-                    if (now - lastReport > 200_000_000L) {
-                        lastReport = now
-                        report(InstallState.Working(context.getString(R.string.step_extracting), bytes.toFloat() / total, "$files / ${from.size} · ${bytes shr 20} / ${total shr 20} MB"))
-                    }
+                } catch (e: Throwable) {
+                    part.deleteRecursively()
+                    throw e
                 }
                 diary.info("iso", "bt4: unpacked in ${(System.nanoTime() - started) / 1_000_000_000L} s")
             }

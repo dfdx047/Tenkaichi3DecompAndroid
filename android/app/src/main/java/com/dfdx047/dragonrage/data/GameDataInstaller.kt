@@ -181,26 +181,32 @@ class GameDataInstaller(
         // Every file is copied as it is, the AFS archives too: the engine reads their entries through the
         // archive's table (port/src/plat_fcache.c). Unpacking them into ~20 000 small files, as the PC setup does,
         // is what made the install take so long on Android's shared storage.
-        for (f in take) {
-            coroutineContext.ensureActive()
-            val u = f.path.uppercase()
-            val out = File(paths.gameData, "disc/$u") // upper case, as the game asks for them
-            out.parentFile?.mkdirs()
-            val crc = java.util.zip.CRC32()
-            copyOut(iso, f.offset, f.size, out, buf, crc) { progress(it) }
-            // (a copy that came out short: a storage that said yes and then wrote less, or an image read through a
-            // provider that ended early. The game stopped at its start with such files.)
-            if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
-            // An unmodified image (its program and menu program are the disc's) whose file is not the disc's: a
-            // damaged download or extraction. Not turned away (a variant this list does not know would be), but said
-            // at once, and kept for the Home card: such images stopped the game at its start or at a fighter's model
-            // much later (moto g05, Galaxy S22, 1.1.0), and reinstalling the same file changed nothing.
-            val want = USA_CRC32[u]
-            if (!modified && want != null && crc.value != want) {
-                damaged += u
-                diary.warn("iso", "$u: CRC32 %08X, the disc's is %08X: the image is damaged".format(crc.value, want))
+        // (a copy that stops half way takes its gigabytes with it, as BT4's does: nothing resumes from them)
+        try {
+            for (f in take) {
+                coroutineContext.ensureActive()
+                val u = f.path.uppercase()
+                val out = File(paths.gameData, "disc/$u") // upper case, as the game asks for them
+                out.parentFile?.mkdirs()
+                val crc = java.util.zip.CRC32()
+                copyOut(iso, f.offset, f.size, out, buf, crc) { progress(it) }
+                // (a copy that came out short: a storage that said yes and then wrote less, or an image read through a
+                // provider that ended early. The game stopped at its start with such files.)
+                if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
+                // An unmodified image (its program and menu program are the disc's) whose file is not the disc's: a
+                // damaged download or extraction. Not turned away (a variant this list does not know would be), but said
+                // at once, and kept for the Home card: such images stopped the game at its start or at a fighter's model
+                // much later (moto g05, Galaxy S22, 1.1.0), and reinstalling the same file changed nothing.
+                val want = USA_CRC32[u]
+                if (!modified && want != null && crc.value != want) {
+                    damaged += u
+                    diary.warn("iso", "$u: CRC32 %08X, the disc's is %08X: the image is damaged".format(crc.value, want))
+                }
+                files++
             }
-            files++
+        } catch (e: Throwable) {
+            uninstall()
+            throw e
         }
         val bytes = paths.gameData.sizeDeep()
         paths.installedMarker.writeText("files=$files\nbytes=$bytes\nlayout=afs\n" + (if (modified) "modified=1\n" else "") +
