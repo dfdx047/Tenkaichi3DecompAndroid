@@ -11217,9 +11217,40 @@ int Port_ModPortrait(int i, uint32_t outAddr, int max) {
 static void SDLCALL pick_done(void *user, const char *const *files, int filter) {
     (void)user;
     (void)filter;
-    if (files != NULL && files[0] != NULL) {
-        Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
+    if (files == NULL || files[0] == NULL) {
+        return;
     }
+    if (strncmp(files[0], "content://", 10) == 0) {
+        /* Android: the open dialog answers with a content:// address, which has no file name extension and which fopen
+           cannot open (the portrait's Port_ModArtSource needs both). SDL can read it: the bytes are kept in a file of
+           our own, its extension from what the first bytes say, and that file is what is handed over. When anything
+           fails the address goes on as before (the game's own "could not be used" note). */
+        size_t n = 0;
+        uint8_t *d = (uint8_t *)SDL_LoadFile(files[0], &n);
+
+        if (d != NULL && n >= 4) {
+            const char *ext = d[0] == 0x89 && d[1] == 'P' ? ".png" : d[0] == 0xFF && d[1] == 0xD8 ? ".jpg" : d[0] == 'B' && d[1] == 'M' ? ".bmp" : NULL;
+
+            if (ext != NULL) {
+                char to[700];
+                FILE *fp;
+
+                snprintf(to, sizeof(to), "%s/picked_picture%s", root(), ext);
+                if ((fp = fopen(to, "wb")) != NULL) {
+                    size_t put = fwrite(d, 1, n, fp);
+
+                    fclose(fp);
+                    if (put == n) {
+                        SDL_free(d);
+                        Port_DropPut(to);
+                        return;
+                    }
+                }
+            }
+        }
+        SDL_free(d);
+    }
+    Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
 }
 
 /* A picture file chosen in the system's open dialog arrives as a dropped one (Port_DropTake), later. */
