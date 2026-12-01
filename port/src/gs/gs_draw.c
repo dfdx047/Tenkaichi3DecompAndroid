@@ -942,7 +942,8 @@ static void tbo_film_release(TboFilm *film) {
     film->want = 0;
     film->stop = 0;
     film->frame = 0;
-    film->last = 0;
+    film->lastMs = 0;
+    film->due = 0.0;
 }
 
 static SDL_AtomicInt sPendingStageArtFree;

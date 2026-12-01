@@ -1165,6 +1165,8 @@ int DrRanked_Resume(void) {
     return 1;
 }
 
+static int outbox_upsert(const char *matchId, const char *line);
+
 void DrRanked_Open(const char *name) {
     /* If a previous Ranked match was terminated abnormally (swipe-away / force-kill) leaving an unsent
        dragonnet-session.txt while no battle is active, record the abandonment so it cannot dodge losses. */
