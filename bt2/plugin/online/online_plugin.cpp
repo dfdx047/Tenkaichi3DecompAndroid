@@ -287,6 +287,14 @@ void restartForMatch() {
     file.code=pending_code;
     file.peerName=pending_name;
     file.addresses=pending_addresses;
+    {
+        std::ifstream in(onlinePath("online_turn"),std::ios::binary);
+        std::string server,user,credential;
+        if(in && std::getline(in,server) && std::getline(in,user) && std::getline(in,credential)) {
+            for(auto* t:{&server,&user,&credential})while(!t->empty() && (t->back()=='\r' || t->back()==' '))t->pop_back();
+            if(!server.empty() && !user.empty()) {file.turnServer=server;file.turnUser=user;file.turnCredential=credential;}
+        }
+    }
     file.at=std::time(nullptr);
     writeOnlineFile("online_session",formatSessionFile(file));
     writeOnlineFile("online_restart","session\n");

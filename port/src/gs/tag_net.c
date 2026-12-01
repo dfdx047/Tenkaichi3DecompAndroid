@@ -458,12 +458,15 @@ void TagNet_Start(int r,const char *address,int port);
 void TagNet_QuickRoom(int role,const char *code,const char *roomKey,int id,int slot,int port) {
     extern void TagLink_Adopt(const char *,const char *,int);
     TagLink_Adopt(code,roomKey,id);
-    TagNet_Start(role==0?0:1,role==0?"":code,port);
+    SDL_LockSpinlock(&uiLock);
     quickOn=1;quickSlot=role==0?-1:slot;
+    pendingRole=role==0?0:1;pendingPort=port;
+    snprintf(pendingAddress,sizeof(pendingAddress),"%s",role==0?"":code);
+    pendingStart=1;
+    SDL_UnlockSpinlock(&uiLock);
 }
 void TagNet_Start(int r,const char *address,int port) {
-    quickOn=0;quickSlot=-1;
-    SDL_LockSpinlock(&uiLock);pendingRole=r;pendingPort=port;
+    SDL_LockSpinlock(&uiLock);quickOn=0;quickSlot=-1;pendingRole=r;pendingPort=port;
     snprintf(pendingAddress,sizeof(pendingAddress),"%s",address);pendingStart=1;SDL_UnlockSpinlock(&uiLock);
 }
 void TagNet_Edit(const TagNetConfig *c) { SDL_LockSpinlock(&uiLock);pendingConfig=*c;pendingEdit=1;SDL_UnlockSpinlock(&uiLock); }
@@ -496,10 +499,10 @@ int TagNet_View(void) {
    (2026-11-08 logs: rooms of five and six at 35 to 86% of a 114% room, waits of seconds). */
 static volatile int roomPace;
 int TagNet_SpeedMilli(void) {
-    int speed,pace=roomPace;extern int Port_GameSpeed(void);
-    SDL_LockSpinlock(&uiLock);speed=status.phase>=2 && status.phase<=4?status.config.speed:0;SDL_UnlockSpinlock(&uiLock);
+    int speed,ph,pace=roomPace;extern int Port_GameSpeed(void);
+    SDL_LockSpinlock(&uiLock);ph=status.phase;speed=ph>=2 && ph<=4?status.config.speed:0;SDL_UnlockSpinlock(&uiLock);
     speed=speed>=50 && speed<=200?speed:Port_GameSpeed();
-    if(pace>=50 && pace<speed && status.phase==4)speed=pace;
+    if(pace>=50 && pace<speed && ph==4)speed=pace;
     return speed*10;
 }
 int TagNet_Option(int id,int fallback) {
@@ -1424,15 +1427,15 @@ static void begin_socket(int r,const char *address,int port) {
     }
 }
 static void commands(void) {
-    int start,edit,r,port,rd,leave,sw,fighter,mode,practice,post;char address[128];TagNetConfig c;
+    int start,edit,r,port,rd,leave,sw,fighter,mode,practice,post,kick;char address[128];TagNetConfig c;
     SDL_LockSpinlock(&uiLock);start=pendingStart;pendingStart=0;r=pendingRole;port=pendingPort;
     memcpy(address,pendingAddress,sizeof(address));edit=pendingEdit;pendingEdit=0;c=pendingConfig;
     rd=pendingReady;pendingReady=-1;leave=pendingLeave;pendingLeave=0;
     sw=pendingSwitch;pendingSwitch=-1;fighter=pendingFighter;mode=pendingMode;if(mode>=0)chosenPreset=pendingPreset;pendingMode=-1;practice=pendingPractice;pendingPractice=0;
-    post=pendingPostMatch;pendingPostMatch=-1;SDL_UnlockSpinlock(&uiLock);
+    post=pendingPostMatch;pendingPostMatch=-1;kick=pendingKick;pendingKick=-1;SDL_UnlockSpinlock(&uiLock);
     if(mode>=0 && host && TagNet_IsPractice())end_practice(mode);
-    if(pendingKick>0) {
-        int k,id=pendingKick;pendingKick=-1;
+    if(kick>0) {
+        int k,id=kick;
         if(host && config.party)for(k=0;k<PEERS;k++)if(peers[k].hello && peers[k].role==id){unsigned char reason[4];put32(reason,1);send_packet(&peers[k],TN_LEAVE,reason,4);pump();if(peers[k].hello && peers[k].role==id)peer_lost(&peers[k],"Removed from the lobby.");break;}
     }
     if(pendingPracticeEdit) {unsigned char b[4];put32(b,roundId);if(!host && TagNet_IsPractice())send_packet(&peers[0],TN_PRACTICE_EDIT,b,4);pendingPracticeEdit=0;}

@@ -783,7 +783,8 @@ static s32 Tb_SearchNews(void) {
     state = sTb->found ? 2 : Port_LobbyPoll();
     if (state == 2 && !sTb->found) {
         if (sTb->rkLobby) {
-            DrRanked_Handover(); /* (the service is told the result of this one) */
+            DrRanked_Connection(1); /* (flow:2: tell service connection is ready & write dragonnet-flow.txt) */
+            DrRanked_Handover();    /* (the service is told the result of this one) */
         }
         sTb->found = 1;
         sTb->launchIn = 4;

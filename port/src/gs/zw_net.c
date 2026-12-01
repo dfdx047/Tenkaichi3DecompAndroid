@@ -6,8 +6,10 @@
 #include <stdio.h>
 #include <time.h>
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include "../port_release.h"
 #include "net_sign.h"
@@ -18,46 +20,61 @@ extern int Match_HttpPost(const char *url, const char *json, const char *const *
 static char sPath[48], sBody[20000], sAnswer[40000];
 static SDL_AtomicInt sState; /* 0 free, 1 asking, 2 answered, 3 no answer */
 static long long sClockAhead;
-static char sPublic[64]; /* this phone as the internet sees it, "ip:port" */
-static char sLocal[64];  /* and on its own network */
+static SDL_SpinLock sAddrLock;
+static char sPublic[64], sPublicRet[64]; /* this phone as the internet sees it, "ip:port" */
+static char sLocal[64], sLocalRet[64];   /* and on its own network */
 extern int TagLink_Stun(int sock, char *out, int size); /* net_match.c */
 extern int TagLink_Lan(int port, char *out, int size);
 
 const char *ZwHttp_Public(void) {
-    return sPublic;
+    SDL_LockSpinlock(&sAddrLock);
+    SDL_strlcpy(sPublicRet, sPublic, sizeof(sPublicRet));
+    SDL_UnlockSpinlock(&sAddrLock);
+    return sPublicRet;
 }
 
 const char *ZwHttp_Local(void) {
-    return sLocal;
+    SDL_LockSpinlock(&sAddrLock);
+    SDL_strlcpy(sLocalRet, sLocal, sizeof(sLocalRet));
+    SDL_UnlockSpinlock(&sAddrLock);
+    return sLocalRet;
 }
 
 /* The "@" of the body's address list: this phone's own network and what STUN sees from the fight's port. */
 static void zw_addresses(void) {
     static char out[sizeof(sBody)];
-    char *at = SDL_strstr(sBody, "[@]"), lan[64] = "", list[150];
+    char *at = SDL_strstr(sBody, "[@]"), lan[64] = "", pub[64] = "", list[150];
     struct sockaddr_in me;
     int sock, yes = 1;
 
     if (at == NULL) {
         return;
     }
-    sPublic[0] = '\0';
     sock = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock >= 0) {
+        int fl = fcntl(sock, F_GETFL, 0);
+        struct timeval tv = {1, 0};
+        if (fl >= 0) {
+            fcntl(sock, F_SETFL, fl | O_NONBLOCK);
+        }
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         SDL_memset(&me, 0, sizeof(me));
         me.sin_family = AF_INET;
         me.sin_port = htons(7777);
         setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-        if (bind(sock, (struct sockaddr *)&me, sizeof(me)) == 0 && !TagLink_Stun(sock, sPublic, sizeof(sPublic))) {
-            sPublic[0] = '\0';
+        if (bind(sock, (struct sockaddr *)&me, sizeof(me)) == 0 && !TagLink_Stun(sock, pub, sizeof(pub))) {
+            pub[0] = '\0';
         }
         close(sock);
     }
     if (!TagLink_Lan(7777, lan, sizeof(lan))) {
         lan[0] = '\0';
     }
+    SDL_LockSpinlock(&sAddrLock);
+    SDL_strlcpy(sPublic, pub, sizeof(sPublic));
     SDL_strlcpy(sLocal, lan, sizeof(sLocal));
-    SDL_snprintf(list, sizeof(list), "[\"%s\"%s%s%s]", lan[0] ? lan : "0.0.0.0:7777", sPublic[0] ? ",\"" : "", sPublic, sPublic[0] ? "\"" : "");
+    SDL_UnlockSpinlock(&sAddrLock);
+    SDL_snprintf(list, sizeof(list), "[\"%s\"%s%s%s]", lan[0] ? lan : "0.0.0.0:7777", pub[0] ? ",\"" : "", pub, pub[0] ? "\"" : "");
     *at = '\0';
     SDL_snprintf(out, sizeof(out), "%s%s%s", sBody, list, at + 3);
     SDL_strlcpy(sBody, out, sizeof(sBody));

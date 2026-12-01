@@ -61,7 +61,7 @@ static void sock_init(void){}
 
 static int would_block(void){return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINPROGRESS;}
 
-static void nonblock(TtSocket s){fcntl(s,F_SETFL,O_NONBLOCK);}
+static void nonblock(TtSocket s){int fl=fcntl(s,F_GETFL,0);fcntl(s,F_SETFL,(fl<0?0:fl)|O_NONBLOCK);}
 
 #endif
 
@@ -103,7 +103,11 @@ static int channel_flush(TtChannel *c){
 
     if(c->failed)return 0;
 
+#ifdef MSG_NOSIGNAL
+    while(c->begin<c->end){int n=send(c->sock,(const char*)c->out+c->begin,c->end-c->begin,MSG_NOSIGNAL);
+#else
     while(c->begin<c->end){int n=send(c->sock,(const char*)c->out+c->begin,c->end-c->begin,0);
+#endif
 
         if(n<0)return would_block();
 
