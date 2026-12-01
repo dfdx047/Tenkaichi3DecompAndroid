@@ -69,8 +69,8 @@ typedef struct DrRanked {
     char route_error[4][48];
     int board;          /* 0 not asked, 1 asking, 2 there, -1 failed */
     int boardCount;
-    char boardName[9][20];
-    int boardRating[9];
+    char boardName[10][20];
+    int boardRating[10];
 } DrRanked;
 
 enum { DR_SERIES_PENDING, DR_SERIES_CONTINUE, DR_SERIES_TEAM, DR_SERIES_OVER };

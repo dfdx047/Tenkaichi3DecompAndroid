@@ -130,10 +130,8 @@ void Link::start(const std::string& code, const std::vector<std::string>& addres
     session_ = fnv(code);
     candidates_.clear();
     for (const auto& a : addresses) {
-        const auto colon = a.rfind(':');
-        if (colon == std::string::npos) continue;
         in_addr ip{};
-        if (a.compare(0, 5, "seen=") == 0) {   // the address the service saw the other player under: the relay lets it through
+        if (a.compare(0, 5, "seen=") == 0) {   // the address the service saw the other player under (no port): the relay lets it through
             if (::inet_pton(AF_INET, a.c_str() + 5, &ip) == 1) relay_.permit(socket_, ip.s_addr);
             continue;
         }

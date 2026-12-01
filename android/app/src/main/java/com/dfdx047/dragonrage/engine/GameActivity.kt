@@ -586,13 +586,29 @@ open class GameActivity : SDLActivity() {
     }
 
     /** The Tag Team rooms' relay (RelaySocket; port/src/gs/tag_link.c, through JNI on the engine's threads). */
+    private val relayLock = Any()
     @Volatile private var relay: RelaySocket? = null
+    @Volatile private var relayGen: Int = 0
 
     @Suppress("unused")
     fun relayOpen(url: String): Boolean {
-        relay?.close()
-        relay = RelaySocket.connect(url)
-        return relay != null
+        val gen: Int
+        val prev: RelaySocket?
+        synchronized(relayLock) {
+            gen = ++relayGen
+            prev = relay
+            relay = null
+        }
+        prev?.close()
+        val opened = RelaySocket.connect(url) ?: return false
+        synchronized(relayLock) {
+            if (relayGen != gen) {
+                opened.close()
+                return false
+            }
+            relay = opened
+            return true
+        }
     }
 
     @Suppress("unused")
@@ -607,8 +623,13 @@ open class GameActivity : SDLActivity() {
 
     @Suppress("unused")
     fun relayClose() {
-        relay?.close()
-        relay = null
+        val prev: RelaySocket?
+        synchronized(relayLock) {
+            relayGen++
+            prev = relay
+            relay = null
+        }
+        prev?.close()
     }
 
     /**
@@ -631,10 +652,10 @@ open class GameActivity : SDLActivity() {
      */
     @Suppress("unused")
     fun lastExitReason(): String = runCatching {
-        if (android.os.Build.VERSION.SDK_INT < 30) return "fault"
+        if (android.os.Build.VERSION.SDK_INT < 30) return "unknown"
         val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val me = android.app.Application.getProcessName()
-        val exit = am.getHistoricalProcessExitReasons(packageName, 0, 16).firstOrNull { it.processName == me } ?: return "fault"
+        val exit = am.getHistoricalProcessExitReasons(packageName, 0, 16).firstOrNull { it.processName == me } ?: return "unknown"
         val closed = exit.reason == android.app.ApplicationExitInfo.REASON_USER_REQUESTED ||
             exit.reason == android.app.ApplicationExitInfo.REASON_USER_STOPPED ||
             exit.description?.contains("SwipeUp", ignoreCase = true) == true // (Xiaomi's recent apps)

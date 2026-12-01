@@ -103,10 +103,11 @@ int entry(void*){
                 answer={{"error","SIGNALING_UNAVAILABLE"}};
                 retry=now+1000;
             }else if(!answer.contains("error")){
-                if(admission(job.op)&&(!str(answer,"generation").empty()||str(answer,"state")=="waiting")){active=true;nextPoll=0;fastUntil=now+5000;}
-                if(job.op=="leave")active=false;
+                if(admission(job.op)&&(!str(answer,"generation").empty()||str(answer,"state")=="waiting")){active=true;cursor=0;nextPoll=0;fastUntil=now+5000;}
+                if(job.op=="leave"||job.op=="cancel"){active=false;cursor=0;}
                 if(job.op=="signal")fastUntil=SDL_GetTicks()+4000;
             }
+            if(job.op=="leave"||job.op=="cancel"){active=false;cursor=0;}
             if(answer.contains("error"))fprintf(stderr,"bt4: dragon net: %s: %s\n",job.op.c_str(),str(answer,"error").c_str());
             {std::lock_guard<std::mutex> g(dn.lock);current=job.session==dn.session;}
             if(!current&&admission(job.op)){

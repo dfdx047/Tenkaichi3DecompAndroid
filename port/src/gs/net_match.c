@@ -749,6 +749,7 @@ void Port_SetOnlineBackground(int paused) {
 
 int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
     Uint64 start = SDL_GetTicks();
+    Uint32 origActiveMs = activeMs;
     if (gPortInBackground) {
         Uint32 since = (Uint32)SDL_GetAtomicInt(&sBackgroundSince);
         if (since == 0) { since = (Uint32)start; SDL_SetAtomicInt(&sBackgroundSince, (int)since); }
@@ -757,10 +758,14 @@ int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
     } else {
         SDL_SetAtomicInt(&sBackgroundSince, 0);
     }
-    while (SDL_GetTicks() - start < activeMs) {
+    for (;;) {
+        Uint64 elapsed = SDL_GetTicks() - start;
+        Uint32 limit = gPortInBackground ? MATCH_BACKGROUND_POLL_MS : origActiveMs;
+        if (elapsed >= (Uint64)limit) break;
         if (!gPortInBackground) {
+            Uint64 rem = (Uint64)limit - elapsed;
             SDL_SetAtomicInt(&sBackgroundSince, 0);
-            SDL_Delay((Uint32)(activeMs - (SDL_GetTicks() - start) > 100 ? 100 : activeMs - (SDL_GetTicks() - start)));
+            SDL_Delay((Uint32)(rem > 100 ? 100 : rem));
             continue;
         }
         {
@@ -1523,6 +1528,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     }
     SDL_AddAtomicInt(&sM.gen, 1);
     SDL_SetAtomicInt(&sM.cancel, 0);
+    SDL_LockMutex(sM.lock);
     SDL_memset(&sM.st, 0, sizeof(sM.st));
     sM.st.state = 1;
     sM.role = role;
@@ -1553,6 +1559,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     }
     sM.watchCount = 0;
     sM.watchGen++;
+    SDL_UnlockMutex(sM.lock);
     SDL_SetAtomicInt(&sM.relayAsk, 0);
     sM.thread = SDL_CreateThread(match_thread, "bt3-match", (void *)(intptr_t)SDL_GetAtomicInt(&sM.gen));
     if (sM.thread == NULL) {
@@ -1699,8 +1706,9 @@ void Match_Poll(MatchStatus *out) {
 /* Stops looking (and, for a host, gives the room up). Does not wait for the thread: a request to the Worker that is
    under way ends by itself. */
 void Match_Cancel(void) {
+    SDL_AddAtomicInt(&sM.gen, 1);
+    SDL_SetAtomicInt(&sM.cancel, 1);
     if (sM.thread != NULL) {
-        SDL_SetAtomicInt(&sM.cancel, 1);
         SDL_DetachThread(sM.thread);
         sM.thread = NULL;
     }
