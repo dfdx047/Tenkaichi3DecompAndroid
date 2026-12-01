@@ -580,13 +580,12 @@ static int SDLCALL profile_thread(void *arg) {
             else SDL_snprintf(body, sizeof(body), "{\"name\":\"%s\"}", name);
             SDL_UnlockMutex(sP.lock);
             i = post(had ? "rename" : "register", body, a, sizeof(a));
-            if (i && had && SDL_strstr(a, "\"error\":\"who\"") != NULL) { /* the service no longer knows this account */
-                SDL_snprintf(body, sizeof(body), "{\"name\":\"%s\"}", name);
-                had = 0;
-                i = post("register", body, a, sizeof(a));
-            }
             SDL_LockMutex(sP.lock);
             if (!i) {
+                sP.nick = BT4_NICKNAME_UNAVAILABLE;
+            } else if (had && SDL_strstr(a, "\"error\":\"who\"") != NULL) {
+                /* Never silently wipe or overwrite an existing account when the server rejects its session secret
+                   (e.g. account was recovered on another device): keep the local account intact so recovery can restore it. */
                 sP.nick = BT4_NICKNAME_UNAVAILABLE;
             } else if (SDL_strstr(a, "\"ok\":true") != NULL) {
                 char id[40], secret[80], got[40], code[32] = "";
@@ -660,18 +659,23 @@ static int SDLCALL profile_thread(void *arg) {
             SDL_LockMutex(sP.lock);
             if (i && SDL_strstr(a, "\"ok\":true") != NULL && jstr(a, "id", id, sizeof(id)) && jstr(a, "secret", secret, sizeof(secret)) &&
                 account_valid(id, secret)) {
-                char typed[24];
-                const char *c = sP.recCode;
-                int n = 0;
-                for (; *c && n < 19; c++) { /* the code as the service gave it: XXXX-XXXX-XXXX-XXXX */
-                    char ch = (char)SDL_toupper((unsigned char)*c);
-                    if (!SDL_isalnum((unsigned char)ch)) continue;
-                    if (n == 4 || n == 9 || n == 14) typed[n++] = '-';
-                    typed[n++] = ch;
+                char rotated[32] = "";
+                if (jstr(a, "recovery", rotated, sizeof(rotated)) && SDL_strlen(rotated) == 19) {
+                    account_keep(id, secret, rotated);
+                } else {
+                    char typed[24];
+                    const char *c = sP.recCode;
+                    int n = 0;
+                    for (; *c && n < 19; c++) { /* fallback for older servers that do not rotate on recover */
+                        char ch = (char)SDL_toupper((unsigned char)*c);
+                        if (!SDL_isalnum((unsigned char)ch)) continue;
+                        if (n == 4 || n == 9 || n == 14) typed[n++] = '-';
+                        typed[n++] = ch;
+                    }
+                    typed[n] = '\0';
+                    account_keep(id, secret, n == 19 ? typed : "");
+                    if (n != 19) sP.wantCode = 1;
                 }
-                typed[n] = '\0';
-                account_keep(id, secret, n == 19 ? typed : "");
-                if (n != 19) sP.wantCode = 1;
                 if (jstr(a, "name", got, sizeof(got))) SDL_strlcpy(sP.name, got, sizeof(sP.name));
                 sP.nick = BT4_NICKNAME_READY;
                 sP.wantMe = 1;

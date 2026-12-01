@@ -14,6 +14,26 @@ const id=()=>crypto.randomUUID().replaceAll("-","");
 const clean=s=>String(s??"Player").replace(/[^a-zA-Z0-9 _.-]/g,"").slice(0,19)||"Player";
 const hex=s=>typeof s==="string" && /^[a-f0-9]{32}$/.test(s);
 async function hash(s){return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function safeEq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
+const REC_ALPHABET="23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+function newRecoveryCode(){
+ const out=[];
+ while(out.length<16){
+  const buf=new Uint8Array(24);crypto.getRandomValues(buf);
+  for(const b of buf){if(b<248){out.push(REC_ALPHABET[b%31]);if(out.length===16)break;}}
+ }
+ const s=out.join("");
+ return s.slice(0,4)+"-"+s.slice(4,8)+"-"+s.slice(8,12)+"-"+s.slice(12);
+}
+const cleanRecCode=raw=>typeof raw==="string"?raw.toUpperCase().replace(/[^0-9A-Z]/g,"").replace(/O/g,"0").replace(/[IL]/g,"1"):"";
+const recoveryHash=code=>hash("bt3-recovery|"+cleanRecCode(code));
+async function setRecoveryHash(db,playerId,rHash){
+ try{await stmt(db,"UPDATE ranked_players SET recovery_hash=? WHERE id=?",rHash,playerId).run();return true;}
+ catch{
+  try{await db.prepare("ALTER TABLE ranked_players ADD COLUMN recovery_hash TEXT").run();await stmt(db,"UPDATE ranked_players SET recovery_hash=? WHERE id=?",rHash,playerId).run();return true;}
+  catch{return false;}
+ }
+}
 const stmt=(db,s,...a)=>db.prepare(s).bind(...a);
 const one=(db,s,...a)=>stmt(db,s,...a).first();
 async function limit(db,key,slot,max){
@@ -111,14 +131,42 @@ export async function rankedFetch(request,env,path,body,now,ip){
  if(path==='capabilities')return json({lifecycle:2,connect_timeout_ms:7000,rematch_timeout_ms:15000});
  if(path==="register"){
   if(!await limit(db,"ranked-register:"+ip,now-now%3600,10))return json({error:"busy"},429);
-  const player=id(),token=id()+id();
+  const player=id(),token=id()+id(),recovery=newRecoveryCode();
   await stmt(db,"INSERT INTO ranked_players(id,token_hash,name,created) VALUES(?,?,?,?)",player,await hash(token),clean(body.name),now).run();
-  return json({id:player,token});
+  const savedRec=await setRecoveryHash(db,player,await recoveryHash(recovery));
+  return json(savedRec?{id:player,token,recovery}:{id:player,token});
+ }
+ if(path==="recover"){
+  if(!await limit(db,"ranked-recover:"+ip,now-now%3600,10))return json({error:"busy"},429);
+  const code=cleanRecCode(body.code);
+  if(code.length!==16)return json({error:"invalid"},400);
+  let target=null;
+  if(hex(body.id)){
+   target=await one(db,"SELECT * FROM ranked_players WHERE id=?",body.id);
+  }else if(typeof body.name==="string" && clean(body.name)){
+   const wanted=clean(body.name).toLowerCase();
+   const candidates=await stmt(db,"SELECT * FROM ranked_players WHERE LOWER(name)=? AND recovery_hash IS NOT NULL LIMIT 20",wanted).all().catch(()=>({results:[]}));
+   const wantHash=await recoveryHash(code);
+   target=(candidates.results||[]).find(r=>r.recovery_hash && safeEq(r.recovery_hash,wantHash))||null;
+  }
+  if(!target || !target.recovery_hash)return json({error:"wrong"},401);
+  if(!await limit(db,"ranked-recover-acct:"+target.id,now-now%3600,5))return json({error:"busy"},429);
+  if(!safeEq(target.recovery_hash,await recoveryHash(code)))return json({error:"wrong"},401);
+  const newToken=id()+id(),newRec=newRecoveryCode();
+  await stmt(db,"UPDATE ranked_players SET token_hash=?,recovery_hash=? WHERE id=?",await hash(newToken),await recoveryHash(newRec),target.id).run();
+  return json({ok:true,id:target.id,token:newToken,name:target.name,recovery:newRec});
  }
  if(!hex(body.id) || !/^[a-f0-9]{64}$/.test(body.token??""))return json({error:"identity"},401);
  let p=await one(db,"SELECT * FROM ranked_players WHERE id=?",body.id);
- if(!p || p.token_hash!==await hash(body.token))return json({error:"identity"},401);
+ if(!p || !safeEq(p.token_hash,await hash(body.token)))return json({error:"identity"},401);
  if(!await limit(db,"ranked-api:"+p.id,now-now%60,45))return json({error:"busy"},429);
+ if(path==="recovery"){
+  if(!await limit(db,"ranked-rec-rot:"+p.id,now-now%3600,10))return json({error:"busy"},429);
+  const recovery=newRecoveryCode();
+  const okRec=await setRecoveryHash(db,p.id,await recoveryHash(recovery));
+  if(!okRec)return json({error:"unavailable"},503);
+  return json({ok:true,recovery});
+ }
  if(path==="profile"){
   await stmt(db,"UPDATE ranked_players SET name=? WHERE id=?",clean(body.name),p.id).run();p.name=clean(body.name);
   return json(await view(db,p));

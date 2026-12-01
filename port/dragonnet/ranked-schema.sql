@@ -2,7 +2,8 @@ CREATE TABLE IF NOT EXISTS ranked_players (
  id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, name TEXT NOT NULL,
  rating INTEGER NOT NULL DEFAULT 1000, wins INTEGER NOT NULL DEFAULT 0,
  losses INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0,
- active_match TEXT, created INTEGER NOT NULL
+ active_match TEXT, created INTEGER NOT NULL,
+ recovery_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS ranked_matches (
  id TEXT PRIMARY KEY, host_id TEXT NOT NULL, guest_id TEXT, made INTEGER NOT NULL,

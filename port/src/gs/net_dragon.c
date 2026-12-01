@@ -294,9 +294,80 @@ static int post_ranked(const char *what, const char *extra, char *answer, size_t
     return strstr(answer, "\"error\"") == NULL;
 }
 
-/* the device identity: read, or made once by the service (then kept: deleting the file makes a new profile) */
+static int read_path(const char *path, char *out, size_t size) {
+    FILE *f;
+    size_t n;
+    out[0] = '\0';
+    if (path == NULL || path[0] == '\0' || (f = fopen(path, "rb")) == NULL) {
+        return 0;
+    }
+    n = fread(out, 1, size - 1, f);
+    out[n] = '\0';
+    fclose(f);
+    return 1;
+}
+
+static int write_path(const char *path, const char *text) {
+    char tmp[620];
+    FILE *f;
+    int ok;
+    if (path == NULL || path[0] == '\0') {
+        return 0;
+    }
+    SDL_snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    if ((f = fopen(tmp, "wb")) == NULL) {
+        return 0;
+    }
+    ok = fwrite(text, 1, strlen(text), f) == strlen(text);
+    ok = fclose(f) == 0 && ok;
+    if (ok) {
+        remove(path);
+        ok = rename(tmp, path) == 0;
+    }
+    if (!ok) {
+        remove(tmp);
+    }
+    return ok;
+}
+
+/* On Android, mirror dragonnet-device.txt into app internal filesDir (included in selective Auto Backup
+   and safe from in-app ISO reinstalls that clean gamedata/). */
+static const char *device_durable_path(void) {
+#ifdef __ANDROID__
+    static char durable[600];
+    if (durable[0] == '\0') {
+        const char *dir = SDL_GetAndroidInternalStoragePath();
+        if (dir != NULL && dir[0] != '\0') {
+            SDL_snprintf(durable, sizeof(durable), "%s/dragonnet-device.txt", dir);
+        }
+    }
+    return durable[0] != '\0' ? durable : NULL;
+#else
+    return NULL;
+#endif
+}
+
+/* the device identity: read, or made once by the service (mirrored to durable Android internal storage so
+   reinstalling ISOs or reinstalling the app with Auto Backup preserves the account) */
+static char sRecovery[24];
+
+static int parse_identity(const char *file, char *idOut, char *tokOut, char *recOut) {
+    char id[40] = "", tok[80] = "", rec[32] = "";
+    int got = sscanf(file, "%32s %64s %23s", id, tok, rec);
+    if (got >= 2 && is_hex(id, 32) && is_hex(tok, 64)) {
+        SDL_strlcpy(idOut, id, 33);
+        SDL_strlcpy(tokOut, tok, 65);
+        if (recOut != NULL) {
+            SDL_strlcpy(recOut, got >= 3 && strlen(rec) == 19 ? rec : "", 24);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 static int identity(void) {
-    char file[160], answer[1024], body[200], name[20];
+    char file[200], answer[1024], body[200], name[20];
+    const char *durable = device_durable_path();
     /* after a failed registration the next try waits (15 s, doubling to 5 minutes): a service out of its daily
        requests answered 429 and the worker asked again every 70 ms while the window kept refreshing */
     static Uint64 retryAt, retryWait;
@@ -306,11 +377,21 @@ static int identity(void) {
     if (retryAt != 0 && SDL_GetTicks() < retryAt) {
         return 0;
     }
-    if (read_text("dragonnet-device.txt", file, sizeof(file)) && sscanf(file, "%32s %64s", sId, sToken) == 2 && is_hex(sId, 32) && is_hex(sToken, 64)) {
+    if (read_text("dragonnet-device.txt", file, sizeof(file)) && parse_identity(file, sId, sToken, sRecovery)) {
+        if (durable != NULL) {
+            char cur[200];
+            if (!read_path(durable, cur, sizeof(cur)) || strcmp(cur, file) != 0) {
+                write_path(durable, file);
+            }
+        }
         return 1;
     }
-    sId[0] = sToken[0] = '\0';
-    if (file[0] != '\0') { /* a damaged identity is never replaced by a new rating by itself */
+    if (durable != NULL && read_path(durable, file, sizeof(file)) && parse_identity(file, sId, sToken, sRecovery)) {
+        write_text("dragonnet-device.txt", file);
+        return 1;
+    }
+    sId[0] = sToken[0] = sRecovery[0] = '\0';
+    if (read_text("dragonnet-device.txt", file, sizeof(file)) && file[0] != '\0') { /* a damaged identity is never replaced by a new rating by itself */
         fprintf(stderr, "dragonnet: dragonnet-device.txt is damaged: Ranked is off until it is fixed or removed\n");
         message(DRMSG_REGISTER_FAILED, -1);
         return 0;
@@ -321,17 +402,26 @@ static int identity(void) {
     SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"name\":\"%s\"}", wire(), name);
     if (!Match_PostDragon("ranked/register", body, answer, sizeof(answer)) || !text_value(answer, "id", sId, sizeof(sId)) ||
         !text_value(answer, "token", sToken, sizeof(sToken)) || !is_hex(sId, 32) || !is_hex(sToken, 64)) {
-        sId[0] = sToken[0] = '\0';
+        sId[0] = sToken[0] = sRecovery[0] = '\0';
         retryWait = retryWait == 0 ? 15000 : retryWait * 2 > 300000 ? 300000 : retryWait * 2;
         retryAt = SDL_GetTicks() + retryWait;
         message(strstr(answer, "\"version\"") != NULL ? DRMSG_VERSION : strstr(answer, "\"limit\"") != NULL ? DRMSG_LIMIT : DRMSG_REGISTER_FAILED, -1);
         return 0;
     }
-    SDL_snprintf(file, sizeof(file), "%s %s\n", sId, sToken);
+    text_value(answer, "recovery", sRecovery, sizeof(sRecovery));
+    if (strlen(sRecovery) == 19) {
+        SDL_snprintf(file, sizeof(file), "%s %s %s\n", sId, sToken, sRecovery);
+    } else {
+        sRecovery[0] = '\0';
+        SDL_snprintf(file, sizeof(file), "%s %s\n", sId, sToken);
+    }
     if (!write_text("dragonnet-device.txt", file)) {
-        sId[0] = sToken[0] = '\0';
+        sId[0] = sToken[0] = sRecovery[0] = '\0';
         message(DRMSG_REGISTER_FAILED, -1);
         return 0;
+    }
+    if (durable != NULL) {
+        write_path(durable, file);
     }
     fprintf(stderr, "dragonnet: a Ranked profile was made for this device\n");
     return 1;

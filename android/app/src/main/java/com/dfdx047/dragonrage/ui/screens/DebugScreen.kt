@@ -111,6 +111,7 @@ fun DebugScreen(vm: AppViewModel) {
             }
         }
 
+        AccountBackupCard(vm)
         LogCard(vm)
     }
 }
