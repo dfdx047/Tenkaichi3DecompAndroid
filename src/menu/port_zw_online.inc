@@ -621,7 +621,7 @@ static void Zo_Draw(void) {
         if (Zo_Mine() != NULL) {
             Zw_Chip(Lib_Face(Zo_Mine()), ZT_X(cx), ZT_Y(cy), ZT_S(130.0f), 1);
         }
-        snprintf(tm, sizeof(tm), "%s  00:%02d", L("Tempo na fila", "Time in queue", "Tiempo en cola"), (sZo.t / 60) % 60);
+        snprintf(tm, sizeof(tm), "%s  %02d:%02d", L("Tempo na fila", "Time in queue", "Tiempo en cola"), (sZo.t / 60) / 60, (sZo.t / 60) % 60);
         Zt_Text(cx, 820.0f, tm, 44.0f, 1300.0f, ZT_GOLD, 1, a);
         Zt_Text(cx, 880.0f, L("A busca vai se abrindo quanto mais tempo passa.", "The search widens the longer it takes.", "La b\303\272squeda se ampl\303\255a con el tiempo."), 28.0f, 1300.0f, ZT_DIM, 1, a);
         hit[0] = H_CANCEL, hit[1] = H_PRACTICE, art[0] = ZW_T_RED, art[1] = ZW_T_BAR;

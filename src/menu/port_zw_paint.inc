@@ -178,7 +178,7 @@ static void Zp_ColourTap(f32 x, f32 y) {
     if (stage == 3) {
         if (Zp_CanvasHit(x, y, 300.0f, 200.0f, 760.0f)) {
             Zt_Press(PADG_CROSS);
-        } else if (x >= 1318.0f && y >= 265.0f && y < 785.0f) {
+        } else if (x >= 1318.0f && x < 2378.0f && y >= 265.0f && y < 785.0f) {
             s32 k = (s32)((y - 265.0f) / 130.0f) * 4 + (s32)((x - 1318.0f) / 265.0f);
 
             for (i = 0; k >= 0 && k < 16 && i < sZw->picW * sZw->picH; i++) {
@@ -201,7 +201,7 @@ static void Zp_ColourTap(f32 x, f32 y) {
         } else if (y >= 945.0f && x >= 1340.0f) {
             sZw->pkRow = CP_HUE;
             Zt_Press(x < 1680.0f ? PADG_TRIANGLE : x < 2030.0f ? PADG_SQUARE : PADG_CROSS);
-        } else if (x >= 1360.0f && y >= 290.0f && y < 650.0f) {
+        } else if (x >= 1360.0f && y >= 290.0f && y < 640.0f) {
             s32 k = (s32)((y - 290.0f) / 125.0f);
             f32 v = (x - 1390.0f) / 920.0f;
 
@@ -211,7 +211,7 @@ static void Zp_ColourTap(f32 x, f32 y) {
                 Co_Apply();
                 Snd_PlaySe(1, 0);
             }
-        } else if (x >= 1372.0f && y >= 640.0f && y < 890.0f) {
+        } else if (x >= 1372.0f && x < 2332.0f && y >= 640.0f && y < 890.0f) {
             i = (s32)((y - 638.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
             if (i >= 0 && i < 30 && Zc_TouchPick(3, was)) {
                 sZcSwatch = i;
