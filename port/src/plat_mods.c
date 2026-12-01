@@ -11234,10 +11234,15 @@ static void SDLCALL pick_done(void *user, const char *const *files, int filter) 
             const char *ext = d[0] == 0x89 && d[1] == 'P' ? ".png" : d[0] == 0xFF && d[1] == 0xD8 ? ".jpg" : d[0] == 'B' && d[1] == 'M' ? ".bmp" : NULL;
 
             if (ext != NULL) {
-                char to[700];
+                char to[700], cwd[500];
+                const char *r = root();
                 FILE *fp;
 
-                snprintf(to, sizeof(to), "%s/picked_picture%s", root(), ext);
+                if (r[0] == '/' || getcwd(cwd, sizeof(cwd)) == NULL) {
+                    snprintf(to, sizeof(to), "%s/picked_picture%s", r, ext);
+                } else { /* a whole path: SDL on Android takes others as assets of the APK */
+                    snprintf(to, sizeof(to), "%s/%s/picked_picture%s", cwd, r, ext);
+                }
                 if ((fp = fopen(to, "wb")) != NULL) {
                     size_t put = fwrite(d, 1, n, fp);
 
@@ -11268,6 +11273,25 @@ void Port_PickPicture(void) {
 #define ART_H 512
 #define ART_PACK_MAX 0x16800 /* what the select screens' buffers take */
 
+/* A picture file as a surface, read with fopen and decoded from memory: SDL_LoadSurface takes a path that is not a whole
+   one (the game's "gamedata/mods/...") as an asset inside the APK on Android, where it finds nothing. */
+static SDL_Surface *load_pic(const char *path) {
+    long len = 0;
+    uint8_t *d = read_all(path, &len);
+    SDL_IOStream *io;
+    SDL_Surface *s;
+
+    if (d == NULL || len <= 0) {
+        free(d);
+        SDL_SetError("could not open %s", path);
+        return NULL;
+    }
+    io = SDL_IOFromConstMem(d, (size_t)len);
+    s = io != NULL ? SDL_LoadSurface_IO(io, true) : NULL; /* (closes the stream) */
+    free(d);
+    return s;
+}
+
 /* The picture a mod's portrait is made from, as RGBA (8-bit alpha): its picture file, else its own portrait, else
    its fighter's. malloc'ed; NULL = none. */
 static uint8_t *art_source(const Mod *m, int *w, int *h) {
@@ -11280,7 +11304,7 @@ static uint8_t *art_source(const Mod *m, int *w, int *h) {
         SDL_Surface *s, *c;
 
         snprintf(path, sizeof(path), "%s/%s", m->dir, m->artSrc);
-        s = SDL_LoadSurface(path);
+        s = load_pic(path);
         if (s != NULL) {
             c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
             SDL_DestroySurface(s);
@@ -11821,7 +11845,7 @@ int Port_ModArtSource(int i, uint32_t pathAddr) {
         fprintf(stderr, "bt3: portrait: source refused: %s (mod %d, path \"%.120s\")\n", m == NULL ? "no such warrior/mod" : "no usable file name extension", i, path);
         return 0;
     }
-    s = SDL_LoadSurface(path);
+    s = load_pic(path);
     if (s == NULL) {
         fprintf(stderr, "bt3: portrait: source refused: SDL could not read the picture (%s)\n", SDL_GetError());
         return 0; /* not a picture this build reads */
