@@ -638,6 +638,11 @@ ranked_native_menu:
             set(BTL_RESULT_ABORT, 0x80);
             break;
         case 0xF:
+#ifdef PORT
+            /* online this menu runs in both games (its owner's exchanged pad drives it, btl_seq.c): `pad` is the
+               side that chose to leave, numbered as net.c's sMe */
+            { extern void Port_NetPauseExit(int pad); Port_NetPauseExit(pad); }
+#endif
             set(BTL_RESULT_ABORT, 8);
             break;
         case 0x10:

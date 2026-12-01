@@ -186,7 +186,10 @@ static void copies_create(void) {
 static SDL_GPUTexture *sSpareCol[TARGET_SPARES], *sSpareAux[TARGET_SPARES], *sSpareDep[TARGET_SPARES];
 static int sSpareCount, sTargetPeak = -1, sSpareOn = -1;
 
-static void target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTexture **dep) {
+static void gpu_gone(const char *what, const char *why);
+
+/* 0: the driver could not make all three (out of memory): none is kept */
+static int target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTexture **dep) {
     SDL_GPUTextureCreateInfo ci;
     SDL_zero(ci);
     ci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -202,6 +205,14 @@ static void target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTextu
     ci.format = sDepthFormat;
     ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER; /* the depth effects read it */
     *dep = SDL_CreateGPUTexture(sDev, &ci);
+    if (*col == NULL || *aux == NULL || *dep == NULL) {
+        SDL_ReleaseGPUTexture(sDev, *col); /* (NULL: nothing) */
+        SDL_ReleaseGPUTexture(sDev, *aux);
+        SDL_ReleaseGPUTexture(sDev, *dep);
+        *col = *aux = *dep = NULL;
+        return 0;
+    }
+    return 1;
 }
 
 static void target_ensure(int i) {
@@ -212,8 +223,10 @@ static void target_ensure(int i) {
         sTgCol[i] = sSpareCol[sSpareCount];
         sTgAux[i] = sSpareAux[sSpareCount];
         sTgDep[i] = sSpareDep[sSpareCount];
-    } else {
-        target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i]);
+    } else if (!target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i])) {
+        /* (every draw of the frame goes through its target: without one the next render pass read through NULL in
+           the driver. Ended as for a lost graphics chip, with what the launcher suggests then.) */
+        gpu_gone("has no memory left for a render target", SDL_GetError());
     }
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
@@ -237,7 +250,11 @@ static void targets_refill(uint64_t drawn) {
     if (!sSpareOn || drawn > 6000000ull || sSpareCount == TARGET_SPARES || gsTargetCount + sSpareCount >= sTargetPeak) {
         return;
     }
-    target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount]);
+    if (!target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount])) {
+        sSpareOn = 0; /* (the driver is short of memory: no more made ahead, a target is made when it is needed) */
+        fprintf(stderr, "bt3: spare render targets: the driver could not make one (%s): none from now on\n", SDL_GetError());
+        return;
+    }
     sSpareCount++;
 }
 
@@ -684,7 +701,11 @@ static int pipeline_create(uint32_t key, int remember) {
     }
     if (sPipes[sPipeCount].p == NULL) {
         fprintf(stderr, "bt3: pipeline %08x: %s\n", key, SDL_GetError());
-        return 0;
+        /* Kept with no pipeline, and its draws left out (vk_frame_end): index 0 in its place was another pipeline,
+           of another vertex layout, or none at all when nothing had been made yet (PowerVR BXM-8-256, 1.1.0: the
+           driver refused three pipelines and BT4 crashed binding NULL on every start), and a key not kept was asked
+           of the driver again for every draw that wanted it (BT3 on the same GPU: the fight at 25%). */
+        return sPipeCount++;
     }
     if (remember) { /* first seen in this run: known from the next start on */
         FILE *f = fopen(pipeline_file(), "a");
@@ -1697,6 +1718,8 @@ static void show_target(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swa
     sLastShown = best;
 }
 
+static void gpu_lost_check(void); /* (below, with the frame's end) */
+
 /* While the game is paused (the settings window open, plat_stub.c): the last picture again, with the window on it,
    and the window's events. The game itself does not run. */
 int GsGpu_PauseFrame(void) {
@@ -1721,11 +1744,17 @@ int GsGpu_PauseFrame(void) {
     if (window_ready()) {
         present_apply();
     }
-    if (window_ready() && SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh) && swap != NULL) {
-        show_target(cmd, sLastShown, swap, sw, sh);
-        Ui_Draw(cmd, swap);
+    if (window_ready()) {
+        if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh)) {
+            gpu_lost_check(); /* (a lost chip here too: the paused picture would otherwise freeze the game) */
+        } else if (swap != NULL) {
+            show_target(cmd, sLastShown, swap, sw, sh);
+            Ui_Draw(cmd, swap);
+        }
     }
-    SDL_SubmitGPUCommandBuffer(cmd);
+    if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+        gpu_lost_check();
+    }
     return 1;
 }
 
@@ -1913,7 +1942,7 @@ static void aux_plan(void) {
 static int pipe_no_aux(int p) {
     if (sPipes[p].noAux == 0) {
         int q = pipe_get(sPipes[p].key | 1u << 26);
-        sPipes[p].noAux = q >= 0 && sPipes[q].key == (sPipes[p].key | 1u << 26) ? q + 1 : p + 1;
+        sPipes[p].noAux = q >= 0 && sPipes[q].key == (sPipes[p].key | 1u << 26) && sPipes[q].p != NULL ? q + 1 : p + 1;
     }
     return sPipes[p].noAux - 1;
 }
@@ -1946,6 +1975,28 @@ static void hud_geometry_audit(void) {
     for(k=0;k<2;++k)if(count[k])fprintf(log,"%u,%llu,%u,%u,%u,%.5f,%.5f,%.5f,%.5f,%016llx\n",present,(unsigned long long)gDrawStartNs,gGsFrame,k,count[k],box[k][0],box[k][1],box[k][2],box[k][3],(unsigned long long)signature[k]);
 }
 
+
+/* The graphics chip lost (VK_ERROR_DEVICE_LOST: the driver gave the device up after a hang or a fault; a TECNO KI5k,
+   Mali-G57, at the end of a long fight at 53% speed, 1.1.0), or out of memory for what a frame cannot go without:
+   nothing works on it again, and the game stood frozen on its last picture for good. It ends instead, as the port
+   ends on its other fatal errors (plat_mem.c), with a line the launcher knows at its next start (LastRun.kt: a
+   lighter graphics profile or a lower resolution suggested). The wait gives the loader's log thread (a pipe read on
+   a thread of its own) time to write the line into bt3_log.txt. */
+static void gpu_gone(const char *what, const char *why) {
+    fprintf(stderr, "bt3: the graphics chip %s (%s): the game ends\n", what, why != NULL ? why : "");
+    fflush(stderr);
+    SDL_Delay(300);
+    _Exit(2);
+}
+
+/* After a call that failed: was it the device itself? (SDL says which Vulkan error, e.g. "vkWaitForFences
+   VK_ERROR_DEVICE_LOST"; a window going away, a swapchain to make again, are not that.) */
+static void gpu_lost_check(void) {
+    const char *e = SDL_GetError();
+    if (e != NULL && strstr(e, "VK_ERROR_DEVICE_LOST") != NULL) {
+        gpu_gone("stopped working", e);
+    }
+}
 
 /* the heartbeat's sums (Android's "alive" line every 300 frames): frame-end times, frames, passes and copies */
 static uint64_t sHb[6], sHbPass, sHbCopy;
@@ -1989,9 +2040,22 @@ static void vk_frame_end(void) {
     poll_events();
 #ifdef __ANDROID__
     static unsigned hbFrame = ~0u; /* (smooth motion shows a frame twice: one heartbeat for it) */
+    static uint64_t hbStopNs, hbPrevNs; /* the heartbeat's time without pictures (below) */
+    static unsigned hbStopBlanks, hbPrevBlank;
+    {   /* no picture for over a second (the game paused under its menu, a loading, the app in the background): left
+           out of the speed below, its time and whatever blanks went by in it */
+        extern unsigned gPortLiveBlanks; /* plat_stub.c: the blanks the game went through in real time */
+        uint64_t t = SDL_GetTicksNS();
+        if (hbPrevNs != 0 && t - hbPrevNs > 1000000000ull) {
+            hbStopNs += t - hbPrevNs;
+            hbStopBlanks += gPortLiveBlanks - hbPrevBlank;
+        }
+        hbPrevNs = t;
+        hbPrevBlank = gPortLiveBlanks;
+    }
     if (gGsFrame % 300 == 0 && gGsFrame != hbFrame && Port_Setting("perf_log", 1) != 0) {
         hbFrame = gGsFrame; /* a heartbeat in the log (adb logcat -s bt3): is the game running, and drawing? (the launcher's Debug page: perf_log) */
-        extern unsigned gPortVBlanks;
+        extern unsigned gPortVBlanks, gPortLiveBlanks;
         extern int gPortInMenus; /* headless.c */
         static uint64_t lastNs;
         static unsigned lastBlank;
@@ -1999,9 +2063,14 @@ static void vk_frame_end(void) {
         fprintf(stderr, "bt3: alive: frame %u, game blank %u, %u draws, %u vertices, %d targets, %d textures\n", gGsFrame, gPortVBlanks,
                 gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount);
         /* how fast the game runs (60 game blanks a second is full speed) and where a frame's end spends its time, over
-           the last 300 frames: the numbers a report about slowness needs, without BT3_GS_VERBOSE */
-        if (lastNs != 0 && nowNs > lastNs && sHbN > 0 && (int)(gPortVBlanks - lastBlank) >= 0) { /* (the count starts again online) */
-            double secs = (double)(nowNs - lastNs) / 1e9, bps = (double)(gPortVBlanks - lastBlank) / secs;
+           the last 300 frames: the numbers a report about slowness needs, without BT3_GS_VERBOSE. Counted in the blanks
+           the game went through in real time (gPortLiveBlanks, as the meter): gPortVBlanks is part of the game's state,
+           which an online session's end brings back from before it, and counts its untimed start-up and re-runs; a
+           span over those read "speed 669%" (BT3, 1.1.0) */
+        uint64_t ranNs = nowNs > lastNs + hbStopNs ? nowNs - lastNs - hbStopNs : 0;
+        unsigned ranBlanks = gPortLiveBlanks - lastBlank > hbStopBlanks ? gPortLiveBlanks - lastBlank - hbStopBlanks : 0;
+        if (lastNs != 0 && ranNs >= 100000000ull && sHbN > 0) {
+            double secs = (double)ranNs / 1e9, bps = (double)ranBlanks / secs;
             fprintf(stderr, "bt3: speed %.0f%% (%.1f game blanks/s, %.1f pictures/s over %.1f s%s); per frame, ms: uploads %.2f, "
                             "draws %.2f, to the driver %.2f, waiting for the screen %.2f, showing %.2f, presenting %.2f; "
                             "%.1f render passes, %.1f copies\n",
@@ -2013,7 +2082,9 @@ static void vk_frame_end(void) {
         sHbN = 0;
         sHbPass = sHbCopy = 0;
         lastNs = nowNs;
-        lastBlank = gPortVBlanks;
+        lastBlank = gPortLiveBlanks;
+        hbStopNs = 0;
+        hbStopBlanks = 0;
     }
 #endif
     if (getenv("BT3_GS_VERBOSE") != NULL && gGsFrame % 30 == 0) {
@@ -2193,6 +2264,9 @@ static void vk_frame_end(void) {
             ci.num_levels = 1;
             sFbTex[i] = SDL_CreateGPUTexture(sDev, &ci);
         }
+        if (sFbTex[i] == NULL) {
+            continue; /* (the driver out of memory: this picture is left out, as the blit below leaves it) */
+        }
         if (tb == NULL) {
             SDL_GPUTransferBufferCreateInfo ti;
             SDL_zero(ti);
@@ -2367,7 +2441,7 @@ static void vk_frame_end(void) {
             SDL_FColor bc;
             SDL_Rect sc = { d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
             float params[4] = {(float)d->src, d->misc[0], 0.0f, 0.0f};
-            if (!gsTargets[d->target].cleared) {
+            if (!gsTargets[d->target].cleared || sPipes[d->pipeline].p == NULL) { /* (no pipeline: pipeline_create) */
                 continue;
             }
             if (pass != NULL) {
@@ -2723,6 +2797,9 @@ static void vk_frame_end(void) {
                 split = 1; /* (a vertex program's draw is not split: its vertices would be worked out again) */
             }
         }
+        if (sPipes[pipe].p == NULL || sPipes[passNoDepth ? pipe_depthless(pipe) : pipe].p == NULL) {
+            continue; /* a pipeline the driver would not make (pipeline_create): the draw is left out */
+        }
         if ((passNoDepth ? pipe_depthless(pipe) : pipe) != lastPipe) { /* (in a pass without depth, its variant) */
             lastPipe = passNoDepth ? pipe_depthless(pipe) : pipe;
             SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
@@ -2813,7 +2890,9 @@ static void vk_frame_end(void) {
             one = getenv("BT3_GPU_ONE_SUBMIT") != NULL;
         }
         if (!one) {
-            SDL_SubmitGPUCommandBuffer(cmd);
+            if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+                gpu_lost_check();
+            }
             cmd = SDL_AcquireGPUCommandBuffer(sDev);
         }
     }
@@ -2836,6 +2915,9 @@ static void vk_frame_end(void) {
     } else if (window_ready()) {
         present_apply();
         acquired = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh);
+        if (!acquired) {
+            gpu_lost_check(); /* (the frozen TECNO's: "vkWaitForFences VK_ERROR_DEVICE_LOST", then nothing) */
+        }
     }
     sEndT[3] = gpu_now();
 #ifdef __ANDROID__
@@ -2970,7 +3052,10 @@ static void vk_frame_end(void) {
         Port_LagMark('S');
         lag_fence(f);
     } else {
-        SDL_SubmitGPUCommandBuffer(cmd); { extern void Port_LagMark(int what); Port_LagMark('S'); }
+        if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+            gpu_lost_check();
+        }
+        { extern void Port_LagMark(int what); Port_LagMark('S'); }
     }
     /* A minimized/hidden window has no swapchain acquisition to pace GPU
        submissions. Private readback targets bypass it too. Drain only those

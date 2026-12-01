@@ -30,6 +30,7 @@ static int TagBattle_FreeForAll(void){return ffa;}
 static int TagBattle_Active(void){return tag;}
 static int TagBattle_Count(void){return count;}
 static int TagBattle_Team(int a){return teams[a];}
+static int TagBattle_Allied(int a,int b){return ffa?a==b:teams[a]==teams[b];}
 static void TagBattle_SetWinningActor(int a){winner=a;}
 static int BtlCharApi_GetHp(int a){return hp[a];}
 static int BtlSeq_GetEndCheckOff(void){return blocked;}

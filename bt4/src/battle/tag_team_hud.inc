@@ -23,6 +23,7 @@ extern void Port_GsMarker(s32 effect);
 extern s32 TagBattle_HudCamera(f32 *basis),TagBattle_HudHead(s32 actor,f32 *out),TagBattle_HudProject(f32 *head,f32 *out);
 extern void TagBattle_HudRear(f32 *head,f32 *out);
 extern s32 BtlSeq_IsFighting(void);
+extern s32 TagBattle_Squads(void),TagBattle_Squad(s32 actor);
 static f32 sTagHudBasis[4];
 static s32 sTagHudGeometryValid;
 static f32 sTagHudRadarRange=600;
@@ -46,9 +47,10 @@ static void TagHud_Label(f32 x,f32 y,char *s,f32 scale,f32 width,u32 color) {
     Ps_TextExOuter(x,y,s,scale,width,color,color,TagHud_Color(3,10,17),Ps_Rgba(0,0,0,0x50),0.35f);
 }
 static void TagHud_Seat(char *label,char *prefix,s32 actor) {
-    s32 n;
+    s32 n,seat=1+(TagBattle_FreeForAll()?actor:TagBattle_TeamIndex(actor));
     Ps_Copy(label,prefix,32);n=Ps_Len(label);
-    label[n]='0';label[n+1]='1'+(TagBattle_FreeForAll()?actor:TagBattle_TeamIndex(actor));label[n+2]=0;
+    /* (two digits: a Local Room's Free for All can have a tenth fighter) */
+    label[n]='0'+seat/10;label[n+1]='0'+seat%10;label[n+2]=0;
 }
 static void TagHud_Number(char *label,char *prefix,s32 value) {
     char reverse[12];s32 n=0,len;
@@ -186,18 +188,23 @@ static void TagHud_WorldMarkers(s32 target) {
 }
 
 void TagBattle_DrawRoster(void) {
-    s32 i,slot,target=TagBattle_Target(TagBattle_ViewActor()),alive[2]={0,0},count=TagBattle_Count();
+    s32 i,slot,target=TagBattle_Target(TagBattle_ViewActor()),alive[2]={0,0},count=TagBattle_Count(),gaps=0,prev=-1;
     f32 left,right,x,y,pitch,scale;
     s32 view=TagBattle_ViewActor(),allies=TagBattle_TeamCount(TagBattle_Team(view))-1,enemies=TagBattle_TeamCount(1-TagBattle_Team(view));
-    if(TagBattle_FreeForAll()){allies=0;enemies=count-1;}
-    char label[32],score[8];
+    if(TagBattle_FreeForAll()){ /* (alone: no allies; in a Local Room's teams: the viewer's teammates) */
+        allies=0;for(i=0;i<count;++i)if(i!=view&&TagBattle_Allied(i,view))++allies;
+        enemies=count-1-allies;
+        /* (in teams: a gap in the enemies' row between one team's fighters and the next's) */
+        if(TagBattle_Squads())for(i=0;i<count;++i)if(!TagBattle_Allied(i,view)){if(prev>=0&&TagBattle_Squad(i)!=prev)++gaps;prev=TagBattle_Squad(i);}
+    }
+    char label[32],score[24];
     u32 cyan=TagHud_Color(110,237,255),gold=TagHud_Color(255,211,90),white=TagHud_Color(240,249,252);
     if(!TagBattle_Active() || !gHud || !BtlSeq_IsFighting() || !(gHud->flags&HUD_SHOW_GAUGES) || (Battle_GetWork()->flags&BATTLE_FLAG_LOADING))return;
     Ps_PageSet();Ps_SetShift(0);Ps_Align(0);Port_GsMarker(0x13);
     Vu0Cur_ResetStack();Vu0Cur_LoadIdentity();
     TagHud_ReadRects(sTagHudRects,Ps_Left());
     left=sTagHudRects[0].x;right=sTagHudRects[1].x+sTagHudRects[1].w;
-    if(enemies>5){sTagHudRects[1].w=enemies*28;sTagHudRects[1].x=right-sTagHudRects[1].w;}
+    if(enemies*28+gaps*6>5*28){sTagHudRects[1].w=enemies*28+gaps*6;sTagHudRects[1].x=right-sTagHudRects[1].w;}
     pitch=allies>4?124.0f/allies:32.0f;scale=pitch/32.0f;
     sTagHudGeometryValid=TagBattle_HudCamera(sTagHudBasis);
     /* One current simulation snapshot for every contact. No selected-target
@@ -207,8 +214,20 @@ void TagBattle_DrawRoster(void) {
     TagHud_WorldMarkers(target);
     for(i=0;i<count;++i)if(BtlCharApi_GetHp(i)>0)++alive[TagBattle_Team(i)];
     /* Compact steel tabs repeat the angular frames of the original BT4 HUD. */
-    Ps_Align(1);TagHud_Label(sTagHudRects[3].x+40,sTagHudRects[3].y,TagBattle_FreeForAll()?"FREE FOR ALL":"TAG TEAM",0.44f,80,gold);
-    if(TagBattle_FreeForAll()){score[0]='0'+alive[0]+alive[1];score[1]=0;}
+    Ps_Align(1);TagHud_Label(sTagHudRects[3].x+40,sTagHudRects[3].y,TagBattle_Squads()?"TEAMS":TagBattle_FreeForAll()?"FREE FOR ALL":"TAG TEAM",0.44f,80,gold);
+    if(TagBattle_Squads()){
+        /* Each team's fighters still standing, in the lobby's order of the teams ("2:1:0:2:2"). */
+        s32 squad,n=0;
+        for(squad=0;squad<10;++squad){
+            s32 present=0,standing=0;
+            for(i=0;i<count;++i)if(TagBattle_Squad(i)==squad){present=1;standing+=BtlCharApi_GetHp(i)>0;}
+            if(!present)continue;
+            if(n)score[n++]=':';
+            score[n++]='0'+standing;
+        }
+        score[n]=0;
+    }
+    else if(TagBattle_FreeForAll())TagHud_Number(score,"",alive[0]+alive[1]); /* (up to ten: two digits) */
     else {score[0]='0'+alive[0];score[1]=' ';score[2]=':';score[3]=' ';score[4]='0'+alive[1];score[5]=0;}
     TagHud_Label(sTagHudRects[3].x+40,sTagHudRects[3].y+13,score,0.54f,64,white);Ps_Align(0);
     if(allies>0)TagHud_Label(left+3,sTagHudRects[0].y,"ALLIES",0.43f,80,cyan);
@@ -232,12 +251,14 @@ void TagBattle_DrawRoster(void) {
         else TagHud_Label(x+6,y+7*scale,"KO",0.4f,23,TagHud_Color(241,157,124));
         ++slot;
     }
-    x=right-enemies*28;
+    x=right-enemies*28-gaps*6;
     TagHud_Seat(label,"TARGET ",target);
     Ps_Align(2);TagHud_Label(right,sTagHudRects[1].y,label,0.46f,140,gold);Ps_Align(0);
     y=sTagHudRects[1].y;
-    for(i=0,slot=0;i<count;++i){
+    for(i=0,slot=0,prev=-1;i<count;++i){
         if(TagBattle_Allied(i,view))continue;
+        if(gaps&&prev>=0&&TagBattle_Squad(i)!=prev)x+=6;
+        prev=TagBattle_Squad(i);
         f32 sx=x+slot*28;
         u32 edge=i==target?gold:TagHud_Color(125,138,153);
         TagHud_Hex(sx,y+16,26,29,edge,edge);
@@ -251,7 +272,9 @@ void TagBattle_DrawRoster(void) {
     TagHud_Radar(sTagHudRects[2].x+41,sTagHudRects[2].y+61,target);
     Ps_Align(0);
     if(TagBattle_Spectating()){
-        TagHud_Number(label,TagBattle_Network()?"SPECTATING PLAYER ":"SPECTATING CPU ",TagBattle_TeamIndex(TagBattle_ViewActor())+1);
+        /* (a local Free for All: the number the roster above gives each CPU) */
+        if(!TagBattle_Network()&&TagBattle_FreeForAll())TagHud_Seat(label,"SPECTATING CPU ",TagBattle_ViewActor());
+        else TagHud_Number(label,TagBattle_Network()?"SPECTATING PLAYER ":"SPECTATING CPU ",TagBattle_TeamIndex(TagBattle_ViewActor())+1);
         TagHud_Label(Ps_Left()+12,410,label,.46f,230,gold);
         TagHud_Label(Ps_Left()+12,427,"L1 / R1  SWITCH TEAMMATE",.40f,230,white);
     }else TagHud_Label(Ps_Left()+12,427,TagBattle_Network()?"TAG TEAM ONLINE":"CPU PRACTICE",0.40f,140,TagHud_Color(186,215,222));

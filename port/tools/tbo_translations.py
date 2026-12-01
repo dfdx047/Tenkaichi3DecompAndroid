@@ -13,6 +13,9 @@ import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "port/src/spec_menu.c"] # (the lines of tbo_strings.py)
+# Lines another file hands these screens: the 2 vs 2 search's messages (tag_link.c q_set: the hosts' line shows them; its
+# protocol's words, in lower case, are left out)
+PICKED = [(ROOT / "port/src/gs/tag_link.c", re.compile(r"q_set\(\d+,(.*?)\);", re.S))]
 OUT = ROOT / "port/translations/tbo"
 
 # English: (Portuguese, Spanish)
@@ -584,6 +587,39 @@ LINES = {
     # a room code the service does not know (net_match.c: rooms of Dragon Net and of the PC service are apart)
     'There is no room with that code on Dragon Net. Check the code (it lasts ten minutes). A room made in PC mode does not show here: both players need the same service.': ('Não existe sala com esse código no Dragon Net. Confira o código (ele dura dez minutos). Se a sala foi criada no modo PC, ela não aparece aqui: os dois jogadores precisam usar o mesmo serviço.', 'No existe una sala con ese código en Dragon Net. Revisa el código (dura diez minutos). Si la sala se creó en modo PC, no aparece aquí: los dos jugadores necesitan el mismo servicio.'),
     'There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service.': ('Não existe sala com esse código no serviço do PC. Confira o código (ele dura dez minutos). Se a sala foi criada no Dragon Net, ela não aparece aqui: os dois jogadores precisam usar o mesmo serviço.', 'No existe una sala con ese código en el servicio de PC. Revisa el código (dura diez minutos). Si la sala se creó en Dragon Net, no aparece aquí: los dos jugadores necesitan el mismo servicio.'),
+    # the quick 2 vs 2 (its page, its line, and the search's messages from tag_link.c): these came out in English, or in
+    # the Tag Team room's language (its own setting) where its table had the same English
+    'Pairs are drawn: you and a partner against two rivals, 2 vs 2 as in the Tag Team.': ('As duplas são sorteadas: você e um parceiro contra dois rivais, 2 contra 2 como no Tag Team.', 'Las parejas se sortean: tú y un compañero contra dos rivales, 2 contra 2 como en el Tag Team.'),
+    'Four players, two teams of two: your partner and your rivals are drawn. The Tag Team room opens when the line is full.': ('Quatro jogadores, duas equipes de dois: seu parceiro e seus rivais são sorteados. A sala do Tag Team abre quando a fila completa.', 'Cuatro jugadores, dos equipos de dos: tu compañero y tus rivales se sortean. La sala del Tag Team se abre cuando la fila se completa.'),
+    'Waiting for four players. Triangle leaves the line.': ('Esperando quatro jogadores. Triângulo sai da fila.', 'Esperando a cuatro jugadores. Triángulo sale de la fila.'),
+    'Here we go! The room is opening.': ('Lá vamos nós! A sala está abrindo.', '¡Allá vamos! La sala se está abriendo.'),
+    '2 vs 2 Lobby': ('Sala 2 vs 2', 'Sala 2 vs 2'),
+    'Leave the line': ('Sair da fila', 'Salir de la fila'),
+    'NEW': ('NOVO', 'NUEVO'),
+    'HOW IT WORKS': ('COMO FUNCIONA', 'CÓMO FUNCIONA'),
+    'FOUR PLAYERS FORM THE LINE': ('QUATRO JOGADORES FORMAM A FILA', 'CUATRO JUGADORES FORMAN LA FILA'),
+    'PARTNER AND RIVALS ARE DRAWN': ('PARCEIRO E RIVAIS SÃO SORTEADOS', 'COMPAÑERO Y RIVALES SE SORTEAN'),
+    'THEN THE TAG TEAM ROOM OPENS': ('DEPOIS A SALA DO TAG TEAM ABRE', 'LUEGO SE ABRE LA SALA DEL TAG TEAM'),
+    '2 VS 2 LOBBY': ('SALA 2 VS 2', 'SALA 2 VS 2'),
+    'YOUR TEAM': ('SUA EQUIPE', 'TU EQUIPO'),
+    'RIVAL TEAM': ('EQUIPE RIVAL', 'EQUIPO RIVAL'),
+    'PARTNER': ('PARCEIRO', 'COMPAÑERO'),
+    'SEARCHING...': ('PROCURANDO...', 'BUSCANDO...'),
+    'MATCH FOUND! OPENING THE ROOM...': ('PARTIDA ENCONTRADA! ABRINDO A SALA...', '¡PARTIDA ENCONTRADA! ABRIENDO LA SALA...'),
+    '%d OF 4 PLAYERS': ('%d DE 4 JOGADORES', '%d DE 4 JUGADORES'),
+    'THE FIGHT STARTS WHEN THE TWO TEAMS ARE FULL': ('A LUTA COMEÇA COM AS DUAS EQUIPES COMPLETAS', 'EL COMBATE EMPIEZA CON LOS DOS EQUIPOS COMPLETOS'),
+    'The 2 vs 2 search could not start.': ('A busca do 2 contra 2 não pôde começar.', 'La búsqueda del 2 contra 2 no pudo empezar.'),
+    'The 2 vs 2 search ended.': ('A busca do 2 contra 2 terminou.', 'La búsqueda del 2 contra 2 terminó.'),
+    'The service does not take this version yet.': ('O serviço ainda não aceita esta versão.', 'El servicio aún no acepta esta versión.'),
+    'Too many searches from this network.': ('Buscas demais a partir desta rede.', 'Demasiadas búsquedas desde esta red.'),
+    'Online play is only for the official Dragon Rage.': ('O jogo online é só para o Dragon Rage oficial.', 'El juego en línea es solo para el Dragon Rage oficial.'),
+    'The service does not have the 2 vs 2 search yet.': ('O serviço ainda não tem a busca do 2 contra 2.', 'El servicio aún no tiene la búsqueda del 2 contra 2.'),
+    'The search was dropped. Try again.': ('A busca caiu. Tente de novo.', 'La búsqueda se cayó. Inténtalo de nuevo.'),
+    'The service refused the search.': ('O serviço recusou a busca.', 'El servicio rechazó la búsqueda.'),
+    'The online service gave an unexpected answer.': ('O serviço online deu uma resposta inesperada.', 'El servicio en línea dio una respuesta inesperada.'),
+    'The online service could not be reached.': ('Não foi possível falar com o serviço online.', 'No se pudo contactar con el servicio en línea.'),
+    'No online service is set for the 2 vs 2.': ('Nenhum serviço online está definido para o 2 contra 2.', 'No hay ningún servicio en línea definido para el 2 contra 2.'),
+    'The search could not start.': ('A busca não pôde começar.', 'La búsqueda no pudo empezar.'),
 }
 
 # Lines that are not words to translate: keys of the settings, the keypads' rows, names and codes.
@@ -602,6 +638,11 @@ def screen_lines():
     for l in re.findall(r'"((?:[^"\\]|\\.)*)"', s):
         if re.search(r"[A-Za-z]{2}", l) and l not in out:
             out.append(l)
+    for path, call in PICKED:  # (only those calls of that file: its other strings are its log's)
+        for m in call.finditer(path.read_text(encoding="utf-8")):
+            for l in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1)):
+                if re.match(r"[A-Z]", l) and l not in out:
+                    out.append(l)
     return out
 
 

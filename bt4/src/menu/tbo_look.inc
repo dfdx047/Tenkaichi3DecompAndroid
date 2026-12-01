@@ -2003,21 +2003,34 @@ static void Td_Tag(void) {
     {
         static char *labels[8] = {"Mode", "Team 1", "Team 2", "Time Limit", "Empty Slots", "CPU Difficulty", "Create Room", "Join Room"};
         static char *modes[4] = {"2 vs 2", "5 vs 5", "Free for All", "Custom Teams"};
-        s32 slot = 0;
+        s32 slot = 0, squads = Tb_TagSquads();
         Td_Window(40.0f, 230.0f, 2030.0f, 940.0f, sTb->tagLocal ? "LOCAL MATCH" : "CREATE MATCH");
         for (i = 0; i < 8; i++) {
             s32 ix = 0, tot = 1;
+            char *label = labels[i];
             if (i == 6) continue; /* (Create Room: the big button) */
-            if (sTb->tagPreset != 3 && (i == 1 || i == 2)) continue;
+            if (sTb->tagPreset != 3 && !squads && (i == 1 || i == 2)) continue;
             value[0] = 0;
             if (i == 0) { Ps_Copy(value, modes[sTb->tagPreset], 48); ix = sTb->tagPreset; tot = 4; }
-            if (i == 1 || i == 2) { sprintf(value, (char *)PortOnline_Text("%d slots"), i == 1 ? sTb->tagLeft : sTb->tagRight); ix = (i == 1 ? sTb->tagLeft : sTb->tagRight) - 1; tot = 5; }
+            if ((i == 1 || i == 2) && !squads) { sprintf(value, (char *)PortOnline_Text("%d slots"), i == 1 ? sTb->tagLeft : sTb->tagRight); ix = (i == 1 ? sTb->tagLeft : sTb->tagRight) - 1; tot = 5; }
+            if (i == 1 && squads) { /* (the Local Room's Free for All in teams, in Team 1's and Team 2's places: Tb_TagSquads) */
+                label = "Teams";
+                sprintf(value, "%d", (int)sTb->tagTeams);
+                ix = sTb->tagTeams - Tb_TagTeamsMin();
+                tot = Tb_TagTeamsMax() - Tb_TagTeamsMin() + 1;
+            }
+            if (i == 2 && squads) {
+                label = "Team Size";
+                sprintf(value, Tb_Fmt(sTb->tagTeamSize == 1 ? "%d fighter" : "%d fighters"), (int)sTb->tagTeamSize);
+                ix = sTb->tagTeamSize - 1;
+                tot = 5;
+            }
             if (i == 3) { Ps_Copy(value, sTagTime[sTb->time], 48); ix = sTb->time; tot = 5; }
             if (i == 4) { Ps_Copy(value, sTb->tagCPU ? "CPU" : "Open", 48); ix = !sTb->tagCPU; tot = 2; }
             if (i == 5) { Ps_Copy(value, sTagDifficulty[sTb->tagDifficulty], 48); ix = sTb->tagDifficulty; tot = 5; }
             {
                 f32 x0 = 110.0f + 965.0f * (f32)(slot % 2), y = 290.0f + 150.0f * (f32)(slot / 2);
-                Td_Option(x0, y, x0 + 905.0f, y + 126.0f, labels[i], i == 7 ? NULL : value, ix, tot, i == sTb->tagCur, i + 1,
+                Td_Option(x0, y, x0 + 905.0f, y + 126.0f, label, i == 7 ? NULL : value, ix, tot, i == sTb->tagCur, i + 1,
                           i == 0 ? "2 VS 2, 5 VS 5, FREE FOR ALL, CUSTOM" : NULL, 1);
             }
             slot++;
@@ -2027,6 +2040,14 @@ static void Td_Tag(void) {
 }
 
 static f32 sTdTagStep = 96.0f; /* the room's places, one from the next (pixels) */
+/* the colour of a team of a Local Room's Free for All in teams (Port_TagSquad): blue and red as Team 1 and 2, then
+   green, gold and violet */
+static u32 Td_SquadColor(s32 squad) {
+    static const u8 rgb[5][3] = {{60, 120, 255}, {255, 70, 60}, {70, 200, 90}, {240, 190, 40}, {170, 90, 240}};
+    const u8 *c = rgb[squad % 5];
+
+    return TD_RGB(c[0], c[1], c[2]);
+}
 static void Td_TagRoom(void) {
     static char line[128];
     s32 i, team, local = !strcmp(Port_TagCode(), "LOCAL0");
@@ -2064,7 +2085,7 @@ static void Td_TagRoom(void) {
     for (team = 0; team < 2; team++) {
         f32 x0 = team ? 1030.0f : 40.0f;
         u32 col = team ? TD_RGB(255, 70, 60) : TD_RGB(60, 120, 255);
-        Td_Window(x0, 230.0f, x0 + 950.0f, 800.0f, Port_TagFreeForAll() ? "FIGHTERS" : team ? "TEAM 2" : "TEAM 1");
+        Td_Window(x0, 230.0f, x0 + 950.0f, 800.0f, Port_TagSquad(0) >= 0 ? "TEAMS" : Port_TagFreeForAll() ? "FIGHTERS" : team ? "TEAM 2" : "TEAM 1");
         sprintf(line, Tb_Fmt(Port_TagTeamCount(team) == 1 ? "%d fighter" : "%d fighters"), Port_TagTeamCount(team));
         Td_Words(x0 + 900.0f, 236.0f, line, TD_C, 30.0f, TD_SKY(255), 2, 0.0f, 1);
         (void)col;
@@ -2076,9 +2097,9 @@ static void Td_TagRoom(void) {
     for (i = 0; i < Port_TagSlots(); i++) {
         const char *name = Port_TagPlayerName(i);
         s32 t = Port_TagTeam(i), k = Port_TagTeamIndex(i), occupied = name[0] != 0, cpu = Port_TagCPU(i);
-        s32 on = !sTb->tagRoomAction && i == sTb->tagRoomCur, moving = i == sTb->tagMoving;
+        s32 on = !sTb->tagRoomAction && i == sTb->tagRoomCur, moving = i == sTb->tagMoving, squad = Port_TagSquad(i);
         f32 step = sTdTagStep, h = step - 18.0f, y = 300.0f + step * (f32)k, x0 = t ? 1030.0f : 40.0f, p[8];
-        u32 col = t ? TD_RGB(255, 70, 60) : TD_RGB(60, 120, 255), dim = TD_RGB(90, 90, 130);
+        u32 col = squad >= 0 ? Td_SquadColor(squad) : t ? TD_RGB(255, 70, 60) : TD_RGB(60, 120, 255), dim = TD_RGB(90, 90, 130);
         static char tag[8];
 
         Td_Skew(p, x0 + 60.0f, y, x0 + 890.0f, y + h, 14.0f);
@@ -2089,8 +2110,13 @@ static void Td_TagRoom(void) {
             Td_Poly(p, 4, occupied && !cpu ? ((col & 0xFFFFFFu) | (0x2Du << 24)) : Td_Rgba(30, 30, 60, 220), Td_Rgba(14, 12, 40, 235));
             Td_Outline(p, 4, 3.0f, occupied && !cpu ? col : dim);
         }
-        Td_Rect(x0 + 90.0f, y + h * 0.18f, x0 + 170.0f, y + h * 0.82f, occupied && !cpu ? col : dim, occupied && !cpu ? col : dim);
-        sprintf(tag, "%dP", k + 1);
+        /* (a Free for All in teams: the box in the team's colour, with its number, on every place of the team) */
+        Td_Rect(x0 + 90.0f, y + h * 0.18f, x0 + 170.0f, y + h * 0.82f, squad >= 0 || (occupied && !cpu) ? col : dim, squad >= 0 || (occupied && !cpu) ? col : dim);
+        if (squad >= 0) {
+            sprintf(tag, "%d", (int)squad + 1);
+        } else {
+            sprintf(tag, "%dP", k + 1);
+        }
         Td_Words(x0 + 130.0f, y + h * 0.5f, tag, TD_B, 38.0f * (h < 60.0f ? h / 60.0f : 1.0f), Td_Ink(TD_RGB(255, 255, 255), TD_RGB(230, 230, 255), TD_NONE), 1, 0.0f, 1);
         if (cpu) {
             sprintf(line, "CPU %02d", k + 1);

@@ -63,6 +63,65 @@ static char *trim(char *s) {
     return s;
 }
 
+/* A stage file as the game reads it (stg_d_b.c, gfxm_e_d.c, eft_c.c; gs/stage_scale.cpp walks the same layout):
+   word 0 is the number of entries n, then come n + 1 byte offsets from the start of the file, entry i running from
+   offset i to offset i + 1 (an empty entry has two equal offsets). Entry 0 starts with the stage header (StgRelocHdr,
+   0x60 bytes), whose own offsets count words from the entry's start: the octree's at +0x50 and the texture file's
+   at +0x54 are followed as soon as it is relocated. The game checks none of it: a Wii stage (big-endian, so every
+   word reads as garbage) made BtlStage_Relocate write far outside the game's memory as the fight began (a log of
+   2026-11-29). The launcher makes the same test on import (Mods.kt, stageProblem). */
+#define STAGE_MIN_ENTRIES 24 /* the game reads the sizes of entries up to 0x17 (eft_c.c, the boundary wall) */
+#define STAGE_MAX_ENTRIES 64 /* (stage_scale.cpp takes the same range) */
+#define STAGE_HEADER_SIZE 0x60
+
+static unsigned long stage_word(const unsigned char *p, int swap) {
+    if (swap) {
+        return (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | p[3];
+    }
+    return (unsigned long)p[3] << 24 | (unsigned long)p[2] << 16 | (unsigned long)p[1] << 8 | p[0];
+}
+
+/* What is wrong with the header of an open stage file of `size` bytes, NULL when the game can relocate it.
+   `swap`: read its words as big-endian. */
+static const char *stage_check(FILE *fp, long size, int swap) {
+    unsigned char head[4 * (STAGE_MAX_ENTRIES + 2)];
+    unsigned char hdr[STAGE_HEADER_SIZE];
+    unsigned long n, i, ofs, prev, first = 0, second = 0, words;
+
+    if (size < 8 || fseek(fp, 0, SEEK_SET) != 0 || fread(head, 1, 4, fp) != 4) {
+        return "too short";
+    }
+    n = stage_word(head, swap);
+    if (n < STAGE_MIN_ENTRIES || n > STAGE_MAX_ENTRIES) {
+        return "entry count";
+    }
+    prev = 4 * (n + 2); /* the entries come after the table */
+    if ((long)prev > size || fread(head + 4, 4, n + 1, fp) != n + 1) {
+        return "too short";
+    }
+    for (i = 0; i <= n; i++) {
+        ofs = stage_word(head + 4 + 4 * i, swap) & ~3UL; /* (the game drops the low bits too) */
+        if (ofs < prev || ofs > (unsigned long)size) {
+            return "entry offsets";
+        }
+        if (i == 0) {
+            first = ofs;
+        } else if (i == 1) {
+            second = ofs;
+        }
+        prev = ofs;
+    }
+    if (second - first < STAGE_HEADER_SIZE || fseek(fp, (long)first, SEEK_SET) != 0 ||
+        fread(hdr, 1, sizeof(hdr), fp) != sizeof(hdr)) {
+        return "stage header";
+    }
+    words = ((unsigned long)size - first) / 4;
+    if (stage_word(hdr + 0x50, swap) >= words || stage_word(hdr + 0x54, swap) >= words) {
+        return "stage header offsets";
+    }
+    return NULL;
+}
+
 /* Adds one added stage: its next id, its display name, and the file aliases it needs. */
 static void add_stage(const char *file, const char *name) {
     int id, i;
@@ -77,16 +136,31 @@ static void add_stage(const char *file, const char *name) {
         }
     }
     {
-        /* its size decides the buffer the game loads stages into (Port_StageBufSize) */
+        /* its size decides the buffer the game loads stages into (Port_StageBufSize); a file whose header the game
+           cannot relocate is left out here, before it crashes the fight it is chosen for */
         char path[512];
         FILE *fp;
-        long size = 0;
+        long size;
+        const char *why;
+        int wii;
         snprintf(path, sizeof(path), "%s/%s", sDir, file);
         fp = fopen(path, "rb");
-        if (fp != NULL) {
-            fseek(fp, 0, SEEK_END);
-            size = ftell(fp);
-            fclose(fp);
+        if (fp == NULL) {
+            fprintf(stderr, "bt3: stages: %s cannot be opened: left out\n", file);
+            return;
+        }
+        fseek(fp, 0, SEEK_END);
+        size = ftell(fp);
+        why = stage_check(fp, size, 0);
+        wii = why != NULL && stage_check(fp, size, 1) == NULL;
+        fclose(fp);
+        if (wii) {
+            fprintf(stderr, "bt3: stages: %s is a Wii/big-endian stage, which the PS2 game cannot read: left out\n", file);
+            return;
+        }
+        if (why != NULL) {
+            fprintf(stderr, "bt3: stages: %s is not a stage file the game can read (%s): left out\n", file, why);
+            return;
         }
         if (size > PORT_STAGE_BUF_MAX) {
             fprintf(stderr, "bt3: stages: %s is %ld bytes, more than the %d a stage can have here: left out\n", file, size, PORT_STAGE_BUF_MAX);

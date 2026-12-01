@@ -544,7 +544,7 @@ int Match_HttpPost(const char *url, const char *json, char *out, size_t size) {
     out[0] = '\0';
     return http_post_native(url, json, NULL, out, size);
 }
-const char *Match_ServiceUrl(void) { return match_url(); }
+const char *Match_ServiceUrl(void) { return friendly_url(); }
 
 /* What the window says when the service lets only official releases in (its REQUIRE_KEY) and refused this program:
    `plain` for a program without a key, or with one the service does not know. */

@@ -413,6 +413,16 @@ static int cpu_fill,cpu_difficulty=2,local_room,ws_mode,ws_started,peer_mode;
 static int configured_ffa,configured_quick;
 void Port_TagModeOptions(int free_for_all,int quick){configured_ffa=free_for_all==1;configured_quick=quick==1;}
 int Port_TagFreeForAll(void){return state.free_for_all;}
+/* Local Room only: a Free for All fought in teams ("squads"). The room keeps its two columns (team 0 and 1: the
+ * lobby's two lists and the draft's two turns); a fighter's own team is its lobby slot divided by local_squad_size,
+ * counted from 0. 1: every fighter alone, the classic Free for All. Online rooms never use it: the wire format has
+ * no field for it, so their Free for All stays six fighters alone. */
+static int local_squad_size=1;
+int Port_TagSquadSize(void){return local_room&&state.free_for_all&&local_squad_size>1?local_squad_size:1;}
+int Port_TagSquad(int seat){
+    if(Port_TagSquadSize()<2||seat<0||seat>=TT_MAX_PLAYERS)return -1;
+    return state.players[seat].lobby_slot/local_squad_size;
+}
 int Port_TagQueueWaiting(int queue){
     int counts[3];unsigned long long content; /* (Supabase's discovery, or Dragon Net: tag_signal.h) */
     if(queue<0||queue>=3||Port_TagDataFingerprint(&content)!=1||!TagSignal_QueueCounts(content,counts))return -1;
@@ -650,7 +660,7 @@ void Port_TagOpen(int size,int limit,int delay,const char *name,uint64_t content
     if(local_room){
 
         Tt_Open(&state,member,name,size,content);state.time=limit;state.delay=delay;
-        Tt_SetMode(&state,member,state.epoch,configured_ffa);
+        Tt_SetMode(&state,member,state.epoch,configured_ffa);local_squad_size=1; /* (teams of a Free for All: Port_TagLocalSquads) */
 
         if(cpu_fill)Tt_FillCPU(&state,member,state.epoch,cpu_difficulty);
 
@@ -988,10 +998,28 @@ int Port_TagTeamSlots(int team){return Tt_TeamCount(&state,team,0);}
 
 int Port_TagTeams(int left,int right){
 
-    if(local_room)return Tt_SetTeams(&state,member,state.epoch,left,right)==TT_OK;
+    /* (two plain columns again: a Free for All laid out by Port_TagLocalSquads goes back to every fighter alone) */
+    if(local_room){int ok=Tt_SetTeams(&state,member,state.epoch,left,right)==TT_OK;if(ok)local_squad_size=1;return ok;}
 
     Port_TagCommand(TTW_TEAMS,left,right);return !error[0];
 
+}
+
+/* Lays a Local Room's Free for All out as `teams` teams of `size` fighters, up to TT_MAX_PLAYERS in all (size 1:
+ * every fighter alone; six of them is the room Tt_SetTeams(3,3) makes for the classic Free for All). The two columns
+ * take the teams in turn (1, 3, 5 on the left; 2, 4 on the right), a team's fighters one after the other: the lobby
+ * lists each team together, and its fighters start the fight side by side. 0: not done (an online room, no Free for
+ * All, or a layout out of range). */
+int Port_TagLocalSquads(int teams,int size){
+    int i,total=teams*size,left=0,rc;
+    if(!local_room||!state.free_for_all||size<1||size>TT_TEAM_MAX||teams<(size>1?2:3)||total>TT_MAX_PLAYERS)return 0;
+    if(size>1)for(i=0;i<total;++i)left+=!((i/size)&1);else left=(total+1)/2;
+    /* (Tt_SetTeams admits a Free for All of six only, as the online rooms have it) */
+    state.free_for_all=0;rc=Tt_SetTeams(&state,member,state.epoch,left,total-left);state.free_for_all=1;
+    if(rc!=TT_OK)return 0;
+    if(size>1)for(i=0;i<total;++i)state.players[i].team=(i/size)&1;
+    local_squad_size=size;
+    return 1;
 }
 
 int Port_TagSlot(int seat,int cpu,int difficulty){

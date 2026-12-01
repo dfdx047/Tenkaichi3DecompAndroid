@@ -1670,7 +1670,11 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
                60 pictures a second and 100% there, the cores near 1.8 GHz; a tighter target only made it hotter. */
             extern void GsAdpf_Frame(uint64_t workNs, uint64_t targetNs);
             extern int gsInterp; /* gs_draw.c: smooth motion: only the Vulkan back end draws it (GL reads the setting) */
-            GsAdpf_Frame(work, GsGpu_Enabled() && !GsGpu_BackendIsGl() && gsInterp > 0 ? 22244500ull : 26693400ull);
+            extern uint64_t gPortNetWaitNs;
+            /* (not the time spent waiting for the other players' inputs online, as BT3 does: told as work, it made the
+               system hold the clocks up for a thread that was only waiting, and online matches heated the phone) */
+            uint64_t netNow = gPortNetWaitNs < work ? gPortNetWaitNs : work;
+            GsAdpf_Frame(work - netNow, GsGpu_Enabled() && !GsGpu_BackendIsGl() && gsInterp > 0 ? 22244500ull : 26693400ull);
         }
         {   /* a frame over budget: where the time went and what was created in it (in an online match a frame of
                100 ms or more always, without BT3_GS_VERBOSE: the other player's copy waits for this one meanwhile;

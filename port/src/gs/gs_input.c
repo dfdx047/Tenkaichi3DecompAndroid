@@ -749,6 +749,31 @@ static void pads_refresh(void) {
     } else if (calls++ % (sIdCount == 0 ? 30u : 120u) != 0) { /* look for plugged and unplugged controllers */
         return;
     }
+    {   /* A controller SDL sees but makes no gamepad of (no mapping: a pad paired in its Switch, iOS, PC or keyboard
+           mode, without the A/B/X/Y keys of Android's) is never opened, and players' logs said nothing at all of it
+           ("no detecta mando Bluetooth", 1.1.0): named once, so a log tells "no pad" from "a pad in the wrong mode". */
+        static SDL_JoystickID said[16];
+        static int saidCount;
+        int nj = 0, j, s;
+        SDL_JoystickID *js = SDL_GetJoysticks(&nj);
+        for (j = 0; js != NULL && j < nj; j++) {
+            if (SDL_IsGamepad(js[j]) || SDL_IsJoystickVirtual(js[j])) {
+                continue;
+            }
+            for (s = 0; s < saidCount && said[s] != js[j]; s++) {
+            }
+            if (s < saidCount) {
+                continue;
+            }
+            if (saidCount < (int)(sizeof(said) / sizeof(said[0]))) {
+                said[saidCount++] = js[j];
+            }
+            fprintf(stderr, "bt3: controller not used (no gamepad mapping; on Android pair it in its Android/X-input mode): %s (%04x:%04x)\n",
+                    SDL_GetJoystickNameForID(js[j]) ? SDL_GetJoystickNameForID(js[j]) : "?", SDL_GetJoystickVendorForID(js[j]),
+                    SDL_GetJoystickProductForID(js[j]));
+        }
+        SDL_free(js);
+    }
     ids = SDL_GetGamepads(&n);
     sIdCount = 0;
     for (i = 0; ids != NULL && i < n && sIdCount < MAX_PADS; i++) {

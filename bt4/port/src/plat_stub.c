@@ -141,8 +141,13 @@ void Port_GameSpeedSet(int percent) {
     }
 }
 int Port_SpeedMilli(void) {
-    extern int Port_TagBattleRenderActive(void);
-    if(Port_TagBattleRenderActive())return 1140;
+    extern int Port_TagBattleRenderActive(void),Port_TagNetwork(void);
+    /* An online Tag room's clock is the room's: its host commits 34.2 steps a second (gs/tag_team_p2p.cpp,
+       cloudflare/session.mjs), the same on every copy. The Local Room ("LOCAL0") and a room with one human against
+       CPUs (its input is scheduled here, not by the room: tag_team_net.c solo_cpu_fight) have no other clock than
+       this one: the player's own speed, as BT3's Tag Team off line. */
+    extern int Port_TagLocalBattle(void);
+    if(Port_TagBattleRenderActive()&&Port_TagNetwork()&&!Port_TagLocalBattle())return 1140;
     return Port_NetSession() || Port_NetActive() ? Port_NetSpeedMilli() : Port_GameSpeed() * 10;
 }
 /* BT3_LAG_LOG=1: when things happen in a tick, in microseconds since the start: V a vertical blank (after its wait),

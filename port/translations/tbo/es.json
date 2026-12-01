@@ -1986,6 +1986,130 @@
     "tbo/495": {
       "original": "There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service.",
       "text": "No existe una sala con ese código en el servicio de PC. Revisa el código (dura diez minutos). Si la sala se creó en Dragon Net, no aparece aquí: los dos jugadores necesitan el mismo servicio."
+    },
+    "tbo/496": {
+      "original": "Pairs are drawn: you and a partner against two rivals, 2 vs 2 as in the Tag Team.",
+      "text": "Las parejas se sortean: tú y un compañero contra dos rivales, 2 contra 2 como en el Tag Team."
+    },
+    "tbo/497": {
+      "original": "Four players, two teams of two: your partner and your rivals are drawn. The Tag Team room opens when the line is full.",
+      "text": "Cuatro jugadores, dos equipos de dos: tu compañero y tus rivales se sortean. La sala del Tag Team se abre cuando la fila se completa."
+    },
+    "tbo/498": {
+      "original": "Waiting for four players. Triangle leaves the line.",
+      "text": "Esperando a cuatro jugadores. Triángulo sale de la fila."
+    },
+    "tbo/499": {
+      "original": "Here we go! The room is opening.",
+      "text": "¡Allá vamos! La sala se está abriendo."
+    },
+    "tbo/500": {
+      "original": "2 vs 2 Lobby",
+      "text": "Sala 2 vs 2"
+    },
+    "tbo/501": {
+      "original": "Leave the line",
+      "text": "Salir de la fila"
+    },
+    "tbo/502": {
+      "original": "NEW",
+      "text": "NUEVO"
+    },
+    "tbo/503": {
+      "original": "HOW IT WORKS",
+      "text": "CÓMO FUNCIONA"
+    },
+    "tbo/504": {
+      "original": "FOUR PLAYERS FORM THE LINE",
+      "text": "CUATRO JUGADORES FORMAN LA FILA"
+    },
+    "tbo/505": {
+      "original": "PARTNER AND RIVALS ARE DRAWN",
+      "text": "COMPAÑERO Y RIVALES SE SORTEAN"
+    },
+    "tbo/506": {
+      "original": "THEN THE TAG TEAM ROOM OPENS",
+      "text": "LUEGO SE ABRE LA SALA DEL TAG TEAM"
+    },
+    "tbo/507": {
+      "original": "2 VS 2 LOBBY",
+      "text": "SALA 2 VS 2"
+    },
+    "tbo/508": {
+      "original": "YOUR TEAM",
+      "text": "TU EQUIPO"
+    },
+    "tbo/509": {
+      "original": "RIVAL TEAM",
+      "text": "EQUIPO RIVAL"
+    },
+    "tbo/510": {
+      "original": "PARTNER",
+      "text": "COMPAÑERO"
+    },
+    "tbo/511": {
+      "original": "SEARCHING...",
+      "text": "BUSCANDO..."
+    },
+    "tbo/512": {
+      "original": "MATCH FOUND! OPENING THE ROOM...",
+      "text": "¡PARTIDA ENCONTRADA! ABRIENDO LA SALA..."
+    },
+    "tbo/513": {
+      "original": "%d OF 4 PLAYERS",
+      "text": "%d DE 4 JUGADORES"
+    },
+    "tbo/514": {
+      "original": "THE FIGHT STARTS WHEN THE TWO TEAMS ARE FULL",
+      "text": "EL COMBATE EMPIEZA CON LOS DOS EQUIPOS COMPLETOS"
+    },
+    "tbo/515": {
+      "original": "The 2 vs 2 search could not start.",
+      "text": "La búsqueda del 2 contra 2 no pudo empezar."
+    },
+    "tbo/516": {
+      "original": "The 2 vs 2 search ended.",
+      "text": "La búsqueda del 2 contra 2 terminó."
+    },
+    "tbo/517": {
+      "original": "The service does not take this version yet.",
+      "text": "El servicio aún no acepta esta versión."
+    },
+    "tbo/518": {
+      "original": "Too many searches from this network.",
+      "text": "Demasiadas búsquedas desde esta red."
+    },
+    "tbo/519": {
+      "original": "Online play is only for the official Dragon Rage.",
+      "text": "El juego en línea es solo para el Dragon Rage oficial."
+    },
+    "tbo/520": {
+      "original": "The service does not have the 2 vs 2 search yet.",
+      "text": "El servicio aún no tiene la búsqueda del 2 contra 2."
+    },
+    "tbo/521": {
+      "original": "The search was dropped. Try again.",
+      "text": "La búsqueda se cayó. Inténtalo de nuevo."
+    },
+    "tbo/522": {
+      "original": "The service refused the search.",
+      "text": "El servicio rechazó la búsqueda."
+    },
+    "tbo/523": {
+      "original": "The online service gave an unexpected answer.",
+      "text": "El servicio en línea dio una respuesta inesperada."
+    },
+    "tbo/524": {
+      "original": "The online service could not be reached.",
+      "text": "No se pudo contactar con el servicio en línea."
+    },
+    "tbo/525": {
+      "original": "No online service is set for the 2 vs 2.",
+      "text": "No hay ningún servicio en línea definido para el 2 contra 2."
+    },
+    "tbo/526": {
+      "original": "The search could not start.",
+      "text": "La búsqueda no pudo empezar."
     }
   }
 }

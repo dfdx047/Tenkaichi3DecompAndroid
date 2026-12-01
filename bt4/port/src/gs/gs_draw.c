@@ -195,11 +195,27 @@ extern void GsAstc_Queue(const char *src);
 /* How many decoded textures are kept. When full, all not used for two seconds go in one sweep. The game keeps
    rewriting its texture memory, so in a fight the count climbs by hundreds every few seconds: on Android a smaller
    cache keeps the GPU memory lower (phones share it with everything else) and each sweep shorter (a sweep of
-   thousands of textures in one frame is a stutter). With a texture pack on, the whole cache, as before. */
+   thousands of textures in one frame is a stutter). With a texture pack on, the whole cache, as before.
+   Lite mode (setting "dr_lite": what the launcher turns on for the weakest GPUs, Mali-G52 and Mali-G57 with few
+   cores) keeps half as many, and 384 MB at most: a TECNO KI5k (Mali-G57) ran out of memory with ~3000 kept in a long
+   fight, its driver could make no more textures and the game crashed (1.1.0). And once the driver could not make one,
+   on any machine, at most 3/4 of what was kept then (tex_cap_cut): the next new texture sweeps down to it. */
+static int sTexCapCut; /* (0: no such cap) */
 #ifdef __ANDROID__
-#define TEX_CAP (sTexPackOn && TexPack_Count() != 0 ? MAX_TEX : 3072) /* (a pack's textures come from storage: kept longer) */
+static int tex_lite(void) {
+    static int lite = -1;
+    if (lite < 0) {
+        lite = Port_Setting("dr_lite", 0) != 0;
+    }
+    return lite;
+}
+static int tex_cap(int packOn) {
+    int cap = packOn ? MAX_TEX : tex_lite() ? 1536 : 3072; /* (a pack's textures come from storage: kept longer) */
+    return sTexCapCut != 0 && sTexCapCut < cap ? sTexCapCut : cap;
+}
+#define TEX_CAP tex_cap(sTexPackOn && TexPack_Count() != 0)
 #else
-#define TEX_CAP MAX_TEX
+#define TEX_CAP (sTexCapCut != 0 ? sTexCapCut : MAX_TEX)
 #endif
 /* and how much GPU memory they may take: a texture pack's replacements can be megabytes each */
 #ifdef __ANDROID__
@@ -212,10 +228,14 @@ static unsigned long long tex_bytes_cap(void) {
         long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
         unsigned long long ram = pages > 0 && size > 0 ? (unsigned long long)pages * (unsigned long long)size : 0;
         cap = ram == 0 ? (768ull << 20) : ram <= (4500ull << 20) ? (384ull << 20) : ram <= (6500ull << 20) ? (512ull << 20) : (768ull << 20);
+        if (tex_lite() && cap > (384ull << 20)) {
+            cap = 384ull << 20; /* (Lite mode: as a phone of 4 GB, see TEX_CAP) */
+        }
         if (getenv("BT3_TEX_MB") != NULL && atoi(getenv("BT3_TEX_MB")) > 0) {
             cap = (unsigned long long)atoi(getenv("BT3_TEX_MB")) << 20;
         }
-        fprintf(stderr, "bt3: texture cache: up to %llu MB (%llu MB of memory)\n", cap >> 20, ram >> 20);
+        fprintf(stderr, "bt3: texture cache: up to %llu MB and %d textures (%llu MB of memory%s)\n", cap >> 20, tex_cap(0), ram >> 20,
+                tex_lite() ? ", Lite mode" : "");
     }
     return cap;
 }
@@ -1697,6 +1717,19 @@ static void chip_scale2x(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *
     }
 }
 
+/* The driver could make no texture (out of memory: SDL then gives none instead of crashing, as it did in a TECNO
+   KI5k's fight, port/third_party/sdl3-patches/vulkan-texture-null-command-buffer.patch). That one is drawn white,
+   and the cache keeps at most 3/4 of what it holds now (TEX_CAP), down to 512: what the sweep frees is what lets
+   the driver make the next ones. */
+static void tex_cap_cut(void) {
+    int cut = gsTexCount * 3 / 4 > 512 ? gsTexCount * 3 / 4 : 512;
+    if (sTexCapCut == 0 || cut < sTexCapCut) {
+        sTexCapCut = cut;
+        fprintf(stderr, "bt3: texture cache: the graphics driver made no texture with %d kept (%s): at most %d from now on\n",
+                gsTexCount, SDL_GetError(), cut);
+    }
+}
+
 static GsTex texture_get(int ctx, int menuHd) {
     uint64_t t0 = gGs.tex0[ctx] & 0x1FFFFFFFFFFFFFFFull, texa = gGs.texa;
     uint32_t tbp = t0 & 0x3FFF, tbw = (t0 >> 14) & 0x3F, psm = (t0 >> 20) & 0x3F, tw = 1u << ((t0 >> 26) & 15), th = 1u << ((t0 >> 30) & 15);
@@ -1950,6 +1983,9 @@ static GsTex texture_get(int ctx, int menuHd) {
     t = &sTex[gsTexCount];
     t->tex = replaced ? pack_texture(&pack) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
     if (t->tex == 0) {
+        if (!replaced) { /* (RGBA8 is always supported: the driver is out of memory; a pack's format may just not be) */
+            tex_cap_cut();
+        }
         free(px);
         return gsWhite;
     }
@@ -2028,14 +2064,15 @@ static GsTex clut_texture(uint32_t cbp) {
     }
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
+        sCluts[old].tex = 0; /* (until the new one is made: when it is not, the slot must not hand out the old one) */
     }
     upload = malloc(sizeof(px));
-    memcpy(upload, px, sizeof(px));
-    tex = sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1);
+    tex = upload != NULL ? sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1) : 0;
     if (tex == 0) {
         free(upload);
         return 0;
     }
+    memcpy(upload, px, sizeof(px));
     sBackend->texUpload(tex, 0, 256, 1, GS_TEXFMT_RGBA8, upload, sizeof(px));
     sCluts[old].tex = tex;
     sCluts[old].hash = hash;
@@ -3649,7 +3686,13 @@ static void screen_scale_session(void) {
     fprintf(stderr, "bt3: online session %s: the online screens' resolution %s\n", aside ? "began" : "ended", aside ? "set aside" : "again");
 }
 
+void Port_TagLiteUpdate(int fight);
 static int scale_apply(void) {
+    { /* (BT4: the Tag Team's light graphics follow its fights from here, between two frames; BT3's Tag Team update
+         calls it, BT4's battle code never did, so the launcher's switch did nothing in BT4 until 1.1.0) */
+        extern int Port_TagBattleRenderActive(void); /* tag_team_net.c */
+        Port_TagLiteUpdate(Port_TagBattleRenderActive());
+    }
     screen_scale_session();
     if (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) {
         gsPendingScale4 = 0;
@@ -3996,7 +4039,8 @@ void GsDraw_ScreenScaleCap(int cap4);
 /* From the Tag Team's update, every blank of a fight (fight = 1), and at its end (0). */
 void Port_TagLiteUpdate(int fight) {
     int on;
-    gPortTagFight = fight;
+    /* (BT4: only the light graphics follow the fight here. gPortTagFight, BT3's own Tag look (Port_TagDown: a softer
+       toon layer), stays off as BT4 always had it: the switch must not change how a fight with it off looks.) */
     if (sTagLite < 0) {
         sTagLite = Port_Setting("tag_lite", 0) != 0;
     }
@@ -6386,10 +6430,25 @@ static void interp_forget(void) {
     sInterpViewLoaded = -1;
 }
 static int sInterpCap = 8;
+static unsigned sInterpLate; /* ticks in a row the game itself was more than a blank behind with in-between pictures */
+
+/* The player chose smooth motion or ZeroFG again (ui_android.inc): measured from the full count, not from a cap a
+   heavy scene left. */
+void GsGpu_InterpReset(void) {
+    sInterpCap = 8;
+    sInterpCostNs = 0;
+    sInterpLate = 0;
+}
 
 static void interp_cost(uint64_t ns) {
-    static int said;
+    extern int Port_PaceBehindUs(void);         /* plat_stub.c */
+    extern unsigned long long Port_BlankNs(void);
+    static int told;
     int was = sInterpCap;
+    /* What the pictures of a tick may take. With the render thread they have nearly all of it, as the game computes
+       the next tick beside them; 70% was the one-thread budget and cut a Galaxy S22 to 30 pictures a second for ~50 s
+       at 100% speed (a picture in 11.7 ms, 1.1.0). */
+    uint64_t budget = gsOnRenderThread ? 33366700ull * 9 / 10 : 33366700ull * 7 / 10;
 
     {   /* Not the first pictures of a run: they create the pipelines and load what the first screens need, and
            took long enough on any machine to switch the in-between pictures off for a moment and say so (seen in
@@ -6407,18 +6466,28 @@ static void interp_cost(uint64_t ns) {
     if (getenv("BT3_INTERP_NOCAP") != NULL) {
         return;
     }
-    /* down when the pictures take more than 70% of the tick (the rest is the game's own work), up again when one
-       step more would take less than half of it */
-    while (sInterpCap > 1 && sInterpCostNs * (uint64_t)sInterpCap > 33366700ull * 7 / 10) {
+    /* down when the pictures take more than the budget, or when the game itself stays more than a blank behind
+       its grid for ~half a second with in-between pictures (they are what slows it: a Poco F7 fought at 78-88% with
+       two pictures a tick and at 94-97% with one, 1.1.0; frame skipping, when on, catches up first and this does not
+       come); up again when one step more would take less than 70% of the budget and the game is on time */
+    while (sInterpCap > 1 && sInterpCostNs * (uint64_t)sInterpCap > budget) {
         sInterpCap /= 2;
     }
-    if (sInterpCap == was && sInterpCap < 8 && sInterpCostNs * (uint64_t)sInterpCap * 2 < 33366700ull / 2) {
+    sInterpLate = sInterpCap > 1 && Port_PaceBehindUs() > (int)(Port_BlankNs() / 1000ull) ? sInterpLate + 1 : 0;
+    if (sInterpLate >= 30) {
+        sInterpCap /= 2;
+        sInterpLate = 0;
+    }
+    if (sInterpCap == was && sInterpCap < 8 && sInterpLate == 0 && sInterpCostNs * (uint64_t)sInterpCap * 2 < budget * 7 / 10) {
         sInterpCap *= 2;
     }
-    if (sInterpCap < was && sInterpCap < interp_steps() && !said) {
-        said = 1;
-        fprintf(stderr, "bt3: smooth motion: this machine shows a picture in %.1f ms; fewer in-between pictures are shown while that lasts\n",
-                (double)sInterpCostNs / 1000000.0);
+    /* every change that matters to what is shown (a cap above the steps asked for changes nothing): the swinging
+       players report; at most 40 lines a run */
+    if (sInterpCap != was && (sInterpCap < interp_steps() || was < interp_steps()) && told < 40) {
+        told++;
+        fprintf(stderr, "bt3: smooth motion: at most %d pictures a tick now (a picture in %.1f ms, the game %s)%s\n", sInterpCap,
+                (double)sInterpCostNs / 1000000.0, sInterpCap > was ? "on time" : "behind or the pictures too slow",
+                told == 40 ? "; no more of these lines" : "");
     }
 }
 
@@ -6616,14 +6685,47 @@ void GsDraw_FrameSkipSet(int on) {
     Port_SettingSave("frame_skip", sSkipOn);
 }
 
+/* The game's own pace (100%), beside plat_stub.c's grid, which runs at the speed chosen: when its coming vertical
+ * blank is due at that pace. Above 100% at the player's own speed, ticks are left out only to keep up with this one,
+ * never to reach the faster grid: BT3 on a moto g31 at "Game speed" 150% (its menus too) left out up to four ticks in
+ * five for it, a slideshow (1.1.0); there the game now goes as fast as it shows its pictures. Never more than a blank
+ * ahead (time to spare in an easy scene is no credit for a heavy one after it); a tenth of a second behind (a
+ * loading, a pause) starts it again from now, as the grid does. */
+static uint64_t sOwnNext;
+static unsigned sOwnBlanks;
+
+static int own_pace_behind_us(void) {
+    extern unsigned gPortLiveBlanks; /* plat_stub.c: the blanks the game went through (not re-runs) */
+    const uint64_t blank = 16683350ull; /* (plat_stub.c BLANK_NS at 1000) */
+    uint64_t t = gpu_now();
+
+    sOwnNext += (uint64_t)(gPortLiveBlanks - sOwnBlanks) * blank;
+    sOwnBlanks = gPortLiveBlanks;
+    if (sOwnNext > t + blank || (t > sOwnNext && t - sOwnNext >= 100000000ull)) {
+        sOwnNext = t + blank;
+    }
+    return t > sOwnNext ? (int)((t - sOwnNext) / 1000ull) : 0;
+}
+
 static void skip_decide(void) {
     extern int Port_PaceBehindUs(void);        /* plat_stub.c */
+    extern int Port_SpeedMilli(void);          /* plat_stub.c: online the match's or the Tag room's, else the player's */
+    extern int Port_NetSession(void);          /* net.c */
+    extern int Port_TagNetwork(void), Port_TagLocalBattle(void); /* tag_team_net.c */
     extern volatile int gPortNetWindowClose;   /* (any picture the settings or online window waits for is shown) */
     extern int gPortOverlayOpen;
     extern int Port_TagCatchup(void);
-    int behind = Port_PaceBehindUs();
-    int skip = GsDraw_FrameSkip() && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
-               behind > (int)(Port_BlankNs() / 1000ull) && sSkipRun < 4;
+    int behind = Port_PaceBehindUs(), late = (int)(Port_BlankNs() / 1000ull), own = own_pace_behind_us();
+    int skip;
+
+    /* (online, a match or a Tag room: its pace, as before; the Local Room and a fight against CPUs are the player's) */
+    if (Port_SpeedMilli() > 1000 && !Port_NetSession() && !Port_NetActive() &&
+        !(Port_TagBattleRenderActive() && Port_TagNetwork() && !Port_TagLocalBattle())) {
+        behind = own;
+        late = 16683;
+    }
+    skip = GsDraw_FrameSkip() && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
+           behind > late && sSkipRun < 4;
 
     /* Consume every authoritative simulation step after a local stall, but
      * render one complete picture per five steps while catching up. This is

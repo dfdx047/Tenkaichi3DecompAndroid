@@ -1,0 +1,15 @@
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -7076,6 +7076,12 @@
+     // is fully initialized before any Submit that could trigger defrag.
+     {
+         VulkanCommandBuffer *barrierCommandBuffer = (VulkanCommandBuffer *)VULKAN_AcquireCommandBuffer((SDL_GPURenderer *)renderer);
++        if (barrierCommandBuffer == NULL) {
++            /* Dragon Rage: the driver is out of memory (no command buffer): the barrier below read through NULL and
++               crashed the game; the caller gets no texture instead */
++            VULKAN_ReleaseTexture((SDL_GPURenderer *)renderer, (SDL_GPUTexture *)container);
++            return NULL;
++        }
+         VULKAN_INTERNAL_TextureTransitionToDefaultUsage(
+             renderer,
+             barrierCommandBuffer,

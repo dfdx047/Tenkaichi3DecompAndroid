@@ -20,8 +20,12 @@ u16 *TagBattle_ResultText(s32 id) {
     case 0x7110:
         if(TagBattle_FreeForAll()){
             extern const char *Port_TagPlayerName(s32);
+            extern s32 TagBattle_Squads(void),TagBattle_Squad(s32);
             static char title[96];s32 winner=TagBattle_WinningActor();
             if(winner<0)text=en?"DRAW":"EMPATE";
+            else if(TagBattle_Squads()){ /* (a Local Room's Free for All in teams: the winner's team, as the lobby numbered it) */
+                snprintf(title,sizeof(title),en?"TEAM %d WINS":"GANA EL EQUIPO %d",(int)TagBattle_Squad(winner)+1);text=title;
+            }
             else {
                 const char *name=Port_TagPlayerName(winner);char cpu[20];
                 if(!name[0]){snprintf(cpu,sizeof(cpu),"CPU %02d",winner+1);name=cpu;}
@@ -75,6 +79,12 @@ void TagBattle_ResultBegin(void) {
     {extern void DemoCam_Reset(void);DemoCam_Reset();}
     TagBattle_ResultNativeBegin();
     if(getenv("BT4_TAG_RESULT_TEST"))printf("tag result: winner=%d opened native=1 options=3\n",sTagResultWinner);
+    if(getenv("BT4_TAG_LOCAL_TEST")&&TagBattle_FreeForAll()){ /* (the title as the result shows it) */
+        u16 *title=TagBattle_ResultText(0x7110);char text[128];s32 i;
+        for(i=0;title[i]&&i<127;++i)text[i]=(char)title[i];
+        text[i]=0;
+        fprintf(stderr,"tag local: free for all result winner actor=%d title=%s\n",(int)TagBattle_WinningActor(),text);
+    }
 }
 s32 TagBattle_ResultUpdate(void) {
     const char *test=getenv("BT4_TAG_RESULT_TEST");

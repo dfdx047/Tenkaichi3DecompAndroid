@@ -13,6 +13,7 @@ extern int TagBattle_Active(void);
 #endif
 extern s32 TagBattle_Count(void);
 extern s32 BtlCharApi_GetHp(s32 actor);
+extern s32 TagBattle_Allied(s32 a, s32 b);
 
 /* ---- Skill-list text of the pause menu, 0x215420-0x216AC0 ----
  * The list is a UTF-16 script. Every line starts with two characters whose second one is a hex digit (a mask
@@ -1309,9 +1310,14 @@ s32 BtlSeq_CheckBattleEnd(void) {
 
     if(TagBattle_FreeForAll() && (result->winner&7)){
         /* Native two-sided KO flags do not identify the surviving FFA actor.
-         * Resolve that actor even if the native result was already set. */
-        s32 a,alive=0,last=-1;
-        for(a=0;a<TagBattle_Count();++a)if(BtlCharApi_GetHp(a)>0){++alive;last=a;}
+         * Resolve that actor even if the native result was already set.
+         * A Local Room's FFA in teams counts each team once (at its first
+         * standing fighter): it ends when one team is left. */
+        s32 a,b,alive=0,last=-1;
+        for(a=0;a<TagBattle_Count();++a)if(BtlCharApi_GetHp(a)>0){
+            for(b=0;b<a;++b)if(BtlCharApi_GetHp(b)>0&&TagBattle_Allied(a,b))break;
+            if(b==a){++alive;last=a;}
+        }
         if(alive<=1){
             TagBattle_SetWinningActor(last);
             result->reason=BTL_REASON_KO;
@@ -1340,8 +1346,14 @@ s32 BtlSeq_CheckBattleEnd(void) {
     timeUp = BtlSeq_TickClocksExt();
     if(TagBattle_FreeForAll()){
         s32 actor,alive=0,best=-1,hpBest=-1,tied=0;
-        for(actor=0;actor<TagBattle_Count();++actor){s32 hp=BtlCharApi_GetHp(actor);
-            if(hp>0){++alive;if(hp>hpBest){hpBest=hp;best=actor;tied=0;}else if(hp==hpBest)tied=1;}}
+        /* Each fighter alone, or in a Local Room's FFA in teams each team: its
+         * health is its standing fighters' together, counted at its first. */
+        for(actor=0;actor<TagBattle_Count();++actor){s32 hp=BtlCharApi_GetHp(actor),b;
+            if(hp<=0)continue;
+            for(b=0;b<actor;++b)if(BtlCharApi_GetHp(b)>0&&TagBattle_Allied(actor,b))break;
+            if(b<actor)continue;
+            for(b=actor+1;b<TagBattle_Count();++b)if(BtlCharApi_GetHp(b)>0&&TagBattle_Allied(actor,b))hp+=BtlCharApi_GetHp(b);
+            ++alive;if(hp>hpBest){hpBest=hp;best=actor;tied=0;}else if(hp==hpBest)tied=1;}
         if(timeUp||alive<=1){
             if(tied)best=-1;
             TagBattle_SetWinningActor(best);

@@ -37,8 +37,16 @@ extern void BtlScript_Restart(void);
 extern void BtlScript_Free(void);
 static s32 sTagActors = 2;
 static s32 sTagFreeForAll,sTagWinningActor=-1;
+/* A Local Room's Free for All fought in teams ("squads", Port_TagLocalSquads): each actor's team, numbered as the
+ * room's lobby numbers it from 0. sTagSquads 0: every fighter alone, the classic Free for All (and always online). */
+static s32 sTagSquads,sTagSquad[10];
 s32 TagBattle_FreeForAll(void){return sTagFreeForAll && TagBattle_Active();}
-s32 TagBattle_Allied(s32 a,s32 b){return sTagFreeForAll?a==b:TagBattle_Team(a)==TagBattle_Team(b);}
+s32 TagBattle_Squads(void){return sTagSquads && TagBattle_FreeForAll();}
+s32 TagBattle_Squad(s32 a){return sTagSquads&&a>=0&&a<sTagActors?sTagSquad[a]:a;}
+s32 TagBattle_Allied(s32 a,s32 b){
+    if(sTagFreeForAll&&sTagSquads&&a>=0&&b>=0&&a<sTagActors&&b<sTagActors)return sTagSquad[a]==sTagSquad[b];
+    return sTagFreeForAll?a==b:TagBattle_Team(a)==TagBattle_Team(b);
+}
 s32 TagBattle_WinningActor(void){return sTagWinningActor;}
 void TagBattle_SetWinningActor(s32 actor){sTagWinningActor=actor;}
 static BattleSide sTagSides[8];
@@ -71,8 +79,10 @@ s32 TagBattle_Team(s32 a){return a>=0&&a<sTagActors?sTagTeams[a]:a&1;}
 s32 TagBattle_TeamIndex(s32 a){s32 i,n=0;for(i=0;i<a;++i)if(TagBattle_Team(i)==TagBattle_Team(a))++n;return n;}
 s32 TagBattle_TeamCount(s32 t){s32 i,n=0;for(i=0;i<sTagActors;++i)if(TagBattle_Team(i)==t)++n;return n;}
 static s32 TagBattle_FirstEnemy(s32 a){
-    s32 i,index=0,n=sTagFreeForAll?sTagActors-1:TagBattle_TeamCount(1-TagBattle_Team(a));
-    s32 wanted=n?TagBattle_TeamIndex(a)%n:0;
+    s32 i,index=0,n=0,wanted;
+    /* (the other team; in a Free for All everyone else, or everyone outside the actor's own team) */
+    if(sTagFreeForAll){for(i=0;i<sTagActors;++i)n+=!TagBattle_Allied(i,a);}else n=TagBattle_TeamCount(1-TagBattle_Team(a));
+    wanted=n?TagBattle_TeamIndex(a)%n:0;
     for(i=0;i<sTagActors;++i)if(!TagBattle_Allied(i,a)&&index++==wanted)return i;
     return a^1;
 }
@@ -89,9 +99,12 @@ void TagBattle_UpdateSpectator(s32 dir){
     if(BtlCharApi_GetHp(sTagLocalActor)>0){sTagViewActor=sTagLocalActor;return;}
     start=sTagViewActor;
     if(dir || BtlCharApi_GetHp(start)<=0){
+        s32 pass,found=0;
         if(!dir)dir=1;
+        /* A Free for All in teams watches the player's own team first, then, once it is out, anyone still standing. */
+        for(pass=sTagSquads?0:1;pass<2&&!found;++pass)
         for(i=1;i<=sTagActors;++i){s32 a=(start+dir*i+sTagActors*2)%sTagActors;
-            if((sTagFreeForAll || TagBattle_Allied(a,sTagLocalActor)) && BtlCharApi_GetHp(a)>0){sTagViewActor=a;break;}}
+            if((pass?(sTagFreeForAll || TagBattle_Allied(a,sTagLocalActor)):TagBattle_Allied(a,sTagLocalActor)) && BtlCharApi_GetHp(a)>0){sTagViewActor=a;found=1;break;}}
     }
     if(old!=sTagViewActor && getenv("BT4_RENDER_TEST"))fprintf(stderr,"tag spectator: from=%d viewing=%d alive=1\n",old,sTagViewActor);
 }
@@ -237,6 +250,9 @@ s32 TagBattle_ConfigureLocal(void) {
     Battle_ClearWork();sTagActors=count;sTagLocal=1;sTagLocalActor=Port_TagSeat();
     if(network){sTagStage=Port_TagStage();sTagBgm=Port_TagBgm();}
     {extern int Port_TagFreeForAll(void);sTagFreeForAll=Port_TagFreeForAll();sTagWinningActor=-1;}
+    /* A Local Room's Free for All in teams: each fighter's team as the lobby showed it (an online room has none). */
+    {extern int Port_TagSquad(int);sTagSquads=sTagFreeForAll&&!network&&Port_TagSquad(0)>=0;
+     for(i=0;i<count;++i)sTagSquad[i]=sTagSquads?Port_TagSquad(i):i;}
     for(i=0;i<count;++i)sTagTeams[i]=Port_TagTeam(i);TagBattle_ResetPairs();memset(sTagSides,0,sizeof(sTagSides));
     sTagPresentation=1;
     /* Local development match. The network battle protocol is not enabled here. */
@@ -261,6 +277,11 @@ s32 TagBattle_ConfigureLocal(void) {
     if(network){extern void BattleSetup_SetOptions(s32,s32,s32,s32);BattleSetup_SetOptions(0,0,1,1);}
     BattleSetup_Finish();
     fprintf(stderr,"tag local: configured %d actors, teams=%d:%d humans=%d local-actor=%d independent CPU difficulty\n",count,TagBattle_TeamCount(0),TagBattle_TeamCount(1),Port_TagHumans(),sTagLocalActor);
+    if(sTagSquads){
+        fprintf(stderr,"tag local: free for all in teams, actor teams=");
+        for(i=0;i<count;++i)fprintf(stderr,"%s%d",i?",":"",sTagSquad[i]+1);
+        fprintf(stderr,"\n");
+    }
     return 1;
 }
 s32 TagBattle_Count(void) { return sTagActors; }
@@ -269,7 +290,7 @@ void TagBattle_Prepare(void) {
     const char *test = getenv("BT4_TAG_ACTOR_TEST");
     s32 i,n=test?atoi(test):2;
     if(sTagLocal)return;
-    sTagFreeForAll=0;sTagWinningActor=-1;
+    sTagFreeForAll=sTagSquads=0;sTagWinningActor=-1;
     TagBattle_ResetPairs();sTagPresentation=1;
     sTagActors = n>=4 && n<=10 && !(n&1) ? n : 2;
     for(i=0;i<sTagActors;++i){sTagTeams[i]=i&1;sTagTargets[i]=i^1;}
@@ -287,7 +308,7 @@ void TagBattle_Prepare(void) {
     if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_CAMERA_VIEW")){s32 a=atoi(getenv("BT4_TAG_CAMERA_VIEW"));sTagTestView=a>=0&&a<sTagActors?a:-1;}
     if(sTagActors>2)fprintf(stderr,"tag actors: loading %d independent actors\n",sTagActors);
 }
-void TagBattle_End(void) { extern void Port_ActorAdxStopAll(void);Port_ActorAdxStopAll();extern void TagClash_Reset(void);TagClash_Reset();sTagFreeForAll=0;sTagWinningActor=-1;sTagActors=2;sTagLocal=0;sTagTestView=-1;memset(sTagSides,0,sizeof(sTagSides)); }
+void TagBattle_End(void) { extern void Port_ActorAdxStopAll(void);Port_ActorAdxStopAll();extern void TagClash_Reset(void);TagClash_Reset();sTagFreeForAll=sTagSquads=0;sTagWinningActor=-1;sTagActors=2;sTagLocal=0;sTagTestView=-1;memset(sTagSides,0,sizeof(sTagSides)); }
 
 /* Returns the battle's shared state. */
 BattleWork *Battle_GetWork(void) {

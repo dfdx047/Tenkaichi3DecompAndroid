@@ -906,6 +906,9 @@ static s32 Tb_SearchNews(void) {
     state = sTb->found ? 2 : Port_LobbyPoll();
     if (state == 2 && !sTb->found) {
         if (sTb->rkLobby) {
+            /* (ready first, as the ImGui path does, ui_dragonnet.inc: without it the service never heard "ready" from
+               these screens and cancelled the match 90 s later; from 5bb7111d, integra/ranked-flow-v2) */
+            DrRanked_Connection(1);
             DrRanked_Handover(); /* (the service is told the result of this one) */
         }
         sTb->found = 1;
@@ -2243,6 +2246,7 @@ static void Tb_Backdrop(void) {
 #define TB_TALK_TOP 320.0f    /* the talk box (Tb_DrawTalk): its top edge, */
 #define TB_TALK_BOTTOM 408.0f /* its bottom (the buttons under it, at 425), */
 #define TB_TALK_WIDE 400.0f   /* its width, from the list's left */
+#define TB_ABOVE_TALK (TB_TALK_TOP - 4.0f) /* where a window beside it ends (the windows under the rows used to reach 324-330: the box covered their last line) */
 #define TB_RADITZ_X 420.0f    /* his middle */
 #define TB_RADITZ_TOP 40.0f   /* the top of his picture (his hair starts a little lower) */
 static void Tb_RaditzBust(f32 dx) {
@@ -2655,7 +2659,7 @@ static void Tb_DrawJoin(void) {
 
         Ps_Pill(c == sTb->codeLen ? TBO_KIT_SEL : TBO_KIT_BAR, x, 68.0f, x + 44.0f, 104.0f, 0x80);
     }
-    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 112.0f, 352.0f, 324.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 112.0f, 352.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawJoinText(void) {
@@ -2670,14 +2674,14 @@ static void Tb_DrawJoinText(void) {
         Ps_Text(x, Ps_TextTop(86.0f, 1.0f), one, 1.0f, 0.0f, c < sTb->codeLen ? 3 : 0); /* (what is typed: a value) */
     }
     Ps_Align(0);
-    Tb_Keypad(24.0f, 122.0f, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 32.0f);
+    Tb_Keypad(24.0f, 122.0f, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 31.0f);
 }
 
 /* Join by Address: the line typed, the hint under it, the keypad. */
 static void Tb_DrawAddr(void) {
     Tb_Hosts(TBO_HOSTS_PUZZLED, 432.0f, 350.0f, 200.0f);
     Ps_Pill(TBO_KIT_BAR, 24.0f, 66.0f, 342.0f, 98.0f, 0x80);
-    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 110.0f, 352.0f, 324.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 110.0f, 352.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawAddrText(void) {
@@ -2702,7 +2706,7 @@ static void Tb_DrawWait(void) {
     }
     Tb_Radar(264.0f, 188.0f, 80.0f);
     Ps_Panel(TBO_KIT_WINDOW, 10.0f, 84.0f, 180.0f, 246.0f, 0x80);
-    Ps_Panel(TBO_KIT_WINDOW, 176.0f, 292.0f, 348.0f, 328.0f, 0x80); /* the search's clock (a window, not a bar to choose) */
+    Ps_Panel(TBO_KIT_WINDOW, 176.0f, 280.0f, 348.0f, TB_ABOVE_TALK, 0x80); /* the search's clock (a window, not a bar to choose) */
 }
 
 /* A name in capitals, as these pages write theirs (the letters A to Z only: a translation's others stay). */
@@ -2765,10 +2769,10 @@ static void Tb_DrawWaitText(void) {
     }
     Ps_Align(1);
     if (sTb->found) {
-        Ps_Text(262.0f, 302.0f, "YOUR RIVAL IS HERE!", 0.56f, 164.0f, 5);
+        Ps_Text(262.0f, 290.0f, "YOUR RIVAL IS HERE!", 0.56f, 164.0f, 5);
     } else {
         sprintf(line, Tb_Fmt("SEARCHING...  %d:%02d"), (int)(secs / 60), (int)(secs % 60));
-        Ps_Text(262.0f, 302.0f, line, 0.52f, 164.0f, 0);
+        Ps_Text(262.0f, 290.0f, line, 0.52f, 164.0f, 0);
     }
     Ps_Align(0);
 }
@@ -2828,7 +2832,7 @@ static void Tb_DrawName(void) {
 static void Tb_DrawSpar(void) {
     Tb_Hosts(TBO_HOSTS_CHEER, 406.0f, 350.0f, 200.0f);
     Tb_DrawRows(3, sTb->spCur, 96.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 326.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 230.0f, 306.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawSparText(void) {
@@ -2845,17 +2849,17 @@ static void Tb_DrawSparText(void) {
     Ps_Text(266.0f, Ps_TextTop(SP_MID(1), TB_ROW_VALUE), Tb_Fighter(sTb->spFoe), TB_ROW_VALUE, 160.0f, sTb->spCur == 1 ? 1 : 3);
     Ps_Align(0);
 #undef SP_MID
-    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), sTb->host == 2 ? "QUICK MATCH SEARCH" : "JOINING A LOBBY", 0.62f, 276.0f, 2);
+    Ps_Text(22.0f, Ps_TextTop(246.0f, 0.62f), sTb->host == 2 ? "QUICK MATCH SEARCH" : "JOINING A LOBBY", 0.62f, 276.0f, 2);
     sprintf(line, Tb_Fmt("SEARCHING  %d:%02d"), (int)(secs / 60), (int)(secs % 60));
-    Ps_Text(22.0f, Ps_TextTop(274.0f, 0.66f), line, 0.66f, 276.0f, 5);
-    Ps_Text(22.0f, Ps_TextTop(298.0f, 0.5f), "THE MATCH STARTS THE MOMENT", 0.5f, 276.0f, 0);
-    Ps_Text(22.0f, Ps_TextTop(314.0f, 0.5f), "YOUR RIVAL ARRIVES", 0.5f, 276.0f, 0);
+    Ps_Text(22.0f, Ps_TextTop(267.0f, 0.66f), line, 0.66f, 276.0f, 5);
+    Ps_Text(22.0f, Ps_TextTop(288.0f, 0.5f), "THE MATCH STARTS THE MOMENT", 0.5f, 276.0f, 0);
+    Ps_Text(22.0f, Ps_TextTop(302.0f, 0.5f), "YOUR RIVAL ARRIVES", 0.5f, 276.0f, 0);
 }
 
 static void Tb_DrawQuick(void) {
     Tb_Hosts(TBO_HOSTS_MIC_WAVE, 404.0f, 350.0f, 240.0f);
     Tb_DrawRows(3, sTb->qkCur, 96.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 330.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 230.0f, 306.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawQuickText(void) {
@@ -2874,28 +2878,28 @@ static void Tb_DrawQuickText(void) {
     Ps_Text(266.0f, QK_VAL(1), sTbRegionName[sTb->region], TB_ROW_VALUE, 150.0f, sTb->qkCur == 1 ? 1 : 3);
     Ps_Align(0);
     Ps_Text(36.0f, QK_ROW(2), "Search", TB_ROW_LABEL, 100.0f, sTb->qkCur == 2 ? 1 : 0);
-    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), "WAITING RIGHT NOW", 0.62f, 0.0f, 2);
+    Ps_Text(22.0f, Ps_TextTop(246.0f, 0.62f), "WAITING RIGHT NOW", 0.62f, 0.0f, 2);
     for (q = 0; q < 2; q++) {
         s32 n = Port_LobbyQueueWaiting(q);
 
-        Ps_Text(36.0f, Ps_TextTop(269.0f + 16.0f * (f32)q, 0.62f), q ? "Teams" : "One on One", 0.62f, 130.0f, !sQk2v2 && q == sTb->queue ? 1 : 0);
+        Ps_Text(36.0f, Ps_TextTop(262.0f + 15.0f * (f32)q, 0.62f), q ? "Teams" : "One on One", 0.62f, 130.0f, !sQk2v2 && q == sTb->queue ? 1 : 0);
         if (n < 0) {
             sprintf(line, "...");
         } else {
             sprintf(line, Tb_Fmt("%d WAITING"), (int)n);
         }
         Ps_Align(2);
-        Ps_Text(290.0f, Ps_TextTop(269.0f + 16.0f * (f32)q, 0.56f), line, 0.56f, 120.0f, n > 0 ? 5 : 3);
+        Ps_Text(290.0f, Ps_TextTop(262.0f + 15.0f * (f32)q, 0.56f), line, 0.56f, 120.0f, n > 0 ? 5 : 3);
         Ps_Align(0);
     }
-    Ps_Text(36.0f, Ps_TextTop(301.0f, 0.62f), "2 VS 2", 0.62f, 130.0f, sQk2v2 ? 1 : 0);
+    Ps_Text(36.0f, Ps_TextTop(292.0f, 0.62f), "2 VS 2", 0.62f, 130.0f, sQk2v2 ? 1 : 0);
     Ps_Align(2);
-    Ps_Text(290.0f, Ps_TextTop(301.0f, 0.56f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f))), Tb_Fmt("NEW"),
+    Ps_Text(290.0f, Ps_TextTop(292.0f, 0.56f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f))), Tb_Fmt("NEW"),
             0.56f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f)), 120.0f, 5);
     Ps_Align(0);
     /* (the queues count everyone; what the region choice means instead of the rules, which the hosts' line says) */
     sprintf(line, Tb_Fmt("PLAYERS THERE FIRST, EVERYONE AFTER %d S"), (int)QK_REGION_WIDEN);
-    Ps_Text(22.0f, Ps_TextTop(318.0f, 0.46f), sTb->region == 0 ? "RIVALS NEAR YOU FIRST, THEN ANYWHERE" : sTb->region == QK_REGIONS - 1 ? "THE NEXT RIVAL, WHEREVER: THE FASTEST" : line,
+    Ps_Text(22.0f, Ps_TextTop(306.0f, 0.46f), sTb->region == 0 ? "RIVALS NEAR YOU FIRST, THEN ANYWHERE" : sTb->region == QK_REGIONS - 1 ? "THE NEXT RIVAL, WHEREVER: THE FASTEST" : line,
             0.5f, 276.0f, 3);
 #undef QK_ROW
 #undef QK_VAL
@@ -2905,7 +2909,7 @@ static void Tb_DrawQuickText(void) {
 static void Tb_DrawQ22(void) {
     Tb_Hosts(TBO_HOSTS_MIC_WAVE, 404.0f, 350.0f, 240.0f);
     Tb_DrawRows(3, sQ2Cur, 96.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 330.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 230.0f, 306.0f, TB_ABOVE_TALK, 0x80);
 }
 
 #define Q2_TEAM_X0 18.0f
@@ -2964,10 +2968,10 @@ static void Tb_DrawQ22Text(void) {
     Ps_Text(266.0f, QK_VAL(1), sTbRegionName[0], TB_ROW_VALUE, 150.0f, sQ2Cur == 1 ? 1 : 3);
     Ps_Align(0);
     Ps_Text(36.0f, QK_ROW(2), "Search", TB_ROW_LABEL, 100.0f, sQ2Cur == 2 ? 1 : 0);
-    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), "HOW IT WORKS", 0.62f, 0.0f, 2);
-    Ps_Text(36.0f, Ps_TextTop(272.0f, 0.62f), "FOUR PLAYERS FORM THE LINE", 0.62f, 262.0f, 0);
-    Ps_Text(36.0f, Ps_TextTop(292.0f, 0.62f), "PARTNER AND RIVALS ARE DRAWN", 0.62f, 262.0f, 0);
-    Ps_Text(36.0f, Ps_TextTop(312.0f, 0.5f), "THEN THE TAG TEAM ROOM OPENS", 0.5f, 262.0f, 3);
+    Ps_Text(22.0f, Ps_TextTop(246.0f, 0.62f), "HOW IT WORKS", 0.62f, 0.0f, 2);
+    Ps_Text(36.0f, Ps_TextTop(265.0f, 0.62f), "FOUR PLAYERS FORM THE LINE", 0.62f, 262.0f, 0);
+    Ps_Text(36.0f, Ps_TextTop(284.0f, 0.62f), "PARTNER AND RIVALS ARE DRAWN", 0.62f, 262.0f, 0);
+    Ps_Text(36.0f, Ps_TextTop(303.0f, 0.5f), "THEN THE TAG TEAM ROOM OPENS", 0.5f, 262.0f, 3);
     (void)line;
 #undef QK_ROW
 #undef QK_VAL
@@ -5658,7 +5662,7 @@ static void Tb_Touch(void) {
         }
         break;
     case TB_JOIN:
-        Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 24.0f, 122.0f, 32.0f);
+        Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 24.0f, 122.0f, 31.0f);
         break;
     case TB_ADDR:
         Tb_TouchKeys(x, y, ADDR_ROWS, sTbAddrKeys, sTbAddrBtn, 3, 24.0f, 122.0f, 31.0f);

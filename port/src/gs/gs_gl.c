@@ -1135,29 +1135,46 @@ extern void GsGpu_PollEvents(void); /* gs_gpu.c */
 /* The log's heartbeat, as the Vulkan renderer's (gs_gpu.c): every 300 frames, what is drawn and how fast the game runs. */
 static void gl_heartbeat(void) {
     extern unsigned gPortVBlanks;
-    static uint64_t lastNs;
-    static unsigned lastBlank, lastFrame;
-    uint64_t now;
+    extern unsigned gPortLiveBlanks; /* plat_stub.c: the blanks the game went through in real time */
+    static uint64_t lastNs, stopNs, prevNs;
+    static unsigned lastBlank, lastFrame, stopBlanks, prevBlank;
+    uint64_t now, ranNs;
+    unsigned ranBlanks;
     extern int gPortInMenus; /* headless.c */
     extern int Port_Setting(const char *name, int def);
     static unsigned hbFrame = ~0u; /* (smooth motion shows a frame twice: one heartbeat for it) */
+    now = SDL_GetTicksNS();
+    /* no picture for over a second (the game paused under its menu, a loading, the app in the background): left out of
+       the speed below, its time and whatever blanks went by in it */
+    if (prevNs != 0 && now - prevNs > 1000000000ull) {
+        stopNs += now - prevNs;
+        stopBlanks += gPortLiveBlanks - prevBlank;
+    }
+    prevNs = now;
+    prevBlank = gPortLiveBlanks;
     if (gGsFrame % 300 != 0 || gGsFrame == hbFrame || Port_Setting("perf_log", 1) == 0) {
         return;
     }
     hbFrame = gGsFrame;
-    now = SDL_GetTicksNS();
     fprintf(stderr, "bt3: alive: frame %u, game blank %u, %u draws, %u vertices, %d targets, %d textures\n", gGsFrame, gPortVBlanks,
             gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount);
-    if (lastNs != 0 && now > lastNs && (int)(gPortVBlanks - lastBlank) >= 0) { /* (the count starts again online) */
-        double secs = (double)(now - lastNs) / 1e9, bps = (double)(gPortVBlanks - lastBlank) / secs;
+    /* Counted in the blanks the game went through in real time (gPortLiveBlanks, as the meter): gPortVBlanks is part
+       of the game's state, which an online session's end brings back from before it, and counts its untimed start-up
+       and re-runs; a span over those read "speed 669%" (1.1.0) */
+    ranNs = now > lastNs + stopNs ? now - lastNs - stopNs : 0;
+    ranBlanks = gPortLiveBlanks - lastBlank > stopBlanks ? gPortLiveBlanks - lastBlank - stopBlanks : 0;
+    if (lastNs != 0 && ranNs >= 100000000ull) {
+        double secs = (double)ranNs / 1e9, bps = (double)ranBlanks / secs;
         fprintf(stderr, "bt3: speed %.0f%% (%.1f game blanks/s, %.1f pictures/s over %.1f s%s), OpenGL ES; per frame %.1f target changes, "
                         "%.1f copies, %.1f without depth\n", bps * 100.0 / 60.0, bps, (double)(gGsFrame - lastFrame) / secs, secs,
                 Ui_Pauses() ? ", the menu was open" : gPortInMenus ? ", menus" : ", fight", sFrameN ? (double)sBindN / sFrameN : 0.0,
                 sFrameN ? (double)sBlitN / sFrameN : 0.0, sFrameN ? (double)sNoDepthN / sFrameN : 0.0);
     }
     lastNs = now;
-    lastBlank = gPortVBlanks;
+    lastBlank = gPortLiveBlanks;
     lastFrame = gGsFrame;
+    stopNs = 0;
+    stopBlanks = 0;
     sBindN = sBlitN = sFrameN = sNoDepthN = 0;
 }
 #endif

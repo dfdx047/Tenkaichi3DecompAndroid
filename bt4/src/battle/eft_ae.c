@@ -1564,12 +1564,22 @@ BtlTask *BtlTask_GetParent(BtlTask *task) {
 #ifdef PORT
 #include <stdio.h>
 #include <stdlib.h>
+#include "../../port/src/port_host.h"
 #define EFT_UPLOAD_CAPACITY 2048
 static EftAeVramEntry sEftUploads[EFT_UPLOAD_CAPACITY];
 #define EFT_UPLOAD_ENTRY(i) (&sEftUploads[i])
+/* A texture is queued while one picture is drawn and uploaded at the start of the next (BtlScene_Draw), after a game
+ * tick: an effect that ended in that tick has its pack freed, and the port hands that memory out again zeroed (the
+ * PS2 left the old bytes). The upload then read a NULL image: a 5-teams-of-2 Free for All closed on an Odin3 (EftVram_Upload,
+ * fault address 8). So the image record (0x40 bytes, the game's 4-byte pointers) is copied when it is queued, and the
+ * upload reads only the copy: a texture of an effect that ended goes up once more, as on the PS2. Not game state. */
+PORT_HOST static EftAeImage sEftUploadImage[EFT_UPLOAD_CAPACITY];
+PORT_HOST static EftAeTex sEftUploadTex[EFT_UPLOAD_CAPACITY];
+#define EFT_KEEP_IMAGE(tex) (sEftUploadImage[gEftVram->count] = *(tex)->image)
 #else
 #define EFT_UPLOAD_CAPACITY 128
 #define EFT_UPLOAD_ENTRY(i) (&gEftVram->entry[i])
+#define EFT_KEEP_IMAGE(tex) ((void)0)
 #endif
 static EftAeVramEntry *EftVram_QueueEntry(void) {
     if(gEftVram->count>=EFT_UPLOAD_CAPACITY)return NULL;
@@ -1625,6 +1635,7 @@ u64 EftVram_AddTex(EftAeTex *tex, s32 tcc, s32 tfx) {
     if(!e || !tex || !tex->image)return 0;
 
     e->tex = tex;
+    EFT_KEEP_IMAGE(tex);
     e->imageBlock = gEftVram->imageNext;
     e->clutBlock = gEftVram->clutNext;
     e->flags = 3;
@@ -1647,6 +1658,7 @@ u64 EftVram_AddImage(EftAeTex *tex, s32 tcc, s32 tfx) {
     if(!e || !tex || !tex->image)return 0;
 
     e->tex = tex;
+    EFT_KEEP_IMAGE(tex);
     e->imageBlock = gEftVram->imageNext;
     e->flags = 1;
     e->clutBlock = 0;
@@ -1667,6 +1679,7 @@ u64 EftVram_AddClut(EftAeTex *tex) {
     if(!e || !tex || !tex->image)return 0;
 
     e->tex = tex;
+    EFT_KEEP_IMAGE(tex);
     e->imageBlock = 0;
     e->clutBlock = gEftVram->clutNext;
     e->flags = 2;
@@ -1686,6 +1699,7 @@ u64 EftVram_AddTexAt(EftAeTex *tex, s32 imageBlock, s32 clutBlock, s32 tcc, s32 
     e->imageBlock = imageBlock;
     e->clutBlock = clutBlock;
     e->tex = tex;
+    EFT_KEEP_IMAGE(tex);
     gEftVram->count++;
     tex->tex0 &= 0xFFF80003FFFFC000;
     return ((tex->tex0 | ((u64)tcc << 34)) | (((u64)tfx << 35) | (u32)imageBlock)) | ((u64)clutBlock << 37);
@@ -1757,7 +1771,12 @@ void EftVram_UploadAll(void) {
         if (e->flags & 2) {
             clutBlock = e->clutBlock;
         }
+#ifdef PORT
+        sEftUploadTex[i].image = &sEftUploadImage[i];
+        EftVram_Upload(&sEftUploadTex[i], imageBlock, clutBlock);
+#else
         EftVram_Upload(e->tex, imageBlock, clutBlock);
+#endif
     }
 }
 

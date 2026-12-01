@@ -1393,7 +1393,9 @@ static int SDLCALL service_thread(void *arg) {
 
 /* ---- for tag_net.c ---- */
 
-/* The service's address: <game folder>/tag_online_url.txt (one line), else the one built in. */
+/* The service's address: <game folder>/tag_online_url.txt (one line), else the one built in. Only https, or plain http to this
+   computer (127.0.0.1, localhost: a service run for a test, reached from a phone through adb reverse; the release app's
+   manifest refuses plain http in any case). */
 static int service_url(void) {
     char path[1200];
     FILE *f;
@@ -1412,7 +1414,8 @@ static int service_url(void) {
     while (L.url[0] && (L.url[SDL_strlen(L.url) - 1] <= ' ' || L.url[SDL_strlen(L.url) - 1] == '/')) {
         L.url[SDL_strlen(L.url) - 1] = 0;
     }
-    return SDL_strncmp(L.url, "https://", 8) == 0;
+    return SDL_strncmp(L.url, "https://", 8) == 0 || SDL_strncmp(L.url, "http://127.0.0.1:", 17) == 0 ||
+           SDL_strncmp(L.url, "http://localhost:", 17) == 0;
 }
 
 static int start(int hosting, const char *code, const char *name, int version, int watch) {

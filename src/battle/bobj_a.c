@@ -1952,8 +1952,20 @@ void BtlObjMdl_CopyTexAlpha(BobjMdl *mdl, BobjTexTable *src, BobjTexTable *dst) 
 #else
     Res_RelocateOffsets(&hdr, dst);
 #endif
+#ifdef PORT /* a modified disc's model can name a record past its table, or records without a CLUT (offset 0 leaves
+               the pointer NULL): the PS2 then only read and wrote low RAM, here it is a crash (two in a 1.1.0 log).
+               Such a record is left alone; with valid data nothing changes. */
+    if (mdl->model->faceTex >= src->count || *(u8 **)(src->rec + mdl->model->faceTex * 0x40 + 0x3C) == NULL) {
+        return;
+    }
+#endif
     from = *(u8 **)(src->rec + mdl->model->faceTex * 0x40 + 0x3C) + 0x60;
     for (i = 0; i < hdr->count; i++) {
+#ifdef PORT
+        if (*(u8 **)(hdr->rec + i * 0x40 + 0x3C) == NULL) {
+            continue;
+        }
+#endif
         to = *(u8 **)(hdr->rec + i * 0x40 + 0x3C) + 0x60;
         for (j = 0; j < 16; j++) {
             to[j * 4 + 3] = from[j * 4 + 3];

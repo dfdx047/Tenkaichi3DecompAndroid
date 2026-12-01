@@ -5703,10 +5703,25 @@ static void interp_counts_restore(void) {
    takes, smoothed; sInterpCap: the most pictures a 33 ms tick may have now (8, 4, 2 or 1). */
 static uint64_t sInterpCostNs;
 static int sInterpCap = 8;
+static unsigned sInterpLate; /* ticks in a row the game itself was more than a blank behind with in-between pictures */
+
+/* The player chose smooth motion or ZeroFG again (ui_android.inc): measured from the full count, not from a cap a
+   heavy scene left. */
+void GsGpu_InterpReset(void) {
+    sInterpCap = 8;
+    sInterpCostNs = 0;
+    sInterpLate = 0;
+}
 
 static void interp_cost(uint64_t ns) {
-    static int said;
+    extern int Port_PaceBehindUs(void);         /* plat_stub.c */
+    extern unsigned long long Port_BlankNs(void);
+    static int told;
     int was = sInterpCap;
+    /* What the pictures of a tick may take. With the render thread they have nearly all of it, as the game computes
+       the next tick beside them; 70% was the one-thread budget and cut a Galaxy S22 to 30 pictures a second for ~50 s
+       at 100% speed (a picture in 11.7 ms, 1.1.0). */
+    uint64_t budget = gsOnRenderThread ? 33366700ull * 9 / 10 : 33366700ull * 7 / 10;
 
     {   /* Not the first pictures of a run: they create the pipelines and load what the first screens need, and
            took long enough on any machine to switch the in-between pictures off for a moment and say so (seen in
@@ -5724,18 +5739,28 @@ static void interp_cost(uint64_t ns) {
     if (getenv("BT3_INTERP_NOCAP") != NULL) {
         return;
     }
-    /* down when the pictures take more than 70% of the tick (the rest is the game's own work), up again when one
-       step more would take less than half of it */
-    while (sInterpCap > 1 && sInterpCostNs * (uint64_t)sInterpCap > 33366700ull * 7 / 10) {
+    /* down when the pictures take more than the budget, or when the game itself stays more than a blank behind
+       its grid for ~half a second with in-between pictures (they are what slows it: a Poco F7 fought at 78-88% with
+       two pictures a tick and at 94-97% with one, 1.1.0; frame skipping, when on, catches up first and this does not
+       come); up again when one step more would take less than 70% of the budget and the game is on time */
+    while (sInterpCap > 1 && sInterpCostNs * (uint64_t)sInterpCap > budget) {
         sInterpCap /= 2;
     }
-    if (sInterpCap == was && sInterpCap < 8 && sInterpCostNs * (uint64_t)sInterpCap * 2 < 33366700ull / 2) {
+    sInterpLate = sInterpCap > 1 && Port_PaceBehindUs() > (int)(Port_BlankNs() / 1000ull) ? sInterpLate + 1 : 0;
+    if (sInterpLate >= 30) {
+        sInterpCap /= 2;
+        sInterpLate = 0;
+    }
+    if (sInterpCap == was && sInterpCap < 8 && sInterpLate == 0 && sInterpCostNs * (uint64_t)sInterpCap * 2 < budget * 7 / 10) {
         sInterpCap *= 2;
     }
-    if (sInterpCap < was && sInterpCap < interp_steps() && !said) {
-        said = 1;
-        fprintf(stderr, "bt3: smooth motion: this machine shows a picture in %.1f ms; fewer in-between pictures are shown while that lasts\n",
-                (double)sInterpCostNs / 1000000.0);
+    /* every change that matters to what is shown (a cap above the steps asked for changes nothing): the swinging
+       players report; at most 40 lines a run */
+    if (sInterpCap != was && (sInterpCap < interp_steps() || was < interp_steps()) && told < 40) {
+        told++;
+        fprintf(stderr, "bt3: smooth motion: at most %d pictures a tick now (a picture in %.1f ms, the game %s)%s\n", sInterpCap,
+                (double)sInterpCostNs / 1000000.0, sInterpCap > was ? "on time" : "behind or the pictures too slow",
+                told == 40 ? "; no more of these lines" : "");
     }
 }
 
@@ -5932,13 +5957,43 @@ void GsDraw_FrameSkipSet(int on) {
     Port_SettingSave("frame_skip", sSkipOn);
 }
 
+/* The game's own pace (100%), beside plat_stub.c's grid, which runs at the speed chosen: when its coming vertical
+ * blank is due at that pace. Above 100% offline, ticks are left out only to keep up with this one, never to reach
+ * the faster grid: a moto g31 at "Game speed" 150% (its menus too) left out up to four ticks in five for it, a
+ * slideshow (1.1.0); there the game now goes as fast as it shows its pictures. Never more than a blank ahead (time
+ * to spare in an easy scene is no credit for a heavy one after it); a tenth of a second behind (a loading, a pause)
+ * starts it again from now, as the grid does. */
+static uint64_t sOwnNext;
+static unsigned sOwnBlanks;
+
+static int own_pace_behind_us(void) {
+    extern unsigned gPortLiveBlanks; /* plat_stub.c: the blanks the game went through (not re-runs) */
+    const uint64_t blank = 16683350ull; /* (plat_stub.c BLANK_NS at 1000) */
+    uint64_t t = gpu_now();
+
+    sOwnNext += (uint64_t)(gPortLiveBlanks - sOwnBlanks) * blank;
+    sOwnBlanks = gPortLiveBlanks;
+    if (sOwnNext > t + blank || (t > sOwnNext && t - sOwnNext >= 100000000ull)) {
+        sOwnNext = t + blank;
+    }
+    return t > sOwnNext ? (int)((t - sOwnNext) / 1000ull) : 0;
+}
+
 static void skip_decide(void) {
     extern int Port_PaceBehindUs(void);        /* plat_stub.c */
+    extern int Port_SpeedMilli(void);          /* plat_stub.c: online the match's, else the player's "Game speed" */
+    extern int Port_NetSession(void);          /* net.c */
     extern volatile int gPortNetWindowClose;   /* (any picture the settings or online window waits for is shown) */
     extern int gPortOverlayOpen;
-    int behind = Port_PaceBehindUs();
-    int skip = GsDraw_FrameSkip() && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
-               behind > (int)(Port_BlankNs() / 1000ull) && sSkipRun < 4;
+    int behind = Port_PaceBehindUs(), late = (int)(Port_BlankNs() / 1000ull), own = own_pace_behind_us();
+    int skip;
+
+    if (Port_SpeedMilli() > 1000 && !Port_NetSession() && !Port_NetActive()) { /* (online: the match's pace, as before) */
+        behind = own;
+        late = 16683;
+    }
+    skip = GsDraw_FrameSkip() && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
+           behind > late && sSkipRun < 4;
 
     if (getenv("BT3_SKIP_FORCE") != NULL) { /* testing: every other tick is left out, whatever the clock says */
         skip = sSkipRun == 0;

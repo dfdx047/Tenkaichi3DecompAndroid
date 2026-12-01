@@ -2446,6 +2446,16 @@ static void sample_local(unsigned tick) {
 
 static int sEndedThere; /* the session ends because of the other side (or a disagreement), not this player's choice */
 
+/* The pause menu's "exit" (hud_0.c, id 0xF) is chosen in BOTH games at the same blank: only the side that chose it
+   left. Both games used to report a ranked forfeit, and the service scored the first to arrive, often the one who
+   stayed. -1: no such exit in this session. */
+static int sPauseExitPad = -1;
+void Port_NetPauseExit(int pad) {
+    if (sSession && sMode != 3) {
+        sPauseExitPad = pad;
+    }
+}
+
 static void ended(const char *why, unsigned tick) {
     fprintf(stderr, "bt3: net: %s (blank %u)\n", why, tick);
     sEndedThere = 1;
@@ -3376,6 +3386,7 @@ void Port_NetSessionBegin(int role, const char *address, int port) {
         sSock = -1;
     }
     sSession = 1;
+    sPauseExitPad = -1;
     sGoPending = 0;
     sArrived = 0;
     sMyArrival = sTheirArrival = 0;
@@ -3445,7 +3456,8 @@ void Port_NetLeave(void) {
     Port_UiBanner(NULL, 0);
     { /* Dragon Net: a ranked match left before its fight was over is a loss for who left (net_dragon.c) */
         extern void DrNet_SessionEnding(int mine);
-        DrNet_SessionEnding(!sEndedThere && !sGone);
+        DrNet_SessionEnding(!sEndedThere && !sGone && (sPauseExitPad < 0 || sPauseExitPad == sMe));
+        sPauseExitPad = -1;
     }
     Lobby_SessionLeaving(); /* (a lobby's owner: everyone back to the lobby, before the goodbyes) */
     if (sApartAt != 0) {

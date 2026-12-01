@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "common.h"
 #include "menu/menu_a.h"
 #include "menu/menu_e.h"
@@ -756,6 +757,18 @@ s32 PortScreen_Main(void) {
     switch (screen) {
     case PORT_SCREEN_TBO:
         {extern s32 Port_TagNetwork(void),Port_TagPhase(void),Port_TagResultChoice(void),TagBattle_ConfigureLocal(void);
+        /* Back from an online Tag Team fight whose room already chose what comes next (0 the rematch: the room
+           loading, 3; 1 the select: 2): that phase can reach this copy some frames after its fight ended, a slow
+           phone's or a guest's. It was not there yet: none of the ways below matched and the player fell to the
+           room's page (the old online screen, 1.1.0: "sometimes"). Waited for here, polling the room, 3 s at most. */
+        {extern void Port_TagPoll(void),Gfx_BeginFrame(void),Gfx_EndFrame(s32);
+            s32 n,choice=Port_TagResultChoice();
+            for(n=0;n<180&&Port_TagNetwork()&&(choice==0||choice==1)&&Port_TagPhase()!=(choice==0?3:2);n++){
+                Gfx_BeginFrame();Snd_Update();Port_TagPoll();Gfx_EndFrame(1);Dma_Flush();
+                choice=Port_TagResultChoice();
+            }
+            if(n>0)fprintf(stderr,"bt4: tag team: back from the fight, waited %d frames for the room (phase %d, choice %d)\n",(int)n,(int)Port_TagPhase(),(int)choice);
+        }
         if(Port_TagNetwork()&&Port_TagPhase()==3&&Port_TagResultChoice()==0&&TagBattle_ConfigureLocal()){
             gProgress->mode=80;gPortScreen=PORT_SCREEN_TBO;return 3;
         }}

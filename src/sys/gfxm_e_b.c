@@ -247,8 +247,11 @@ void BtlObjMdl_Init(ObjMdlObj *obj) {
             BtlObj_BindTables(obj);
         }
         if (obj->mdl.file == NULL) { /* (at the start of a battle: no other model to go on with) */
-            fprintf(stderr, "bt3: stopped: a fighter's model file cannot be read from the game data. Install the ISO again.\n");
-            exit(2);
+            fprintf(stderr, "bt3: stopped: a fighter's model file cannot be read from the game data. Install the ISO again, from a good copy of the disc.\n");
+            /* (not exit(): its handlers ran while the render and sound threads still held their locks, and the game
+               then ended in an abort, "destroyed mutex", that hid this line behind a crash: Galaxy S22, 1.1.0) */
+            fflush(stderr);
+            _Exit(2);
         }
     }
 #endif
