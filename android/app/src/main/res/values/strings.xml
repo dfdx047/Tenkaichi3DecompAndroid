@@ -262,6 +262,8 @@
     <string name="shortcut_add_text">Creates an icon on the home screen that starts the game directly, without opening the app. The app icon\'s long-press menu has a Play entry too.</string>
     <string name="shortcut_asked">Shortcut requested: confirm it in the window that Android shows.</string>
     <string name="shortcut_unsupported">This launcher does not offer pinned shortcuts. Long-press the app icon: there is a Play entry.</string>
+    <string name="touch_right_stick">Right stick</string>
+    <string name="touch_right_stick_text">Adds an on-screen right analog stick (Mobile layout). Useful to rotate the character in Z Warriors\' editor. Drag it in \"Edit layout\" to place it. In the Classic layout, enable \"R stick\" from the editor instead.</string>
     <string name="touch_auto_mode">Automatic menu / fight</string>
     <string name="touch_auto_mode_text">Menu buttons in the menus and fight buttons in a fight, switched by itself. The MENU / FIGHT button on the screen still changes it by hand (for the pause menu in a fight, for example). Game-specific layout only.</string>
     <string name="renderer">Renderer</string>

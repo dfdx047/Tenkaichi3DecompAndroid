@@ -11217,9 +11217,49 @@ int Port_ModPortrait(int i, uint32_t outAddr, int max) {
 static void SDLCALL pick_done(void *user, const char *const *files, int filter) {
     (void)user;
     (void)filter;
-    if (files != NULL && files[0] != NULL) {
-        Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
+    if (files == NULL || files[0] == NULL) {
+        fprintf(stderr, "bt3: portrait: the open dialog gave no file\n");
+        return;
     }
+    fprintf(stderr, "bt3: portrait: the open dialog gave \"%.200s\"\n", files[0]);
+    if (strncmp(files[0], "content://", 10) == 0) {
+        /* Android: the open dialog answers with a content:// address, which has no file name extension and which fopen
+           cannot open (the portrait's Port_ModArtSource needs both). SDL can read it: the bytes are kept in a file of
+           our own, its extension from what the first bytes say, and that file is what is handed over. When anything
+           fails the address goes on as before (the game's own "could not be used" note). */
+        size_t n = 0;
+        uint8_t *d = (uint8_t *)SDL_LoadFile(files[0], &n);
+
+        if (d != NULL && n >= 4) {
+            const char *ext = d[0] == 0x89 && d[1] == 'P' ? ".png" : d[0] == 0xFF && d[1] == 0xD8 ? ".jpg" : d[0] == 'B' && d[1] == 'M' ? ".bmp" : NULL;
+
+            if (ext != NULL) {
+                char to[700], cwd[500];
+                const char *r = root();
+                FILE *fp;
+
+                if (r[0] == '/' || getcwd(cwd, sizeof(cwd)) == NULL) {
+                    snprintf(to, sizeof(to), "%s/picked_picture%s", r, ext);
+                } else { /* a whole path: SDL on Android takes others as assets of the APK */
+                    snprintf(to, sizeof(to), "%s/%s/picked_picture%s", cwd, r, ext);
+                }
+                if ((fp = fopen(to, "wb")) != NULL) {
+                    size_t put = fwrite(d, 1, n, fp);
+
+                    fclose(fp);
+                    if (put == n) {
+                        fprintf(stderr, "bt3: portrait: %lu bytes of the content:// address kept as %s\n", (unsigned long)n, to);
+                        SDL_free(d);
+                        Port_DropPut(to);
+                        return;
+                    }
+                }
+            }
+        }
+        fprintf(stderr, "bt3: portrait: the content:// address could not be copied (%s)\n", d == NULL ? SDL_GetError() : "not a PNG, JPG or BMP, or no room to write");
+        SDL_free(d);
+    }
+    Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
 }
 
 /* A picture file chosen in the system's open dialog arrives as a dropped one (Port_DropTake), later. */
@@ -11233,6 +11273,25 @@ void Port_PickPicture(void) {
 #define ART_H 512
 #define ART_PACK_MAX 0x16800 /* what the select screens' buffers take */
 
+/* A picture file as a surface, read with fopen and decoded from memory: SDL_LoadSurface takes a path that is not a whole
+   one (the game's "gamedata/mods/...") as an asset inside the APK on Android, where it finds nothing. */
+static SDL_Surface *load_pic(const char *path) {
+    long len = 0;
+    uint8_t *d = read_all(path, &len);
+    SDL_IOStream *io;
+    SDL_Surface *s;
+
+    if (d == NULL || len <= 0) {
+        free(d);
+        SDL_SetError("could not open %s", path);
+        return NULL;
+    }
+    io = SDL_IOFromConstMem(d, (size_t)len);
+    s = io != NULL ? SDL_LoadSurface_IO(io, true) : NULL; /* (closes the stream) */
+    free(d);
+    return s;
+}
+
 /* The picture a mod's portrait is made from, as RGBA (8-bit alpha): its picture file, else its own portrait, else
    its fighter's. malloc'ed; NULL = none. */
 static uint8_t *art_source(const Mod *m, int *w, int *h) {
@@ -11245,7 +11304,7 @@ static uint8_t *art_source(const Mod *m, int *w, int *h) {
         SDL_Surface *s, *c;
 
         snprintf(path, sizeof(path), "%s/%s", m->dir, m->artSrc);
-        s = SDL_LoadSurface(path);
+        s = load_pic(path);
         if (s != NULL) {
             c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
             SDL_DestroySurface(s);
@@ -11686,6 +11745,7 @@ int Port_ModArtSet2(int i, int x, int y, int zoom, int zoomY) {
     int w, h, k, ok = 0, hdOk = 0, hk;
 
     if (m == NULL || (src = art_source(m, &w, &h)) == NULL) {
+        fprintf(stderr, "bt3: portrait: fit refused: %s\n", m == NULL ? "no such warrior/mod" : "the saved picture could not be read");
         return 0;
     }
     art_render(src, w, h, x, y, zoom, zoomY, rgba);
@@ -11733,6 +11793,9 @@ int Port_ModArtSet2(int i, int x, int y, int zoom, int zoomY) {
         }
         free(pk);
     }
+    if (!ok) {
+        fprintf(stderr, "bt3: portrait: fit refused: the portrait did not pack into the game's buffers (or could not be written)\n");
+    }
     if (ok) {
         m->artSet = 1;
         m->art[0] = x;
@@ -11779,27 +11842,32 @@ int Port_ModArtSource(int i, uint32_t pathAddr) {
     SDL_Surface *s;
 
     if (m == NULL || ext == NULL || strlen(ext) > 5) {
+        fprintf(stderr, "bt3: portrait: source refused: %s (mod %d, path \"%.120s\")\n", m == NULL ? "no such warrior/mod" : "no usable file name extension", i, path);
         return 0;
     }
-    s = SDL_LoadSurface(path);
+    s = load_pic(path);
     if (s == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: SDL could not read the picture (%s)\n", SDL_GetError());
         return 0; /* not a picture this build reads */
     }
     SDL_DestroySurface(s);
     d = read_all(path, &len);
     if (d == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: the file could not be read again\n");
         return 0;
     }
     snprintf(name, sizeof(name), "portrait_src%s", ext);
     snprintf(to, sizeof(to), "%s/%s", m->dir, name);
     fp = fopen(to, "wb");
     if (fp == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: %s could not be written\n", to);
         free(d);
         return 0;
     }
     fwrite(d, 1, (size_t)len, fp);
     fclose(fp);
     free(d);
+    fprintf(stderr, "bt3: portrait: source kept as %s\n", to);
     snprintf(m->artSrc, sizeof(m->artSrc), "%s", name);
     write_settings(m);
     return 1;

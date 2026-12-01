@@ -261,6 +261,8 @@
     <string name="shortcut_add_text">Crea un ícono en la pantalla de inicio que inicia el juego directamente, sin abrir la app. El menú que aparece al mantener presionado el ícono de la app también tiene la opción Jugar.</string>
     <string name="shortcut_asked">Acceso directo solicitado: confírmalo en la ventana que muestre Android.</string>
     <string name="shortcut_unsupported">Este launcher no ofrece accesos directos fijados. Mantén presionado el ícono de la app: hay una opción Jugar.</string>
+    <string name="touch_right_stick">Stick derecho</string>
+    <string name="touch_right_stick_text">Agrega un stick analógico derecho en pantalla (distribución Mobile). Útil para girar al personaje en el editor de Z Warriors. Arrástralo en \"Editar distribución\" para colocarlo. En la distribución Clásica, activa el \"R stick\" desde el editor.</string>
     <string name="touch_auto_mode">Menú / pelea automático</string>
     <string name="touch_auto_mode_text">Botones de menú en los menús y botones de pelea en las peleas, con cambio automático. El botón MENU / FIGHT en pantalla todavía lo cambia a mano (para el menú de pausa en una pelea, por ejemplo). Solo en la distribución del juego.</string>
     <string name="renderer">Renderizador</string>
