@@ -159,9 +159,9 @@ class GameDataInstaller(
         if (free < total + 256L * 1024 * 1024) {
             throw Stop(context.getString(R.string.err_space, formatBytes(total), formatBytes(free)))
         }
-        // A fresh start: whatever an earlier, interrupted run left is replaced (mods stay).
+        // A fresh start: whatever an earlier, interrupted run left is replaced (mods and Dragon Net identity stay).
         paths.installedMarker.delete()
-        paths.gameData.listFiles()?.filter { it.name != "mods" }?.forEach { it.deleteRecursively() }
+        paths.gameData.listFiles()?.filter { it.name != "mods" && !it.name.startsWith("dragonnet-") }?.forEach { it.deleteRecursively() }
         paths.gameData.mkdirs()
 
         val buf = ByteBuffer.allocateDirect(8 shl 20)
@@ -296,7 +296,7 @@ class GameDataInstaller(
 
     fun uninstall() {
         paths.installedMarker.delete()
-        paths.gameData.listFiles()?.filter { it.name != "mods" }?.forEach { it.deleteRecursively() }
+        paths.gameData.listFiles()?.filter { it.name != "mods" && !it.name.startsWith("dragonnet-") }?.forEach { it.deleteRecursively() }
     }
 
     private fun sha1(data: ByteArray): String =

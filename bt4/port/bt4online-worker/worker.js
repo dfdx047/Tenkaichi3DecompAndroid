@@ -36,8 +36,11 @@ export default {
     },
     async scheduled(event, env, ctx) {
         const now = Date.now();
-        await schema(env);
+        await roomsSchema(env);
         await maintain(env, now);
         await sweep(env, now);
+        if (typeof rooms.scheduled === "function") {
+            await rooms.scheduled(event, env, ctx);
+        }
     },
 };
