@@ -70,8 +70,11 @@ data class Busy(val title: String, val detail: String = "")
 class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = Game.BT3) : AndroidViewModel(app), com.dfdx047.dragonrage.data.DriverHost {
     val paths = GamePaths(app, game).also {
         it.ensure()
-        ActivityLog.init(it)
-        ActivityLog.info("app", "opened (${game.id}): ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), PC release ${BuildConfig.PORT_RELEASE}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
+        ActivityLog.init(it) // (the process's diary, which LogExport reads: the last game's tab to load)
+    }
+    /** This game's own diary: every game's view model lives at once, so lines say whose they are. */
+    private val diary = ActivityLog.of(paths).also {
+        it.info("app", "opened (${game.id}): ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), PC release ${BuildConfig.PORT_RELEASE}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
     }
     private val resolver = app.contentResolver
     private val installer = GameDataInstaller(app, paths, resolver)
@@ -158,15 +161,15 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     override val gpuDriver: StateFlow<String?> = _driver.asStateFlow()
 
     override fun importDriver(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
-        ActivityLog.info("driver", "import: ${ActivityLog.describe(resolver, uri)}")
+        diary.info("driver", "import: ${ActivityLog.describe(resolver, uri)}")
         val r = runCatching { drivers.import(uri) }
         val d = r.getOrNull()
         _drivers.value = drivers.list()
         if (d == null) {
-            ActivityLog.fail("driver", "import failed (not a driver .zip?)", r.exceptionOrNull())
+            diary.fail("driver", "import failed (not a driver .zip?)", r.exceptionOrNull())
             failed(R.string.fail_driver_title, str(R.string.driver_bad_zip))
         } else {
-            ActivityLog.info("driver", "imported: ${d.name} (${d.id})")
+            diary.info("driver", "imported: ${d.name} (${d.id})")
             drivers.select(d.id)
             _driver.value = d.id
             say(str(R.string.driver_imported, d.name))
@@ -174,13 +177,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     override fun selectDriver(id: String?) = viewModelScope.launch(Dispatchers.IO) {
-        ActivityLog.info("driver", "chosen: ${id ?: "the system's"}")
+        diary.info("driver", "chosen: ${id ?: "the system's"}")
         drivers.select(id)
         _driver.value = drivers.selected()?.id
     }
 
     override fun deleteDriver(d: GpuDriver) = viewModelScope.launch(Dispatchers.IO) {
-        ActivityLog.info("driver", "removed: ${d.name}")
+        diary.info("driver", "removed: ${d.name}")
         drivers.delete(d)
         _drivers.value = drivers.list()
         _driver.value = drivers.selected()?.id
@@ -197,7 +200,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 _logShare.tryEmit(uri)
             }
             .onFailure {
-                ActivityLog.fail("log", "export failed", it)
+                diary.fail("log", "export failed", it)
                 say(str(R.string.log_failed, it.message ?: ""))
             }
     }
@@ -267,7 +270,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     fun answerTagLiteOffer(on: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         if (!_tagLiteOffer.value) return@launch
         _tagLiteOffer.value = false
-        ActivityLog.info("settings", "Tag Team light graphics offer: ${if (on) "turn on" else "not now"}, GPU ${_gpuName.value}")
+        diary.info("settings", "Tag Team light graphics offer: ${if (on) "turn on" else "not now"}, GPU ${_gpuName.value}")
         if (on) settings.set(EngineSettings.TAG_LITE, 1)
         settings.set(EngineSettings.TAG_LITE_ASKED, 1)
         _settings.value = settings.snapshot()
@@ -282,7 +285,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     fun answerSelectStyle(classic: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         if (!_selectStyleOffer.value) return@launch
         _selectStyleOffer.value = false
-        ActivityLog.info("settings", "character select: ${if (classic) "classic" else "new"}")
+        diary.info("settings", "character select: ${if (classic) "classic" else "new"}")
         settings.set(EngineSettings.SELECT_CLASSIC, if (classic) 1 else 0)
         settings.set(EngineSettings.SELECT_ASKED, 1)
         _settings.value = settings.snapshot()
@@ -307,13 +310,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             val f = File(paths.root, "match_url.txt")
             if (f.exists() && f.readText().contains("mitigo-rooms")) {
                 f.delete()
-                ActivityLog.info("online", "match_url.txt (mitigo-rooms) removed: that server is Dragon Net's now")
+                diary.info("online", "match_url.txt (mitigo-rooms) removed: that server is Dragon Net's now")
             }
         }
     }
 
     fun setMatchServer(url: String) {
-        ActivityLog.info("online", "PC server: $url")
+        diary.info("online", "PC server: $url")
         OnlineStatus.choose(paths, url)
         _matchServer.value = OnlineStatus.current(paths)
         checkOnline()
@@ -325,7 +328,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         viewModelScope.launch {
             val r = runCatching { OnlineStatus.check(paths, BuildConfig.PORT_RELEASE, mode) }
             _online.value = r.getOrDefault(OnlineState.Unreachable)
-            ActivityLog.info("online", "${if (mode == 0) "Dragon Net" else "PC"}: ${_online.value}" + (r.exceptionOrNull()?.let { " (${it.javaClass.simpleName}: ${it.message})" }
+            diary.info("online", "${if (mode == 0) "Dragon Net" else "PC"}: ${_online.value}" + (r.exceptionOrNull()?.let { " (${it.javaClass.simpleName}: ${it.message})" }
                 ?: OnlineStatus.lastFailure?.takeIf { _online.value == OnlineState.Unreachable }?.let { " ($it)" } ?: ""))
         }
     }
@@ -333,7 +336,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     /** Whom online plays against: 0 Dragon Net (Android + Switch), 1 the PC (also chosen in the game's online screen). */
     fun setNetMode(mode: Int) {
         viewModelScope.launch(Dispatchers.IO) {
-            ActivityLog.info("online", "play against: ${if (mode == 0) "Android + Switch (Dragon Net)" else "PC"}")
+            diary.info("online", "play against: ${if (mode == 0) "Android + Switch (Dragon Net)" else "PC"}")
             settings.set(OnlineStatus.MODE, mode)
             _settings.value = settings.snapshot()
             withContext(Dispatchers.Main) { checkOnline() }
@@ -357,7 +360,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         runCatching { LastRun.check(paths) }.getOrNull()?.let {
             // (back to the system's driver by itself: the chosen one stays imported, the player may choose it again)
             if (it.problem == LastRun.Problem.DRIVER) runCatching { drivers.select(null); _driver.value = null }
-            ActivityLog.fail("game", "the last run ended badly: ${it.problem}: ${it.detail}")
+            diary.fail("game", "the last run ended badly: ${it.problem}: ${it.detail}")
             _lastRunLog.value = autoLog()
             _lastRun.value = it
         }
@@ -378,7 +381,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     private fun texFailed(e: Exception) {
-        ActivityLog.fail("textures", "install failed", e)
+        diary.fail("textures", "install failed", e)
         _texFail.value = TexFail(e.message ?: e.javaClass.simpleName, autoLog())
     }
 
@@ -412,7 +415,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     override fun downloadDriver(asset: DriverAsset) = work(str(R.string.busy_driver_download), R.string.fail_driver_title) {
-        ActivityLog.info("driver", "download: ${asset.url}")
+        diary.info("driver", "download: ${asset.url}")
         paths.temp.mkdirs()
         val file = java.io.File(paths.temp, "driver-${System.currentTimeMillis()}.zip")
         try {
@@ -424,7 +427,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             drivers.select(d.id)
             _drivers.value = drivers.list()
             _driver.value = d.id
-            ActivityLog.info("driver", "downloaded and imported: ${d.name}")
+            diary.info("driver", "downloaded and imported: ${d.name}")
             say(str(R.string.driver_imported, d.name))
         } finally {
             file.delete()
@@ -435,16 +438,18 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         viewModelScope.launch(Dispatchers.IO) {
             _gpuName.value = runCatching { Renderer.gpuName(paths) }.getOrDefault("")
             runCatching { Renderer.apply(settings, paths) }
-            // Always keep frame skipping disabled (causes choppy pacing and input lag)
-            if (settings.get(EngineSettings.FRAME_SKIP, 0) != 0 || settings.get(FRAME_SKIP_RESET, 0) == 0) {
-                settings.set(EngineSettings.FRAME_SKIP, 0)
-                settings.set(FRAME_SKIP_RESET, 1)
+            // Frame skipping is an option again, on as in 1.0: 1.1.0 forced it off on every start, and a fight a phone
+            // could not draw in time then ran slow (78 to 88% on a Poco F7) where 1.0 left a picture out and kept the
+            // game's speed. Turned on once for everyone, then left as the player sets it (Settings, side menu).
+            if (settings.get(FRAME_SKIP_BACK, 0) == 0) {
+                settings.set(EngineSettings.FRAME_SKIP, 1)
+                settings.set(FRAME_SKIP_BACK, 1)
             }
             // Automatically apply the recommended GPU tier profile on first run so casual players
             // get stable 30 FPS out of the box without needing manual configuration.
             val p = GpuProfiles.profile(_gpuName.value)
             if (p != null && settings.get(EngineSettings.GPU_TIER, -1) == -1) {
-                ActivityLog.info("gpu", "auto-applying tier ${p.tier} profile for ${_gpuName.value} (scale4=${p.scale4}, lite=${p.lite})")
+                diary.info("gpu", "auto-applying tier ${p.tier} profile for ${_gpuName.value} (scale4=${p.scale4}, lite=${p.lite})")
                 GpuProfiles.apply(p, settings)
             }
             _settings.value = settings.snapshot()
@@ -461,7 +466,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun setRenderer(choice: Int) = viewModelScope.launch(Dispatchers.IO) {
-        ActivityLog.info("settings", "renderer: $choice (0 automatic, 1 Vulkan, 2 OpenGL ES), GPU ${_gpuName.value}")
+        diary.info("settings", "renderer: $choice (0 automatic, 1 Vulkan, 2 OpenGL ES), GPU ${_gpuName.value}")
         settings.set(EngineSettings.RENDERER, choice)
         runCatching { Renderer.apply(settings, paths) }
         _settings.value = settings.snapshot()
@@ -488,8 +493,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         installJob = viewModelScope.launch {
             val started = System.currentTimeMillis()
             withContext(Dispatchers.IO) {
-                ActivityLog.info("iso", "install from ${ActivityLog.describe(resolver, uri)}")
-                ActivityLog.info("iso", "free space: ${paths.root.usableSpace / (1024 * 1024)} MB in ${paths.root}")
+                diary.info("iso", "install from ${ActivityLog.describe(resolver, uri)}")
+                diary.info("iso", "free space: ${paths.root.usableSpace / (1024 * 1024)} MB in ${paths.root}")
             }
             var step = ""
             try {
@@ -497,7 +502,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                     _install.value = it
                     if (it.step != step) {
                         step = it.step
-                        ActivityLog.info("iso", "step: ${it.step} (${it.detail})")
+                        diary.info("iso", "step: ${it.step} (${it.detail})")
                     }
                 }
                 val done = if (bt4 != null) bt4.install(uri, report) else installer.install(uri, report = report)
@@ -507,23 +512,24 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 } else {
                     _install.value = done
                 }
-                ActivityLog.info("iso", "installed ${done.game}: ${done.files} files, ${done.bytes} bytes, modified image: ${done.modified}, " +
+                diary.info("iso", "installed ${done.game}: ${done.files} files, ${done.bytes} bytes, modified image: ${done.modified}, " +
+                    (if (done.damaged.isNotEmpty()) "DAMAGED: ${done.damaged.joinToString(",")}, " else "") +
                     "${(System.currentTimeMillis() - started) / 1000} s")
                 say(str(R.string.msg_data_ready))
             } catch (e: CancellationException) {
-                ActivityLog.warn("iso", "cancelled at: $step")
+                diary.warn("iso", "cancelled at: $step")
                 // (BT3's data is only cleared when its own unpacking had begun: a cancelled BT2 copy leaves it as it was)
                 withContext(Dispatchers.IO) { if (bt4 != null) bt4.uninstall() else if (!paths.installedMarker.exists()) installer.uninstall() }
                 _install.value = bt4?.currentState() ?: installer.currentState()
                 throw e
             } catch (e: GameDataInstaller.Stop) {
                 val why = e.message ?: str(R.string.msg_error)
-                ActivityLog.fail("iso", "refused at \"$step\": $why")
+                diary.fail("iso", "refused at \"$step\": $why")
                 _install.value = InstallState.Failed(why)
                 withContext(Dispatchers.IO) { failed(R.string.fail_iso_title, why) }
             } catch (e: Exception) {
                 val why = str(R.string.msg_iso_read_error, e.message ?: e.javaClass.simpleName)
-                ActivityLog.fail("iso", "failed at \"$step\"", e)
+                diary.fail("iso", "failed at \"$step\"", e)
                 _install.value = InstallState.Failed(why)
                 withContext(Dispatchers.IO) { failed(R.string.fail_iso_title, why) }
             }
@@ -535,7 +541,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun removeGameData() = viewModelScope.launch(Dispatchers.IO) {
-        ActivityLog.info("iso", "game data removed by the player")
+        diary.info("iso", "game data removed by the player")
         if (bt4 != null) bt4.uninstall() else installer.uninstall()
         _install.value = InstallState.NotInstalled
     }
@@ -548,10 +554,10 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     fun importTexturePack(uri: Uri) = work(str(R.string.busy_import_pack)) {
         try {
-            ActivityLog.info("textures", "import: ${ActivityLog.describe(resolver, uri)}")
+            diary.info("textures", "import: ${ActivityLog.describe(resolver, uri)}")
             val p = packs.import(uri) { setDetail(it) }
             _packs.value = packs.list()
-            ActivityLog.info("textures", "installed: ${p.name}, ${p.textures} textures")
+            diary.info("textures", "installed: ${p.name}, ${p.textures} textures")
             say(str(R.string.msg_pack_installed, p.name, p.textures))
         } catch (e: CancellationException) {
             throw e
@@ -561,13 +567,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun setPackEnabled(pack: TexturePack, on: Boolean) = work(str(if (on) R.string.busy_pack_on else R.string.busy_pack_off)) {
-        ActivityLog.info("textures", "${pack.name}: ${if (on) "on" else "off"}")
+        diary.info("textures", "${pack.name}: ${if (on) "on" else "off"}")
         packs.setEnabled(pack, on)
         _packs.value = packs.list()
     }
 
     fun deletePack(pack: TexturePack) = work(str(R.string.busy_pack_remove)) {
-        ActivityLog.info("textures", "removed: ${pack.name}")
+        diary.info("textures", "removed: ${pack.name}")
         packs.delete(pack)
         _packs.value = packs.list()
         say(str(R.string.msg_pack_removed, pack.name))
@@ -598,13 +604,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 Net.download(u, file) { done, total ->
                     setDetail(str(R.string.progress_downloading, formatBytes(done)) + if (total > 0) " / ${formatBytes(total)}" else "")
                 }
-                ActivityLog.info("textures", "downloaded ${file.length()} bytes from $u")
+                diary.info("textures", "downloaded ${file.length()} bytes from $u")
                 if (!Net.looksLikeZip(file)) throw IOException(str(R.string.err_download_not_zip))
                 val label = name ?: u.substringBefore('?').substringAfterLast('/').removeSuffix(".zip").ifBlank { "Texture pack" }
                 packs.checkRoom(zipUnpackedSize { java.io.RandomAccessFile(file, "r").channel })
                 val p = packs.importFrom(label, { file.inputStream() }) { d -> setDetail(d) }
                 _packs.value = packs.list()
-                ActivityLog.info("textures", "installed: ${p.name}, ${p.textures} textures")
+                diary.info("textures", "installed: ${p.name}, ${p.textures} textures")
                 say(str(R.string.msg_pack_installed, p.name, p.textures))
               } catch (e: CancellationException) {
                 throw e
@@ -638,10 +644,11 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             val info = r.getOrNull()
             r.exceptionOrNull()?.let {
                 // (no internet at start is the usual case on a handheld, not a problem to look at in a log: 16 phones reported it)
-                if (it is java.net.UnknownHostException) ActivityLog.info("update", "no internet: not checked")
-                else ActivityLog.warn("update", "check failed: ${it.javaClass.simpleName}: ${it.message}")
+                if (it is java.net.UnknownHostException) diary.info("update", "no internet: not checked")
+                else diary.warn("update", "check failed: ${it.javaClass.simpleName}: ${it.message}")
             }
-            if (info != null) ActivityLog.info("update", "available: ${info}")
+            // (the version only: the whole UpdateInfo carries the release notes, ~115 lines a start, and filled the exported diary)
+            if (info != null) diary.info("update", "available: ${info.version}${if (info.nightly) " (nightly)" else ""}, ${info.size} bytes")
             _update.value = if (info != null) UpdateState.Available(info) else UpdateState.Idle
             if (manual && info == null) say(str(if (r.isSuccess) R.string.update_none else R.string.update_check_failed))
         }
@@ -661,7 +668,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         val app = getApplication<Application>()
         updateJob = viewModelScope.launch {
             _update.value = UpdateState.Downloading(info, 0, info.size)
-            ActivityLog.info("update", "download: ${info.apkUrl}")
+            diary.info("update", "download: ${info.apkUrl}")
             try {
                 val dir = File(app.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
                 val f = File(dir, "DragonRage-update.apk")
@@ -669,13 +676,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 val pkg = app.packageManager.getPackageArchiveInfo(f.path, 0)?.packageName
                 if (pkg != app.packageName) throw IOException(str(R.string.update_bad_apk))
                 updateFile = f
-                ActivityLog.info("update", "downloaded ${f.length()} bytes")
+                diary.info("update", "downloaded ${f.length()} bytes")
                 installUpdate(info)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _update.value = UpdateState.Idle
-                ActivityLog.fail("update", "failed", e)
+                diary.fail("update", "failed", e)
                 withContext(Dispatchers.IO) { failed(R.string.fail_update_title, str(R.string.update_failed, e.message ?: e.javaClass.simpleName)) }
             }
         }
@@ -718,7 +725,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         var songs0 = 0
         var scripts0 = 0
         for (uri in uris) {
-            ActivityLog.info("mods", "import: ${ActivityLog.describe(resolver, uri)}")
+            diary.info("mods", "import: ${ActivityLog.describe(resolver, uri)}")
             when (val r = mods.import(uri) { setDetail(it) }) {
                 is ImportResult.Mod -> mods0++
                 is ImportResult.Extras -> if (r.kind == ExtraKind.STAGE) stages0 += r.count else songs0 += r.count
@@ -726,7 +733,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             }
         }
         refreshMods()
-        ActivityLog.info("mods", "added: $mods0 mods, $stages0 stages, $songs0 songs, $scripts0 scripts")
+        diary.info("mods", "added: $mods0 mods, $stages0 stages, $songs0 songs, $scripts0 scripts")
         say(str(R.string.msg_added, listOfNotNull(
             mods0.takeIf { it > 0 }?.let { str(R.string.count_mods, it) },
             stages0.takeIf { it > 0 }?.let { str(R.string.count_stages, it) },
@@ -736,7 +743,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun setModEnabled(mod: FileMod, on: Boolean) = work(str(R.string.busy_apply_mods), R.string.fail_mod_title) {
-        ActivityLog.info("mods", "${mod.name}: ${if (on) "on" else "off"}")
+        diary.info("mods", "${mod.name}: ${if (on) "on" else "off"}")
         mods.setEnabled(mod, on) { setDetail(it) }
         refreshMods()
     }
@@ -747,7 +754,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun deleteMod(mod: FileMod) = work(str(R.string.busy_remove_mod)) {
-        ActivityLog.info("mods", "removed: ${mod.name}")
+        diary.info("mods", "removed: ${mod.name}")
         mods.delete(mod) { setDetail(it) }
         refreshMods()
         say(str(R.string.msg_mod_removed, mod.name))
@@ -764,7 +771,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun deleteScript(mod: com.dfdx047.dragonrage.data.ScriptMod) = work(str(R.string.busy_remove)) {
-        ActivityLog.info("mods", "script removed: ${mod.folder}")
+        diary.info("mods", "script removed: ${mod.folder}")
         mods.deleteScript(mod)
         refreshMods()
     }
@@ -781,7 +788,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     /** One-tap graphics preset (Auto / Ultra Light / Balanced / Quality) for casual & power users. */
     fun applyGraphicsPreset(preset: GpuProfiles.Preset) = viewModelScope.launch(Dispatchers.IO) {
         val gpu = _gpuName.value
-        ActivityLog.info("settings", "applied preset $preset for GPU $gpu")
+        diary.info("settings", "applied preset $preset for GPU $gpu")
         GpuProfiles.applyPreset(preset, gpu, settings)
         _settings.value = settings.snapshot()
         say(
@@ -851,7 +858,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         when {
             _install.value !is InstallState.Installed -> say(str(R.string.msg_install_first))
             !engineAvailable -> say(str(R.string.msg_no_engine))
-            else -> ActivityLog.info("game", "started (renderer ${_settings.value[EngineSettings.RENDERER] ?: 0}" + (if (game == Game.BT4) ", BT4decomp" else "") + ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})").let { getApplication<android.app.Application>().startActivity(
+            else -> diary.info("game", "started (renderer ${_settings.value[EngineSettings.RENDERER] ?: 0}" + (if (game == Game.BT4) ", BT4decomp" else "") + ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})").let { getApplication<android.app.Application>().startActivity(
                 android.content.Intent(getApplication(), if (game == Game.BT4) com.dfdx047.dragonrage.engine.Bt4Activity::class.java else com.dfdx047.dragonrage.engine.GameActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             ) }
@@ -901,7 +908,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ActivityLog.fail("work", "\"$title\" failed", e)
+                diary.fail("work", "\"$title\" failed", e)
                 val why = e.message ?: "${str(R.string.msg_error)}: ${e.javaClass.simpleName}"
                 if (failTitle != 0) failed(failTitle, why) else say(why)
             } finally {
@@ -911,7 +918,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     companion object {
-        private const val FRAME_SKIP_RESET = "dr_fskip_reset"
+        private const val FRAME_SKIP_BACK = "dr_fskip_back"
 
         /** The view model of one game (MainActivity keeps one per game: switching does not mix their folders). */
         fun factory(app: Application, game: Game) = object : androidx.lifecycle.ViewModelProvider.Factory {

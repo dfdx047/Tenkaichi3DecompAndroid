@@ -106,7 +106,7 @@ class EngineSettings(private val file: File) {
         // Deterministic physical controller hotkeys (-1 = unbound, GamepadMap code)
         const val HK_MENU = "pad_overlay"         // open/close side menu (besides START+SELECT & Back)
         const val HK_FPS = "hk_fps"               // toggle FPS meter live
-        const val HK_FAST = "hk_fast"             // toggle 150% / 100% speed (offline only)
+        const val HK_FAST = "hk_fast"             // toggle 150% / the speed before it (offline only; GameActivity)
         const val HK_TOUCH = "hk_touch"           // toggle on-screen touch pad visibility
         const val HK_QUIT = "hk_quit"             // double-press to exit to launcher
 

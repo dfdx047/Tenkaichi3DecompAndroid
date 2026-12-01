@@ -21,7 +21,9 @@ import kotlinx.coroutines.withContext
 sealed interface InstallState {
     data object NotInstalled : InstallState
     data class Working(val step: String, val progress: Float, val detail: String) : InstallState
-    data class Installed(val files: Int, val bytes: Long, val modified: Boolean = false, val game: Game = Game.BT3) : InstallState
+    /** [damaged]: files of an unmodified USA image whose CRC is not the disc's (GameDataInstaller.USA_CRC32). */
+    data class Installed(val files: Int, val bytes: Long, val modified: Boolean = false, val game: Game = Game.BT3,
+                         val damaged: List<String> = emptyList()) : InstallState
     data class Failed(val message: String) : InstallState
 }
 
@@ -43,6 +45,9 @@ class GameDataInstaller(
     private val resolver: ContentResolver,
     private val checkSums: Boolean = true, // (off only in tests with a synthetic image)
 ) {
+    /** The diaries of the game being installed: BT3's (or BT4's paths), and BT2's log for a BT2 image (ActivityLog.of). */
+    private val diary = ActivityLog.of(paths)
+    private val bt2Diary = ActivityLog.of(paths, Game.BT2)
 
     class Stop(message: String) : Exception(message)
 
@@ -52,7 +57,8 @@ class GameDataInstaller(
         val files = lines.firstOrNull { it.startsWith("files=") }?.substringAfter('=')?.toIntOrNull() ?: 0
         val bytes = lines.firstOrNull { it.startsWith("bytes=") }?.substringAfter('=')?.toLongOrNull() ?: 0L
         val modified = lines.any { it == "modified=1" }
-        return InstallState.Installed(files, bytes, modified)
+        val damaged = lines.firstOrNull { it.startsWith("damaged=") }?.substringAfter('=')?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+        return InstallState.Installed(files, bytes, modified, damaged = damaged)
     }
 
     /** [only]: the game the image must be (the BT2 tab takes only a BT2 image); null: whichever it is. */
@@ -83,6 +89,9 @@ class GameDataInstaller(
         val slus = iso.find("SLUS_216.78")
         val dbzp = iso.find("BIN/DBZP.BIN")
         if (slus == null || dbzp == null) {
+            // another game's disc picked on this page (a 1.1.0 log: the BT4 image twice here): which game, and where it goes
+            if (iso.find(Bt4Installer.ELF) != null) throw Stop(context.getString(R.string.err_other_game, "Budokai Tenkaichi 4"))
+            if (iso.find("SLUS_214.41") != null) throw Stop(context.getString(R.string.err_other_game, "Budokai Tenkaichi 2"))
             // another release: say which (SLES = Europe, SLPS / SLPM = Japan, SLKA = Korea)
             val serial = iso.files.map { it.path }.firstOrNull { Regex("^S[LC][A-Z]{2}_\\d{3}\\.\\d{2}$", RegexOption.IGNORE_CASE).matches(it) }
             throw Stop(context.getString(R.string.err_not_usa, serial?.replace('_', '-')?.replace(".", "") ?: "?"))
@@ -142,6 +151,10 @@ class GameDataInstaller(
             u == "SLUS_216.78" || u.startsWith("BIN/") || u.startsWith("DATA/")
         }
         val total = take.sumOf { it.size }
+        // an image cut short (a download that stopped) says so now, not after the copy fails with "ends early"; only the
+        // files taken count (a trimmed image may list a padding file past its end)
+        val end = take.maxOfOrNull { it.offset + it.size } ?: 0L
+        if (end > iso.size) throw Stop(context.getString(R.string.err_image_short, (iso.size shr 20).toInt(), (end shr 20).toInt()))
         val free = StatFs(paths.root.path).availableBytes
         if (free < total + 256L * 1024 * 1024) {
             throw Stop(context.getString(R.string.err_space, formatBytes(total), formatBytes(free)))
@@ -154,6 +167,7 @@ class GameDataInstaller(
         val buf = ByteBuffer.allocateDirect(8 shl 20)
         var done = 0L
         var files = 0
+        val damaged = mutableListOf<String>()
         var lastPercent = -1
         fun progress(n: Long) {
             done += n
@@ -172,18 +186,39 @@ class GameDataInstaller(
             val u = f.path.uppercase()
             val out = File(paths.gameData, "disc/$u") // upper case, as the game asks for them
             out.parentFile?.mkdirs()
-            copyOut(iso, f.offset, f.size, out, buf) { progress(it) }
+            val crc = java.util.zip.CRC32()
+            copyOut(iso, f.offset, f.size, out, buf, crc) { progress(it) }
             // (a copy that came out short: a storage that said yes and then wrote less, or an image read through a
             // provider that ended early. The game stopped at its start with such files.)
             if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
+            // An unmodified image (its program and menu program are the disc's) whose file is not the disc's: a
+            // damaged download or extraction. Not turned away (a variant this list does not know would be), but said
+            // at once, and kept for the Home card: such images stopped the game at its start or at a fighter's model
+            // much later (moto g05, Galaxy S22, 1.1.0), and reinstalling the same file changed nothing.
+            val want = USA_CRC32[u]
+            if (!modified && want != null && crc.value != want) {
+                damaged += u
+                diary.warn("iso", "$u: CRC32 %08X, the disc's is %08X: the image is damaged".format(crc.value, want))
+            }
             files++
         }
         val bytes = paths.gameData.sizeDeep()
-        paths.installedMarker.writeText("files=$files\nbytes=$bytes\nlayout=afs\n" + (if (modified) "modified=1\n" else ""))
-        return InstallState.Installed(files, bytes, modified)
+        paths.installedMarker.writeText("files=$files\nbytes=$bytes\nlayout=afs\n" + (if (modified) "modified=1\n" else "") +
+            (if (damaged.isNotEmpty()) "damaged=${damaged.joinToString(",")}\n" else ""))
+        return InstallState.Installed(files, bytes, modified, damaged = damaged)
     }
 
-    private suspend fun copyOut(iso: IsoImage, offset: Long, size: Long, out: File, buf: ByteBuffer, onBytes: (Long) -> Unit = {}) {
+    /** CRC32 of the 13 files of the USA disc (SLUS-21678, Redump; 2,998,427,088 bytes together). */
+    private val USA_CRC32 = mapOf(
+        "SLUS_216.78" to 0xFF2E6490L, "BIN/DBZP.BIN" to 0xE4FF8A4FL, "DATA/PZS3US.DIR" to 0xE524144FL,
+        "DATA/PZS3US0.AFS" to 0x4BD981C0L, "DATA/PZS3US0.ALG" to 0x2202BC06L, "DATA/PZS3US1.AFS" to 0x024268ADL,
+        "DATA/PZS3US1.ALG" to 0xD9DEAC88L, "DATA/PZS3US2.AFS" to 0x96B2F95BL, "DATA/PZS3US2.ALG" to 0xABF5F150L,
+        "DATA/ZS3USED.ADX" to 0xB61917C3L, "DATA/ZS3USED.PSS" to 0x59F5FE78L, "DATA/ZS3USOP.ADX" to 0x0B448D75L,
+        "DATA/ZS3USOP.PSS" to 0xBF17C456L,
+    )
+
+    private suspend fun copyOut(iso: IsoImage, offset: Long, size: Long, out: File, buf: ByteBuffer, crc: java.util.zip.CRC32? = null,
+                                onBytes: (Long) -> Unit = {}) {
         out.outputStream().channel.use { oc ->
             var pos = offset
             var left = size
@@ -193,6 +228,7 @@ class GameDataInstaller(
                 buf.limit(minOf(left, buf.capacity().toLong()).toInt())
                 iso.readInto(pos, buf)
                 buf.flip()
+                crc?.update(buf.duplicate())
                 val n = buf.limit().toLong()
                 while (buf.hasRemaining()) oc.write(buf)
                 pos += n
@@ -229,19 +265,19 @@ class GameDataInstaller(
         coroutineContext.ensureActive()
         val program = iso.read(elf.offset, elf.size.toInt())
         val hash = sha256(program)
-        ActivityLog.info("iso", "bt2: $BT2_ELF ${program.size} bytes, SHA-256 $hash")
+        bt2Diary.info("iso", "bt2: $BT2_ELF ${program.size} bytes, SHA-256 $hash")
         if (checkSums && hash != BT2_ELF_SHA256) {
             throw Stop(context.getString(R.string.err_bt2_program, program.size, hash.take(8)))
         }
         // the right to open the image again: without it the game could not read the disc later
         val persisted = runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        persisted.exceptionOrNull()?.let { ActivityLog.warn("iso", "bt2: no lasting permission for the image: $it") }
+        persisted.exceptionOrNull()?.let { bt2Diary.warn("iso", "bt2: no lasting permission for the image: $it") }
         if (persisted.isFailure && resolver.persistedUriPermissions.none { it.uri == uri && it.isReadPermission }) {
             throw Stop(context.getString(R.string.bt4_err_permission))
         }
         val previous = bt2ImageUri()
         if (previous != null && previous != uri) runCatching { resolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        if (paths.bt2Iso.exists()) ActivityLog.info("iso", "bt2: the copy of an older install deleted (${paths.bt2Iso.length() shr 20} MB)")
+        if (paths.bt2Iso.exists()) bt2Diary.info("iso", "bt2: the copy of an older install deleted (${paths.bt2Iso.length() shr 20} MB)")
         paths.bt2Iso.delete() // (an older install's copy: no longer needed)
         paths.bt2Data.mkdirs()
         paths.bt2Saves.mkdirs()

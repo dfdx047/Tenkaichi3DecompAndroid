@@ -63,7 +63,8 @@ open class GameActivity : SDLActivity() {
     private var menu: GameMenu? = null
     private var comboHeld = 0 // START (1) and SELECT (2) held on a controller
     private var touchHiddenByHotkey = false
-    private var fastForwardHotkeyOn = false
+    private var speedBeforeFast = 100 // what the fast-forward hotkey goes back to (onToggleFastHotkey)
+    private var speedByHotkey = 0 // what the hotkey set last (the engine writes its settings file later: gameSpeedNow)
     private var lastQuitHotkeyMs = 0L
     @Volatile private var cachedHotkeys: Map<String, Int>? = null
 
@@ -150,29 +151,41 @@ open class GameActivity : SDLActivity() {
                 android.util.Log.i("bt3", "sustained performance mode: ${pm.isSustainedPerformanceModeSupported}")
             }
         }
-        // High refresh rate for Smooth motion (interp) or ZeroFG: pick the screen's fastest mode at current resolution
+        // A refresh rate for Smooth motion (interp) or ZeroFG: see applyPreferredRefreshRate
         if (usesGameMenu()) {
             runCatching {
                 val esNow = EngineSettings(paths.settings)
-                val interp = esNow.get(EngineSettings.INTERP, 0)
-                val zfg = esNow.get(EngineSettings.ZERO_FG, 0)
-                if (interp > 0 || zfg >= 2) applyPreferredRefreshRate(true)
+                val rate = pictureRate(esNow.get(EngineSettings.INTERP, 0), esNow.get(EngineSettings.ZERO_FG, 0))
+                if (rate > 30) applyPreferredRefreshRate(rate)
             }
         }
     }
 
-    /** Switches display refresh rate live when Smooth motion or ZeroFG is toggled. */
-    fun applyPreferredRefreshRate(wantHighHz: Boolean) {
+    /** The pictures a second BT3 and BT4 show: Smooth motion 60/120/240 (interp 1..3), ZeroFG 2x..4x of 30 (they
+     *  exclude each other), 30 with neither (gs_draw.c interp_steps). */
+    fun pictureRate(interp: Int, zeroFg: Int): Int =
+        if (zeroFg >= 2) 30 * zeroFg.coerceAtMost(4) else if (interp > 0) 30 shl interp.coerceAtMost(3) else 30
+
+    /** Switches display refresh rate live when Smooth motion or ZeroFG is toggled (BT2: 60 for either). */
+    fun applyPreferredRefreshRate(wantHighHz: Boolean) = applyPreferredRefreshRate(if (wantHighHz) 60 else 0)
+
+    /** The screen's fastest mode whose rate is a whole multiple of [fps] (60 pictures: 120 Hz, not 144: on a RedMagic's
+     *  144 Hz each picture stayed 2 or 3 refreshes and 60 looked uneven, "oscillating", 1.1.0); none such (90 on a
+     *  60/120 screen): the fastest, as before. [fps] 30 or less: the system's choice again. */
+    fun applyPreferredRefreshRate(fps: Int) {
         runCatching {
             val disp = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
             val cur = disp?.mode
-            if (wantHighHz) {
-                val best = disp?.supportedModes
+            if (fps > 30) {
+                val modes = disp?.supportedModes
                     ?.filter { cur == null || (it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight) }
-                    ?.maxByOrNull { it.refreshRate }
-                if (best != null && (cur == null || best.refreshRate > cur.refreshRate + 1f)) {
+                    .orEmpty()
+                fun whole(hz: Float): Boolean { val k = hz / fps; return k >= 0.98f && kotlin.math.abs(k - kotlin.math.round(k)) < 0.02f }
+                val best = modes.filter { whole(it.refreshRate) }.maxByOrNull { it.refreshRate } ?: modes.maxByOrNull { it.refreshRate }
+                if (best != null && window.attributes.preferredDisplayModeId != best.modeId) {
                     window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
-                    android.util.Log.i("bt3", "display: highHz -> mode ${best.modeId} at ${best.refreshRate} Hz")
+                    android.util.Log.i("bt3", "display: $fps pictures a second -> mode ${best.modeId} at ${best.refreshRate} Hz " +
+                        "(was ${cur?.refreshRate} Hz; modes ${modes.joinToString { it.refreshRate.toInt().toString() }})")
                 }
             } else if (window.attributes.preferredDisplayModeId != 0) {
                 window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
@@ -195,8 +208,6 @@ open class GameActivity : SDLActivity() {
         runCatching {
             val es = EngineSettings(paths.settings)
             Renderer.apply(es, paths)
-            // Always keep frame skip disabled (causes choppy pacing & input lag)
-            if (es.get(EngineSettings.FRAME_SKIP, 0) != 0) es.set(EngineSettings.FRAME_SKIP, 0)
             // Auto-optimize on first run if no GPU tier has been applied yet
             if (es.get(EngineSettings.GPU_TIER, -1) == -1) {
                 val gpu = runCatching { Renderer.gpuName(paths) }.getOrDefault("")
@@ -773,12 +784,25 @@ open class GameActivity : SDLActivity() {
         MenuBridge.set("meter", next)
     }
 
-    /** Toggles offline fast-forward (150% <-> 100%) live from a physical controller hotkey. */
+    /** Toggles offline fast-forward live from a physical controller hotkey: from the speed the game runs at now to
+     *  150%, and from 150% or more back to the speed before it (100% in a new run). The setting is saved, and a toggle
+     *  that started "off" in every run set 150% again where it was left at 150% (1.1.0: stuck fast, menus too). */
     protected open fun onToggleFastHotkey() {
         if (MenuBridge.get("online", 0) != 0) return
-        fastForwardHotkeyOn = !fastForwardHotkeyOn
-        MenuBridge.set("game_speed", if (fastForwardHotkeyOn) 150 else 100)
+        val fast = 150
+        val now = gameSpeedNow()
+        speedByHotkey = if (now >= fast) speedBeforeFast else fast
+        if (now < fast) speedBeforeFast = now
+        MenuBridge.set("game_speed", speedByHotkey)
     }
+
+    /** The game's speed setting now: the touch menu's copy (ui_android.inc nm_snapshot), which has it once the menu
+     *  was open and follows every change made through it; before that, what this hotkey set last, and before that the
+     *  file the engine read it from at start. (Not the file after a press: the engine marks the setting and writes the
+     *  file only later, so a second press read 150 there again and stayed at 100.) */
+    private fun gameSpeedNow(): Int = MenuBridge.get("game_speed", 0).takeIf { it > 0 }
+        ?: speedByHotkey.takeIf { it > 0 }
+        ?: runCatching { EngineSettings(paths.settings).get("game_speed", 100) }.getOrDefault(100)
 
     /** Cached physical controller hotkeys (invalidated on resume & overlay close; never blocks UI thread per keypress). */
     private fun hotkeys(): Map<String, Int> = cachedHotkeys ?: loadHotkeyMap().also { cachedHotkeys = it }
@@ -947,7 +971,8 @@ open class GameActivity : SDLActivity() {
         try {
             super.loadLibraries()
         } catch (e: Throwable) {
-            ActivityLog.init(paths)
+            // (BT4's and BT2's screens set their own game's diary before this; BT2's paths are BT3's folder)
+            if (ActivityLog.file() == null) ActivityLog.init(paths)
             ActivityLog.fail("game", "the engine's libraries could not be loaded (${getLibraries().joinToString()})", e)
             throw e
         }

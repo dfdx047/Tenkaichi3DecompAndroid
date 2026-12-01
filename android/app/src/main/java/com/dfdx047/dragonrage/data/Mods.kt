@@ -5,6 +5,9 @@ import android.content.Context
 import com.dfdx047.dragonrage.R
 import android.net.Uri
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,6 +22,9 @@ data class ExtraItem(val file: File, val displayName: String, val bytes: Long)
 data class ScriptMod(val folder: String, val name: String, val dir: File)
 
 enum class ExtraKind(val ext: String, val manifest: String) { STAGE("unk", "maps.txt"), SONG("adx", "songs.txt") }
+
+/** Why a .unk is not a stage the game can load (Mods.stageProblem): a Wii one (big-endian), or anything else. */
+enum class StageProblem { WII, BAD }
 
 sealed interface ImportResult {
     data class Mod(val mod: FileMod) : ImportResult
@@ -105,6 +111,12 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             val dest = uniqueFile(dirOf(kind), safeName(fileName))
             resolver.openInputStream(uri)?.use { input -> dest.outputStream().use { input.copyTo(it) } }
                 ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+            if (kind == ExtraKind.STAGE) {
+                stageProblem(dest)?.let { problem ->
+                    dest.delete()
+                    throw IllegalArgumentException(stageError(problem, fileName))
+                }
+            }
             return@withContext ImportResult.Extras(kind, 1)
         }
         if (ext == "lua") { // a script mod of one file: mods/<its name>/mod.lua
@@ -127,6 +139,11 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             val all = staging.walkTopDown().filter { it.isFile }.toList()
             val kind = ExtraKind.entries.firstOrNull { k -> all.all { it.extension.equals(k.ext, true) || it.name.equals(k.manifest, true) } }
             if (kind != null) {
+                if (kind == ExtraKind.STAGE) { // all of them checked before any is copied: the zip goes in whole or not
+                    all.filter { it.extension.equals(kind.ext, true) }.forEach { f ->
+                        stageProblem(f)?.let { throw IllegalArgumentException(stageError(it, f.name)) }
+                    }
+                }
                 var n = 0
                 all.filter { it.extension.equals(kind.ext, true) }.forEach { f ->
                     f.copyTo(uniqueFile(dirOf(kind), f.name)); n++
@@ -184,6 +201,9 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
 
     private fun dirOf(kind: ExtraKind) = if (kind == ExtraKind.STAGE) paths.stages else paths.songs
 
+    private fun stageError(problem: StageProblem, fileName: String) = context.getString(
+        if (problem == StageProblem.WII) R.string.err_stage_wii else R.string.err_stage_bad, fileName)
+
     fun listExtras(kind: ExtraKind): List<ExtraItem> {
         val dir = dirOf(kind)
         val names = readManifest(File(dir, kind.manifest))
@@ -231,5 +251,49 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
     companion object {
         /** `My_Song.adx` is shown as "My Song" (docs/port/adding_songs.md). */
         fun defaultName(f: File) = f.nameWithoutExtension.replace('_', ' ')
+
+        /** Null when [f] has the header of a PS2 stage file, the test the engine makes before it offers one
+         *  (port/src/plat_stages.c, stage_check, where the layout is described): the game takes the file's offsets
+         *  as they are, and a Wii stage crashed the fight it was chosen for. [StageProblem.WII] when the same test
+         *  passes with the bytes read big-endian. */
+        fun stageProblem(f: File): StageProblem? = runCatching {
+            RandomAccessFile(f, "r").use { file ->
+                when {
+                    stageHeaderOk(file, ByteOrder.LITTLE_ENDIAN) -> null
+                    stageHeaderOk(file, ByteOrder.BIG_ENDIAN) -> StageProblem.WII
+                    else -> StageProblem.BAD
+                }
+            }
+        }.getOrElse { StageProblem.BAD }
+
+        private fun stageHeaderOk(file: RandomAccessFile, order: ByteOrder): Boolean {
+            val size = file.length()
+            if (size < 8) return false
+            val head = ByteArray(4 * (64 + 2))
+            val words = ByteBuffer.wrap(head).order(order)
+            fun word(at: Int) = words.getInt(at).toLong() and 0xFFFFFFFFL
+            file.seek(0)
+            file.readFully(head, 0, 4)
+            val n = word(0)
+            if (n < 24 || n > 64) return false // the game reads the sizes of entries up to 0x17
+            var prev = 4 * (n + 2) // the entries come after the table
+            if (prev > size) return false
+            file.readFully(head, 4, 4 * (n.toInt() + 1))
+            var first = 0L
+            var second = 0L
+            for (i in 0..n.toInt()) {
+                val ofs = word(4 + 4 * i) and 3L.inv()
+                if (ofs < prev || ofs > size) return false
+                if (i == 0) first = ofs else if (i == 1) second = ofs
+                prev = ofs
+            }
+            if (second - first < 0x60) return false // the stage header (0x60 bytes) is entry 0
+            val hdr = ByteArray(0x60)
+            file.seek(first)
+            file.readFully(hdr)
+            val h = ByteBuffer.wrap(hdr).order(order)
+            val room = (size - first) / 4 // its octree and texture file offsets count words from its start
+            return (h.getInt(0x50).toLong() and 0xFFFFFFFFL) < room && (h.getInt(0x54).toLong() and 0xFFFFFFFFL) < room
+        }
     }
 }

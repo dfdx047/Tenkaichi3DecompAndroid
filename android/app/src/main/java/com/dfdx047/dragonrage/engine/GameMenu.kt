@@ -147,7 +147,7 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "frag_depth", "interp", "zero_fg", "present", "meter", "fx_off", "tag_lite", "glow", "glare",
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
-            "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained",
+            "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained", "frame_skip",
             "select_classic", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
@@ -341,13 +341,13 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
                 v.set("fx_off", spec.fxOff, fromPreset = true)
                 v.set("glow", spec.glow, fromPreset = true)
                 v.set("glare", spec.glare, fromPreset = true)
-                v.set("interp", spec.interp, fromPreset = true)
+                if (!GpuProfiles.keepsInterp(preset)) v.set("interp", spec.interp, fromPreset = true)
                 v.set("zero_fg", spec.zeroFg, fromPreset = true)
                 v.set("filter", spec.filter, fromPreset = true)
                 v.set("dr_lite", spec.lite, fromPreset = true)
                 v.set("tag_lite", spec.tagLite, fromPreset = true)
                 v.set(EngineSettings.GPU_PRESET, preset.ordinal, fromPreset = true)
-                (activity as? GameActivity)?.applyPreferredRefreshRate(spec.interp > 0)
+                (activity as? GameActivity)?.let { it.applyPreferredRefreshRate(it.pictureRate(v.get("interp", 0), spec.zeroFg)) }
             }
             SmallPillButton(l.t("Auto", "Auto", "Auto"), selected = activePreset == GpuProfiles.Preset.AUTO.ordinal) {
                 applyPreset(GpuProfiles.Preset.AUTO)
@@ -469,7 +469,7 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
             ) {
                 v.set("interp", it)
                 if (it > 0) v.set("zero_fg", 0)
-                (activity as? GameActivity)?.applyPreferredRefreshRate(it > 0 || v.get("zero_fg", 0) >= 2)
+                (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(it, if (it > 0) 0 else v.get("zero_fg", 0))) }
             }
 
             if (!online) {
@@ -483,7 +483,7 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
                 ) {
                     v.set("zero_fg", it)
                     if (it > 0) v.set("interp", 0)
-                    (activity as? GameActivity)?.applyPreferredRefreshRate(it >= 2 || v.get("interp", 0) > 0)
+                    (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(if (it > 0) 0 else v.get("interp", 0), it)) }
                 }
             }
 
@@ -507,6 +507,15 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
 
         CompactDivider()
         CompactSwitch(
+            title = l.t("Skip pictures instead of slowing down", "Pular quadros em vez de ficar lento", "Saltar cuadros en vez de ir lento"),
+            subtitle = l.t("When the phone is behind, the fight keeps its speed and leaves a picture out.",
+                "Quando o aparelho atrasa, a luta mantém a velocidade e pula um quadro.",
+                "Cuando el móvil se atrasa, la pelea mantiene la velocidad y salta un cuadro."),
+            checked = v.get("frame_skip", 1) != 0,
+        ) { v.set("frame_skip", if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
             title = l.t("ADPF performance hints", "Dicas de desempenho ADPF", "Sugerencias ADPF"),
             subtitle = l.t("Asks Android 13+ to hold steady CPU/GPU clocks.", "Pede ao Android 13+ clocks mais estáveis.", "Pide a Android 13+ frecuencias estables."),
             checked = v.get("adpf", 1) != 0,
@@ -527,14 +536,13 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
 private fun EffectsTab(l: OverlayLang, v: MenuValues, bt4: Boolean) {
     CompactGroup(l.t("PS2 Effects", "Efeitos de PS2", "Efectos de PS2")) {
         CompactNote(l.t("Turning heavy effects off boosts FPS on weak devices.", "Desligar efeitos pesados aumenta muito o FPS em celulares fracos.", "Desactivar efectos pesados mejora los FPS en equipos débiles."))
-        if (!bt4) {
-            CompactSwitch(
-                title = l.t("Tag Team light graphics", "Gráficos leves no Tag Team", "Gráficos ligeros Tag Team"),
-                subtitle = l.t("Simplifies shading in multi-fighter battles.", "Simplifica sombreamento em lutas com vários lutadores.", "Simplifica sombreado en peleas múltiples."),
-                checked = v.get("tag_lite", 0) != 0,
-            ) { v.set("tag_lite", if (it) 1 else 0) }
-            CompactDivider()
-        }
+        CompactSwitch(
+            title = l.t("Tag Team light graphics", "Gráficos leves no Tag Team", "Gráficos ligeros Tag Team"),
+            subtitle = if (bt4) l.t("Only in Tag Team fights: effects off, at most 1x.", "Só nas lutas de Tag Team: efeitos desligados, no máximo 1x.", "Solo en peleas Tag Team: efectos apagados, máximo 1x.")
+            else l.t("Simplifies shading in multi-fighter battles.", "Simplifica sombreamento em lutas com vários lutadores.", "Simplifica sombreado en peleas múltiples."),
+            checked = v.get("tag_lite", 0) != 0,
+        ) { v.set("tag_lite", if (it) 1 else 0) }
+        CompactDivider()
         val names = listOf(
             l.t("Outline", "Contorno", "Contorno") to l.t("Anime ink outlines on fighters.", "Contorno estilo anime nos personagens.", "Contorno anime en luchadores."),
             l.t("See-through tint", "Tom através do cenário", "Tono tras escenario") to l.t("Tint when behind obstacles.", "Tom ao passar atrás de objetos.", "Tono al pasar tras obstáculos."),

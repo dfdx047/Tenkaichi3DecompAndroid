@@ -24,6 +24,7 @@
     <string name="game_data_ok">USA release verified · %1$d files · %2$s</string>
     <string name="game_data_ok_mod">Modified image · %1$d files · %2$s</string>
     <string name="game_data_modified">This is not the unmodified USA release (a translation or a mod). Its files are used as they are, but the engine runs the original game program: what a mod changed in the game\'s code, rather than in its files, does not apply, and some mods may not work.</string>
+    <string name="game_data_damaged">The image looks damaged: %1$s did not come out as on the USA disc. The game may close at its start or in a fight. Download or extract the ISO again (check it against Redump) and install it again.</string>
     <string name="remove_game_data">Remove game data</string>
     <string name="remove_game_data_q">Remove the game data?</string>
     <string name="remove_game_data_text">The files unpacked from the ISO will be deleted. Saves, textures and mods stay.</string>
@@ -383,6 +384,8 @@
     <string name="lastrun_driver_title">The GPU driver was turned off</string>
     <string name="lastrun_driver">The game closed while starting with the custom GPU driver, so it went back to the system\'s driver. The driver is still imported: you can choose it again in the settings.</string>
     <string name="lastrun_crash">The last run ended with a crash. If it happens again, export the log and send it to us (Discord or GitHub) with your phone\'s model. Switching the renderer or the GPU driver often helps.</string>
+    <string name="lastrun_gpu_title">The game closed: the graphics chip stopped</string>
+    <string name="lastrun_gpu">The phone\'s graphics chip stopped working during the game (it ran out of memory or hung), so the game was closed instead of staying frozen. Give it less to do: in Settings → GPU optimizations choose Ultra Light, or lower the Internal resolution (Settings → Video). Closing other apps first also helps.</string>
     <string name="err_mod_incompatible">This disc image is modified in a way Dragon Rage cannot run (its DBZP.BIN is smaller than the game needs). Use an unmodified USA dump (SLUS-21678).</string>
     <string name="err_copy_short">%1$s was not copied completely (storage full or the file could not be read). Free some space and import again.</string>
     <string name="astc">ASTC texture packs</string>
@@ -448,6 +451,8 @@
     <string name="bt4_engine_missing">This build does not have the Budokai Tenkaichi 4 engine yet (libbt4dec.so). The image can be set up already.</string>
     <string name="tag_lite">Tag Team light graphics</string>
     <string name="tag_lite_text">Only in Tag Team: lower resolution, no shadows, fewer effects. For a smoother match on weaker phones. Also in the menu during a fight.</string>
+    <string name="tag_team_where_bt3">Where it is: in the game\'s main menu, scroll the list down to Tag Team (after Z Warriors). 1 vs CPU, 2 vs CPU and 2 vs 2 are there.</string>
+    <string name="tag_team_where_bt4">Tag Team in BT4: in the game, Tenkaichi Budokai Online → Tag Team → Local Room. Against the CPU on this device, no internet needed.</string>
     <string name="tag_lite_offer">Your device is on the weaker side. Turn on Light graphics so the game runs smoother?</string>
     <string name="tag_lite_offer_later">You can change it later in Settings.</string>
     <string name="tag_lite_offer_yes">Turn on</string>
@@ -550,4 +555,8 @@
     <string name="scripts_how">Script mods (Lua, made for the PC port) draw a new HUD, change the fight camera or the look. Add a .zip with a mod.lua or a .lua file here; switch them on and set them in the game: back button &gt; Interface &gt; Script mods (or START + SELECT on a controller, Mods page). They change nothing of a fight: online play keeps working with players who have none.</string>
     <string name="scripts_empty">No script mods</string>
     <string name="scripts_empty_text">The examples (modern HUD, camera and look) come with the app, switched off: turn them on in the game, back button &gt; Interface &gt; Script mods.</string>
+    <string name="err_stage_wii">\"%1$s\" is a stage for the Wii version of the game (big-endian): this game is the PS2 version and cannot read it. Look for the PS2 version of that stage.</string>
+    <string name="err_stage_bad">\"%1$s\" is not a stage file the game can read: its header does not have the layout of a PS2 stage. The file may be damaged or made for another game.</string>
+    <string name="err_other_game">This is the image of %1$s, not of Budokai Tenkaichi 3: install it from that game\'s page in the launcher.</string>
+    <string name="err_image_short">The image is incomplete: it has %1$d MB, but the game in it goes up to %2$d MB. The download probably stopped halfway: download it again.</string>
 </resources>

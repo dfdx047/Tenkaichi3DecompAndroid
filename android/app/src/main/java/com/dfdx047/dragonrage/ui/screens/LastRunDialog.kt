@@ -36,6 +36,7 @@ fun LastRunDialog(vm: AppViewModel) {
         LastRun.Problem.CRASH -> R.string.lastrun_crash_title to R.string.lastrun_crash
         LastRun.Problem.TEXTURES -> R.string.lastrun_textures_title to R.string.lastrun_textures
         LastRun.Problem.DRIVER -> R.string.lastrun_driver_title to R.string.lastrun_driver
+        LastRun.Problem.GPU -> R.string.lastrun_gpu_title to R.string.lastrun_gpu
     }
     AlertDialog(
         onDismissRequest = { vm.dismissLastRun() },

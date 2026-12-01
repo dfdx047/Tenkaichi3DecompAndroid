@@ -147,6 +147,10 @@ object GpuProfiles {
         )
     }
 
+    /** Equilibrado and Ultra Leve leave Smooth motion ("60") as the player set it: they wrote 30, and players who chose
+     *  60 and then a lighter preset were back at 30 without knowing why (1.1.0). */
+    fun keepsInterp(preset: Preset): Boolean = preset == Preset.BALANCED || preset == Preset.ULTRA_LITE
+
     fun matchesPreset(preset: Preset, gpu: String, map: Map<String, Int>): Boolean {
         val spec = specFor(preset, gpu)
         val curScale4 = map[EngineSettings.SCALE4]?.takeIf { it > 0 }
@@ -159,7 +163,7 @@ object GpuProfiles {
         val curFilter = map[EngineSettings.FILTER] ?: 0
         val curLite = if ((map[EngineSettings.LITE] ?: 0) != 0) 1 else 0
         return curScale4 == spec.scale4 &&
-            curInterp == spec.interp &&
+            (keepsInterp(preset) || curInterp == spec.interp) &&
             curZeroFg == spec.zeroFg &&
             curFragDepth == spec.fragDepth &&
             curFxOff == spec.fxOff &&
@@ -201,10 +205,10 @@ object GpuProfiles {
         s.set(EngineSettings.INTERP, p.interp)
         s.set(EngineSettings.ZERO_FG, 0)
         s.set(EngineSettings.FRAG_DEPTH, p.fragDepth)
-        s.set(EngineSettings.FRAME_SKIP, 0)
         s.set(EngineSettings.FX_OFF, p.fxOffAdd)
         s.set(EngineSettings.FILTER, p.filter)
-        s.set(EngineSettings.ADPF, 1)
+        // (ADPF is left as the player set it, on when never set: a preset turned it back on for players who had
+        // switched it off because the phone got hot, 1.1.0)
         if (p.lite) {
             s.set(EngineSettings.LITE, 1)
             s.set(EngineSettings.GLOW, 0)
@@ -230,17 +234,15 @@ object GpuProfiles {
         val spec = specFor(preset, gpu)
         s.set(EngineSettings.SCALE4, spec.scale4)
         s.set(EngineSettings.SCALE, (spec.scale4 + 2) / 4)
-        s.set(EngineSettings.INTERP, spec.interp)
+        if (!keepsInterp(preset)) s.set(EngineSettings.INTERP, spec.interp)
         s.set(EngineSettings.ZERO_FG, spec.zeroFg)
         s.set(EngineSettings.FRAG_DEPTH, spec.fragDepth)
-        s.set(EngineSettings.FRAME_SKIP, 0)
         s.set(EngineSettings.FX_OFF, spec.fxOff)
         s.set(EngineSettings.GLOW, spec.glow)
         s.set(EngineSettings.GLARE, spec.glare)
         s.set(EngineSettings.FILTER, spec.filter)
         s.set(EngineSettings.LITE, spec.lite)
         s.set(EngineSettings.TAG_LITE, spec.tagLite)
-        s.set(EngineSettings.ADPF, 1)
         s.set(EngineSettings.GPU_PRESET, preset.ordinal)
     }
 }

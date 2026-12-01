@@ -68,7 +68,7 @@ class Bt2GameActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val where = GamePaths(this, Game.BT2)
         image = runCatching { GameDataInstaller(this, where, contentResolver).openBt2Image() }.getOrNull()
-        ActivityLog.init(where)
+        ActivityLog.init(where) // (BT2's own log, bt2/user/activity.log, not BT3's diary in the same folder)
         ActivityLog.info("bt2", if (image != null) "disc image opened in place" else "no image to open: the copy of an older install, if any")
         super.onCreate(savedInstanceState)
         runCatching {

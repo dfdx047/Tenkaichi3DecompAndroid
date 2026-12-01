@@ -7,7 +7,7 @@ import java.io.File
  * the launcher comes back; each log is looked at once (its time is kept in .lastrun_seen), so a problem is told once.
  */
 object LastRun {
-    enum class Problem { DATA, MEMORY, ENGINE, CRASH, TEXTURES, DRIVER }
+    enum class Problem { DATA, MEMORY, ENGINE, CRASH, TEXTURES, DRIVER, GPU }
 
     data class Report(val problem: Problem, val detail: String)
 
@@ -35,8 +35,16 @@ object LastRun {
         find("Native Tag Team stopped")?.let { return Report(Problem.ENGINE, it.trim()) }
         // A custom GPU driver the game crashed with before it drew its first frames: auto-revert to system driver
         val driver = find("custom GPU driver: ")
-        if (driver != null && find("CRASH: signal") != null && find("bt3: alive: frame ") == null) {
+        // (not when Vulkan never started with it: the game went on in OpenGL ES and crashed for another reason, which a
+        // custom driver was blamed for on a moto g05 with PanVK, 1.1.0)
+        if (driver != null && find("CRASH: signal") != null && find("bt3: alive: frame ") == null &&
+            find("the Vulkan renderer could not start") == null) {
             return Report(Problem.DRIVER, driver.substringAfter("custom GPU driver: ").substringBeforeLast('/').substringAfterLast('/'))
+        }
+        // The graphics chip lost (VK_ERROR_DEVICE_LOST) or out of memory for a render target: BT4's engine ends the game
+        // with this line instead of standing frozen (gs_gpu.c gpu_gone; a TECNO KI5k with a Mali-G57, 1.1.0)
+        find("the graphics chip stopped working", "the graphics chip has no memory left")?.let {
+            return Report(Problem.GPU, it.substringAfter("bt3: ").trim())
         }
         // (last: a crash that follows one of the causes above, the process ending under Android's own threads, says less)
         find("CRASH: signal")?.let { return Report(Problem.CRASH, it.substringAfter("CRASH: ").trim()) }

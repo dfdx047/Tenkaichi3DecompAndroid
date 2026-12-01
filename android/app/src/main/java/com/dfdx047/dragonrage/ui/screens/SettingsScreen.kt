@@ -212,6 +212,9 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onSelect = { vm.setting(EngineSettings.ZERO_FG, it) },
             )
             Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
+            ToggleRow(stringResource(R.string.frame_skip), stringResource(R.string.frame_skip_text), get(EngineSettings.FRAME_SKIP, 1) != 0) {
+                vm.setting(EngineSettings.FRAME_SKIP, if (it) 1 else 0)
+            }
             ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.help_frag_depth), get(EngineSettings.FRAG_DEPTH, 1) != 0) {
                 vm.setting(EngineSettings.FRAG_DEPTH, if (it) 1 else 0)
             }

@@ -38,6 +38,7 @@ class SaveManager(
     data class Backup(val dir: File, val label: String, val files: Int, val bytes: Long)
 
     private val backupRoot = File(saves.parentFile, "saves_backup")
+    private val diary = ActivityLog.of(GamePaths(app, Game.of(gameId))) // (this game's, not the last-loaded tab's)
 
     private val _files = MutableStateFlow<List<Entry>>(emptyList())
     val files: StateFlow<List<Entry>> = _files.asStateFlow()
@@ -80,7 +81,7 @@ class SaveManager(
                 }
             }
         } ?: throw IOException(app.getString(R.string.err_open_file))
-        ActivityLog.info("saves", "$gameId: exported ${all.size} files")
+        diary.info("saves", "$gameId: exported ${all.size} files")
         say(app.getString(R.string.saves_exported, all.size))
     }
 
@@ -122,7 +123,7 @@ class SaveManager(
                 stage.copyRecursively(saves, overwrite = true)
                 stage.deleteRecursively()
             }
-            ActivityLog.info("saves", "$gameId: imported $count files (the previous ones kept in ${kept?.name ?: "-"})")
+            diary.info("saves", "$gameId: imported $count files (the previous ones kept in ${kept?.name ?: "-"})")
             say(app.getString(R.string.saves_imported, count))
         } finally {
             stage.deleteRecursively()
@@ -133,7 +134,7 @@ class SaveManager(
         val kept = keepCurrent()
         saves.deleteRecursively()
         b.dir.copyRecursively(saves, overwrite = true)
-        ActivityLog.info("saves", "$gameId: restored ${b.label} (the previous ones kept in ${kept?.name ?: "-"})")
+        diary.info("saves", "$gameId: restored ${b.label} (the previous ones kept in ${kept?.name ?: "-"})")
         say(app.getString(R.string.saves_restored, b.label))
     }
 
@@ -157,7 +158,7 @@ class SaveManager(
             try {
                 block()
             } catch (e: Exception) {
-                ActivityLog.fail("saves", "$gameId: failed", e)
+                diary.fail("saves", "$gameId: failed", e)
                 say(e.message ?: app.getString(R.string.msg_error))
             } finally {
                 reload()
