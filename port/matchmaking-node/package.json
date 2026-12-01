@@ -5,11 +5,13 @@
   "version": "1.0.0",
   "description": "Node and SQLite adapter for port/matchmaking/worker.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:tag-relay": "node test-tag-relay.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
-    "maxmind": "^5.1.0"
+    "maxmind": "^5.1.0",
+    "ws": "^8.23.1"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true
