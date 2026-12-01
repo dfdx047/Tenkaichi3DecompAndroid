@@ -118,6 +118,9 @@ fun ControlsScreen(vm: AppViewModel) {
             )
             Text(stringResource(R.string.touch_layout_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ToggleRow(stringResource(R.string.touch_auto_mode), stringResource(R.string.touch_auto_mode_text), c.autoMode) { vm.updateTouch(c.copy(autoMode = it)) }
+            if (c.layout == TouchLayout.MOBILE) {
+                ToggleRow(stringResource(R.string.touch_right_stick), stringResource(R.string.touch_right_stick_text), c.rightStick) { vm.updateTouch(c.copy(rightStick = it)) }
+            }
             ChipRow(
                 options = listOf(stringResource(R.string.touch_off) to 0, stringResource(R.string.touch_auto) to 1, stringResource(R.string.touch_always) to 2),
                 selected = c.mode.ordinal,

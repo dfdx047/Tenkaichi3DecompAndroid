@@ -260,6 +260,8 @@
     <string name="shortcut_add_text">Cria na tela inicial um ícone que abre o jogo direto, sem passar pelo app. Segurando o ícone do app também aparece a opção Jogar.</string>
     <string name="shortcut_asked">Atalho pedido: confirme na janela que o Android mostrar.</string>
     <string name="shortcut_unsupported">Este launcher não oferece atalhos fixos. Segure o ícone do app: há uma opção Jogar.</string>
+    <string name="touch_right_stick">Analógico direito</string>
+    <string name="touch_right_stick_text">Adiciona um analógico direito na tela (estilo Mobile). Útil para girar o personagem no editor do Z Warriors. Arraste-o em \"Editar layout\" para posicionar. No estilo Clássico, ative o \"R stick\" pelo editor.</string>
     <string name="touch_auto_mode">Menu / luta automático</string>
     <string name="touch_auto_mode_text">Botões de menu nos menus e botões de luta na partida, trocados sozinhos. O botão MENU / LUTA na tela continua trocando na mão (para o menu de pausa em uma luta, por exemplo). Só no estilo do jogo.</string>
     <string name="renderer">Renderizador</string>
