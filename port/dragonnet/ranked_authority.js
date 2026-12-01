@@ -5,7 +5,7 @@ import {json} from './ranked_gateway.js';
 import {currentRoute,promoteD,retireUnstartedC,matchRoute} from './ranked_cd_route.js';
 import {versionAllowed} from './versions.js';
 const paths=new Set(['host','join','poll','addrs','leave','relay','hello',
- ...['capabilities','register','profile','leaderboard','queue','match','room','cancel','result','forfeit','lifecycle'].map(x=>'ranked/'+x)]);
+ ...['capabilities','register','recover','recovery','profile','leaderboard','queue','match','room','cancel','result','forfeit','lifecycle'].map(x=>'ranked/'+x)]);
 async function equalSecret(a,b){
  if(typeof a!=='string'||typeof b!=='string'||b.length<32||a.length>256)return false;
  const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
@@ -38,6 +38,7 @@ export default {
    const metadata={cd:1,migration_complete:1,authority:env.AUTHORITY_ID,url_c:env.URL_C,url_d:env.URL_D,backend:route.backend,route_epoch:route.epoch};
    if(call.path==='ranked/capabilities')return versionAllowed(env,call.body.v)?json({...metadata,lifecycle:2,connect_timeout_ms:7000,rematch_timeout_ms:15000}):json({error:'version',...metadata},409);
    const inner=new Request('https://authority.internal/v1/'+call.path,{method:'POST',headers:{'content-type':'application/json','cf-connecting-ip':call.ip},body:JSON.stringify(call.body)});
+   if(call.cf&&typeof call.cf==='object')Object.defineProperty(inner,'cf',{value:call.cf,configurable:true});
    const response=await service.fetch(inner,{...env,RANKED_ENABLED:'1',CHAT_ENABLED:'0'});
    let result;try{result=await response.json();}catch{return json({error:'ranked unavailable'},503);}
    if(result.match){

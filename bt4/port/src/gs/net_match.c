@@ -40,6 +40,7 @@
 #include "net_relay.h"
 #include "net_sign.h"
 #ifdef __ANDROID__
+#include "bt4_profile.h"
 /* Dragon Rage (Android): BT4's 1 vs 1 rooms and quick match go through Dragon Net (port/dragonnet in Dragon Rage: the
    same /v1/host, /v1/join, /v1/quick as this legacy adapter), never through the PC's Supabase signaling, which
    admits only NauTaro's published builds. Its own `v` keeps BT4 apart from BT3's 5001 on the same service: the
@@ -660,9 +661,18 @@ static int supabase_match_loop(const char *name,const char *addrs){
 }
 
 static int SDLCALL match_thread(void *arg) {
-    char pub[64] = "", alternate[64] = "", lan[64] = "", addrs[192], body[512], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
+    char pub[64] = "", alternate[64] = "", lan[64] = "", addrs[192], body[1024], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
+    char acctPart[160] = "";
     int i, n = 0, hosting, searches = 0, again = 0;
     Uint64 began = SDL_GetTicks(); /* (a quick match: when the search began, for `waited`) */
+#ifdef __ANDROID__
+    if (sM.role == 3 && SDL_strcmp(sM.queue, "D20") == 0) {
+        char acctId[40] = "", acctSec[72] = "";
+        if (Bt4Profile_Account(acctId, sizeof(acctId), acctSec, sizeof(acctSec))) {
+            SDL_snprintf(acctPart, sizeof(acctPart), ",\"acct\":{\"id\":\"%s\",\"secret\":\"%s\"}", acctId, acctSec);
+        }
+    }
+#endif
 
     SDL_SetTLS(&sMine, arg, NULL);
     for (i = 0; sM.name[i] != '\0' && n < (int)sizeof(name) - 1; i++) { /* (a name that needs no escaping) */
@@ -706,8 +716,8 @@ again:
         MatchStatus st;
         /* (`waited` and `area`: this game knows nearby matching, and searches again from its room when the service
            says `again`; see port/matchmaking/worker.js) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s}", sM.version, PORT_RELEASE, name, addrs,
-                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "");
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s%s}", sM.version, PORT_RELEASE, name, addrs,
+                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "", acctPart);
         if (!http_post("quick", body, answer, sizeof(answer))) {
             set_state(-1, "The matchmaking service could not be reached (is the network up?).");
             return 0;
@@ -814,11 +824,11 @@ again:
                    says): someone nearer may have come, or (Auto) it now looks everywhere, and two who both wait
                    meet this way. The service holds the room meanwhile: someone who has joined it is not lost
                    ("joined": the poll below has them). */
-                char ask[768];
+                char ask[1024];
                 MatchStatus st;
                 searched = SDL_GetTicks();
-                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"}",
-                             sM.version, PORT_RELEASE, name, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key);
+                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"%s}",
+                             sM.version, PORT_RELEASE, name, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key, acctPart);
                 if (http_post("quick", ask, answer, sizeof(answer)) && !STOPPED()) {
                     SDL_memset(&st, 0, sizeof(st));
                     if (SDL_strstr(answer, "\"role\":\"join\"") != NULL && json_peer(answer, &st)) { /* (its own room is gone) */

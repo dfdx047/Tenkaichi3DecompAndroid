@@ -48,7 +48,7 @@
 //    nothing is asked of the player. The most used character: every reported battle adds one to each character of the
 //    player's team (chars), with the name the game read from its disc (BT4's names are the disc's, not a table here).
 
-import { seasonOf, seasonEnds, seasonName, ensureSeasonStatement, closeSeasons, listSeasons, RANK_ORDER, TROPHY_MIN_RATED, TROPHY_MIN_OPPONENTS } from "./seasons.js";
+import { seasonOf, seasonEnds, seasonName, softResetRating, ensureSeasonStatement, closeSeasons, listSeasons, RANK_ORDER, TROPHY_MIN_RATED, TROPHY_MIN_OPPONENTS } from "./seasons.js";
 
 const DAY = 86400000;
 const DAY_ZERO = 10800000;     // 1970-01-01 03:00 UTC (a Brasilia day starts at 03:00 UTC)
@@ -78,6 +78,27 @@ const looseKey = (name) => String(name ?? "").toLowerCase().replace(/[^a-z0-9]/g
 export function elo(winner, loser) {
     const expected = 1 / (1 + Math.pow(10, (loser - winner) / 400));
     return Math.max(1, Math.round(K * (1 - expected)));
+}
+
+// Adaptive K-factor for live settlements: keeps K=32 at normal ratings (<1500), reduces volatility at high tiers
+// (K=24 at >=1500, K=16 at >=1800), and optionally accelerates placement (K=40 for <5 matches when ADAPTIVE_PLACEMENT=1).
+export function matchElo(winner, loser, winnerMatches = 10, loserMatches = 10, placement = false) {
+    let k = K;
+    if (placement && (winnerMatches < 5 || loserMatches < 5)) k = 40;
+    else if (winner >= 1800 || loser >= 1800) k = 16;
+    else if (winner >= 1500 || loser >= 1500) k = 24;
+    const expected = 1 / (1 + Math.pow(10, (loser - winner) / 400));
+    return Math.max(1, Math.round(k * (1 - expected)));
+}
+
+export function tierOf(rating) {
+    if (rating < 900) return "Bronze";
+    if (rating < 1100) return "Prata";
+    if (rating < 1300) return "Ouro";
+    if (rating < 1500) return "Platina";
+    if (rating < 1700) return "Diamante";
+    if (rating < 1900) return "Mestre";
+    return "Lendario";
 }
 
 async function sha256(text) {
@@ -163,6 +184,9 @@ export async function schema(env) {
         env.DB.prepare("CREATE TABLE IF NOT EXISTS recover_tries (ip_key TEXT NOT NULL, at INTEGER NOT NULL)"),
         env.DB.prepare("CREATE TABLE IF NOT EXISTS char_usage (player_id TEXT NOT NULL, chara INTEGER NOT NULL, battles INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', PRIMARY KEY (player_id, chara))"),
         env.DB.prepare("CREATE INDEX IF NOT EXISTS recover_tries_ip ON recover_tries (ip_key, at)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS exit_faults (player TEXT NOT NULL, at INTEGER NOT NULL)"),
+        env.DB.prepare("CREATE INDEX IF NOT EXISTS exit_faults_player ON exit_faults (player, at)"),
+        env.DB.prepare("CREATE TABLE IF NOT EXISTS api_limits (k TEXT NOT NULL, slot INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (k, slot))"),
     ]);
     // One RATED settlement per fight: a room's battle number scores once, whatever report keys its two sides use (a restarted game, a replay).
     // (Left out, with a log line, on a database that already holds two rated rows of one fight: the check in settle() still applies.)
@@ -177,6 +201,10 @@ export async function schema(env) {
     }
     if (!cols.results.some((c) => c.name === "country")) {
         await env.DB.prepare("ALTER TABLE players ADD COLUMN country TEXT NOT NULL DEFAULT ''").run();
+    }
+    const repCols = await env.DB.prepare("PRAGMA table_info(reports)").all();
+    if (!repCols.results.some((c) => c.name === "chars")) {
+        await env.DB.prepare("ALTER TABLE reports ADD COLUMN chars TEXT NOT NULL DEFAULT ''").run();
     }
     // the career of the players from before seasons: what players kept (all 0 when seasons came; kept for the record)
     await env.DB.prepare("INSERT OR IGNORE INTO career_stats (player_id, gold, silver, wins, losses, updated) SELECT id, gold, silver, wins, losses, ? FROM players")
@@ -241,12 +269,22 @@ export function cleanChars(raw) {
     return [...out].map(([id, name]) => ({ id, name }));
 }
 
+async function apiLimit(env, key, slot, max) {
+    try {
+        const row = await env.DB.prepare("INSERT INTO api_limits (k, slot, n) VALUES (?, ?, 1) ON CONFLICT (k, slot) DO UPDATE SET n = n + 1 RETURNING n")
+            .bind(key, slot).first();
+        return !row || row.n <= max;
+    } catch {
+        return true;
+    }
+}
+
 async function register(env, body, ip, now, country) {
     const name = cleanName(body.name);
     if (!name) return json({ error: "invalid" });
     const ipKey = await ipKeyOf(ip);
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM players WHERE ip_key = ? AND made > ?").bind(ipKey, now - 3600000).first();
-    if (recent && recent.n >= 30) return json({ error: "slow" }); // (mobile carriers share addresses: generous)
+    if (recent && recent.n >= 15) return json({ error: "slow" }); // limits Sybil bursts while accommodating mobile CGNAT
     const id = randomHex(16), secret = randomHex(32), recovery = newRecoveryCode();
     try {
         await env.DB.batch([
@@ -264,6 +302,8 @@ async function register(env, body, ip, now, country) {
 async function rename(env, body, now) {
     const p = await who(env, body);
     if (!p) return json({ error: "who" });
+    const nowSec = Math.floor(now / 1000);
+    if (!await apiLimit(env, "rename:" + p.id, nowSec - (nowSec % 3600), 10)) return json({ error: "slow" });
     const name = cleanName(body.name);
     if (!name) return json({ error: "invalid" });
     if (name === p.name) return json({ ok: true, name });
@@ -277,9 +317,11 @@ async function rename(env, body, now) {
 }
 
 // A new recovery code for this account (the old one stops working). The game keeps it with the account and shows it.
-async function recovery(env, body) {
+async function recovery(env, body, now) {
     const p = await who(env, body);
     if (!p) return json({ error: "who" });
+    const nowSec = Math.floor(now / 1000);
+    if (!await apiLimit(env, "rec:" + p.id, nowSec - (nowSec % 3600), 10)) return json({ error: "slow" });
     const code = newRecoveryCode();
     await env.DB.prepare("UPDATE players SET recovery_hash = ? WHERE id = ?").bind(await recoveryHash(code), p.id).run();
     return json({ ok: true, recovery: code });
@@ -336,7 +378,7 @@ async function historyCounts(env, player) {
     if (old && old.last === last) return old;
     const rows = (await env.DB.prepare("SELECT m.winner_id = ?1 AS won, m.room_code AS room, m.battle_no AS n, p.country AS cc FROM ranked_matches m " +
         "LEFT JOIN players p ON p.id = CASE WHEN m.winner_id = ?1 THEN m.loser_id ELSE m.winner_id END " +
-        "WHERE (m.winner_id = ?1 OR m.loser_id = ?1) AND m.kind = 'ranked' ORDER BY m.played_at, m.id LIMIT 3000").bind(player).all()).results;
+        "WHERE (m.winner_id = ?1 OR m.loser_id = ?1) AND m.kind = 'ranked' ORDER BY m.played_at DESC, m.id DESC LIMIT 3000").bind(player).all()).results.reverse();
     let row = 0, streak = 0, rematch = 0;
     const lost = new Set(), where = new Set();
     for (const m of rows) {
@@ -428,6 +470,7 @@ async function me(env, body, now, country) {
         // this season
         season, season_name: seasonName(season), ends: seasonEnds(season),
         rating: mine ? mine.rating : START_RATING, peak: mine ? mine.peak_rating : START_RATING,
+        tier: tierOf(mine ? mine.rating : START_RATING),
         rwins: mine ? mine.wins : 0, rlosses: mine ? mine.losses : 0, season_gold: mine ? mine.gold : 0, season_silver: mine ? mine.silver : 0,
         rank, players: players.results[0] ? players.results[0].n : 0,
         last: last.results.map((x) => [x.place, x.name, x.rating]),
@@ -452,10 +495,12 @@ async function top(env, body, now) {
                       top: rows.results.map((r) => [r.name, r.rating, r.wins, r.losses, r.gold, r.silver, r.t1, r.t2, r.t3, r.country || ""]) });
     }
     const rows = await env.DB.prepare("SELECT p.name, s.rating, s.wins, s.losses, s.gold, s.silver, p.country, " + TROPHY_COLUMNS +
-        " FROM season_stats s JOIN players p ON p.id = s.player_id WHERE s.season_id = ? AND s.matches > 0 ORDER BY s." + RANK_ORDER.replace(/, /g, ", s.") + " LIMIT ?")
-        .bind(season, TOP).all();
+        ", (s.matches >= ? AND (SELECT COUNT(*) FROM season_opponents o WHERE o.season = s.season_id AND o.player = s.player_id) >= ?) AS eligible " +
+        "FROM season_stats s JOIN players p ON p.id = s.player_id WHERE s.season_id = ? AND s.matches > 0 ORDER BY s." + RANK_ORDER.replace(/, /g, ", s.") + " LIMIT ?")
+        .bind(TROPHY_MIN_RATED, TROPHY_MIN_OPPONENTS, season, TOP).all();
     const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM season_stats WHERE season_id = ? AND matches > 0").bind(season).first();
     return json({ ok: true, season, name: seasonName(season), ends: seasonEnds(season), total: total ? total.n : 0, closed: false,
+                  eligible: rows.results.map((r) => r.eligible === 1),
                   top: rows.results.map((r) => [r.name, r.rating, r.wins, r.losses, r.gold, r.silver, r.t1, r.t2, r.t3, r.country || ""]) });
 }
 
@@ -528,13 +573,28 @@ async function settle(env, a, b, now) {
         const season = seasonOf(now);
         const [pairRow, ratingRows] = await env.DB.batch([
             env.DB.prepare("SELECT battles, rated FROM pair_day WHERE day = ? AND a = ? AND b = ?").bind(day, pa, pb),
-            env.DB.prepare("SELECT player_id, rating FROM season_stats WHERE season_id = ? AND player_id IN (?, ?)").bind(season, win.player, lose.player),
+            env.DB.prepare("SELECT player_id, rating, matches FROM season_stats WHERE season_id = ? AND player_id IN (?, ?)").bind(season, win.player, lose.player),
         ]);
         const pair = pairRow.results[0] || { battles: 0, rated: 0 };
         const rated = ranked && pair.rated < RANKED_PER_PAIR_DAY;
-        const rating = Object.fromEntries(ratingRows.results.map((r) => [r.player_id, r.rating]));
-        const rw = rating[win.player] ?? START_RATING, rl = rating[lose.player] ?? START_RATING;
-        const gain = rated ? elo(rw, rl) : 0, loss = rated ? Math.min(gain, Math.max(0, rl - MIN_RATING)) : 0;
+        const statMap = Object.fromEntries(ratingRows.results.map((r) => [r.player_id, r]));
+        let startW = START_RATING, startL = START_RATING;
+        if (env.SOFT_RESET === "1" && (!statMap[win.player] || !statMap[lose.player])) {
+            const prevs = await env.DB.batch([
+                env.DB.prepare("SELECT final_rating FROM season_history WHERE player_id = ? ORDER BY season_id DESC LIMIT 1").bind(win.player),
+                env.DB.prepare("SELECT final_rating FROM season_history WHERE player_id = ? ORDER BY season_id DESC LIMIT 1").bind(lose.player),
+            ]);
+            if (!statMap[win.player] && prevs[0].results[0]) startW = softResetRating(prevs[0].results[0].final_rating, START_RATING, MIN_RATING);
+            if (!statMap[lose.player] && prevs[1].results[0]) startL = softResetRating(prevs[1].results[0].final_rating, START_RATING, MIN_RATING);
+        }
+        const rw = statMap[win.player] ? statMap[win.player].rating : startW;
+        const rl = statMap[lose.player] ? statMap[lose.player].rating : startL;
+        const mw = statMap[win.player] ? statMap[win.player].matches : 0;
+        const ml = statMap[lose.player] ? statMap[lose.player].matches : 0;
+        const rawGain = rated ? matchElo(rw, rl, mw, ml, env.ADAPTIVE_PLACEMENT === "1") : 0;
+        // True zero-sum at MIN_RATING: burner accounts floored at 100 cannot mint free ELO.
+        const loss = rated ? Math.min(rawGain, Math.max(0, rl - MIN_RATING)) : 0;
+        const gain = loss;
         const left = Math.max(0, RANKED_PER_PAIR_DAY - pair.rated - (rated ? 1 : 0));
         // (a battle that is not Ranked: "casual", no medal. Games before 1.0.3 read "settled" with medal "none" as the day's
         // limit reached and said so after every casual battle; any other state they take in silence.)
@@ -557,14 +617,26 @@ async function settle(env, a, b, now) {
             env.DB.prepare("INSERT INTO pair_day (day, a, b, battles, rated) VALUES (?, ?, ?, 1, ?) ON CONFLICT (day, a, b) DO UPDATE SET battles = battles + 1, rated = rated + excluded.rated")
                 .bind(day, pa, pb, rated ? 1 : 0),
         ];
+        // Record character usage only once the battle is actually paired and settled by both players.
+        for (const sideRow of [win, lose]) {
+            let parsed = [];
+            try { parsed = sideRow.chars ? JSON.parse(sideRow.chars) : []; } catch { parsed = []; }
+            for (const c of parsed) {
+                if (c && Number.isInteger(c.id)) {
+                    writes.push(env.DB.prepare("INSERT INTO char_usage (player_id, chara, battles, name) VALUES (?, ?, 1, ?) " +
+                        "ON CONFLICT (player_id, chara) DO UPDATE SET battles = battles + 1, name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE name END")
+                        .bind(sideRow.player, c.id, String(c.name || "")));
+                }
+            }
+        }
         if (rated) {
             writes.push(
                 ensureSeasonStatement(env, season),
                 // the season is open (a week that is closing takes no more battles: they count in the next)
                 env.DB.prepare("INSERT INTO guard SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM seasons WHERE id = ? AND status = 'active')").bind(season),
                 // the ratings are still the ones read (another battle of one of them settled meanwhile: read again)
-                env.DB.prepare("INSERT INTO guard SELECT NULL WHERE COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), 1000) <> ? OR COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), 1000) <> ?")
-                    .bind(season, win.player, rw, season, lose.player, rl),
+                env.DB.prepare("INSERT INTO guard SELECT NULL WHERE COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), ?) <> ? OR COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), ?) <> ?")
+                    .bind(season, win.player, startW, rw, season, lose.player, startL, rl),
                 ...[[win.player, rw + gain, 1, 0, 1, 0], [lose.player, rl - loss, 0, 1, 0, 1]].map(([id, r, g, s, w, l]) => [
                     env.DB.prepare("INSERT INTO season_stats (season_id, player_id, rating, peak_rating, gold, silver, wins, losses, matches, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?) " +
                         "ON CONFLICT (season_id, player_id) DO UPDATE SET rating = excluded.rating, peak_rating = MAX(peak_rating, excluded.rating), gold = gold + excluded.gold, " +
@@ -635,6 +707,8 @@ async function report(env, body, now, country) {
     const meName = typeof body.me === "string" ? body.me.slice(0, 24) : "", opp = typeof body.opp === "string" ? body.opp.slice(0, 24) : "";
     if (!rkey || !n || side < 0 || winner < 0 || !meName || !opp || meName === opp) return json({ error: "invalid" });
     let mine = await env.DB.prepare("SELECT * FROM reports WHERE player = ? AND rkey = ?").bind(p.id, rkey).first();
+    // Ranked reports must match the authenticated account's own nickname (prevents impersonation/sabotage even in legacy unbound rooms).
+    if (!mine && body.ranked && looseKey(meName) !== looseKey(p.name)) return json({ error: "not admitted" });
     if (!mine && body.ranked && code) { // not admitted to this room: nothing is stored (it could only contradict or impersonate)
         const seats = (await env.DB.prepare("SELECT player FROM ranked_seats WHERE code = ?").bind(code).all()).results;
         // both seats bound: only those two accounts report. One bound (the other side is a game that did not name its account): the unbound seat cannot be told
@@ -652,19 +726,14 @@ async function report(env, body, now, country) {
                 env.DB.prepare("INSERT INTO meta (k, v) VALUES ('codeless_ranked_last', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(Math.floor(now / 1000)),
             ]);
         }
+        const chars = cleanChars(body.chars);
+        const charsJson = chars.length ? JSON.stringify(chars) : "";
         await env.DB.batch([
-            env.DB.prepare("INSERT OR IGNORE INTO reports (rkey, player, code, n, me, opp, side, winner, ranked, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                .bind(rkey, p.id, code, n, meName, opp, side, winner, body.ranked ? 1 : 0, now),
+            env.DB.prepare("INSERT OR IGNORE INTO reports (rkey, player, code, n, me, opp, side, winner, ranked, at, chars) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                .bind(rkey, p.id, code, n, meName, opp, side, winner, body.ranked ? 1 : 0, now, charsJson),
             env.DB.prepare("UPDATE players SET last_report = ? WHERE id = ?").bind(now, p.id),
         ]);
         mine = await env.DB.prepare("SELECT * FROM reports WHERE player = ? AND rkey = ?").bind(p.id, rkey).first();
-        // the team's characters, once per battle (the report's first arrival; its repeats find `mine` above)
-        const chars = cleanChars(body.chars);
-        if (chars.length) {
-            await env.DB.batch(chars.map((c) => env.DB.prepare("INSERT INTO char_usage (player_id, chara, battles, name) VALUES (?, ?, 1, ?) " +
-                "ON CONFLICT (player_id, chara) DO UPDATE SET battles = battles + 1, name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE name END")
-                .bind(p.id, c.id, c.name)));
-        }
     }
     if (mine.outcome) return answer(mine);
     const other = await findOther(env, mine);
@@ -678,15 +747,26 @@ async function report(env, body, now, country) {
 // Reports that agree but were never put together (games before 1.0.3: the joiner's report had no room code), and pairs
 // a guard left open: settled now. From the cron and, now and then, from requests.
 export async function sweep(env, now) {
-    const open = await env.DB.prepare("SELECT * FROM reports WHERE outcome IS NULL AND at > ? ORDER BY rid LIMIT 40").bind(now - 6 * DAY).all();
+    // Expire stale unmatched reports past PAIR_WINDOW so they never starve the LIMIT 40 batch.
+    await env.DB.prepare("UPDATE reports SET outcome = ? WHERE outcome IS NULL AND at < ?")
+        .bind(JSON.stringify({ state: "expired" }), now - 2 * PAIR_WINDOW).run();
+    const open = await env.DB.prepare("SELECT * FROM reports WHERE outcome IS NULL AND at >= ? ORDER BY rid LIMIT 40")
+        .bind(now - 2 * PAIR_WINDOW).all();
     for (const mine of open.results) {
         const fresh = await env.DB.prepare("SELECT outcome FROM reports WHERE rid = ?").bind(mine.rid).first();
         if (!fresh || fresh.outcome) continue;
         const other = await findOther(env, mine);
         if (other) await settle(env, mine, other, now);
     }
-    if (env.ABANDON_PENALTY === "1") { // (broken-off battles whose games stopped asking)
-        const live = await env.DB.prepare("SELECT DISTINCT code, n FROM ranked_live WHERE outcome IS NULL AND claim IS NOT NULL AND claim > ? LIMIT 40").bind(now - 30 * DAY).all();
+    if (env.ABANDON_PENALTY === "1") { // (broken-off battles whose games stopped asking; filter to decidable rows so silent games never starve LIMIT 40)
+        const live = await env.DB.prepare(
+            "SELECT DISTINCT rl.code, rl.n FROM ranked_live rl WHERE rl.outcome IS NULL AND rl.claim IS NOT NULL AND rl.claim > ? AND (" +
+            "rl.self = 1 OR " +
+            "EXISTS (SELECT 1 FROM ranked_live r2 WHERE r2.code = rl.code AND r2.n = rl.n AND r2.outcome IS NULL AND r2.seen_back IS NOT NULL AND r2.seen_back <= ?) OR " +
+            "(SELECT COUNT(*) FROM ranked_live r2 WHERE r2.code = rl.code AND r2.n = rl.n AND r2.outcome IS NULL AND r2.claim IS NOT NULL) >= 2 OR " +
+            "((SELECT COUNT(*) FROM ranked_live r2 WHERE r2.code = rl.code AND r2.n = rl.n AND r2.outcome IS NULL) = 1 AND rl.claim <= ?)" +
+            ") LIMIT 40"
+        ).bind(now - 30 * DAY, now - RETURN_MS, now - GRACE_MS).all();
         for (const r of live.results) await decide(env, r.code, r.n, now);
     }
 }
@@ -745,7 +825,8 @@ async function cameBack(env, body, now) {
 }
 
 // A game opened again says why it stopped in that battle: "closed" (the player closed it) or "fault" (a crash, a
-// freeze, the system short of memory, anything not the player's doing). Only the first is ever punished.
+// freeze, the system short of memory, anything not the player's doing). At most 1 forgiven fault per 24h prevents
+// abusing fake "fault" reports to dodge losses indefinitely.
 async function exited(env, body, now) {
     if (env.ABANDON_PENALTY !== "1") return json({ ok: true, state: "off" });
     const p = await who(env, body);
@@ -754,12 +835,23 @@ async function exited(env, body, now) {
     const find = () => env.DB.prepare("SELECT * FROM ranked_live WHERE code = ? AND n = ? AND player = ?").bind(code, n, p.id).first();
     const mine = code && n ? await find() : null;
     if (!mine) return json({ error: "not playing" });
-    if (!mine.outcome && body.why === "closed") {
-        await env.DB.prepare("UPDATE ranked_live SET self = 1, claim = COALESCE(claim, ?), claim_gap = COALESCE(claim_gap, 0) WHERE code = ? AND n = ? AND player = ?")
-            .bind(now, code, n, p.id).run();
-        await decide(env, code, n, now);
-    } else if (!mine.outcome) {
-        await env.DB.prepare("UPDATE ranked_live SET outcome = ? WHERE code = ? AND n = ? AND outcome IS NULL").bind(JSON.stringify({ state: "crash" }), code, n).run();
+    if (!mine.outcome) {
+        let treatAsClosed = body.why === "closed";
+        if (!treatAsClosed) {
+            const recentFaults = await env.DB.prepare("SELECT COUNT(*) AS c FROM exit_faults WHERE player = ? AND at > ?").bind(p.id, now - DAY).first();
+            if (recentFaults && recentFaults.c >= 1) {
+                treatAsClosed = true; // 2nd+ fault excuse within 24h is judged as an abandon
+            } else {
+                await env.DB.prepare("INSERT INTO exit_faults (player, at) VALUES (?, ?)").bind(p.id, now).run();
+            }
+        }
+        if (treatAsClosed) {
+            await env.DB.prepare("UPDATE ranked_live SET self = 1, claim = COALESCE(claim, ?), claim_gap = COALESCE(claim_gap, 0) WHERE code = ? AND n = ? AND player = ?")
+                .bind(now, code, n, p.id).run();
+            await decide(env, code, n, now);
+        } else {
+            await env.DB.prepare("UPDATE ranked_live SET outcome = ? WHERE code = ? AND n = ? AND outcome IS NULL").bind(JSON.stringify({ state: "crash" }), code, n).run();
+        }
     }
     return answer(await find());
 }
@@ -826,13 +918,21 @@ async function penalize(env, code, n, win, lose, self, now, close) {
         const season = seasonOf(now);
         const [pairRow, ratingRows] = await env.DB.batch([
             env.DB.prepare("SELECT battles, rated FROM pair_day WHERE day = ? AND a = ? AND b = ?").bind(day, pa, pb),
-            env.DB.prepare("SELECT player_id, rating FROM season_stats WHERE season_id = ? AND player_id IN (?, ?)").bind(season, win.player, lose.player),
+            env.DB.prepare("SELECT player_id, rating, gold, matches FROM season_stats WHERE season_id = ? AND player_id IN (?, ?)").bind(season, win.player, lose.player),
         ]);
         const pair = pairRow.results[0] || { battles: 0, rated: 0 };
-        const rated = pair.rated < RANKED_PER_PAIR_DAY; // (the points; the gold medal is lost either way)
-        const rating = Object.fromEntries(ratingRows.results.map((r) => [r.player_id, r.rating]));
-        const rw = rating[win.player] ?? START_RATING, rl = rating[lose.player] ?? START_RATING;
-        const gain = rated ? elo(rw, rl) : 0, loss = rated ? Math.min(elo(rw, rl), Math.max(0, rl - MIN_RATING)) : 0;
+        const rated = pair.rated < RANKED_PER_PAIR_DAY; // (the points; the current season's gold medal is lost either way)
+        const statMap = Object.fromEntries(ratingRows.results.map((r) => [r.player_id, r]));
+        const rw = statMap[win.player] ? statMap[win.player].rating : START_RATING;
+        const rl = statMap[lose.player] ? statMap[lose.player].rating : START_RATING;
+        const mw = statMap[win.player] ? statMap[win.player].matches : 0;
+        const ml = statMap[lose.player] ? statMap[lose.player].matches : 0;
+        const loseSeasonGold = statMap[lose.player] ? statMap[lose.player].gold : 0;
+        const rawGain = rated ? matchElo(rw, rl, mw, ml, env.ADAPTIVE_PLACEMENT === "1") : 0;
+        const loss = rated ? Math.min(rawGain, Math.max(0, rl - MIN_RATING)) : 0;
+        const gain = loss;
+        // Only deduct a gold medal from career_stats if the quitter actually had gold in THIS season (never steal past seasons' gold).
+        const loseGoldDelta = loseSeasonGold > 0 ? -1 : 0;
         const writes = [
             claim,
             env.DB.prepare("INSERT INTO ranked_matches (match_key, season_id, played_at, room_code, battle_no, kind, rated, medals, winner_id, loser_id, winner_before, winner_after, loser_before, loser_after) VALUES (?, ?, ?, ?, ?, 'ranked', ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -846,20 +946,27 @@ async function penalize(env, code, n, win, lose, self, now, close) {
             env.DB.prepare("INSERT INTO guard SELECT NULL WHERE COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), 1000) <> ? OR COALESCE((SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?), 1000) <> ?")
                 .bind(season, win.player, rw, season, lose.player, rl),
         ];
-        // [account, rating after, gold, wins, losses]: the winner a gold medal (when it counts), the one who left one fewer
-        for (const [id, r, g, w, l] of [[win.player, rw + gain, rated ? 1 : 0, rated ? 1 : 0, 0], [lose.player, rl - loss, -1, 0, 1]]) {
+        // [account, rating after, gold delta, wins, losses, matchCount]: capped battles only deduct current-season gold, never inflate losses/matches/opponents.
+        for (const [id, r, g, w, l, mInc] of [
+            [win.player, rw + gain, rated ? 1 : 0, rated ? 1 : 0, 0, rated ? 1 : 0],
+            [lose.player, rl - loss, loseGoldDelta, 0, rated ? 1 : 0, rated ? 1 : 0],
+        ]) {
             if (id === win.player && !rated) continue;
             writes.push(
                 env.DB.prepare("INSERT OR IGNORE INTO season_stats (season_id, player_id, rating, peak_rating, updated) VALUES (?, ?, 1000, 1000, ?)").bind(season, id, now),
-                env.DB.prepare("UPDATE season_stats SET rating = ?, peak_rating = MAX(peak_rating, ?), gold = MAX(0, gold + ?), wins = wins + ?, losses = losses + ?, matches = matches + 1, updated = ? WHERE season_id = ? AND player_id = ?")
-                    .bind(r, r, g, w, l, now, season, id),
+                env.DB.prepare("UPDATE season_stats SET rating = ?, peak_rating = MAX(peak_rating, ?), gold = MAX(0, gold + ?), wins = wins + ?, losses = losses + ?, matches = matches + ?, updated = ? WHERE season_id = ? AND player_id = ?")
+                    .bind(r, r, g, w, l, mInc, now, season, id),
                 env.DB.prepare("INSERT OR IGNORE INTO career_stats (player_id, updated) VALUES (?, ?)").bind(id, now),
-                env.DB.prepare("UPDATE career_stats SET gold = MAX(0, gold + ?), wins = wins + ?, losses = losses + ?, ranked_matches = ranked_matches + 1, best_rating_season = CASE WHEN ? > best_rating THEN ? ELSE best_rating_season END, best_rating = MAX(best_rating, ?), updated = ? WHERE player_id = ?")
-                    .bind(g, w, l, r, season, r, now, id));
+                env.DB.prepare("UPDATE career_stats SET gold = MAX(0, gold + ?), wins = wins + ?, losses = losses + ?, ranked_matches = ranked_matches + ?, best_rating_season = CASE WHEN ? > best_rating THEN ? ELSE best_rating_season END, best_rating = MAX(best_rating, ?), updated = ? WHERE player_id = ?")
+                    .bind(g, w, l, mInc, r, season, r, now, id));
+        }
+        if (rated) {
+            writes.push(
+                env.DB.prepare("INSERT OR IGNORE INTO season_opponents (season, player, opp) VALUES (?, ?, ?)").bind(season, win.player, lose.player),
+                env.DB.prepare("INSERT OR IGNORE INTO season_opponents (season, player, opp) VALUES (?, ?, ?)").bind(season, lose.player, win.player),
+            );
         }
         writes.push(
-            env.DB.prepare("INSERT OR IGNORE INTO season_opponents (season, player, opp) VALUES (?, ?, ?)").bind(season, win.player, lose.player),
-            env.DB.prepare("INSERT OR IGNORE INTO season_opponents (season, player, opp) VALUES (?, ?, ?)").bind(season, lose.player, win.player),
             ...answers({ state: "abandon", medal: rated ? "gold" : "none", delta: gain, rating: rw + gain, ranked: true },
                        { state: "abandon", medal: "lost", delta: -loss, rating: rl - loss, ranked: true, left: true }));
         try {
@@ -905,6 +1012,8 @@ export async function maintain(env, now) {
         env.DB.prepare("DELETE FROM recover_tries WHERE at < ?").bind(now - 2 * 3600000),
         env.DB.prepare("DELETE FROM ranked_live WHERE last < ?").bind(now - 30 * DAY),
         env.DB.prepare("DELETE FROM abandons WHERE at < ?").bind(now - 7 * DAY),
+        env.DB.prepare("DELETE FROM exit_faults WHERE at < ?").bind(now - 2 * DAY),
+        env.DB.prepare("DELETE FROM api_limits WHERE slot < ?").bind(Math.floor(now / 1000) - 2 * 86400),
     ]);
 }
 
@@ -925,11 +1034,16 @@ export async function profileFetch(request, env) {
         await closeSeasons(env, now); // (the cron does it too; a request after Monday 00:00 must not wait for it)
         const ip = request.headers.get("cf-connecting-ip") || "";
         const country = cleanCountry(request.cf && request.cf.country);
+        if (["/v1/me", "/v1/top", "/v1/seasons", "/v1/history", "/v1/matches", "/v1/presence"].includes(url.pathname)) {
+            const ipKey = await ipKeyOf(ip);
+            const nowSec = Math.floor(now / 1000);
+            if (!await apiLimit(env, "read:" + ipKey, nowSec - (nowSec % 60), 240)) return json({ error: "slow" }, 429);
+        }
         switch (url.pathname) {
         case "/v1/register": return await register(env, body, ip, now, country);
         case "/v1/rename": return await rename(env, body, now);
         case "/v1/recover": return await recover(env, body, ip, now);
-        case "/v1/recovery": return await recovery(env, body);
+        case "/v1/recovery": return await recovery(env, body, now);
         case "/v1/me":
             if (env.ABANDON_PENALTY === "1") await cameBack(env, body, now);
             return await me(env, body, now, country);

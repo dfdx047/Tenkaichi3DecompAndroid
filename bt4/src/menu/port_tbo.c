@@ -1452,7 +1452,7 @@ static void Tb_RankedStart(void){
     Port_NetSpeedSet(Port_NetSpeedStandard());
     Port_NetRulesSet(0,0,3); // 240-second individual matches
     Port_NetOptions(Port_RollCan()?4:0,-2);
-    Port_LobbyQuickArea("any");Port_RankedSearch(1);
+    Port_LobbyQuickArea("auto");Port_RankedSearch(1);
 #ifdef __ANDROID__
     state=Port_LobbyStartQuick(TB_RANKED_QUEUE); /* (Ranked's own queue: only Ranked players meet there) */
 #else

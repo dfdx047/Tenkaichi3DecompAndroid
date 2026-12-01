@@ -6,6 +6,7 @@ import {versionAllowed, versionGateOn} from "./versions.js";
 // joinRoom's caller in /v1/quick), so that profile.js counts Ranked points only for matches this service made.
 const RANKED_QUEUE = "D20";
 import { accountId } from "./profile.js";
+import { seasonOf } from "./seasons.js";
 const unavailable = () => new Response(JSON.stringify({ error: "unavailable" }), { status: 404, headers: { "Content-Type": "application/json" } });
 const chatFetch = async () => unavailable(), presenceFetch = async () => unavailable(), rankedFetch = async () => unavailable();
 // Matchmaking for Tenkaichi3Decomp's online play: room codes.
@@ -770,7 +771,37 @@ export default {
                     ownCodes = new Set(mineSeats.results.map((x) => x.code));
                     candidates = candidates.filter((r) => !ownCodes.has(r.code));
                 }
-                const waiting = pick(candidates, me, now);
+                let waiting = null;
+                if (queue === RANKED_QUEUE && acctId && candidates.length > 1) {
+                    // SBMM preference for Ranked queue: prefer opponents within a widening symmetric ELO window
+                    // (closest rating first among geo-compatible rooms) before falling back to pure geo/FIFO pick.
+                    try {
+                        const season = seasonOf(now * 1000);
+                        const myRow = await env.DB.prepare("SELECT rating FROM season_stats WHERE season_id = ? AND player_id = ?").bind(season, acctId).first();
+                        const myRating = myRow ? myRow.rating : 1000;
+                        const codes = candidates.map((r) => r.code);
+                        const ph = codes.map(() => "?").join(",");
+                        const seatRows = (await env.DB.prepare(
+                            `SELECT rs.code, COALESCE(ss.rating, 1000) AS rating FROM ranked_seats rs LEFT JOIN season_stats ss ON ss.season_id = ? AND ss.player_id = rs.player WHERE rs.seat = 'host' AND rs.code IN (${ph})`
+                        ).bind(season, ...codes).all()).results;
+                        const ratingByCode = new Map(seatRows.map((x) => [x.code, x.rating]));
+                        const inWindow = candidates.filter((r) => {
+                            const oppRating = ratingByCode.get(r.code) ?? 1000;
+                            const maxWait = Math.max(me.waited, Math.max(0, now - r.made));
+                            const win = 200 + Math.min(1000, maxWait * 15);
+                            return Math.abs(myRating - oppRating) <= win;
+                        });
+                        if (inWindow.length > 0) {
+                            inWindow.sort((a, b) => Math.abs(myRating - (ratingByCode.get(a.code) ?? 1000)) - Math.abs(myRating - (ratingByCode.get(b.code) ?? 1000)));
+                            waiting = pick(inWindow, me, now);
+                        }
+                    } catch {
+                        // Fall back cleanly if season_stats is not initialized yet.
+                    }
+                }
+                if (!waiting) {
+                    waiting = pick(candidates, me, now);
+                }
                 if (waiting) {
                     const joined = await joinRoom(env, waiting, ip, addrs, body.name, regionOf(place));
                     if (joined) {
