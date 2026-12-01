@@ -100,9 +100,20 @@ function newRecoveryCode() {
 const cleanCode = (raw) => typeof raw === "string" ? raw.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1") : "";
 const recoveryHash = (code) => sha256("bt4-recovery|" + cleanCode(code));
 
+const SCHEMA_VER = 2;
 let schemaReady = false;
 export async function schema(env) {
     if (schemaReady) return;
+    // Fast path for already-migrated databases: 1 primary-key read instead of 36 DDLs + full players scan on every cold start.
+    try {
+        const ver = await env.DB.prepare("SELECT v FROM meta WHERE k = 'schema_ver'").first();
+        if (ver && Number(ver.v) >= SCHEMA_VER) {
+            schemaReady = true;
+            return;
+        }
+    } catch {
+        // Fresh database (meta table does not exist yet): fall through to full schema setup.
+    }
     // the Ranked queue's room ledger was "ranked_matches" before seasons: it is "ranked_rooms" now (rooms.js)
     const old = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ranked_matches'").first();
     if (old && String(old.sql).includes("host_name")) {
@@ -166,6 +177,7 @@ export async function schema(env) {
     // the career of the players from before seasons: what players kept (all 0 when seasons came; kept for the record)
     await env.DB.prepare("INSERT OR IGNORE INTO career_stats (player_id, gold, silver, wins, losses, updated) SELECT id, gold, silver, wins, losses, ? FROM players")
         .bind(Date.now()).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema_ver', ?)").bind(SCHEMA_VER).run();
     schemaReady = true;
 }
 
@@ -879,20 +891,43 @@ export async function maintain(env, now) {
 export const PROFILE_PATHS = new Set(["/v1/register", "/v1/rename", "/v1/recover", "/v1/recovery", "/v1/me", "/v1/report", "/v1/top",
                                       "/v1/seasons", "/v1/history", "/v1/matches", "/v1/presence", "/v1/beat", "/v1/gone", "/v1/exit"]);
 
+const readRateMap = new Map();
+function readLimitMem(key, slot, max) {
+    if (readRateMap.size > 4096) readRateMap.clear();
+    const cur = readRateMap.get(key);
+    if (!cur || cur.slot !== slot) {
+        readRateMap.set(key, { slot, n: 1 });
+        return true;
+    }
+    cur.n++;
+    return cur.n <= max;
+}
+let lastSeasonCheckAt = 0;
+let lastSeasonCheckedId = -1;
+
 export async function profileFetch(request, env) {
     const url = new URL(request.url);
     const now = Date.now();
     try {
-        await schema(env);
         if (request.method !== "POST") return json({ error: "method" }, 405);
         const text = await request.text();
         if (text.length > 4096) return json({ error: "size" }, 413);
         let body;
         try { body = JSON.parse(text || "{}"); } catch { return json({ error: "json" }, 400); }
         if (!body || typeof body !== "object") return json({ error: "json" }, 400);
-        await closeSeasons(env, now); // (the cron does it too; a request after Monday 00:00 must not wait for it)
         const ip = request.headers.get("cf-connecting-ip") || "";
         const country = cleanCountry(request.cf && request.cf.country);
+        if (["/v1/me", "/v1/top", "/v1/seasons", "/v1/history", "/v1/matches", "/v1/presence"].includes(url.pathname)) {
+            const nowSec = Math.floor(now / 1000);
+            if (!readLimitMem(ip, nowSec - (nowSec % 60), 240)) return json({ error: "slow" }, 429);
+        }
+        await schema(env);
+        const curSeason = seasonOf(now);
+        if (curSeason !== lastSeasonCheckedId || now - lastSeasonCheckAt >= 60000) {
+            await closeSeasons(env, now); // (the cron does it too; a request after Monday 00:00 must not wait for it)
+            lastSeasonCheckedId = curSeason;
+            lastSeasonCheckAt = now;
+        }
         switch (url.pathname) {
         case "/v1/register": return await register(env, body, ip, now, country);
         case "/v1/rename": return await rename(env, body, now);
