@@ -303,6 +303,16 @@ fun SettingsScreen(vm: AppViewModel) {
                     stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!bt4) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ToggleRow(
+                        stringResource(R.string.stage_select_new),
+                        stringResource(R.string.stage_select_new_text),
+                        get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
+                    ) {
+                        vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
+                    }
+                }
             }
         }
         SectionCard(stringResource(R.string.appearance), Icons.Rounded.Palette, accent = MaterialTheme.colorScheme.tertiary) {
