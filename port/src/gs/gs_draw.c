@@ -1650,6 +1650,8 @@ static GsTex clut_texture(uint32_t cbp) {
     }
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
+        sCluts[old].tex = 0;
+        sCluts[old].hash = 0;
     }
     upload = malloc(sizeof(px));
     memcpy(upload, px, sizeof(px));
@@ -1797,22 +1799,22 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
     if (!create) {
         return -1;
     }
-    slot = gsTargetCount;
-    if (gsTargetCount == MAX_TARGETS) {
-        /* Every buffer address the game has ever drawn to holds three large textures. The menus and each stage
-           use their own set, so one that has not been touched for two seconds gives its slot to the new one. */
-        slot = -1;
-        for (i = 0; i < gsTargetCount; i++) {
-            if (gsTargets[i].last + 120 < gGsFrame && (slot < 0 || gsTargets[i].last < gsTargets[slot].last)) {
-                slot = i;
-            }
+    slot = -1;
+    /* Every buffer address the game has ever drawn to holds three large textures. The menus and each stage
+       use their own set, so one that has not been touched for two seconds gives its slot (and its already-allocated
+       textures) to the new one without reallocating VRAM. */
+    for (i = 0; i < gsTargetCount; i++) {
+        if (gsTargets[i].last + 120 < gGsFrame && (slot < 0 || gsTargets[i].last < gsTargets[slot].last)) {
+            slot = i;
         }
-        if (slot < 0) {
+    }
+    if (slot < 0) {
+        if (gsTargetCount >= MAX_TARGETS) {
             return -1;
         }
-        sBackend->targetDrop(slot);
+        slot = gsTargetCount;
+        sBackend->targetEnsure(slot);
     }
-    sBackend->targetEnsure(slot);
     gsTargets[slot].fbp = fbp;
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
@@ -5999,6 +6001,8 @@ void GsGpu_FrameEnd(void) {
             gsZeroFg = Port_Setting("zero_fg", 0);
             if (gsZeroFg != 2 && gsZeroFg != 3 && gsZeroFg != 4) gsZeroFg = 0;
             if (gsZeroFg >= 2) gsInterp = 0;
+        }
+        if (interp_active() && sInterpPrev == NULL) {
             sInterpPrev = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
             sInterpBlend = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
             sInterpPrevSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
@@ -6008,6 +6012,21 @@ void GsGpu_FrameEnd(void) {
             sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
             sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
             sInterpPrimUsed = malloc(INTERP_MAX_PRIMS);
+            if (!sInterpPrev || !sInterpBlend || !sInterpPrevSig || !sInterpSig ||
+                !sInterpPrevVerts || !sInterpBlendVerts || !sInterpPrevPrims || !sInterpPrims || !sInterpPrimUsed) {
+                free(sInterpPrev); sInterpPrev = NULL;
+                free(sInterpBlend); sInterpBlend = NULL;
+                free(sInterpPrevSig); sInterpPrevSig = NULL;
+                free(sInterpSig); sInterpSig = NULL;
+                free(sInterpPrevVerts); sInterpPrevVerts = NULL;
+                free(sInterpBlendVerts); sInterpBlendVerts = NULL;
+                free(sInterpPrevPrims); sInterpPrevPrims = NULL;
+                free(sInterpPrims); sInterpPrims = NULL;
+                free(sInterpPrimUsed); sInterpPrimUsed = NULL;
+                gsInterp = 0;
+                gsZeroFg = 0;
+                fprintf(stderr, "bt3: interpolation history allocation failed; using native presentation\n");
+            }
         }
         {
             /* A scene the game shows at 60 a second (one vertical blank per picture: menus, the character select) has

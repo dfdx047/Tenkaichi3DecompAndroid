@@ -27,6 +27,8 @@
    each target was four times the memory, and a tiled GPU (Mali, Adreno) loaded and stored four times the pixels at
    each change of target. BT3_GPU_BIG_TARGETS=1: the full 1024 x 1024, as before. */
 static int sTW = 512, sTH = 512;
+static int sShadowRef[MAX_TARGETS];
+static int sCurShadowRef = 1;
 
 extern int Port_AspectMilli(void);
 extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
@@ -95,6 +97,8 @@ typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; t
     X(glMapBufferRange, void *, (GLenum, GLintptr, GLsizeiptr, GLbitfield), (GLenum, GLintptr, GLsizeiptr, GLbitfield)) \
     X(glUnmapBuffer, GLboolean, (GLenum), (GLenum)) \
     X(glGenBuffers, void, (GLsizei, GLuint *), (GLsizei, GLuint *)) \
+    X(glDeleteBuffers, void, (GLsizei, const GLuint *), (GLsizei, const GLuint *)) \
+    X(glClearBufferfi, void, (GLenum, GLint, GLfloat, GLint), (GLenum, GLint, GLfloat, GLint)) \
     X(glBindBuffer, void, (GLenum, GLuint), (GLenum, GLuint)) \
     X(glBufferData, void, (GLenum, GLsizeiptr, const void *, GLenum), (GLenum, GLsizeiptr, const void *, GLenum)) \
     X(glBufferSubData, void, (GLenum, GLintptr, GLsizeiptr, const void *), (GLenum, GLintptr, GLsizeiptr, const void *)) \
@@ -135,6 +139,8 @@ GL_FUNCS(GL_DECL)
 #define GL_COLOR_BUFFER_BIT 0x00004000
 #define GL_DEPTH_BUFFER_BIT 0x00000100
 #define GL_STENCIL_BUFFER_BIT 0x00000400
+#define GL_NOTEQUAL 0x0205
+#define GL_REPLACE 0x1E01
 #define GL_POINTS 0x0000
 #define GL_LINES 0x0001
 #define GL_TRIANGLES 0x0004
@@ -615,11 +621,16 @@ static void ubo_persist_init(GLuint bufU, GLuint bufP) {
         memset(sPer[k].fence, 0, sizeof(sPer[k].fence));
         if (sPer[k].ptr == NULL || glGetError() != 0) {
             fprintf(stderr, "bt3: gl: uniform blocks: the persistent buffer could not be made: orphaned per frame\n");
+            for (int j = 0; j <= k; j++) {
+                if (bufs[j] != 0) { glDeleteBuffers(1, &bufs[j]); }
+            }
             sPer[0].ptr = sPer[1].ptr = NULL;
             while (glGetError() != 0) {}
             return;
         }
     }
+    if (sUboU != 0) { glDeleteBuffers(1, &sUboU); }
+    if (sUboParams != 0) { glDeleteBuffers(1, &sUboParams); }
     sUboU = bufs[0];
     sUboParams = bufs[1];
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, sUboU);
@@ -724,8 +735,8 @@ static void set_pipe(int pipe) {
         glDepthFunc(p->ztst == 0 ? GL_NEVER : p->ztst == 1 ? GL_ALWAYS : p->ztst == 2 ? GL_GEQUAL : GL_GREATER);
         if (p->shadow) {
             glEnable(GL_STENCIL_TEST);
-            glStencilFunc(GL_EQUAL, 0, 0xff);
-            glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+            glStencilFunc(GL_NOTEQUAL, sCurShadowRef, 0xff);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
             glStencilMask(0xff);
         } else {
             glDisable(GL_STENCIL_TEST);
@@ -818,10 +829,12 @@ static void bind_target(int i, int clear, int nodepth) {
         if (sHasIndexed) { glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
         else { glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
         glDepthMask(GL_TRUE);
+        glStencilMask(0xff);
         sCurPipe = -1;
         glClearBufferfv(GL_COLOR, 0, col);
         glClearBufferfv(GL_COLOR, 1, aux);
-        glClearBufferfv(GL_DEPTH, 0, &dep);
+        glClearBufferfi(GL_DEPTH_STENCIL, 0, dep, 0);
+        sShadowRef[i] = 0;
         glEnable(GL_SCISSOR_TEST);
     }
 }
@@ -1298,6 +1311,7 @@ static void frame_end(void) {
     sCurSamp0 = sCurSamp1 = -1;
     haveScissor = 0;
     lastBlendc = -1.0f;
+    int lastUniform = -1;
     /* The present draws its full-screen triangle with the scissor test off (see the end of this function); turn it
        back on for the frame's own draws, or every partial scissor (the split screen's halves, the HUD, the
        fighters' shadows) is ignored and the two views overlap across the whole screen. */
@@ -1415,18 +1429,25 @@ static void frame_end(void) {
             gsTargets[d->target].cleared = 1;
         }
         if (shadowStart) {
-            /* One bit per pixel blocks every later triangle of this flat-shadow run. */
-            glDisable(GL_SCISSOR_TEST);
-            glStencilMask(0xff);
-            glClearStencil(0);
-            glClear(GL_STENCIL_BUFFER_BIT);
-            glEnable(GL_SCISSOR_TEST);
-            haveScissor = 0;
+            /* Each flat-shadow run gets a fresh stencil value (1..255), avoiding a mid-frame stencil clear. */
+            if (++sShadowRef[d->target] > 255) {
+                sShadowRef[d->target] = 1;
+                glDisable(GL_SCISSOR_TEST);
+                glStencilMask(0xff);
+                glClearStencil(0);
+                glClear(GL_STENCIL_BUFFER_BIT);
+                glEnable(GL_SCISSOR_TEST);
+                haveScissor = 0;
+            }
+            sCurShadowRef = sShadowRef[d->target];
+            if (sCurPipe == d->pipeline) {
+                glStencilFunc(GL_NOTEQUAL, sCurShadowRef, 0xff);
+            }
         }
         sWantFetch = sHasFetch && d->misc[1] != 0.0f; /* (a draw that tests the destination alpha) */
         set_pipe(d->pipeline);
         glBindVertexArray(d->vu ? sVaoVu : sVaoGs);
-        if (d->vu) { set_uniform_u(&gsVuUni[d->uniform]); }
+        if (d->vu && d->uniform != lastUniform) { set_uniform_u(&gsVuUni[d->uniform]); lastUniform = d->uniform; }
         memset(&fu, 0, sizeof(fu));
         memcpy(fu.mode, d->mode, sizeof(fu.mode));
         memcpy(fu.misc, d->misc, sizeof(fu.misc));

@@ -24,6 +24,9 @@
 #include "ui.h"
 
 extern int Port_AspectMilli(void);
+static int sTW = 512, sTH = 512;
+static int sShadowRef[MAX_TARGETS];
+static int sCurShadowRef = 1;
 static int sAngleApi; /* 11: ES 3.0 through the pinned D3D11 implementation */
 static int sConservativeDepth;
 static void SDLCALL gl_debug_message(unsigned source, unsigned type, unsigned id, unsigned severity,
@@ -106,6 +109,8 @@ typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; t
     X(glMapBufferRange, void *, (GLenum, GLintptr, GLsizeiptr, GLbitfield), (GLenum, GLintptr, GLsizeiptr, GLbitfield)) \
     X(glUnmapBuffer, GLboolean, (GLenum), (GLenum)) \
     X(glGenBuffers, void, (GLsizei, GLuint *), (GLsizei, GLuint *)) \
+    X(glDeleteBuffers, void, (GLsizei, const GLuint *), (GLsizei, const GLuint *)) \
+    X(glClearBufferfi, void, (GLenum, GLint, GLfloat, GLint), (GLenum, GLint, GLfloat, GLint)) \
     X(glBindBuffer, void, (GLenum, GLuint), (GLenum, GLuint)) \
     X(glBufferData, void, (GLenum, GLsizeiptr, const void *, GLenum), (GLenum, GLsizeiptr, const void *, GLenum)) \
     X(glBufferSubData, void, (GLenum, GLintptr, GLsizeiptr, const void *), (GLenum, GLintptr, GLsizeiptr, const void *)) \
@@ -146,6 +151,8 @@ GL_FUNCS(GL_DECL)
 #define GL_COLOR_BUFFER_BIT 0x00004000
 #define GL_DEPTH_BUFFER_BIT 0x00000100
 #define GL_STENCIL_BUFFER_BIT 0x00000400
+#define GL_NOTEQUAL 0x0205
+#define GL_REPLACE 0x1E01
 #define GL_POINTS 0x0000
 #define GL_LINES 0x0001
 #define GL_TRIANGLES 0x0004
@@ -353,7 +360,7 @@ static GLuint make_present_program(void) {
     glDeleteShader(f);
     glUseProgram(p);
     glUniform1i(glGetUniformLocation(p, "tex"), 0);
-    glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)GS_W, 448.0f / (float)GS_H);
+    glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)sTW, 448.0f / (float)sTH);
     return p;
 }
 
@@ -402,13 +409,13 @@ static void target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     glGenTextures(1, &sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_W * SCALE, GS_H * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sTW * SCALE, sTH * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &sTgAux[i]);
     glBindTexture(GL_TEXTURE_2D, sTgAux[i]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, sTW * SCALE, sTH * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &sTgDep[i]);
     glBindTexture(GL_TEXTURE_2D, sTgDep[i]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH32F_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH32F_STENCIL8, sTW * SCALE, sTH * SCALE, 0,
                  GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -482,10 +489,10 @@ static GsTex white_tex(void) { return (GsTex)sWhite; }
 static void copies_create(void) {
     glGenTextures(1, &sDateCopy);
     glBindTexture(GL_TEXTURE_2D, sDateCopy);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, sTW * SCALE, sTH * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &sAuxCopy);
     glBindTexture(GL_TEXTURE_2D, sAuxCopy);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, sTW * SCALE, sTH * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
 }
 
 static void scale_changed(void) {
@@ -639,11 +646,16 @@ static void ubo_persist_init(GLuint bufU, GLuint bufP) {
         memset(sPer[k].fence, 0, sizeof(sPer[k].fence));
         if (sPer[k].ptr == NULL || glGetError() != 0) {
             fprintf(stderr, "bt3: gl: uniform blocks: the persistent buffer could not be made: orphaned per frame\n");
+            for (int j = 0; j <= k; j++) {
+                if (bufs[j] != 0) { glDeleteBuffers(1, &bufs[j]); }
+            }
             sPer[0].ptr = sPer[1].ptr = NULL;
             while (glGetError() != 0) {}
             return;
         }
     }
+    if (sUboU != 0) { glDeleteBuffers(1, &sUboU); }
+    if (sUboParams != 0) { glDeleteBuffers(1, &sUboParams); }
     sUboU = bufs[0];
     sUboParams = bufs[1];
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, sUboU);
@@ -758,8 +770,8 @@ static void set_pipe(int pipe) {
         glDepthFunc(p->ztst == 0 ? GL_NEVER : p->ztst == 1 ? GL_ALWAYS : p->ztst == 2 ? GL_GEQUAL : GL_GREATER);
         if (p->shadow) {
             glEnable(GL_STENCIL_TEST);
-            glStencilFunc(GL_EQUAL, 0, 0xff);
-            glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+            glStencilFunc(GL_NOTEQUAL, sCurShadowRef, 0xff);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
             glStencilMask(0xff);
         } else {
             glDisable(GL_STENCIL_TEST);
@@ -827,6 +839,12 @@ static unsigned sBindN, sBlitN, sFrameN; /* the frames' target changes and copie
 static unsigned sNoDepthN; /* of those target changes, the ones bound without the depth buffer */
 static int depthless = -1; /* framebuffers without depth where it is not used (the frame's replay) */
 
+static void fx_draw(void) {
+    glViewport(0, 0, sTW * SCALE, sTH * SCALE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glViewport(0, 0, GS_W * SCALE, GS_H * SCALE);
+}
+
 static void bind_target(int i, int clear, int nodepth) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     sBindN++;
@@ -842,10 +860,12 @@ static void bind_target(int i, int clear, int nodepth) {
         if (sHasIndexed) { glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
         else { glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
         glDepthMask(GL_TRUE);
+        glStencilMask(0xff);
         sCurPipe = -1;
         glClearBufferfv(GL_COLOR, 0, col);
         glClearBufferfv(GL_COLOR, 1, aux);
-        glClearBufferfv(GL_DEPTH, 0, &dep);
+        glClearBufferfi(GL_DEPTH_STENCIL, 0, dep, 0);
+        sShadowRef[i] = 0;
         glEnable(GL_SCISSOR_TEST);
     }
 }
@@ -863,8 +883,8 @@ static void draw_params(const GsDraw *d, GlParams *fu) {
         if (d->native == 3) { values[0] = (float)d->src; values[1] = d->misc[0]; }
         else {
             extern int Port_PageAspectMilli(void);
-            values[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W;
-            values[1] = 1.0f / (float)GS_H;
+            values[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)sTW;
+            values[1] = 1.0f / (float)sTH;
             values[2] = 100.0f / 255.0f;
             values[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
         }
@@ -941,6 +961,11 @@ static void gl_give_up(void) {
 static int gl_init_api(int api) {
     static const uint32_t white = 0xFFFFFFFFu;
     int i;
+    if (getenv("BT3_GPU_BIG_TARGETS") != NULL) {
+        sTW = sTH = 1024;
+    }
+    gsTargetW = sTW;
+    gsTargetH = sTH;
     sAngleApi = api;
 #if GL_ES
     (void)api;
@@ -1413,19 +1438,22 @@ static void frame_end(void) {
         if (sFbTex[i] == 0) {
             glGenTextures(1, &sFbTex[i]);
             glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_W, GS_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sTW, sTH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
             glGenFramebuffers(1, &sFbFbo[i]);
             glBindFramebuffer(GL_FRAMEBUFFER, sFbFbo[i]);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFbTex[i], 0);
         }
-        px = malloc((size_t)GS_W * GS_H * 4);
-        for (y = 0; y < GS_H; y++) {
-            for (x = 0; x < GS_W; x++) {
-                px[y * GS_W + x] = Gs_VramRead(fbp * 32, 8, 0, x, y) | 0xFF000000u;
+        px = malloc((size_t)sTW * sTH * 4);
+        if (px == NULL) {
+            continue;
+        }
+        for (y = 0; y < (uint32_t)sTH; y++) {
+            for (x = 0; x < (uint32_t)sTW; x++) {
+                px[y * (uint32_t)sTW + x] = Gs_VramRead(fbp * 32, 8, 0, x, y) | 0xFF000000u;
             }
         }
         glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GS_W, GS_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sTW, sTH, GL_RGBA, GL_UNSIGNED_BYTE, px);
         free(px);
     }
     gGsFbUploads = 0;
@@ -1460,7 +1488,7 @@ static void frame_end(void) {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, sFbFbo[d->native - 100]);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sTgFbo[d->target]);
             glDrawBuffers(1, one);
-            glBlitFramebuffer(0, 0, GS_W, GS_H, 0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            glBlitFramebuffer(0, 0, sTW, sTH, 0, 0, sTW * SCALE, sTH * SCALE, GL_COLOR_BUFFER_BIT, GL_LINEAR);
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
             gsTargets[d->target].cleared = 1;
@@ -1470,10 +1498,13 @@ static void frame_end(void) {
         if (d->native == 5 || d->native == 4) {
             GLuint dst = d->native == 5 ? sDateCopy : sAuxCopy;
             GLenum one[1] = {GL_COLOR_ATTACHMENT0};
-            int rx = 0, ry = 0, rw = GS_W * SCALE, rh = GS_H * SCALE;
+            int rx = 0, ry = 0, rw = sTW * SCALE, rh = sTH * SCALE;
             if (!gsTargets[d->target].cleared) { continue; }
             /* the DATE copy: only what the draws that follow read (gs_draw.c); rows as in the Vulkan back end */
             if (d->native == 5 && (sHasFetch || !GsDraw_DateRegion(n, &rx, &ry, &rw, &rh))) { continue; } /* (fetch: no copy) */
+            if (rx + rw > (int)(sTW * SCALE)) { rw = (int)(sTW * SCALE) - rx; }
+            if (ry + rh > (int)(sTH * SCALE)) { rh = (int)(sTH * SCALE) - ry; }
+            if (rw <= 0 || rh <= 0) { continue; }
             /* The copy of the frame's alpha ids (the outline and the DATE passes read it). glBlitFramebuffer is
                clipped by the scissor test, so with a partial scissor in force (the split screen's halves) only
                part of the alpha would be copied and the outline would draw a stale silhouette; turn it off for
@@ -1505,7 +1536,7 @@ static void frame_end(void) {
             haveFu = 0; /* the Params block now holds this pass's: the next primitive sends its own again */
             if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
             set_scissor(d->scissor);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
+            fx_draw();
             continue;
         }
         if (d->native) {
@@ -1515,14 +1546,14 @@ static void frame_end(void) {
             set_native(d->native);
             set_textures(sAuxCopy, 6, 0, 6, 0, 6);
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
-            params[1] = 1.0f / (float)GS_H;
+            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)sTW; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
+            params[1] = 1.0f / (float)sTH;
             params[2] = 100.0f / 255.0f;
             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
             set_params(params, 16);
             haveFu = 0;
             set_scissor(d->scissor);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
+            fx_draw();
             continue;
         }
         /* an ordinary primitive */
@@ -1555,13 +1586,20 @@ static void frame_end(void) {
             gsTargets[d->target].cleared = 1;
         }
         if (shadowStart) {
-            /* One bit per pixel blocks every later triangle of this flat-shadow run. */
-            glDisable(GL_SCISSOR_TEST);
-            glStencilMask(0xff);
-            glClearStencil(0);
-            glClear(GL_STENCIL_BUFFER_BIT);
-            glEnable(GL_SCISSOR_TEST);
-            haveScissor = 0;
+            /* Each flat-shadow run gets a fresh stencil value (1..255), avoiding a mid-frame stencil clear. */
+            if (++sShadowRef[d->target] > 255) {
+                sShadowRef[d->target] = 1;
+                glDisable(GL_SCISSOR_TEST);
+                glStencilMask(0xff);
+                glClearStencil(0);
+                glClear(GL_STENCIL_BUFFER_BIT);
+                glEnable(GL_SCISSOR_TEST);
+                haveScissor = 0;
+            }
+            sCurShadowRef = sShadowRef[d->target];
+            if (sCurPipe == d->pipeline) {
+                glStencilFunc(GL_NOTEQUAL, sCurShadowRef, 0xff);
+            }
         }
         sWantFetch = sHasFetch && d->misc[1] != 0.0f; /* (a draw that tests the destination alpha) */
         set_pipe(d->pipeline);
@@ -1740,7 +1778,7 @@ static void gl_target_copy(int src, int dst) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sScratchDraw);
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[dst], 0);
     glDrawBuffers(1, one);
-    glBlitFramebuffer(0, 0, GS_W * SCALE, GS_H * SCALE, 0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBlitFramebuffer(0, 0, sTW * SCALE, sTH * SCALE, 0, 0, sTW * SCALE, sTH * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 }

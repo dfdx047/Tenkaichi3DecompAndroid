@@ -2028,6 +2028,8 @@ static GsTex clut_texture(uint32_t cbp) {
     }
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
+        sCluts[old].tex = 0;
+        sCluts[old].hash = 0;
     }
     upload = malloc(sizeof(px));
     memcpy(upload, px, sizeof(px));
@@ -2185,12 +2187,15 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
             }
         }
     }
-    /* Reuse an expired attachment before allocating another full-resolution
-       colour/alpha/depth set. Menu history must not grow the GPU working set. */
-    if (slot >= 0) sBackend->targetDrop(slot);
-    else if (gsTargetCount < MAX_TARGETS) slot = gsTargetCount;
-    else return -1;
-    sBackend->targetEnsure(slot);
+    /* Reuse an expired attachment (and its already-allocated GPU textures) before allocating another
+       full-resolution colour/alpha/depth set. Menu history must not grow the GPU working set. */
+    if (slot < 0) {
+        if (gsTargetCount >= MAX_TARGETS) {
+            return -1;
+        }
+        slot = gsTargetCount;
+        sBackend->targetEnsure(slot);
+    }
     gsTargets[slot].fbp = fbp;
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
@@ -4128,17 +4133,24 @@ int GsGpu_Init(void) {
         if (sb == &sVulkanBackend) {
             /* Vulkan can fail ONCE and work a moment later (2026-11-21, the user's phone: a start-up right after the game was
                left, "vulkan unsupported!" in a millisecond; the next start was fine): the whole session then ran on OpenGL ES,
-               at half the speed in the select and with its own faults. So it is tried a few times more before it is given up. */
+               at half the speed in the select and with its own faults. Skip retries when the failure is permanent (incompatible
+               custom driver or core pipeline probe failure) so fallback to OpenGL ES is immediate. */
+            extern int GsGpu_VulkanPermanentFailure(void);
             int tries;
 
-            for (tries = 1; tries <= 5; tries++) {
-                SDL_Delay(400);
-                sBackend = sb;
-                if (sb->init()) {
-                    fprintf(stderr, "bt3: Vulkan started on try %d (after %d ms)\n", tries + 1, tries * 400);
-                    goto renderer_ready;
+            if (!GsGpu_VulkanPermanentFailure()) {
+                for (tries = 1; tries <= 2; tries++) {
+                    SDL_Delay(250);
+                    sBackend = sb;
+                    if (sb->init()) {
+                        fprintf(stderr, "bt3: Vulkan started on try %d (after %d ms)\n", tries + 1, tries * 250);
+                        goto renderer_ready;
+                    }
+                    sBackend = NULL;
+                    if (GsGpu_VulkanPermanentFailure()) {
+                        break;
+                    }
                 }
-                sBackend = NULL;
             }
         }
         fprintf(stderr, "bt3: Vulkan unavailable; trying OpenGL\n");
