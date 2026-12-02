@@ -1,0 +1,10 @@
+{
+    // wrangler deploy (XDG_CONFIG_HOME=~/.config/wrangler-bt4-2, 2nd BT4 Cloudflare account)
+    "name": "bt4-casual",
+    "main": "worker.js",
+    "compatibility_date": "2026-10-01",
+    "workers_dev": true,
+    "d1_databases": [{ "binding": "DB", "database_name": "bt4-casual", "database_id": "9cc5478b-9755-4eed-9860-eba462c0b58b" }],
+    "vars": { "ALLOWED_VERSIONS": "140001" },
+    "triggers": { "crons": ["*/15 * * * *"] }
+}

@@ -33,6 +33,7 @@
 #define REPORTS 8
 
 extern int Match_HttpPost(const char *url, const char *json, char *out, size_t size);
+extern const char *Match_ServiceUrl(void);
 extern const char *Port_NetNameGet(void);
 extern void Port_UiBanner(const char *text, int ms);
 extern void Port_UiMedal(int kind, int delta, int rating, int left, int capped, int ms); /* ui.cpp: the medal won, in the middle */
@@ -174,7 +175,8 @@ static void random_hex(char *out, int bytes) {
 
 static int post(const char *what, const char *body, char *out, size_t size) {
     char url[256];
-    SDL_snprintf(url, sizeof(url), "%s/v1/%s", profile_url(), what);
+    const char *base = SDL_strcmp(what, "presence") == 0 ? Match_ServiceUrl() : profile_url();
+    SDL_snprintf(url, sizeof(url), "%s/v1/%s", base, what);
     if (!Match_HttpPost(url, body, out, size)) return 0;
     return out[0] == '{';
 }

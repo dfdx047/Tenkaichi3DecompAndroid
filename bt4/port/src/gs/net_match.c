@@ -45,7 +45,7 @@
    admits only NauTaro's published builds. Its own `v` keeps BT4 apart from BT3's versions: the service pairs only equal
    versions, and lists the ones it takes in ALLOWED_VERSIONS. dragonnet_url.txt or BT3_MATCH_URL still overrides it. */
 #define DRNET_BT4_VERSION 140001
-#define DRNET_URL_DEFAULT "https://bt4-online.rankedmatch.workers.dev"
+#define DRNET_URL_DEFAULT "https://bt4-casual.bt4casual-worker.workers.dev"
 static int supabase_discovery(void){return 0;}
 #else
 static int supabase_discovery(void){const char *override=SDL_getenv("BT3_MATCH_URL");return !override||!override[0];}
