@@ -350,7 +350,7 @@ static void take_me(const char *a) {
         s->usedBattles[i] = 0;
     }
     t = jfind(a, "used"); /* "used":[["name",battles],...] */
-    for (i = 0; t != NULL && *t == '[' && i < 3; i++) {
+    for (i = 0; t != NULL && (*t == '[' || *t == ',') && i < 3; i++) {
         const char *q = t + 1, *e;
         if (*q != '[' || q[1] != '"' || (e = SDL_strchr(q + 2, '"')) == NULL) break;
         SDL_snprintf(s->usedName[i], sizeof(s->usedName[i]), "%.*s", (int)(e - q - 2), q + 2);

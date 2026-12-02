@@ -271,7 +271,7 @@ static void page_performance(PortVideo &v) {
                     &smooth, names, vals, 4)) {
             gsInterp = smooth;
             save_setting("interp", gsInterp);
-            if (gsInterp > 0) save_setting("zero_fg", 0);
+            if (gsInterp > 0) { extern int gsZeroFg; gsZeroFg = 0; save_setting("zero_fg", 0); } /* (live too: interp_steps reads gsZeroFg first) */
         }
     }
     if (!sGL) {

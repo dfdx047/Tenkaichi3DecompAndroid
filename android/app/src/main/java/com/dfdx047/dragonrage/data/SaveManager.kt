@@ -130,11 +130,22 @@ class SaveManager(
     }
 
     fun restore(b: Backup) = work {
-        val kept = keepCurrent()
-        saves.deleteRecursively()
-        b.dir.copyRecursively(saves, overwrite = true)
-        ActivityLog.info("saves", "$gameId: restored ${b.label} (the previous ones kept in ${kept?.name ?: "-"})")
-        say(app.getString(R.string.saves_restored, b.label))
+        // The backup is copied aside FIRST: keepCurrent() below may prune the oldest backup, which can be this one
+        // (with KEEP backups, restoring the oldest deleted it and left the saves folder empty).
+        val stage = File(saves.parentFile, "saves_restore").apply { deleteRecursively(); mkdirs() }
+        try {
+            if (walk(b.dir).isEmpty()) throw IOException(app.getString(R.string.saves_zip_empty))
+            b.dir.copyRecursively(stage, overwrite = true)
+            val kept = keepCurrent()
+            if (saves.exists() && !saves.deleteRecursively()) throw IOException(app.getString(R.string.msg_error))
+            if (!stage.renameTo(saves)) {
+                stage.copyRecursively(saves, overwrite = true)
+            }
+            ActivityLog.info("saves", "$gameId: restored ${b.label} (the previous ones kept in ${kept?.name ?: "-"})")
+            say(app.getString(R.string.saves_restored, b.label))
+        } finally {
+            stage.deleteRecursively()
+        }
     }
 
     fun delete(b: Backup) = work {

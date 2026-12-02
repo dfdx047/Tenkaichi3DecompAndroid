@@ -70,8 +70,12 @@ static struct {
     SDL_AtomicInt relayAsk, relayGen;      /* a lobby's owner: a relay address is wanted; how many it has got */
 } sM;
 
+/* When the app went to the background (0: in the foreground). Kept across the waits, each at most 15 s in the
+   background, so the 3-minute cancel can be reached: a local one restarted with every wait never got there. */
+static Uint64 sBgSince;
+
 static int bt4_match_wait(Uint32 activeMs, int cancelAfterThreeMinutes, int gen, int breakOnRelayAsk) {
-    Uint64 start = SDL_GetTicks(), bgSince = 0;
+    Uint64 start = SDL_GetTicks();
     Uint32 targetMs = gPortInBackground ? 15000u : activeMs;
     while (SDL_GetTicks() - start < targetMs) {
         if (SDL_GetAtomicInt(&sM.cancel) || SDL_GetAtomicInt(&sM.gen) != gen) {
@@ -82,14 +86,14 @@ static int bt4_match_wait(Uint32 activeMs, int cancelAfterThreeMinutes, int gen,
         }
         if (gPortInBackground) {
             targetMs = 15000u;
-            if (bgSince == 0) {
-                bgSince = SDL_GetTicks();
+            if (sBgSince == 0) {
+                sBgSince = SDL_GetTicks();
             }
-            if (cancelAfterThreeMinutes && SDL_GetTicks() - bgSince >= 180000u) {
+            if (cancelAfterThreeMinutes && SDL_GetTicks() - sBgSince >= 180000u) {
                 return -1;
             }
         } else {
-            bgSince = 0;
+            sBgSince = 0;
             targetMs = activeMs;
         }
         SDL_Delay(100);
@@ -832,8 +836,10 @@ again:
         for (i = 0; i < 165 && !STOPPED(); i++) { /* a room lasts ten minutes */
             int waitRes = bt4_match_wait(i < 30 ? 2000u : 4000u, 1, gen, 0);
             if (waitRes < 0) {
+                /* (the room is given up and the search ends here: a quick match would otherwise search again below) */
+                http_post("leave", body, answer, sizeof(answer));
                 set_state(-1, "The search was cancelled while the app was in the background.");
-                break;
+                return 0;
             }
             if (waitRes == 0 || STOPPED()) {
                 break;

@@ -846,8 +846,11 @@ static int SDLCALL worker(void *unused) {
            allowance shared by every player); paired, every 3 s (the room code is coming). Nothing searched: the
            loop only looks at what the window asked for, with no request. */
         {
+            /* (when the app went to the background: kept across the worker's rounds, each at most 15 s, so the 3-minute
+               cancel below can be reached; a local reset every round never got there) */
+            static Uint64 bgSince;
             Uint64 waited = SDL_GetTicks() - sSearchAt;
-            Uint64 totalMs, deadline, bgSince = 0;
+            Uint64 totalMs, deadline;
             int paired;
             SDL_LockMutex(sLock);
             paired = sView.state == 3;

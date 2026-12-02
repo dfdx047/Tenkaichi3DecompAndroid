@@ -62,19 +62,23 @@ class Bt2Renderer(paths: GamePaths) {
     /** Automatic first-run GPU tier optimization for BT2 so weak chips hit stable 30 FPS out of the box. */
     fun applyPhoneDefaults(gpu: String = "") {
         val hasRenderer = "renderer" in read(android)
-        val hasTier = "dr_gpu_tier" in read(file)
-        if (!hasRenderer || !file.exists() || !hasTier) {
-            val tier = if (gpu.isNotBlank()) GpuProfiles.tierOf(gpu) else 1
+        val cur = read(file)
+        val hasTier = "dr_gpu_tier" in cur
+        val tier = if (gpu.isNotBlank()) GpuProfiles.tierOf(gpu).let { if (it < 0) 1 else it } else 1
+        if (!hasRenderer || !file.exists()) {
             val auto = presetForTier(tier, load())
             save(auto)
             write(file, mapOf("dr_gpu_tier" to tier.toString()))
         } else {
-            // Ensure legacy frame_skip=1 is cleared
-            if (read(file)["frame_skip"] == "1") write(file, mapOf("frame_skip" to "0"))
+            // Preserve existing user renderer settings on upgrade; only record tier and clear legacy frame_skip=1
+            if (!hasTier) write(file, mapOf("dr_gpu_tier" to tier.toString()))
+            if (cur["frame_skip"] == "1") write(file, mapOf("frame_skip" to "0"))
         }
     }
 
-    fun presetForTier(tier: Int, base: Values = Values()): Values = when (tier) {
+    /** [tier] -1 (a GPU not in GpuProfiles' table) takes tier 1's light preset, as the in-game menu does (Bt2Menu):
+     *  before, an unknown GPU fell to the `else` branch and got the flagship one (2x, precise depth, 60 fps). */
+    fun presetForTier(tier: Int, base: Values = Values()): Values = when (if (tier < 0) 1 else tier) {
         0 -> base.copy(bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 8 or 16 or 32, glow = 0, filter = 0, frameSkip = false, renderThread = true)
         1 -> base.copy(bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 16 or 32, glow = 30, filter = 0, frameSkip = false, renderThread = true)
         2 -> base.copy(bt3 = true, scale4 = 6, preciseDepth = false, smoothMotion = 0, zeroFg = 0, fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true)
