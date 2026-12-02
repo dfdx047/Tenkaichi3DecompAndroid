@@ -407,24 +407,32 @@ const TROPHY_COLUMNS = "(SELECT COUNT(*) FROM trophies t WHERE t.player = p.id A
     "(SELECT COUNT(*) FROM trophies t WHERE t.player = p.id AND t.place = 2) AS t2, " +
     "(SELECT COUNT(*) FROM trophies t WHERE t.player = p.id AND t.place = 3) AS t3";
 
+const TOP_CACHE = new Map(); // season -> { at, ttl, payload }
+
 async function top(env, body, now) {
     const current = seasonOf(now);
     const season = Number.isInteger(body.season) && body.season > 0 && body.season < current ? body.season : current;
+    const cached = TOP_CACHE.get(season);
+    if (cached && now - cached.at < cached.ttl) return json(cached.payload);
     if (season !== current) { // a season that is over: its archived table
         const s = await env.DB.prepare("SELECT name, ends_at, status, players FROM seasons WHERE id = ?").bind(season).first();
         if (!s || s.status !== "closed") return json({ ok: true, season, name: seasonName(season), ends: seasonEnds(season), total: 0, closed: true, top: [] });
         const rows = await env.DB.prepare("SELECT h.name_then AS name, h.final_rating AS rating, h.wins, h.losses, h.gold, h.silver, p.country, " + TROPHY_COLUMNS +
             " FROM season_history h JOIN players p ON p.id = h.player_id WHERE h.season_id = ? AND h.matches > 0 " +
             "ORDER BY h.final_rank IS NULL, h.final_rank, h.final_rating DESC LIMIT ?").bind(season, TOP).all();
-        return json({ ok: true, season, name: s.name, ends: s.ends_at, total: s.players, closed: true,
-                      top: rows.results.map((r) => [r.name, r.rating, r.wins, r.losses, r.gold, r.silver, r.t1, r.t2, r.t3, r.country || ""]) });
+        const payload = { ok: true, season, name: s.name, ends: s.ends_at, total: s.players, closed: true,
+                          top: rows.results.map((r) => [r.name, r.rating, r.wins, r.losses, r.gold, r.silver, r.t1, r.t2, r.t3, r.country || ""]) };
+        TOP_CACHE.set(season, { at: now, ttl: 300000, payload });
+        return json(payload);
     }
     const rows = await env.DB.prepare("SELECT p.name, s.rating, s.wins, s.losses, s.gold, s.silver, p.country, " + TROPHY_COLUMNS +
         " FROM season_stats s JOIN players p ON p.id = s.player_id WHERE s.season_id = ? AND s.matches > 0 ORDER BY s." + RANK_ORDER.replace(/, /g, ", s.") + " LIMIT ?")
         .bind(season, TOP).all();
     const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM season_stats WHERE season_id = ? AND matches > 0").bind(season).first();
-    return json({ ok: true, season, name: seasonName(season), ends: seasonEnds(season), total: total ? total.n : 0, closed: false,
-                  top: rows.results.map((r) => [r.name, r.rating, r.wins, r.losses, r.gold, r.silver, r.t1, r.t2, r.t3, r.country || ""]) });
+    const payload = { ok: true, season, name: seasonName(season), ends: seasonEnds(season), total: total ? total.n : 0, closed: false,
+                      top: rows.results.map((r) => [r.name, r.rating, r.wins, r.losses, r.gold, r.silver, r.t1, r.t2, r.t3, r.country || ""]) };
+    TOP_CACHE.set(season, { at: now, ttl: 20000, payload });
+    return json(payload);
 }
 
 async function history(env, body) {
