@@ -279,13 +279,17 @@ template<class Project> static void revival_ring(ImDrawList *d,float phase,Proje
     const auto flags=d->Flags;
     // Shared edges must not produce dark antialiasing seams between quads.
     d->Flags&=~ImDrawListFlags_AntiAliasedFill;
+    float csTab[65],snTab[65],waveTab[65];
+    for(int k=0;k<=64;k++) {
+        float angle=(k%64)*(6.283185307f/64);
+        csTab[k]=cosf(angle);snTab[k]=sinf(angle);
+        waveTab[k]=height>0?height*(.6f+.4f*sinf(angle*3+phase)):0.0f;
+    }
     for(int layer=0;layer<(height>0?5:3);layer++) {
         int alpha=int(opacity/bands[layer][2]);if(!alpha)continue;
         ImVec2 previous[2];bool previousValid=false;
         for(int k=0;k<=64;k++) {
-            float angle=(k%64)*(6.283185307f/64);
-            float cs=cosf(angle),sn=sinf(angle);
-            float wave=height*(.6f+.4f*sinf(angle*3+phase));
+            float cs=csTab[k],sn=snTab[k],wave=waveTab[k];
             ImVec2 now[2]{};bool valid=true;
             for(int edge=0;edge<2;edge++) {
                 float radius=layer<3?bands[layer][edge]:1;

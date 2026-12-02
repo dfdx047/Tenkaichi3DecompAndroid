@@ -234,12 +234,25 @@ static void skip_practice(Peer *p,const char *why) {
     if(why)send_packet(p,TN_NOTICE,why,(unsigned)strlen(why)+1);
 }
 int TagNet_Observer(void) {
-    TagNetStatus s;int i;
-    TagNet_Status(&s);
-    if(s.role==TN_OBSERVER)return 1;
-    if(!s.config.party || s.config.practice)return 0;
-    for(i=0;i<s.config.size[0]+s.config.size[1];i++)if(s.config.owner[i]==s.role)return 0;
-    return 1;
+    int r, party, practice, total, i, isObs = 0;
+    SDL_LockSpinlock(&uiLock);
+    r = status.role;
+    party = status.config.party;
+    practice = status.config.practice;
+    if (r == TN_OBSERVER) {
+        isObs = 1;
+    } else if (party && !practice) {
+        isObs = 1;
+        total = status.config.size[0] + status.config.size[1];
+        for (i = 0; i < total; i++) {
+            if (status.config.owner[i] == r) {
+                isObs = 0;
+                break;
+            }
+        }
+    }
+    SDL_UnlockSpinlock(&uiLock);
+    return isObs;
 }
 void TagNet_ChooseMode(int mode) {TagNet_ChoosePreset(mode,0);}
 void TagNet_ChoosePreset(int mode,int preset) {
@@ -504,11 +517,18 @@ int TagNet_SpeedMilli(void) {
 }
 int TagNet_Option(int id,int fallback) {
     int value=fallback;
+    /* Presentation-only options are purely local; skip the spinlock entirely. */
+    if(id<0 || id>=TN_OPTIONS || TagOption_IsPresentation(id))return fallback;
     /* Renderer and game thread both read these. Publish one immutable rules
        snapshot rather than let the renderer race a room edit or teardown. */
     SDL_LockSpinlock(&uiLock);
-    if(!hostMenu && status.phase>=3 && status.phase<=4 && id>=0 && id<TN_OPTIONS && !TagOption_IsPresentation(id))value=status.config.options[id];
+    if(!hostMenu && status.phase>=3 && status.phase<=4)value=status.config.options[id];
     SDL_UnlockSpinlock(&uiLock);return value;
+}
+int TagNet_DrawAudit(void) {
+    static int on = -1;
+    if (on < 0) on = getenv("BT3_TAG_DRAW_AUDIT") != NULL;
+    return on;
 }
 void TagNet_CopyConfig(unsigned addr) { memcpy((void *)(uintptr_t)addr,&config,sizeof(config)); }
 /* What the checked values of the battle were at the last checked blanks (every 30th: the ones whose digests are
@@ -518,6 +538,7 @@ enum { AUDIT_SLOTS=24, AUDIT_ACTOR=128, AUDIT_ACTORS=16 };
 typedef struct AuditSample { unsigned frame,used;unsigned char head[16],rnd[8],mt[8],actor[AUDIT_ACTORS][AUDIT_ACTOR];unsigned size[AUDIT_ACTORS];int count; } AuditSample;
 static AuditSample auditRing[AUDIT_SLOTS];
 static int auditing;
+int TagNet_IsAuditing(void) { return auditing; }
 static AuditSample *audit_find(unsigned at) {
     AuditSample *a=&auditRing[(at/30)%AUDIT_SLOTS];
     return a->used && a->frame==at?a:NULL;
@@ -1631,6 +1652,9 @@ int TagNet_Room(void) {
         for(i=0;i<PEERS;i++)close_peer(&peers[i]);
         if(listener!=TN_BAD){closesocket(listener);listener=TN_BAD;}
         TagLink_Stop();
+        {extern void Port_RollRelease(void);Port_RollRelease();}
+        free(practiceHistory);practiceHistory=NULL;historyCount=historyCapacity=0;
+        free(practiceEvents);practiceEvents=NULL;eventCount=eventCapacity=0;
         phase=1;role=-1;host=0;roomMask=roomSpectators=0;
         memset(ready,0,sizeof(ready));pendingLeave=pendingStart=pendingEdit=0;
         pendingReady=pendingSwitch=-1;publish();TagNet_Enable(0);TagOnline_SaveScope(0);
@@ -1683,6 +1707,7 @@ static int drop_unloaded(void) {
     }
     return n;
 }
+static void wait_net_idle(int maxMs);
 void TagNet_Loaded(void) {
     Uint64 since=SDL_GetTicks();int i;
     if(!TagNet_Active())return;
@@ -1705,7 +1730,7 @@ void TagNet_Loaded(void) {
         if(host && SDL_GetTicks()-since>LOAD_WAIT_MS && drop_unloaded()){since=SDL_GetTicks();continue;}
         if(SDL_GetTicks()-since>120000)stop_match("A player could not finish loading. The match has stopped.");
         wait_say(since,"Waiting for the other players to load...");
-        publish();Gs_HoldFrame();SDL_Delay(2);
+        publish();Gs_HoldFrame();wait_net_idle(6);
     }
     wait_over();
     if(go){
@@ -1906,9 +1931,65 @@ static int drop_diverged(unsigned t,Peer *bad) {
     }
     return others && !reported?2:0; /* 2: the others have said nothing about this frame yet */
 }
+/* Blocks briefly on open TCP/UDP sockets instead of spinning at 500-1000 Hz during waits. */
+static void wait_net_idle(int maxMs) {
+    extern int TagLink_Sockets(int *s4, int *s6);
+    fd_set rd;
+    struct timeval tv;
+    int maxfd = -1, i, s4 = -1, s6 = -1;
+    FD_ZERO(&rd);
+    if (listener != TN_BAD && !IS_LINK(listener)) {
+#ifndef _WIN32
+        if ((int)listener < FD_SETSIZE)
+#endif
+        {
+            FD_SET(listener, &rd);
+            if ((int)listener > maxfd) maxfd = (int)listener;
+        }
+    }
+    for (i = 0; i < PEERS; i++) {
+        if (peers[i].fd != TN_BAD && !IS_LINK(peers[i].fd)) {
+#ifndef _WIN32
+            if ((int)peers[i].fd < FD_SETSIZE)
+#endif
+            {
+                FD_SET(peers[i].fd, &rd);
+                if ((int)peers[i].fd > maxfd) maxfd = (int)peers[i].fd;
+            }
+        }
+    }
+    if (TagLink_Sockets(&s4, &s6)) {
+        if (s4 >= 0
+#ifndef _WIN32
+            && s4 < FD_SETSIZE
+#endif
+        ) {
+            FD_SET((tn_socket)s4, &rd);
+            if (s4 > maxfd) maxfd = s4;
+        }
+        if (s6 >= 0
+#ifndef _WIN32
+            && s6 < FD_SETSIZE
+#endif
+        ) {
+            FD_SET((tn_socket)s6, &rd);
+            if (s6 > maxfd) maxfd = s6;
+        }
+    }
+    if (maxfd >= 0) {
+        tv.tv_sec = 0;
+        tv.tv_usec = maxMs * 1000;
+        select(maxfd + 1, &rd, NULL, NULL, &tv);
+    } else {
+        SDL_Delay((Uint32)maxMs);
+    }
+}
+
 static void check_digests(unsigned limit) {
-    unsigned t;int i,r;
-    for(t=limit>120?limit-120:0;t<limit;t++)if(digestStamp[t%RING]==t)
+    unsigned t, start;int i,r;
+    start = limit > 120 ? limit - 120 : 0;
+    start = ((start + 29u) / 30u) * 30u;
+    for(t=start;t<limit;t+=30)if(digestStamp[t%RING]==t)
         for(i=0;i<PEERS;i++)if(peers[i].hello && (!host || peers[i].role<TN_PLAYERS) &&
             peers[i].hashStamp[t%RING]==t && peers[i].hash[t%RING]!=digest[t%RING]){
             r=drop_diverged(t,&peers[i]);
@@ -2336,7 +2417,7 @@ void TagNet_Tick(unsigned blank) {
         {extern void Port_RollForget(void);Port_RollForget();}}
     frame=blank-baseBlank;
     if(resim && frame>=live)resim=0;
-    auditing=frame%30==0;digest[frame%RING]=Port_NetDigest();digestStamp[frame%RING]=frame;auditing=0;
+    if(frame%30==0){auditing=1;digest[frame%RING]=Port_NetDigest();digestStamp[frame%RING]=frame;auditing=0;}
     randLog[frame%RL_FRAMES].frame=~0u; /* (this blank is run now, again after a rollback: its draws start over) */
     if(!resim) {
         unsigned char pad[PAD];practice_ui_input();pace_measure();commands();pump();
@@ -2403,7 +2484,7 @@ void TagNet_Tick(unsigned blank) {
                 if(host && arb_on())arb_wait_commit(); /* (v3: the deadline goes on during this wait too) */
                 if(SDL_GetTicks()-since>10000){if(drop_stalled()){since=SDL_GetTicks();continue;}stop_match("Input from a player stopped arriving. Match stopped.");}
                 wait_say(since,"Waiting for the other player...");
-                Gs_HoldFrame();SDL_Delay(1);
+                Gs_HoldFrame();wait_net_idle(3);
             }
             {
                 Uint64 took=SDL_GetTicksNS()-waitFrom;
@@ -2475,7 +2556,7 @@ void TagNet_Finished(void) {
     if(arb_guest())arb_guest_send(1);
     else if(role<TN_PLAYERS && local_produces(frame))while(nextSend<have[role]){send_input(role,nextSend,inputs[role][nextSend%RING]);nextSend++;}
     while(phase!=5 && !aborted && confirmed()<frame) {
-        commands();pump();arb_finish_fill(since);wait_say(since,"Waiting for the other player...");Gs_HoldFrame();SDL_Delay(1);
+        commands();pump();arb_finish_fill(since);wait_say(since,"Waiting for the other player...");Gs_HoldFrame();wait_net_idle(3);
         if(SDL_GetTicks()-since>10000)stop_match("A player disconnected before the result was confirmed.");
     }
     wait_over();
@@ -2498,7 +2579,7 @@ void TagNet_Finished(void) {
         }
         if(SDL_GetTicks()-since>120000)stop_match("A player did not return from the match.");
         wait_say(since,"Waiting for the other player...");
-        Gs_HoldFrame();SDL_Delay(2);
+        Gs_HoldFrame();wait_net_idle(6);
     }
     wait_over();
     if(aborted)return;

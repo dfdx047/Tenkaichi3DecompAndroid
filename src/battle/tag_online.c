@@ -118,11 +118,15 @@ unsigned long long TagOnline_Digest(void) {
        match: like the PC port's online (headless.c Port_NetDigest: health, positions, clock), a match stops only when
        the fight itself differs. Two 2026-11-03 desyncs had every fighter value the same and only a generator apart
        (effects drawn with each phone's own camera); a difference that reaches the fight shows in the values above. */
-    TagNet_Audit(-2,(u32)&gPortRandNext,8);
-    { extern u32 gRandState[624];extern s32 gRandIndex;unsigned long long m=14695981039346656037ull;
-        for(j=0;j<624;j++)m=(m^gRandState[j])*1099511628211ull;
-        m=(m^(u32)gRandIndex)*1099511628211ull;
-        TagNet_Audit(-3,(u32)&m,8);
+    { extern int TagNet_IsAuditing(void);
+      if(TagNet_IsAuditing()){
+          TagNet_Audit(-2,(u32)&gPortRandNext,8);
+          { extern u32 gRandState[624];extern s32 gRandIndex;unsigned long long m=14695981039346656037ull;
+            for(j=0;j<624;j++)m=(m^gRandState[j])*1099511628211ull;
+            m=(m^(u32)gRandIndex)*1099511628211ull;
+            TagNet_Audit(-3,(u32)&m,8);
+          }
+      }
     }
     {extern unsigned long long TagLobby_Digest(void);h^=TagLobby_Digest();}
     return h;
