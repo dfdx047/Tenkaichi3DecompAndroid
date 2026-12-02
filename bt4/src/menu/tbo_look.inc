@@ -644,7 +644,7 @@ static void Td_Hub(s32 live) {
                 "Check your record, medals and code."
             };
             static char lines[3][160];
-            char *msg = sTb->say > 0 ? sTb->sayLine : (char *)PortOnline_Text(bardockSay[sTb->hubCur >= 0 && sTb->hubCur < HUB_COUNT ? sTb->hubCur : 0]);
+            char *msg = sTb->say > 0 ? sTb->sayLine : Tb_Fmt(bardockSay[sTb->hubCur >= 0 && sTb->hubCur < HUB_COUNT ? sTb->hubCur : 0]);
             f32 b0 = 1236.0f - slide * 0.2f, b1 = 1796.0f - slide * 0.2f, by0 = 76.0f, by1 = 176.0f;
             s32 n;
 
@@ -1595,7 +1595,7 @@ static void Td_Profile(void) {
         Td_Words(376.0f, 464.0f, st.state == -2 ? "Choose a nickname to play Ranked." : st.state < 0 ? "Profile service unavailable" : "Loading your profile...",
                  TD_C, 24.0f, st.state == -2 ? TD_TEXT(255, 224, 150) : TD_SOFT, 0, 680.0f, 0);
     }
-    if (language == 0) Ps_Copy(value, (char *)PortOnline_Text("Automatic"), sizeof(value));
+    if (language == 0) Ps_Copy(value, Tb_Fmt("Automatic"), sizeof(value));
     else Ps_Copy(value, languages[language], sizeof(value));
     Td_SetRow(376.0f, 500.0f, 756.0f, 566.0f, sTb->prCur == PR_NAME, "Name", (char *)Port_NetNameGet(), 0, 1);
     Td_SetRow(780.0f, 500.0f, 1280.0f, 566.0f, sTb->prCur == PR_LANG, "Language", value, 1, 1);
@@ -1612,7 +1612,7 @@ static void Td_Profile(void) {
         Td_Words(1556.0f, 434.0f, line, TD_B, 102.0f, TD_GOLDC, 0, 320.0f, 1);
         Td_Words(1816.0f, 418.0f, "POINTS", TD_B, 38.0f, TD_WHITE, 0, 260.0f, 0);
         if (st.rank > 0) sprintf(line, Tb_Fmt("#%d of %d this week"), st.rank, st.players);
-        else Ps_Copy(line, (char *)PortOnline_Text("Not ranked this week"), sizeof(line));
+        else Ps_Copy(line, Tb_Fmt("Not ranked this week"), sizeof(line));
         Td_Words(1816.0f, 456.0f, line, TD_C, 25.0f, TD_TEXT(126, 240, 162), 0, 340.0f, 1);
         if (st.seasonNumber > 0) sprintf(chip, Tb_Fmt("SEASON %d  \xC2\xB7  Best: %d"), st.seasonNumber, st.bestRating);
         else sprintf(chip, Tb_Fmt("Best rating: %d"), st.bestRating);
@@ -1634,9 +1634,9 @@ static void Td_Profile(void) {
     }
 
     /* ==================== 2. CLEAN 3-TAB BAR (y 610..680, L1 / R1 or Tap) ==================== */
-    Ps_Copy(tabLbl[0], (char *)PortOnline_Text(tabName[0]), sizeof(tabLbl[0]));
-    Ps_Copy(tabLbl[1], (char *)PortOnline_Text(tabName[1]), sizeof(tabLbl[1]));
-    sprintf(tabLbl[2], "%s  (%d/10)", (char *)PortOnline_Text(tabName[2]), (int)achGot);
+    Ps_Copy(tabLbl[0], Tb_Fmt(tabName[0]), sizeof(tabLbl[0]));
+    Ps_Copy(tabLbl[1], Tb_Fmt(tabName[1]), sizeof(tabLbl[1]));
+    sprintf(tabLbl[2], "%s  (%d/10)", Tb_Fmt(tabName[2]), (int)achGot);
     for (i = 0; i < 3; i++) {
         f32 tx0 = 80.0f + 862.0f * (f32)i, tx1 = tx0 + 830.0f;
         s32 active = (sTbProfTab == i);
@@ -1674,7 +1674,7 @@ static void Td_Profile(void) {
                 s32 won = st.recent[cnt - 1 - i] == 'V';
                 f32 x = 310.0f + 98.0f * (f32)i;
                 Td_Rect(x, 882.0f, x + 82.0f, 942.0f, won ? TD_RGB(52, 196, 122) : TD_RGB(216, 64, 74), won ? TD_RGB(30, 146, 88) : TD_RGB(154, 34, 48));
-                Ps_Copy(mark[i], (char *)PortOnline_Text(won ? "W" : "L"), 2);
+                Ps_Copy(mark[i], Tb_Fmt(won ? "W" : "L"), 2);
                 Td_Words(x + 41.0f, 912.0f, mark[i], TD_B, 38.0f, TD_WHITE, 1, 0.0f, 1);
             }
         }
@@ -1746,7 +1746,7 @@ static void Td_Profile(void) {
         }
         if (st.state == 1) {
             sprintf(line, Tb_Fmt("This week: %d/5 battles  \xC2\xB7  %d/3 rivals"), st.rated < 5 ? st.rated : 5, st.opponents < 3 ? st.opponents : 3);
-            if (st.eligible) { Ps_Cat(line, "  \xC2\xB7  ", sizeof(line)); Ps_Cat(line, (char *)PortOnline_Text("QUALIFIED"), sizeof(line)); }
+            if (st.eligible) { Ps_Cat(line, "  \xC2\xB7  ", sizeof(line)); Ps_Cat(line, Tb_Fmt("QUALIFIED"), sizeof(line)); }
             Td_Words(130.0f, 1034.0f, line, TD_C, 26.0f, st.eligible ? TD_TEXT(126, 240, 162) : TD_PALE, 0, 1140.0f, 1);
         }
 
