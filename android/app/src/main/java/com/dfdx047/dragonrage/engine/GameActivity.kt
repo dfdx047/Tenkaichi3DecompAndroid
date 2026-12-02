@@ -694,6 +694,60 @@ open class GameActivity : SDLActivity() {
 
     override fun getLibraries(): Array<String> = arrayOf("SDL3", "main")
 
+    /** Opens the Android document picker for Z Warriors / Mod Manager PNG/image import. */
+    fun pickPicture() {
+        runOnUiThread {
+            runCatching {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/png", "image/jpeg", "image/webp", "image/bmp"))
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQ_PICK_PICTURE)
+            }.onFailure {
+                android.util.Log.w("bt3", "pickPicture failed: $it")
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_PICTURE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            Thread {
+                runCatching {
+                    val bmp = contentResolver.openInputStream(uri)?.use { input ->
+                        android.graphics.BitmapFactory.decodeStream(input)
+                    } ?: return@runCatching
+                    val maxSide = 2048
+                    val scaled = if (bmp.width > maxSide || bmp.height > maxSide) {
+                        val s = maxSide.toFloat() / maxOf(bmp.width, bmp.height).toFloat()
+                        android.graphics.Bitmap.createScaledBitmap(
+                            bmp,
+                            (bmp.width * s).toInt().coerceAtLeast(1),
+                            (bmp.height * s).toInt().coerceAtLeast(1),
+                            true,
+                        ).also { if (it !== bmp) bmp.recycle() }
+                    } else {
+                        bmp
+                    }
+                    val tmp = File(paths.root, "zw_picked_picture.png.tmp")
+                    val dst = File(paths.root, "zw_picked_picture.png")
+                    tmp.outputStream().use { out ->
+                        scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    scaled.recycle()
+                    if (dst.exists()) dst.delete()
+                    tmp.renameTo(dst)
+                }.onFailure {
+                    android.util.Log.w("bt3", "pickPicture decode failed: $it")
+                }
+            }.start()
+        }
+    }
+
     /** The game folder, the app's native libraries (the engine, adrenotools' hooks) and the chosen GPU driver, if any. */
     override fun getArguments(): Array<String> {
         val driver = gpuDriver()
@@ -708,5 +762,9 @@ open class GameActivity : SDLActivity() {
             if (liteMali) "1" else "0",
             if (tagTeam) "1" else "0",
         )
+    }
+
+    companion object {
+        private const val REQ_PICK_PICTURE = 0x5A57
     }
 }

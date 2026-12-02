@@ -95,6 +95,14 @@ ChrView *gChrView = NULL;
 /* File id of a character's model: costume n, or its damaged version. */
 s32 ChrView_GetModelFile(s32 chara, s32 costume, s32 damaged) {
 #ifdef PORT
+    {
+        extern s32 PortGame_IsBT4(void);
+        extern s32 Port_SkinFile(s32 chara, s32 code, s32 kind, s32 variant);
+
+        if (!PortGame_IsBT4() && costume >= 8) {
+            return Port_SkinFile(chara, costume, 0, damaged != 0);
+        }
+    }
     return PortGame_Model(chara,costume,damaged);
 #endif
     if (damaged != 0) {
@@ -673,7 +681,9 @@ static void ChrView_PortReadStep(s32 side, s32 chara, s32 costume) {
         return;
     }
     if (sPortReadStep[side] == 0 && got < CHRVIEW_PORT_MODEL_MIN) {
-        sPortReadModel[side] = ChrView_GetModelFile(chara, 0, 0);
+        s32 fallback = (costume >= 8 && (((costume - 8) & 3) != 0)) ? (8 + ((costume - 8) & ~3)) : 0;
+
+        sPortReadModel[side] = ChrView_GetModelFile(chara, fallback, 0);
         sPortReadStep[side] = 1;
         ChrView_PortRead(side, sPortReadModel[side], head, ChrView_PortCap(side, slot, 0));
         return;
@@ -696,7 +706,16 @@ static void ChrView_PortReadStep(s32 side, s32 chara, s32 costume) {
         slot->file[0].id = sPortReadModel[side];
         slot->file[0].size = got;
         memset(slot->file[1].buf, 0, 0x1000); /* an empty motion file leaves an empty table */
+#ifdef PORT
+        {
+            extern s32 PortGame_IsBT4(void);
+            extern s32 Port_SkinFile(s32 chara, s32 code, s32 kind, s32 variant);
+
+            slot->file[1].id = (!PortGame_IsBT4() && costume >= 8) ? Port_SkinFile(chara, costume, 8, 0) : (chara * 10 + CHRVIEW_FILE_FIRST + 8);
+        }
+#else
         slot->file[1].id = chara * 10 + CHRVIEW_FILE_FIRST + 8;
+#endif
         sPortReadStep[side] = 2;
         ChrView_PortRead(side, slot->file[1].id, slot->file[1].buf, ChrView_PortCap(side, slot, 1));
         return;

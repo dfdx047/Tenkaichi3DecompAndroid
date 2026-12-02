@@ -11161,6 +11161,18 @@ void Port_DropPut(const char *path) {
 }
 
 int Port_DropTake(uint32_t outAddr) {
+#ifdef __ANDROID__
+    if (sDropped[0] == '\0') {
+        char cwd[512], src[640], dst[640];
+        if (getcwd(cwd, sizeof(cwd)) != NULL) {
+            snprintf(src, sizeof(src), "%s/zw_picked_picture.png", cwd);
+            snprintf(dst, sizeof(dst), "%s/zw_picked_picture_use.png", cwd);
+            if (rename(src, dst) == 0) {
+                snprintf(sDropped, sizeof(sDropped), "%s", dst);
+            }
+        }
+    }
+#endif
     if (sDropped[0] == '\0') {
         return 0;
     }
@@ -11213,6 +11225,9 @@ int Port_ModPortrait(int i, uint32_t outAddr, int max) {
  * which then is the mod's portrait everywhere (and what its chip is cut from).
  */
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
 
 static void SDLCALL pick_done(void *user, const char *const *files, int filter) {
     (void)user;
@@ -11224,6 +11239,31 @@ static void SDLCALL pick_done(void *user, const char *const *files, int filter) 
 
 /* A picture file chosen in the system's open dialog arrives as a dropped one (Port_DropTake), later. */
 void Port_PickPicture(void) {
+#ifdef __ANDROID__
+    {
+        char cwd[512], oldp[640];
+        JNIEnv *env;
+        jobject act;
+        if (getcwd(cwd, sizeof(cwd)) != NULL) {
+            snprintf(oldp, sizeof(oldp), "%s/zw_picked_picture.png", cwd);
+            remove(oldp);
+        }
+        env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+        act = (jobject)SDL_GetAndroidActivity();
+        if (env != NULL && act != NULL) {
+            jclass cls = (*env)->GetObjectClass(env, act);
+            jmethodID mid = cls != NULL ? (*env)->GetMethodID(env, cls, "pickPicture", "()V") : NULL;
+            if (mid != NULL) {
+                (*env)->CallVoidMethod(env, act, mid);
+            }
+            if (cls != NULL) {
+                (*env)->DeleteLocalRef(env, cls);
+            }
+            (*env)->DeleteLocalRef(env, act);
+            return;
+        }
+    }
+#endif
     static const SDL_DialogFileFilter filters[] = {{"Pictures", "png;jpg;jpeg;bmp"}, {"All files", "*"}};
 
     SDL_ShowOpenFileDialog(pick_done, NULL, NULL, filters, 2, NULL, false);

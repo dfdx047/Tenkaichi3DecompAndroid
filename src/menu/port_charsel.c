@@ -1112,7 +1112,9 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
             /* (the cursor keeps the last fighter's costume: a number this one may not have, whose file is empty) */
             sShownCostume[i] = sWantCostume[i];
             if (sWantChara[i] >= 0 && sWantChara[i] < MCHR_RANDOM) {
-                ChrTbl_WrapCostume(sWantChara[i], &sShownCostume[i]);
+                if (sShownCostume[i] < 8) {
+                    ChrTbl_WrapCostume(sWantChara[i], &sShownCostume[i]);
+                }
             } else {
                 sShownChara[i] = -1;
             }

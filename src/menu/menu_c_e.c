@@ -1136,6 +1136,16 @@ static void CharSel_PortFill(CsView *v, s32 side) {
     v->customRow = s->customRow;
     v->chara = s->chara;
     v->color = s->colorPlate;
+    if (sZwSel[side] >= 0) {
+        v->chara = Port_SkinChara(sZwSel[side]);
+        v->color = PORT_SKIN_CODE(sZwSel[side], s->colorPlate);
+    } else if (gPortSelSkin[side] >= 8) {
+        v->chara = Port_SkinChara((gPortSelSkin[side] - 8) >> 2);
+        v->color = gPortSelSkin[side];
+    } else if (s->state == CHARSEL_ST_GRID && PortZw_OnTile(side) && sZwCount > 0) {
+        v->chara = Port_SkinChara(sZwSkin[0]);
+        v->color = PORT_SKIN_CODE(sZwSkin[0], 0);
+    }
     v->plate = s->customPlate;
     v->colorCount = gCharSel->colorCount[side];
     v->plateCount = gCharSel->customRows[side];

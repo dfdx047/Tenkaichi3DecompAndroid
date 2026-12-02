@@ -1343,6 +1343,22 @@ static void TeamSel_PortFill(CsView *v, s32 side) {
     v->customRow = m->customRow;
     v->chara = s->chara;
     v->color = m->color;
+    {
+        s32 sk = s->state == PORT_TS_ZW ? sTsZwHover[side] : sTsZwPick[side];
+
+        if (sk < 0 && s->cur >= 0 && s->cur < 5 && s->state == TEAMSEL_ST_TEAM) {
+            sk = sTsMemberSkin[side][s->cur];
+        } else if (sk < 0 && s->cur == TS_CUR_MENU && s->state == TEAMSEL_ST_TEAM) {
+            sk = sTsMemberSkin[side][0];
+        }
+        if (sk >= 0) {
+            v->chara = Port_SkinChara(sk);
+            v->color = PORT_SKIN_CODE(sk, s->state == PORT_TS_ZW ? 0 : m->color);
+        } else if (s->state == TEAMSEL_ST_GRID && s->chara == TS_ZW && sTsZwCount > 0) {
+            v->chara = Port_SkinChara(sTsZwSkin[0]);
+            v->color = PORT_SKIN_CODE(sTsZwSkin[0], 0);
+        }
+    }
     v->plate = m->plate;
     v->colorCount = gTeamSel->colorCount[side];
     v->plateCount = gTeamSel->plateCount[side];
