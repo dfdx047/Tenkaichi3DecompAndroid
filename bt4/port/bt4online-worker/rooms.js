@@ -111,6 +111,7 @@ const chatFetch = async () => unavailable(), presenceFetch = async () => unavail
 
 const ROOM_SECONDS = 600;       // a room nobody joined disappears after ten minutes
 const ROOMS_PER_ADDRESS = 4;    // rooms one address may have open at a time
+const QUEUES_CACHE = new Map(); // version -> { at, waiting } (10 s isolate cache to save D1 reads)
 const WRONG_CODES_PER_HOUR = 30; // codes that name no room, from one address in an hour
 const HOSTS_PER_HOUR = 20;      // rooms one address may make in an hour
 const QUICK_PER_HOUR = 60;      // quick-match searches from one address in an hour (a search that waits asks again every ten
@@ -662,17 +663,23 @@ export default {
             return made ? reply(made) : reply({ error: "busy" }, 503);
         }
         if (what === "queues") { // how many wait in each queue (for the window)
+            const qv = Number.isInteger(body.v) ? body.v : 0;
+            const cached = QUEUES_CACHE.get(qv);
+            if (cached && now - cached.at < 10) {
+                return reply({ waiting: cached.waiting });
+            }
             const waiting = {};
             for (const q of QUEUES) {
                 waiting[q] = 0;
             }
             const rows = await env.DB.prepare("SELECT queue, COUNT(*) AS n FROM rooms WHERE queue IS NOT NULL AND version = ? AND join_key IS NULL AND made >= ? GROUP BY queue")
-                .bind(Number.isInteger(body.v) ? body.v : 0, now - ROOM_SECONDS).all();
+                .bind(qv, now - ROOM_SECONDS).all();
             for (const row of (rows && rows.results) || []) {
                 if (row.queue in waiting) {
                     waiting[row.queue] = row.n;
                 }
             }
+            QUEUES_CACHE.set(qv, { at: now, waiting });
             return reply({ waiting });
         }
         if (what === "quick") {

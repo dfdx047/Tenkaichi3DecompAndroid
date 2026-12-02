@@ -834,7 +834,7 @@ again:
         SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"%s}", sM.code, key, sM.watch ? ",\"watch\":true" : "");
         Uint64 searched = SDL_GetTicks();
         for (i = 0; i < 165 && !STOPPED(); i++) { /* a room lasts ten minutes */
-            int waitRes = bt4_match_wait(i < 30 ? 2000u : 4000u, 1, gen, 0);
+            int waitRes = bt4_match_wait(i < 20 ? 3000u : 5000u, 1, gen, 0);
             if (waitRes < 0) {
                 /* (the room is given up and the search ends here: a quick match would otherwise search again below) */
                 http_post("leave", body, answer, sizeof(answer));
@@ -1036,7 +1036,7 @@ lobby:
     {
         int first = 1;
         while (!STOPPED()) {
-            if (bt4_match_wait(first ? 100u : 4000u, 0, gen, 1) <= 0) {
+            if (bt4_match_wait(first ? 100u : 8000u, 0, gen, 1) <= 0) {
                 break;
             }
             first = 0;
@@ -1092,7 +1092,7 @@ keep:
        service's requests a day: 720 an hour of match). */
     SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"watch\":true,\"keep\":true}", sM.code, key);
     while (!STOPPED()) {
-        if (bt4_match_wait(5000u, 0, gen, 0) <= 0) {
+        if (bt4_match_wait(10000u, 0, gen, 0) <= 0) {
             break;
         }
         if (STOPPED()) {
@@ -1122,7 +1122,7 @@ joined:
         SDL_UnlockMutex(sM.lock);
         SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
         for (round = 0; round < 11 && !STOPPED(); round++) {
-            if (bt4_match_wait(round == 0 ? 3000u : 2000u, 0, gen, 0) <= 0) {
+            if (bt4_match_wait(round == 0 ? 4000u : 3000u, 0, gen, 0) <= 0) {
                 break;
             }
             if (STOPPED() || !http_post("poll", body, answer, sizeof(answer))) {

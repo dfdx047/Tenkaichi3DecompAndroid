@@ -131,13 +131,13 @@ int entry(void*){
                 auto c=answer.find("cursor");if(c!=answer.end()&&c->is_number_integer()&&c->get<long long>()>=cursor)cursor=c->get<long long>();
                 bool more=list!=answer.end()&&list->is_array()&&list->size()>=32;
                 int level=dn.pace.load();Uint64 at=SDL_GetTicks();
-                nextPoll=at+(more||level>=2||at<fastUntil?250:level==1?1000:15000);
+                nextPoll=at+(more?250:(level>=2||at<fastUntil)?500:level==1?2500:15000);
             }else nextPoll=SDL_GetTicks()+(str(answer,"error")=="RATE_LIMITED"?5000:2000);
             continue;
         }
         {
             bool ask;std::string content;{std::lock_guard<std::mutex> g(dn.lock);content=dn.countsContent;
-                ask=!content.empty()&&now-dn.countsAsked<5000&&(!dn.countsAt||now-dn.countsAt>=30000);if(ask)dn.countsAt=now;}
+                ask=!content.empty()&&now-dn.countsAsked<5000&&(!dn.countsAt||now-dn.countsAt>=60000);if(ask)dn.countsAt=now;}
             if(ask){Dj answer;
                 if(post("counts",{{"wire","bt4-p2p-2"},{"content",content}},answer,buffer)&&!answer.contains("error")){
                     std::lock_guard<std::mutex> g(dn.lock);const char *keys[3]={"F6","T2","T5"};

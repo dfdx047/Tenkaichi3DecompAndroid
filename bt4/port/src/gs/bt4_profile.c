@@ -771,7 +771,7 @@ void Port_OnlineNicknameBegin(void) {
     SDL_LockMutex(sP.lock);
     if (sP.has) {
         if (sP.nick != BT4_NICKNAME_SAVING && sP.nick != BT4_NICKNAME_READY) sP.nick = BT4_NICKNAME_LOADING;
-        if (sP.meAt == 0 || SDL_GetTicks() - sP.meAt > 5000) sP.wantMe = 1;
+        if (sP.meAt == 0 || SDL_GetTicks() - sP.meAt > 30000) sP.wantMe = 1;
     } else if (sP.nick != BT4_NICKNAME_SAVING) {
         sP.nick = BT4_NICKNAME_OPTIONAL; /* (a name of this device's own until one is chosen: online play is open) */
     }
@@ -1028,7 +1028,7 @@ void Bt4Profile_Stats(Bt4ProfileStats *out) {
     SDL_LockMutex(sP.lock);
     *out = sP.stats;
     out->state = !sP.has ? -2 : sP.meState;
-    if (sP.has && (sP.meAt == 0 || SDL_GetTicks() - sP.meAt > 60000) && !sP.wantMe) {
+    if (sP.has && (sP.meAt == 0 || SDL_GetTicks() - sP.meAt > 180000) && !sP.wantMe) {
         sP.wantMe = 1;
         SDL_SignalCondition(sP.wake);
     }
