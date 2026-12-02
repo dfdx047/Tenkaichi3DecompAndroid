@@ -295,6 +295,9 @@ static int post_ranked(const char *what, const char *extra, char *answer, size_t
     if (!Match_PostDragon(path, body, answer, size)) {
         return 0;
     }
+    if (answer[0] != '{') {
+        return 0;
+    }
     if (strstr(answer, "\"error\":\"limit\"") != NULL) {
         message(DRMSG_LIMIT, 99); /* (a search goes on, without asking, until the pause is over: net_match.c) */
         return 0;
@@ -306,9 +309,80 @@ static int post_ranked(const char *what, const char *extra, char *answer, size_t
     return strstr(answer, "\"error\"") == NULL;
 }
 
-/* the device identity: read, or made once by the service (then kept: deleting the file makes a new profile) */
+static int read_path(const char *path, char *out, size_t size) {
+    FILE *f;
+    size_t n;
+    out[0] = '\0';
+    if (path == NULL || path[0] == '\0' || (f = fopen(path, "rb")) == NULL) {
+        return 0;
+    }
+    n = fread(out, 1, size - 1, f);
+    out[n] = '\0';
+    fclose(f);
+    return 1;
+}
+
+static int write_path(const char *path, const char *text) {
+    char tmp[620];
+    FILE *f;
+    int ok;
+    if (path == NULL || path[0] == '\0') {
+        return 0;
+    }
+    SDL_snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    if ((f = fopen(tmp, "wb")) == NULL) {
+        return 0;
+    }
+    ok = fwrite(text, 1, strlen(text), f) == strlen(text);
+    ok = fclose(f) == 0 && ok;
+    if (ok) {
+        remove(path);
+        ok = rename(tmp, path) == 0;
+    }
+    if (!ok) {
+        remove(tmp);
+    }
+    return ok;
+}
+
+/* On Android, mirror dragonnet-device.txt into app internal filesDir (included in selective Auto Backup
+   and safe from in-app ISO reinstalls that clean gamedata/). */
+static const char *device_durable_path(void) {
+#ifdef __ANDROID__
+    static char durable[600];
+    if (durable[0] == '\0') {
+        const char *dir = SDL_GetAndroidInternalStoragePath();
+        if (dir != NULL && dir[0] != '\0') {
+            SDL_snprintf(durable, sizeof(durable), "%s/dragonnet-device.txt", dir);
+        }
+    }
+    return durable[0] != '\0' ? durable : NULL;
+#else
+    return NULL;
+#endif
+}
+
+/* the device identity: read, or made once by the service (mirrored to durable Android internal storage so
+   reinstalling ISOs or reinstalling the app with Auto Backup preserves the account) */
+static char sRecovery[24];
+
+static int parse_identity(const char *file, char *idOut, char *tokOut, char *recOut) {
+    char id[40] = "", tok[80] = "", rec[32] = "";
+    int got = sscanf(file, "%32s %64s %23s", id, tok, rec);
+    if (got >= 2 && is_hex(id, 32) && is_hex(tok, 64)) {
+        SDL_strlcpy(idOut, id, 33);
+        SDL_strlcpy(tokOut, tok, 65);
+        if (recOut != NULL) {
+            SDL_strlcpy(recOut, got >= 3 && strlen(rec) == 19 ? rec : "", 24);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 static int identity(void) {
-    char file[160], answer[1024], body[200], name[20];
+    char file[200], answer[1024], body[200], name[20];
+    const char *durable = device_durable_path();
     /* after a failed registration the next try waits (15 s, doubling to 5 minutes): a service out of its daily
        requests answered 429 and the worker asked again every 70 ms while the window kept refreshing */
     static Uint64 retryAt, retryWait;
@@ -318,11 +392,21 @@ static int identity(void) {
     if (retryAt != 0 && SDL_GetTicks() < retryAt) {
         return 0;
     }
-    if (read_text("dragonnet-device.txt", file, sizeof(file)) && sscanf(file, "%32s %64s", sId, sToken) == 2 && is_hex(sId, 32) && is_hex(sToken, 64)) {
+    if (read_text("dragonnet-device.txt", file, sizeof(file)) && parse_identity(file, sId, sToken, sRecovery)) {
+        if (durable != NULL) {
+            char cur[200];
+            if (!read_path(durable, cur, sizeof(cur)) || strcmp(cur, file) != 0) {
+                write_path(durable, file);
+            }
+        }
         return 1;
     }
-    sId[0] = sToken[0] = '\0';
-    if (file[0] != '\0') { /* a damaged identity is never replaced by a new rating by itself */
+    if (durable != NULL && read_path(durable, file, sizeof(file)) && parse_identity(file, sId, sToken, sRecovery)) {
+        write_text("dragonnet-device.txt", file);
+        return 1;
+    }
+    sId[0] = sToken[0] = sRecovery[0] = '\0';
+    if (read_text("dragonnet-device.txt", file, sizeof(file)) && file[0] != '\0') { /* a damaged identity is never replaced by a new rating by itself */
         fprintf(stderr, "dragonnet: dragonnet-device.txt is damaged: Ranked is off until it is fixed or removed\n");
         message(DRMSG_REGISTER_FAILED, -1);
         return 0;
@@ -340,17 +424,26 @@ static int identity(void) {
     }
     if (!text_value(answer, "id", sId, sizeof(sId)) ||
         !text_value(answer, "token", sToken, sizeof(sToken)) || !is_hex(sId, 32) || !is_hex(sToken, 64)) {
-        sId[0] = sToken[0] = '\0';
+        sId[0] = sToken[0] = sRecovery[0] = '\0';
         retryWait = retryWait == 0 ? 15000 : retryWait * 2 > 300000 ? 300000 : retryWait * 2;
         retryAt = SDL_GetTicks() + retryWait;
         message(strstr(answer, "\"version\"") != NULL ? DRMSG_VERSION : strstr(answer, "\"limit\"") != NULL ? DRMSG_LIMIT : DRMSG_REGISTER_FAILED, -1);
         return 0;
     }
-    SDL_snprintf(file, sizeof(file), "%s %s\n", sId, sToken);
+    text_value(answer, "recovery", sRecovery, sizeof(sRecovery));
+    if (strlen(sRecovery) == 19) {
+        SDL_snprintf(file, sizeof(file), "%s %s %s\n", sId, sToken, sRecovery);
+    } else {
+        sRecovery[0] = '\0';
+        SDL_snprintf(file, sizeof(file), "%s %s\n", sId, sToken);
+    }
     if (!write_text("dragonnet-device.txt", file)) {
-        sId[0] = sToken[0] = '\0';
+        sId[0] = sToken[0] = sRecovery[0] = '\0';
         message(DRMSG_REGISTER_FAILED, -1);
         return 0;
+    }
+    if (durable != NULL) {
+        write_path(durable, file);
     }
     fprintf(stderr, "dragonnet: a Ranked profile was made for this device\n");
     return 1;
@@ -797,7 +890,7 @@ static int SDLCALL worker(void *unused) {
                 if (ok) {
                     const char *row = answer;
                     sView.boardCount = 0;
-                    for (i = 0; i < 9; i++) {
+                    for (i = 0; i < 10; i++) {
                         row = strstr(row, "\"name\":");
                         if (row == NULL) {
                             break;
@@ -849,11 +942,11 @@ static int SDLCALL worker(void *unused) {
             /* (when the app went to the background: kept across the worker's rounds, each at most 15 s, so the 3-minute
                cancel below can be reached; a local reset every round never got there) */
             static Uint64 bgSince;
-            Uint64 waited = SDL_GetTicks() - sSearchAt;
-            Uint64 totalMs, deadline;
+            Uint64 waited, totalMs, deadline;
             int paired;
             SDL_LockMutex(sLock);
             paired = sView.state == 3;
+            waited = SDL_GetTicks() - sSearchAt;
             totalMs = !search ? 2000u : gPortInBackground ? (Uint64)MATCH_BACKGROUND_POLL_MS : paired ? (Uint64)MATCH_RANKED_PAIRED_MS : waited < 30000 ? (Uint64)MATCH_RANKED_FIRST_MS : waited < 120000 ? (Uint64)MATCH_RANKED_MIDDLE_MS : (Uint64)MATCH_RANKED_LATE_MS;
             deadline = SDL_GetTicks() + totalMs;
             for (;;) {
@@ -1130,7 +1223,23 @@ int DrRanked_Resume(void) {
     return 1;
 }
 
+static int outbox_upsert(const char *matchId, const char *line);
+
 void DrRanked_Open(const char *name) {
+    /* If a previous Ranked match was terminated abnormally (swipe-away / force-kill) leaving an unsent
+       dragonnet-session.txt while no battle is active, record the abandonment so it cannot dodge losses. */
+    if (!Port_NetActive()) {
+        char match[33], line[128];
+        int role, mode, sent;
+        if (session_read(match, &role, &mode, &sent)) {
+            if (!sent) {
+                SDL_snprintf(line, sizeof(line), "%s -1 00000000 1\n", match);
+                outbox_upsert(match, line);
+                fprintf(stderr, "dragonnet: orphaned ranked session %s recorded as forfeit\n", match);
+            }
+            remove_file("dragonnet-session.txt");
+        }
+    }
     start(name);
     SDL_LockMutex(sLock);
     sRefresh = 1;
@@ -1249,6 +1358,52 @@ int DrRanked_InSession(void) {
     return session_read(match, &role, &mode, &sent);
 }
 
+/* Pending result for rollback safety: if KO occurs during resimulation (gPortResim == 1) or is later
+   corrected by rollback, we keep the latest result and flush it reliably on session end instead of
+   dropping the win and falsely sending a -1 forfeit. */
+static char sResimResultMatch[33];
+static char sResimResultLine[128];
+
+/* Replaces an existing unsent line for the same match in outbox, or appends if new. */
+static int outbox_upsert(const char *matchId, const char *line) {
+    char all[OUTBOX_MAX], rebuilt[OUTBOX_MAX];
+    char *p, *next;
+    int replaced = 0;
+    lock_make();
+    SDL_LockMutex(sOutboxLock);
+    all[0] = '\0';
+    rebuilt[0] = '\0';
+    read_text("dragonnet-result.txt", all, sizeof(all));
+    for (p = all; *p != '\0'; p = next) {
+        size_t len;
+        next = strchr(p, '\n');
+        len = next != NULL ? (size_t)(next - p) : strlen(p);
+        if (next != NULL) next++;
+        else next = p + len;
+        if (len >= 32 && strncmp(p, matchId, 32) == 0 && (len == 32 || p[32] == ' ')) {
+            if (!replaced) {
+                SDL_strlcat(rebuilt, line, sizeof(rebuilt));
+                replaced = 1;
+            }
+            continue;
+        }
+        if (len > 0) {
+            size_t cur = strlen(rebuilt);
+            if (cur + len + 2 < sizeof(rebuilt)) {
+                memcpy(rebuilt + cur, p, len);
+                rebuilt[cur + len] = '\n';
+                rebuilt[cur + len + 1] = '\0';
+            }
+        }
+    }
+    if (!replaced) {
+        SDL_strlcat(rebuilt, line, sizeof(rebuilt));
+    }
+    replaced = write_text("dragonnet-result.txt", rebuilt);
+    SDL_UnlockMutex(sOutboxLock);
+    return replaced;
+}
+
 /* The fight is over (BattleResult_Finish): its result, as both games see it, for the service. The host is side 0.
    The digest is DBT-NX's (FNV-1a over the flags, the reason and the battle clock's ticks): the two reports of one
    fight are the same unless the two games disagreed about it. */
@@ -1256,10 +1411,12 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
     char match[33], line[128], digest[9];
     int role, mode, sent, score, i;
     uint32_t words[3], hash = 2166136261u;
-    if (gPortResim || !Port_NetActive() || !session_read(match, &role, &mode, &sent) || sent || (flags & 8)) {
+    lock_make();
+    if (!Port_NetActive() || !session_read(match, &role, &mode, &sent) || (flags & 8)) {
         return;
     }
-    score = (flags & 3) == 1 ? 2 : (flags & 3) == 2 ? 0 : (flags & 4) ? 1 : -1;
+    /* Both winner bits set ((flags & 3) == 3) or draw bit (flags & 4) -> draw (score 1) rather than silent drop. */
+    score = (flags & 3) == 1 ? 2 : (flags & 3) == 2 ? 0 : ((flags & 3) == 3 || (flags & 4)) ? 1 : -1;
     if (score < 0) {
         return;
     }
@@ -1271,7 +1428,15 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
     }
     SDL_snprintf(digest, sizeof(digest), "%08x", hash);
     SDL_snprintf(line, sizeof(line), "%s %d %s 1\n", match, score, digest);
-    if (!outbox_push(line)) {
+    SDL_LockMutex(sLock);
+    SDL_strlcpy(sResimResultMatch, match, sizeof(sResimResultMatch));
+    SDL_strlcpy(sResimResultLine, line, sizeof(sResimResultLine));
+    SDL_UnlockMutex(sLock);
+    if (gPortResim) {
+        /* During rollback resimulation, remember the corrected outcome in RAM and commit on non-resim or session end. */
+        return;
+    }
+    if (!outbox_upsert(match, line)) {
         fprintf(stderr, "dragonnet: the ranked result could not be saved\n");
         return;
     }
@@ -1286,10 +1451,25 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
 /* The online session ends. `mine`: this player left (the pause menu, the game closed); 0: the other side went away
    or the two games disagreed. Leaving a ranked match before its fight was over is this player's loss. */
 void DrNet_SessionEnding(int mine) {
-    char match[33], line[128];
-    int role, mode, sent;
+    char match[33], line[128], pending[128];
+    int role, mode, sent, hasPending = 0;
+    lock_make();
     if (!session_read(match, &role, &mode, &sent)) {
         return;
+    }
+    SDL_LockMutex(sLock);
+    if (strcmp(sResimResultMatch, match) == 0 && sResimResultLine[0] != '\0') {
+        SDL_strlcpy(pending, sResimResultLine, sizeof(pending));
+        hasPending = 1;
+    }
+    sResimResultMatch[0] = sResimResultLine[0] = '\0';
+    SDL_UnlockMutex(sLock);
+    if (hasPending) {
+        /* Ensure a KO that occurred during rollback resimulation is always flushed as the true result (never forfeit). */
+        if (outbox_upsert(match, pending)) {
+            sent = 1;
+            start(NULL);
+        }
     }
     { /* flow:2: after the session the Revanche screen asks the service about this match */
         int flow;

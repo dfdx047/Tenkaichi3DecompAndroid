@@ -53,7 +53,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             val f = File(paths.root, name)
             if (f.exists()) {
                 appendLine("--- $name")
-                runCatching { f.readLines().take(200).forEach { appendLine(it) } }
+                runCatching { f.readLines().take(200).forEach { appendLine(redactLine(it)) } }
             }
         }
         appendLine()
@@ -62,7 +62,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         if (lobbyLog.exists()) {
             val lines = runCatching { lobbyLog.readLines() }.getOrDefault(emptyList())
             if (lines.size > 1000) appendLine("(${lines.size - 1000} earlier lines left out)")
-            lines.takeLast(1000).forEach { appendLine(it) }
+            lines.takeLast(1000).forEach { appendLine(redactLine(it)) }
         } else {
             appendLine("(none: the game has not written lobby diagnostics yet)")
         }
@@ -73,7 +73,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             /* (as every other part: a file that cannot be read is said so, and the report still goes out) */
             runCatching { log.readLines() }.onSuccess { lines ->
                 if (lines.size > 3000) appendLine("(${lines.size - 3000} earlier lines left out)")
-                lines.takeLast(3000).forEach { appendLine(it) }
+                lines.takeLast(3000).forEach { appendLine(redactLine(it)) }
             }.onFailure { appendLine("(could not be read: ${it.message})") }
         } else {
             appendLine("(none: the game has not been started yet)")
@@ -85,11 +85,29 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             appendLine("===== $name ($label, ${java.text.DateFormat.getDateTimeInstance().format(Date(f.lastModified()))}) =====")
             val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
             if (lines.size > 600) appendLine("(${lines.size - 600} earlier lines left out)")
-            lines.takeLast(600).forEach { appendLine(it) }
+            lines.takeLast(600).forEach { appendLine(redactLine(it)) }
         }
         appendLine()
         appendLine("===== logcat (this app) =====")
-        append(logcat("main,system,crash", 4000))
+        append(logcat("main,system,crash", 4000).lineSequence().joinToString("\n") { redactLine(it) })
+        appendLine()
+    }
+
+    private fun redactLine(line: String): String {
+        val trimmed = line.trimStart()
+        val eq = trimmed.indexOf('=')
+        if (eq > 0) {
+            val key = trimmed.substring(0, eq).trim().lowercase(Locale.ROOT)
+            if (key == "bt4_profile_key" || key == "bt4_profile_id" ||
+                key.contains("secret") || key.contains("token") ||
+                key.contains("password") || key.contains("recovery")) {
+                return "${trimmed.substring(0, eq)}=[REDACTED]"
+            }
+        }
+        var out = SENSITIVE_JSON_RE.replace(line, "\"$1\":\"[REDACTED]\"")
+        out = SENSITIVE_HEADER_RE.replace(out, "$1[REDACTED]")
+        out = RECOVERY_CODE_RE.replace(out, "[REDACTED-RECOVERY]")
+        return out
     }
 
     private fun logcat(buffers: String, lines: Int): String = runCatching {
@@ -125,5 +143,17 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             throw e
         }
         return uri to name
+    }
+
+    companion object {
+        private val SENSITIVE_JSON_RE = Regex(
+            "\"(secret|token|recovery|password|host_key|join_key|refresh_token|access_token|credential|admin)\"\\s*:\\s*\"[^\"]*\"",
+            RegexOption.IGNORE_CASE,
+        )
+        private val SENSITIVE_HEADER_RE = Regex(
+            "(Authorization:\\s*Bearer\\s+|X-BT3-Sign:\\s*)[A-Za-z0-9._~+/=-]+",
+            RegexOption.IGNORE_CASE,
+        )
+        private val RECOVERY_CODE_RE = Regex("\\b[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}\\b")
     }
 }

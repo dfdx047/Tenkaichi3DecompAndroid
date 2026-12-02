@@ -1,5 +1,6 @@
 #ifndef BT4_PROFILE_H
 #define BT4_PROFILE_H
+#include <stddef.h>
 /* BT4 on Android: the player's online profile (gs/bt4_profile.c and the service port/bt4perfil-worker): a unique
    nickname, the medals of online battles (gold for a win, silver for a loss, normal battles, rematches and Ranked),
    the weekly Ranked season's rating and the trophies of its first three. On the PC these come from NauTaro's service
@@ -34,6 +35,8 @@ void Bt4Profile_Stats(Bt4ProfileStats *out);
    environment names another (tests). */
 const char *Bt4Online_Url(void);
 int Bt4Profile_HasAccount(void);
+/* Copies the current account id and secret for Ranked seat binding (returns 1 if an account is loaded, 0 otherwise). */
+int Bt4Profile_Account(char *idOut, size_t idCap, char *secretOut, size_t secCap);
 /* The account's recovery code, "XXXX-XXXX-XXXX-XXXX" ("" until the service has given one): with the nickname it brings the
    account back on another installation (Port_OnlineRecover). */
 void Bt4Profile_RecoveryCode(char out[24]);

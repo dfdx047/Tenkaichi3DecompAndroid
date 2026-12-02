@@ -379,6 +379,7 @@ static void Zb_NextChip(void);
 static void Zt_EdTap(f32 x, f32 y);
 static s32 sZtBar = -1; /* (the editor's foot buttons the pad is on, -1 none) */
 static s32 sZtPage;
+static s32 sZaPop;
 static void Zw_SetMode(s32 mode) {
     Glow_Off();
     sZw->glowKey = 0;
@@ -3322,6 +3323,7 @@ static void Ed_Update(s32 live) {
     }
     if (pad->gamePressed & (PADG_L1 | PADG_R1)) {
         sZw->tab = (sZw->tab + ((pad->gamePressed & PADG_R1) ? 1 : 3)) % 4;
+        sZtPage = 0;
         sZw->tabT = 0;
         sZw->rowY = ED_Y + (f32)(Zw_VisPos(Zw_Rows(sZw->tab, &n), sZw->tab, sZw->row[sZw->tab]) - sZw->rowTop[sZw->tab]) * ED_PITCH;
         Snd_PlaySe(1, 0);
@@ -6896,6 +6898,7 @@ static void Zw_Init(void) {
 
 static void Zw_Term(void) {
     extern void GsDraw_ScreenScaleFloor(int floor4); /* port/src/gs/gs_draw.c */
+    extern void Port_TboFilmFreeZw(void); /* port/src/gs/gs_draw.c */
 
     GsDraw_ScreenScaleFloor(0); /* (the player's own resolution again: the fights are theirs) */
     Glow_Off();
@@ -6903,6 +6906,7 @@ static void Zw_Term(void) {
     Mm_ViewClose();
     Mx_FreeFaces();
     Mx_ChipsClose();
+    Port_TboFilmFreeZw();
     if (sZw->artFile != NULL) {
         Heap_Free(sZw->artFile);
         Heap_Free(sZw->artRes);
@@ -7953,8 +7957,20 @@ static void Tx_Update(s32 live) {
             return;
         }
         stop |= (pad->gamePressed & (PADG_TRIANGLE | PADG_CIRCLE)) != 0 || (press & 2);
-        Port_DecalShow((s32)(sTxPX * 100.0f), (s32)(sTxPY * 100.0f), (s32)(sTxPW * 100.0f), sTxTurn, sZw->pic);
-        sZw->picGen++;
+        {
+            static s32 sLastPx = -999999, sLastPy, sLastPw, sLastTurn, sLastLayer = -999, sLastGen = -1;
+            s32 px = (s32)(sTxPX * 100.0f), py = (s32)(sTxPY * 100.0f), pw = (s32)(sTxPW * 100.0f);
+
+            if (px != sLastPx || py != sLastPy || pw != sLastPw || sTxTurn != sLastTurn || sTxLayer != sLastLayer || sZw->picGen != sLastGen) {
+                sLastPx = px; sLastPy = py; sLastPw = pw; sLastTurn = sTxTurn; sLastLayer = sTxLayer;
+                Port_DecalShow(px, py, pw, sTxTurn, sZw->pic);
+                sZw->picGen++;
+                sLastGen = sZw->picGen;
+            }
+            if (done || stop) {
+                sLastPx = -999999;
+            }
+        }
         if (done) {
             Port_LayerKeep(sTxKey[sTxCur], sTxLayer, sTxPath, (s32)(sTxPX * 100.0f), (s32)(sTxPY * 100.0f), (s32)(sTxPW * 100.0f), sTxTurn);
             sTxPlace = 0;
@@ -8171,6 +8187,8 @@ padInput:
     } else if ((pad->gamePressed & PADG_CROSS) && sTxTool == TXT_PICK) {
         Tx_Pick();
         sTxTool = TXT_BRUSH;
+    } else if ((pad->gamePressed & PADG_CROSS) && sTxTool == TXT_TOOLS) {
+        Tx_Wand();
     }
     if (pad->gamePressed & (PADG_L2 | PADG_R2)) {
         Tx_UseTool((pad->gamePressed & PADG_R2) ? TXT_REDO : TXT_UNDO);
@@ -8979,6 +8997,7 @@ static void Sh_Update(s32 live) {
     s32 e, i, last;
 
     if (live && (pad->gamePressed & (PADG_L1 | PADG_R1)) && (sZw->shByTex || sZw->shFocus == 0)) { /* by part / by texture */
+        sZaPop = 0;
         sZw->shByTex = !sZw->shByTex;
         if (sZw->shByTex) {
             Co_Load();
@@ -9107,6 +9126,18 @@ static void Sh_Update(s32 live) {
  * the aura's colour: any colour, from hue / strength / lightness or the swatches (Select on its row). */
 enum { FX_HUE, FX_SAT, FX_VAL, FX_SW1, FX_SW2, FX_OWN, FX_ROWS };
 
+static s32 sFxPaintDue;
+static void Fx_FlushPaint(void) {
+    sFxPaintDue = 0;
+    if (sZw->fxTarget == 8 && sZw->picDirty && sTxN > 0) {
+        if (Port_PaintSave(sTxKey[sTxCur], sZw->pic, sZw->picW, sZw->picH, sZw->picPal)) {
+            sZw->picDirty = 0;
+            sZw->dirty = 1;
+            sZw->paintDue = ZW_PAINT_REST;
+        }
+    }
+}
+
 static void Fx_Set(s32 c) {
     if (sZw->fxTarget >= 9 && sZw->fxTarget <= 13) { /* (a technique's body glow) */
         sZw->w.glow[sZw->fxTarget - 9] = c;
@@ -9118,11 +9149,9 @@ static void Fx_Set(s32 c) {
             u32 rgb = c > 0 ? (u32)c & 0xFFFFFF : sZw->picPal[16 + sTxNewSlot] & 0xFFFFFF;
 
             sZw->picPal[sTxNewSlot] = (sZw->picPal[sTxNewSlot] & 0xFF000000u) | rgb;
-            if (Port_PaintSave(sTxKey[sTxCur], sZw->pic, sZw->picW, sZw->picH, sZw->picPal)) {
-                sZw->picDirty = 0;
-                sZw->dirty = 1;
-                sZw->paintDue = ZW_PAINT_REST;
-            }
+            sZw->picDirty = 1;
+            sZw->dirty = 1;
+            sFxPaintDue = 24;
             sZw->picGen++;
         }
         return;
@@ -9400,18 +9429,24 @@ static void Fx_Update(s32 live) {
         Fx_Set((s32)(0x1000000 | Co_FromHsv(sZw->pkH, sZw->pkS, sZw->pkV)));
         Snd_PlaySe(1, 0);
     }
+    if (sFxPaintDue > 0 && --sFxPaintDue == 0) {
+        Fx_FlushPaint();
+    }
     if (pad->gamePressed & PADG_CROSS) {
         if (sZw->pkRow == FX_OWN) {
             Fx_Set(0);
         }
+        Fx_FlushPaint();
         Zw_SetMode(sZw->fxTarget == 8 ? ZW_TEXTURE : sZw->fxTarget == 4 || sZw->fxTarget == 5 ? ZW_SHADEPK : ZW_EDIT);
         Snd_PlaySe(1, 1);
     } else if (pad->gamePressed & PADG_SQUARE) {
         Fx_Set(0);
+        Fx_FlushPaint();
         Zw_Note("Its own colours again!");
         Snd_PlaySe(1, 2);
     } else if (pad->gamePressed & (PADG_TRIANGLE | PADG_CIRCLE)) { /* as it was */
         Fx_Set(sZw->fxBack);
+        Fx_FlushPaint();
         Zw_SetMode(sZw->fxTarget == 8 ? ZW_TEXTURE : sZw->fxTarget == 4 || sZw->fxTarget == 5 ? ZW_SHADEPK : ZW_EDIT);
         Snd_PlaySe(1, 2);
     }
@@ -9727,6 +9762,14 @@ s32 PortZw_Run(void) {
             case ZW_WSHOP: Wk_Update(live); break;
             case ZW_WSDETAIL: Wk_DetailUpdate(live); break;
             case ZW_WSUPLOAD: Wk_UploadUpdate(live); break;
+            }
+            if (sZw->mode != ZW_ONLINE) {
+                extern int Port_ZwNetBusy(void);
+                extern void Port_ZwNetTick(void);
+
+                if (Port_ZwNetBusy()) {
+                    Port_ZwNetTick();
+                }
             }
         }
         if (sZw->mode == ZW_EDIT || sZw->mode == ZW_COLOUR || sZw->mode == ZW_WORK || sZw->mode == ZW_FXCOL || sZw->mode == ZW_SHADEPK ||

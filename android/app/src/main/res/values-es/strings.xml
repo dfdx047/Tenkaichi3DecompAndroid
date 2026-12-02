@@ -468,6 +468,8 @@
     <string name="select_new_text_bt4">Cuadrícula, luchador 3D grande bajando del cielo, Ver equipo, en grafito y plata.</string>
     <string name="select_style_text_bt4">Para Budokai Tenkaichi 4. Cada jugador ve la que eligió: en línea, el otro puede usar la otra y nada cambia para él. Se aplica la próxima vez que abras el juego.</string>
     <string name="select_style_ok">Usar esta</string>
+    <string name="stage_select_new">Nueva selección de mapas</string>
+    <string name="stage_select_new_text">Desactívala para volver a la selección de mapas clásica de BT3. Se aplica la próxima vez que abras el juego.</string>
     <string name="tp_title">Toque Pro</string>
     <string name="tp_intro">Ajusta el control en pantalla para jugar sin control físico, también en línea: cómo el stick sigue al pulgar, el tamaño de cada botón al tacto y qué se mantiene presionado solo.</string>
     <string name="tp_guide">Cómo funciona</string>

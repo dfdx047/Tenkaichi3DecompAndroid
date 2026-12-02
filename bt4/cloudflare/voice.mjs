@@ -5,17 +5,33 @@ const safeName=value=>String(value||'Player').replace(/[\x00-\x1f\x7f]/g,'').sli
 export class VoiceHub {
     constructor(lookup,duel=false,env={},lifecycle=null){this.env=env;this.iceServers=[];this.iceUntil=0;this.lookup=lookup;this.duel=duel;this.peers=new Map();this.allowRoom=true;this.lifecycle=lifecycle;}
     allowed(a,b){return a.id!==b.id;}
-    async prepareIce(){
+    async prepareIce(ip=''){
         if(Date.now()<this.iceUntil)return;
         this.iceUntil=Date.now()+60000;
         if(!this.env.TURN_KEY_ID||!this.env.TURN_KEY_TOKEN)return;
+        // Enforce monthly kill-switch and per-IP + global daily TURN quotas when DB is bound.
+        if(this.env.DB){
+            try{
+                const nowSec=Math.floor(Date.now()/1000),day=nowSec-(nowSec%86400);
+                const d=new Date(nowSec*1000),month=Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/1000);
+                const off=await this.env.DB.prepare("SELECT n FROM used WHERE what='relayoff' AND slot=?").bind(month).first();
+                if(off)return;
+                const ipKey=ip||'unknown';
+                const perIpMax=Number(this.env.VOICE_TURN_PER_DAY_IP)||10;
+                const ipRow=await this.env.DB.prepare('INSERT INTO used(what,slot,n) VALUES(?,?,1) ON CONFLICT(what,slot) DO UPDATE SET n=n+1 RETURNING n').bind('voice-turn:'+ipKey,day).first();
+                if(ipRow&&ipRow.n>perIpMax)return;
+                const dailyMax=Number(this.env.TURN_DAILY_MAX)||500;
+                const allRow=await this.env.DB.prepare("INSERT INTO used(what,slot,n) VALUES('relay',?,1) ON CONFLICT(what,slot) DO UPDATE SET n=n+1 RETURNING n").bind(day).first();
+                if(allRow&&allRow.n>dailyMax)return;
+            }catch{return;}
+        }
         try{
             const response=await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${this.env.TURN_KEY_ID}/credentials/generate-ice-servers`,{
-                method:'POST',signal:AbortSignal.timeout(4000),headers:{Authorization:`Bearer ${this.env.TURN_KEY_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({ttl:10800})});
+                method:'POST',signal:AbortSignal.timeout(4000),headers:{Authorization:`Bearer ${this.env.TURN_KEY_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({ttl:3600})});
             if(!response.ok)return;
             const body=await response.json(),list=Array.isArray(body.iceServers)?body.iceServers:body.iceServers?[body.iceServers]:[];
             this.iceServers=list.filter(x=>x&&typeof x==='object'&&x.urls).map(x=>({urls:x.urls,...(typeof x.username==='string'?{username:x.username,credential:x.credential}:{})}));
-            this.iceUntil=Date.now()+9000000;
+            this.iceUntil=Date.now()+3000000;
         }catch{}
     }
     async accept(request,id,icePrepared=false){
@@ -61,7 +77,7 @@ export class VoiceHub {
         }
         if(typeof data!=='string'||data.length>16384||++p.controls>160){this.close(ws);return;}
         let m;try{m=JSON.parse(data);}catch{this.close(ws);return;}
-        if(m.type==='ping'){ws.send('{"type":"pong"}');return;}
+        if(m.type==='ping'){try{ws.send('{"type":"pong"}');}catch{this.close(ws);}return;}
         if(m.type==='channel')return;
         if(m.type==='policy')return;
         if(m.type!=='signal'||!Number.isSafeInteger(m.to)||typeof m.signal!=='object'||m.signal===null)return;
@@ -93,11 +109,11 @@ export class VoiceDuelRoom {
     }
     restore(ws){
         let saved;try{saved=ws.deserializeAttachment();}catch{}
-        const now=Date.now();
+        const now=Date.now(),skew=5000;
         if(!saved||saved.v!==1||saved.alive!==true||!Number.isInteger(saved.seat)||saved.seat<0||saved.seat>1||saved.id!==saved.seat+1||
-           typeof saved.name!=='string'||saved.name.length>32||!Number.isSafeInteger(saved.born)||saved.born<=0||saved.born>now||
-           !Number.isSafeInteger(saved.opened)||saved.opened<saved.born||saved.opened>now||
-           !Number.isSafeInteger(saved.window)||saved.window<saved.born||saved.window>now||
+           typeof saved.name!=='string'||saved.name.length>32||!Number.isSafeInteger(saved.born)||saved.born<=0||saved.born>now+skew||
+           !Number.isSafeInteger(saved.opened)||saved.opened<saved.born||saved.opened>now+skew||
+           !Number.isSafeInteger(saved.window)||saved.window<saved.born||saved.window>now+skew||
            !Number.isInteger(saved.messages)||saved.messages<0||saved.messages>241||!Number.isInteger(saved.controls)||saved.controls<0||saved.controls>161){
             try{ws.close(1008,'Invalid voice membership');}catch{}return;
         }
@@ -137,7 +153,8 @@ export class VoiceDuelRoom {
         if(seatText!=='0'&&seatText!=='1')return new Response('Invalid seat',{status:400});
         const seat=Number(seatText);
         let name='Player';try{name=decodeURIComponent(request.headers.get('X-BT4-Name')||'Player');}catch{}
-        await this.voice.prepareIce();
+        const ip=request.headers.get('CF-Connecting-IP')||'';
+        await this.voice.prepareIce(ip);
         if(this.expired())return new Response('Voice room expired',{status:410});
         // A valid capability may replace its own half-open seat. A late close
         // from the old socket cannot remove the newly accepted membership.

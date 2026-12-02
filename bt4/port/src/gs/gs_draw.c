@@ -897,7 +897,8 @@ typedef struct {
 #define TBO_FILM_TRIES 100
 static TboFilm sTboFilm = {"bg", 0};
 static TboFilm sRaditzFilm = {"raditz", 1};
-static TboFilm sTrunksFilm = {"trunks", 1}; /* the Online main screen's new look: Trunks */
+static TboFilm sTrunksFilm = {"trunks", 1}; /* the Online main screen's new look: Bardock */
+static TboFilm sHubBgFilm = {"hub_bg", 0};  /* the Online screens' animated Planet Vegeta backdrop */
 
 static uint8_t *tbo_film_read(const char *name, size_t *len) {
     const char *base = SDL_GetBasePath();
@@ -1289,6 +1290,12 @@ static GsTex tbo_texture(uint32_t id) {
     }
     if (id == TBO_BG) { /* (BT4's online art has no Raditz bust: only the backdrop's film) */
         GsTex film = tbo_film_texture(&sTboFilm);
+        if (film != 0) {
+            return film;
+        }
+    }
+    if (id == TBO_HUB_BG) { /* (animated Planet Vegeta sky; falls back to hub_bg.png if absent) */
+        GsTex film = tbo_film_texture(&sHubBgFilm);
         if (film != 0) {
             return film;
         }

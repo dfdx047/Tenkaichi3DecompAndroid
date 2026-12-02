@@ -92,11 +92,23 @@ struct Session {
         if(reliable)p.control=dc;else p.input=dc;rtc.rtcSetUserPointer(dc,&p);rtc.rtcSetOpenCallback(dc,opened);rtc.rtcSetMessageCallback(dc,message);
     }
     void open(Peer &p){const char *stun[]={"stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302","stun:global.stun.twilio.com:3478"};rtcConfiguration cfg={};cfg.iceServers=stun;cfg.iceServersCount=3;
-        /* (BT4_TAG_STUN: other ICE servers, comma separated, or "none" for this network's own addresses only: LAN tests) */
+        /* Support STUN + TURN ICE URIs (BT4_TAG_ICE / BT4_TAG_TURN / BT4_TAG_STUN, comma separated) so symmetric NAT / CGNAT peers can connect. */
         static std::vector<std::string> custom;static std::vector<const char*> customPointers;static bool customRead=false;
-        if(!customRead){customRead=true;if(const char *e=SDL_getenv("BT4_TAG_STUN")){std::string list=e,item;
-            for(size_t i=0;i<=list.size();++i){if(i==list.size()||list[i]==','){if(!item.empty()&&item!="none"&&custom.size()<4)custom.push_back(item);item.clear();}else item+=list[i];}
-            for(auto &c:custom)customPointers.push_back(c.c_str());if(customPointers.empty())customPointers.push_back(nullptr);}}
+        if(!customRead){customRead=true;
+            const char *envIce=SDL_getenv("BT4_TAG_ICE");
+            const char *envStun=SDL_getenv("BT4_TAG_STUN");
+            const char *envTurn=SDL_getenv("BT4_TAG_TURN");
+            if(envIce||envStun||envTurn){
+                auto pushList=[&](const char *e){if(!e)return;std::string list=e,item;
+                    for(size_t i=0;i<=list.size();++i){if(i==list.size()||list[i]==','){if(!item.empty()&&item!="none"&&custom.size()<8)custom.push_back(item);item.clear();}else item+=list[i];}};
+                if(envIce){pushList(envIce);}
+                else if(envStun){pushList(envStun);}
+                else{for(const char *s:stun)custom.emplace_back(s);}
+                if(envTurn)pushList(envTurn);
+                for(auto &c:custom)customPointers.push_back(c.c_str());
+                if(customPointers.empty())customPointers.push_back(nullptr);
+            }
+        }
         if(!customPointers.empty()){cfg.iceServers=customPointers[0]?customPointers.data():nullptr;cfg.iceServersCount=customPointers[0]?(int)customPointers.size():0;}cfg.disableAutoNegotiation=true;cfg.maxMessageSize=2048;
         int pc=rtc.rtcCreatePeerConnection(&cfg);if(pc<0){service.status=-1;return;}p.pc=pc;p.heard=SDL_GetTicks();rtc.rtcSetUserPointer(pc,&p);
         rtc.rtcSetLocalDescriptionCallback(pc,description);rtc.rtcSetLocalCandidateCallback(pc,candidate);rtc.rtcSetDataChannelCallback(pc,channel);rtc.rtcSetStateChangeCallback(pc,changed);
@@ -295,10 +307,18 @@ static int thread(void*){Session s;s.run();return 0;}
 }
 extern "C" int TagPeer_Open(void){
     TagPeer_Close();if(!rtc.load()||!TagSignal_Open())return 0;TagSignal_Listen(1,1);service.quit=false;service.woken=false;service.rxWoken=false;service.status=0;service.ping=-1;
-    service.wake=SDL_CreateSemaphore(0);service.rxWake=SDL_CreateSemaphore(0);if(!service.wake||!service.rxWake){TagPeer_Close();return 0;}service.thread=SDL_CreateThread(thread,"BT4 P2P room",nullptr);return service.thread!=nullptr;
+    service.wake=SDL_CreateSemaphore(0);service.rxWake=SDL_CreateSemaphore(0);if(!service.wake||!service.rxWake){TagPeer_Close();return 0;}
+    service.thread=SDL_CreateThread(thread,"BT4 P2P room",nullptr);
+    if(!service.thread){TagPeer_Close();return 0;}
+    return 1;
 }
-extern "C" void TagPeer_Close(void){service.quit=true;service.notify();service.notifyRx();if(service.thread)SDL_WaitThread(service.thread,nullptr);service.thread=nullptr;if(service.wake)SDL_DestroySemaphore(service.wake);service.wake=nullptr;if(service.rxWake)SDL_DestroySemaphore(service.rxWake);service.rxWake=nullptr;
-    TagSignal_Listen(1,0);std::lock_guard<std::mutex> g(service.lock);service.events.clear();service.requests.clear();service.incoming.clear();service.descriptor.clear();service.status=0;}
+extern "C" void TagPeer_Close(void){service.quit=true;service.notify();service.notifyRx();if(service.thread)SDL_WaitThread(service.thread,nullptr);service.thread=nullptr;
+    TagSignal_Listen(1,0);
+    SDL_Semaphore *oldWake=nullptr,*oldRxWake=nullptr;
+    {std::lock_guard<std::mutex> g(service.lock);oldWake=service.wake;service.wake=nullptr;oldRxWake=service.rxWake;service.rxWake=nullptr;service.events.clear();service.requests.clear();service.incoming.clear();service.descriptor.clear();service.status=0;}
+    if(oldWake)SDL_DestroySemaphore(oldWake);
+    if(oldRxWake)SDL_DestroySemaphore(oldRxWake);
+}
 extern "C" void TagPeer_Wait(int maxMs){
     if(maxMs<=0)return;
     {std::lock_guard<std::mutex> g(service.lock);if(!service.incoming.empty()||service.status<0||service.quit)return;}

@@ -9,6 +9,8 @@ import java.io.File
  */
 class EngineSettings(private val file: File) {
     private val values = linkedMapOf<String, Int>()
+    private val textValues = linkedMapOf<String, String>()
+    private val otherLines = mutableListOf<String>()
 
     init {
         load()
@@ -17,13 +19,28 @@ class EngineSettings(private val file: File) {
     @Synchronized
     fun load() {
         values.clear()
+        textValues.clear()
+        otherLines.clear()
         if (!file.exists()) return
         file.forEachLine { line ->
             val eq = line.indexOf('=')
-            if (eq <= 0) return@forEachLine
+            if (eq <= 0) {
+                if (line.isNotBlank()) otherLines.add(line)
+                return@forEachLine
+            }
             val name = line.substring(0, eq).trim()
-            val v = line.substring(eq + 1).trim().toIntOrNull() ?: return@forEachLine
-            if (name.isNotEmpty() && name.length < 24) values[name] = v
+            val raw = line.substring(eq + 1).trim()
+            val v = raw.toIntOrNull()
+            if (v != null && name.isNotEmpty() && name.length < 24) {
+                values[name] = v
+            } else if (raw.length >= 2 && raw.startsWith("\"") && raw.endsWith("\"") && name.isNotEmpty() && name.length < 24) {
+                // Keep text settings (net_name, menu_lang, game_language, etc.) intact when saving int settings.
+                if (name != "bt4_profile_id" && name != "bt4_profile_key") {
+                    textValues[name] = raw
+                }
+            } else if (line.isNotBlank()) {
+                otherLines.add(line)
+            }
         }
     }
 
@@ -44,9 +61,14 @@ class EngineSettings(private val file: File) {
     private fun write() {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(values.entries.joinToString(separator = "\n", postfix = "\n") { "${it.key}=${it.value}" })
+        val content = buildString {
+            for ((k, v) in values) append(k).append('=').append(v).append('\n')
+            for ((k, raw) in textValues) append(k).append('=').append(raw).append('\n')
+            for (line in otherLines) append(line).append('\n')
+        }
+        tmp.writeText(content)
         if (!tmp.renameTo(file)) {
-            file.writeText(tmp.readText())
+            file.writeText(content)
             tmp.delete()
         }
     }
@@ -69,6 +91,7 @@ class EngineSettings(private val file: File) {
         const val FPS60 = "dr_fps60"              // reserved for the 60 fps mode
         const val TAG_FLAT = "tag_flat"           // cheat: no toon layer on any fighter in Tag Team (more speed, flatter look)
         const val SELECT_CLASSIC = "select_classic" // the character select: 0 the new one (default), 1 the game's own
+        const val STAGE_SELECT_CLASSIC = "stage_select_classic" // the BT3 stage select: 0 the new one (default), 1 the game's original
         const val SELECT_ASKED = "dr_select_asked" // 1: the character select's look was chosen (SelectStyleDialog), not asked again
         const val TAG_LITE = "tag_lite"           // the Tag Team's light graphics (only in that mode; also in the in-game menu)
         const val ADPF = "adpf"                   // the system's performance hints (Android 13+): 1 on (default), 0 off

@@ -21,6 +21,7 @@ struct SessionFile {
     std::uint16_t port = 0;                     // the UDP port of the lobby's socket
     std::string code, myName, peerName;
     std::vector<std::string> addresses;         // where the other game was reached
+    std::string turnServer, turnUser, turnCredential; // TURN login preserved across engine restart for relayed matches
     std::int64_t at = 0;                        // when the lobby wrote it (seconds since 1970): an old file is not a match to start
 };
 bool parseSessionFile(const std::string& text, SessionFile& out);

@@ -119,9 +119,10 @@ void watchFight(){
         if(rankedWatches.size()>=4)return;
         rankedWatches.push_back({match,Bt4Signal_Project()});
     }else if(it->until)return; // a completed/left match is not revived by a later presentation frame
-    if(!rankedWatcher&&!watchQuit){
+    if(!rankedWatcher){
+        watchQuit=false;
         rankedWatcher=SDL_CreateThread(watchThread,"BT4 Ranked liveness",nullptr);
-        if(rankedWatcher)atexit(Port_RankedShutdown);
+        if(rankedWatcher){static bool reg=false;if(!reg){reg=true;atexit(Port_RankedShutdown);}}
     }
 }
 void watchFinish(bool concede,bool disconnected=false,bool peerGone=false){
@@ -247,7 +248,11 @@ void pump(){
                 d.reportPending=false;d.reportAt=SDL_GetTicks()+3000;
                 std::string state=text(*body,"state"),failure=text(*body,"error");
                 if(state=="applied"||state=="already_applied"){
-                    d.reportState=2;d.resultRating=(int)std::min(100000u,number(*body,"rating"));
+                    d.reportState=2;
+                    auto rIt=body->find("rating");
+                    if(rIt!=body->end()&&rIt->is_number_integer()){
+                        d.resultRating=(int)std::min(100000u,number(*body,"rating"));
+                    }
                     auto delta=body->find("delta");d.resultDelta=delta!=body->end()&&delta->is_number_integer()
                         ?(int)std::max<int64_t>(-100000,std::min<int64_t>(100000,delta->get<int64_t>())):0;
                 }
@@ -394,8 +399,8 @@ extern "C" void Port_RankedObserve(int battleState,int bits,unsigned tick,unsign
     if(tick-d.outcomeTick<20||confirmed<d.outcomeTick+2)return;
     int winner=(bits&3)==1?0:(bits&3)==2?1:2;
     char canonical[256],digest[65];
-    snprintf(canonical,sizeof(canonical),"BT4-RANKED-V1|%s|%s|%s|%d",text(d.descriptor,"generation").c_str(),
-             d.content.c_str(),text(d.profile,"ruleset").c_str(),winner);
+    snprintf(canonical,sizeof(canonical),"BT4-RANKED-V1|%s|%s|%s|%d|%u",text(d.descriptor,"generation").c_str(),
+             d.content.c_str(),text(d.profile,"ruleset").c_str(),winner,d.outcomeTick);
     UpdSha256_Hex(canonical,strlen(canonical),digest);
     d.report={{"match",text(d.descriptor,"generation")},{"outcome",winner},{"digest",digest}};
     d.reportState=1;d.reportSerial=++serial;d.reportAt=now+3000;

@@ -259,16 +259,20 @@ static Cmd sQueue[16];
 static int sQueueN;
 extern const char *Port_FileRoot(void);
 
-/* Keep the diagnostic [lobby] lines beside the game, including on Android where stderr is hard to retrieve. */
+/* Keep the diagnostic [lobby] lines beside the game, including on Android where stderr is hard to retrieve.
+   Flushes to disk at most once every 3 seconds (instead of synchronously rewriting ~200 KB on every UDP packet
+   on the 60 fps game thread). */
 static void lobby_debug(const char *fmt, ...) {
     static char lines[200][1024];
-    static int count, loaded;
+    static int count, loaded, dirty;
+    static Uint64 lastFlush;
     char line[1024];
     va_list ap;
     FILE *f;
     const char *base;
     char path[1024];
     int i;
+    Uint64 now;
     va_start(ap, fmt);
     SDL_vsnprintf(line, sizeof(line), fmt, ap);
     va_end(ap);
@@ -290,27 +294,29 @@ static void lobby_debug(const char *fmt, ...) {
             fclose(f);
         }
     }
+    if (count < 200) {
+        SDL_strlcpy(lines[count++], line, sizeof(lines[0]));
+    } else {
+        memmove(lines, lines + 1, sizeof(lines[0]) * 199);
+        SDL_strlcpy(lines[199], line, sizeof(lines[199]));
+    }
+    dirty = 1;
+    now = SDL_GetTicks();
+    if (lastFlush != 0 && now - lastFlush < 3000) {
+        return;
+    }
     base = Port_FileRoot();
     if (base == NULL || SDL_snprintf(path, sizeof(path), "%s/lobby_log.txt", base) >= (int)sizeof(path)) {
         return;
     }
-    if (count < 200) {
-        SDL_strlcpy(lines[count++], line, sizeof(lines[0]));
-        if ((f = fopen(path, "a")) != NULL) {
-            fputs(line, f);
-            fflush(f);
-            fclose(f);
+    if (dirty && (f = fopen(path, "w")) != NULL) {
+        for (i = 0; i < count; i++) {
+            fputs(lines[i], f);
         }
-    } else {
-        memmove(lines, lines + 1, sizeof(lines[0]) * 199);
-        SDL_strlcpy(lines[199], line, sizeof(lines[199]));
-        if ((f = fopen(path, "w")) != NULL) {
-            for (i = 0; i < 200; i++) {
-                fputs(lines[i], f);
-            }
-            fflush(f);
-            fclose(f);
-        }
+        fflush(f);
+        fclose(f);
+        dirty = 0;
+        lastFlush = now;
     }
 }
 

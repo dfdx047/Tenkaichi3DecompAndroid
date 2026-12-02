@@ -1,9 +1,13 @@
 #include "common.h"
+#include "menu/menu_a.h"
+#include "menu/menu_d.h"
 #include "menu/port_screen.h"
 #include "menu/port_stagesel.h"
 #include "menu/tbo_art.h"
 
 #ifdef PORT
+typedef struct SsLoadSprite { s32 flags, x0, y0, x1, y1, u0, v0, u1, v1, tex, r, g, b, a; } SsLoadSprite;
+extern void Sprite_DrawList(void *, s32, s32, SsLoadSprite *);
 /*
  * The stage and music choice as the approved Scouter screen (previas-mapas-scouter/filme.py, the film the user
  * approved on 2026-11-28): the stage moving in a large frame on the left, the stages in a column on the right with the
@@ -33,6 +37,8 @@ extern int Port_Setting(const char *name, int def);
 extern int Port_TboArtState(int id);
 extern void Port_GsMarker(s32 effect);
 extern void GsDraw_ScreenScaleFloor(int floor4);
+extern int GsDraw_ScreenScaleFloorGet(void);
+extern void Port_TboArtFreeStage(void);
 extern u64 SDL_GetTicks(void);
 extern void Port_StageSelName(int kind, int v, char *out, int cap); /* port/src/a11y_game.c */
 extern s32 PortGame_IsBT4(void);
@@ -314,11 +320,187 @@ static void Ss_Upper(char *out, const char *in, s32 cap) {
 }
 
 /* ------------------------------------------------------------------------------------------------ pictures */
-static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
+#define SS_ISO_CACHE 10   /* LRU cache of real stage preview MTexRes loaded straight from the active ISO (supports any modded ISO) */
+typedef struct SsIsoSlot {
+    s32 stage;
+    s32 fail;
+    u32 stamp;
+    void *data;
+    MTexRes *pic;
+} SsIsoSlot;
+static PORT_HOST SsIsoSlot sIso[SS_ISO_CACHE];
+static PORT_HOST u32 sIsoTick;
+
+static void Ss_IsoFreeAll(void) {
+    s32 i;
+    s32 any = 0;
+
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].data != NULL) {
+            any = 1;
+            break;
+        }
+    }
+    if (any) {
+        sceGsSyncPath(0, 0);
+    }
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].data != NULL) {
+            Heap_Free(sIso[i].data);
+        }
+        sIso[i].data = NULL;
+        sIso[i].pic = NULL;
+        sIso[i].stage = -1;
+        sIso[i].fail = 0;
+        sIso[i].stamp = 0;
+    }
+    sIsoTick = 0;
+}
+
+static MTexRes *Ss_IsoGet(s32 stage) {
+    s32 i;
+
+    if (stage == SS_RANDOM) {
+        s32 ready[SS_ISO_CACHE], n = 0;
+        for (i = 0; i < SS_ISO_CACHE; i++) {
+            if (sIso[i].pic != NULL) {
+                ready[n++] = i;
+            }
+        }
+        if (n > 0) {
+            return sIso[ready[(s32)(sNowMs / 220) % n]].pic;
+        }
+        return NULL;
+    }
+    if (stage < 0 || stage >= SS_LOCKED) {
+        return NULL;
+    }
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].stage == stage && sIso[i].pic != NULL) {
+            sIso[i].stamp = ++sIsoTick;
+            return sIso[i].pic;
+        }
+    }
+    return NULL;
+}
+
+static s32 Ss_IsoAsk(s32 stage) {
+    s32 i, slot = -1;
+    u32 oldest = 0xFFFFFFFFu;
+    void *file, *unpacked;
+    MTexRes *res;
+
+    if (stage < 0 || stage >= SS_LOCKED || stage == SS_RANDOM) {
+        return 0;
+    }
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].stage == stage) {
+            sIso[i].stamp = ++sIsoTick;
+            return 0; /* already cached or already known missing */
+        }
+        if (sIso[i].stage < 0 && slot < 0) {
+            slot = i;
+        }
+    }
+    if (slot < 0) {
+        for (i = 0; i < SS_ISO_CACHE; i++) {
+            if (sIso[i].stage != sStage && sIso[i].stage != sPrevStage && sIso[i].stamp < oldest) {
+                oldest = sIso[i].stamp;
+                slot = i;
+            }
+        }
+        if (slot < 0) {
+            slot = 0;
+        }
+    }
+    if (sIso[slot].data != NULL) {
+        sceGsSyncPath(0, 0);
+        Heap_Free(sIso[slot].data);
+        sIso[slot].data = NULL;
+        sIso[slot].pic = NULL;
+    }
+    sIso[slot].stage = stage;
+    sIso[slot].fail = 0;
+    sIso[slot].stamp = ++sIsoTick;
+    file = File_LoadSync(CHARSEL_STAGE_FILE_ID(stage), NULL, 0);
+    if (file == NULL) {
+        sIso[slot].fail = 1;
+        return 1;
+    }
+    unpacked = Sprite_Unpack(file, NULL, NULL);
+    Heap_Free(file);
+    if (unpacked == NULL) {
+        sIso[slot].fail = 1;
+        return 1;
+    }
+    res = (MTexRes *)unpacked;
+    Res_RelocateOffsets(&res, res, res);
+    sIso[slot].data = unpacked;
+    sIso[slot].pic = res;
+    return 1;
+}
+
+/* Draw UV subrect [u0..u1] x [v0..v1] of an ISO stage MTexRes (8 tiles of 128x256 forming 512x512). */
+static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
+    f32 su0 = u0 * 512.0f, sv0 = v0 * 512.0f, su1 = u1 * 512.0f, sv1 = v1 * 512.0f;
+    f32 du = su1 - su0, dv = sv1 - sv0;
+    s32 r = (s32)((tint >> 16) & 0xFF), g = (s32)((tint >> 8) & 0xFF), b = (s32)(tint & 0xFF);
+    s32 row, col;
+
+    if (pic == NULL || du <= 0.001f || dv <= 0.001f || x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    for (row = 0; row < 2; row++) {
+        f32 tv0 = (f32)(row * 256), tv1 = tv0 + 256.0f;
+        f32 cy0 = sv0 > tv0 ? sv0 : tv0, cy1 = sv1 < tv1 ? sv1 : tv1;
+        if (cy1 <= cy0) continue;
+        for (col = 0; col < 4; col++) {
+            f32 tu0 = (f32)(col * 128), tu1 = tu0 + 128.0f;
+            f32 cx0 = su0 > tu0 ? su0 : tu0, cx1 = su1 < tu1 ? su1 : tu1;
+            SsLoadSprite list[2];
+            f32 px0, py0, px1, py1;
+
+            if (cx1 <= cx0) continue;
+            px0 = x0 + (x1 - x0) * (cx0 - su0) / du;
+            px1 = x0 + (x1 - x0) * (cx1 - su0) / du;
+            py0 = y0 + (y1 - y0) * (cy0 - sv0) / dv;
+            py1 = y0 + (y1 - y0) * (cy1 - sv0) / dv;
+            memset(list, 0, sizeof(list));
+            list[0].flags = 1;
+            list[0].tex = col + row * 4;
+            list[0].x0 = (s32)Ps_X(px0);
+            list[0].y0 = (s32)Ps_Y(py0);
+            list[0].x1 = (s32)Ps_X(px1);
+            list[0].y1 = (s32)Ps_Y(py1);
+            list[0].u0 = (s32)(cx0 - tu0);
+            list[0].v0 = (s32)(cy0 - tv0);
+            list[0].u1 = (s32)(cx1 - tu0);
+            list[0].v1 = (s32)(cy1 - tv0);
+            list[0].r = r;
+            list[0].g = g;
+            list[0].b = b;
+            list[0].a = alpha;
+            list[1].flags = 2;
+            Sprite_DrawList(pic, 0, 0, list);
+        }
+    }
+}
+
+static s32 Ss_Pic(s32 stage) { /* fallback static stage picture id, -1: none */
     s32 id;
 
     if (stage == SS_RANDOM) {
-        stage = (s32)(sNowMs / 220) % SS_STAGES; /* "random": the stages in turn */
+        /* Pick only among already-loaded stage pictures so Random never flashes blue "?" placeholders. */
+        s32 ready[SS_STAGES], n = 0, k;
+        for (k = 0; k < SS_STAGES; k++) {
+            if (Port_TboArtState(STG_PIC_00 + k) > 0) {
+                ready[n++] = k;
+            }
+        }
+        if (n <= 0) {
+            return -1;
+        }
+        return STG_PIC_00 + ready[(s32)(sNowMs / 220) % n];
     }
     if (stage < 0 || stage >= SS_STAGES) {
         return -1;
@@ -326,7 +508,22 @@ static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
     id = STG_PIC_00 + stage;
     return Port_TboArtState(id) > 0 ? id : -1;
 }
-static s32 Ss_Ask(s32 id) { /* the picture read now, before it is shown (a dot, alpha 1: as the storm's) */
+static s32 Ss_HasPic(s32 stage) {
+    return Ss_IsoGet(stage) != NULL || Ss_Pic(stage) >= 0;
+}
+static void Ss_DrawStageRect(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
+    MTexRes *iso = Ss_IsoGet(stage);
+
+    if (iso != NULL) {
+        Ss_IsoDrawRect(iso, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+    } else {
+        s32 id = Ss_Pic(stage);
+        if (id >= 0) {
+            Ps_Sprite(id, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+        }
+    }
+}
+static s32 Ss_Ask(s32 id) { /* request at most one uncached picture per frame to avoid multi-PNG CPU stalls */
     if (id >= 0 && Port_TboArtState(id) == 0) {
         Ps_SpriteScreen(id, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.01f, 0.01f, PS_PLAIN, 1);
         return 1;
@@ -374,9 +571,8 @@ static void Ss_Flight(s32 stage, f32 t, f32 w, f32 h, s32 still, f32 *u0, f32 *v
     *v1 = (cy + b * 0.5f) * 0.875f;
 }
 
-/* A picture over a rounded box, in horizontal bands (its corners cut round). cutTop / cutBot: only what is left of
-   the line from (cutTop, y0) to (cutBot, y1) (a cut coming across); a cutTop past x1 cuts nothing. */
-static void Ss_PicBox(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha,
+/* A stage picture over a rounded box, in horizontal bands (prefers real ISO MTexRes, falls back to static PNG). */
+static void Ss_PicBox(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha,
                       f32 cutTop, f32 cutBot, s32 bands) {
     f32 rx = r * sKx, ry = r * sKy;
     s32 k;
@@ -410,8 +606,8 @@ static void Ss_PicBox(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32
         if (rr <= l) {
             continue;
         }
-        Ps_Sprite(id, l, a, rr, b, u0 + (u1 - u0) * (l - x0) / (x1 - x0), v0 + (v1 - v0) * (a - y0) / (y1 - y0),
-                  u0 + (u1 - u0) * (rr - x0) / (x1 - x0), v0 + (v1 - v0) * (b - y0) / (y1 - y0), tint, alpha);
+        Ss_DrawStageRect(stage, l, a, rr, b, u0 + (u1 - u0) * (l - x0) / (x1 - x0), v0 + (v1 - v0) * (a - y0) / (y1 - y0),
+                         u0 + (u1 - u0) * (rr - x0) / (x1 - x0), v0 + (v1 - v0) * (b - y0) / (y1 - y0), tint, alpha);
     }
 }
 
@@ -419,14 +615,13 @@ static void Ss_PicBox(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32
 static void Ss_Card(s32 stage, f32 cx, f32 cy, f32 w, f32 h, f32 r, f32 line, u32 lineCol, s32 alpha, s32 dim, s32 label) {
     f32 x0 = cx - w * 0.5f * sKx, x1 = cx + w * 0.5f * sKx, y0 = cy - h * 0.5f * sKy, y1 = cy + h * 0.5f * sKy;
     f32 lx = line * 0.5f * sKx, ly = line * 0.5f * sKy;
-    s32 id = Ss_Pic(stage);
     f32 u0, v0, u1, v1;
 
     Ss_Round(x0 - lx, y0 - ly + 12.0f * sKy, x1 + lx, y1 + ly + 12.0f * sKy, r + line * 0.5f, Ss_C(0, 20, 40, alpha * 45 / 128));
     Ss_Round(x0 - lx, y0 - ly, x1 + lx, y1 + ly, r + line * 0.5f, lineCol);
-    if (id >= 0) {
+    if (Ss_HasPic(stage)) {
         Ss_Flight(stage, 0.0f, x1 - x0, y1 - y0, 1, &u0, &v0, &u1, &v1);
-        Ss_PicBox(id, x0 + lx, y0 + ly, x1 - lx, y1 - ly, r - line * 0.5f, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 12);
+        Ss_PicBox(stage, x0 + lx, y0 + ly, x1 - lx, y1 - ly, r - line * 0.5f, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 12);
     } else {
         Ss_Round(x0 + lx, y0 + ly, x1 - lx, y1 - ly, r - line * 0.5f, Ss_C(20, 60, 90, alpha * 255 / 128));
         if (stage == SS_RANDOM || !label) {
@@ -495,16 +690,15 @@ static void Ss_Particles(s32 stage, f32 t, f32 x0, f32 y0, f32 x1, f32 y1, s32 a
 
 /* The large frame: the stage in flight, what floats in it, a light passing; a new stage cut in across the old. */
 static void Ss_Movie(s32 stage, s32 prev, f32 t, f32 cut, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, s32 alpha) {
-    s32 id = Ss_Pic(stage), pid;
     f32 u0, v0, u1, v1, sw;
 
-    if (cut < 1.0f && prev != stage && (pid = Ss_Pic(prev)) >= 0) {
+    if (cut < 1.0f && prev != stage && Ss_HasPic(prev)) {
         Ss_Flight(prev, 3.0f, x1 - x0, y1 - y0, 0, &u0, &v0, &u1, &v1);
-        Ss_PicBox(pid, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 24);
+        Ss_PicBox(prev, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 24);
     } else {
         cut = 1.0f;
     }
-    if (id < 0) {
+    if (!Ss_HasPic(stage)) {
         Ss_Round(x0, y0, x1, y1, r, Ss_C(20, 60, 90, alpha * 255 / 128));
         Ss_White((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, stage == SS_RANDOM ? "?" : Ss_StageName(stage), 70.0f, x1 - x0, 1, 255);
         return;
@@ -514,12 +708,12 @@ static void Ss_Movie(s32 stage, s32 prev, f32 t, f32 cut, f32 x0, f32 y0, f32 x1
         f32 e = Ss_Out(cut), w = x1 - x0, slant = 130.0f * sKx;
         f32 cx = x0 - 260.0f * sKx + e * (w + 520.0f * sKx);
 
-        Ss_PicBox(id, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, cx + slant, cx - slant, 24);
+        Ss_PicBox(stage, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, cx + slant, cx - slant, 24);
         if (cx - slant < x1 && cx + slant > x0) {
             Ss_Line(cx + slant, y0, cx - slant, y1, 14.0f, Ss_C(220, 255, 235, 255));
         }
     } else {
-        Ss_PicBox(id, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 24);
+        Ss_PicBox(stage, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 24);
     }
     Ss_Particles(stage, t, x0, y0, x1, y1, alpha);
     /* the light that passes (kept inside the frame's straight part) */
@@ -539,12 +733,12 @@ static void Ss_Movie(s32 stage, s32 prev, f32 t, f32 cut, f32 x0, f32 y0, f32 x1
 }
 
 /* ------------------------------------------------------------------------------------------------ the Scouter */
-/* The lens's width at 20 heights from y 288 to 602 of the film (traced from the approved drawing, anime.py LENS). */
+/* Inner glass opening of stg_scouter.png (20 slices from film y 317 to 570, inside the bright-green rim). */
 static const f32 kLens[20][2] = {
-    {1325.0f, 1744.0f}, {1299.0f, 1756.0f}, {1277.0f, 1766.0f}, {1269.0f, 1770.0f}, {1267.0f, 1770.0f},
-    {1267.0f, 1770.0f}, {1267.0f, 1770.0f}, {1267.0f, 1770.0f}, {1266.0f, 1770.0f}, {1266.0f, 1770.0f},
-    {1266.0f, 1770.0f}, {1265.0f, 1770.0f}, {1265.0f, 1770.0f}, {1265.0f, 1770.0f}, {1264.0f, 1770.0f},
-    {1266.0f, 1770.0f}, {1273.0f, 1769.0f}, {1289.0f, 1762.0f}, {1306.0f, 1747.0f}, {1328.0f, 1730.0f},
+    {1324.0f, 1726.0f}, {1306.0f, 1738.0f}, {1295.0f, 1744.0f}, {1292.0f, 1745.0f}, {1292.0f, 1745.0f},
+    {1292.0f, 1745.0f}, {1292.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f},
+    {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1291.0f, 1745.0f}, {1290.0f, 1745.0f},
+    {1290.0f, 1745.0f}, {1293.0f, 1745.0f}, {1302.0f, 1743.0f}, {1317.0f, 1734.0f}, {1332.0f, 1720.0f},
 };
 
 /* Signs of the Scouter's writing: n of them from (x, y), `size` pixels of the film tall. */
@@ -567,26 +761,35 @@ static void Ss_Glyphs(f32 x, f32 y, s32 n, f32 size, u32 c, s32 seed) {
 }
 
 static void Ss_Scouter(s32 stage, f32 dx, f32 dy, f32 t, f32 since, s32 alpha) {
-    s32 id = Ss_Pic(stage), k;
+    s32 hasPic = Ss_HasPic(stage), k;
     f32 u0, v0, u1, v1;
-    f32 bx0 = RX(1250.0f) + dx, bx1 = RX(1790.0f) + dx, by0 = TY(275.0f) + dy, by1 = TY(615.0f) + dy;
+    f32 bx0 = RX(1290.0f) + dx, bx1 = RX(1745.0f) + dx, by0 = TY(317.0f) + dy, by1 = TY(570.0f) + dy;
+    u32 lensTintTop = Ss_C(36, 220, 118, 86 * alpha / 128);
+    u32 lensTintBot = Ss_C(18, 180, 92, 92 * alpha / 128);
+    u32 lensEmpty = Ss_C(18, 95, 62, 235 * alpha / 128);
 
     if (Port_TboArtState(STG_SCOUTER) <= 0) {
         Ss_Ask(STG_SCOUTER);
         return;
     }
-    /* what the lens sees: the stage, a little brighter (the glass's green is in the drawing over it) */
-    if (id >= 0) {
+    /* Draw the Scouter frame first (its lens pixels in stg_scouter.png are opaque), then project the currently
+       selected stage live inside the inner glass opening with a translucent green Scouter tint on top. */
+    Ps_Sprite(STG_SCOUTER, RX(1240.0f) + dx, TY(200.0f) + dy, RX(2000.0f) + dx, TY(720.0f) + dy, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
+    if (hasPic) {
         Ss_Flight(stage, t + 1.3f, bx1 - bx0, by1 - by0, 0, &u0, &v0, &u1, &v1);
-        for (k = 0; k < 20; k++) {
-            f32 a = TY(288.0f + 15.7f * (f32)k) + dy, b = TY(288.0f + 15.7f * (f32)(k + 1)) + dy;
-            f32 l = RX(kLens[k][0]) + dx, r = RX(kLens[k][1]) + dx;
+    }
+    for (k = 0; k < 20; k++) {
+        f32 a = TY(317.0f + 12.65f * (f32)k) + dy, b = TY(317.0f + 12.65f * (f32)(k + 1)) + dy;
+        f32 l = RX(kLens[k][0]) + dx, r = RX(kLens[k][1]) + dx;
 
-            Ps_Sprite(id, l, a, r, b, u0 + (u1 - u0) * (l - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (a - by0) / (by1 - by0),
-                      u0 + (u1 - u0) * (r - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (b - by0) / (by1 - by0), 0x909090, alpha);
+        if (hasPic) {
+            Ss_DrawStageRect(stage, l, a, r, b, u0 + (u1 - u0) * (l - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (a - by0) / (by1 - by0),
+                             u0 + (u1 - u0) * (r - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (b - by0) / (by1 - by0), 0x7A9080, alpha);
+            Ps_Rect(l, a, r, b, lensTintTop, lensTintBot);
+        } else {
+            Ps_Rect(l, a, r, b, lensEmpty, lensEmpty);
         }
     }
-    Ps_Sprite(STG_SCOUTER, RX(1240.0f) + dx, TY(200.0f) + dy, RX(2000.0f) + dx, TY(720.0f) + dy, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
     /* the sight: arcs closing in and turning, the four marks, the sweep, the writing, the reading */
     {
         f32 cx = RX(1512.0f) + dx, cy = TY(446.0f) + dy;
@@ -727,10 +930,14 @@ s32 PortStageSel_UsesNew(void) {
 
         sClassic = env != NULL ? atoi(env) : Port_Setting("stage_select_classic", 0);
     }
-    return !PortGame_IsBT4() && !sClassic;
+    return !sClassic; /* works for vanilla BT3, BT4 and any modified ISO */
 }
 
 void PortStageSel_Off(void) {
+    if (sUp || sWasUp) {
+        Ss_IsoFreeAll();
+        Port_TboArtFreeStage();
+    }
     sUp = 0;
     sWasUp = 0;
     if (sFloor) {
@@ -760,6 +967,7 @@ void PortStageSel_Frame(const SsView *v) {
     sV = *v;
     sNowMs = SDL_GetTicks();
     if (!sWasUp) { /* the choice comes up: everything from its start */
+        Ss_IsoFreeAll();
         sBeginMs = sChangeMs = sNowMs;
         sLastMs = sNowMs;
         sMusicOpen = 0;
@@ -773,8 +981,8 @@ void PortStageSel_Frame(const SsView *v) {
         for (k = 0; k < SS_MAX; k++) {
             sStageNameOf[k] = 0;
         }
-        if (!sFloor) {
-            GsDraw_ScreenScaleFloor(12); /* (at least 3x: no 3D on this screen, the letters and pictures sharp) */
+        if (!sFloor && GsDraw_ScreenScaleFloorGet() == 0) {
+            GsDraw_ScreenScaleFloor(12); /* (at least 3x: no 3D on this screen, the letters and pictures sharp; never clobber Online's 4x floor) */
             sFloor = 1;
         }
     }
@@ -844,6 +1052,9 @@ void PortStageSel_Frame(const SsView *v) {
     if (v->leaving && !sLeaving) {
         sLeaving = 1;
         sLeaveMs = sNowMs;
+    } else if (!v->leaving && sLeaving) {
+        /* Online rollback may revert a predicted confirmation; clear the overlay immediately. */
+        sLeaving = 0;
     }
     sUp = 1;
     sWasUp = 1;
@@ -867,29 +1078,42 @@ void PortStageSel_Draw(void) {
             since = 0.0f;
         }
     }
-    /* the pictures about to be shown, asked for at most 1 per frame so PNG decode does not stall for ~160ms */
+    /* Preload at most ONE uncached picture per frame (Scouter first, then real ISO preview for current stage &
+       nearest neighbors so any modified ISO shows its own stages, falling back to static PNG only if missing). */
     if (!Ss_Ask(STG_SCOUTER) && sListN > 0) {
         static const s32 kOrder[7] = {0, 1, -1, 2, -2, 3, -3};
         for (k = 0; k < 7; k++) {
             s32 cell = sList[((sCur + kOrder[k]) % sListN + sListN) % sListN];
             s32 id = sV.ids[cell];
 
-            if (id >= 0 && id < SS_STAGES && Ss_Ask(STG_PIC_00 + id)) {
-                break;
+            if (id >= 0 && id < SS_LOCKED && id != SS_RANDOM) {
+                if (Ss_IsoAsk(id)) {
+                    break;
+                }
+                if (Ss_IsoGet(id) == NULL && id < SS_STAGES && Ss_Ask(STG_PIC_00 + id)) {
+                    break;
+                }
             }
         }
     }
-    /* the background: the stage blurred, the old one fading */
+    /* the background: the stage (real ISO texture or blurred fallback), the old one fading */
     {
+        MTexRes *isoCur = Ss_IsoGet(stage), *isoPrev = Ss_IsoGet(sPrevStage);
         s32 id = Ss_Pic(stage), pid = Ss_Pic(sPrevStage);
         f32 f = changed ? Ss_InOut(since / 0.35f) : 1.0f;
         u32 veil = Ss_C(255, 255, 255, 34);
 
         Ps_Rect(LX(0.0f), 0.0f, RX(2000.0f), 448.0f, Ss_C(110, 190, 170, 255), Ss_C(60, 150, 140, 255));
-        if (pid >= 0 && f < 1.0f) {
-            Ps_Sprite(pid, sL, 0.0f, sR, 448.0f, 1.0f / 512.0f, 449.0f / 512.0f, 72.0f / 512.0f, 511.0f / 512.0f, 0x878787, 0x80);
+        if (f < 1.0f) {
+            if (isoPrev != NULL) {
+                Ss_IsoDrawRect(isoPrev, sL, 0.0f, sR, 448.0f, 0.0f, 0.0f, 1.0f, 0.875f, 0x526468, 0x80);
+            } else if (pid >= 0) {
+                Ps_Sprite(pid, sL, 0.0f, sR, 448.0f, 1.0f / 512.0f, 449.0f / 512.0f, 72.0f / 512.0f, 511.0f / 512.0f, 0x878787, 0x80);
+            }
         }
-        if (id >= 0) {
+        if (isoCur != NULL) {
+            Ss_IsoDrawRect(isoCur, sL, 0.0f, sR, 448.0f, 0.0f, 0.0f, 1.0f, 0.875f, 0x526468, (s32)(128.0f * f));
+        } else if (id >= 0) {
             Ps_Sprite(id, sL, 0.0f, sR, 448.0f, 1.0f / 512.0f, 449.0f / 512.0f, 72.0f / 512.0f, 511.0f / 512.0f, 0x878787, (s32)(128.0f * f));
         }
         Ps_Rect(sL, 0.0f, sR, 448.0f, veil, veil);
@@ -990,12 +1214,11 @@ void PortStageSel_Draw(void) {
 
         if (ou < 0.999f) {
             f32 mid = (x0 + x1) * 0.5f, half = (x1 - x0) * 0.5f * ou;
-            s32 id = Ss_Pic(stage);
             f32 u0, v0, u1, v1;
 
-            if (id >= 0) {
+            if (Ss_HasPic(stage)) {
                 Ss_Flight(stage, 0.4f, x1 - x0, y1 - y0, 0, &u0, &v0, &u1, &v1);
-                Ps_Sprite(id, mid - half, y0, mid + half, y1, u0 + (u1 - u0) * (0.5f - 0.5f * ou), v0, u0 + (u1 - u0) * (0.5f + 0.5f * ou), v1, PS_PLAIN, 0x80);
+                Ss_DrawStageRect(stage, mid - half, y0, mid + half, y1, u0 + (u1 - u0) * (0.5f - 0.5f * ou), v0, u0 + (u1 - u0) * (0.5f + 0.5f * ou), v1, PS_PLAIN, 0x80);
             }
             Ps_Rect(mid - half - lx, y0, mid - half + lx, y1, Ss_C(255, 255, 255, 255), Ss_C(255, 255, 255, 255));
             Ps_Rect(mid + half - lx, y0, mid + half + lx, y1, Ss_C(255, 255, 255, 255), Ss_C(255, 255, 255, 255));
@@ -1051,6 +1274,9 @@ void PortStageSel_Draw(void) {
             if (!sV.online) {
                 Ss_Button(1, LX(600.0f), cy, 34.0f);
                 Ss_Text(LX(730.0f), cy, Ss_Word(W_CHANGE), 30.0f, 0.0f, 2, Ss_C(235, 70, 170, 255), Ss_C(215, 50, 150, 255), Ss_C(255, 255, 255, 255), 0, 0.0f);
+            } else if (sOnMusicCol) {
+                Ss_Button(0, LX(600.0f), cy, 34.0f);
+                Ss_Text(LX(730.0f), cy, Ss_Word(W_CHANGE), 30.0f, 0.0f, 2, Ss_C(235, 70, 170, 255), Ss_C(215, 50, 150, 255), Ss_C(255, 255, 255, 255), 0, 0.0f);
             }
         }
     }
@@ -1067,6 +1293,12 @@ void PortStageSel_Draw(void) {
             Ss_Round(x, cy - 32.0f * sKy, x + w, cy + 32.0f * sKy, 32.0f, Ss_C(255, 255, 255, 246));
             if (kKind[k] >= 0) {
                 Ss_Button(kKind[k], x + 32.0f * sKx, cy, 46.0f);
+            } else if (sV.online) { /* online keeps the classic 6xN grid: Left/Right steps 1 & enters Music, Up/Down steps a row */
+                Ps_Disc(x + 32.0f * sKx, cy, 24.0f * sKy, Ss_C(255, 150, 0, 255), Ss_C(255, 150, 0, 255));
+                Ss_Tri(x + 25.0f * sKx, cy - 5.0f * sKy, x + 39.0f * sKx, cy - 5.0f * sKy, x + 32.0f * sKx, cy - 16.0f * sKy, Ss_C(255, 255, 255, 255));
+                Ss_Tri(x + 25.0f * sKx, cy + 5.0f * sKy, x + 39.0f * sKx, cy + 5.0f * sKy, x + 32.0f * sKx, cy + 16.0f * sKy, Ss_C(255, 255, 255, 255));
+                Ss_Tri(x + 26.0f * sKx, cy - 7.0f * sKy, x + 26.0f * sKx, cy + 7.0f * sKy, x + 15.0f * sKx, cy, Ss_C(255, 255, 255, 255));
+                Ss_Tri(x + 38.0f * sKx, cy - 7.0f * sKy, x + 38.0f * sKx, cy + 7.0f * sKy, x + 49.0f * sKx, cy, Ss_C(255, 255, 255, 255));
             } else { /* up and down */
                 Ps_Disc(x + 32.0f * sKx, cy, 24.0f * sKy, Ss_C(255, 150, 0, 255), Ss_C(255, 150, 0, 255));
                 Ss_Tri(x + 22.0f * sKx, cy - 3.0f * sKy, x + 42.0f * sKx, cy - 3.0f * sKy, x + 32.0f * sKx, cy - 15.0f * sKy, Ss_C(255, 255, 255, 255));

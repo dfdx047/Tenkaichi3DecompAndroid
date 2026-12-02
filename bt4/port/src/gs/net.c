@@ -3667,7 +3667,9 @@ void Port_NetLeave(void) {
        the line, or by this player's own choice */
     Bt4Profile_Left(sByeWhy == BYE_APART || sGone == 2 ? -1 : sByeWhy == BYE_LOST || sGone == 1 ? 0 : 1);
 #endif
-    Port_RankedDisconnected(sByeWhy == BYE_LOST || (sGone == 1 && sByeHeard != BYE_LOST));
+    /* If the peer timed out (BYE_LOST) or disconnected unexpectedly (sGone == 1), report peerGone = 1 so the
+       victim can receive the verified timeout-forfeit win instead of silently getting 0 points. */
+    Port_RankedDisconnected(sByeWhy == BYE_LOST || sGone == 1);
     PortVoice_Leave(1);sVoiceRoomKeyKnown=0;sVoiceRoomKeySent=0;memset(sVoiceRoomKey,0,sizeof(sVoiceRoomKey));
     fprintf(stderr, "bt3: net: the session has ended\n");
     Lobby_SessionLeaving(); /* (a lobby's owner: everyone back to the lobby, before the goodbyes) */

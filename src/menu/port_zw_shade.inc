@@ -98,9 +98,11 @@ static void Zc_Filter(Pad *pad, s32 only, s32 apply) {
             sZcEdit = 1;
             Snd_PlaySe(1, 1);
         } else if (only && sZcItem == 4) {
+            s32 own = (sZw->reg[Co_Region() * 4 + 3] >> 16) & 0x1FFF;
+            u32 act = own ? PADG_CROSS : PADG_RIGHT;
             sZw->pkRow = CP_ONLY;
-            pad->gamePressed |= PADG_RIGHT;
-            pad->gameRepeat |= PADG_RIGHT;
+            pad->gamePressed |= act;
+            pad->gameRepeat |= act;
         } else {
             sZw->pkRow = 0;
             pad->gamePressed |= sZcItem == buttons ? PADG_TRIANGLE : sZcItem == buttons + 1 ? PADG_SQUARE : PADG_CROSS;
@@ -463,7 +465,7 @@ static void Za_ColourTap(f32 x, f32 y) {
     } else if (Zt_In(x, y, 2040.0f, 945.0f, 2360.0f, 1060.0f)) {
         sZw->pkRow = 0; /* (not on "its own") */
         Zt_Press(PADG_CROSS);
-    } else if (x >= 1360.0f && y >= 290.0f && y < 650.0f) {
+    } else if (x >= 1360.0f && y >= 290.0f && y < 640.0f) {
         s32 k = (s32)((y - 290.0f) / 125.0f);
         f32 v = (x - 1390.0f) / 920.0f;
 
@@ -473,7 +475,7 @@ static void Za_ColourTap(f32 x, f32 y) {
             Fx_Set((s32)(0x1000000 | Co_FromHsv(sZw->pkH, sZw->pkS, sZw->pkV)));
             Snd_PlaySe(1, 0);
         }
-    } else if (x >= 1372.0f && y >= 640.0f && y < 890.0f) {
+    } else if (x >= 1372.0f && x < 2332.0f && y >= 640.0f && y < 890.0f) {
         i = (s32)((y - 638.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
         if (i >= 0 && i < 30 && Zc_TouchPick(3, was)) {
             sZcSwatch = i;
@@ -614,8 +616,18 @@ static void Za_Tap(f32 x, f32 y) {
     if (x <= 760.0f) { /* the textures */
         if (y < 222.0f) {
             sZw->shTexTop = sZw->shTexTop > 4 ? sZw->shTexTop - 4 : 0;
+            if (sZw->shTexRow >= sZw->shTexTop + 8) {
+                for (i = sZw->shTexTop + 7; i >= sZw->shTexTop && i < sZw->coRows; i--) {
+                    if (sZw->coList[i] >= 0) { sZw->shTexRow = i; break; }
+                }
+            }
         } else if (y >= 995.0f) {
             sZw->shTexTop = sZw->shTexTop + 8 < sZw->coRows ? sZw->shTexTop + 4 : sZw->shTexTop;
+            if (sZw->shTexRow < sZw->shTexTop) {
+                for (i = sZw->shTexTop; i < sZw->shTexTop + 8 && i < sZw->coRows; i++) {
+                    if (sZw->coList[i] >= 0) { sZw->shTexRow = i; break; }
+                }
+            }
         } else {
             i = sZw->shTexTop + (s32)((y - 225.0f) / 96.0f);
             if (i >= 0 && i < sZw->coRows && sZw->coList[i] >= 0) {
@@ -637,7 +649,7 @@ static void Za_Tap(f32 x, f32 y) {
             Za_Colour(0);
             Snd_PlaySe(1, 1);
             return;
-        } else if (x >= 1372.0f && y >= 563.0f && y < 815.0f) {
+        } else if (x >= 1372.0f && x < 2332.0f && y >= 563.0f && y < 815.0f) {
             i = (s32)((y - 563.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
             if (i < 0 || i >= 30) {
                 return;

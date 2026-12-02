@@ -1186,15 +1186,16 @@ static void Tb_TagUpdate(s32 live){
         sTb->tagJoin=1;sTb->code[0]=0;sTb->codeLen=sTb->keyCol=sTb->keyRow=0;Tb_SetMode(TB_JOIN);return;
     }
     Ps_Prompt(3,"Change");Ps_Prompt(0,"Confirm");Ps_Prompt(2,"Back");if(!live)return;
-    {   /* the setup's options in two columns as tbo_look.inc lays them out (Create Room: the big button at the right's foot) */
-        static const s32 shown[8]={0,1,2,3,4,5,7,-1};
-        s32 item[8],col[8],row[8],n=0,k;
-        for(k=0;shown[k]>=0;++k){
+    {   /* clean single-column vertical navigation matching the widescreen Tag setup layout */
+        static const s32 shown[8]={0,1,2,3,4,5,7,6};
+        s32 item[8],n=0,k,idx=0;
+        for(k=0;k<8;++k){
             if(sTb->tagPreset!=3&&(shown[k]==1||shown[k]==2))continue;
-            item[n]=shown[k];col[n]=n%2;row[n]=n/2;++n;
+            if(shown[k]==sTb->tagCur)idx=n;
+            item[n++]=shown[k];
         }
-        item[n]=6;col[n]=1;row[n]=3;++n;
-        Tb_ColumnMove(&sTb->tagCur,item,col,row,n);
+        Ps_Move(&idx,n);
+        sTb->tagCur=item[idx];
     }
     dir=Ps_Side();
     if(sTb->tagPreset!=3&&(sTb->tagCur==1||sTb->tagCur==2))sTb->tagCur=(pad->gameRepeat&PADG_UP)?0:3;
@@ -1452,7 +1453,7 @@ static void Tb_RankedStart(void){
     Port_NetSpeedSet(Port_NetSpeedStandard());
     Port_NetRulesSet(0,0,3); // 240-second individual matches
     Port_NetOptions(Port_RollCan()?4:0,-2);
-    Port_LobbyQuickArea("any");Port_RankedSearch(1);
+    Port_LobbyQuickArea("auto");Port_RankedSearch(1);
 #ifdef __ANDROID__
     state=Port_LobbyStartQuick(TB_RANKED_QUEUE); /* (Ranked's own queue: only Ranked players meet there) */
 #else
@@ -1771,6 +1772,8 @@ static void Tb_JoinUpdate(s32 live) {
 
 /* ---------------------------------------------------------------------------------------------- Profile */
 static s32 sTbAllAch; /* the profile showing "All achievements" (tbo_look.inc) */
+static s32 sTbShowCode; /* 1 while the player explicitly revealed their recovery code on the Profile screen */
+static s32 sTbProfTab; /* 0: Overview, 1: Trophies & Medals, 2: Achievements */
 
 static void Tb_ProfileUpdate(s32 live) {
     extern int MenuTranslation_TboLanguage(void);
@@ -1796,6 +1799,21 @@ static void Tb_ProfileUpdate(s32 live) {
     if (!live) {
         return;
     }
+    if (pad->gamePressed & PADG_L1) {
+        Snd_PlaySe(1, 0);
+        sTbProfTab = (sTbProfTab + 2) % 3;
+        return;
+    }
+    if (pad->gamePressed & PADG_R1) {
+        Snd_PlaySe(1, 0);
+        sTbProfTab = (sTbProfTab + 1) % 3;
+        return;
+    }
+    if (pad->gamePressed & PADG_SELECT) {
+        Snd_PlaySe(1, 0);
+        sTbShowCode = !sTbShowCode;
+        return;
+    }
     if (pad->gamePressed & PADG_SQUARE) {
         Snd_PlaySe(1, 1);
         sTbAllAch = 1;
@@ -1811,9 +1829,11 @@ static void Tb_ProfileUpdate(s32 live) {
         Snd_PlaySe(1, 0);
     } else if ((pad->gamePressed & PADG_CROSS) && sTb->prCur == PR_NAME) {
         Snd_PlaySe(1, 1);
+        sTbShowCode = 0;
         Tb_OpenName(0);
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
+        sTbShowCode = 0;
         Tb_SaveChoices();
         Tb_SetMode(TB_HUB);
     }
@@ -3193,30 +3213,26 @@ static void Tb_LobbyPopUpdate(void) {
     sTb->lbPopClose = TB_POP_OUT; /* (it slides out first) */
 }
 
-/* Up (-1) and down (1) on the right side: the rules (the owner's), then the two rows of buttons, and round. */
+/* Up (-1) and down (1) on the rules + vertical stack of up to 4 action buttons. */
 static s32 Tb_LobbyNext(s32 r, s32 dir) {
     s32 owner = sTbLv.owner;
-    s32 row1 = Tb_LobbyAct(2) != 0; /* (a second row of buttons) */
-
+    s32 lastBtn = LB_BTN, k;
+    for (k = 0; k < 4; k++) {
+        if (Tb_LobbyAct(k) != 0) lastBtn = LB_BTN + k;
+    }
     if (dir > 0) {
-        if (r < LB_BTN) {
-            return r + 1; /* (the last rule: to the first button) */
+        if (r < LB_BTN) return r + 1;
+        for (k = r - LB_BTN + 1; k < 4; k++) {
+            if (Tb_LobbyAct(k) != 0) return LB_BTN + k;
         }
-        if (r < LB_BTN + 2) {
-            return row1 ? (Tb_LobbyAct(r - LB_BTN + 2) != 0 ? r + 2 : LB_BTN + 2) : owner ? 0 : r;
-        }
-        return owner ? 0 : r - 2;
+        return owner ? 0 : LB_BTN;
     }
-    if (r == 0) {
-        return row1 ? LB_BTN + 2 : LB_BTN;
+    if (r == 0) return lastBtn;
+    if (r < LB_BTN) return r - 1;
+    for (k = r - LB_BTN - 1; k >= 0; k--) {
+        if (Tb_LobbyAct(k) != 0) return LB_BTN + k;
     }
-    if (r < LB_BTN) {
-        return r - 1;
-    }
-    if (r < LB_BTN + 2) {
-        return owner ? LB_BTN - 1 : row1 ? LB_BTN + 2 : r;
-    }
-    return LB_BTN;
+    return owner ? LB_BTN - 1 : lastBtn;
 }
 
 /* Back from a match (the game was put back to the moment it was asked for): the page as it was, a tournament's
@@ -3376,16 +3392,10 @@ static void Tb_LobbyUpdate(s32 live) {
                 Tb_Note("THE RULES CANNOT CHANGE DURING A MATCH");
             }
         } else if (side != 0) {
-            s32 k = r - LB_BTN;
-
-            if (side < 0 && (k & 1) == 0) {
+            if (side < 0) {
                 sTb->lbCol = 0;
-            } else if (side > 0 && (k & 1) == 0 && Tb_LobbyAct(k + 1) != 0) {
-                sTb->lbRight = r + 1;
-            } else if (side < 0) {
-                sTb->lbRight = r - 1;
+                Snd_PlaySe(1, 0);
             }
-            Snd_PlaySe(1, 0);
         }
     }
     if (pad->gamePressed & PADG_CROSS) {
@@ -5061,13 +5071,35 @@ static void Tb_Touch(void) {
         return;
     }
     sTdBody = 0;
+    /* Global footer Back prompt tap (bottom-right corner) works across all inner screens */
+    if (sTb->mode != TB_HUB && Tb_TouchIn(x, y, 2380.0f, 1110.0f, 2700.0f, 1218.0f)) {
+        gPad[0].gamePressed |= PADG_TRIANGLE;
+        return;
+    }
     switch (sTb->mode) {
-    case TB_PROFILE: /* (Td_Profile: the achievements' shelf opens all of them) */
-        if (!sTbAllAch && Tb_TouchIn(x, y, 1050.0f, 682.0f, 2662.0f, 918.0f)) {
+    case TB_PROFILE: /* (Redesigned Profile: Hero Name/Language pills, 3 Tabs, Recovery code toggle, Achievements details) */
+        if (sTbAllAch) {
+            gPad[0].gamePressed |= PADG_TRIANGLE;
+        } else if (Tb_TouchIn(x, y, 376.0f, 500.0f, 756.0f, 566.0f)) {
+            Tb_TouchPick(&sTb->prCur, PR_NAME);
+        } else if (Tb_TouchIn(x, y, 780.0f, 500.0f, 1280.0f, 566.0f)) {
+            Tb_TouchPick(&sTb->prCur, PR_LANG);
+        } else if (Tb_TouchIn(x, y, 80.0f, 610.0f, 910.0f, 680.0f)) {
+            sTbProfTab = 0;
+            Snd_PlaySe(1, 0);
+        } else if (Tb_TouchIn(x, y, 942.0f, 610.0f, 1772.0f, 680.0f)) {
+            sTbProfTab = 1;
+            Snd_PlaySe(1, 0);
+        } else if (Tb_TouchIn(x, y, 1804.0f, 610.0f, 2632.0f, 680.0f)) {
+            sTbProfTab = 2;
+            Snd_PlaySe(1, 0);
+        } else if (sTbProfTab == 0 && Tb_TouchIn(x, y, 120.0f, 976.0f, 1296.0f, 1044.0f)) {
+            gPad[0].gamePressed |= PADG_SELECT;
+        } else if (sTbProfTab == 2 && Tb_TouchIn(x, y, 80.0f, 706.0f, 2632.0f, 1068.0f)) {
             gPad[0].gamePressed |= PADG_SQUARE;
         }
         break;
-    case TB_HUB: /* (Td_Hub: the seven rows beside Trunks) */
+    case TB_HUB: /* (Td_Hub: the seven rows beside Bardock) */
         for (i = 0; i < HUB_COUNT; i++) {
             if (Tb_TouchIn(x, y, 40.0f, 260.0f + 126.0f * (f32)i, 1180.0f, 386.0f + 126.0f * (f32)i)) {
                 Tb_TouchPick(&sTb->hubCur, i);
@@ -5075,32 +5107,133 @@ static void Tb_Touch(void) {
         }
         break;
     case TB_RANKED:
-        for (i = 0; i < 3 && !sTb->rankedPage; i++) {
-            if (Tb_TouchIn(x, y, 1260.0f, 380.0f + 125.0f * (f32)i, 2630.0f, 490.0f + 125.0f * (f32)i)) {
-                Tb_TouchPick(&sTb->rankedCur, i);
+        if (!sTb->rankedPage) {
+            for (i = 0; i < 3; i++) {
+                if (Tb_TouchIn(x, y, 1260.0f, 380.0f + 125.0f * (f32)i, 2630.0f, 490.0f + 125.0f * (f32)i)) {
+                    Tb_TouchPick(&sTb->rankedCur, i);
+                }
             }
+        } else if (sTb->rankedPage == 1 && Tb_TouchIn(x, y, 80.0f, 344.0f, 2632.0f, 1064.0f)) {
+            gPad[0].gameRepeat |= (x < Td_X(1356.0f) ? PADG_LEFT : PADG_RIGHT);
         }
         break;
     case TB_CREATE:
         for (i = 0; i < CR_OPEN; i++) {
             if (Tb_TouchIn(x, y, 80.0f, 360.0f + 96.0f * (f32)i, 1560.0f, 444.0f + 96.0f * (f32)i)) {
-                Tb_TouchPick(&sTb->crCur, i);
+                sTb->crCur = i;
+                if (i != CR_ADDR || sTb->createAddress) {
+                    gPad[0].gameRepeat |= (x < Td_X(1180.0f) ? PADG_LEFT : PADG_RIGHT);
+                }
             }
         }
         if (Tb_TouchIn(x, y, 1700.0f, 740.0f, 2570.0f, 852.0f)) {
             Tb_TouchPick(&sTb->crCur, CR_OPEN);
         }
         break;
+    case TB_WAIT:
+        if (!sTb->found && Tb_TouchIn(x, y, 1560.0f, 360.0f, 2632.0f, 1040.0f)) {
+            gPad[0].gamePressed |= PADG_SQUARE;
+        }
+        break;
     case TB_SPAR:
-        if (Tb_TouchIn(x, y, 110.0f, 300.0f, 1150.0f, 430.0f)) {
-            Tb_TouchPick(&sTb->spCur, 0);
-        } else if (Tb_TouchIn(x, y, 110.0f, 460.0f, 1150.0f, 590.0f)) {
-            Tb_TouchPick(&sTb->spCur, 1);
-        } else if (Tb_TouchIn(x, y, 150.0f, 660.0f, 1110.0f, 800.0f)) {
+        if (Tb_TouchIn(x, y, 130.0f, 476.0f, 1430.0f, 586.0f)) {
+            sTb->spCur = 0;
+            gPad[0].gameRepeat |= (x < Td_X(980.0f) ? PADG_LEFT : PADG_RIGHT);
+        } else if (Tb_TouchIn(x, y, 130.0f, 616.0f, 1430.0f, 726.0f)) {
+            sTb->spCur = 1;
+            gPad[0].gameRepeat |= (x < Td_X(980.0f) ? PADG_LEFT : PADG_RIGHT);
+        } else if (Tb_TouchIn(x, y, 130.0f, 780.0f, 1430.0f, 896.0f)) {
             Tb_TouchPick(&sTb->spCur, 2);
         }
         break;
-    case TB_QUICK: { /* the battle's cards: another one is chosen (a step to the right), the chosen one searches */
+    case TB_TAG:
+        if (!sTb->tagSetup) {
+            for (i = 0; i < Tb_TagEntries(); i++) {
+                f32 x0 = 80.0f + 1304.0f * (f32)(i % 2), y0 = 364.0f + 356.0f * (f32)(i / 2);
+                if (Tb_TouchIn(x, y, x0, y0, x0 + 1248.0f, y0 + 316.0f)) {
+                    Tb_TouchPick(&sTb->tagCur, i);
+                }
+            }
+        } else {
+            s32 slot = 0;
+            for (i = 0; i < 8; i++) {
+                if (i == 6) continue;
+                if (sTb->tagPreset != 3 && (i == 1 || i == 2)) continue;
+                if (Tb_TouchIn(x, y, 80.0f, 360.0f + 96.0f * (f32)slot, 1560.0f, 444.0f + 96.0f * (f32)slot)) {
+                    if (i == 7) {
+                        Tb_TouchPick(&sTb->tagCur, i);
+                    } else {
+                        sTb->tagCur = i;
+                        gPad[0].gameRepeat |= (x < Td_X(1180.0f) ? PADG_LEFT : PADG_RIGHT);
+                    }
+                }
+                slot++;
+            }
+            if (Tb_TouchIn(x, y, 1696.0f, 740.0f, 2576.0f, 852.0f)) {
+                Tb_TouchPick(&sTb->tagCur, 6);
+            }
+        }
+        break;
+    case TB_TAG_ROOM:
+        if (!(sTb->tagQuick && Port_TagPhase() < 2) && !sTb->tagChatTyping) {
+            s32 local = !strcmp(Port_TagCode(), "LOCAL0");
+            for (i = 0; i < Port_TagSlots(); i++) {
+                s32 t = Port_TagTeam(i), k = Port_TagTeamIndex(i);
+                f32 x0 = t ? 1392.0f : 80.0f, y0 = 442.0f + sTdTagStep * (f32)k;
+                if (Tb_TouchIn(x, y, x0 + 40.0f, y0, x0 + 1200.0f, y0 + sTdTagStep - 12.0f)) {
+                    sTb->tagRoomAction = 0;
+                    Tb_TouchPick(&sTb->tagRoomCur, i);
+                }
+            }
+            if (Tb_TouchIn(x, y, local ? 740.0f : 1392.0f, 928.0f, local ? 1972.0f : 2632.0f, 1040.0f)) {
+                sTb->tagRoomAction = 1;
+                gPad[0].gamePressed |= PADG_CROSS;
+            }
+        }
+        break;
+    case TB_LOBBY:
+        if (sTbLv.state == 3) {
+            gPad[0].gamePressed |= PADG_CROSS;
+        } else if (sTb->lbChat) {
+            Tb_TouchKeys(x, y, NAME_ROWS, sTbNameKeys[sTb->lower], sTbNameBtn, 4, 340.0f, 420.0f, 212.0f, 70.0f, 16.0f, -1);
+        } else if (sTb->lbPop == LB_POP_MEMBER || sTb->lbPop == LB_POP_LEAVE || sTb->lbPop == LB_POP_CALLOFF) {
+            s32 count = Tb_LobbyPopCount();
+            for (i = 0; i < count; i++) {
+                f32 py = 510.0f + 122.0f * (f32)i;
+                if (Tb_TouchIn(x, y, 696.0f, py, 2016.0f, py + 100.0f)) {
+                    Tb_TouchPick(&sTb->lbPopCur, i);
+                }
+            }
+        } else if (sTbLv.state == 2) {
+            for (i = 0; i < LB_RULES; i++) {
+                if (Tb_TouchIn(x, y, 112.0f, 436.0f + 98.0f * (f32)i, 948.0f, 520.0f + 98.0f * (f32)i)) {
+                    if (sTbLv.owner && sTbLv.phase == 0) {
+                        sTb->lbCol = 1;
+                        sTb->lbRight = i;
+                        gPad[0].gameRepeat |= (x < Td_X(680.0f) ? PADG_LEFT : PADG_RIGHT);
+                    }
+                }
+            }
+            for (i = 0; i < LB_ROWS; i++) {
+                if (Tb_TouchIn(x, y, 1052.0f, 436.0f + 72.0f * (f32)i, 1952.0f, 496.0f + 72.0f * (f32)i)) {
+                    sTb->lbCol = 0;
+                    Tb_TouchPick(&sTb->lbPlace, i);
+                }
+            }
+            for (i = 0; i < 4; i++) {
+                if (Tb_LobbyAct(i) != 0 && Tb_TouchIn(x, y, 2024.0f, 572.0f + 122.0f * (f32)i, 2632.0f, 676.0f + 122.0f * (f32)i)) {
+                    sTb->lbCol = 1;
+                    Tb_TouchPick(&sTb->lbRight, LB_BTN + i);
+                }
+            }
+        }
+        break;
+    case TB_BLOCK:
+        if (Tb_TouchIn(x, y, 996.0f, 804.0f, 1716.0f, 916.0f)) {
+            gPad[0].gamePressed |= PADG_CROSS;
+        }
+        break;
+    case TB_QUICK: { /* tap an unselected card to select it, tap the selected card to search; tap region to cycle */
         s32 n = sTb->quickFromTag ? 3 : 2;
         f32 cw = n == 3 ? 453.0f : 680.0f, gap = n == 3 ? 20.0f : 40.0f;
 
@@ -5108,27 +5241,36 @@ static void Tb_Touch(void) {
             f32 left = 80.0f + (f32)i * (cw + gap);
 
             if (Tb_TouchIn(x, y, left, 380.0f, left + cw, 860.0f)) {
+                s32 want = sTb->quickFromTag ? i + 1 : i;
                 sTb->qkCur = 0;
-                if ((sTb->quickFromTag ? i + 1 : i) == sTb->queue) {
+                if (want == sTb->queue) {
                     gPad[0].gamePressed |= PADG_START;
                 } else {
-                    gPad[0].gamePressed |= PADG_CROSS;
+                    sTb->queue = want;
+                    Snd_PlaySe(1, 0);
                 }
             }
         }
         if (!sTb->quickFromTag && Tb_TouchIn(x, y, 1700.0f, 940.0f, 2490.0f, 1020.0f)) {
-            Tb_TouchPick(&sTb->qkCur, 1);
+            sTb->qkCur = 1;
+            gPad[0].gameRepeat |= (x < Td_X(2095.0f) ? PADG_LEFT : PADG_RIGHT);
         }
         break;
     }
     case TB_JOIN:
-        Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTb->tagJoin ? sTagJoinBtn : sTbJoinBtn, sTb->tagJoin ? 3 : 4, 80.0f, 580.0f, 164.0f, 80.0f, 16.0f, 1);
+        if (!sTb->tagJoin && Tb_TouchIn(x, y, 1800.0f, 480.0f, 2590.0f, 630.0f)) {
+            sTb->keyRow = KEY_ROWS + 1;
+            sTb->keyCol = 0;
+            gPad[0].gamePressed |= PADG_CROSS;
+        } else {
+            Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTb->tagJoin ? sTagJoinBtn : sTbJoinBtn, sTb->tagJoin ? 3 : 4, 80.0f, 580.0f, 164.0f, 80.0f, 16.0f, 1);
+        }
         break;
     case TB_ADDR:
-        Tb_TouchKeys(x, y, ADDR_ROWS, sTbAddrKeys, sTbAddrBtn, 3, 120.0f, 425.0f, 165.0f, 62.0f, 16.0f, -1);
+        Tb_TouchKeys(x, y, ADDR_ROWS, sTbAddrKeys, sTbAddrBtn, 3, 204.0f, 544.0f, 240.0f, 70.0f, 16.0f, -1);
         break;
     case TB_NAME:
-        Tb_TouchKeys(x, y, NAME_ROWS, NAME_PAD_KEYS, NAME_PAD_BTNS, NAME_PAD_NB, 400.0f, 405.0f, 200.0f, 64.0f, 16.0f, -1);
+        Tb_TouchKeys(x, y, NAME_ROWS, NAME_PAD_KEYS, NAME_PAD_BTNS, NAME_PAD_NB, 340.0f, 420.0f, 212.0f, 70.0f, 16.0f, -1);
         break;
     default:
         break;

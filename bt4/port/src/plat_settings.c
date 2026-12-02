@@ -21,7 +21,7 @@ static struct { char name[24]; int value; } sSet[MAX_SETTINGS];
 /* The few settings that are text (online name, menu language): `name="text"` in the file, after the numbers. A
    release from before these reads past such a line. */
 #define MAX_TEXTS 16
-static struct { char name[24]; char value[64]; } sText[MAX_TEXTS];
+static struct { char name[24]; char value[128]; } sText[MAX_TEXTS];
 static int sTextCount;
 static int sDirty;
 static int sCount;
@@ -34,7 +34,7 @@ static const char *path(void) {
 }
 
 static void load(void) {
-    char line[128], name[24];
+    char line[256], name[24];
     int value;
     FILE *fp = path() != NULL ? fopen(path(), "r") : NULL;
 
@@ -121,7 +121,7 @@ void Port_SettingText(const char *name, const char *def, char *out, int size) {
 
 /* Stores a text setting (a double quote or a line break in it becomes an apostrophe or a space: the file's form). */
 void Port_SettingTextSave(const char *name, const char *value) {
-    char clean[64];
+    char clean[128];
     int i;
 
     snprintf(clean, sizeof(clean), "%s", value);

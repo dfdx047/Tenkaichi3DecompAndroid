@@ -64,8 +64,8 @@ typedef struct DrRanked {
     int msg;            /* DRMSG_* */
     int board;          /* 0 not asked, 1 asking, 2 there, -1 failed */
     int boardCount;
-    char boardName[9][20];
-    int boardRating[9];
+    char boardName[10][20];
+    int boardRating[10];
 } DrRanked;
 
 /* flow:2 rematch, after the result (the Revanche screen): 1 asks the state, 2 accepts, 3 leaves. */

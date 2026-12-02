@@ -20,12 +20,19 @@ export function seasonName(id) {
     return n >= 1 ? "Temporada " + n : "Pre-temporada";
 }
 
+// Optional soft reset toward 1000 when SOFT_RESET=1 (keeps high-ELO players separated at season start without hard-wiping skill).
+export function softResetRating(prev, start = 1000, floor = 100) {
+    if (!Number.isFinite(prev)) return start;
+    return Math.max(floor, Math.round(start + (prev - start) * 0.5));
+}
+
 // The season's row (made by the first battle of the week that counts). An INSERT that would make a second 'active' row
 // fails (index seasons_one_active): the week before has to be closed first.
 export function ensureSeasonStatement(env, id) {
     const n = seasonNumber(id);
+    const slug = n >= 1 ? "S" + String(n).padStart(2, "0") : "PRE" + String(id);
     return env.DB.prepare("INSERT OR IGNORE INTO seasons (id, slug, name, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'active')")
-        .bind(id, "S" + String(Math.max(n, 0)).padStart(2, "0"), seasonName(id), seasonStarts(id), seasonEnds(id));
+        .bind(id, slug, seasonName(id), seasonStarts(id), seasonEnds(id));
 }
 
 // Who is in the race for the trophies: TROPHY_MIN_RATED rated battles against TROPHY_MIN_OPPONENTS different players.

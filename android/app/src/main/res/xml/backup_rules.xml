@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Selective Android Auto Backup (Android 11 and below): backs up ONLY tiny online account identity files. -->
+<full-backup-content>
+    <include domain="file" path="bt4_profile_account.txt" />
+    <include domain="file" path="dragonnet-device.txt" />
+    <include domain="file" path="account_names.json" />
+</full-backup-content>

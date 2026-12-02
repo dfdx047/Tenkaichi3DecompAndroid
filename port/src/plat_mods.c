@@ -7272,19 +7272,26 @@ int Port_WarriorViewScale(int i) {
     static time_t cacheAt[MAX_MODS];
     static long cacheLen[MAX_MODS];
     static int cacheTo[MAX_MODS]; /* (the preview is one mod for every warrior: its file's size and template tell them apart too) */
+    static time_t cacheChecked[MAX_MODS];
     char path[700];
     WarriorPak mp, tp;
     struct stat st;
+    time_t now;
     long len = 0;
     int r = 100;
 
     if (i < 0 || i >= sModCount) {
         return 100;
     }
+    now = time(NULL);
+    if (cache[i] > 0 && cacheTo[i] == target_of(&sMod[i]) && cacheChecked[i] == now) {
+        return cache[i];
+    }
     mod_file(&sMod[i], 0, path, sizeof(path));
     if (path[0] == ' ' || stat(path, &st) != 0) {
         return 100;
     }
+    cacheChecked[i] = now;
     if (cache[i] > 0 && cacheAt[i] == st.st_mtime && cacheLen[i] == (long)st.st_size && cacheTo[i] == target_of(&sMod[i])) { /* (made again: read again) */
         return cache[i];
     }

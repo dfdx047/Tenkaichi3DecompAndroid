@@ -8,12 +8,32 @@ import {placeOf,regionOf,pickRanked} from '../netgeo/match.js';
 // Where a search comes from (port/netgeo/match.js: Cloudflare's place of the request, whole degrees, region, country),
 // kept in ranked_matches.loc while it waits (ranked-migrate-loc.sql); null when Cloudflare said nothing of it.
 const placeOrNull=r=>{const p=placeOf(r);return regionOf(p)!==''?p:null;};
-const TTL=21600, WAIT_TTL=120;
+const TTL=21600, WAIT_TTL=120, MIN_RATING=100, DEFAULT_PAIR_DAY_CAP=8;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
 const id=()=>crypto.randomUUID().replaceAll("-","");
 const clean=s=>String(s??"Player").replace(/[^a-zA-Z0-9 _.-]/g,"").slice(0,19)||"Player";
 const hex=s=>typeof s==="string" && /^[a-f0-9]{32}$/.test(s);
 async function hash(s){return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function safeEq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
+const REC_ALPHABET="23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+function newRecoveryCode(){
+ const out=[];
+ while(out.length<16){
+  const buf=new Uint8Array(24);crypto.getRandomValues(buf);
+  for(const b of buf){if(b<248){out.push(REC_ALPHABET[b%31]);if(out.length===16)break;}}
+ }
+ const s=out.join("");
+ return s.slice(0,4)+"-"+s.slice(4,8)+"-"+s.slice(8,12)+"-"+s.slice(12);
+}
+const cleanRecCode=raw=>typeof raw==="string"?raw.toUpperCase().replace(/[^0-9A-Z]/g,"").replace(/O/g,"0").replace(/[IL]/g,"1"):"";
+const recoveryHash=code=>hash("bt3-recovery|"+cleanRecCode(code));
+async function setRecoveryHash(db,playerId,rHash){
+ try{await stmt(db,"UPDATE ranked_players SET recovery_hash=? WHERE id=?",rHash,playerId).run();return true;}
+ catch{
+  try{await db.prepare("ALTER TABLE ranked_players ADD COLUMN recovery_hash TEXT").run();await stmt(db,"UPDATE ranked_players SET recovery_hash=? WHERE id=?",rHash,playerId).run();return true;}
+  catch{return false;}
+ }
+}
 const stmt=(db,s,...a)=>db.prepare(s).bind(...a);
 const one=(db,s,...a)=>stmt(db,s,...a).first();
 async function limit(db,key,slot,max){
@@ -22,6 +42,24 @@ async function limit(db,key,slot,max){
 }
 export function rankName(r){return r<900?"Bronce":r<1100?"Plata":r<1300?"Oro":r<1500?"Platino":r<1700?"Diamante":"Maestro";}
 export function eloDelta(a,b,score){return Math.round(32*(score/2-1/(1+10**((b-a)/400))));}
+// Zero-sum Elo delta clamped so neither player can drop below MIN_RATING (prevents burner-account Elo minting).
+function cappedEloDelta(hostRating,guestRating,hostScore){
+ if(hostScore===1)return 0;
+ const raw=eloDelta(hostRating,guestRating,hostScore);
+ if(raw>0)return Math.min(raw,Math.max(0,guestRating-MIN_RATING));
+ if(raw<0)return -Math.min(-raw,Math.max(0,hostRating-MIN_RATING));
+ return 0;
+}
+async function pairUnderCap(db,env,aId,bId,now){
+ const cap=env && env.RANKED_PAIR_DAY_CAP!==undefined ? Number(env.RANKED_PAIR_DAY_CAP) : DEFAULT_PAIR_DAY_CAP;
+ if(!Number.isFinite(cap) || cap<=0)return true;
+ const since=now-86400;
+ const row=await one(db,
+  "SELECT ((SELECT COUNT(*) FROM ranked_matches WHERE state='final' AND made>=? AND ((host_id=? AND guest_id=?) OR (host_id=? AND guest_id=?))) + " +
+  "(SELECT COUNT(*) FROM ranked_rounds r JOIN ranked_matches m ON m.id=r.match_id WHERE r.state='final' AND r.made>=? AND ((m.host_id=? AND m.guest_id=?) OR (m.host_id=? AND m.guest_id=?)))) AS n",
+  since,aId,bId,bId,aId,since,aId,bId,bId,aId);
+ return !row || row.n<cap;
+}
 async function view(db,p){
  const row=await one(db,"SELECT COUNT(*)+1 AS pos FROM ranked_players WHERE rating>? OR (rating=? AND id<?)",p.rating,p.rating,p.id);
  return {name:p.name,rating:p.rating,rank:rankName(p.rating),wins:p.wins,losses:p.losses,draws:p.draws,position:row.pos};
@@ -32,7 +70,7 @@ async function matchView(db,m,player){
  const series=m.series_id??m.id, totals=await one(db,"SELECT COALESCE(SUM(host_wins),0) host,COALESCE(SUM(guest_wins),0) guest FROM ranked_series_results WHERE series_id=?",series);
  return {match:m.id,state:m.state,role:host?1:2,code:m.room_code??"",peer:peer?.name??"",rules:m.rule_set,rematches:m.rematch_caps===3?1:0,flow:await flowView(db,m),delta:m.delta===null?0:host?m.delta:-m.delta,host_wins:totals.host,guest_wins:totals.guest,series:{host:totals.host,guest:totals.guest,rematch:totals.host<2&&totals.guest<2}};
 }
-async function rematchResult(db,m,p,body,now,forfeit=false){
+async function rematchResult(db,env,m,p,body,now,forfeit=false){
  if(forfeit)body={...body,score:m.host_id===p.id?0:2,digest:'f0fe1700'};
  const n=body.round;
  if(!Number.isInteger(n) || n<2 || n>256 || ![0,1,2].includes(body.score) || !/^[a-f0-9]{8}$/.test(body.digest??""))return json({error:"round result"},400);
@@ -66,8 +104,9 @@ async function rematchResult(db,m,p,body,now,forfeit=false){
    if(r.host_score!==r.guest_score || r.host_digest!==r.guest_digest){
     await stmt(db,"UPDATE ranked_rounds SET state='disputed' WHERE match_id=? AND round_no=? AND state='paired' AND host_score=? AND guest_score=? AND host_digest=? AND guest_digest=?",m.id,n,r.host_score,r.guest_score,r.host_digest,r.guest_digest).run();
    }else {
-    const delta=r.host_score===1?0:eloDelta(r.host_rating,r.guest_rating,r.host_score),nonce=id();
-    const hw=r.host_score===2?1:0,gw=r.host_score===0?1:0,draw=0;
+    const rated=await pairUnderCap(db,env,m.host_id,m.guest_id,now);
+    const delta=rated?cappedEloDelta(r.host_rating,r.guest_rating,r.host_score):0,nonce=id();
+    const hw=r.host_score===2?1:0,gw=r.host_score===0?1:0,draw=r.host_score===1?1:0;
     await db.batch([
      stmt(db,"UPDATE ranked_rounds SET state='final',delta=?,settlement=? WHERE match_id=? AND round_no=? AND state='paired' AND host_score=? AND guest_score=? AND host_digest=? AND guest_digest=?",delta,nonce,m.id,n,r.host_score,r.guest_score,r.host_digest,r.guest_digest),
      stmt(db,"UPDATE ranked_players SET rating=rating+?,wins=wins+?,losses=losses+?,draws=draws+? WHERE id=? AND EXISTS(SELECT 1 FROM ranked_rounds WHERE match_id=? AND round_no=? AND settlement=?)",delta,hw,gw,draw,m.host_id,m.id,n,nonce),
@@ -89,7 +128,7 @@ async function expire(db,p,now){
   stmt(db,"UPDATE ranked_players SET active_match=NULL WHERE active_match=? AND EXISTS(SELECT 1 FROM ranked_matches WHERE id=? AND state NOT IN ('waiting','paired')) AND NOT EXISTS(SELECT 1 FROM ranked_rounds WHERE match_id=? AND state='paired')",p.active_match,p.active_match,p.active_match)
  ]);
 }
-async function settle(db,m){
+async function settle(db,env,m,now){
  if(m.state!=="paired" || m.host_score===null || m.guest_score===null)return;
  if(m.host_score!==m.guest_score || m.host_digest!==m.guest_digest){
   await db.batch([
@@ -97,8 +136,9 @@ async function settle(db,m){
    stmt(db,"UPDATE ranked_players SET active_match=NULL WHERE active_match=? AND EXISTS(SELECT 1 FROM ranked_matches WHERE id=? AND state='disputed')",m.id,m.id)
   ]);return;
  }
- const delta=m.host_score===1?0:eloDelta(m.host_rating,m.guest_rating,m.host_score),nonce=id();
- const hwin=m.host_score===2?1:0,gwin=m.host_score===0?1:0,draw=0;
+ const rated=await pairUnderCap(db,env,m.host_id,m.guest_id,now);
+ const delta=rated?cappedEloDelta(m.host_rating,m.guest_rating,m.host_score):0,nonce=id();
+ const hwin=m.host_score===2?1:0,gwin=m.host_score===0?1:0,draw=m.host_score===1?1:0;
  await db.batch([
   stmt(db,"UPDATE ranked_matches SET state='final',delta=?,settlement=? WHERE id=? AND state='paired' AND host_score=? AND guest_score=? AND host_digest=? AND guest_digest=?",delta,nonce,m.id,m.host_score,m.guest_score,m.host_digest,m.guest_digest),
   stmt(db,"UPDATE ranked_players SET rating=rating+?,wins=wins+?,losses=losses+?,draws=draws+?,active_match=NULL WHERE id=? AND EXISTS(SELECT 1 FROM ranked_matches WHERE id=? AND settlement=?)",delta,hwin,gwin,draw,m.host_id,m.id,nonce),
@@ -113,20 +153,48 @@ export async function rankedFetch(request,env,path,body,now,ip){
  if(path==='capabilities')return json({lifecycle:2,connect_timeout_ms:7000,rematch_timeout_ms:20000});
  if(path==="register"){
   if(!await limit(db,"ranked-register:"+ip,now-now%3600,10))return json({error:"busy"},429);
-  const player=id(),token=id()+id();
+  const player=id(),token=id()+id(),recovery=newRecoveryCode();
   await stmt(db,"INSERT INTO ranked_players(id,token_hash,name,created) VALUES(?,?,?,?)",player,await hash(token),clean(body.name),now).run();
-  return json({id:player,token});
+  const savedRec=await setRecoveryHash(db,player,await recoveryHash(recovery));
+  return json(savedRec?{id:player,token,recovery}:{id:player,token});
+ }
+ if(path==="recover"){
+  if(!await limit(db,"ranked-recover:"+ip,now-now%3600,10))return json({error:"busy"},429);
+  const code=cleanRecCode(body.code);
+  if(code.length!==16)return json({error:"invalid"},400);
+  let target=null;
+  if(hex(body.id)){
+   target=await one(db,"SELECT * FROM ranked_players WHERE id=?",body.id);
+  }else if(typeof body.name==="string" && clean(body.name)){
+   const wanted=clean(body.name).toLowerCase();
+   const candidates=await stmt(db,"SELECT * FROM ranked_players WHERE LOWER(name)=? AND recovery_hash IS NOT NULL LIMIT 20",wanted).all().catch(()=>({results:[]}));
+   const wantHash=await recoveryHash(code);
+   target=(candidates.results||[]).find(r=>r.recovery_hash && safeEq(r.recovery_hash,wantHash))||null;
+  }
+  if(!target || !target.recovery_hash)return json({error:"wrong"},401);
+  if(!await limit(db,"ranked-recover-acct:"+target.id,now-now%3600,5))return json({error:"busy"},429);
+  if(!safeEq(target.recovery_hash,await recoveryHash(code)))return json({error:"wrong"},401);
+  const newToken=id()+id(),newRec=newRecoveryCode();
+  await stmt(db,"UPDATE ranked_players SET token_hash=?,recovery_hash=? WHERE id=?",await hash(newToken),await recoveryHash(newRec),target.id).run();
+  return json({ok:true,id:target.id,token:newToken,name:target.name,recovery:newRec});
  }
  if(!hex(body.id) || !/^[a-f0-9]{64}$/.test(body.token??""))return json({error:"identity"},401);
  let p=await one(db,"SELECT * FROM ranked_players WHERE id=?",body.id);
- if(!p || p.token_hash!==await hash(body.token))return json({error:"identity"},401);
+ if(!p || !safeEq(p.token_hash,await hash(body.token)))return json({error:"identity"},401);
  if(!await limit(db,"ranked-api:"+p.id,now-now%60,45))return json({error:"busy"},429);
+ if(path==="recovery"){
+  if(!await limit(db,"ranked-rec-rot:"+p.id,now-now%3600,10))return json({error:"busy"},429);
+  const recovery=newRecoveryCode();
+  const okRec=await setRecoveryHash(db,p.id,await recoveryHash(recovery));
+  if(!okRec)return json({error:"unavailable"},503);
+  return json({ok:true,recovery});
+ }
  if(path==="profile"){
   await stmt(db,"UPDATE ranked_players SET name=? WHERE id=?",clean(body.name),p.id).run();p.name=clean(body.name);
   return json(await view(db,p));
  }
  if(path==="leaderboard"){
-  const rows=await stmt(db,"SELECT name,rating,wins,losses,draws FROM ranked_players ORDER BY rating DESC,id LIMIT 10").all();
+  const rows=await stmt(db,"SELECT name,rating,wins,losses,draws FROM ranked_players WHERE (wins+losses+draws)>0 ORDER BY rating DESC,id LIMIT 10").all();
   return json({rows:rows.results.map((r,i)=>({...r,position:i+1,rank:rankName(r.rating)}))});
  }
  await expire(db,p,now);p=await one(db,"SELECT * FROM ranked_players WHERE id=?",p.id);
@@ -147,6 +215,7 @@ export async function rankedFetch(request,env,path,body,now,ip){
    if(loc)await stmt(db,"UPDATE ranked_matches SET loc=? WHERE id=? AND host_id=?",loc,mine,p.id).run().catch(()=>null);
   }
   let m=await one(db,"SELECT * FROM ranked_matches WHERE id=?",p.active_match);
+  if(!m)return json({error:'match'},409);
   if(m.rule_set!==rules || m.version!==body.v)return json({error:'cancel current search first'},409);
   // A waiting assignment can survive a client update/restart. Refresh the
   // authenticated host's capability before pairing; after pairing it is
@@ -156,13 +225,14 @@ export async function rankedFetch(request,env,path,body,now,ip){
    m=await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id);
   }
   if(m?.state==="waiting"){
-   // A widening Elo window; within it, the best estimated round trip (port/netgeo/match.js: under 47 ms at once,
-   // widening as the older search waits, anyone after 30 s). The older room is always the host: this search pairs
-   // only with older ones, and a younger one pairs with it when that one asks. A search without a place (no column,
-   // or Cloudflare said nothing) pairs as before: the oldest in the window, at once.
-   const window=200+Math.min(800,Math.floor((now-m.made)/15)*100);
-   const rows=await stmt(db,"SELECT m.* FROM ranked_matches m JOIN ranked_players p ON p.id=m.host_id AND p.active_match=m.id WHERE m.state='waiting' AND m.rule_set=? AND m.version=? AND m.id<>? AND m.made>=? AND ABS(m.host_rating-?)<=? ORDER BY m.made,m.id LIMIT 20",rules,body.v,m.id,now-WAIT_TTL,p.rating,window).all();
-   const older=((rows&&rows.results)||[]).filter(o=>o.made<m.made||(o.made===m.made&&o.id<m.id));
+   // Symmetric widening Elo window (uses the longer wait of either player) + closest-Elo preference within RTT tier.
+   const rows=await stmt(db,"SELECT m.* FROM ranked_matches m JOIN ranked_players p ON p.id=m.host_id AND p.active_match=m.id WHERE m.state='waiting' AND m.rule_set=? AND m.version=? AND m.id<>? AND m.made>=? ORDER BY m.made,m.id LIMIT 30",rules,body.v,m.id,now-WAIT_TTL).all();
+   const older=((rows&&rows.results)||[]).filter(o=>{
+    if(!(o.made<m.made||(o.made===m.made&&o.id<m.id)))return false;
+    const maxWait=Math.max(0,now-m.made,now-o.made);
+    const window=200+Math.min(800,Math.floor(maxWait/15)*100);
+    return Math.abs(o.host_rating-p.rating)<=window;
+   }).sort((a,b)=>Math.abs(a.host_rating-p.rating)-Math.abs(b.host_rating-p.rating) || a.made-b.made || (a.id<b.id?-1:1));
    const other=pickRanked(older,m.loc??placeOrNull(request),now-m.made,now);
    if(other && (other.made<m.made || (other.made===m.made && other.id<m.id))){
     await db.batch([
@@ -175,6 +245,7 @@ export async function rankedFetch(request,env,path,body,now,ip){
    }
   }
   m=await one(db,"SELECT * FROM ranked_matches WHERE id=?",p.active_match);
+  if(!m)return json({error:'match'},409);
   await flowQueue(db,m,p,body);
   return json(await matchView(db,m,p.id));
  }
@@ -193,27 +264,28 @@ export async function rankedFetch(request,env,path,body,now,ip){
   ]);
  }else if(path==="room"){
   if(m.state!=="paired" || m.host_id!==p.id || !/^[A-Z2-9]{6}$/.test(body.code??""))return json({error:"room"},400);
-  // The publisher must be on the network which created this live room.
+  // Prefer cryptographic host_key proof when supplied by newer clients; fall back to IP match for legacy clients.
   const room=await one(db,"SELECT * FROM rooms WHERE code=? AND made>=?",body.code,now-600);
-  if(!room || room.ip!==ip || room.version!==m.version || room.join_key!==null)return json({error:"room"},409);
+  const ownsRoom=room && (typeof body.host_key==="string" && body.host_key!=="" ? safeEq(room.host_key,body.host_key) : room.ip===ip);
+  if(!ownsRoom || room.version!==m.version || room.join_key!==null)return json({error:"room"},409);
   await stmt(db,"UPDATE ranked_matches SET room_code=? WHERE id=? AND state='paired' AND room_code IS NULL",body.code,m.id).run();
  }else if(path==="forfeit"){
   const round=body.round??1;
   if(!Number.isInteger(round) || round<1 || round>256)return json({error:"round"},400);
-  if(round>1)return rematchResult(db,m,p,{...body,round},now,true);
+  if(round>1)return rematchResult(db,env,m,p,{...body,round},now,true);
   // Only the authenticated participant can concede their OWN loss. A peer
   // cannot turn a timeout or desync into an accusation against the other.
   const score=m.host_id===p.id?0:2;
   await stmt(db,"UPDATE ranked_matches SET host_score=?,guest_score=?,host_digest='f0fe1700',guest_digest='f0fe1700',settlement=? WHERE id=? AND state='paired' AND settlement IS NULL",score,score,'forfeit:'+p.id,m.id).run();
-  await settle(db,await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id));
+  await settle(db,env,await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id),now);
  }else if(path==="result"){
-  if(body.round!==undefined && body.round!==1)return rematchResult(db,m,p,body,now);
+  if(body.round!==undefined && body.round!==1)return rematchResult(db,env,m,p,body,now);
   if(![0,1,2].includes(body.score) || !/^[a-f0-9]{8}$/.test(body.digest??"") || m.state!=="paired")return m.state==="final"?json(await matchView(db,m,p.id)):json({error:"result"},409);
   const side=m.host_id===p.id?"host":"guest";
   // Column choice comes only from the authenticated participant, never input.
   if(m[side+"_score"]!==null && (m[side+"_score"]!==body.score || m[side+"_digest"]!==body.digest))return json({error:"result locked"},409);
   await stmt(db,`UPDATE ranked_matches SET ${side}_score=?,${side}_digest=? WHERE id=? AND state='paired' AND ${side}_score IS NULL`,body.score,body.digest,m.id).run();
-  m=await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id);await settle(db,m);
+  m=await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id);await settle(db,env,m,now);
  }else if(path!=="match")return json({error:"bad request"},404);
  m=await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id);
  return json(await matchView(db,m,p.id));

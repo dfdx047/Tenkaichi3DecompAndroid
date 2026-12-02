@@ -12,6 +12,7 @@ import java.io.File
 import java.io.IOException
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.dfdx047.dragonrage.data.AccountBackup
 import com.dfdx047.dragonrage.data.ActivityLog
 import com.dfdx047.dragonrage.data.AppUpdates
 import com.dfdx047.dragonrage.data.CatalogState
@@ -70,6 +71,7 @@ data class Busy(val title: String, val detail: String = "")
 class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = Game.BT3) : AndroidViewModel(app), com.dfdx047.dragonrage.data.DriverHost {
     val paths = GamePaths(app, game).also {
         it.ensure()
+        AccountBackup.syncDurableCopies(app, it.base)
         ActivityLog.init(it)
         ActivityLog.info("app", "opened (${game.id}): ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), PC release ${BuildConfig.PORT_RELEASE}, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
     }
@@ -189,6 +191,31 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     private val _logShare = MutableSharedFlow<Uri>(extraBufferCapacity = 1)
     /** A report saved in Downloads, to offer for sharing. */
     val logShare: SharedFlow<Uri> = _logShare.asSharedFlow()
+
+    fun exportAccountBackup(password: String? = null) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching { AccountBackup.exportToDownloads(getApplication(), paths.base, password) }
+            .onSuccess { (uri, name) ->
+                ActivityLog.info("account", "backup exported: $name")
+                say("Backup salvo em Downloads: $name")
+                _logShare.tryEmit(uri)
+            }
+            .onFailure {
+                ActivityLog.fail("account", "backup export failed", it)
+                say("Falha ao exportar conta: ${it.message ?: ""}")
+            }
+    }
+
+    fun importAccountBackup(uri: Uri, password: String? = null) = viewModelScope.launch(Dispatchers.IO) {
+        runCatching { AccountBackup.importFromUri(getApplication(), paths.base, uri, password) }
+            .onSuccess { count ->
+                ActivityLog.info("account", "backup imported ($count account(s))")
+                say("Conta restaurada ($count perfil(is)).")
+            }
+            .onFailure {
+                ActivityLog.fail("account", "backup import failed", it)
+                say("Falha ao restaurar conta: ${it.message ?: ""}")
+            }
+    }
 
     fun exportLog() = viewModelScope.launch(Dispatchers.IO) {
         runCatching { LogExport(getApplication(), paths).saveToDownloads() }

@@ -45,7 +45,9 @@ typedef int socklen_t;
 extern int Port_PadRead(int socket, unsigned char *data); /* gs_input.c: the keyboard and the controllers */
 void Port_NetLeave(void);
 
-enum { PAD = 18, RING = 4096, REDUNDANT = 16, MAGIC = 0x4E335442 /* "BT3N" */ };
+/* REDUNDANT=36 (44 + 36*18 = 692 bytes < MTU): covers max rollback (8) + max delay (8) on both sides (2R+2D+2=34 <= 36)
+   so brief asymmetric packet loss never creates an unrecoverable gap deadlock. */
+enum { PAD = 18, RING = 4096, REDUNDANT = 36, MAGIC = 0x4E335442 /* "BT3N" */ };
 enum { T_HELLO = 1, T_HELLO_ACK = 2, T_INPUT = 3, T_BYE = 4, T_PING = 5, T_PONG = 6, T_CONFIG = 7, T_CONFIG_ACK = 8,
        T_PUNCH = 9 /* nothing to read: sent so that the sender's router lets the other side's packets in (room codes) */,
        T_CHAT = 10 /* a line of text between the players (net_chat.c): its number, its length, its bytes. Not part of
@@ -1663,6 +1665,8 @@ static const char kSpecNoAnswer[] = "No answer from the host. Check the address 
 
 static void spec_tick(unsigned tick);
 
+static int sPingRing[64], sPingRingAt, sPingRingFilled;
+
 /* Takes in what has arrived. Returns 1 if anything did. */
 static int receive(void) {
     uint8_t pkt[2048];
@@ -1868,13 +1872,12 @@ static int receive(void) {
                 if (echo != 0 && now - echo - hold < 5000u) { /* the round trip: there and back, less their holding time */
                     /* The smallest of the last 64: a packet waits in the socket until the next blank looks, on both
                        sides, which adds up to two blanks to a single measurement and nothing to the best one. */
-                    static int ring[64], at, filled;
                     int rtt = (int)(now - echo - hold), k, best;
-                    ring[at++ & 63] = rtt;
-                    filled = filled < 64 ? filled + 1 : 64;
-                    best = ring[0];
-                    for (k = 1; k < filled; k++) {
-                        best = ring[k] < best ? ring[k] : best;
+                    sPingRing[sPingRingAt++ & 63] = rtt;
+                    sPingRingFilled = sPingRingFilled < 64 ? sPingRingFilled + 1 : 64;
+                    best = sPingRing[0];
+                    for (k = 1; k < sPingRingFilled; k++) {
+                        best = sPingRing[k] < best ? sPingRing[k] : best;
                     }
                     sPingMs = best;
                 }
@@ -2042,13 +2045,17 @@ static void net_start(int role, const char *host, const char *join) {
     if (sDelay < 0) { sDelay = 0; }
     if (sDelay > 30) { sDelay = 30; }
     sCfgGot = 0;
-    sGone = 0;
-    sGoneNote[0] = '\0';
+    if (!sFromLobby) {
+        sGone = 0;
+        sGoneNote[0] = '\0';
+    }
     sVersionBad = 0;
     sDataBad = 0;
     sFpHeard = 0;
     sEchoTs = 0;
     sPingMs = -1;
+    sPingRingAt = 0;
+    sPingRingFilled = 0;
     sSecRoll = sSecRollTicks = sSecWaits = sSecWaitMs = sSecTicks = 0;
     memset(sShown, 0, sizeof(sShown));
     sApartAt = 0;
@@ -2100,6 +2107,10 @@ static void net_start(int role, const char *host, const char *join) {
         local.sin_port = htons((uint16_t)atoi(host));
         if (!sFromLobby && bind(sSock, (struct sockaddr *)&local, sizeof(local)) != 0) {
             fprintf(stderr, "bt3: net: cannot use port %s\n", host);
+            if (sSession) {
+                Port_UiNotice("Could not bind network port.");
+                Port_NetLeave();
+            }
             exit(2);
         }
         fprintf(stderr, "bt3: net: hosting on port %s (player 1), waiting for the other player...\n", host);
@@ -2110,6 +2121,10 @@ static void net_start(int role, const char *host, const char *join) {
         colon = strrchr(addr, ':');
         if (colon == NULL) {
             fprintf(stderr, "bt3: net: BT3_NET_JOIN wants <address>:<port>\n");
+            if (sSession) {
+                Port_UiNotice("Invalid server address.");
+                Port_NetLeave();
+            }
             exit(2);
         }
         *colon = '\0';
@@ -3644,6 +3659,8 @@ int Port_LobbyStart(int host, const char *address, int port) {
         local.sin_addr.s_addr = htonl(INADDR_ANY);
         local.sin_port = htons((uint16_t)port);
         if (bind(sSock, (struct sockaddr *)&local, sizeof(local)) != 0) {
+            closesocket(sSock);
+            sSock = -1;
             sLobby = -1;
         }
     } else {
@@ -3651,6 +3668,8 @@ int Port_LobbyStart(int host, const char *address, int port) {
         if (inet_pton(AF_INET, sLobbyAddr, &sPeer.sin_addr) != 1) {
             struct hostent *he = gethostbyname(sLobbyAddr);
             if (he == NULL) {
+                closesocket(sSock);
+                sSock = -1;
                 sLobby = -1;
             } else {
                 memcpy(&sPeer.sin_addr, he->h_addr_list[0], sizeof(sPeer.sin_addr));
@@ -3832,7 +3851,13 @@ void Port_LobbyCancel(void) {
         return;
     }
     if (sCodeMode) {
+        int waitMs = 0;
         Match_Cancel();
+        /* Wait briefly if match_thread is actively using sSock for STUN/TURN before closing sSock/sR. */
+        while (Match_SocketBusy() && waitMs < 500) {
+            SDL_Delay(10);
+            waitMs += 10;
+        }
         sCodeMode = 0;
     }
     Relay_Close(sSock);

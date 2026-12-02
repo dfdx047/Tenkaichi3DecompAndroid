@@ -804,6 +804,7 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_GameActivity_nativeSet
 
 int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
     Uint64 start = SDL_GetTicks();
+    Uint32 origActiveMs = activeMs;
     if (gPortInBackground) {
         Uint32 since = (Uint32)SDL_GetAtomicInt(&sBackgroundSince);
         if (since == 0) { since = (Uint32)start; SDL_SetAtomicInt(&sBackgroundSince, (int)since); }
@@ -812,10 +813,14 @@ int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
     } else {
         SDL_SetAtomicInt(&sBackgroundSince, 0);
     }
-    while (SDL_GetTicks() - start < activeMs) {
+    for (;;) {
+        Uint64 elapsed = SDL_GetTicks() - start;
+        Uint32 limit = gPortInBackground ? MATCH_BACKGROUND_POLL_MS : origActiveMs;
+        if (elapsed >= (Uint64)limit) break;
         if (!gPortInBackground) {
+            Uint64 rem = (Uint64)limit - elapsed;
             SDL_SetAtomicInt(&sBackgroundSince, 0);
-            SDL_Delay((Uint32)(activeMs - (SDL_GetTicks() - start) > 100 ? 100 : activeMs - (SDL_GetTicks() - start)));
+            SDL_Delay((Uint32)(rem > 100 ? 100 : rem));
             continue;
         }
         {
@@ -1752,8 +1757,9 @@ void Match_Poll(MatchStatus *out) {
 /* Stops looking (and, for a host, gives the room up). Does not wait for the thread: a request to the Worker that is
    under way ends by itself. */
 void Match_Cancel(void) {
+    SDL_AddAtomicInt(&sM.gen, 1);
+    SDL_SetAtomicInt(&sM.cancel, 1);
     if (sM.thread != NULL) {
-        SDL_SetAtomicInt(&sM.cancel, 1);
         SDL_DetachThread(sM.thread);
         sM.thread = NULL;
     }
@@ -2101,6 +2107,10 @@ static int rk_post(const char *what, const char *json, char *out, size_t size) {
     if (!bad && shared && rk_match_of(out, match) && rk_text(out, "backend", back, sizeof(back)) &&
         (back[0] == 'C' || back[0] == 'D') && back[1] == '\0') {
         rk_pin_set(match, back[0]);
+    }
+    if (bad) {
+        out[0] = '\0';
+        return 0;
     }
     return ok;
 }

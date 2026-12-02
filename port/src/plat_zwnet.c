@@ -316,14 +316,22 @@ static void answer(int what, const char *a) {
     case ASK_HOST:
         js_str(a, "code", sZn.code, sizeof(sZn.code));
         js_str(a, "key", sKey, sizeof(sKey));
-        sZn.state = sKey[0] != '\0' ? ZN_ROOM : ZN_FAILED;
+        if (sKey[0] != '\0') {
+            sZn.state = ZN_ROOM;
+        } else {
+            fail(ZNE_OTHER);
+        }
         break;
     case ASK_JOIN:
         js_str(a, "key", sKey, sizeof(sKey));
         snprintf(sZn.code, sizeof(sZn.code), "%s", sJoinCode);
-        sZn.state = sKey[0] != '\0' ? ZN_ROOM : ZN_FAILED;
-        rules_read(a);
-        peer_read(a);
+        if (sKey[0] != '\0') {
+            sZn.state = ZN_ROOM;
+            rules_read(a);
+            peer_read(a);
+        } else {
+            fail(ZNE_OTHER);
+        }
         break;
     case ASK_QUICK:
     case ASK_QUICKPOLL:
@@ -365,35 +373,50 @@ static void answer(int what, const char *a) {
     }
 }
 
+int Port_ZwNetBusy(void) {
+    return sBye != 0 || sOrphan != 0 || sAsked != ASK_NONE;
+}
+
 void Port_ZwNetTick(void) {
     static char body[19000];
+    static int sRetryWait;
     int got = ZwHttp_Take(sAnswer, sizeof(sAnswer)), what = sAsked, i, n;
 
     if (got != 0 && sOrphan) { /* what it made on the server is given back */
-        char key[40] = "", id[40] = "";
+        char key[40] = "", id[40] = "", st[24] = "";
 
-        if (got > 0 && js_str(sAnswer, "key", key, sizeof(key))) {
-            if (sOrphan == ASK_QUICK && js_str(sAnswer, "ticket", id, sizeof(id))) {
-                snprintf(sByeBody, sizeof(sByeBody), "{\"ticket\":\"%s\",\"key\":\"%s\"}", id, key);
-                sBye = 2;
-            } else if (sOrphan == ASK_JOIN || (sOrphan == ASK_HOST && js_str(sAnswer, "code", id, sizeof(id)))) {
-                snprintf(sByeBody, sizeof(sByeBody), "{\"code\":\"%s\",\"key\":\"%s\"}", sOrphan == ASK_JOIN ? sOrphanCode : id, key);
+        if (got > 0) {
+            if (sOrphan == ASK_QUICK && js_str(sAnswer, "state", st, sizeof(st)) && !strcmp(st, "matched") &&
+                js_str(sAnswer, "code", id, sizeof(id)) && js_str(sAnswer, "roomKey", key, sizeof(key))) {
+                snprintf(sByeBody, sizeof(sByeBody), "{\"code\":\"%s\",\"key\":\"%s\"}", id, key);
                 sBye = 1;
+            } else if (js_str(sAnswer, "key", key, sizeof(key))) {
+                if (sOrphan == ASK_QUICK && js_str(sAnswer, "ticket", id, sizeof(id))) {
+                    snprintf(sByeBody, sizeof(sByeBody), "{\"ticket\":\"%s\",\"key\":\"%s\"}", id, key);
+                    sBye = 2;
+                } else if (sOrphan == ASK_JOIN || (sOrphan == ASK_HOST && js_str(sAnswer, "code", id, sizeof(id)))) {
+                    snprintf(sByeBody, sizeof(sByeBody), "{\"code\":\"%s\",\"key\":\"%s\"}", sOrphan == ASK_JOIN ? sOrphanCode : id, key);
+                    sBye = 1;
+                }
             }
         }
         sOrphan = 0;
         got = 0;
         what = sAsked = ASK_NONE;
+        sRetryWait = 0;
     }
     if (got != 0) {
         sAsked = ASK_NONE;
         if (what != ASK_NONE && sZn.state != ZN_IDLE && sZn.state != ZN_FAILED) {
             if (got > 0) {
+                sRetryWait = 0;
                 answer(what, sAnswer);
-            } else if (what == ASK_HOST || what == ASK_JOIN || what == ASK_QUICK) {
+            } else if (what == ASK_HOST || what == ASK_JOIN || what == ASK_QUICK || ++sTrouble >= ZN_TROUBLE) {
+                sRetryWait = 0;
                 fail(ZNE_NET);
             } else if (what != ASK_POLL && what != ASK_QUICKPOLL) {
-                sDue[what] = 1; /* (a ready, a change or the start lost on the way: asked again) */
+                sDue[what] = 1; /* (a ready, a change or the start lost on the way: asked again after a short pause) */
+                sRetryWait = 30;
             }
         }
     }
@@ -405,6 +428,11 @@ void Port_ZwNetTick(void) {
         return;
     }
     if (sAsked != ASK_NONE || sZn.state == ZN_IDLE || sZn.state == ZN_FAILED) {
+        sRetryWait = 0;
+        return;
+    }
+    if (sRetryWait > 0) {
+        sRetryWait--;
         return;
     }
     if (++sWait >= ZN_POLL) {
