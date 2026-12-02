@@ -240,6 +240,12 @@ static void lock_make(void) {
     }
 }
 
+static void wake_worker(void) {
+    if (sWake != NULL) {
+        SDL_SignalCondition(sWake);
+    }
+}
+
 static DrRanked sView;
 static char sName[20] = "Player";
 static char sId[33], sToken[65]; /* the device identity (the thread's) */
@@ -841,31 +847,42 @@ static int SDLCALL worker(void *unused) {
            loop only looks at what the window asked for, with no request. */
         {
             Uint64 waited = SDL_GetTicks() - sSearchAt;
-            int paired, rounds;
+            Uint64 totalMs, deadline, bgSince = 0;
+            int paired;
             SDL_LockMutex(sLock);
             paired = sView.state == 3;
-            SDL_UnlockMutex(sLock);
-            rounds = !search ? 100 : gPortInBackground ? 1 : paired ? MATCH_RANKED_PAIRED_MS / 20 : waited < 30000 ? MATCH_RANKED_FIRST_MS / 20 : waited < 120000 ? MATCH_RANKED_MIDDLE_MS / 20 : MATCH_RANKED_LATE_MS / 20;
-            for (i = 0; i < rounds; i++) {
-                SDL_LockMutex(sLock);
-                urgent = sFlowNow || (!gPortInBackground && (sRefresh || sWantBoard || sChatOutN > 0)) || sWantCancel || sRoomPending[0] != '\0' || sPresenceLeave || sLifeReady || sLifeStarted;
-                SDL_UnlockMutex(sLock);
-                if (urgent) {
+            totalMs = !search ? 2000u : gPortInBackground ? (Uint64)MATCH_BACKGROUND_POLL_MS : paired ? (Uint64)MATCH_RANKED_PAIRED_MS : waited < 30000 ? (Uint64)MATCH_RANKED_FIRST_MS : waited < 120000 ? (Uint64)MATCH_RANKED_MIDDLE_MS : (Uint64)MATCH_RANKED_LATE_MS;
+            deadline = SDL_GetTicks() + totalMs;
+            for (;;) {
+                Uint64 nowWait = SDL_GetTicks();
+                urgent = sFlowNow || (!gPortInBackground && (sRefresh || sWantBoard || sChatOutN > 0)) || sWantCancel || sRoomPending[0] != '\0' || sPresenceLeave || sLifeReady || sLifeStarted || (sWantSearch && !search);
+                if (urgent || nowWait >= deadline) {
                     break;
                 }
-                if (!Match_BackgroundWait(gPortInBackground ? MATCH_BACKGROUND_POLL_MS : 20, !paired)) {
-                    SDL_LockMutex(sLock);
-                    if (!paired && sView.searching) {
+                if (gPortInBackground) {
+                    if (bgSince == 0) {
+                        bgSince = nowWait;
+                    }
+                    if (!paired && sView.searching && nowWait - bgSince >= MATCH_BACKGROUND_CANCEL_MS) {
                         sWantCancel = 1;
                         SDL_strlcpy(sCancelMatch, sView.match, sizeof(sCancelMatch));
                         sView.searching = 0;
                         sView.state = -1;
                         sView.msg = DRMSG_BACKGROUND_TIMEOUT;
+                        break;
                     }
-                    SDL_UnlockMutex(sLock);
-                    break;
+                } else {
+                    bgSince = 0;
+                }
+                {
+                    Uint64 rem = deadline - nowWait;
+                    if (gPortInBackground && rem > 1000u) {
+                        rem = 1000u;
+                    }
+                    SDL_WaitConditionTimeout(sWake, sLock, (Sint32)rem);
                 }
             }
+            SDL_UnlockMutex(sLock);
         }
     }
     return 0;
@@ -910,6 +927,7 @@ static void connection_queue(int ready) {
         SDL_strlcpy(sLifeMatch, sView.match, sizeof(sLifeMatch));
         sLifeReady = 1;
         sLifeTries = 0;
+        wake_worker();
     }
     SDL_UnlockMutex(sLock);
     start(NULL);
@@ -960,6 +978,7 @@ void DrRanked_FightStarted(void) {
         sLifeReady = 1; /* again: the process that sent it may be gone (the service takes a repeat) */
         sLifeStarted = 1;
         sLifeTries = 0;
+        wake_worker();
     }
     SDL_UnlockMutex(sLock);
     if (ok) {
@@ -975,8 +994,12 @@ void DrNet_PresenceActive(int on) {
     }
     if (!on && sPresenceOn) {
         sPresenceLeave = 1;
+        wake_worker();
     }
     sPresenceOn = on != 0;
+    if (sPresenceOn && sPresenceAt == 0) {
+        wake_worker();
+    }
     SDL_UnlockMutex(sLock);
 }
 
@@ -1026,6 +1049,7 @@ void DrRanked_FlowAct(int act) {
         }
         sFlowAct = act;
         sFlowNow = 1;
+        wake_worker();
     }
     SDL_UnlockMutex(sLock);
     start(NULL);
@@ -1095,6 +1119,7 @@ int DrRanked_Resume(void) {
     sView.msg = DRMSG_FOUND;
     sFlowAct = sFlowNow = sFlowState = 0;
     sFlowMatch[0] = '\0';
+    wake_worker();
     SDL_UnlockMutex(sLock);
     write_text("dragonnet-next.txt", "0 0 0 0\n");
     write_text("dragonnet-prev.txt", "0 0 0 0\n");
@@ -1106,6 +1131,7 @@ void DrRanked_Open(const char *name) {
     start(name);
     SDL_LockMutex(sLock);
     sRefresh = 1;
+    wake_worker();
     SDL_UnlockMutex(sLock);
 }
 
@@ -1126,6 +1152,7 @@ void DrRanked_Search(const char *name, int mode) {
     sView.state = 1;
     sView.match[0] = sView.code[0] = sView.peer[0] = sRoomPending[0] = '\0';
     sView.msg = DRMSG_SEARCHING;
+    wake_worker();
     SDL_UnlockMutex(sLock);
 }
 
@@ -1143,6 +1170,7 @@ void DrRanked_Cancel(void) {
     sView.msg = DRMSG_NONE;
     sView.match[0] = sView.code[0] = sRoomPending[0] = '\0';
     sWantCancel = 1;
+    wake_worker();
     SDL_UnlockMutex(sLock);
 }
 
@@ -1151,6 +1179,7 @@ void DrRanked_Board(void) {
     SDL_LockMutex(sLock);
     sWantBoard = 1;
     sView.board = 1;
+    wake_worker();
     SDL_UnlockMutex(sLock);
 }
 
@@ -1162,6 +1191,7 @@ void DrRanked_Poll(DrRanked *out) {
     if (sView.profile && !sView.searching && SDL_GetTicks() - lastRefresh > 60000) { /* (the profile kept fresh while shown) */
         lastRefresh = SDL_GetTicks();
         sRefresh = 1;
+        wake_worker();
     }
     SDL_UnlockMutex(sLock);
 }
@@ -1171,6 +1201,7 @@ void DrRanked_SetRoom(const char *code) {
     SDL_LockMutex(sLock);
     if (sWantSearch && sView.role == 1 && strcmp(code, sView.code) != 0) {
         SDL_strlcpy(sRoomPending, code, sizeof(sRoomPending));
+        wake_worker();
     }
     SDL_UnlockMutex(sLock);
 }
@@ -1244,6 +1275,9 @@ void DrNet_BattleFinished(int flags, int reason, int clock) {
     session_write(match, role, mode, 1);
     fprintf(stderr, "dragonnet: ranked result saved: score %d (host's view), digest %s\n", score, digest);
     start(NULL); /* (sent by the thread, now or the next time the online screen is open) */
+    SDL_LockMutex(sLock);
+    wake_worker();
+    SDL_UnlockMutex(sLock);
 }
 
 /* The online session ends. `mine`: this player left (the pause menu, the game closed); 0: the other side went away
@@ -1303,6 +1337,7 @@ void DrChat_Send(const char *text) {
     SDL_LockMutex(sLock);
     if (sChatOutN < 4) {
         SDL_strlcpy(sChatOut[sChatOutN++], clean, sizeof(sChatOut[0]));
+        wake_worker();
     }
     sChat.sending = sChatOutN;
     SDL_UnlockMutex(sLock);

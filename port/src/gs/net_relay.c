@@ -316,18 +316,16 @@ static int same_addr(const struct sockaddr_in *a, const struct sockaddr_in *b) {
    their socket on the game thread during the allocation and hand the relay's answers over through it: before, the
    game thread stayed off the socket for the whole allocation (up to ten rounds of 0.7 s) and the players' packets
    that came meanwhile were read here and thrown away, which held a match still for seconds. */
-int Relay_AllocateVia(int sock, const char *server, const char *username, const char *password, char *out, int size,
-                      int (*recvfn)(uint8_t *buf, int max, struct sockaddr_in *from));
-int Relay_Allocate(int sock, const char *server, const char *username, const char *password, char *out, int size) {
-    return Relay_AllocateVia(sock, server, username, password, out, size, NULL);
-}
-int Relay_AllocateVia(int sock, const char *server, const char *username, const char *password, char *out, int size,
-                      int (*recvfn)(uint8_t *buf, int max, struct sockaddr_in *from)) {
+static int relay_allocate_ex(int sock, const char *server, const char *username, const char *password, char *out, int size,
+                             int (*recvfn)(uint8_t *buf, int max, struct sockaddr_in *from), int (*cancelled)(void)) {
     struct addrinfo hints, *res = NULL;
     char host[128], *colon;
     uint8_t m[768], pkt[768];
     int round, silent = 0, fresh = 1, at = 0;
 
+    if (cancelled != NULL && cancelled()) {
+        return 0;
+    }
     memset(&sR, 0, sizeof(sR));
     SDL_strlcpy(host, server, sizeof(host));
     colon = strrchr(host, ':');
@@ -345,7 +343,7 @@ int Relay_AllocateVia(int sock, const char *server, const char *username, const 
     freeaddrinfo(res);
     SDL_strlcpy(sR.username, username, sizeof(sR.username));
     SDL_strlcpy(sR.password, password, sizeof(sR.password));
-    for (round = 0; round < 10; round++) { /* without the login, with it, and again after a stale nonce or a lost packet */
+    for (round = 0; round < 10 && (cancelled == NULL || !cancelled()); round++) { /* without the login, with it, and again after a stale nonce or a lost packet */
         static const uint8_t udp[4] = {17, 0, 0, 0};
         int waited;
         if (silent == 2 && !sR.haveLogin) {
@@ -368,7 +366,7 @@ int Relay_AllocateVia(int sock, const char *server, const char *username, const 
         if (SDL_getenv("BT3_RELAY_LOG") != NULL) {
             fprintf(stderr, "relay: round %d asked (%d bytes)\n", round, at);
         }
-        for (waited = 0; waited < 700; waited += 10) {
+        for (waited = 0; waited < 700 && (cancelled == NULL || !cancelled()); waited += 10) {
             struct sockaddr_in from;
             socklen_t fromLen = sizeof(from);
             int n = recvfn != NULL ? recvfn(pkt, (int)sizeof(pkt), &from)
@@ -425,6 +423,20 @@ int Relay_AllocateVia(int sock, const char *server, const char *username, const 
         }
     }
     return 0;
+}
+
+int Relay_Allocate(int sock, const char *server, const char *username, const char *password, char *out, int size) {
+    return relay_allocate_ex(sock, server, username, password, out, size, NULL, NULL);
+}
+
+int Relay_AllocateCancelable(int sock, const char *server, const char *username, const char *password, char *out, int size,
+                             int (*cancelled)(void)) {
+    return relay_allocate_ex(sock, server, username, password, out, size, NULL, cancelled);
+}
+
+int Relay_AllocateVia(int sock, const char *server, const char *username, const char *password, char *out, int size,
+                      int (*recvfn)(uint8_t *buf, int max, struct sockaddr_in *from)) {
+    return relay_allocate_ex(sock, server, username, password, out, size, recvfn, NULL);
 }
 
 static void send_permit(int sock, const struct sockaddr_in *peer) {

@@ -35,11 +35,12 @@ using Packet=std::array<unsigned char,512>;
 struct Wire {Packet bytes;Uint64 at;};
 struct Event {int kind=0,pc=-1,dc=-1;unsigned peer=0;bool reliable=false;std::string a,b;std::vector<unsigned char> bytes;Uint64 at=0;};
 struct Service {
-    std::mutex lock;SDL_Thread *thread=nullptr;SDL_Semaphore *wake=nullptr;
-    std::atomic<bool> quit{false};std::atomic<int> status{0},ping{-1};
+    std::mutex lock;SDL_Thread *thread=nullptr;SDL_Semaphore *wake=nullptr,*rxWake=nullptr;
+    std::atomic<bool> quit{false},woken{false},rxWoken{false};std::atomic<int> status{0},ping{-1};
     std::deque<Event> events;std::deque<Packet> requests;std::deque<Wire> incoming;
     std::string descriptor;
-    void notify(){if(wake)SDL_SignalSemaphore(wake);}
+    void notify(){if(wake&&!woken.exchange(true,std::memory_order_acq_rel))SDL_SignalSemaphore(wake);}
+    void notifyRx(){if(rxWake&&!rxWoken.exchange(true,std::memory_order_acq_rel))SDL_SignalSemaphore(rxWake);}
     void event(Event e){std::lock_guard<std::mutex> g(lock);if(quit)return;if(events.size()>=2048){status=-1;return;}events.push_back(std::move(e));notify();}
 } service;
 static std::atomic<unsigned> rpcSerial{1000};
@@ -69,7 +70,7 @@ struct Session {
         service.ping=(int)best;
     }
     Peer *find(unsigned id){for(auto &p:peers)if(p.id==id)return &p;return nullptr;}
-    void emit(const Packet &p,Uint64 at=0){std::lock_guard<std::mutex> g(service.lock);if(service.incoming.size()>=1024){service.status=-1;return;}service.incoming.push_back({p,at?at:SDL_GetTicks()});}
+    void emit(const Packet &p,Uint64 at=0){std::lock_guard<std::mutex> g(service.lock);if(service.incoming.size()>=1024){service.status=-1;service.notifyRx();return;}service.incoming.push_back({p,at?at:SDL_GetTicks()});service.notifyRx();}
     static void RTC_API description(int pc,const char *sdp,const char *kind,void *ptr){auto &p=*static_cast<Peer*>(ptr);if(p.pc!=pc||!sdp||!kind)return;Event e;e.kind=1;e.peer=p.id;e.pc=pc;e.a=kind;e.b=sdp;service.event(std::move(e));}
     static void RTC_API candidate(int pc,const char *value,const char *mid,void *ptr){auto &p=*static_cast<Peer*>(ptr);if(p.pc!=pc||!value||!mid)return;Event e;e.kind=2;e.peer=p.id;e.pc=pc;e.a=value;e.b=mid;service.event(std::move(e));}
     static void RTC_API channel(int pc,int dc,void *ptr){auto &p=*static_cast<Peer*>(ptr);if(p.pc!=pc)return;Event e;e.kind=3;e.peer=p.id;e.pc=pc;e.dc=dc;service.event(std::move(e));}
@@ -272,7 +273,18 @@ struct Session {
                 if(nextTick+step*4<ns)nextTick=ns;
             }
             if(self!=1&&!reordered.empty()&&now-lastReplay>=100){lastReplay=now;if(auto *p=find(1)){Packet packet={};Ttw_Request(packet.data(),replayCommand,epoch);Ttw_Write(packet.data()+12,expected);send(*p,packet,true);}}
-            SDL_WaitSemaphoreTimeout(service.wake,2);
+            Sint32 waitMs=50;
+            if(self==1&&clock&&Kernel_Phase()==TT_FIGHT){
+                Uint64 nsNow=SDL_GetTicksNS();
+                waitMs=nextTick>nsNow?(Sint32)((nextTick-nsNow+999999ULL)/1000000ULL):0;
+                if(waitMs>16)waitMs=16;
+            }else if(negotiating||room.empty()){
+                waitMs=20;
+            }
+            service.woken.store(false,std::memory_order_release);
+            bool hasPending=false;
+            {std::lock_guard<std::mutex> g(service.lock);hasPending=!service.events.empty()||!service.requests.empty();}
+            if(!hasPending&&waitMs>0)SDL_WaitSemaphoreTimeout(service.wake,waitMs);
         }
         for(auto &p:peers)if(p.id)close(p);
         if(queued&&!self)rpc("cancel",Pj::object());
@@ -282,11 +294,18 @@ struct Session {
 static int thread(void*){Session s;s.run();return 0;}
 }
 extern "C" int TagPeer_Open(void){
-    TagPeer_Close();if(!rtc.load()||!TagSignal_Open())return 0;TagSignal_Listen(1,1);service.quit=false;service.status=0;service.ping=-1;
-    service.wake=SDL_CreateSemaphore(0);if(!service.wake)return 0;service.thread=SDL_CreateThread(thread,"BT4 P2P room",nullptr);return service.thread!=nullptr;
+    TagPeer_Close();if(!rtc.load()||!TagSignal_Open())return 0;TagSignal_Listen(1,1);service.quit=false;service.woken=false;service.rxWoken=false;service.status=0;service.ping=-1;
+    service.wake=SDL_CreateSemaphore(0);service.rxWake=SDL_CreateSemaphore(0);if(!service.wake||!service.rxWake){TagPeer_Close();return 0;}service.thread=SDL_CreateThread(thread,"BT4 P2P room",nullptr);return service.thread!=nullptr;
 }
-extern "C" void TagPeer_Close(void){service.quit=true;service.notify();if(service.thread)SDL_WaitThread(service.thread,nullptr);service.thread=nullptr;if(service.wake)SDL_DestroySemaphore(service.wake);service.wake=nullptr;
+extern "C" void TagPeer_Close(void){service.quit=true;service.notify();service.notifyRx();if(service.thread)SDL_WaitThread(service.thread,nullptr);service.thread=nullptr;if(service.wake)SDL_DestroySemaphore(service.wake);service.wake=nullptr;if(service.rxWake)SDL_DestroySemaphore(service.rxWake);service.rxWake=nullptr;
     TagSignal_Listen(1,0);std::lock_guard<std::mutex> g(service.lock);service.events.clear();service.requests.clear();service.incoming.clear();service.descriptor.clear();service.status=0;}
+extern "C" void TagPeer_Wait(int maxMs){
+    if(maxMs<=0)return;
+    {std::lock_guard<std::mutex> g(service.lock);if(!service.incoming.empty()||service.status<0||service.quit)return;}
+    service.rxWoken.store(false,std::memory_order_release);
+    {std::lock_guard<std::mutex> g(service.lock);if(!service.incoming.empty()||service.status<0||service.quit)return;}
+    if(service.rxWake)SDL_WaitSemaphoreTimeout(service.rxWake,(Sint32)maxMs);else SDL_Delay((Uint32)maxMs);
+}
 extern "C" int TagPeer_Send(const unsigned char *packet){if(!packet||!service.thread||service.status<0)return 0;std::lock_guard<std::mutex> g(service.lock);if(service.requests.size()>=256)return 0;
     Packet p;memcpy(p.data(),packet,512);service.requests.push_back(p);service.notify();return 1;}
 extern "C" int TagPeer_Read(unsigned char *packet,uint64_t *at){std::lock_guard<std::mutex> g(service.lock);if(service.incoming.empty())return service.status<0?-1:0;auto f=service.incoming.front();service.incoming.pop_front();memcpy(packet,f.bytes.data(),512);if(at)*at=f.at;return 1;}

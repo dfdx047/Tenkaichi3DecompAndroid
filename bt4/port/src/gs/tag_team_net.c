@@ -898,7 +898,7 @@ void Port_TagPoll(void){
 }
 
 void Port_TagYield(void){
-    if(peer_mode){SDL_Delay(2);return;}
+    if(peer_mode){TagPeer_Wait(4);return;}
     if(!ws_mode){SDL_Delay(4);return;}
 #ifdef _WIN32
     if(!(tag_direct_route&&state.phase==TT_FIGHT&&TagDirect_Pending()))TagWs_Wait(4);

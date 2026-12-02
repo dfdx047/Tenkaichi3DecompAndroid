@@ -2555,6 +2555,71 @@ void Lobby_JoinAddress(const struct sockaddr_in *owner) {
     queue_put(&c);
 }
 
+typedef struct {
+    char host[256];
+    int port;
+    unsigned gen;
+} LobbyDnsReq;
+
+static int sDnsState;
+static unsigned sDnsGen;
+static struct sockaddr_in sDnsAddr;
+
+static int SDLCALL lobby_dns_thread(void *arg) {
+    LobbyDnsReq *req = (LobbyDnsReq *)arg;
+    struct addrinfo hints, *res = NULL;
+    struct sockaddr_in a;
+    int ok = 0;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    memset(&a, 0, sizeof(a));
+    if (getaddrinfo(req->host, NULL, &hints, &res) == 0 && res != NULL) {
+        a.sin_family = AF_INET;
+        a.sin_port = htons((uint16_t)req->port);
+        a.sin_addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
+        freeaddrinfo(res);
+        ok = 1;
+    }
+    SDL_LockSpinlock(&sLock);
+    if (sDnsGen == req->gen && sDnsState == 1) {
+        sDnsAddr = a;
+        sDnsState = ok ? 2 : 3;
+    }
+    SDL_UnlockSpinlock(&sLock);
+    free(req);
+    return 0;
+}
+
+static void join_address_dns_poll(void) {
+    int st;
+    struct sockaddr_in a;
+    SDL_LockSpinlock(&sLock);
+    st = sDnsState;
+    a = sDnsAddr;
+    if (st >= 2) {
+        sDnsState = 0;
+    }
+    SDL_UnlockSpinlock(&sLock);
+    if (st < 2) {
+        return;
+    }
+    if (st == 3) {
+        SDL_strlcpy(sL.error, "That address is not known.", sizeof(sL.error));
+        sL.state = 3;
+        view_update(1);
+        return;
+    }
+    if (NetIo_Open(0) < 0) {
+        SDL_strlcpy(sL.error, "No socket could be opened.", sizeof(sL.error));
+        sL.state = 3;
+        view_update(1);
+        return;
+    }
+    join_address_found(&a);
+    sL.probe = 1;
+}
+
 static void join_address(const char *address, int port) {
     struct sockaddr_in a;
     memset(&sL, 0, sizeof(sL));
@@ -2562,18 +2627,37 @@ static void join_address(const char *address, int port) {
     a.sin_family = AF_INET;
     a.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, address, &a.sin_addr) != 1) {
-        struct addrinfo hints, *res = NULL;
-        memset(&hints, 0, sizeof(hints));
-        hints.ai_family = AF_INET;
-        hints.ai_socktype = SOCK_DGRAM;
-        if (getaddrinfo(address, NULL, &hints, &res) != 0 || res == NULL) {
+        LobbyDnsReq *req = (LobbyDnsReq *)malloc(sizeof(*req));
+        SDL_Thread *t;
+        if (req == NULL) {
             SDL_strlcpy(sL.error, "That address is not known.", sizeof(sL.error));
             sL.state = 3;
             view_update(1);
             return;
         }
-        a.sin_addr = ((struct sockaddr_in *)res->ai_addr)->sin_addr;
-        freeaddrinfo(res);
+        SDL_strlcpy(req->host, address, sizeof(req->host));
+        req->port = port;
+        SDL_LockSpinlock(&sLock);
+        req->gen = ++sDnsGen;
+        sDnsState = 1;
+        SDL_UnlockSpinlock(&sLock);
+        t = SDL_CreateThread(lobby_dns_thread, "lobby-dns", req);
+        if (t == NULL) {
+            SDL_LockSpinlock(&sLock);
+            if (sDnsGen == req->gen) {
+                sDnsState = 0;
+            }
+            SDL_UnlockSpinlock(&sLock);
+            free(req);
+            SDL_strlcpy(sL.error, "That address is not known.", sizeof(sL.error));
+            sL.state = 3;
+            view_update(1);
+            return;
+        }
+        SDL_DetachThread(t);
+        sL.state = 1;
+        view_update(1);
+        return;
     }
     if (NetIo_Open(0) < 0) {
         SDL_strlcpy(sL.error, "No socket could be opened.", sizeof(sL.error));
@@ -2814,6 +2898,7 @@ void Lobby_Pump(void) {
         return; /* (the session's look at the socket does it) */
     }
     queue_run();
+    join_address_dns_poll();
     if (sL.on == 0) {
         view_update(0);
         return;

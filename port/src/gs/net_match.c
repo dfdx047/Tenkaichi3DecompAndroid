@@ -1078,6 +1078,10 @@ static int lan_address(int localPort, char *out, size_t size) {
 
 /* ---- the thread ---- */
 
+static int match_relay_cancelled(void) {
+    return SDL_GetAtomicInt(&sM.cancel) != 0;
+}
+
 static int SDLCALL match_thread(void *arg) {
     char pub[64] = "", lan[64] = "", addrs[160], body[512], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
     int i, n = 0, hosting, searches = 0, again = 0;
@@ -1197,7 +1201,7 @@ again:
                 fprintf(stderr, "relay: the service %s%s\n", SDL_strstr(answer, "\"turn\"") != NULL ? "gave access" : "gave no access: ", why);
             }
             if (SDL_getenv("BT3_NO_RELAY") == NULL && json_str(answer, "server", server, sizeof(server)) && json_str(answer, "username", user, sizeof(user)) &&
-                json_str(answer, "credential", pass, sizeof(pass)) && Relay_Allocate(sM.sock, server, user, pass, relay, sizeof(relay)) && !STOPPED()) {
+                json_str(answer, "credential", pass, sizeof(pass)) && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled) && !STOPPED()) {
                 SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", sM.code, key, addrs, relay);
                 POSTB("addrs", body, answer, sizeof(answer));
                 SDL_strlcpy(relayAddr, relay, sizeof(relayAddr));
@@ -1314,7 +1318,7 @@ again:
                                 int got;
                                 SDL_SetAtomicInt(&sM.sockBusy, 1);
                                 SDL_Delay(80); /* (the lobby is between two looks at the socket by then) */
-                                got = !STOPPED() && Relay_Allocate(sM.sock, server, user, pass, relay, sizeof(relay));
+                                got = !STOPPED() && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
                                 SDL_SetAtomicInt(&sM.sockBusy, 0);
                                 if (got && !STOPPED()) {
                                     char more[512];
@@ -1458,7 +1462,7 @@ lobby:
                         int got;
                         SDL_SetAtomicInt(&sM.sockBusy, 1);
                         SDL_Delay(80); /* (the lobby is between two looks at the socket by then) */
-                        got = !STOPPED() && Relay_Allocate(sM.sock, server, user, pass, relay, sizeof(relay));
+                        got = !STOPPED() && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
                         SDL_SetAtomicInt(&sM.sockBusy, 0);
                         if (got && !STOPPED()) {
                             char more[512];
@@ -1562,6 +1566,8 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     }
     SDL_AddAtomicInt(&sM.gen, 1);
     SDL_SetAtomicInt(&sM.cancel, 0);
+    SDL_SetAtomicInt(&sM.sockBusy, 0);
+    SDL_LockMutex(sM.lock);
     SDL_memset(&sM.st, 0, sizeof(sM.st));
     sM.st.state = 1;
     sM.role = role;
@@ -1587,7 +1593,6 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     } else if (DrNet_Mode() == 0 && SDL_getenv("BT3_MATCH_URL") == NULL) {
         if (DrRanked_Active()) {
             if (DrNet_RankedUrl()[0] == '\0') {
-                SDL_LockMutex(sM.lock);
                 sM.st.state = -1;
                 SDL_strlcpy(sM.st.error, "Ranked is unavailable right now.", sizeof(sM.st.error));
                 SDL_UnlockMutex(sM.lock);
@@ -1600,6 +1605,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     }
     sM.watchCount = 0;
     sM.watchGen++;
+    SDL_UnlockMutex(sM.lock);
     SDL_SetAtomicInt(&sM.relayAsk, 0);
     sM.thread = SDL_CreateThread(match_thread, "bt3-match", (void *)(intptr_t)SDL_GetAtomicInt(&sM.gen));
     if (sM.thread == NULL) {

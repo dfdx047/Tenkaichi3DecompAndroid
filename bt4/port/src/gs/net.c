@@ -2978,7 +2978,7 @@ static void spec_tick(unsigned tick) {
                 said = 1;
                 spec_hold("Waiting for the match...");
             }
-            SDL_DelayNS(500000);
+            net_idle_wait();
         }
         if (said) {
             Port_UiBanner(NULL, 0);
@@ -3605,7 +3605,25 @@ int Port_NetSessionsEnded(void) {
     return sSessionsEnded;
 }
 
+static void net_session_free_logs(void) {
+    free(sLog);
+    sLog = NULL;
+    sLogN = 0;
+    sLogCap = 0;
+    free(sNotesSure.v);
+    free(sNotesSure.has);
+    sNotesSure.v = NULL;
+    sNotesSure.has = NULL;
+    sNotesSure.cap = 0;
+    free(sNotesOwn.v);
+    free(sNotesOwn.has);
+    sNotesOwn.v = NULL;
+    sNotesOwn.has = NULL;
+    sNotesOwn.cap = 0;
+}
+
 void Port_NetSessionEnd(void) {
+    net_session_free_logs();
     sSessionsEnded++;
 #ifdef __ANDROID__
     Bt4Profile_SessionEnd();

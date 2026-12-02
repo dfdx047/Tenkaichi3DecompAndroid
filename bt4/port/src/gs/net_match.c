@@ -51,6 +51,8 @@ static int supabase_discovery(void){return 0;}
 static int supabase_discovery(void){const char *override=SDL_getenv("BT3_MATCH_URL");return !override||!override[0];}
 #endif
 
+extern volatile int gPortInBackground; /* gs_gpu.c */
+
 static struct {
     SDL_Mutex *lock;
     SDL_Thread *thread;
@@ -67,6 +69,33 @@ static struct {
     int watchCount, watchGen;
     SDL_AtomicInt relayAsk, relayGen;      /* a lobby's owner: a relay address is wanted; how many it has got */
 } sM;
+
+static int bt4_match_wait(Uint32 activeMs, int cancelAfterThreeMinutes, int gen, int breakOnRelayAsk) {
+    Uint64 start = SDL_GetTicks(), bgSince = 0;
+    Uint32 targetMs = gPortInBackground ? 15000u : activeMs;
+    while (SDL_GetTicks() - start < targetMs) {
+        if (SDL_GetAtomicInt(&sM.cancel) || SDL_GetAtomicInt(&sM.gen) != gen) {
+            return 0;
+        }
+        if (breakOnRelayAsk && SDL_GetAtomicInt(&sM.relayAsk) == 1) {
+            return 1;
+        }
+        if (gPortInBackground) {
+            targetMs = 15000u;
+            if (bgSince == 0) {
+                bgSince = SDL_GetTicks();
+            }
+            if (cancelAfterThreeMinutes && SDL_GetTicks() - bgSince >= 180000u) {
+                return -1;
+            }
+        } else {
+            bgSince = 0;
+            targetMs = activeMs;
+        }
+        SDL_Delay(100);
+    }
+    return 1;
+}
 
 /* The spectators of a poll's answer: "watchers":[["a:p","seen=a"],["b:q"]]. Kept when they changed. */
 static void json_watchers(const char *json) {
@@ -661,7 +690,7 @@ static int supabase_match_loop(const char *name,const char *addrs){
 
 static int SDLCALL match_thread(void *arg) {
     char pub[64] = "", alternate[64] = "", lan[64] = "", addrs[192], body[512], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
-    int i, n = 0, hosting, searches = 0, again = 0;
+    int i, n = 0, hosting, searches = 0, again = 0, gen = (int)(intptr_t)arg;
     Uint64 began = SDL_GetTicks(); /* (a quick match: when the search began, for `waited`) */
 
     SDL_SetTLS(&sMine, arg, NULL);
@@ -801,12 +830,12 @@ again:
         SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"%s}", sM.code, key, sM.watch ? ",\"watch\":true" : "");
         Uint64 searched = SDL_GetTicks();
         for (i = 0; i < 165 && !STOPPED(); i++) { /* a room lasts ten minutes */
-            int k;
-            /* asked every two seconds in the first minute, every four after it (the service's daily requests) */
-            for (k = 0; k < (i < 30 ? 20 : 40) && !STOPPED(); k++) {
-                SDL_Delay(100);
+            int waitRes = bt4_match_wait(i < 30 ? 2000u : 4000u, 1, gen, 0);
+            if (waitRes < 0) {
+                set_state(-1, "The search was cancelled while the app was in the background.");
+                break;
             }
-            if (STOPPED()) {
+            if (waitRes == 0 || STOPPED()) {
                 break;
             }
             if (sM.role == 3 && again > 0 && SDL_GetTicks() - searched >= (Uint64)again * 1000) {
@@ -1001,9 +1030,8 @@ lobby:
     {
         int first = 1;
         while (!STOPPED()) {
-            int w;
-            for (w = 0; w < (first ? 1 : 40) && !STOPPED() && SDL_GetAtomicInt(&sM.relayAsk) != 1; w++) {
-                SDL_Delay(100);
+            if (bt4_match_wait(first ? 100u : 4000u, 0, gen, 1) <= 0) {
+                break;
             }
             first = 0;
             if (STOPPED()) {
@@ -1058,9 +1086,8 @@ keep:
        service's requests a day: 720 an hour of match). */
     SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"watch\":true,\"keep\":true}", sM.code, key);
     while (!STOPPED()) {
-        int w;
-        for (w = 0; w < 50 && !STOPPED(); w++) {
-            SDL_Delay(100);
+        if (bt4_match_wait(5000u, 0, gen, 0) <= 0) {
+            break;
         }
         if (STOPPED()) {
             break;
@@ -1089,8 +1116,8 @@ joined:
         SDL_UnlockMutex(sM.lock);
         SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
         for (round = 0; round < 11 && !STOPPED(); round++) {
-            for (w = 0; w < (round == 0 ? 30 : 20) && !STOPPED(); w++) {
-                SDL_Delay(100);
+            if (bt4_match_wait(round == 0 ? 3000u : 2000u, 0, gen, 0) <= 0) {
+                break;
             }
             if (STOPPED() || !http_post("poll", body, answer, sizeof(answer))) {
                 continue;

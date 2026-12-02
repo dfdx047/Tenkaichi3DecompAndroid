@@ -40,13 +40,13 @@ struct Job{unsigned serial=0;std::string op;Dj args;unsigned session=0;int tries
 constexpr int kTries=4;
 struct State{
     std::mutex lock,lifecycle;SDL_Thread *thread=nullptr;SDL_Semaphore *wake=nullptr;
-    std::atomic<bool> quit{false};std::atomic<int> status{0},pace{2};
+    std::atomic<bool> quit{false},woken{false};std::atomic<int> status{0},pace{2};
     bool listening=false;unsigned session=0;std::deque<Job> jobs;std::deque<std::string> events;
     std::string key,url;int version=kVersion;
     /* counts of the quick queues (the menu's) */
     std::string countsContent;Uint64 countsAsked=0,countsAt=0;int counts[3]={0,0,0};bool countsKnown=false;
 } dn;
-void wake(){if(dn.wake)SDL_SignalSemaphore(dn.wake);}
+void wake(){if(dn.wake&&!dn.woken.exchange(true,std::memory_order_acq_rel))SDL_SignalSemaphore(dn.wake);}
 void emit(const Dj &j){
     std::string text=j.dump();if(text.size()>24576)return;
     std::lock_guard<std::mutex> g(dn.lock);if(!dn.listening)return;
@@ -146,8 +146,11 @@ int entry(void*){
                 continue;
             }
         }
-        Uint64 wait=active&&listening?(nextPoll>now?nextPoll-now:0):100;
-        SDL_WaitSemaphoreTimeout(dn.wake,(Sint32)(wait>100?100:wait));
+        Uint64 wait=active&&listening?(nextPoll>now?nextPoll-now:0):1000;
+        if(retry>now&&retry-now<wait)wait=retry-now;
+        dn.woken.store(false,std::memory_order_release);
+        bool hasJob=false;{std::lock_guard<std::mutex> g(dn.lock);hasJob=!dn.jobs.empty()&&now>=retry;}
+        if(!hasJob&&wait>0)SDL_WaitSemaphoreTimeout(dn.wake,(Sint32)(wait>1000?1000:wait));
     }
     return 0;
 }
@@ -194,7 +197,7 @@ extern "C" void TagSignal_Listen(int consumer,int enabled){
 #endif
     if(consumer!=1)return;
     std::lock_guard<std::mutex> g(dn.lock);
-    if(enabled){dn.listening=true;return;}
+    if(enabled){dn.listening=true;wake();return;}
     /* closed: its answers and events go, so does its work (its leave and cancel stay) */
     dn.listening=false;dn.events.clear();++dn.session;dn.pace=2;
     for(auto it=dn.jobs.begin();it!=dn.jobs.end();)if(it->op!="leave"&&it->op!="cancel")it=dn.jobs.erase(it);else ++it;
