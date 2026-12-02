@@ -716,11 +716,11 @@ s32 PortScreen_Main(void) {
     if (gMenuArc5 == NULL) {
         gMenuArc5 = File_LoadSync(gProgress->baseFile, NULL, 0);
     }
-    {   /* Tag Team's screens: at least 4x, as Dragon Net's (menu/port_tbo.c sets its own) */
+    {   /* Tag Team's screens: at least 3x (at 4x, mobile GPUs drop to 50% / 30 FPS) */
         extern void GsDraw_ScreenScaleFloor(int floor4); /* port/src/gs/gs_draw.c */
 
         if (screen == PORT_SCREEN_TAG_TEAM || screen == PORT_SCREEN_TAG_ONLINE || screen == PORT_SCREEN_TAG_LOBBY) {
-            GsDraw_ScreenScaleFloor(16);
+            GsDraw_ScreenScaleFloor(12);
         }
     }
     switch (screen) {
@@ -748,7 +748,7 @@ s32 PortScreen_Main(void) {
           if(!result && PortTbo_QuickTake()) {
               extern void GsDraw_ScreenScaleFloor(int floor4); /* port/src/gs/gs_draw.c */
 
-              GsDraw_ScreenScaleFloor(16);
+              GsDraw_ScreenScaleFloor(12);
               TagNet_Party(0);TagNet_Enable(1);result=TagNet_Room();
               if(result==1)Port_TagOnlineSetup();else {result=0;TagMenu_Request(1);gProgress->mode=4;}
               break;

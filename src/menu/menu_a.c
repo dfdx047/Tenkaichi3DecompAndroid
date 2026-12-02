@@ -1123,10 +1123,10 @@ void MainMenu_Draw(void) {
     }
 #endif
 #ifdef PORT
-    {   /* Tag Team's own pages: at least 4x whatever the player's resolution, as Dragon Net's screens */
+    {   /* Tag Team's own pages: at least 3x (at 4x + dual MPEG-1, mobile GPUs drop to 50% / 30 FPS) */
         extern void GsDraw_ScreenScaleFloor(int floor4); /* port/src/gs/gs_draw.c */
 
-        GsDraw_ScreenScaleFloor(tagPage ? 16 : 0);
+        GsDraw_ScreenScaleFloor(tagPage ? 12 : 0);
     }
     sIconCount = 0;
 #endif

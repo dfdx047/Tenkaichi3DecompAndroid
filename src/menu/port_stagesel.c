@@ -326,10 +326,12 @@ static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
     id = STG_PIC_00 + stage;
     return Port_TboArtState(id) > 0 ? id : -1;
 }
-static void Ss_Ask(s32 id) { /* the picture read now, before it is shown (a dot, alpha 1: as the storm's) */
+static s32 Ss_Ask(s32 id) { /* the picture read now, before it is shown (a dot, alpha 1: as the storm's) */
     if (id >= 0 && Port_TboArtState(id) == 0) {
         Ps_SpriteScreen(id, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.01f, 0.01f, PS_PLAIN, 1);
+        return 1;
     }
+    return 0;
 }
 
 /* The part of the stage's picture a box of this shape shows (the picture is 4:3 on the screen, in the upper 448 of
@@ -865,15 +867,15 @@ void PortStageSel_Draw(void) {
             since = 0.0f;
         }
     }
-    /* the pictures about to be shown, asked for first (under everything) */
-    Ss_Ask(STG_SCOUTER);
-    for (k = -3; k <= 3; k++) {
-        if (sListN > 0) {
-            s32 cell = sList[((sCur + k) % sListN + sListN) % sListN];
+    /* the pictures about to be shown, asked for at most 1 per frame so PNG decode does not stall for ~160ms */
+    if (!Ss_Ask(STG_SCOUTER) && sListN > 0) {
+        static const s32 kOrder[7] = {0, 1, -1, 2, -2, 3, -3};
+        for (k = 0; k < 7; k++) {
+            s32 cell = sList[((sCur + kOrder[k]) % sListN + sListN) % sListN];
             s32 id = sV.ids[cell];
 
-            if (id >= 0 && id < SS_STAGES) {
-                Ss_Ask(STG_PIC_00 + id);
+            if (id >= 0 && id < SS_STAGES && Ss_Ask(STG_PIC_00 + id)) {
+                break;
             }
         }
     }

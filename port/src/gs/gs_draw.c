@@ -3392,7 +3392,15 @@ void GsDraw_ScreenScaleCap(int cap4) {
 /* The redesigned online screens open (floor4 > 0, in quarters) or close (0): see sScreenFloor4. menu/port_tbo.c. */
 void GsDraw_ScreenScaleFloor(int floor4) {
     int had = sScreenCap4 || sScreenFloor4;
-    if (floor4 > 0 && !sScreenFloor4) {
+#ifdef __ANDROID__
+    if (floor4 > 0) {
+        int maxFloor = Port_Setting("dr_lite", 0) != 0 ? 8 : 12;
+        if (floor4 > maxFloor) {
+            floor4 = maxFloor;
+        }
+    }
+#endif
+    if (floor4 > 0 && floor4 != sScreenFloor4) {
         sScreenFloor4 = floor4;
         screen_scale_limits(had);
     } else if (floor4 <= 0 && sScreenFloor4) {
