@@ -18,11 +18,39 @@ async function roomsSchema(env) {
     roomsReady = true;
 }
 
+const CASUAL_ORIGIN = "https://bt4-casual.bt4casual-worker.workers.dev";
+const CASUAL_ALWAYS = new Set(["/v1/presence", "/v1/tag", "/v1/host", "/v1/queues"]);
+const CODE_PATHS = new Set(["/v1/join", "/v1/poll", "/v1/watch", "/v1/addrs", "/v1/leave", "/v1/relay"]);
+
+async function proxyCasual(url, raw, request) {
+    const headers = { "content-type": request.headers.get("content-type") || "application/json" };
+    const ip = request.headers.get("CF-Connecting-IP");
+    if (ip) headers["CF-Connecting-IP"] = ip;
+    return fetch(CASUAL_ORIGIN + url.pathname + url.search, { method: "POST", headers, body: raw });
+}
+
 export default {
     async fetch(request, env, ctx) {
         const url = new URL(request.url);
         if (request.method === "GET" && url.pathname === "/v1/health") {
             return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
+        }
+        if (request.method === "POST") {
+            if (CASUAL_ALWAYS.has(url.pathname)) {
+                return proxyCasual(url, await request.text(), request);
+            }
+            if (url.pathname === "/v1/quick" || CODE_PATHS.has(url.pathname)) {
+                const raw = await request.text();
+                let body = null;
+                try { body = JSON.parse(raw); } catch {}
+                const toCasual =
+                    (url.pathname === "/v1/quick" && body && body.queue !== "D20") ||
+                    (CODE_PATHS.has(url.pathname) && body && typeof body.code === "string" && body.code.trim().toUpperCase().startsWith("C"));
+                if (toCasual) {
+                    return proxyCasual(url, raw, request);
+                }
+                request = new Request(request.url, { method: request.method, headers: request.headers, body: raw });
+            }
         }
         if (PROFILE_PATHS.has(url.pathname)) {
             return profileFetch(request, env);

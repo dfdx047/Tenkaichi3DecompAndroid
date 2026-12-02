@@ -425,7 +425,11 @@ async function joinRoom(env, room, ip, addrs, name, region = null) {
 async function makeRoom(env, ip, now, v, name, addrs, queue, who, wantRelay, lobby = false, loc = null) {
     const key = randomText(24, ALPHABET);
     for (let attempt = 0; attempt < 5; attempt++) {
-        const code = randomText(6, ALPHABET);
+        let code = env.CODE_PREFIX ? env.CODE_PREFIX + randomText(5, ALPHABET) : randomText(6, ALPHABET);
+        if (!env.CODE_PREFIX && env.EXCLUDE_PREFIX && code.startsWith(env.EXCLUDE_PREFIX)) {
+            const first = ALPHABET.replace(env.EXCLUDE_PREFIX, "");
+            code = randomText(1, first) + code.slice(1);
+        }
         try {
             let placed = false;
             if (loc !== null) { // (a database without the column: the room is made without its place, as before)
