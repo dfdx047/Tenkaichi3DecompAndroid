@@ -13,6 +13,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -264,10 +265,10 @@ class GameDataInstaller(
     }
 
     private fun sha1(data: ByteArray): String =
-        MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     private fun sha256(data: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     companion object {
         /** Why a file is not a disc image, from its first bytes: a compressed archive or disc format (the players sent

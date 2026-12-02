@@ -1736,7 +1736,13 @@ static int ml_read_one(MlCtx *c, const char *dataDir, int i, int anyDisc) {
     uint8_t *data;
     long size;
 
-    snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", dataDir, kMlFiles[i].number);
+    /* Native BT4 uses pzs4us1/ with its own artwork in the same menu archive slots. */
+    snprintf(path, sizeof(path), "%s/pzs4us1/%05d.bin", dataDir, kMlFiles[i].number);
+    if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+        anyDisc = 1;
+    } else {
+        snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", dataDir, kMlFiles[i].number);
+    }
     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || (fp = fopen(path, "rb")) == NULL) {
         ml_fail(c, "%s is missing (the game data of the USA release, SLUS-21678, is needed)", path);
         return MENU_LABELS_OTHER_DISC;

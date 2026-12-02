@@ -280,7 +280,7 @@ def link_cmd(objs, extra, out=None, base=None):
         "-static-libstdc++",
         str(SYSROOT / f"usr/lib/aarch64-linux-android/{API}/crtend_so.o"),
         f"-Wl,--image-base={base:#x}", "-Wl,--no-dynamic-linker", "-Wl,--export-dynamic", "-Wl,--hash-style=both",
-        "-Wl,-z,max-page-size=16384", "-Wl,--wrap=main", "-Wl,--wrap=Progress_Main", "-Wl,--defsym=D_3BE71C=0x3BE71C",
+        "-Wl,-z,max-page-size=16384", "-Wl,-z,noexecstack", "-Wl,--wrap=main", "-Wl,--wrap=Progress_Main", "-Wl,--defsym=D_3BE71C=0x3BE71C",
         "-Wl,--unresolved-symbols=report-all", "-Wl,--error-limit=0", f"-Wl,-Map={EXE}.map", "-Wl,--build-id=sha1"]
 
 
@@ -547,7 +547,7 @@ def adrenotools():
         if r.returncode:
             print("adrenotools: FAILED", rel, r.stderr[:1200])
             return False
-    link = [CLANG.replace("/clang", "/clang++")] + TARGET + ["-shared", "-static-libstdc++", f"-L{rtdir()}", "-Wl,-z,max-page-size=16384"]
+    link = [CLANG.replace("/clang", "/clang++")] + TARGET + ["-shared", "-static-libstdc++", f"-L{rtdir()}", "-Wl,-z,max-page-size=16384", "-Wl,-z,noexecstack"]
     r = run(link + ["-o", str(OUT / "libhook_impl.so"), str(obj / "hook_impl.o"), str(obj / "ns.o"), str(obj / "soname.o"),
                     "-llog", "-ldl", "-landroid"])
     if r.returncode:
@@ -569,7 +569,7 @@ def loader():
     r = run([CLANG.replace("/clang", "/clang++")] + TARGET + ["-shared", "-fPIC", "-O2", "-Wall", "-x", "c", str(APP / "cpp/loader.c"), "-x", "none",
                                 f"-I{ADRENO}/include", str(obj / "driver.o"), str(obj / "bcenabler.o"), str(obj / "bcpatch.o"),
                                 str(obj / "ns.o"), str(obj / "soname.o"), "-o", str(OUT / "libmain.so"), "-static-libstdc++",
-                                f"-L{rtdir()}", "-llog", "-ldl", "-landroid", "-Wl,-z,max-page-size=16384", "-Wl,--build-id=sha1"])
+                                f"-L{rtdir()}", "-llog", "-ldl", "-landroid", "-Wl,-z,max-page-size=16384", "-Wl,-z,noexecstack", "-Wl,--build-id=sha1"])
     print("loader:", "OK" if r.returncode == 0 else "FAILED\n" + r.stderr[:1500])
     return r.returncode == 0
 

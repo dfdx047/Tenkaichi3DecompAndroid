@@ -251,8 +251,12 @@ static void *ut_worker(void *arg) {
     for (i = 0; i < (int)(sizeof(kUtTextFiles) / sizeof(kUtTextFiles[0])); i++) {
         uint8_t *data;
         UtBuf b;
-        if (snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", job->data, kUtTextFiles[i]) >= (int)sizeof(path)) continue;
+        if (snprintf(path, sizeof(path), "%s/pzs4us1/%05d.bin", job->data, kUtTextFiles[i]) >= (int)sizeof(path)) continue;
         data = ut_read(path, &size);
+        if (data == NULL) {
+            if (snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", job->data, kUtTextFiles[i]) >= (int)sizeof(path)) continue;
+            data = ut_read(path, &size);
+        }
         if (data == NULL) continue;
         b.p = data; b.n = size; w.file = kUtTextFiles[i];
         { char id[32]; snprintf(id, sizeof(id), "pzs3us1/%05d", w.file); ut_walk(&w, b, id, 0); }

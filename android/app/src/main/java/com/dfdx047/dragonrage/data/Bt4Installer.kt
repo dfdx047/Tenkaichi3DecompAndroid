@@ -10,6 +10,8 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,6 +44,11 @@ class Bt4Installer(
         // image again (the install replaces gamedata/; the saves are elsewhere and stay).
         if (lines.none { it.startsWith("language=") } || !File(paths.gameData, "pzs4us0").isDirectory) {
             return InstallState.NotInstalled
+        }
+        // Earlier 1.1.0 builds formatted "%05d.bin" with the default Locale, producing Arabic-Indic digits (e.g.
+        // "٠٠٠٠٤.bin") on Arabic/Persian/Urdu devices. Repair those filenames in the background once if needed.
+        if (File(paths.gameData, "pzs4us1").isDirectory && !File(paths.gameData, "pzs4us1/00004.bin").exists()) {
+            repairLocalizedFilenamesAsync(paths.gameData)
         }
         val files = lines.firstOrNull { it.startsWith("files=") }?.substringAfter('=')?.toIntOrNull() ?: 0
         val bytes = lines.firstOrNull { it.startsWith("bytes=") }?.substringAfter('=')?.toLongOrNull() ?: 0L
@@ -85,7 +92,7 @@ class Bt4Installer(
                     throw GameDataInstaller.Stop(context.getString(R.string.bt4_err_not_bt4, GameDataInstaller.foundInImage(context, iso)))
                 }
                 val db = iso.read(index.offset, index.size.toInt())
-                val sha1 = MessageDigest.getInstance("SHA-1").digest(db).joinToString("") { "%02x".format(it) }
+                val sha1 = MessageDigest.getInstance("SHA-1").digest(db).joinToString("") { "%02x".format(Locale.ROOT, it) }
                 language = when (sha1) {
                     INDEX_SHA1_EN -> "en"
                     INDEX_SHA1_ES -> "es"
@@ -114,7 +121,7 @@ class Bt4Installer(
                         var len = sectors * SECTOR
                         if (pos + len > afs.size) len = afs.size - pos
                         from += (afs.offset + pos) to len
-                        to += "pzs4us$n/%05d.bin".format(i)
+                        to += "pzs4us$n/%05d.bin".format(Locale.ROOT, i)
                         pos += sectors * SECTOR
                     }
                 }
@@ -156,7 +163,7 @@ class Bt4Installer(
                         }
                     }
                     if (len != (t.size[k].toLong() and 0xFFFFFFFFL) || crc.value != (t.crc[k].toLong() and 0xFFFFFFFFL)) {
-                        ActivityLog.warn("iso", "bt4: $name: $len bytes CRC %08X, the table has %d bytes CRC %08X".format(crc.value, t.size[k], t.crc[k]))
+                        ActivityLog.warn("iso", "bt4: $name: $len bytes CRC %08X, the table has %d bytes CRC %08X".format(Locale.ROOT, crc.value, t.size[k], t.crc[k]))
                         part.deleteRecursively()
                         throw GameDataInstaller.Stop(context.getString(R.string.bt4dec_err_file, name))
                     }
@@ -207,6 +214,51 @@ class Bt4Installer(
     companion object {
         const val ELF = "SLUS_219.78"
         private const val SECTOR = 2048L
+        private val repairingLocalized = AtomicBoolean(false)
+
+        private fun repairLocalizedFilenamesAsync(gameData: File) {
+            if (!repairingLocalized.compareAndSet(false, true)) return
+            Thread({
+                try {
+                    var renamed = 0
+                    for (n in 0 until 4) {
+                        val dir = File(gameData, "pzs4us$n")
+                        val entries = dir.listFiles() ?: continue
+                        for (f in entries) {
+                            val name = f.name
+                            if (!name.endsWith(".bin") || name.length < 5) continue
+                            var nonAscii = false
+                            val sb = StringBuilder(name.length)
+                            for (i in 0 until name.length - 4) {
+                                val ch = name[i]
+                                if (ch in '0'..'9') {
+                                    sb.append(ch)
+                                } else {
+                                    val digit = Character.getNumericValue(ch)
+                                    if (digit in 0..9) {
+                                        sb.append(('0'.code + digit).toChar())
+                                        nonAscii = true
+                                    } else {
+                                        nonAscii = false
+                                        break
+                                    }
+                                }
+                            }
+                            if (nonAscii) {
+                                sb.append(".bin")
+                                val dst = File(dir, sb.toString())
+                                if (!dst.exists() && f.renameTo(dst)) renamed++
+                            }
+                        }
+                    }
+                    if (renamed > 0) {
+                        ActivityLog.info("iso", "bt4: repaired $renamed localized partition filenames to ASCII digits")
+                    }
+                } finally {
+                    repairingLocalized.set(false)
+                }
+            }, "bt4-filename-repair").start()
+        }
         /** BIN/DBZ4.BIN of Beta 14 Rev2 (port/setup/native.cpp, step_data). */
         const val INDEX_SHA1_EN = "145837274421c39ae7eedc3fa1b697d4212541c2"
         const val INDEX_SHA1_ES = "989ee93cbd31508717bc245793c1e89c50109e0f"

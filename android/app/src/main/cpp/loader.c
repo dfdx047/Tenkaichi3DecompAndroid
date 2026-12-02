@@ -203,6 +203,7 @@ static void name_of(uintptr_t pc, char *out, size_t size) {
 }
 
 static void *sEngine;
+static volatile int sOnlineBackground;
 
 /* ---- Early reservation of the game's fixed addresses.
    The engine needs fixed places below 4 GB (its own code at 0x03000000, the PS2 heap from 0x003BE000, the game
@@ -689,7 +690,23 @@ static VkResult VKAPI_CALL create_pipes(VkDevice device, VkPipelineCache cache, 
         ours = cache != VK_NULL_HANDLE;
     }
     r = sRealCreatePipes(device, cache, count, infos, alloc, out);
-    if (ours && r == VK_SUCCESS) {
+    if (r != VK_SUCCESS && ours) {
+        say("vkCreateGraphicsPipelines failed with pipeline cache (VkResult=%d); retrying without cache", (int)r);
+        r = sRealCreatePipes(device, VK_NULL_HANDLE, count, infos, alloc, out);
+        if (r == VK_SUCCESS) {
+            pthread_mutex_lock(&sCacheSaveLock);
+            if (sCache != VK_NULL_HANDLE) {
+                sRealDestroyCache(device, sCache, NULL);
+                sCache = VK_NULL_HANDLE;
+            }
+            pthread_mutex_unlock(&sCacheSaveLock);
+            say("pipeline cache disabled after driver rejected cached pipeline creation");
+            return r;
+        }
+    }
+    if (r != VK_SUCCESS) {
+        say("vkCreateGraphicsPipelines failed (VkResult=%d, count=%u)", (int)r, count);
+    } else if (ours) {
         pthread_mutex_lock(&sCacheLock);
         sCacheMade += count;
         sCacheLast = now_ms();
@@ -825,6 +842,7 @@ static void custom_driver(const char *libdir, const char *driverDir, const char 
     }
     snprintf(self, sizeof(self), "%s/libmain.so", libdir);
     setenv("SDL_VULKAN_LIBRARY", self, 1);
+    setenv("BT3_CUSTOM_DRIVER", "1", 1);
     say("custom GPU driver: %s%s", drv, driverLib);
 }
 
@@ -1114,6 +1132,12 @@ int SDL_main(int argc, char *argv[]) {
         }
         sVBlanks = (unsigned *)dlsym(handle, "gPortVBlanks");
         sEngine = handle;
+        if (sOnlineBackground) {
+            volatile int *bg = (volatile int *)dlsym(handle, "gPortInBackground");
+            if (bg != NULL) {
+                *bg = 1;
+            }
+        }
         if (getenv("BT3_WATCHDOG") != NULL && strcmp(getenv("BT3_WATCHDOG"), "0") != 0) { /* (off unless asked for) */
             pthread_t th;
             pthread_create(&th, NULL, watchdog, NULL);
@@ -1131,6 +1155,32 @@ int SDL_main(int argc, char *argv[]) {
 /* ---- The on-screen controller (com.dfdx047.dragonrage.engine.TouchBridge): its state into the engine's pad
    (gs_input.c), and whether the engine's own menu is open (then the controller steps aside). */
 #include <jni.h>
+
+static void apply_online_background(JNIEnv *env, jobject self, int paused) {
+    if (sEngine == NULL) {
+        return;
+    }
+    if (env != NULL) {
+        void (*fn)(JNIEnv *, jobject, jboolean) =
+            (void (*)(JNIEnv *, jobject, jboolean))dlsym(sEngine, "Java_com_dfdx047_dragonrage_engine_GameActivity_nativeSetOnlineBackground");
+        if (fn != NULL) {
+            fn(env, self, paused ? JNI_TRUE : JNI_FALSE);
+            return;
+        }
+    }
+    {
+        volatile int *bg = (volatile int *)dlsym(sEngine, "gPortInBackground");
+        if (bg != NULL) {
+            *bg = paused ? 1 : 0;
+        }
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_GameActivity_nativeSetOnlineBackground(JNIEnv *env, jobject self, jboolean paused) {
+    int p = paused == JNI_TRUE ? 1 : 0;
+    sOnlineBackground = p;
+    apply_online_background(env, self, p);
+}
 
 JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeSetPad(JNIEnv *env, jclass cls, jint buttons, jint lx, jint ly,
                                                                                    jint rx, jint ry) {

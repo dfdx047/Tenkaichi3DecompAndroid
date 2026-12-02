@@ -178,4 +178,4 @@ if(EXISTS "${BT2_GENERATION_DIR}/overlays.cmake")
 endif()
 
 target_link_libraries(bt2-entry-probe PRIVATE log android dl m)
-target_link_options(bt2-entry-probe PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections" "-Wl,--build-id=sha1" "-Wl,--no-undefined")
+target_link_options(bt2-entry-probe PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,noexecstack" "-Wl,--gc-sections" "-Wl,--build-id=sha1" "-Wl,--no-undefined")

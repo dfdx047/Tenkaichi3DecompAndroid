@@ -163,7 +163,7 @@ static int slot_of(const char *rel) {
             }
         }
         if (repeats <= 3 || (repeats & (repeats - 1)) == 0) {
-            fprintf(stderr, "bt3: file not found: %s%s\n", path,
+            fprintf(stderr, "bt3: file not found: %s (%s)%s\n", path, strerror(errno),
                     repeats > 3 ? " (asked for again and again: the game data does not have it)" : "");
         }
         return -1;
