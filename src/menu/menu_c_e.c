@@ -1204,6 +1204,22 @@ static void CharSel_PortStageFrame(void) {
     s.bgmPlaying = gCharSel->stage->bgmPlaying;
     s.leaving = (gCharSel->flags & CHARSEL_LEAVING) != 0;
     s.online = Port_NetActive() || Port_NetSession();
+    s.noMusic = 0;
+    {
+        s32 k;
+
+        for (k = 0; k < 2; k++) {
+            CharSelSide *sd = gCharSel->side[k];
+            s32 chara = sd->state == CHARSEL_ST_DONE ? sd->picked : sd->chara;
+
+            memset(s.team[k], 0, sizeof(s.team[k]));
+            s.teamCount[k] = 1;
+            s.team[k][0].file = chara >= 0 && chara < MCHR_RANDOM ? Port_SkinFile(chara, gPortSelSkin[k], 10, 0) : -1;
+            PortCharSel_Name(s.team[k][0].name, sizeof(s.team[k][0].name), gCharSel->nameText, chara, gPortSelSkin[k], k);
+        }
+        s.role[0] = gCharSel->players == 2 ? SS_ROLE_CPU : SS_ROLE_P1;
+        s.role[1] = gCharSel->players == 1 ? SS_ROLE_P2 : SS_ROLE_CPU;
+    }
     PortStageSel_Frame(&s);
 }
 

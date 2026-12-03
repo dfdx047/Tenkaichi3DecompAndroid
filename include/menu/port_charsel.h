@@ -52,5 +52,6 @@ s32 PortCharSel_NetSide(s32 fallback);
 s32 PortCharSel_FormRowSize(s32 count, s32 split, s32 team);
 /* The form above or below this one in that list; -1 if the list has one row. */
 s32 PortCharSel_FormOtherRow(s32 count, s32 form, s32 split, s32 team);
+void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 side);
 #endif
 #endif

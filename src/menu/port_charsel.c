@@ -1,6 +1,7 @@
 #include "common.h"
 #include "menu/menu_a.h"
 #include "menu/port_charsel.h"
+#include "menu/port_mods.h"
 #include "menu/port_screen.h"
 #include "menu/menu_g.h"
 #include "sys/pad.h"
@@ -163,6 +164,35 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
         } else if (c == '>') {
             tag = 0;
         } else if (tag) {
+        } else if (c == '\n' || c == '\r') {
+            out[len++] = ' ';
+        } else if (c < 0x80) {
+            out[len++] = (char)c;
+        } else if (c < 0x800) {
+            out[len++] = (char)(0xC0 | (c >> 6));
+            out[len++] = (char)(0x80 | (c & 0x3F));
+        } else {
+            out[len++] = (char)(0xE0 | (c >> 12));
+            out[len++] = (char)(0x80 | ((c >> 6) & 0x3F));
+            out[len++] = (char)(0x80 | (c & 0x3F));
+        }
+    }
+    out[len] = 0;
+}
+
+/* A fighter's name for the stage screen (menu/port_stagesel.c): the added skin's own, else the character's. */
+void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 side) {
+    u16 *own = code >= 8 ? PortMods_SkinName(code, 0, side, table) : NULL;
+    s32 len = 0;
+
+    if (own == NULL) {
+        Cs_Line(out, cap, (u32 *)table, chara);
+        return;
+    }
+    for (; *own != 0 && len < cap - 4; own++) {
+        u32 c = *own;
+
+        if (c == 0xFEFF) {
         } else if (c == '\n' || c == '\r') {
             out[len++] = ' ';
         } else if (c < 0x80) {

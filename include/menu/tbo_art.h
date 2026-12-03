@@ -165,7 +165,8 @@
     X(STG_PIC_31, "stg_31") \
     X(STG_PIC_32, "stg_32") \
     X(STG_PIC_33, "stg_33") \
-    X(STG_PIC_34, "stg_34")
+    X(STG_PIC_34, "stg_34") \
+    X(ARENA_VS, "arena_vs") /* the stage select's VS */
 
 #define TBO_ART_ENUM(id, name) id,
 enum { TBO_ART_LIST(TBO_ART_ENUM) TBO_ART_COUNT };
