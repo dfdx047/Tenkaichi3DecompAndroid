@@ -14,6 +14,7 @@
 #include "../../../include/battle/tag_hud_data.h"
 #include "../../../include/battle/tag_options.h"
 #include "tag_hud_marker.h"
+#include "tag_radar.h"
 #include "tag_net.h"
 #include "../../include/tag_text.h"
 
@@ -162,6 +163,7 @@ void TagHud_Settings() {
                 value=(int)std::round(seconds*10);
             }
             else if(o.max==1) { bool on=value!=0; changed=ImGui::Checkbox(o.label,&on); value=on; }
+            else if(i==TAG_OPT_RADAR_SPEED) changed=tag_combo(o.label,&value,"Off\0Trails\0Trails and numbers\0");
             else if(i==TAG_OPT_UNLOCKED_HUD) changed=tag_combo(o.label,&value,"Show\0Only with one enemy\0Hide\0");
             else if(i==TAG_OPT_TARGET_STYLE) changed=tag_combo(o.label,&value,"Arrow\0Ring\0Corner reticle\0Arrow and ring\0");
             else if(i==TAG_OPT_TARGET_STICK) changed=tag_combo(o.label,&value,"Off\0Hold L3 and flick\0Flick alone\0");
@@ -186,6 +188,9 @@ extern "C" void Port_TagOptionFormat(int id,int v,unsigned output,int size) {
     char *p=(char *)(uintptr_t)output;
     const char *label=nullptr;
     switch(id) {
+    case TAG_OPT_RADAR_SPEED:{static const char *s[]={"Off","Trails","Trails and numbers"};label=s[v];break;}
+    case TAG_OPT_RADAR_SIZE:snprintf(p,size,Port_TagText("%d percent"),v);return;
+    case TAG_OPT_RADAR_LIFT:snprintf(p,size,Port_TagText("%d percent"),v);return;
     case TAG_OPT_TARGET_STICK:{static const char *s[]={"Off","Hold L3 and flick","Flick the right stick"};label=s[v];break;}
     case TAG_OPT_TARGET_STYLE:{static const char *s[]={"Arrow","Ring","Corner reticle","Arrow and ring"};label=s[v];break;}
     case TAG_OPT_OUTNUMBERED:{static const char *s[]={"Off","Balanced","Strong","Custom"};label=s[v];break;}
@@ -309,7 +314,8 @@ static bool has_preview(int i) {
         i==TAG_OPT_ATTACK_WARNING || i==TAG_OPT_FUSION_METER || i==TAG_OPT_FUSION_TIME_TEXT || i==TAG_OPT_FUSION_COUNTDOWN ||
         i==TAG_OPT_FUSION_OWNER || i==TAG_OPT_REVIVE_RING || i==TAG_OPT_REVIVE_OPACITY ||
         i==TAG_OPT_REVIVE_WAVE_HEIGHT || i==TAG_OPT_REVIVE_WAVE_SPEED ||
-        i==TAG_OPT_REVIVE || i==TAG_OPT_REVIVE_SECONDS || i==TAG_OPT_REVIVE_STOCKS || i==TAG_OPT_THREE_WIDE;
+        i==TAG_OPT_REVIVE || i==TAG_OPT_REVIVE_SECONDS || i==TAG_OPT_REVIVE_STOCKS || i==TAG_OPT_THREE_WIDE ||
+        (i>=TAG_OPT_RADAR && i<=TAG_OPT_RADAR_ALLIES);
 }
 static void preview(ImDrawList *d,int id,ImVec2 p,ImVec2 end) {
     float w=end.x-p.x,h=end.y-p.y,sc=w/190;
@@ -318,7 +324,12 @@ static void preview(ImDrawList *d,int id,ImVec2 p,ImVec2 end) {
     d->AddRect(p,end,IM_COL32(203,170,91,220),6*sc,0,sc);
     text(d,p.x+8*sc,p.y+6*sc,5*sc,IM_COL32(255,225,160,255),"EXAMPLE",w-16*sc);
     ImVec2 c(p.x+w/2,p.y+h*0.60f);
-    if(id==TAG_OPT_THREE_WIDE) {
+    if(id>=TAG_OPT_RADAR && id<=TAG_OPT_RADAR_ALLIES) {
+        if(Port_TagOption(TAG_OPT_RADAR)) {
+            float r=std::min(w,h)*0.34f*std::min(1.0f,Port_TagOption(TAG_OPT_RADAR_SIZE)/130.0f+0.2f);
+            tagradar::demo(d,c,r,SDL_GetTicks(),Port_TagOption(TAG_OPT_RADAR_SPEED),Port_TagOption(TAG_OPT_RADAR_ALLIES)!=0);
+        } else text(d,c.x-20*sc,c.y,7*sc,IM_COL32_WHITE,"Hidden");
+    } else if(id==TAG_OPT_THREE_WIDE) {
         float x=p.x+10*sc,y=p.y+25*sc,r=w-20*sc,b=h-35*sc;
         for(int k=0;k<3;k++) {
             float ww=(k==2&&Port_TagOption(id))?r:r/2-2*sc;
@@ -428,6 +439,11 @@ void TagHud_Draw() {
         float allyRow=row+20*sc;
         if(!onlineObserver && (view.spectating ? Port_TagOption(TAG_OPT_SPECTATOR_NAME) : Port_TagOption(TAG_OPT_PLAYER_LABELS)))
             text(d,statusX,row,8*sc,team(a.team),label,statusWidth);
+        if(Port_TagOption(TAG_OPT_RADAR)) {
+            static tagradar::State radar[TAG_HUD_MAX];
+            tagradar::Layout at=tagradar::layout(begin,end,sy,Port_TagOption(TAG_OPT_RADAR_SIZE),Port_TagOption(TAG_OPT_RADAR_LIFT));
+            tagradar::draw(d,radar[v],s,view,at,SDL_GetTicks(),Port_TagOption(TAG_OPT_RADAR_SPEED),Port_TagOption(TAG_OPT_RADAR_ALLIES)!=0);
+        }
         for(int i=0;i<s.count;i++) if(allies&&i!=actor&&s.actors[i].team==a.team) {
             auto &ally=s.actors[i];
             if(ally.fusedInto>=0 || ally.absent) continue;

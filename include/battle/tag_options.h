@@ -96,12 +96,20 @@
  X(WAVE_TITLE_TEXT,"tag_wave_title_text","Gauntlet Wave Titles",11,0,1,1,1,"Show the title when a new gauntlet wave begins.") \
  X(ROUND_END_TEXT,"tag_round_end_text","Gauntlet Round End Text",11,0,1,1,1,"Show the round-over message between gauntlet waves.") \
  X(CORPSE_SAFETY,"tag_corpse_safety","Keep Fallen Fighters in Bounds",0,0,1,1,1,"Catch KO'd fighters at the lower stage boundary so teammates can reach them. Ring-outs remain permanent.") \
- X(MELEE_CONTACT,"tag_melee_contact","Hit Other Enemies",1,0,1,1,1,"Melee hits can strike every enemy touching the attack, even when you are locked onto someone else. Grabs remain one-on-one.")
+ X(MELEE_CONTACT,"tag_melee_contact","Hit Other Enemies",1,0,1,1,1,"Melee hits can strike every enemy touching the attack, even when you are locked onto someone else. Grabs remain one-on-one.") \
+ X(RADAR,"tag_radar","Dragon Radar",4,0,1,1,1,"Radar in the lower left corner: you are the red arrow, enemies are blinking yellow dots.") \
+ X(RADAR_SPEED,"tag_radar_speed","Radar Enemy Speed",4,0,2,1,2,"Off, movement trails, or trails and speed numbers.") \
+ X(RADAR_SIZE,"tag_radar_size","Radar Size",4,60,160,10,100,"Size of the Dragon Radar, in percent.") \
+ X(RADAR_LIFT,"tag_radar_lift","Radar Height",4,0,50,5,0,"Raise the radar above the corner, for example to clear a touch stick.") \
+ X(RADAR_ALLIES,"tag_radar_allies","Radar Shows Allies",4,0,1,1,0,"Also show teammates, as small steady blue dots.")
 #define TAG_OPTION_ENUM(id,key,label,group,min,max,step,def,help) TAG_OPT_##id,
 enum {
     TAG_OPTION_LIST(TAG_OPTION_ENUM)
     TAG_OPT_COUNT
 };
+/* A room agrees on the options before this one. The Dragon Radar's, from here
+   on, stay on each device, so the room packets keep their layout. */
+#define TAG_OPT_NET_COUNT TAG_OPT_RADAR
 #undef TAG_OPTION_ENUM
 typedef struct TagOptionInfo {
     const char *key, *label, *help;
@@ -142,6 +150,8 @@ static inline int TagOption_IsPresentation(int id) {
     case TAG_OPT_PRACTICE_RECOVERY_TEXT:
     case TAG_OPT_WAVE_TITLE_TEXT:
     case TAG_OPT_ROUND_END_TEXT:
+    case TAG_OPT_RADAR: case TAG_OPT_RADAR_SPEED: case TAG_OPT_RADAR_SIZE:
+    case TAG_OPT_RADAR_LIFT: case TAG_OPT_RADAR_ALLIES:
         return 1;
     default:return 0;
     }

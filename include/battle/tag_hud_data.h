@@ -19,10 +19,14 @@ typedef struct TagHudActor {
     int fusionBody, fusionDuration, fusionController, fusionNext, fusionSwitchSeconds;
     int assistAlly, assistReady, assistPower, attacking, absent;
     char practiceLabel[32];
+    /* Dragon Radar: world position (+y is down) and facing, radians. */
+    float wx, wy, wz, heading;
 } TagHudActor;
 typedef struct TagHudView {
     int actor, controlActor, takeover, visible, spectating, rect[4];
     int reviveBody;
+    /* Dragon Radar: the camera's right and forward on the ground plane (x, z). */
+    float camRight[2], camAhead[2];
     TagHudPoint heads[TAG_HUD_MAX];
     TagHudPoint warnings[TAG_HUD_MAX];
     TagHudRing rings[TAG_HUD_MAX];
