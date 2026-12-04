@@ -422,6 +422,15 @@ static void Za_ColourDraw(void) {
         Za_Dot(1420.0f + (f32)(i % 10) * 96.0f, 680.0f + (f32)(i / 10) * 84.0f, 62.0f, kSwatch[i], 0);
     }
     Za_Dot(950.0f, 220.0f, 90.0f, Co_FromHsv(sZw->pkH, sZw->pkS, sZw->pkV), 0);
+    { /* (still the game's own colour: the dot is only where the picker starts, OK keeps the game's; 2026-12-04) */
+        s32 t = sZw->fxTarget, own = t == 3 ? sZw->w.auraColour : t >= 0 && t < 3 ? sZw->w.techColour[t] : t == 6 || t == 7 ? sZw->w.skillColour[t - 6]
+                                                    : t >= 9 && t <= 13 ? sZw->w.glow[t - 9] : -1;
+
+        if (own == 0) {
+            Zt_Text(950.0f, 300.0f, ZL("Ainda a cor do jogo: toque numa cor", "Still the game's colour: tap a colour", "A\303\272n el color del juego: toca un color"),
+                    28.0f, 700.0f, ZT_GOLD, 1, 0x80);
+        }
+    }
     Zt_Pill(ZW_T_RED, 1340.0f, 945.0f, 1675.0f, 1050.0f, ZL("Cancelar", "Cancel", "Cancelar"), 36.0f, 0x80);
     Zt_Pill(ZW_T_BAR, 1690.0f, 945.0f, 2025.0f, 1050.0f, ZL("A do jogo", "The game's", "La del juego"), 36.0f, 0x80);
     Zt_Pill(ZW_T_GREEN, 2040.0f, 945.0f, 2360.0f, 1050.0f, "OK", 40.0f, 0x80);
@@ -477,7 +486,8 @@ static void Za_ColourTap(f32 x, f32 y) {
         }
     } else if (x >= 1372.0f && x < 2332.0f && y >= 640.0f && y < 890.0f) {
         i = (s32)((y - 638.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
-        if (i >= 0 && i < 30 && Zc_TouchPick(3, was)) {
+        if (i >= 0 && i < 30) { /* (a colour is taken with the first touch: it moves nothing else, 2026-12-04) */
+            Zc_TouchPick(3, 3);
             sZcSwatch = i;
             Co_ToHsv(kSwatch[i], &sZw->pkH, &sZw->pkS, &sZw->pkV);
             Fx_Set((s32)(0x1000000 | kSwatch[i]));

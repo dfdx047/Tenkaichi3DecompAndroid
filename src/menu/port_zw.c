@@ -937,13 +937,17 @@ static char *Zw_Value(s32 kind) {
         return Zw_Own(w, kind) ? "The body's own" : main;
     }
     sprintf(out, "%s", Zw_Name(Zw_Who(w, kind)));
-    if (kind == ROW_AURA && w->auraColour > 0) { /* (its aura's colour) */
-        s32 i;
+    if (kind == ROW_AURA && w->auraColour > 0) { /* (its aura's colour: a named one, or one picked) */
+        s32 i, named = 0;
 
         for (i = 1; i < 11; i++) {
             if (w->auraColour == (s32)(0x1000000 | kTechColour[i])) {
                 sprintf(out + Ps_Len(out), " (%s aura)", kTechColourName[i]);
+                named = 1;
             }
+        }
+        if (!named) {
+            sprintf(out + Ps_Len(out), " (your aura colour)");
         }
     }
     return out;
@@ -9399,13 +9403,16 @@ static void Zc_Filter(Pad *pad, s32 only, s32 apply);
 static void Zc_Reset(void);
 static void Fx_Update(s32 live) {
     Pad *pad = &gPad[0];
-    s32 hl = pad->gameHeld & (PADG_LEFT | PADG_LEFT2), hr = pad->gameHeld & (PADG_RIGHT | PADG_RIGHT2);
-    s32 left = pad->gameRepeat & (PADG_LEFT | PADG_LEFT2), right = pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2);
+    s32 hl, hr, left, right;
 
     if (!live) {
         return;
     }
     Zc_Filter(pad, 0, 0);
+    /* (the arrows read after the filter, as Co_Update does: read before it, they moved the hue too while another
+       control was chosen, or while the pad only went to the buttons, and that colour was applied, 2026-12-04) */
+    hl = pad->gameHeld & (PADG_LEFT | PADG_LEFT2), hr = pad->gameHeld & (PADG_RIGHT | PADG_RIGHT2);
+    left = pad->gameRepeat & (PADG_LEFT | PADG_LEFT2), right = pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2);
     if (pad->gameRepeat & (PADG_UP | PADG_UP2)) {
         sZw->pkRow = (sZw->pkRow + FX_ROWS - 1) % FX_ROWS;
         Snd_PlaySe(1, 0);
