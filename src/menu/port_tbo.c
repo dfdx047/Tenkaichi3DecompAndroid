@@ -2080,13 +2080,16 @@ static void Tb_Backdrop(void) {
 #define TB_TALK_TOP 320.0f    /* the talk box (Tb_DrawTalk): its top edge, */
 #define TB_TALK_BOTTOM 408.0f /* its bottom (the buttons under it, at 425), */
 #define TB_TALK_WIDE 400.0f   /* its width, from the list's left */
-#define TB_RADITZ_X 420.0f    /* his middle */
-#define TB_RADITZ_TOP 40.0f   /* the top of his picture (his hair starts a little lower) */
+#define TB_RADITZ_X 420.0f    /* his middle, at the least */
+#define TB_RADITZ_RIGHT 157.0f /* his middle, this far from the window's right edge (the approved previews, 04/12: the
+                                  fighter of tbo/ui/raditz.mpg down to the knees, the whole height of the screen) */
+#define TB_RADITZ_TOP 4.0f    /* the top of his picture (his hair starts a little lower) */
 static void Tb_RaditzBust(f32 dx) {
     f32 h = 452.0f - TB_RADITZ_TOP; /* (down to the foot of the screen, and a little under it: he floats up and down) */
     f32 w = h * Ps_PicW(TBO_RADITZ_BUST) / Ps_PicH(TBO_RADITZ_BUST) * 0.857f;
     f32 in = sTbRadT >= 40 ? 0.0f : 1.0f - (f32)sTbRadT / 40.0f; /* (from the right, as the rows come from the left) */
-    f32 x = TB_RADITZ_X + dx + 420.0f * in * in * in;
+    f32 mid = 512.0f - Ps_Left() - TB_RADITZ_RIGHT; /* (by the right edge: between the windows and the edge on a wide phone) */
+    f32 x = (mid > TB_RADITZ_X ? mid : TB_RADITZ_X) + dx + 420.0f * in * in * in;
     f32 y = TB_RADITZ_TOP + 3.0f * sinf((f32)sTb->frames * 0.04f);
 
     Ps_Sprite(TBO_RADITZ_BUST, x - w * 0.5f, y, x + w * 0.5f, y + h, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80); /* (moving: raditz.mpg) */
