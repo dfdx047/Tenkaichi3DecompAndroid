@@ -729,7 +729,7 @@
     },
     "tbo/181": {
       "original": "Join Room",
-      "text": "Entrar a Sala"
+      "text": "Unirse a Sala"
     },
     "tbo/182": {
       "original": "Lobby",
@@ -1822,6 +1822,262 @@
     "tbo/454": {
       "original": "There is no room with that code on the PC service. Check the code (it lasts ten minutes). A room made on Dragon Net does not show here: both players need the same service.",
       "text": "No existe una sala con ese código en el servicio de PC. Revisa el código (dura diez minutos). Si la sala se creó en Dragon Net, no aparece aquí: los dos jugadores necesitan el mismo servicio."
+    },
+    "tbo/455": {
+      "original": "Ranked Match",
+      "text": "Partida Clasificatoria"
+    },
+    "tbo/456": {
+      "original": "2 vs 2",
+      "text": "2 contra 2"
+    },
+    "tbo/457": {
+      "original": "CrossPlay",
+      "text": "CrossPlay"
+    },
+    "tbo/458": {
+      "original": "Matches worth ranking points against Android and Switch players. Climb the ladder!",
+      "text": "Partidas que valen puntos en el ranking contra jugadores de Android y Switch. ¡Sube de puesto!"
+    },
+    "tbo/459": {
+      "original": "Got a room's or a lobby's code? Type it in to play or to watch! By Address joins by the owner's address.",
+      "text": "¿Tienes el código de una sala o de un lobby? ¡Escríbelo para jugar o mirar! Por Dirección entra por la dirección del dueño."
+    },
+    "tbo/460": {
+      "original": "Pairs are drawn: you and a partner against two rivals, 2 vs 2 as in the Tag Team.",
+      "text": "Parejas sorteadas: tú y un compañero contra dos rivales, 2 contra 2 como en el Tag Team."
+    },
+    "tbo/461": {
+      "original": "A room with a code for one friend: give it to them, they type it on Join Room.",
+      "text": "Una sala con código para un amigo: dale el código, lo escribe en Unirse a Sala."
+    },
+    "tbo/462": {
+      "original": "Android and PC together: quick match only against PC players, rooms open to everyone.",
+      "text": "Android y PC juntos: partida rápida solo contra jugadores de PC, salas abiertas para todos."
+    },
+    "tbo/463": {
+      "original": "PC ONLY",
+      "text": "SOLO PC"
+    },
+    "tbo/464": {
+      "original": "%d PC WAITING",
+      "text": "%d EN PC ESPERANDO"
+    },
+    "tbo/465": {
+      "original": "ANDROID + PC",
+      "text": "ANDROID + PC"
+    },
+    "tbo/466": {
+      "original": "A room with a code on the PC service: PC and Android friends can all join it.",
+      "text": "Una sala con código en el servicio de PC: amigos de PC y de Android pueden entrar."
+    },
+    "tbo/467": {
+      "original": "Type the code of a CrossPlay room, made on a PC or on an Android.",
+      "text": "Escribe el código de una sala CrossPlay, creada en un PC o en un Android."
+    },
+    "tbo/468": {
+      "original": "CROSSPLAY NEEDS THE OFFICIAL BUILD OF THE GAME",
+      "text": "EL CROSSPLAY NECESITA LA VERSIÓN OFICIAL DEL JUEGO"
+    },
+    "tbo/469": {
+      "original": "Create",
+      "text": "Crear"
+    },
+    "tbo/470": {
+      "original": "The 2 vs 2 search could not start.",
+      "text": "La búsqueda del 2 contra 2 no pudo empezar."
+    },
+    "tbo/471": {
+      "original": "The 2 vs 2 search ended.",
+      "text": "La búsqueda del 2 contra 2 terminó."
+    },
+    "tbo/472": {
+      "original": "Leave the line",
+      "text": "Salir de la fila"
+    },
+    "tbo/473": {
+      "original": "NEW",
+      "text": "NUEVO"
+    },
+    "tbo/474": {
+      "original": "YOUR ROOM",
+      "text": "TU SALA"
+    },
+    "tbo/475": {
+      "original": "GIVE THIS CODE",
+      "text": "DA ESTE CÓDIGO"
+    },
+    "tbo/476": {
+      "original": "TO YOUR FRIEND",
+      "text": "A TU AMIGO"
+    },
+    "tbo/477": {
+      "original": "THEY TYPE IT ON JOIN ROOM",
+      "text": "LO ESCRIBE EN UNIRSE A SALA"
+    },
+    "tbo/478": {
+      "original": "CROSSPLAY",
+      "text": "CROSSPLAY"
+    },
+    "tbo/479": {
+      "original": "A PC PLAYER IS WAITING:",
+      "text": "UN JUGADOR DE PC ESPERA:"
+    },
+    "tbo/480": {
+      "original": "WAITING FOR A",
+      "text": "ESPERANDO QUE UN"
+    },
+    "tbo/481": {
+      "original": "JOINING THEIR ROOM",
+      "text": "ENTRANDO EN SU SALA"
+    },
+    "tbo/482": {
+      "original": "PC PLAYER TO OPEN A ROOM",
+      "text": "JUGADOR DE PC ABRA SALA"
+    },
+    "tbo/483": {
+      "original": "ONLY PC RIVALS HERE",
+      "text": "AQUÍ SOLO RIVALES DE PC"
+    },
+    "tbo/484": {
+      "original": "ANDROID",
+      "text": "ANDROID"
+    },
+    "tbo/485": {
+      "original": "OFFICIAL BUILD ONLY",
+      "text": "SOLO VERSIÓN OFICIAL"
+    },
+    "tbo/486": {
+      "original": "Time",
+      "text": "Tiempo"
+    },
+    "tbo/487": {
+      "original": "A CODE FOR ONE FRIEND",
+      "text": "UN CÓDIGO PARA UN AMIGO"
+    },
+    "tbo/488": {
+      "original": "They type it on Join Room.",
+      "text": "Lo escribe en Unirse a Sala."
+    },
+    "tbo/489": {
+      "original": "Up to eight players: Lobby.",
+      "text": "Hasta ocho jugadores: Lobby."
+    },
+    "tbo/490": {
+      "original": "2 VS 2",
+      "text": "2 CONTRA 2"
+    },
+    "tbo/491": {
+      "original": "HOW IT WORKS",
+      "text": "CÓMO FUNCIONA"
+    },
+    "tbo/492": {
+      "original": "FOUR PLAYERS FORM THE LINE",
+      "text": "CUATRO JUGADORES FORMAN LA FILA"
+    },
+    "tbo/493": {
+      "original": "PARTNER AND RIVALS ARE DRAWN",
+      "text": "COMPAÑERO Y RIVALES SE SORTEAN"
+    },
+    "tbo/494": {
+      "original": "THEN THE TAG TEAM ROOM OPENS",
+      "text": "LUEGO SE ABRE LA SALA DEL TAG TEAM"
+    },
+    "tbo/495": {
+      "original": "2 VS 2 LOBBY",
+      "text": "LOBBY 2 CONTRA 2"
+    },
+    "tbo/496": {
+      "original": "YOUR TEAM",
+      "text": "TU EQUIPO"
+    },
+    "tbo/497": {
+      "original": "RIVAL TEAM",
+      "text": "EQUIPO RIVAL"
+    },
+    "tbo/498": {
+      "original": "PARTNER",
+      "text": "COMPAÑERO"
+    },
+    "tbo/499": {
+      "original": "SEARCHING...",
+      "text": "BUSCANDO..."
+    },
+    "tbo/500": {
+      "original": "MATCH FOUND! OPENING THE ROOM...",
+      "text": "¡PARTIDA ENCONTRADA! ABRIENDO LA SALA..."
+    },
+    "tbo/501": {
+      "original": "%d OF 4 PLAYERS",
+      "text": "%d DE 4 JUGADORES"
+    },
+    "tbo/502": {
+      "original": "THE FIGHT STARTS WHEN THE TWO TEAMS ARE FULL",
+      "text": "LA PELEA EMPIEZA CUANDO LOS DOS EQUIPOS ESTÉN COMPLETOS"
+    },
+    "tbo/503": {
+      "original": "CrossPlay needs the official build of the game: this one cannot search the PC service.",
+      "text": "El CrossPlay necesita la versión oficial del juego: esta no puede buscar en el servicio de PC."
+    },
+    "tbo/504": {
+      "original": "One on one or teams, as on the PC.",
+      "text": "Uno contra uno o equipos, como en PC."
+    },
+    "tbo/505": {
+      "original": "Only PC players: you join a room a PC player has opened. Another Android is never your rival here.",
+      "text": "Solo jugadores de PC: entras en la sala que abrió un jugador de PC. Aquí otro Android nunca es tu rival."
+    },
+    "tbo/506": {
+      "original": "One on one or teams of up to five.",
+      "text": "Uno contra uno o equipos de hasta cinco."
+    },
+    "tbo/507": {
+      "original": "How long a round lasts.",
+      "text": "Cuánto dura cada ronda."
+    },
+    "tbo/508": {
+      "original": "Your room gets a code: give it to your friend, they type it on Join Room.",
+      "text": "Tu sala recibe un código: dáselo a tu amigo, lo escribe en Unirse a Sala."
+    },
+    "tbo/509": {
+      "original": "Four players, two teams of two: your partner and your rivals are drawn. The Tag Team room opens when the line is full.",
+      "text": "Cuatro jugadores, dos equipos de dos: compañero y rivales se sortean. La sala del Tag Team se abre cuando la fila se llena."
+    },
+    "tbo/510": {
+      "original": "Here we go! The room is opening.",
+      "text": "¡Allá vamos! La sala se está abriendo."
+    },
+    "tbo/511": {
+      "original": "Waiting for four players. Triangle leaves the line.",
+      "text": "Esperando cuatro jugadores. Triángulo sale de la fila."
+    },
+    "tbo/512": {
+      "original": "Tenkaichi Budokai Online",
+      "text": "Tenkaichi Budokai Online"
+    },
+    "tbo/513": {
+      "original": "2 vs 2 Lobby",
+      "text": "Lobby 2 contra 2"
+    },
+    "tbo/514": {
+      "original": "Battle: TEAMS (UP TO 5)",
+      "text": "Batalla: EQUIPOS (HASTA 5)"
+    },
+    "tbo/515": {
+      "original": "Battle: ONE ON ONE",
+      "text": "Batalla: UNO CONTRA UNO"
+    },
+    "tbo/516": {
+      "original": "CrossPlay only puts you against PC players: that rival was on Android. Search again!",
+      "text": "El CrossPlay solo te junta con jugadores de PC: ese rival era Android. ¡Busca otra vez!"
+    },
+    "tbo/517": {
+      "original": "CrossPlay needs the official build of the game.",
+      "text": "El CrossPlay necesita la versión oficial del juego."
+    },
+    "tbo/518": {
+      "original": "The PC service refused this build's key: CrossPlay needs the newest official release.",
+      "text": "El servicio de PC rechazó la llave de esta versión: el CrossPlay necesita la versión oficial más nueva."
     }
   }
 }

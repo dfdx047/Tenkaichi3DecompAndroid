@@ -303,7 +303,9 @@ extern void Port_SettingsWrite(void);
 #define TB_BOARD 14  /* Ranked: the best fighters */
 #define TB_Q22 15  /* 2 vs 2: the quick search's settings (tag_link.c TagQuick_*) */
 #define TB_Q22L 16 /* 2 vs 2: the line (four places, two teams) until the room is found */
-#define TB_MODES 17
+#define TB_CROSS 17 /* CrossPlay: Android against the PC, on the PC port's service (net_match.c Match_SetCrossPlay) */
+#define TB_ROOM 18  /* Create Room: a room of two with a code, for one friend (Lobby is the room of up to eight) */
+#define TB_MODES 19
 #define TB_FIGHTERS 161
 #define TB_TOURNAMENT_STAGE 4 /* the World Tournament Stage, at noon */
 
@@ -321,7 +323,9 @@ extern void Port_SettingsWrite(void);
 #define HUB_LANG 9  /* the language of these screens: a small row above the list */
 #define HUB_VS 10   /* against whom: Android + Switch (Dragon Net's service) or the PC (the PC port's) */
 #define HUB_2V2 11  /* a quick 2 vs 2 of drawn pairs (the Tag Team's rooms, tag_link.c) */
-#define HUB_ITEMS 12
+#define HUB_ROOM 12 /* Create Room: two players, a code (TB_ROOM) */
+#define HUB_CROSS 13 /* CrossPlay: against PC players only (TB_CROSS) */
+#define HUB_ITEMS 14
 
 /* Ranked's rows */
 #define RK_BATTLE 0
@@ -435,6 +439,42 @@ static TagQuickState sQ2;
 static s32 sQ2Cur, sQ2Found, sQ2Frames;
 static s32 sBoardFromProfile; /* the ranking was opened from the profile: back to it */
 static s32 sQk2v2;      /* Quick Match's mode is 2 vs 2 */
+/* CrossPlay (TB_CROSS): Android against the PC only, on the PC port's service; its rows */
+extern void Match_SetCrossPlay(int on);   /* port/src/gs/net_match.c */
+extern int Match_CrossPlay(void);
+extern int Match_CrossPlayKey(void);
+static s32 sCxCur;       /* 0 the battle, 1 quick match (PC players only), 2 create room, 3 join room (rooms: everyone) */
+#define CX_ROWS 4
+static s32 sTbJoinBack;  /* where Join Room's Back goes: the hub, or CrossPlay's page */
+static s32 sCxQueue;     /* 0 one on one, 1 teams */
+static s32 sCxOn;        /* the PC's service is in use for CrossPlay's page */
+/* Create Room (TB_ROOM): a room of two with a code */
+static s32 sRmCur;       /* 0 the battle, 1 the time, 2 create */
+static s32 sRmBattle;    /* 0 one on one, 1 teams */
+static s32 sRmTime = 2;  /* sTbTime's: 180 seconds to begin with */
+static s32 sTbWaitCross; /* the waiting page is CrossPlay's search */
+
+/* CrossPlay's service, for its page and its search only (DrNet_UseMode: not kept in the settings) */
+static void Tb_CrossOn(void) {
+    if (!sCxOn) {
+        sCxOn = 1;
+        DrNet_UseMode(1);
+        Match_SetCrossPlay(1);
+        DrNet_PresenceActive(0);
+        Port_LobbyHelloAsk(); /* (the PC service's minimum release, and its clock for the key) */
+    }
+}
+
+static void Tb_CrossOff(void) {
+    if (sCxOn || DrNet_Mode() != 0) {
+        sCxOn = 0;
+        sTbWaitCross = 0;
+        Match_SetCrossPlay(0);
+        DrNet_UseMode(0);
+        DrNet_PresenceActive(1);
+        Port_LobbyHelloAsk();
+    }
+}
 static s32 sQ2At[4];    /* the frame each of the line's places was first taken (it comes in sliding) */
 static s32 sTbPop;      /* the chosen plate's jump, frames left */
 static s32 sTbRadT;     /* the same since the screen was OPENED: Raditz comes in once, not at every page */
@@ -459,13 +499,13 @@ static char *Tb_Fmt(char *format) {
     return Port_TrLine(format, buf[k], 160) ? buf[k] : format;
 }
 
-static char *sTbHubName[HUB_ITEMS] = {"Quick Match", "Ranked", "Lobby", "Join", "Friends", "Tournament", "Replays", "Leaderboard", "Profile",
-                                     "Language", "Play Against", "2 vs 2"};
-static const s32 sTbHubReady[HUB_ITEMS] = {1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1};
+static char *sTbHubName[HUB_ITEMS] = {"Quick Match", "Ranked Match", "Lobby", "Join Room", "Friends", "Tournament", "Replays", "Leaderboard", "Profile",
+                                     "Language", "Play Against", "2 vs 2", "Create Room", "CrossPlay"};
+static const s32 sTbHubReady[HUB_ITEMS] = {1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1};
 /* What the hub lists, top to bottom: the language and against whom, then what can be played. Friends, Tournament,
    Replays and Leaderboard need more of the matchmaking service than it has: not listed until they do. */
-static const s32 sTbHubOrder[] = {HUB_LANG, HUB_VS, HUB_QUICK, HUB_RANKED, HUB_LOBBY, HUB_JOIN, HUB_PROFILE}; /* (2 vs 2: a mode of Quick Match) */
-#define HUB_SMALL 2 /* the rows above the list (the language, against whom): small, changed with left / right */
+static const s32 sTbHubOrder[] = {HUB_LANG, HUB_QUICK, HUB_RANKED, HUB_ROOM, HUB_JOIN, HUB_LOBBY, HUB_CROSS, HUB_PROFILE}; /* (2 vs 2: a mode of Quick Match) */
+#define HUB_SMALL 1 /* the row above the list (the language): small, changed with left / right */
 #define HUB_ROWS ((s32)(sizeof(sTbHubOrder) / sizeof(sTbHubOrder[0])))
 static s32 Tb_HubRow(s32 item) {
     s32 i;
@@ -482,9 +522,9 @@ static char *sTbLangName[3] = {"ENGLISH", "PORTUGU\xC3\x8AS", "ESPA\xC3\x91OL"};
 static char *sTbLangCode[3] = {"en", "pt", "es"};
 static char *sTbHubSay[HUB_ITEMS] = {
     "Fight whoever is searching right now! No time limit, and you can train while you wait.",
-    "Fights for Elo points against Android and Switch players. Points change when both results agree.",
+    "Matches worth ranking points against Android and Switch players. Climb the ladder!",
     "A lobby for your friends: up to eight, your rules, rematches, spectators and tournaments!",
-    "Got a lobby's code? Type it in to join, to play or to watch! By Address joins by the owner's address.",
+    "Got a room's or a lobby's code? Type it in to play or to watch! By Address joins by the owner's address.",
     "Your rivals, who is online, and invites. That one is coming soon!",
     "The Tenkaichi Budokai itself: brackets of 4 to 16 players. That one is coming soon!",
     "Your last matches, saved to watch again. That one is coming soon!",
@@ -493,6 +533,8 @@ static char *sTbHubSay[HUB_ITEMS] = {
     "Choose the language of these screens. Left and right change it.",
     "Choose who you play against: Android and Switch, or the PC.",
     "Pairs are drawn: you and a partner against two rivals, 2 vs 2 as in the Tag Team.",
+    "A room with a code for one friend: give it to them, they type it on Join Room.",
+    "Android and PC together: quick match only against PC players, rooms open to everyone.",
 };
 /* against whom, as the row writes it (not translated: names) */
 static char *sTbVsName[2] = {"ANDROID + SWITCH", "PC"};
@@ -962,7 +1004,164 @@ static void Tb_QuickStart(void) {
     sTb->waitFrom = sTb->frames;
     sTb->found = 0;
     sTb->waitBack = TB_QUICK;
+    sTbWaitCross = 0;
     Tb_SetMode(TB_WAIT);
+}
+
+/* CrossPlay's search: a quick match on the PC port's service, in a room a PC player has opened (net_match.c). The
+   game data must be the disc's, as for any quick match: the PC's are. */
+static void Tb_CrossStart(void) {
+    s32 state;
+
+    if (!Match_CrossPlayKey()) {
+        Snd_PlaySe(1, 2);
+        Tb_Note("CROSSPLAY NEEDS THE OFFICIAL BUILD OF THE GAME");
+        return;
+    }
+    if (!Tb_Vanilla(1)) {
+        return;
+    }
+    Tb_CrossOn();
+    Port_NetSpeedSet(Port_NetSpeedStandard());
+    Port_NetRulesSet(sCxQueue, 0, 4); /* (as the PC's queues: the battle type, no time limit, the standard speed) */
+    Port_NetOptions(Port_RollCan() ? 8 : 0, -2);
+    Port_NetNameSet(Port_NetNameGet());
+    Port_LobbyQuickArea("auto");
+    state = Port_LobbyStartQuick(sCxQueue);
+    if (state < 0) {
+        Tb_Note("THE NETWORK COULD NOT BE OPENED ON THIS PC");
+        return;
+    }
+    sTb->queue = sCxQueue;
+    sTb->region = 0;
+    sTb->host = 2;
+    sTb->waitFrom = sTb->frames;
+    sTb->found = 0;
+    sTb->waitBack = TB_CROSS;
+    sTbWaitCross = 1;
+    Tb_SetMode(TB_WAIT);
+}
+
+/* CrossPlay's Create Room: a room with a code on the PC service, open to everyone (PC and Android); the friend types
+   the code on CrossPlay's Join Room, or on the PC port's own Join. Only its quick match is PC players alone. */
+static void Tb_CrossRoom(void) {
+    if (!Match_CrossPlayKey()) {
+        Snd_PlaySe(1, 2);
+        Tb_Note("CROSSPLAY NEEDS THE OFFICIAL BUILD OF THE GAME");
+        return;
+    }
+    if (!Tb_Vanilla(0)) {
+        return;
+    }
+    Tb_CrossOn();
+    Port_NetNameSet(Port_NetNameGet());
+    Port_NetOptions(Port_RollCan() ? 8 : 0, -2);
+    Port_NetSpeedSet(Port_NetSpeedStandard());
+    Port_NetRulesSet(sCxQueue, 0, sRmTime);
+    if (Port_LobbyStartCode(1, "") < 0) {
+        Tb_Note("THE NETWORK COULD NOT BE OPENED ON THIS PC");
+        return;
+    }
+    sTbWaitCross = 0;
+    Tb_Searching(1);
+}
+
+static void Tb_CrossUpdate(s32 live) {
+    Pad *pad = &gPad[0];
+
+    Tb_CrossOn();
+    Ps_Prompt(0, sCxCur == 0 ? "Change" : sCxCur == 1 ? "Search" : sCxCur == 2 ? "Create" : "Enter");
+    Ps_Prompt(2, "Back");
+    if (sTb->frames - sTb->asked > 900) { /* how many PC players wait, asked again every quarter of a minute */
+        sTb->asked = sTb->frames;
+        Port_LobbyQueuesAsk();
+    }
+    if (!live) {
+        return;
+    }
+    Ps_Move(&sCxCur, CX_ROWS);
+    if (sCxCur == 0 && Tb_Side() != 0) {
+        sCxQueue = !sCxQueue;
+        Snd_PlaySe(1, 0);
+    }
+    if (pad->gamePressed & (PADG_CROSS | PADG_START)) {
+        if (sCxCur == 0) {
+            sCxQueue = !sCxQueue;
+            Snd_PlaySe(1, 0);
+        } else if (sCxCur == 1) {
+            Snd_PlaySe(1, 1);
+            Tb_CrossStart();
+        } else if (sCxCur == 2) {
+            Snd_PlaySe(1, 1);
+            Tb_CrossRoom();
+        } else { /* Join Room's keyboard, on the PC service: its Back comes here */
+            Snd_PlaySe(1, 1);
+            sTbJoinBack = TB_CROSS;
+            sTb->code[0] = 0;
+            sTb->codeLen = 0;
+            sTb->keyCol = 0;
+            sTb->keyRow = 0;
+            Tb_SetMode(TB_JOIN);
+        }
+    } else if (pad->gamePressed & PADG_TRIANGLE) {
+        Snd_PlaySe(1, 2);
+        Tb_CrossOff();
+        Tb_SetMode(TB_HUB);
+    }
+}
+
+/* Create Room: a room of two on Dragon Net with a code from the service (as Ranked's rooms are made); the friend types
+   it on Join Room. Its rules go with the host's answer. */
+static void Tb_RoomStart(void) {
+    if (!Tb_Vanilla(0)) {
+        return;
+    }
+    Port_NetNameSet(Port_NetNameGet());
+    Port_NetOptions(Port_RollCan() ? 8 : 0, -2);
+    Port_NetSpeedSet(Port_NetSpeedStandard());
+    Port_NetRulesSet(sRmBattle, 0, sRmTime);
+    Port_SettingsWrite();
+    if (Port_LobbyStartCode(1, "") < 0) {
+        Tb_Note("THE NETWORK COULD NOT BE OPENED ON THIS PC");
+        return;
+    }
+    sTbWaitCross = 0;
+    Tb_Searching(1);
+}
+
+static void Tb_RoomUpdate(s32 live) {
+    Pad *pad = &gPad[0];
+    s32 side;
+
+    Ps_Prompt(0, sRmCur == 2 ? "Create" : "Change");
+    Ps_Prompt(2, "Back");
+    if (!live) {
+        return;
+    }
+    Ps_Move(&sRmCur, 3);
+    side = Tb_Side();
+    if (sRmCur == 0 && side != 0) {
+        sRmBattle = !sRmBattle;
+        Snd_PlaySe(1, 0);
+    } else if (sRmCur == 1 && side != 0) {
+        sRmTime = (sRmTime + side + 5) % 5;
+        Snd_PlaySe(1, 0);
+    }
+    if (pad->gamePressed & (PADG_CROSS | PADG_START)) {
+        if (sRmCur == 2 || (pad->gamePressed & PADG_START)) {
+            Snd_PlaySe(1, 1);
+            Tb_RoomStart();
+        } else if (sRmCur == 0) {
+            sRmBattle = !sRmBattle;
+            Snd_PlaySe(1, 0);
+        } else {
+            sRmTime = (sRmTime + 1) % 5;
+            Snd_PlaySe(1, 0);
+        }
+    } else if (pad->gamePressed & PADG_TRIANGLE) {
+        Snd_PlaySe(1, 2);
+        Tb_SetMode(TB_HUB);
+    }
 }
 
 static void Tb_Q22Search(void);
@@ -1280,7 +1479,7 @@ static void Tb_HubUpdate(s32 live) {
     Pad *pad = &gPad[0];
 
     s32 row = Tb_HubRow(sTb->hubCur), side;
-    s32 small = sTb->hubCur == HUB_LANG || sTb->hubCur == HUB_VS;
+    s32 small = sTb->hubCur == HUB_LANG;
     int min = 0;
     int latest = 0;
 
@@ -1294,9 +1493,10 @@ static void Tb_HubUpdate(s32 live) {
     if (!live) {
         return;
     }
+    Tb_CrossOff(); /* (CrossPlay's service is its page's alone) */
     if (Ps_Move(&row, HUB_ROWS)) {
         sTb->hubCur = sTbHubOrder[row];
-        small = sTb->hubCur == HUB_LANG || sTb->hubCur == HUB_VS;
+        small = sTb->hubCur == HUB_LANG;
     }
     side = small ? Tb_Side() : 0;
     if (side != 0 && sTb->hubCur == HUB_LANG) {
@@ -1304,13 +1504,6 @@ static void Tb_HubUpdate(s32 live) {
         Tb_LangSet((sTb->lang + side + 3) % 3);
         Port_SettingSave("tbo_lang", sTb->lang);
         Port_SettingsWrite();
-    } else if (side != 0) { /* against whom: the other service (its players online counted only on Dragon Net's) */
-        s32 mode = 1 - DrNet_Mode();
-
-        Snd_PlaySe(1, 0);
-        DrNet_SetMode(mode);
-        DrNet_PresenceActive(mode == 0);
-        Port_LobbyHelloAsk();
     } else if (small) {
         if (pad->gamePressed & PADG_TRIANGLE) {
             Snd_PlaySe(1, 2);
@@ -1320,11 +1513,6 @@ static void Tb_HubUpdate(s32 live) {
     } else if (pad->gamePressed & PADG_CROSS) {
         switch (sTb->hubCur) {
         case HUB_RANKED:
-            if (DrNet_Mode() != 0) {
-                Snd_PlaySe(1, 2);
-                Tb_Note("RANKED IS AGAINST ANDROID + SWITCH: CHOOSE IT IN PLAY AGAINST");
-                break;
-            }
             Snd_PlaySe(1, 1);
             DrRanked_Open(Port_NetNameGet());
             sTb->rkCur = RK_SEARCH;
@@ -1346,8 +1534,21 @@ static void Tb_HubUpdate(s32 live) {
             sQ2Cur = 0;
             Tb_SetMode(TB_Q22);
             break;
+        case HUB_ROOM:
+            Snd_PlaySe(1, 1);
+            sRmCur = 2;
+            Tb_SetMode(TB_ROOM);
+            break;
+        case HUB_CROSS:
+            Snd_PlaySe(1, 1);
+            sCxCur = 1;
+            Tb_CrossOn();
+            sTb->asked = sTb->frames - 100000;
+            Tb_SetMode(TB_CROSS);
+            break;
         case HUB_JOIN:
             Snd_PlaySe(1, 1);
+            sTbJoinBack = TB_HUB;
             sTb->code[0] = 0;
             sTb->codeLen = 0;
             sTb->keyCol = 0;
@@ -1626,7 +1827,7 @@ static void Tb_JoinUpdate(s32 live) {
             return;
         } else if (c == 27) { /* Esc: back, as triangle */
             Snd_PlaySe(1, 2);
-            Tb_SetMode(TB_HUB);
+            Tb_SetMode(sTbJoinBack);
             return;
         } else if (c == 8) {
             Tb_CodeBack();
@@ -1660,7 +1861,7 @@ static void Tb_JoinUpdate(s32 live) {
         Tb_CodeBack();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(TB_HUB);
+        Tb_SetMode(sTbJoinBack);
     }
 }
 
@@ -1944,11 +2145,11 @@ static void Tb_Radar(f32 cx, f32 cy, f32 r) {
 /* The hub: two small rows under the title (the language, against whom), then the list, a plate each, large enough
    for a phone's screen. The plates lean like the main menu's (kit_bar, kit_sel: the slant is in their ends); the one
    under the cursor is longer, gold, and glides to where the cursor is. */
-#define TB_HUB_SMALL_Y 50.0f  /* the first small row, under the title */
-#define TB_HUB_SMALL_H 22.0f  /* a small row's height; they are 26 apart */
-#define TB_HUB_LIST_Y 104.0f  /* the first plate of the list */
-#define TB_HUB_PITCH 35.0f    /* from plate to plate: the last one ends above the talk box (TB_TALK_TOP) */
-#define TB_HUB_PLATE 31.0f    /* a plate's height */
+#define TB_HUB_SMALL_Y 50.0f  /* the small row (the language), under the title */
+#define TB_HUB_SMALL_H 22.0f  /* its height */
+#define TB_HUB_LIST_Y 80.0f   /* the first plate of the list */
+#define TB_HUB_PITCH 33.0f    /* from plate to plate: the seventh ends above the talk box (TB_TALK_TOP) */
+#define TB_HUB_PLATE 29.0f    /* a plate's height */
 #define TB_HUB_LONG 300.0f    /* how long a plate is (from the list's left); under the cursor: longer */
 #define TB_HUB_SHORT 256.0f   /* ... a small row */
 static f32 Tb_HubRowY(s32 row) {
@@ -1995,22 +2196,19 @@ static void Tb_DrawHubText(void) {
         f32 y = i == cur ? sTb->hubY : Tb_HubRowY(i);
         f32 mid = y + Tb_HubRowH(i) * 0.5f;
 
-        if (i < HUB_SMALL) { /* "Language   PORTUGUES", "Play Against   ANDROID + SWITCH": the label, then the choice */
-            char *value = sTbVsName[DrNet_Mode() != 0];
+        if (i < HUB_SMALL) { /* "Language   PORTUGUES": the label, then the choice */
+            char *value = sTbLangName[sTb->lang];
 
-            if (item == HUB_LANG) { /* (not `?:` between two tables' entries: the 32-bit pointers) */
-                value = sTbLangName[sTb->lang];
-            }
             Ps_Text(x - 10.0f, Ps_TextTop(mid, 0.62f), sTbHubName[item], 0.62f, 96.0f, i == cur ? 1 : 0);
             Ps_Align(1);
             Ps_Text(x + 152.0f, Ps_TextTop(mid, 0.66f), value, 0.66f, 112.0f, i == cur ? 1 : 3);
             Ps_Align(0);
         } else if (i == cur) {
-            Ps_Text(x, Ps_TextTop(mid, 1.12f), sTbHubName[item], 1.12f, 230.0f, 1);
+            Ps_Text(x, Ps_TextTop(mid, 1.06f), sTbHubName[item], 1.06f, 210.0f, 1);
         } else {
-            Ps_Text(x + 12.0f, Ps_TextTop(mid, 0.96f), sTbHubName[item], 0.96f, 200.0f, item == HUB_RANKED && DrNet_Mode() != 0 ? 4 : 0);
+            Ps_Text(x + 12.0f, Ps_TextTop(mid, 0.9f), sTbHubName[item], 0.9f, 196.0f, 0);
         }
-        if (item == HUB_QUICK) { /* (a new mode inside: its tag at the plate's end, pulsing) */
+        if (item == HUB_CROSS) { /* (the new mode: its tag at the plate's end, pulsing) */
             f32 k = 0.5f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f));
 
             Ps_Align(2);
@@ -2253,7 +2451,31 @@ static void Tb_Upper(char *out, const char *text, s32 size) {
 static void Tb_DrawWaitText(void) {
     static char line[96], region[64];
     s32 secs = (sTb->frames - sTb->waitFrom) / 60;
-    if (sTb->host == 2) {
+    if (sTb->host == 1) { /* Create Room: its code, for the friend */
+        static char code[16];
+
+        Ps_Copy(code, (char *)Port_LobbyCode(), sizeof(code)); /* (the port's string, copied: as Ps_Text's own) */
+        if (code[0] == 0) {
+            Ps_Copy(code, "...", sizeof(code));
+        }
+        Ps_Text(22.0f, 94.0f, "YOUR ROOM", 0.56f, 0.0f, 0);
+        Ps_Align(1);
+        Ps_Text(95.0f, 120.0f, code, 1.2f, 156.0f, 2);
+        Ps_Align(0);
+        Ps_Text(22.0f, 172.0f, "GIVE THIS CODE", 0.46f, 150.0f, 0);
+        Ps_Text(22.0f, 190.0f, "TO YOUR FRIEND", 0.46f, 150.0f, 0);
+        Ps_Text(22.0f, 214.0f, "THEY TYPE IT ON JOIN ROOM", 0.4f, 150.0f, 3);
+    } else if (sTb->host == 2 && sTbWaitCross) { /* CrossPlay: a PC player's room */
+        s32 n = Port_LobbyQueueWaiting(sTb->queue);
+
+        Ps_Text(22.0f, 94.0f, "CROSSPLAY", 0.56f, 0.0f, 0);
+        Ps_Align(1);
+        Ps_Text(95.0f, 124.0f, sTb->queue ? "TEAMS" : "ONE ON ONE", 0.86f, 156.0f, 1);
+        Ps_Align(0);
+        Ps_Text(22.0f, 172.0f, n > 0 ? "A PC PLAYER IS WAITING:" : "WAITING FOR A", 0.46f, 150.0f, 0);
+        Ps_Text(22.0f, 190.0f, n > 0 ? "JOINING THEIR ROOM" : "PC PLAYER TO OPEN A ROOM", 0.46f, 150.0f, 5);
+        Ps_Text(22.0f, 214.0f, "ONLY PC RIVALS HERE", 0.4f, 150.0f, 3);
+    } else if (sTb->host == 2) {
         s32 n = Port_LobbyQueueWaiting(sTb->queue);
 
         Ps_Text(22.0f, 94.0f, "QUICK MATCH", 0.56f, 0.0f, 0);
@@ -2385,6 +2607,110 @@ static void Tb_DrawSparText(void) {
     Ps_Text(22.0f, Ps_TextTop(274.0f, 0.66f), line, 0.66f, 276.0f, 5);
     Ps_Text(22.0f, Ps_TextTop(298.0f, 0.5f), "THE MATCH STARTS THE MOMENT", 0.5f, 276.0f, 0);
     Ps_Text(22.0f, Ps_TextTop(314.0f, 0.5f), "YOUR RIVAL ARRIVES", 0.5f, 276.0f, 0);
+}
+
+/* ---- CrossPlay: the two machines face to face (a card each, VS between), then its rows ---- */
+#define CX_CARD_Y0 62.0f
+#define CX_CARD_Y1 132.0f
+#define CX_ROWS_Y 160.0f /* its four rows, CX_STEP apart: the last ends above the talk box (TB_TALK_TOP) */
+#define CX_STEP 38.0f
+static void Tb_CxFrame(f32 x0, f32 y0, f32 x1, f32 y1, u32 edge) {
+    Ps_Rect(x0, y0, x1, y0 + 2.0f, edge, edge);
+    Ps_Rect(x0, y1 - 2.0f, x1, y1, edge, edge);
+    Ps_Rect(x0, y0, x0 + 2.0f, y1, edge, edge);
+    Ps_Rect(x1 - 2.0f, y0, x1, y1, edge, edge);
+}
+
+static void Tb_CxCard(f32 x0, f32 x1, s32 pc) {
+    f32 cx = (x0 + x1) * 0.5f, y = CX_CARD_Y0 + 7.0f + 2.0f * sinf((f32)sTb->frames * 0.05f + (pc ? 1.6f : 0.0f));
+    u32 white = Ps_Rgba(0xF4, 0xF8, 0xFF, 0x80), glass = Ps_Rgba(0x60, 0xB8, 0xFF, 0x80), glass2 = Ps_Rgba(0x28, 0x70, 0xE0, 0x80);
+
+    Ps_Rect(x0, CX_CARD_Y0, x1, CX_CARD_Y1, Ps_Rgba(0x1C, 0x34, 0x8C, 0x70), Ps_Rgba(0x0C, 0x18, 0x50, 0x78));
+    Tb_CxFrame(x0, CX_CARD_Y0, x1, CX_CARD_Y1, pc ? Ps_Rgba(0x70, 0xB0, 0xFF, 0x80) : Ps_Rgba(0x60, 0xE0, 0x80, 0x80));
+    if (pc) { /* a monitor on its stand */
+        Ps_Rect(cx - 24.0f, y, cx + 24.0f, y + 31.0f, white, white);
+        Ps_Rect(cx - 21.0f, y + 3.0f, cx + 21.0f, y + 28.0f, glass, glass2);
+        Ps_Quad(cx - 4.0f, y + 31.0f, cx + 4.0f, y + 31.0f, cx - 9.0f, y + 39.0f, cx + 9.0f, y + 39.0f, white, white, white, white);
+        Ps_Rect(cx - 13.0f, y + 38.0f, cx + 13.0f, y + 41.0f, white, white);
+    } else { /* a phone */
+        Ps_Rect(cx - 11.0f, y, cx + 11.0f, y + 41.0f, white, white);
+        Ps_Rect(cx - 9.0f, y + 3.0f, cx + 9.0f, y + 33.0f, glass, glass2);
+        Ps_Disc(cx, y + 37.0f, 2.0f, Ps_Rgba(0x30, 0x48, 0x90, 0x80), Ps_Rgba(0x30, 0x48, 0x90, 0x80));
+    }
+}
+
+static void Tb_DrawCross(void) {
+    Tb_Hosts(TBO_HOSTS_MIC_WAVE, 404.0f, 350.0f, 240.0f);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, CX_CARD_Y0 - 10.0f, 306.0f, CX_CARD_Y1 + 10.0f, 0x80);
+    Tb_CxCard(20.0f, 134.0f, 0);
+    Tb_CxCard(180.0f, 294.0f, 1);
+    Tb_DrawRowsAt(CX_ROWS, sCxCur, CX_ROWS_Y, CX_STEP);
+}
+
+static void Tb_DrawCrossText(void) {
+    static char line[64];
+    static char *label[CX_ROWS] = {"Battle", "Quick Match", "Create Room", "Join Room"};
+    s32 n = Port_LobbyQueueWaiting(sCxQueue);
+    f32 k = 1.2f + 0.06f * sinf((f32)sTb->frames * 0.09f);
+    s32 i;
+
+    Ps_Align(1);
+    Ps_Text(77.0f, Ps_TextTop(CX_CARD_Y1 - 12.0f, 0.6f), "ANDROID", 0.6f, 110.0f, 0);
+    Ps_Text(237.0f, Ps_TextTop(CX_CARD_Y1 - 12.0f, 0.6f), "PC", 0.6f, 110.0f, 0);
+    Ps_Text(157.0f, Ps_TextTop((CX_CARD_Y0 + CX_CARD_Y1) * 0.5f, k), "VS", k, 60.0f, 2);
+    Ps_Align(0);
+    for (i = 0; i < CX_ROWS; i++) {
+        f32 mid = CX_ROWS_Y + CX_STEP * (f32)i + TB_ROW_H * 0.5f;
+        char *value = NULL;
+        s32 style = sCxCur == i ? 1 : 3;
+
+        Ps_Text(36.0f, Ps_TextTop(mid, TB_ROW_LABEL), label[i], TB_ROW_LABEL, 130.0f, sCxCur == i ? 1 : 0);
+        if (i == 0) {
+            value = sCxQueue ? "TEAMS (UP TO 5)" : "ONE ON ONE";
+        } else if (!Match_CrossPlayKey()) {
+            value = "OFFICIAL BUILD ONLY";
+            style = 4;
+        } else if (i == 1) {
+            if (n < 0) {
+                value = "PC ONLY";
+            } else {
+                sprintf(line, Tb_Fmt("%d PC WAITING"), (int)n);
+                value = line;
+                style = n > 0 ? 5 : style;
+            }
+        } else {
+            value = "ANDROID + PC";
+        }
+        Ps_Align(2);
+        Ps_Text(266.0f, Ps_TextTop(mid, TB_ROW_VALUE), value, TB_ROW_VALUE, 120.0f, style);
+        Ps_Align(0);
+    }
+}
+
+/* ---- Create Room: its rows, and a window saying what it is ---- */
+#define RM_ROWS_Y 96.0f
+static void Tb_DrawRoom(void) {
+    Tb_Hosts(TBO_HOSTS_ARMS_CROSSED, 404.0f, 350.0f, 240.0f);
+    Tb_DrawRows(3, sRmCur, RM_ROWS_Y);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 312.0f, 0x80);
+}
+
+static void Tb_DrawRoomText(void) {
+#define RM_ROW(i) Ps_TextTop(RM_ROWS_Y + TB_ROW * (f32)(i) + TB_ROW_H * 0.5f, TB_ROW_LABEL)
+#define RM_VAL(i) Ps_TextTop(RM_ROWS_Y + TB_ROW * (f32)(i) + TB_ROW_H * 0.5f, TB_ROW_VALUE)
+    Ps_Text(22.0f, Ps_TextTop(70.0f, 0.7f), "ROOM SETTINGS", 0.7f, 0.0f, 2);
+    Ps_Text(36.0f, RM_ROW(0), "Battle", TB_ROW_LABEL, 100.0f, sRmCur == 0 ? 1 : 0);
+    Ps_Align(2);
+    Ps_Text(266.0f, RM_VAL(0), sRmBattle ? "TEAMS (UP TO 5)" : "ONE ON ONE", TB_ROW_VALUE, 140.0f, sRmCur == 0 ? 1 : 3);
+    Ps_Align(0);
+    Ps_Text(36.0f, RM_ROW(1), "Time", TB_ROW_LABEL, 100.0f, sRmCur == 1 ? 1 : 0);
+    Ps_Align(2);
+    Ps_Text(266.0f, RM_VAL(1), sTbTime[sRmTime], TB_ROW_VALUE, 140.0f, sRmCur == 1 ? 1 : 3);
+    Ps_Align(0);
+    Ps_Text(36.0f, RM_ROW(2), "Create Room", TB_ROW_LABEL, 160.0f, sRmCur == 2 ? 1 : 0);
+    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), "A CODE FOR ONE FRIEND", 0.62f, 0.0f, 2);
+    Ps_Text(36.0f, Ps_TextTop(271.0f, 0.56f), "They type it on Join Room.", 0.56f, 260.0f, 0);
+    Ps_Text(36.0f, Ps_TextTop(291.0f, 0.56f), "Up to eight players: Lobby.", 0.56f, 260.0f, 3);
 }
 
 static void Tb_DrawQuick(void) {
@@ -2734,6 +3060,9 @@ static char *sTbLobbyLines[] = {
 /* What the network says when a join or a Watch fails (port/src/gs/net.c, net_match.c, in English: here so that the
    translation file has them; the hosts say them in their box, Tb_Say, which looks the whole line up). */
 static char *sTbNetLines[] = {
+    "CrossPlay only puts you against PC players: that rival was on Android. Search again!",
+    "CrossPlay needs the official build of the game.",
+    "The PC service refused this build's key: CrossPlay needs the newest official release.",
     "The host's game data are not the same as yours (a modified disc image or mods on one side): you cannot watch this match.",
     "This match already has as many spectators as it can take (6).",
     "The host does not let anyone watch its matches.",
@@ -4364,20 +4693,17 @@ static char *Tb_Help(void) {
     }
     switch (sTb->mode) {
     case TB_HUB:
-        if (sTb->hubCur == HUB_VS) { /* against whom, and how many are online there */
-            static char line[160];
-            s32 n = DrNet_Online();
-
-            if (DrNet_Mode() != 0) {
-                return "Against PC players: rooms and quick match on the PC port's service.";
-            }
-            if (n < 0) {
-                return "Against Android and Switch players, on Dragon Net.";
-            }
-            sprintf(line, Tb_Fmt("Against Android and Switch players. Online now: about %d."), (int)n);
-            return line;
-        }
         return sTbHubSay[sTb->hubCur];
+    case TB_CROSS:
+        if (!Match_CrossPlayKey()) {
+            return "CrossPlay needs the official build of the game: this one cannot search the PC service.";
+        }
+        return sCxCur == 0 ? "One on one or teams, as on the PC."
+               : sCxCur == 1 ? "Only PC players: you join a room a PC player has opened. Another Android is never your rival here."
+               : sCxCur == 2 ? "A room with a code on the PC service: PC and Android friends can all join it."
+                             : "Type the code of a CrossPlay room, made on a PC or on an Android.";
+    case TB_ROOM:
+        return sRmCur == 0 ? "One on one or teams of up to five." : sRmCur == 1 ? "How long a round lasts." : "Your room gets a code: give it to your friend, they type it on Join Room.";
     case TB_CREATE:
         return sTb->crCur == CR_ADDR ? "No code: the others type your address and this port on Join by Address. Left / right, L1 / R1 change it."
                                      : "Your lobby gets a code: give it to your friends, they type it on Join. Set the rules on its page!";
@@ -4445,9 +4771,9 @@ static char *Tb_Help(void) {
 }
 
 /* Each page's title (by TB_ mode), as its heading shows it and the screen reader says it. */
-static char *sTbTitle[TB_MODES] = {"Dragon Net Online", "New Lobby", "Join", "Searching", "Profile", "Profile", "Quick Match",
+static char *sTbTitle[TB_MODES] = {"Tenkaichi Budokai Online", "New Lobby", "Join", "Searching", "Profile", "Profile", "Quick Match",
                                    "Train While Waiting", "Dragon Net Online", "Lobby", "Tournament", "Join by Address", "Ranked", "Searching",
-                                   "Ranking", "2 vs 2", "2 vs 2 Lobby"};
+                                   "Ranking", "2 vs 2", "2 vs 2 Lobby", "CrossPlay", "Create Room"};
 
 /* ---- the screen reader (port/src/gs/a11y.c; silent unless the player has it on). The game's own screens are read
    from their state by port/src/a11y_game.c; these pages say what they show themselves: the page's title as it opens,
@@ -4508,6 +4834,16 @@ static void Tb_Speak(void) {
         Ps_Copy(focus, sTbHubName[sTb->hubCur], 160);
         if (!sTbHubReady[sTb->hubCur]) {
             Ps_Cat(focus, ", soon", 160);
+        }
+        break;
+    case TB_CROSS:
+        Ps_Copy(focus, sCxCur == 0 ? (sCxQueue ? "Battle: TEAMS (UP TO 5)" : "Battle: ONE ON ONE") : sCxCur == 1 ? "Quick Match" : sCxCur == 2 ? "Create Room" : "Join Room", 160);
+        break;
+    case TB_ROOM:
+        Ps_Copy(focus, sRmCur == 0 ? (sRmBattle ? "Battle: TEAMS (UP TO 5)" : "Battle: ONE ON ONE") : sRmCur == 1 ? "Time" : "Create Room", 160);
+        if (sRmCur == 1) {
+            Ps_Cat(focus, ": ", 160);
+            Ps_Cat(focus, sTbTime[sRmTime], 160);
         }
         break;
     case TB_CREATE: {
@@ -4797,6 +5133,12 @@ static void Tb_Draw(void) {
     case TB_BOARD:
         Tb_DrawBoard();
         break;
+    case TB_CROSS:
+        Tb_DrawCross();
+        break;
+    case TB_ROOM:
+        Tb_DrawRoom();
+        break;
     case TB_BRACKET:
         Tb_DrawBracket();
         break;
@@ -4872,6 +5214,12 @@ static void Tb_DrawText(void) {
         break;
     case TB_BOARD:
         Tb_DrawBoardText();
+        break;
+    case TB_CROSS:
+        Tb_DrawCrossText();
+        break;
+    case TB_ROOM:
+        Tb_DrawRoomText();
         break;
     case TB_BRACKET:
         Tb_DrawBracketText();
@@ -5007,6 +5355,12 @@ static void Tb_Touch(void) {
     case TB_CREATE:
         Tb_TouchRows(x, y, &sTb->crCur, CR_COUNT, CR_Y, CR_STEP, 36.0f);
         break;
+    case TB_CROSS:
+        Tb_TouchRows(x, y, &sCxCur, CX_ROWS, CX_ROWS_Y, CX_STEP, TB_ROW_H);
+        break;
+    case TB_ROOM:
+        Tb_TouchRows(x, y, &sRmCur, 3, RM_ROWS_Y, TB_ROW, TB_ROW_H);
+        break;
     case TB_SPAR:
         Tb_TouchRows(x, y, &sTb->spCur, 3, 96.0f, 42.0f, TB_ROW_H);
         break;
@@ -5055,6 +5409,8 @@ s32 PortTbo_Run(void) {
         sTb->waitBack = TB_HUB;
         Tb_SetMode(TB_WAIT);
     }
+    sCxOn = 1;
+    Tb_CrossOff(); /* (the screens open on Dragon Net: CrossPlay's service is its page's alone) */
     DrNet_PresenceActive(DrNet_Mode() == 0); /* the players online: counted while these screens are up (Dragon Net) */
     GsDraw_ScreenScaleCap(16);   /* (at most 4x here: gs_draw.c; the player's own after; and in a session, gs_draw.c sScreenAside) */
     GsDraw_ScreenScaleFloor(12); /* (at least 3x: keeps Raditz and letters sharp without tanking mobile GPUs to 30 FPS) */
@@ -5098,6 +5454,12 @@ s32 PortTbo_Run(void) {
             break;
         case TB_BOARD:
             Tb_BoardUpdate(live);
+            break;
+        case TB_CROSS:
+            Tb_CrossUpdate(live);
+            break;
+        case TB_ROOM:
+            Tb_RoomUpdate(live);
             break;
         case TB_CREATE:
             Tb_CreateUpdate(live);

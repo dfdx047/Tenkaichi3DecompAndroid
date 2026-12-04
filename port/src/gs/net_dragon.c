@@ -41,9 +41,15 @@ static int sNetMode = -1;
 int DrNet_Mode(void) {
     if (sNetMode < 0) {
         const char *e = SDL_getenv("BT3_NET_MODE");
-        sNetMode = e != NULL ? (SDL_atoi(e) != 0) : (Port_Setting("net_mode", 0) != 0);
+        /* (the PC's service is CrossPlay's alone now: a "Play Against: PC" saved by an older release is not taken) */
+        sNetMode = e != NULL ? (SDL_atoi(e) != 0) : 0;
     }
     return sNetMode;
+}
+
+/* For the length of a page (CrossPlay: the PC port's service), not kept in the settings. */
+void DrNet_UseMode(int mode) {
+    sNetMode = mode != 0;
 }
 
 void DrNet_SetMode(int mode) {

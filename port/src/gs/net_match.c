@@ -385,6 +385,28 @@ static const char *match_url(void) {
     return fromFile[0] != '\0' ? fromFile : MATCH_URL_DEFAULT;
 }
 
+/* CrossPlay (the online screen's CrossPlay page): Android against the PC, on the PC port's own service. While it is
+   on (Match_SetCrossPlay, with DrNet_Mode 1 for the length of the page), a quick match there:
+   - is signed with the PC port's key (pc_sign.c), and only requests to that service are (cross_base);
+   - never opens a room of its own: it asks how many PC players wait (/v1/queues) and takes a place in a room only
+     when one is open, and a room the service would make for it is given up at once. Every Android in CrossPlay does
+     the same, so two of them never meet: the rooms there are the PC players' (the service lets only signed releases
+     search, net.c refuses a rival who says it is an Android besides: T_PLAT). */
+static SDL_AtomicInt sCross;
+void Match_SetCrossPlay(int on) {
+    SDL_SetAtomicInt(&sCross, on != 0);
+}
+int Match_CrossPlay(void) {
+    return SDL_GetAtomicInt(&sCross) != 0 && DrNet_Mode() != 0;
+}
+/* 1: `base` is the PC port's service and CrossPlay is on (its key signs; nothing else is signed with it) */
+static int cross_base(const char *base) {
+    return Match_CrossPlay() && base != NULL && SDL_strcmp(base, match_url()) == 0;
+}
+int Match_CrossPlayKey(void) {
+    return PcSign_HasKey();
+}
+
 static void set_state(int state, const char *error) {
     if ((int)(intptr_t)SDL_GetTLS(&sMine) != SDL_GetAtomicInt(&sM.gen)) {
         return;
@@ -632,7 +654,7 @@ static int http_post_once(const char *base, const char *what, const char *json, 
 
     SDL_snprintf(url, sizeof(url), "%s/v1/%s", base, what);
     SDL_snprintf(path, sizeof(path), "/v1/%s", what);
-    if (Sign_Request("POST", path, PORT_RELEASE, when, json, sig)) { /* (a program without a key: no headers) */
+    if (cross_base(base) ? PcSign_Request("POST", path, PORT_RELEASE, when, json, sig) : Sign_Request("POST", path, PORT_RELEASE, when, json, sig)) { /* (a program without a key: no headers) */
         SDL_snprintf(head[0], sizeof(head[0]), "X-BT3-Release: %d", PORT_RELEASE);
         SDL_snprintf(head[1], sizeof(head[1]), "X-BT3-Time: %lld", when);
         SDL_snprintf(head[2], sizeof(head[2]), "X-BT3-Sign: %s", sig);
@@ -847,7 +869,7 @@ static int http_post_to_ex(const char *base, const char *what, const char *json,
     ok = limit_test(out, size) || http_post_once(base, what, json, out, size);
     limited = limit_after(base, what, ok, out);
     /* refused for the time it was signed for: the answer says the service's time; once more by that */
-    if (ok && Sign_HasKey() && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
+    if (ok && (cross_base(base) ? PcSign_HasKey() : Sign_HasKey()) && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
         clock_learn(out);
         ok = http_post_once(base, what, json, out, size);
     }
@@ -1129,6 +1151,25 @@ again:
            one who joins), or gives it a room of its own in the queue to wait in (then it is the host). A room
            lasts ten minutes; when it runs out the search simply starts again. */
         MatchStatus st;
+        if (Match_CrossPlay()) {
+            /* CrossPlay: a place only in a room a PC player has opened (Match_SetCrossPlay): how many wait in this
+               queue is asked every few seconds (not counted as searches by the service) until one does */
+            char qb[48], qa[512];
+            SDL_snprintf(qb, sizeof(qb), "{\"v\":%d}", sM.version);
+            for (;;) {
+                const char *w;
+                if (!PcSign_HasKey()) {
+                    set_state(-1, "CrossPlay needs the official build of the game.");
+                    return 0;
+                }
+                if (POSTB("queues", qb, qa, sizeof(qa)) && (w = SDL_strstr(qa, "\"waiting\"")) != NULL && json_int(w, sM.queue, 0) > 0) {
+                    break;
+                }
+                if (STOPPED() || !Match_BackgroundWait(3000, 1) || STOPPED()) {
+                    return 0;
+                }
+            }
+        }
         /* (`waited` and `area`: this game knows nearby matching, and searches again from its room when the service
            says `again`; see port/matchmaking/worker.js) */
         SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s}", sM.version, PORT_RELEASE, name, addrs,
@@ -1155,8 +1196,22 @@ again:
             json_str(answer, "key", key, sizeof(key));
             goto joined;
         }
+        if (Match_CrossPlay() && SDL_strstr(answer, "\"role\":\"host\"") != NULL) {
+            /* CrossPlay: the PC player's room was taken a moment before and the service made one for this game. An
+               Android never waits in a room there (another Android could be put in it): it is given up at once. */
+            char code[16] = "", hk[40] = "", lk[96];
+            json_str(answer, "code", code, sizeof(code));
+            json_str(answer, "key", hk, sizeof(hk));
+            SDL_snprintf(lk, sizeof(lk), "{\"code\":\"%s\",\"key\":\"%s\"}", code, hk);
+            POSTB("leave", lk, answer, sizeof(answer));
+            if (STOPPED() || !Match_BackgroundWait(2000, 1) || STOPPED()) {
+                return 0;
+            }
+            goto again;
+        }
         if (SDL_strstr(answer, "\"role\":\"host\"") == NULL) {
             set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
+                          KEY_REFUSED(answer) && Match_CrossPlay() ? "The PC service refused this build's key: CrossPlay needs the newest official release." :
                           KEY_REFUSED(answer) ? key_refused(answer, "Quick match needs an official release of the game.") :
                           SDL_strstr(answer, "busy") != NULL ? "Too many searches from this address; try again in a few minutes." :
                           SDL_strstr(answer, "bad request") != NULL || SDL_strstr(answer, "error") != NULL ? "The matchmaking service does not know quick match yet." :

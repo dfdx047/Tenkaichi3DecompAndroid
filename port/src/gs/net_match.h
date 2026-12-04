@@ -58,6 +58,10 @@ void Match_QueuesAsk(int version);
 void Match_HelloAsk(void);
 int Match_Release(int *min, int *latest);
 int Match_QueueWaiting(int queue);
+/* CrossPlay (Android against the PC, on the PC port's service; net_match.c): on for the CrossPlay page's search */
+void Match_SetCrossPlay(int on);
+int Match_CrossPlay(void);    /* on, and the PC port's service in use (DrNet_Mode 1) */
+int Match_CrossPlayKey(void); /* this build carries the PC port's key (pc_sign.c): without it CrossPlay cannot search */
 void Match_Poll(MatchStatus *out);
 const char *Match_ServerLabel(void); /* VPS/A/B for Dragon Net, PC otherwise */
 void Match_Cancel(void);

@@ -52,7 +52,8 @@ enum { T_HELLO = 1, T_HELLO_ACK = 2, T_INPUT = 3, T_BYE = 4, T_PING = 5, T_PONG 
        T_PUNCH = 9 /* nothing to read: sent so that the sender's router lets the other side's packets in (room codes) */,
        T_CHAT = 10 /* a line of text between the players (net_chat.c): its number, its length, its bytes. Not part of
                       the game: a copy without the chat ignores it, so NET_VERSION stays */,
-       T_FPRINT = 12 /* the sender's gameplay fingerprint (fprint_send, below); a copy without it ignores it */ };
+       T_FPRINT = 12 /* the sender's gameplay fingerprint (fprint_send, below); a copy without it ignores it */,
+       T_PLAT = 13 /* the sender is an Android (sent with the fingerprint; CrossPlay refuses it: plat_android) */ };
 /* The version of what goes over the line. The greeting and its answer carry it, and two copies that differ do not
    start a match (the input packets changed with version 2: times for the ping were added; a copy that read them
    the old way took them for input). 1 was releases 0.1.8 and 0.1.9, which said no version. */
@@ -545,6 +546,32 @@ static const char *fp_quick_refusal(char *out, size_t size) {
     return out;
 }
 
+/* CrossPlay: Android against the PC only (net_match.c Match_SetCrossPlay). Every Android of this release says it is one,
+   in a packet of its own with the fingerprint, {MAGIC, T_PLAT, PLAT_MARK, 1}; the PC port has no such packet and
+   ignores it. Sent in CrossPlay only. In CrossPlay's quick match a rival who says it is an Android is refused before the
+   match (Port_LobbyPoll); CrossPlay's rooms with a code take everyone, PC and Android. */
+enum { PLAT_MARK = 0x504C4154, PLAT_ANDROID = 1 };
+static void plat_send(const struct sockaddr_in *to) {
+#ifdef __ANDROID__
+    uint32_t pkt[4] = {MAGIC, T_PLAT, PLAT_MARK, PLAT_ANDROID};
+    if (Match_CrossPlay()) { /* (only there: Dragon Net's Switch port is another program, told nothing new) */
+        net_send(pkt, (int)sizeof(pkt), to);
+    }
+#else
+    (void)to;
+#endif
+}
+
+/* 1: this T_PLAT says the sender is an Android */
+static int plat_android(const uint8_t *pkt, int n) {
+    uint32_t v[2];
+    if (n < 16) {
+        return 0;
+    }
+    memcpy(v, pkt + 8, 8);
+    return v[0] == PLAT_MARK && v[1] == PLAT_ANDROID;
+}
+
 static void fprint_send(const struct sockaddr_in *to) {
     unsigned long long fp;
     uint32_t pkt[5] = {MAGIC, T_FPRINT, FP_MARK, 0, 0};
@@ -553,6 +580,7 @@ static void fprint_send(const struct sockaddr_in *to) {
         pkt[4] = (uint32_t)(fp >> 32);
         net_send(pkt, (int)sizeof(pkt), to);
     }
+    plat_send(to);
 }
 
 /* 1: this T_FPRINT says that the other side's data are not this side's. */
@@ -3529,6 +3557,7 @@ void Port_NetLeave(void) {
 /* ---- the lobby: called from the settings code's window (ui.cpp), once a frame ---- */
 static int sLobby; /* 0 idle, 1 waiting, 2 found, -1 failed */
 static int sLobbyRole, sLobbyPort;
+static int sLobbyQuick; /* the session being found is a quick match (CrossPlay's rule: there, PC players only) */
 static char sLobbyAddr[128];
 static uint64_t sLobbyLast;
 
@@ -3646,6 +3675,7 @@ int Port_LobbyStart(int host, const char *address, int port) {
     sCodeLocalPort = 0;
     sCodePunchSet = 0;
     sLobbyRole = host ? 1 : 2;
+    sLobbyQuick = 0;
     sLobbyPort = port;
     snprintf(sLobbyAddr, sizeof(sLobbyAddr), "%s", address != NULL ? address : "");
     memset(&sPeer, 0, sizeof(sPeer));
@@ -3780,6 +3810,7 @@ int Port_LobbyStartCode(int host, const char *code) {
         return sLobby;
     }
     sLobbyRole = host ? 1 : 2;
+    sLobbyQuick = sQuickQueue >= 0;
     sCodeMode = 1;
     sCodeAddrs = 0;
     sCodeSeenSet = 0;
@@ -4111,6 +4142,13 @@ int Port_LobbyPoll(void) {
         if (sLobbyRole == 1 && type == T_SPEC_HELLO) { /* someone wants to watch, before the match has begun */
             lobby_spec_hello(pkt, n, &from);
             continue;
+        }
+        if (type == T_PLAT && Match_CrossPlay() && sLobbyQuick && plat_android(pkt, n)) { /* (rooms: everyone) */
+            /* CrossPlay is Android against the PC: another Android is never a rival there */
+            fprintf(stderr, "bt3: net: CrossPlay: the rival is an Android: refused\n");
+            snprintf(sCodeError, sizeof(sCodeError), "%s", "CrossPlay only puts you against PC players: that rival was on Android. Search again!");
+            sLobby = -3;
+            return sLobby;
         }
         if (type == T_FPRINT && fprint_differs(pkt, n)) {
             /* not the same game data: no match (the host answers with its own, so that the other side knows too) */

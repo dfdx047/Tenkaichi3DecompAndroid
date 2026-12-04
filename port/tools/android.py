@@ -147,11 +147,12 @@ def port_source(f):
 # the official game signs its requests to the online services (Dragon Net, Tag Team Online); [] without one
 KEY = buildkey.flags()
 ZW_KEY = buildkey.flags("ZW_BUILD_KEY")  # Z Warriors Online's own key (zw_net.c)
+PC_KEY = buildkey.flags("BT3_PC_KEY")  # CrossPlay: the PC port's service's key (pc_sign.c only; never in the repository)
 
 
 def gs_source(f):
     o = OBJ / ("gs_" + f.stem + ".o")
-    key = KEY if f.name == "net_sign.c" else ZW_KEY if f.name == "zw_net.c" else []
+    key = KEY if f.name == "net_sign.c" else ZW_KEY if f.name == "zw_net.c" else PC_KEY if f.name == "pc_sign.c" else []
     r = run(HARD + ["-std=gnu99", "-Wall", "-Wno-unused", "-Wno-misleading-indentation", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}"] + key + [str(f), "-o", str(o)])
     return (o if r.returncode == 0 else None), f.name, r.stderr
 

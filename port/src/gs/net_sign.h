@@ -11,6 +11,10 @@ void Sign_Hmac256(const uint8_t *key, size_t keyLen, const uint8_t *msg, size_t 
 /* 1 if this program was built with a key (BT3_BUILD_KEY in the build's environment). */
 int Sign_HasKey(void);
 
+/* CrossPlay's key (pc_sign.c, from BT3_PC_KEY): signs requests to the PC port's matchmaking service, and only those. */
+int PcSign_HasKey(void);
+int PcSign_Request(const char *method, const char *path, int release, long long when, const char *body, char sig[65]);
+
 /* The text that is signed for one request (see net_sign.c); its length, 0 if it does not fit. */
 int Sign_Canonical(const char *method, const char *path, int release, long long when, const char *body, char *out, size_t size);
 
