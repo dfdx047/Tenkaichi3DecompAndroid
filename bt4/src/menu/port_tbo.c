@@ -5077,25 +5077,25 @@ static void Tb_Touch(void) {
         return;
     }
     switch (sTb->mode) {
-    case TB_PROFILE: /* (Redesigned Profile: Hero Name/Language pills, 3 Tabs, Recovery code toggle, Achievements details) */
+    case TB_PROFILE: /* (the clean profile, tbo_look.inc Td_Profile: the tabs, Name, Language, the code, the achievements) */
         if (sTbAllAch) {
             gPad[0].gamePressed |= PADG_TRIANGLE;
-        } else if (Tb_TouchIn(x, y, 376.0f, 500.0f, 756.0f, 566.0f)) {
+        } else if (Tb_TouchIn(x, y, 129.0f, 732.0f, 713.0f, 828.0f)) {
             Tb_TouchPick(&sTb->prCur, PR_NAME);
-        } else if (Tb_TouchIn(x, y, 780.0f, 500.0f, 1280.0f, 566.0f)) {
+        } else if (Tb_TouchIn(x, y, 129.0f, 854.0f, 713.0f, 950.0f)) {
             Tb_TouchPick(&sTb->prCur, PR_LANG);
-        } else if (Tb_TouchIn(x, y, 80.0f, 610.0f, 910.0f, 680.0f)) {
+        } else if (Tb_TouchIn(x, y, 900.0f, 30.0f, 1240.0f, 126.0f)) {
             sTbProfTab = 0;
             Snd_PlaySe(1, 0);
-        } else if (Tb_TouchIn(x, y, 942.0f, 610.0f, 1772.0f, 680.0f)) {
+        } else if (Tb_TouchIn(x, y, 1250.0f, 30.0f, 1820.0f, 126.0f)) {
             sTbProfTab = 1;
             Snd_PlaySe(1, 0);
-        } else if (Tb_TouchIn(x, y, 1804.0f, 610.0f, 2632.0f, 680.0f)) {
+        } else if (Tb_TouchIn(x, y, 1830.0f, 30.0f, 2260.0f, 126.0f)) {
             sTbProfTab = 2;
             Snd_PlaySe(1, 0);
-        } else if (sTbProfTab == 0 && Tb_TouchIn(x, y, 120.0f, 976.0f, 1296.0f, 1044.0f)) {
+        } else if (Tb_TouchIn(x, y, 100.0f, 985.0f, 745.0f, 1095.0f)) {
             gPad[0].gamePressed |= PADG_SELECT;
-        } else if (sTbProfTab == 2 && Tb_TouchIn(x, y, 80.0f, 706.0f, 2632.0f, 1068.0f)) {
+        } else if (sTbProfTab == 2 && Tb_TouchIn(x, y, 800.0f, 150.0f, 2617.0f, 1105.0f)) {
             gPad[0].gamePressed |= PADG_SQUARE;
         }
         break;

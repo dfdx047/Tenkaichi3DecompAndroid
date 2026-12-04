@@ -1545,13 +1545,70 @@ static void Td_AllAchievements(const Bt4ProfileStats *st) {
     Td_Rect(2145.0f, 185.0f, 2145.0f + 46.7f * (f32)got, 205.0f, TD_RGB(255, 220, 100), TD_RGB(255, 160, 30));
 }
 
-/* Profile: brand-new Panoramic Hero Banner + 3 Clean Tabs (Overview | Trophies & Medals | Achievements) */
+/* Profile, the clean template approved on 2026-12-03 (previas-bt4/perfil-clean): a dark ground with two soft lights,
+   the player's card fixed at the left (face, name, country, Name, Language, recovery code), three tabs, flat rounded
+   cards. Its places are the template's 2000 x 900 times 1.356. The touch boxes are in port_tbo.c (Tb_Touch). */
+static void Td_PfShape(f32 *p, f32 x0, f32 y0, f32 x1, f32 y1, f32 r) {
+    static const f32 c[4] = {1.0f, 0.9239f, 0.7071f, 0.3827f};
+    static const f32 s[4] = {0.0f, 0.3827f, 0.7071f, 0.9239f};
+    s32 k, n = 0;
+    for (k = 0; k < 4; k++) { p[n++] = x1 - r + r * s[k]; p[n++] = y0 + r - r * c[k]; }
+    for (k = 0; k < 4; k++) { p[n++] = x1 - r + r * c[k]; p[n++] = y1 - r + r * s[k]; }
+    for (k = 0; k < 4; k++) { p[n++] = x0 + r - r * s[k]; p[n++] = y1 - r + r * c[k]; }
+    for (k = 0; k < 4; k++) { p[n++] = x0 + r - r * c[k]; p[n++] = y0 + r - r * s[k]; }
+}
+static void Td_PfBox(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, u32 fill, u32 line, f32 w) {
+    f32 p[32];
+    Td_PfShape(p, x0, y0, x1, y1, r);
+    Td_Poly(p, 16, fill, fill);
+    if (w > 0.0f) Td_Outline(p, 16, w, line);
+}
+static void Td_PfCard(f32 x0, f32 y0, f32 x1, f32 y1) {
+    Td_PfBox(x0, y0, x1, y1, 35.0f, Td_Rgba(255, 255, 255, 13), Td_Rgba(255, 255, 255, 26), 2.0f);
+}
+static void Td_PfBar(f32 x0, f32 y0, f32 x1, f32 h, f32 full, u32 col) {
+    f32 r = h * 0.5f;
+    Td_PfBox(x0, y0, x1, y0 + h, r, TD_RGB(38, 44, 66), 0, 0.0f);
+    if (full > 0.0f) {
+        f32 e = x0 + (x1 - x0) * (full > 1.0f ? 1.0f : full);
+        Td_PfBox(x0, y0, e < x0 + h ? x0 + h : e, y0 + h, r, col, 0, 0.0f);
+    }
+}
+#define PF_WHITE Td_Ink(TD_RGB(246, 248, 255), TD_RGB(232, 236, 248), TD_RGB(8, 10, 20))
+#define PF_SOFT Td_Ink(TD_RGB(158, 168, 194), TD_RGB(142, 152, 180), TD_RGB(8, 10, 20))
+#define PF_DIM Td_Ink(TD_RGB(112, 122, 152), TD_RGB(104, 114, 144), TD_RGB(8, 10, 20))
+#define PF_GOLD Td_Ink(TD_RGB(255, 204, 76), TD_RGB(255, 188, 52), TD_RGB(20, 10, 0))
+#define PF_GREEN Td_Ink(TD_RGB(90, 222, 150), TD_RGB(74, 204, 134), TD_RGB(0, 20, 10))
+#define PF_ONGOLD Td_Ink(TD_RGB(34, 24, 6), TD_RGB(30, 20, 4), TD_RGB(255, 214, 110))
+
+static void Td_PfFace(const Bt4ProfileStats *st) {
+    static const f32 cx = 421.0f, cy = 366.0f, half = 170.0f;
+    f32 face[3], side, fx, fy;
+
+    Td_PfBox(cx - half - 6.0f, cy - half - 6.0f, cx + half + 6.0f, cy + half + 6.0f, 46.0f, TD_RGB(255, 196, 64), 0, 0.0f);
+    Td_PfBox(cx - half, cy - half, cx + half, cy + half, 40.0f, TD_RGB(40, 52, 90), 0, 0.0f);
+    Port_TboFavWant(st->state == 1 ? st->favChara : -1);
+    if (st->state != 1 || st->favChara < 0 || !Port_TboFavFace(st->favChara, face)) {
+        Td_Words(cx, cy, "1P", TD_B, 170.0f, PF_WHITE, 1, 0.0f, 1);
+        return;
+    }
+    side = face[2] * 1.55f;
+    side = side < 110.0f ? 110.0f : side > 220.0f ? 220.0f : side;
+    fx = face[0] - side * 0.5f;
+    fy = face[1] - side * 0.42f;
+    fx = fx < 0.0f ? 0.0f : fx + side > 256.0f ? 256.0f - side : fx;
+    fy = fy < 0.0f ? 0.0f : fy + side > 512.0f ? 512.0f - side : fy;
+    Td_Pic(TBO_FAV_PORTRAIT, cx - half + 14.0f, cy - half + 14.0f, cx + half - 14.0f, cy + half - 14.0f, fx / 256.0f, fy / 512.0f,
+           (fx + side) / 256.0f, (fy + side) / 512.0f, 0x80);
+}
+
 static void Td_Profile(void) {
     extern int MenuTranslation_TboLanguage(void);
     static char *languages[4] = {"Automatic", "English", "Portugu\xC3\xAAs", "Espa\xC3\xB1ol"};
     static char *places[3] = {"1st place", "2nd place", "3rd place"};
     static char *tabName[3] = {"OVERVIEW", "TROPHIES & MEDALS", "ACHIEVEMENTS"};
-    static char value[32], line[128], chip[64], count[3][16], medal[2][16], hint[96], code[24], tabLbl[3][48];
+    static const f32 tabX[4] = {900.0f, 1250.0f, 1830.0f, 2270.0f};
+    static char value[32], line[128], big[4][24], small[96], count[3][16], medal[2][16], code[24];
     s32 language = MenuTranslation_TboLanguage(), i, total, achGot = 0;
     Bt4ProfileStats st;
 
@@ -1561,7 +1618,6 @@ static void Td_Profile(void) {
     } else {
         st.state = 1; st.gold = 201; st.silver = 111; st.wins = 201; st.losses = 111; st.rating = 1088; st.rank = 37; st.players = 214;
         st.trophies[0] = 1; st.trophies[1] = 2; st.seasonNumber = 3; st.rated = 7; st.opponents = 4; st.eligible = 1; st.seasonGold = 5; st.seasonSilver = 2;
-        st.bestRating = 1412; st.seasonsPlayed = 3;
         Ps_Copy(st.ach, "1111100000", sizeof(st.ach));
         Ps_Copy(st.recent, "VVDVVVVDVV", sizeof(st.recent));
         Ps_Copy(st.usedName[0], "Bardock", 24); Ps_Copy(st.usedName[1], "Goku", 24); Ps_Copy(st.usedName[2], "Vegeta", 24);
@@ -1569,8 +1625,7 @@ static void Td_Profile(void) {
         st.achP[6] = 2; st.achP[8] = 312; st.achP[9] = 2;
         Ps_Copy(st.country, "BR", sizeof(st.country));
         Ps_Copy(st.countryName, "Brasil", sizeof(st.countryName));
-        st.favChara = 4; st.favBattles = 148;
-        Ps_Copy(st.favName, "Bardock", sizeof(st.favName));
+        st.favChara = 4;
     }
     total = st.wins + st.losses;
     for (i = 0; i < 10; i++) achGot += (st.state == 1 && (s32)strlen(st.ach) > i && st.ach[i] == '1');
@@ -1580,214 +1635,169 @@ static void Td_Profile(void) {
         sTdOwnCaption = 1;
         return;
     }
-    Td_Page(sTbTitle[TB_PROFILE], 1, 0);
-
-    /* ==================== 1. PANORAMIC HERO BANNER (80..2632, y 336..588) ==================== */
-    Td_Panel(80.0f, 336.0f, 2632.0f, 588.0f, 1, NULL);
-    Td_FavCard(114.0f, 360.0f, 338.0f, 564.0f, &st);
-
-    /* Player identity + integrated Name & Language controls */
-    Td_Words(376.0f, 404.0f, (char *)Port_NetNameGet(), TD_B, 84.0f, TD_GOLD, 0, 860.0f, 1);
+    /* the ground */
+    Td_Rect(0.0f, 0.0f, 2712.0f, 1220.0f, TD_RGB(12, 15, 28), TD_RGB(10, 13, 25));
+    Td_Disc(220.0f, 0.0f, 760.0f, Td_Rgba(255, 150, 30, 62), Td_Rgba(255, 150, 30, 0));
+    Td_Disc(2560.0f, 1220.0f, 820.0f, Td_Rgba(60, 110, 255, 58), Td_Rgba(60, 110, 255, 0));
+    /* the head: the title, the tabs */
+    Td_Words(82.0f, 76.0f, sTbTitle[TB_PROFILE], TD_B, 74.0f, PF_WHITE, 0, 760.0f, 0);
+    for (i = 0; i < 3; i++) {
+        s32 on = sTbProfTab == i;
+        if (on) Td_PfBox(tabX[i], 40.0f, tabX[i + 1] - 18.0f, 114.0f, 37.0f, TD_RGB(255, 196, 64), 0, 0.0f);
+        Td_Words((tabX[i] + tabX[i + 1] - 18.0f) * 0.5f, 77.0f, tabName[i], TD_C, 40.0f, on ? PF_ONGOLD : PF_SOFT, 1, tabX[i + 1] - tabX[i] - 70.0f, 0);
+    }
+    Td_Words(2630.0f, 77.0f, "L1 / R1", TD_C, 32.0f, PF_DIM, 2, 0.0f, 1);
+    /* the player's card */
+    Td_PfCard(82.0f, 150.0f, 760.0f, 1105.0f);
+    Td_PfFace(&st);
+    Td_Words(421.0f, 608.0f, (char *)Port_NetNameGet(), TD_B, 84.0f, PF_WHITE, 1, 620.0f, 1);
     if (st.state == 1 && st.country[0]) {
-        Td_Flag(st.country, 376.0f, 446.0f, 54.0f, 36.0f, 0x80);
-        Td_Words(444.0f, 464.0f, st.countryName[0] ? st.countryName : st.country, TD_C, 28.0f, TD_PALE, 0, 420.0f, 1);
+        f32 w = Td_WordsW(st.countryName[0] ? st.countryName : st.country, TD_C, 38.0f);
+        if (w > 480.0f) w = 480.0f;
+        Td_Flag(st.country, 421.0f - (w + 74.0f) * 0.5f, 668.0f, 54.0f, 36.0f, 0x80);
+        Td_Words(421.0f - (w + 74.0f) * 0.5f + 74.0f, 686.0f, st.countryName[0] ? st.countryName : st.country, TD_C, 38.0f, PF_SOFT, 0, w, 1);
     } else if (st.state != 1) {
-        Td_Words(376.0f, 464.0f, st.state == -2 ? "Choose a nickname to play Ranked." : st.state < 0 ? "Profile service unavailable" : "Loading your profile...",
-                 TD_C, 24.0f, st.state == -2 ? TD_TEXT(255, 224, 150) : TD_SOFT, 0, 680.0f, 0);
+        Td_Words(421.0f, 686.0f, st.state == -2 ? "Choose a nickname to play Ranked." : st.state < 0 ? "Profile service unavailable" : "Loading your profile...",
+                 TD_C, 30.0f, PF_SOFT, 1, 620.0f, 0);
     }
     if (language == 0) Ps_Copy(value, Tb_Fmt("Automatic"), sizeof(value));
     else Ps_Copy(value, languages[language], sizeof(value));
-    Td_SetRow(376.0f, 500.0f, 756.0f, 566.0f, sTb->prCur == PR_NAME, "Name", (char *)Port_NetNameGet(), 0, 1);
-    Td_SetRow(780.0f, 500.0f, 1280.0f, 566.0f, sTb->prCur == PR_LANG, "Language", value, 1, 1);
-
-    /* Vertical separator inside Hero */
-    Td_Rect(1344.0f, 368.0f, 1347.0f, 556.0f, Td_Rgba(255, 214, 128, 60), Td_Rgba(255, 214, 128, 16));
-
-    /* Weekly Rank + Rating + Win Rate spotlight on right half of Hero */
-    if (st.state == 1 && st.rank > 0) sprintf(line, "#%d", st.rank);
-    else Ps_Copy(line, "-", sizeof(line));
-    Td_Hex(1456.0f, 462.0f, 64.0f, line);
-    if (st.state == 1) {
-        sprintf(line, "%d", st.rating);
-        Td_Words(1556.0f, 434.0f, line, TD_B, 102.0f, TD_GOLDC, 0, 320.0f, 1);
-        Td_Words(1816.0f, 418.0f, "POINTS", TD_B, 38.0f, TD_WHITE, 0, 260.0f, 0);
-        if (st.rank > 0) sprintf(line, Tb_Fmt("#%d of %d this week"), st.rank, st.players);
-        else Ps_Copy(line, Tb_Fmt("Not ranked this week"), sizeof(line));
-        Td_Words(1816.0f, 456.0f, line, TD_C, 25.0f, TD_TEXT(126, 240, 162), 0, 340.0f, 1);
-        if (st.seasonNumber > 0) sprintf(chip, Tb_Fmt("SEASON %d  \xC2\xB7  Best: %d"), st.seasonNumber, st.bestRating);
-        else sprintf(chip, Tb_Fmt("Best rating: %d"), st.bestRating);
-        Td_Words(1556.0f, 520.0f, chip, TD_C, 25.0f, TD_SOFT, 0, 620.0f, 1);
-    } else {
-        Td_Words(1556.0f, 462.0f, "...", TD_B, 72.0f, TD_SOFT, 0, 300.0f, 1);
+    for (i = 0; i < 2; i++) {
+        s32 on = sTb->prCur == (i == 0 ? PR_NAME : PR_LANG);
+        f32 y = i == 0 ? 780.0f : 902.0f;
+        Td_PfBox(129.0f, y - 48.0f, 713.0f, y + 48.0f, 30.0f, Td_Rgba(255, 255, 255, on ? 24 : 14), on ? TD_RGB(255, 196, 64) : Td_Rgba(255, 255, 255, 26), on ? 5.0f : 2.0f);
+        Td_Words(165.0f, y, i == 0 ? "Name" : "Language", TD_C, 38.0f, on ? PF_GOLD : PF_SOFT, 0, 240.0f, 0);
+        Td_Words(678.0f, y, i == 0 ? (char *)Port_NetNameGet() : value, TD_C, 40.0f, PF_WHITE, 2, 280.0f, 1);
     }
-    Td_Rect(2180.0f, 368.0f, 2183.0f, 556.0f, Td_Rgba(255, 214, 128, 48), Td_Rgba(255, 214, 128, 12));
-    if (st.state == 1 && total > 0) {
-        sprintf(line, "%d%%", st.wins * 100 / total);
-    } else {
-        Ps_Copy(line, "-", sizeof(line));
-    }
-    Td_Words(2396.0f, 434.0f, line, TD_B, 92.0f, TD_GOLDC, 1, 360.0f, 1);
-    Td_Words(2396.0f, 496.0f, "WIN RATE", TD_C, 24.0f, TD_SOFT, 1, 340.0f, 0);
-    if (st.state == 1) {
-        sprintf(line, Tb_Fmt("%d W  \xC2\xB7  %d L"), st.wins, st.losses);
-        Td_Words(2396.0f, 534.0f, line, TD_C, 24.0f, TD_PALE, 1, 360.0f, 1);
+    code[0] = 0;
+    if (!getenv("BT4_RENDER_TEST")) Bt4Profile_RecoveryCode(code);
+    else Ps_Copy(code, "ABCD-EFGH-JKMN-PQRS", sizeof(code));
+    if (code[0]) {
+        sprintf(small, Tb_Fmt("Recovery code: %s"), sTbShowCode ? code : "****-****-****-****");
+        Td_Words(421.0f, 1016.0f, small, TD_C, 28.0f, sTbShowCode ? PF_GOLD : PF_SOFT, 1, 630.0f, 1);
+        Td_Words(421.0f, 1062.0f, "SELECT / Tap", TD_C, 26.0f, PF_DIM, 1, 400.0f, 0);
     }
 
-    /* ==================== 2. CLEAN 3-TAB BAR (y 610..680, L1 / R1 or Tap) ==================== */
-    Ps_Copy(tabLbl[0], Tb_Fmt(tabName[0]), sizeof(tabLbl[0]));
-    Ps_Copy(tabLbl[1], Tb_Fmt(tabName[1]), sizeof(tabLbl[1]));
-    sprintf(tabLbl[2], "%s  (%d/10)", Tb_Fmt(tabName[2]), (int)achGot);
-    for (i = 0; i < 3; i++) {
-        f32 tx0 = 80.0f + 862.0f * (f32)i, tx1 = tx0 + 830.0f;
-        s32 active = (sTbProfTab == i);
-        Td_Nine(active ? TBO_TD_CHIP_ON : TBO_TD_CHIP, tx0, 610.0f, tx1, 680.0f, active ? 12.0f : 2.0f, active ? 26.0f : 18.0f, 0x80);
-        Td_Words((tx0 + tx1) * 0.5f, 645.0f, tabLbl[i], TD_B, 42.0f, active ? TD_NAVY : TD_PALE, 1, 780.0f, 1);
-    }
-
-    /* ==================== 3. ACTIVE TAB CONTENT (y 706..1068, super clean & spacious) ==================== */
     if (sTbProfTab == 0) {
-        /* TAB 0: OVERVIEW — Left: Career Record + Last 10 + Recovery Code | Right: Most Used + Top 3 */
-        Td_Panel(80.0f, 706.0f, 1336.0f, 1068.0f, 0, NULL);
-        {
-            static char *kLab[3] = {"BATTLES", "WINS", "LOSSES"};
-            static char kVal[3][16];
-            if (st.state == 1) {
-                sprintf(kVal[0], "%d", total);
-                sprintf(kVal[1], "%d", st.wins);
-                sprintf(kVal[2], "%d", st.losses);
-            } else {
-                for (i = 0; i < 3; i++) Ps_Copy(kVal[i], "-", sizeof(kVal[i]));
-            }
-            for (i = 0; i < 3; i++) {
-                f32 cx = 290.0f + 418.0f * (f32)i;
-                if (i > 0) Td_Rect(80.0f + 418.0f * (f32)i, 738.0f, 82.0f + 418.0f * (f32)i, 828.0f, Td_Rgba(255, 214, 128, 42), Td_Rgba(255, 214, 128, 12));
-                Td_Words(cx, 768.0f, kVal[i], TD_B, 66.0f, i == 1 ? TD_GOLDC : TD_WHITE, 1, 340.0f, 1);
-                Td_Words(cx, 818.0f, kLab[i], TD_C, 24.0f, TD_SOFT, 1, 340.0f, 0);
-            }
+        static char *lab[4] = {"POINTS", NULL, "WIN RATE", "BATTLES"};
+        for (i = 0; i < 4; i++) Ps_Copy(big[i], "-", sizeof(big[i]));
+        Ps_Copy(small, Tb_Fmt("Not ranked this week"), sizeof(small));
+        if (st.state == 1) {
+            sprintf(big[0], "%d", st.rating);
+            if (st.rank > 0) { sprintf(big[1], "#%d", st.rank); sprintf(small, Tb_Fmt("#%d of %d this week"), st.rank, st.players); }
+            if (total > 0) sprintf(big[2], "%d%%", st.wins * 100 / total);
+            sprintf(big[3], "%d", total);
         }
-        Td_Rect(120.0f, 848.0f, 1296.0f, 851.0f, Td_Rgba(255, 214, 128, 48), Td_Rgba(255, 214, 128, 12));
+        for (i = 0; i < 4; i++) {
+            f32 x = 800.0f + 461.0f * (f32)i;
+            Td_PfCard(x, 150.0f, x + 434.0f, 408.0f);
+            Td_Words(x + 217.0f, 256.0f, big[i], TD_B, 108.0f, i == 0 ? PF_GOLD : i == 2 ? PF_GREEN : PF_WHITE, 1, 390.0f, 1);
+            Td_Words(x + 217.0f, 354.0f, i == 1 ? small : lab[i], TD_C, 30.0f, PF_SOFT, 1, 390.0f, i == 1);
+        }
+        Td_PfCard(800.0f, 441.0f, 2617.0f, 651.0f);
+        Td_Words(848.0f, 495.0f, "LAST 10", TD_C, 36.0f, PF_SOFT, 0, 500.0f, 0);
+        if (st.state == 1) {
+            sprintf(small, Tb_Fmt("%d WINS  %d LOSSES"), st.wins, st.losses);
+            Td_Words(2570.0f, 495.0f, small, TD_C, 34.0f, PF_SOFT, 2, 800.0f, 1);
+        }
         if (st.state == 1 && st.recent[0]) {
             static char mark[10][2];
-            s32 cnt = (s32)strlen(st.recent);
-            Td_Words(120.0f, 912.0f, "LAST 10", TD_C, 26.0f, TD_SOFT, 0, 180.0f, 0);
-            for (i = 0; i < cnt && i < 10; i++) {
-                s32 won = st.recent[cnt - 1 - i] == 'V';
-                f32 x = 310.0f + 98.0f * (f32)i;
-                Td_Rect(x, 882.0f, x + 82.0f, 942.0f, won ? TD_RGB(52, 196, 122) : TD_RGB(216, 64, 74), won ? TD_RGB(30, 146, 88) : TD_RGB(154, 34, 48));
+            s32 n = (s32)strlen(st.recent);
+            for (i = 0; i < n && i < 10; i++) {
+                s32 won = st.recent[n - 1 - i] == 'V';
+                f32 x = 848.0f + 173.5f * (f32)i;
+                Td_PfBox(x, 540.0f, x + 152.0f, 611.0f, 20.0f, won ? TD_RGB(20, 56, 40) : TD_RGB(62, 24, 32), won ? TD_RGB(80, 214, 140) : TD_RGB(240, 96, 100), 3.0f);
                 Ps_Copy(mark[i], Tb_Fmt(won ? "W" : "L"), 2);
-                Td_Words(x + 41.0f, 912.0f, mark[i], TD_B, 38.0f, TD_WHITE, 1, 0.0f, 1);
+                Td_Words(x + 76.0f, 576.0f, mark[i], TD_B, 44.0f, won ? PF_GREEN : Td_Ink(TD_RGB(250, 110, 112), TD_RGB(232, 90, 96), TD_RGB(20, 0, 0)), 1, 0.0f, 1);
             }
         }
-        code[0] = 0;
-        if (!getenv("BT4_RENDER_TEST")) Bt4Profile_RecoveryCode(code);
-        else Ps_Copy(code, "ABCD-EFGH-JKMN-PQRS", sizeof(code));
-        if (code[0]) {
-            Td_Cell(120.0f, 976.0f, 1296.0f, 1044.0f);
-            if (sTbShowCode) sprintf(hint, Tb_Fmt("Recovery code: %s"), code);
-            else sprintf(hint, Tb_Fmt("Recovery code: %s"), "****-****-****-****");
-            Td_Words(154.0f, 1010.0f, hint, TD_C, 26.0f, TD_TEXT(255, 224, 146), 0, 880.0f, 1);
-            Td_Words(1264.0f, 1010.0f, "SELECT / Tap", TD_C, 22.0f, TD_SOFT, 2, 220.0f, 0);
-        }
-
-        /* Right: Most Used + Top of the Week */
-        Td_Panel(1376.0f, 706.0f, 2632.0f, 1068.0f, 0, NULL);
-        Td_Words(1420.0f, 756.0f, "MOST USED", TD_B, 42.0f, TD_GOLDC, 0, 420.0f, 0);
+        Td_PfCard(800.0f, 685.0f, 1695.0f, 1105.0f);
+        Td_Words(848.0f, 744.0f, "MOST USED", TD_C, 36.0f, PF_SOFT, 0, 500.0f, 0);
         for (i = 0; i < 3; i++) {
             static char pct[3][8];
-            f32 y = 820.0f + 78.0f * (f32)i;
+            f32 y = 832.0f + 98.0f * (f32)i;
             s32 part = st.state == 1 && st.usedTotal > 0 ? st.usedBattles[i] * 100 / st.usedTotal : 0;
             if (st.state != 1 || !st.usedName[i][0]) continue;
             sprintf(pct[i], "%d%%", part);
-            Td_Words(1420.0f, y, st.usedName[i], TD_C, 28.0f, TD_WHITE, 0, 360.0f, 1);
-            Td_Words(1948.0f, y, pct[i], TD_C, 26.0f, TD_GOLDC, 2, 0.0f, 1);
-            Td_Rect(1420.0f, y + 26.0f, 1948.0f, y + 40.0f, Td_Rgba(255, 230, 210, 38), Td_Rgba(255, 230, 210, 38));
-            Td_Rect(1420.0f, y + 26.0f, 1420.0f + 5.28f * (f32)part, y + 40.0f, i == 0 ? TD_RGB(255, 206, 72) : TD_RGB(224, 96, 78), i == 0 ? TD_RGB(226, 138, 22) : TD_RGB(172, 46, 48));
+            Td_Words(848.0f, y, st.usedName[i], TD_C, 42.0f, PF_WHITE, 0, 620.0f, 1);
+            Td_Words(1647.0f, y, pct[i], TD_C, 40.0f, PF_GOLD, 2, 0.0f, 1);
+            Td_PfBar(848.0f, y + 32.0f, 1647.0f, 13.0f, (f32)part / 100.0f, TD_RGB(255, 196, 64));
         }
-        Td_Rect(2004.0f, 738.0f, 2007.0f, 1036.0f, Td_Rgba(255, 214, 128, 48), Td_Rgba(255, 214, 128, 12));
-        Td_Words(2044.0f, 756.0f, "TOP OF THE WEEK", TD_B, 42.0f, TD_GOLDC, 0, 540.0f, 0);
+        if (st.state == 1 && !st.usedName[0][0]) Td_Words(1247.0f, 920.0f, "No online battles yet", TD_C, 34.0f, PF_SOFT, 1, 800.0f, 0);
+        Td_PfCard(1728.0f, 685.0f, 2617.0f, 1105.0f);
+        Td_Words(1776.0f, 744.0f, "TOP OF THE WEEK", TD_C, 36.0f, PF_SOFT, 0, 700.0f, 0);
         {
             static Bt4RankedEntry top[10];
             static char num[3][8], pts[3][16];
+            static const u8 ball[3][3] = {{255, 196, 64}, {205, 214, 228}, {214, 138, 82}};
             s32 n = 0;
             if (!getenv("BT4_RENDER_TEST")) n = Port_RankedTopTen(top);
-            else {
-                static char *names[3] = {"YAMI", "Geovany", "EndyGer"};
-                static const s32 r[3] = {1342, 1301, 1275};
-                for (n = 0; n < 3; n++) { Ps_Copy(top[n].name, names[n], sizeof(top[n].name)); top[n].rating = r[n]; }
-            }
+            else for (n = 0; n < 3; n++) { Ps_Copy(top[n].name, n == 0 ? "YAMI" : n == 1 ? "Geovany" : "EndyGer", sizeof(top[n].name)); top[n].rating = 1342 - 34 * n; }
             for (i = 0; i < n && i < 3; i++) {
-                f32 y = 834.0f + 78.0f * (f32)i;
+                f32 y = 836.0f + 98.0f * (f32)i;
                 char cc[4] = "";
-                if (getenv("BT4_RENDER_TEST")) { static const char *t[3] = {"AR", "BR", "MX"}; Ps_Copy(cc, (char *)t[i], sizeof(cc)); }
-                else Bt4Profile_TopCountryAt(i, cc);
+                if (!getenv("BT4_RENDER_TEST")) Bt4Profile_TopCountryAt(i, cc);
                 sprintf(num[i], "%d", i + 1);
                 sprintf(pts[i], "%d", top[i].rating);
-                Td_Words(2044.0f, y, num[i], TD_B, 46.0f, TD_GOLDC, 0, 0.0f, 1);
-                if (cc[0]) Td_Flag(cc, 2092.0f, y - 16.0f, 48.0f, 32.0f, 0x80);
-                Td_Words(cc[0] ? 2158.0f : 2096.0f, y, top[i].name, TD_C, 30.0f, TD_WHITE, 0, 290.0f, 1);
-                Td_Words(2592.0f, y, pts[i], TD_B, 38.0f, TD_PALE, 2, 0.0f, 1);
+                Td_Disc(1811.0f, y, 35.0f, TD_RGB(ball[i][0], ball[i][1], ball[i][2]), TD_RGB(ball[i][0], ball[i][1], ball[i][2]));
+                Td_Words(1811.0f, y + 2.0f, num[i], TD_B, 38.0f, PF_ONGOLD, 1, 0.0f, 1);
+                if (cc[0]) Td_Flag(cc, 1872.0f, y - 17.0f, 51.0f, 34.0f, 0x80);
+                Td_Words(cc[0] ? 1946.0f : 1882.0f, y, top[i].name, TD_C, 42.0f, PF_WHITE, 0, 440.0f, 1);
+                Td_Words(2570.0f, y, pts[i], TD_B, 48.0f, PF_WHITE, 2, 0.0f, 1);
             }
-            if (n <= 0) {
-                Td_Words(2044.0f, 890.0f, n == -2 ? "Loading Global Top..." : n == -1 ? "Global Top unavailable" : "No ranking published yet.", TD_C, 28.0f, TD_SOFT, 0, 540.0f, 0);
-            }
+            if (n <= 0) Td_Words(2172.0f, 920.0f, n == -2 ? "Loading Global Top..." : n == -1 ? "Global Top unavailable" : "No ranking published yet.", TD_C, 34.0f, PF_SOFT, 1, 800.0f, 0);
         }
     } else if (sTbProfTab == 1) {
-        /* TAB 1: TROPHIES & MEDALS — Spacious Showcase */
-        Td_Panel(80.0f, 706.0f, 1336.0f, 1068.0f, 1, "WEEKLY TROPHIES");
-        Td_Rect(130.0f, 946.0f, 1286.0f, 952.0f, Td_Rgba(255, 220, 150, 64), Td_Rgba(255, 220, 150, 16));
+        Td_PfCard(800.0f, 150.0f, 2617.0f, 638.0f);
+        Td_Words(848.0f, 210.0f, "WEEKLY TROPHIES", TD_C, 38.0f, PF_SOFT, 0, 800.0f, 0);
+        if (st.state == 1) {
+            sprintf(small, Tb_Fmt("This week: %d/5 battles  \xC2\xB7  %d/3 rivals"), st.rated < 5 ? st.rated : 5, st.opponents < 3 ? st.opponents : 3);
+            Td_Words(2570.0f, 210.0f, small, TD_C, 30.0f, st.eligible ? PF_GREEN : PF_DIM, 2, 900.0f, 1);
+        }
         for (i = 0; i < 3; i++) {
-            f32 cx = 320.0f + 388.0f * (f32)i;
+            f32 cx = 1105.0f + 603.0f * (f32)i;
             s32 n = st.state == 1 ? st.trophies[i] : 0;
-            Td_Trophy(cx, 886.0f, 1.05f, n > 0 ? i : 3);
+            Td_Trophy(cx, 384.0f, 1.8f, n > 0 ? i : 3);
             sprintf(count[i], "\xC3\x97%d", n);
-            Td_Nine(n > 0 ? TBO_TD_CHIP_ON : TBO_TD_CHIP, cx + 38.0f, 818.0f, cx + 124.0f, 860.0f, n > 0 ? 12.0f : 2.0f, n > 0 ? 26.0f : 16.0f, 0x80);
-            Td_Words(cx + 81.0f, 839.0f, count[i], TD_C, 26.0f, n > 0 ? TD_NAVY : TD_WHITE, 1, 0.0f, 1);
-            Td_Words(cx, 984.0f, places[i], TD_C, 30.0f, n > 0 ? TD_WHITE : TD_SOFT, 1, 280.0f, 0);
+            Td_Words(cx, 532.0f, count[i], TD_B, 68.0f, n == 0 ? PF_DIM : i == 0 ? PF_GOLD : PF_WHITE, 1, 0.0f, 1);
+            Td_Words(cx, 598.0f, places[i], TD_C, 32.0f, PF_SOFT, 1, 400.0f, 0);
         }
-        if (st.state == 1) {
-            sprintf(line, Tb_Fmt("This week: %d/5 battles  \xC2\xB7  %d/3 rivals"), st.rated < 5 ? st.rated : 5, st.opponents < 3 ? st.opponents : 3);
-            if (st.eligible) { Ps_Cat(line, "  \xC2\xB7  ", sizeof(line)); Ps_Cat(line, Tb_Fmt("QUALIFIED"), sizeof(line)); }
-            Td_Words(130.0f, 1034.0f, line, TD_C, 26.0f, st.eligible ? TD_TEXT(126, 240, 162) : TD_PALE, 0, 1140.0f, 1);
-        }
-
-        Td_Panel(1376.0f, 706.0f, 2632.0f, 1068.0f, 1, "MEDALS");
-        Td_Words(2582.0f, 764.0f, "Ranked 1 vs 1", TD_C, 26.0f, TD_SOFT, 2, 0.0f, 0);
         for (i = 0; i < 2; i++) {
-            f32 cx = 1710.0f + 588.0f * (f32)i;
+            f32 x = 800.0f + 922.0f * (f32)i;
             s32 n = st.state == 1 ? (i == 0 ? st.gold : st.silver) : 0;
-            Td_Medal(cx, 874.0f, 1.02f, i);
-            sprintf(medal[i], "\xC3\x97%d", n);
-            Td_Words(cx, 958.0f, medal[i], TD_B, 56.0f, i == 0 ? TD_GOLD : TD_WHITE, 1, 400.0f, 1);
-            Td_Words(cx, 998.0f, i == 0 ? "GOLD  \xC2\xB7  Wins" : "SILVER  \xC2\xB7  Losses", TD_C, 26.0f, TD_SOFT, 1, 440.0f, 0);
-        }
-        if (st.state == 1) {
-            sprintf(line, Tb_Fmt("This week: %d gold  \xC2\xB7  %d silver"), st.seasonGold, st.seasonSilver);
-            Td_Words(2004.0f, 1038.0f, line, TD_C, 26.0f, TD_PALE, 1, 1180.0f, 1);
+            Td_PfCard(x, 671.0f, x + 895.0f, 1105.0f);
+            Td_Medal(x + 210.0f, 902.0f, 2.55f, i);
+            sprintf(medal[i], "%d", n);
+            Td_Words(x + 406.0f, 826.0f, medal[i], TD_B, 138.0f, i == 0 ? PF_GOLD : PF_WHITE, 0, 450.0f, 1);
+            Td_Words(x + 408.0f, 952.0f, i == 0 ? "GOLD MEDALS" : "SILVER MEDALS", TD_C, 38.0f, PF_WHITE, 0, 450.0f, 0);
+            Td_Words(x + 408.0f, 1010.0f, i == 0 ? "GOLD  \xC2\xB7  Wins" : "SILVER  \xC2\xB7  Losses", TD_C, 30.0f, PF_SOFT, 0, 450.0f, 0);
         }
     } else {
-        /* TAB 2: ACHIEVEMENTS — Panoramic Showcase + Tap/Square for All 10 Details */
-        static char *shortName[10] = {"1st Win", "10 Streak", "100 Wins", "50 Battles", "Top 10",
-                                      "Unbeaten", "5 Weeks", "Rematch", "500 Battles", "3 Cont."};
-        static const u8 metal[10] = {2, 1, 4, 2, 1, 0, 1, 2, 0, 4};
-        Td_Panel(80.0f, 706.0f, 2632.0f, 1068.0f, 1, NULL);
-        sprintf(line, Tb_Fmt("%d of 10"), achGot);
-        Td_Words(130.0f, 766.0f, "ACHIEVEMENTS", TD_B, 52.0f, TD_GOLDC, 0, 500.0f, 0);
-        Td_Words(486.0f, 766.0f, line, TD_C, 32.0f, TD_PALE, 0, 240.0f, 1);
-        Td_Rect(680.0f, 756.0f, 2080.0f, 774.0f, Td_Rgba(255, 230, 210, 40), Td_Rgba(255, 230, 210, 40));
-        if (achGot > 0) {
-            Td_Rect(680.0f, 756.0f, 680.0f + 140.0f * (f32)achGot, 774.0f, TD_RGB(255, 210, 74), TD_RGB(224, 134, 20));
-        }
-        Td_Nine(TBO_TD_CHIP_ON, 2140.0f, 736.0f, 2582.0f, 796.0f, 12.0f, 26.0f, 0x80);
-        Td_Words(2361.0f, 766.0f, "ALL ACHIEVEMENTS", TD_C, 25.0f, TD_NAVY, 1, 410.0f, 0);
-        Td_Rect(130.0f, 956.0f, 2582.0f, 962.0f, Td_Rgba(255, 220, 150, 56), Td_Rgba(255, 220, 150, 16));
+        static char *name[10] = {"First victory", "10 wins in a row", "100 Ranked wins", "50 online battles", "Top 10 of a week",
+                                 "Unbeaten week", "5 weeks played", "Rematch won", "500 online battles", "Rivals of 3 continents"};
+        static const s32 target[10] = {1, 10, 100, 50, 1, 1, 5, 1, 500, 3};
+        static char part[10][24];
+        sprintf(small, Tb_Fmt("%d of 10"), achGot);
+        Td_Words(800.0f, 184.0f, small, TD_C, 46.0f, PF_WHITE, 0, 360.0f, 1);
+        Td_PfBar(1220.0f, 176.0f, 2617.0f, 19.0f, (f32)achGot / 10.0f, TD_RGB(255, 196, 64));
         for (i = 0; i < 10; i++) {
-            f32 cx = 248.0f + 246.0f * (f32)i;
-            s32 earned = st.state == 1 && (s32)strlen(st.ach) > i && st.ach[i] == '1';
-            Td_Trophy(cx, 898.0f, 0.92f, earned ? metal[i] : 3);
-            Td_Words(cx, 1004.0f, shortName[i], TD_C, 26.0f, earned ? TD_WHITE : TD_SOFT, 1, 226.0f, 0);
+            f32 x = 800.0f + 922.0f * (f32)(i % 2), y = 237.0f + 175.0f * (f32)(i / 2);
+            s32 got = st.state == 1 && (s32)strlen(st.ach) > i && st.ach[i] == '1';
+            s32 v = got ? target[i] : st.state == 1 ? st.achP[i] : 0;
+            Td_PfBox(x, y, x + 895.0f, y + 152.0f, 30.0f, got ? Td_Rgba(255, 196, 64, 26) : Td_Rgba(255, 255, 255, 12),
+                     got ? Td_Rgba(255, 196, 64, 120) : Td_Rgba(255, 255, 255, 26), 2.0f);
+            Td_Trophy(x + 84.0f, y + 80.0f, 0.82f, got ? 0 : 3);
+            Td_Words(x + 170.0f, y + 54.0f, name[i], TD_C, 42.0f, got ? PF_WHITE : PF_SOFT, 0, 540.0f, 0);
+            if (got) {
+                Td_Words(x + 855.0f, y + 54.0f, "EARNED", TD_C, 28.0f, PF_GREEN, 2, 170.0f, 0);
+            } else {
+                sprintf(part[i], "%d / %d", v, target[i]);
+                Td_Words(x + 855.0f, y + 54.0f, part[i], TD_C, 32.0f, PF_SOFT, 2, 180.0f, 1);
+            }
+            Td_PfBar(x + 170.0f, y + 103.0f, x + 855.0f, 13.0f, (f32)v / (f32)target[i], got ? TD_RGB(255, 196, 64) : TD_RGB(120, 134, 172));
         }
     }
-    sTdOwnCaption = 0;
+    sTdOwnCaption = sTb->mode != TB_NAME;
 }
 #else
 static void Td_Profile(void) {
