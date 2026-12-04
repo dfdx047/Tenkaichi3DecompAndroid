@@ -12,7 +12,7 @@ English (menu_translation.c drops one that does not).
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "port/src/spec_menu.c"] # (the lines of tbo_strings.py)
+SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "src/menu/port_tbo_look.inc", ROOT / "port/src/spec_menu.c"] # (the lines of tbo_strings.py)
 OUT = ROOT / "port/translations/tbo"
 
 # English: (Portuguese, Spanish)
@@ -160,8 +160,8 @@ LINES = {
                                                                   "Contra jugadores de Android y Switch. En línea ahora: unos %d."),
     "RANKED IS AGAINST ANDROID + SWITCH: CHOOSE IT IN PLAY AGAINST": ("A CLASSIFICATÓRIA É CONTRA ANDROID + SWITCH: ESCOLHA EM JOGAR CONTRA",
                                                                       "LA CLASIFICATORIA ES CONTRA ANDROID + SWITCH: ELÍGELO EN JUGAR CONTRA"),
-    "Search for a Rival": ("Buscar Rival", "Buscar Rival"),
-    "Ranking": ("Classificação", "Clasificación"),
+    "Search for a Rival": ("Procurar Rival", "Buscar Rival"),  # (as the approved templates)
+    "Ranking": ("Ranking", "Ranking"),  # (as the approved templates)
     "Update Profile": ("Atualizar Perfil", "Actualizar Perfil"),
     "Update": ("Atualizar", "Actualizar"),
     "Loading profile...": ("Carregando perfil...", "Cargando perfil..."),
@@ -608,10 +608,81 @@ LINES = {
     'CrossPlay only puts you against PC players: that rival was on Android. Search again!': ('O CrossPlay só junta você com jogadores de PC: aquele rival era Android. Procure de novo!', 'El CrossPlay solo te junta con jugadores de PC: ese rival era Android. ¡Busca otra vez!'),
     'CrossPlay needs the official build of the game.': ('O CrossPlay precisa da versão oficial do jogo.', 'El CrossPlay necesita la versión oficial del juego.'),
     "The PC service refused this build's key: CrossPlay needs the newest official release.": ('O serviço de PC recusou a chave desta versão: o CrossPlay precisa da versão oficial mais nova.', 'El servicio de PC rechazó la llave de esta versión: el CrossPlay necesita la versión oficial más nueva.'),
+    # 04/12/2026: the screens as their approved templates (src/menu/port_tbo_look.inc; previas-bt3-tbo-trunks/tbo.py)
+    'Choose': ('Escolher', 'Elegir'),
+    'Type': ('Digitar', 'Escribir'),
+    'Your Room': ('Sua Sala', 'Tu Sala'),
+    'TENKAICHI BUDOKAI': ('TENKAICHI BUDOKAI', 'TENKAICHI BUDOKAI'),
+    'ONLINE': ('ONLINE', 'ONLINE'),
+    'TENKAICHI BUDOKAI ONLINE': ('TENKAICHI BUDOKAI ONLINE', 'TENKAICHI BUDOKAI ONLINE'),
+    'Change the language of every screen: Portuguese, English or Spanish.': ('Muda o idioma de todas as telas: Português, English ou Español.', 'Cambia el idioma de todas las pantallas: Português, English o Español.'),
+    'Find an opponent at your level right now. Region: Auto.': ('Encontre agora um rival do seu nível. Região: Automática.', 'Encuentra ya un rival de tu nivel. Región: Automática.'),
+    'Matches worth ranking points. Climb the ladder!': ('Partidas que valem pontos no ranking. Suba de posição!', 'Partidas que valen puntos en el ranking. ¡Sube de puesto!'),
+    'A room with a code for one friend: they type it on Join Room.': ('Uma sala com código para um amigo: ele digita em Entrar na Sala.', 'Una sala con código para un amigo: lo escribe en Unirse a Sala.'),
+    'Type a room code to join it.': ('Digite o código de uma sala para entrar.', 'Escribe el código de una sala para entrar.'),
+    'A lobby for up to 8 friends: your rules, rematches and tournaments!': ('Um lobby para até 8 amigos: suas regras, revanches e torneios!', 'Un lobby para hasta 8 amigos: tus reglas, revanchas y torneos.'),
+    'Android and PC together: quick match vs PC only, rooms for all.': ('Android e PC juntos: rápida só contra PC, salas para todos.', 'Android y PC juntos: rápida solo contra PC, salas para todos.'),
+    'Your name, rating, wins and the ranking.': ('Seu nome, sua nota, suas vitórias e o ranking.', 'Tu nombre, tu puntuación, tus victorias y el ranking.'),
+    'When your friend joins, the fight starts.': ('Quando o seu amigo entrar, a luta começa.', 'Cuando tu amigo entre, empieza la pelea.'),
+    'The fight starts by itself when a rival is found.': ('A luta começa sozinha quando um rival for encontrado.', 'La pelea empieza sola cuando se encuentre un rival.'),
+    'Create a room with a code and invite your friends.': ('Crie uma sala com código e chame seus amigos.', 'Crea una sala con código e invita a tus amigos.'),
+    'Type the code your friend sent.': ('Digite o código que o seu amigo mandou.', 'Escribe el código que te mandó tu amigo.'),
+    'Android vs PC: face whoever plays on a computer.': ('Android contra PC: enfrente quem joga no computador.', 'Android contra PC: enfréntate a quien juega en computadora.'),
+    'Looking for a rival with a rating close to yours.': ('Procurando um rival com nota parecida com a sua.', 'Buscando un rival con una puntuación parecida a la tuya.'),
+    'The best fighters of the community, by rating.': ('Os melhores lutadores da comunidade, pela nota.', 'Los mejores luchadores de la comunidad, por puntuación.'),
+    'RANKED MATCH': ('PARTIDA RANQUEADA', 'PARTIDA CLASIFICATORIA'),
+    'JOIN ROOM': ('ENTRAR NA SALA', 'UNIRSE A SALA'),
+    'FRIENDS': ('AMIGOS', 'AMIGOS'),
+    'REPLAYS': ('REPLAYS', 'REPETICIONES'),
+    'LEADERBOARD': ('RANKING', 'RANKING'),
+    'PROFILE': ('PERFIL', 'PERFIL'),
+    'LANGUAGE': ('IDIOMA', 'IDIOMA'),
+    'PLAY AGAINST': ('JOGAR CONTRA', 'JUGAR CONTRA'),
+    'CREATE ROOM': ('CRIAR SALA', 'CREAR SALA'),
+    '1 VS 1': ('1 CONTRA 1', '1 CONTRA 1'),
+    'CHOOSE YOUR BATTLE': ('ESCOLHA A BATALHA', 'ELIGE LA BATALLA'),
+    'ONLINE NOW': ('ONLINE AGORA', 'EN LÍNEA AHORA'),
+    '1 on 1': ('1 contra 1', '1 contra 1'),
+    'Send this code to your friend': ('Mande este código para o seu amigo', 'Manda este código a tu amigo'),
+    'PLAYERS 2/2': ('JOGADORES 2/2', 'JUGADORES 2/2'),
+    'PLAYERS 1/2': ('JOGADORES 1/2', 'JUGADORES 1/2'),
+    'ROOM OWNER  -  ANDROID  -  READY': ('DONO DA SALA  ·  ANDROID  ·  PRONTO', 'DUEÑO DE LA SALA  ·  ANDROID  ·  LISTO'),
+    'A PLAYER JOINED!': ('UM JOGADOR ENTROU!', '¡ENTRÓ UN JUGADOR!'),
+    'Waiting for a player...': ('Esperando um jogador…', 'Esperando a un jugador…'),
+    'CROSSPLAY ON': ('CROSSPLAY LIGADO', 'CROSSPLAY ACTIVADO'),
+    "JOINING A PC PLAYER'S ROOM...": ('ENTRANDO NA SALA DE UM JOGADOR DE PC…', 'ENTRANDO A LA SALA DE UN JUGADOR DE PC…'),
+    'WAITING FOR A PC PLAYER...': ('ESPERANDO UM JOGADOR DE PC…', 'ESPERANDO A UN JUGADOR DE PC…'),
+    'SEARCHING FOR A RIVAL...': ('PROCURANDO RIVAL…', 'BUSCANDO RIVAL…'),
+    'RIVAL FROM': ('RIVAL DE', 'RIVAL DE'),
+    'REGION:': ('REGIÃO:', 'REGIÓN:'),
+    'NO ONE THERE: SEARCHING EVERYWHERE': ('NINGUÉM LÁ: PROCURANDO EM TODO LUGAR', 'NADIE ALLÍ: BUSCANDO EN TODAS PARTES'),
+    'NO ONE NEARBY: SEARCHING EVERYWHERE': ('NINGUÉM PERTO: PROCURANDO EM TODO LUGAR', 'NADIE CERCA: BUSCANDO EN TODAS PARTES'),
+    'LOOKING FOR THE LOBBY...': ('PROCURANDO O LOBBY…', 'BUSCANDO EL LOBBY…'),
+    'Kind': ('Tipo', 'Tipo'),
+    'PRIVATE (CODE)': ('PRIVADA (CÓDIGO)', 'PRIVADA (CÓDIGO)'),
+    'The room gets a code for you to send to your friend.': ('A sala recebe um código para você mandar ao seu amigo.', 'La sala recibe un código para que se lo mandes a tu amigo.'),
+    'TYPE THE CODE': ('DIGITE O CÓDIGO', 'ESCRIBE EL CÓDIGO'),
+    'The code has 6 letters and numbers.': ('O código tem 6 letras e números.', 'El código tiene 6 letras y números.'),
+    '%d ONLINE': ('%d ONLINE', '%d EN LÍNEA'),
+    'OPTIONS': ('OPÇÕES', 'OPCIONES'),
+    'CHOOSE': ('ESCOLHA', 'ELIGE'),
+    'YOUR RATING': ('SUA NOTA', 'TU PUNTUACIÓN'),
+    '#%d IN THE RANKING': ('%dº NO RANKING', '%dº EN EL RANKING'),
+    'Win, go up. Lose, go down. Points only change when both results match.': ('Ganhou, sobe. Perdeu, desce. Os pontos só mudam quando os dois resultados batem.', 'Ganas, subes. Pierdes, bajas. Los puntos solo cambian cuando los dos resultados coinciden.'),
+    'RIVAL:': ('RIVAL:', 'RIVAL:'),
+    'SEARCHING FOR A RIVAL AT YOUR LEVEL...': ('PROCURANDO RIVAL DO SEU NÍVEL…', 'BUSCANDO RIVAL DE TU NIVEL…'),
+    'RATING %d': ('NOTA %d', 'PUNTUACIÓN %d'),
+    'Rival found: the fight starts by itself.': ('Rival encontrado: a luta começa sozinha.', 'Rival encontrado: la pelea empieza sola.'),
+    'If it takes long, the rating range opens bit by bit.': ('Se demorar, a faixa de nota se abre aos poucos.', 'Si tarda, el rango de puntuación se abre poco a poco.'),
+    'GENERAL': ('GERAL', 'GENERAL'),
+    'PLAYER': ('JOGADOR', 'JUGADOR'),
+    'W': ('V', 'V'),
+    'L': ('D', 'D'),
+    'D': ('E', 'E'),
 }
 
 # Lines that are not words to translate: keys of the settings, the keypads' rows, names and codes.
-KEEP = re.compile(r"^(tbo_|net_)|^[a-z]{2,3}$|^[A-Z]{2}$|^(ABCDEFGHI|JKLMNOPQR|STUVWXYZ0|abcdefghi|jklmnopqr|stuvwxyz0|Aa|auto|any|%dP|%d%%| vs |OK|"
+KEEP = re.compile(r"^(tbo_|net_)|^[a-z]{2,3}$|^[A-Z]{2}$|^(ABCDEFGHI|JKLMNOPQR|STUVWXYZ0|ABCDEFGHIJ|KLMNOPQRST|UVWXYZ0123|abcdefghi|jklmnopqr|stuvwxyz0|Aa|auto|any|%dP|%d%%| vs |OK|"
                   r"Chat: |Rollback|Lobby|LOBBY|Chat|Dragon Net Online|0.:-abcde|fghijklmn|opqrstuvw|xyz      |ANDROID \+ SWITCH|PC|Bronce|Plata|Oro|Platino|Diamante|Maestro|AUTO|EUROPA|dr_lang|ENGLISH|PORTUGU.xC3.x8AS|ESPA.xC3.x91OL)$")
 
 

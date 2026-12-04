@@ -1488,7 +1488,7 @@ static void Tb_HubUpdate(s32 live) {
         Tb_Say("Update available. Online servers are unreachable until you update.");
     }
 
-    Ps_Prompt(0, small ? "Change" : "Enter");
+    Ps_Prompt(0, small ? "Change" : "Choose");
     Ps_Prompt(2, "Back");
     if (!live) {
         return;
@@ -1628,6 +1628,11 @@ typedef struct TbKeyBtn {
 #define TB_KEY_ADDR 7
 
 #define JOIN_BTN_OK 2 /* (sTbJoinBtn's JOIN: where the cursor goes once the code is full) */
+/* Join's keys as the template lays them out (port_tbo_look.inc): four rows, DELETE and JOIN on the last */
+#define TL_JOIN_ROWS 4
+#define TL_JOIN_DELETE 6
+#define TL_JOIN_OK 8
+static s32 Tl_JoinPad(void);
 static const TbKeyBtn sTbJoinBtn[4] = {{"DELETE", 0, 2, TB_KEY_DELETE, 0}, {"PASTE", 3, 5, TB_KEY_PASTE, 0}, {"JOIN", 6, 8, TB_KEY_OK, 0},
                                        {"BY ADDRESS", 0, 8, TB_KEY_ADDR, 1}};
 static const TbKeyBtn sTbNameBtn[4] = {{"Aa", 0, 1, TB_KEY_CASE}, {"SPACE", 2, 4, TB_KEY_SPACE}, {"DELETE", 5, 6, TB_KEY_DELETE}, {"DONE", 7, 8, TB_KEY_OK}};
@@ -1815,7 +1820,7 @@ static void Tb_JoinUpdate(s32 live) {
     Pad *pad = &gPad[0];
     s32 c;
 
-    Ps_Prompt(0, "Enter");
+    Ps_Prompt(0, "Type");
     Ps_Prompt(1, "Delete");
     Ps_Prompt(2, "Back");
     if (!live) {
@@ -1834,17 +1839,17 @@ static void Tb_JoinUpdate(s32 live) {
         } else {
             Tb_CodeAdd(c);
             if (sTb->codeLen == CODE_LEN) { /* full (typed or pasted): the cursor goes to JOIN */
-                sTb->keyRow = KEY_ROWS;
-                sTb->keyCol = sTbJoinBtn[JOIN_BTN_OK].c0;
+                sTb->keyRow = TL_JOIN_ROWS - 1;
+                sTb->keyCol = TL_JOIN_OK;
             }
         }
     }
-    c = Tb_PadUpdate(KEY_ROWS, sTbKeys, sTbJoinBtn, 4);
+    c = Tl_JoinPad(); /* (the template's keys; R1 pastes, L1 By Address) */
     if (c > 0) {
         Tb_CodeAdd(c);
         if (sTb->codeLen == CODE_LEN) { /* full: the cursor goes to JOIN */
-            sTb->keyRow = KEY_ROWS;
-            sTb->keyCol = sTbJoinBtn[JOIN_BTN_OK].c0;
+            sTb->keyRow = TL_JOIN_ROWS - 1;
+            sTb->keyCol = TL_JOIN_OK;
         }
     } else if (c == -TB_KEY_PASTE) { /* the copied code in place of what is typed (it comes with the next frames) */
         sTb->codeLen = 0;
@@ -4778,6 +4783,8 @@ static char *sTbTitle[TB_MODES] = {"Tenkaichi Budokai Online", "New Lobby", "Joi
                                    "Train While Waiting", "Dragon Net Online", "Lobby", "Tournament", "Join by Address", "Ranked", "Searching",
                                    "Ranking", "2 vs 2", "2 vs 2 Lobby", "CrossPlay", "Create Room"};
 
+#include "port_tbo_look.inc" /* the screens as their approved templates: header, box, prompts and the main pages */
+
 /* ---- the screen reader (port/src/gs/a11y.c; silent unless the player has it on). The game's own screens are read
    from their state by port/src/a11y_game.c; these pages say what they show themselves: the page's title as it opens,
    then what the cursor is on (and its value), the code or the name typed so far, and the notes. The hosts' line is
@@ -4859,7 +4866,15 @@ static void Tb_Speak(void) {
         break;
     }
     case TB_JOIN:
-        Tb_KeyFocus(focus, KEY_ROWS, sTbKeys, sTbJoinBtn, 4);
+        Tl_JoinFix(); /* (the template's keys: port_tbo_look.inc) */
+        if (sTb->keyRow == TL_JOIN_ROWS - 1 && sTb->keyCol == TL_JOIN_DELETE) {
+            Ps_Copy(focus, "DELETE", 160);
+        } else if (sTb->keyRow == TL_JOIN_ROWS - 1 && sTb->keyCol == TL_JOIN_OK) {
+            Ps_Copy(focus, "JOIN", 160);
+        } else {
+            focus[0] = kTlJoinKeys[sTb->keyRow][sTb->keyCol];
+            focus[1] = 0;
+        }
         Ps_Copy(now, sTb->code, 40);
         break;
     case TB_ADDR:
@@ -5002,86 +5017,9 @@ static void Tb_Speak(void) {
     noted = sTb->note > 0;
 }
 
-/* The hosts' line (Tb_Help) in a navy box at the foot of the screen, under the list, as wide as TB_TALK_WIDE: three
-   lines at most, cut at spaces, in the menu's letters (the game's teal box took a third of a phone's screen). The
-   box is a picture (Tb_Draw), its lines are letters (Tb_DrawText): sTbTalk says whether it is up. */
-#define TB_TALK_SCALE 0.85f
-#define TB_TALK_PITCH 24.0f
-#define TB_TALK_LINES 3
+/* The hosts' line (Tl_Say, else Tb_Help) in the templates' box across the foot of the screen (Tl_Box, Tl_BoxText):
+   sTbTalk says whether it is up. */
 static s32 sTbTalk;
-
-static void Tb_DrawTalk(void) {
-    Ps_Panel(TBO_KIT_WINDOW, Tb_TitleLeft(), TB_TALK_TOP, Tb_TitleLeft() + TB_TALK_WIDE, TB_TALK_BOTTOM, 0x80);
-}
-
-static void Tb_DrawTalkText(void) {
-    static char tr[512];
-    static char said[512]; /* the line cut last (it is cut again only when it changes: measuring is the fonts' work) */
-    static s32 saidLang = -1;
-    static char line[TB_TALK_LINES][128];
-    static s32 lines;
-    extern int Port_TrLine(const char *original, char *out, int size);
-    char *say = Tb_Help();
-    f32 x = Tb_TitleLeft() + 14.0f;
-    f32 room = TB_TALK_WIDE - 28.0f;
-    s32 at = 0;
-    s32 k;
-
-    if (say == NULL || say[0] == 0) {
-        return;
-    }
-    if (saidLang == sTb->lang && strncmp(say, said, sizeof(said) - 1) == 0) {
-        goto draw;
-    }
-    Ps_Copy(said, say, sizeof(said));
-    saidLang = sTb->lang;
-    lines = 0;
-    if (Port_TrLine(say, tr, sizeof(tr))) {
-        say = tr;
-    }
-    while (lines < TB_TALK_LINES) { /* word by word while the line fits (one word at least; the last line: the rest) */
-        s32 end;
-
-        while (say[at] == ' ') {
-            at++;
-        }
-        if (say[at] == 0) {
-            break;
-        }
-        end = at;
-        for (;;) {
-            s32 next = end;
-
-            while (say[next] == ' ') {
-                next++;
-            }
-            while (say[next] != 0 && say[next] != ' ') {
-                next++;
-            }
-            if (next == end || next - at > 127) {
-                break;
-            }
-            for (k = at; k < next; k++) {
-                line[lines][k - at] = say[k];
-            }
-            line[lines][next - at] = 0;
-            if (end > at && lines < TB_TALK_LINES - 1 && Ps_TextWidth(line[lines], TB_TALK_SCALE) > room) {
-                break;
-            }
-            end = next;
-        }
-        line[lines][end - at] = 0;
-        at = end;
-        lines++;
-    }
-draw:
-    for (k = 0; k < lines; k++) {
-        f32 mid = (TB_TALK_TOP + TB_TALK_BOTTOM) * 0.5f + TB_TALK_PITCH * ((f32)k - (f32)(lines - 1) * 0.5f);
-
-        Ps_Text(x, Ps_TextTop(mid, TB_TALK_SCALE), line[k], TB_TALK_SCALE, room, 0);
-    }
-}
-
 
 /* What a page draws comes in from the left as it opens, as the hub's bars do (the hub moves its own: Tb_DrawHub);
    the title, the player card and the box stay where they are. The name's keypad comes in over the profile, which
@@ -5093,6 +5031,13 @@ static void Tb_PageIn(s32 on) {
 }
 
 static void Tb_Draw(void) {
+    if (Tl_Laid()) { /* (the templates' pages: their pieces come in from the left one after another, Tl_In) */
+        Tb_PageIn(0);
+        Tb_RaditzBust(0.0f);
+        Tb_PageIn(1);
+        Tl_Page();
+        Tb_PageIn(0);
+    } else {
     Tb_PageIn(1);
     switch (sTb->mode) {
     case TB_HUB:
@@ -5150,7 +5095,7 @@ static void Tb_Draw(void) {
         break;
     }
     Tb_PageIn(0);
-    Ps_Panel(TBO_KIT_WINDOW, 300.0f, 10.0f, 504.0f, 44.0f, 0x80); /* the player card: the name alone */
+    }
     {   /* the game's box with the hosts' line (the buttons under it: Tb_DrawText); in a lobby what happened last */
         u16 *box = NULL;
 
@@ -5161,7 +5106,7 @@ static void Tb_Draw(void) {
         if (box != NULL) { /* (a lobby's last happenings: three lines, the game's box) */
             MsgWin_PortDrawString(box);
         } else if (sTb->mode != TB_PROFILE) {
-            Tb_DrawTalk();
+            Tl_Box(); /* (the templates' box: across the foot of the screen) */
         }
     }
     if (sTb->mode == TB_BLOCK) {
@@ -5174,9 +5119,12 @@ static void Tb_DrawText(void) {
 
     /* its capitals centred on the crest beside it (y 32); up to the player card */
     /* (it floats: a slow rise and fall of a few units) */
-    Ps_Heading(Tb_TitleLeft() + 44.0f + (sTbAnimT < 26 ? -460.0f * (1.0f - (f32)sTbAnimT / 26.0f) * (1.0f - (f32)sTbAnimT / 26.0f) * (1.0f - (f32)sTbAnimT / 26.0f) : 0.0f), Ps_TextTop(32.0f + 2.2f * sinf((f32)sTb->frames * 0.045f), 1.3f), title[sTb->mode], 1.3f, 248.0f, 0x80);
+    (void)title;
+    Tl_Header(); /* (the templates' header: the menu's name over the page's title) */
     Tb_PageIn(1);
-    switch (sTb->mode) {
+    switch (Tl_Laid() ? -1 : sTb->mode) {
+    case -1: /* (the templates' pages: their words are drawn with them, Tl_Page) */
+        break;
     case TB_HUB:
         Tb_DrawHubText();
         break;
@@ -5232,15 +5180,18 @@ static void Tb_DrawText(void) {
         break;
     }
     Tb_PageIn(0);
-    if (sTbTalk) {
-        Tb_DrawTalkText();
+    if (sTbTalk) { /* (the calls straight in: a local pointer here is the game's 4-byte kind) */
+        if (Tl_Say()[0] != 0) {
+            Tl_BoxText(Tl_Say());
+        } else {
+            Tl_BoxText(Tb_Help());
+        }
     }
     if (sTb->mode == TB_LOBBY) {
         Tb_DrawLobbyWin();
     }
     /* (no status and no title under it: "ONLINE" was not whether the game is connected, and the title is the
        screen's heading) */
-    Ps_Text(322.0f, Ps_TextTop(27.0f, 0.6f), (char *)Port_NetNameGet(), 0.6f, 166.0f, 1);
     if (sTb->mode == TB_BLOCK) {
         Tb_DrawBlockText();
     }
@@ -5341,6 +5292,9 @@ static void Tb_Touch(void) {
     if (!Ps_Tap(&x, &y)) {
         return;
     }
+    if (Tl_Touch(x, y)) { /* (the templates' pages) */
+        return;
+    }
     switch (sTb->mode) {
     case TB_HUB:
         for (i = 0; i < HUB_ROWS; i++) {
@@ -5430,6 +5384,9 @@ s32 PortTbo_Run(void) {
         if (Port_EscTake() && !sTb->typing) {
             gPad[0].gamePressed |= PADG_TRIANGLE;
         }
+        if (gPad[0].gamePressed & PADG_CIRCLE) { /* (circle is Back, as the templates show it; triangle still is) */
+            gPad[0].gamePressed |= PADG_TRIANGLE;
+        }
         Snd_Update();
         ColorFade_Update();
         live = !sTb->leaving && ColorFade_IsInDone();
@@ -5507,10 +5464,11 @@ s32 PortTbo_Run(void) {
         Tb_Speak();
         Ps_PageSet();
         Tb_Backdrop();
-        IconWin_Draw(); /* the clouds in the corners, the emblem, the line under the title */
-        Tb_Draw();
+        Tb_Draw(); /* (no clouds, emblem or line under the title: the templates have none) */
         Tb_DrawText();
+        Ps_PromptsTemplate(sTb->mode == TB_PROFILE ? 856.0f : TL_BOX_Y);
         Ps_PromptsDraw();
+        Ps_PromptsTemplate(0.0f);
         ColorFade_Draw();
         File_Stub264D90();
         Gfx_EndFrame(1);

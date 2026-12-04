@@ -76,6 +76,20 @@ def cutout(f):
         mean = np.stack([ndimage.mean(g[:, :, c], lab, idx) for c in range(3)], 1)
         hole = (mean.min(1) >= 250.5) & ((mean.max(1) - mean.min(1)) < 2.5) & (sums >= 400)
         bgm |= np.isin(lab, idx[hole])
+    # the hair's tips are white inside (a cream highlight) and their outline has gaps: the background's white got in
+    # through them. With the outline's gaps shut (its lines, light ones too, 3 pixels wider), a white part the background no longer
+    # reaches is the figure's when it is large and not the background's pure neutral white
+    lum0 = g.mean(axis=2)
+    seal = ndimage.binary_dilation(lum0 < 200, iterations=3)
+    lab2, n2 = ndimage.label(white & ~seal)
+    edge2 = np.unique(np.concatenate([lab2[0], lab2[-1], lab2[:, 0], lab2[:, -1]]))
+    lab3, n3 = ndimage.label(bgm & ~seal & ~np.isin(lab2, edge2[edge2 > 0]))
+    if n3:
+        idx3 = np.arange(1, n3 + 1)
+        size3 = ndimage.sum(np.ones_like(lab3), lab3, idx3)
+        mean3 = np.stack([ndimage.mean(g[:, :, c], lab3, idx3) for c in range(3)], 1)
+        inside = np.isin(lab3, idx3[(size3 >= 50) & ((mean3.max(1) - mean3.min(1)) >= 3.0)])
+        bgm &= ~(inside | (ndimage.binary_dilation(inside, iterations=4) & seal))
     bgm = ndimage.binary_opening(bgm, iterations=1)
     lum = g.mean(axis=2).astype(np.float32)
     grey = (g.max(axis=2) - g.min(axis=2)) < 28

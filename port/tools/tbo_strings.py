@@ -23,7 +23,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "port/src/spec_menu.c"]
+SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "src/menu/port_tbo_look.inc", ROOT / "port/src/spec_menu.c"]
 
 # Calls whose strings are not shown: settings' names, file names, comparisons, logs.
 NOT_SHOWN = {"Port_Setting", "Port_SettingSave", "Port_SettingText", "Port_SettingTextSave", "strncmp", "strcmp",

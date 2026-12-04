@@ -541,7 +541,7 @@
     },
     "tbo/134": {
       "original": "Ranking",
-      "text": "Clasificación"
+      "text": "Ranking"
     },
     "tbo/135": {
       "original": "Update Profile",
@@ -2078,6 +2078,286 @@
     "tbo/518": {
       "original": "The PC service refused this build's key: CrossPlay needs the newest official release.",
       "text": "El servicio de PC rechazó la llave de esta versión: el CrossPlay necesita la versión oficial más nueva."
+    },
+    "tbo/519": {
+      "original": "Choose",
+      "text": "Elegir"
+    },
+    "tbo/520": {
+      "original": "Type",
+      "text": "Escribir"
+    },
+    "tbo/521": {
+      "original": "Your Room",
+      "text": "Tu Sala"
+    },
+    "tbo/522": {
+      "original": "TENKAICHI BUDOKAI",
+      "text": "TENKAICHI BUDOKAI"
+    },
+    "tbo/523": {
+      "original": "ONLINE",
+      "text": "ONLINE"
+    },
+    "tbo/524": {
+      "original": "TENKAICHI BUDOKAI ONLINE",
+      "text": "TENKAICHI BUDOKAI ONLINE"
+    },
+    "tbo/525": {
+      "original": "Change the language of every screen: Portuguese, English or Spanish.",
+      "text": "Cambia el idioma de todas las pantallas: Português, English o Español."
+    },
+    "tbo/526": {
+      "original": "Find an opponent at your level right now. Region: Auto.",
+      "text": "Encuentra ya un rival de tu nivel. Región: Automática."
+    },
+    "tbo/527": {
+      "original": "Matches worth ranking points. Climb the ladder!",
+      "text": "Partidas que valen puntos en el ranking. ¡Sube de puesto!"
+    },
+    "tbo/528": {
+      "original": "A room with a code for one friend: they type it on Join Room.",
+      "text": "Una sala con código para un amigo: lo escribe en Unirse a Sala."
+    },
+    "tbo/529": {
+      "original": "Type a room code to join it.",
+      "text": "Escribe el código de una sala para entrar."
+    },
+    "tbo/530": {
+      "original": "A lobby for up to 8 friends: your rules, rematches and tournaments!",
+      "text": "Un lobby para hasta 8 amigos: tus reglas, revanchas y torneos."
+    },
+    "tbo/531": {
+      "original": "Android and PC together: quick match vs PC only, rooms for all.",
+      "text": "Android y PC juntos: rápida solo contra PC, salas para todos."
+    },
+    "tbo/532": {
+      "original": "Your name, rating, wins and the ranking.",
+      "text": "Tu nombre, tu puntuación, tus victorias y el ranking."
+    },
+    "tbo/533": {
+      "original": "When your friend joins, the fight starts.",
+      "text": "Cuando tu amigo entre, empieza la pelea."
+    },
+    "tbo/534": {
+      "original": "The fight starts by itself when a rival is found.",
+      "text": "La pelea empieza sola cuando se encuentre un rival."
+    },
+    "tbo/535": {
+      "original": "Create a room with a code and invite your friends.",
+      "text": "Crea una sala con código e invita a tus amigos."
+    },
+    "tbo/536": {
+      "original": "Type the code your friend sent.",
+      "text": "Escribe el código que te mandó tu amigo."
+    },
+    "tbo/537": {
+      "original": "Android vs PC: face whoever plays on a computer.",
+      "text": "Android contra PC: enfréntate a quien juega en computadora."
+    },
+    "tbo/538": {
+      "original": "Looking for a rival with a rating close to yours.",
+      "text": "Buscando un rival con una puntuación parecida a la tuya."
+    },
+    "tbo/539": {
+      "original": "The best fighters of the community, by rating.",
+      "text": "Los mejores luchadores de la comunidad, por puntuación."
+    },
+    "tbo/540": {
+      "original": "RANKED MATCH",
+      "text": "PARTIDA CLASIFICATORIA"
+    },
+    "tbo/541": {
+      "original": "JOIN ROOM",
+      "text": "UNIRSE A SALA"
+    },
+    "tbo/542": {
+      "original": "FRIENDS",
+      "text": "AMIGOS"
+    },
+    "tbo/543": {
+      "original": "REPLAYS",
+      "text": "REPETICIONES"
+    },
+    "tbo/544": {
+      "original": "LEADERBOARD",
+      "text": "RANKING"
+    },
+    "tbo/545": {
+      "original": "PROFILE",
+      "text": "PERFIL"
+    },
+    "tbo/546": {
+      "original": "LANGUAGE",
+      "text": "IDIOMA"
+    },
+    "tbo/547": {
+      "original": "PLAY AGAINST",
+      "text": "JUGAR CONTRA"
+    },
+    "tbo/548": {
+      "original": "CREATE ROOM",
+      "text": "CREAR SALA"
+    },
+    "tbo/549": {
+      "original": "1 VS 1",
+      "text": "1 CONTRA 1"
+    },
+    "tbo/550": {
+      "original": "CHOOSE YOUR BATTLE",
+      "text": "ELIGE LA BATALLA"
+    },
+    "tbo/551": {
+      "original": "ONLINE NOW",
+      "text": "EN LÍNEA AHORA"
+    },
+    "tbo/552": {
+      "original": "1 on 1",
+      "text": "1 contra 1"
+    },
+    "tbo/553": {
+      "original": "Send this code to your friend",
+      "text": "Manda este código a tu amigo"
+    },
+    "tbo/554": {
+      "original": "PLAYERS 2/2",
+      "text": "JUGADORES 2/2"
+    },
+    "tbo/555": {
+      "original": "PLAYERS 1/2",
+      "text": "JUGADORES 1/2"
+    },
+    "tbo/556": {
+      "original": "ROOM OWNER  -  ANDROID  -  READY",
+      "text": "DUEÑO DE LA SALA  ·  ANDROID  ·  LISTO"
+    },
+    "tbo/557": {
+      "original": "A PLAYER JOINED!",
+      "text": "¡ENTRÓ UN JUGADOR!"
+    },
+    "tbo/558": {
+      "original": "Waiting for a player...",
+      "text": "Esperando a un jugador…"
+    },
+    "tbo/559": {
+      "original": "CROSSPLAY ON",
+      "text": "CROSSPLAY ACTIVADO"
+    },
+    "tbo/560": {
+      "original": "JOINING A PC PLAYER'S ROOM...",
+      "text": "ENTRANDO A LA SALA DE UN JUGADOR DE PC…"
+    },
+    "tbo/561": {
+      "original": "WAITING FOR A PC PLAYER...",
+      "text": "ESPERANDO A UN JUGADOR DE PC…"
+    },
+    "tbo/562": {
+      "original": "SEARCHING FOR A RIVAL...",
+      "text": "BUSCANDO RIVAL…"
+    },
+    "tbo/563": {
+      "original": "RIVAL FROM",
+      "text": "RIVAL DE"
+    },
+    "tbo/564": {
+      "original": "REGION:",
+      "text": "REGIÓN:"
+    },
+    "tbo/565": {
+      "original": "NO ONE THERE: SEARCHING EVERYWHERE",
+      "text": "NADIE ALLÍ: BUSCANDO EN TODAS PARTES"
+    },
+    "tbo/566": {
+      "original": "NO ONE NEARBY: SEARCHING EVERYWHERE",
+      "text": "NADIE CERCA: BUSCANDO EN TODAS PARTES"
+    },
+    "tbo/567": {
+      "original": "LOOKING FOR THE LOBBY...",
+      "text": "BUSCANDO EL LOBBY…"
+    },
+    "tbo/568": {
+      "original": "Kind",
+      "text": "Tipo"
+    },
+    "tbo/569": {
+      "original": "PRIVATE (CODE)",
+      "text": "PRIVADA (CÓDIGO)"
+    },
+    "tbo/570": {
+      "original": "The room gets a code for you to send to your friend.",
+      "text": "La sala recibe un código para que se lo mandes a tu amigo."
+    },
+    "tbo/571": {
+      "original": "TYPE THE CODE",
+      "text": "ESCRIBE EL CÓDIGO"
+    },
+    "tbo/572": {
+      "original": "The code has 6 letters and numbers.",
+      "text": "El código tiene 6 letras y números."
+    },
+    "tbo/573": {
+      "original": "%d ONLINE",
+      "text": "%d EN LÍNEA"
+    },
+    "tbo/574": {
+      "original": "OPTIONS",
+      "text": "OPCIONES"
+    },
+    "tbo/575": {
+      "original": "CHOOSE",
+      "text": "ELIGE"
+    },
+    "tbo/576": {
+      "original": "YOUR RATING",
+      "text": "TU PUNTUACIÓN"
+    },
+    "tbo/577": {
+      "original": "#%d IN THE RANKING",
+      "text": "%dº EN EL RANKING"
+    },
+    "tbo/578": {
+      "original": "Win, go up. Lose, go down. Points only change when both results match.",
+      "text": "Ganas, subes. Pierdes, bajas. Los puntos solo cambian cuando los dos resultados coinciden."
+    },
+    "tbo/579": {
+      "original": "RIVAL:",
+      "text": "RIVAL:"
+    },
+    "tbo/580": {
+      "original": "SEARCHING FOR A RIVAL AT YOUR LEVEL...",
+      "text": "BUSCANDO RIVAL DE TU NIVEL…"
+    },
+    "tbo/581": {
+      "original": "RATING %d",
+      "text": "PUNTUACIÓN %d"
+    },
+    "tbo/582": {
+      "original": "Rival found: the fight starts by itself.",
+      "text": "Rival encontrado: la pelea empieza sola."
+    },
+    "tbo/583": {
+      "original": "If it takes long, the rating range opens bit by bit.",
+      "text": "Si tarda, el rango de puntuación se abre poco a poco."
+    },
+    "tbo/584": {
+      "original": "GENERAL",
+      "text": "GENERAL"
+    },
+    "tbo/585": {
+      "original": "PLAYER",
+      "text": "JUGADOR"
+    },
+    "tbo/586": {
+      "original": "W",
+      "text": "V"
+    },
+    "tbo/587": {
+      "original": "L",
+      "text": "D"
+    },
+    "tbo/588": {
+      "original": "D",
+      "text": "E"
     }
   }
 }

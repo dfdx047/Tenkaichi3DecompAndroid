@@ -651,10 +651,59 @@ f32 Ps_PromptX(s32 k) { /* where prompt k starts: laid from the right edge leftw
 static f32 sPsTapX0[PS_PROMPTS], sPsTapX1[PS_PROMPTS];
 static s32 sPsTapKind[PS_PROMPTS];
 static s32 sPsTapCount;
+static f32 sPsTapY0 = 405.0f, sPsTapY1 = 448.0f;
+
+/* The Tenkaichi Budokai Online screens' prompts as their approved templates (previas-bt3-tbo-trunks/tbo.py,
+   prompts()): laid out on the template's 2000 x 900 over the window, from x 1910 leftwards, the buttons 48 high, the
+   labels in the screens' letters (38), 40 between two; "back" (triangle) shown as the circle, which those screens
+   take for it too. `y` the template's line (718 above the box; 0 off: the prompts as before). */
+static f32 sPsTplY;
+
+void Ps_PromptsTemplate(f32 y) {
+    sPsTplY = y;
+}
+
+#define PS_TPL_W(v) ((f32)(v) * (512.0f - 2.0f * Ps_Left()) / 2000.0f)
+#define PS_TPL_X(v) (Ps_Left() + PS_TPL_W(v))
+#define PS_TPL_Y(v) ((f32)(v) * 448.0f / 900.0f)
+static void Ps_PromptsDrawTemplate(void) {
+    f32 unit = 2000.0f / (512.0f - 2.0f * Ps_Left()); /* (the template's pixels in a unit across) */
+    f32 w[PS_PROMPTS], total = 0.0f, x;
+    f32 sc = 38.0f / 42.0f; /* (the screens' letters: a size of the template / 42) */
+    s32 k;
+
+    for (k = 0; k < sPsPromptCount; k++) {
+        w[k] = 62.0f + (sPsPromptLabel[k][0] != 0 ? Ps_TextWidth(sPsPromptLabel[k], sc) * unit : -14.0f);
+        total += w[k] + (k > 0 ? 40.0f : 0.0f);
+    }
+    x = 1910.0f - total;
+    sPsTapY0 = PS_TPL_Y(sPsTplY - 30.0f);
+    sPsTapY1 = PS_TPL_Y(sPsTplY + 30.0f);
+    for (k = 0; k < sPsPromptCount; k++) {
+        s32 kind = sPsPromptKind[k] == 2 ? 4 : sPsPromptKind[k];
+
+        sPsTapKind[k] = sPsPromptKind[k];
+        sPsTapX0[k] = PS_TPL_X(x - 8.0f);
+        sPsTapX1[k] = PS_TPL_X(x + w[k] + 8.0f);
+        sPsTapCount = k + 1;
+        Ps_Icon(Ps_ButtonPic(kind), PS_TPL_X(x + 24.0f), PS_TPL_Y(sPsTplY), PS_TPL_Y(48.0f), 0x80);
+        if (sPsPromptLabel[k][0] != 0) {
+            Ps_TextEx(PS_TPL_X(x + 60.0f), Ps_TextTop(PS_TPL_Y(sPsTplY + 1.0f + 0.031f * 38.0f), sc), sPsPromptLabel[k], sc, 0.0f,
+                      Ps_Rgba(225, 238, 255, 0x80), Ps_Rgba(225, 238, 255, 0x80), Ps_Rgba(10, 20, 60, 0x80));
+        }
+        x += w[k] + 40.0f;
+    }
+}
 
 void Ps_PromptsDraw(void) {
     s32 k;
 
+    if (sPsTplY > 0.0f) {
+        Ps_PromptsDrawTemplate();
+        return;
+    }
+    sPsTapY0 = 405.0f;
+    sPsTapY1 = 448.0f;
     for (k = 0; k < sPsPromptCount; k++) {
         f32 bw = Ps_ButtonW(sPsPromptKind[k], 19.0f);
         f32 x = Ps_PromptX(k);
@@ -787,7 +836,7 @@ s32 Ps_Tap(f32 *x, f32 *y) {
 u32 Ps_PromptTap(f32 x, f32 y) {
     s32 k;
 
-    if (y < 405.0f || y > 448.0f) {
+    if (y < sPsTapY0 || y > sPsTapY1) {
         return 0;
     }
     for (k = 0; k < sPsTapCount && k < PS_PROMPTS; k++) {
