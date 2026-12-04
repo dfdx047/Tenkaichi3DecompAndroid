@@ -145,6 +145,61 @@ void Sprite_DrawList(SpriteRes *res, s32 x, s32 y, LoadSprite *list) {
     }
 }
 
+#ifdef PORT
+/* As Sprite_DrawList, the corners in sixteenths of a unit: a picture that moves slowly (the port's stage select) goes
+   smoothly instead of a whole unit at a time. */
+void Sprite_DrawListFine(SpriteRes *res, LoadSprite *list) {
+    s32 top = Sprite_ConvY(0), span = Sprite_ConvY(448) - top;
+    u64 *p;
+    s32 i;
+
+    if (list->a == 0) {
+        return;
+    }
+    Gfx_AddDefaultEnv();
+    p = Dma_BeginDirect();
+    p[0] = GIF_TAG(3, 1, 1);
+    p[1] = GIF_REG_AD;
+    p += 2;
+    p[0] = 0x44;
+    p[1] = GS_ALPHA_1;
+    p += 2;
+    p[0] = 0x60;
+    p[1] = GS_TEX1_1;
+    p += 2;
+    p[0] = 0x30000;
+    p[1] = GS_TEST_1;
+    p += 2;
+    Dma_EndDirect(p);
+    for (i = 0; !(list[i].flags & LOAD_SPR_END); i++) {
+        LoadSprite *spr = &list[i];
+
+        if ((spr->flags & LOAD_SPR_DRAW) && res != NULL) {
+            TexFile_UploadOne(res, spr->tex, SPRITE_TBP, res->tex[spr->tex].cbpOfs + SPRITE_CBP_LIST);
+            Dma_AddTexFlush();
+            p = Dma_BeginDirect();
+            p[0] = GIF_TAG_EX(1, 1, GIF_FLG_REGLIST, 8);
+            p[1] = 0x535306E1;
+            p += 2;
+            p[0] = (u64)spr->r | ((u64)spr->g << 8) | ((u64)spr->b << 16) | ((u64)spr->a << 24);
+            p[1] = 0;
+            p += 2;
+            p[0] = res->tex[spr->tex].tex0 | ((u64)(res->tex[spr->tex].cbpOfs + SPRITE_CBP_LIST) << 37) |
+                   (((u64)4 << 32) | SPRITE_TBP);
+            p[1] = 0x156;
+            p += 2;
+            p[0] = (spr->u0 << 4) | ((u64)(spr->v0 << 4) << 16);
+            p[1] = (spr->x0 + SPRITE_OFS_X) | ((u64)((top << 4) + spr->y0 * span / 448 + SPRITE_OFS_Y) << 16);
+            p += 2;
+            p[0] = (spr->u1 << 4) | ((u64)(spr->v1 << 4) << 16);
+            p[1] = (spr->x1 + SPRITE_OFS_X) | ((u64)((top << 4) + spr->y1 * span / 448 + SPRITE_OFS_Y) << 16);
+            p += 2;
+            Dma_EndDirect(p);
+        }
+    }
+}
+#endif
+
 /* Returns 0; no callers. */
 s32 Sprite_Stub126B08(void) {
     return 0;

@@ -7,7 +7,12 @@
 
 #ifdef PORT
 typedef struct SsLoadSprite { s32 flags, x0, y0, x1, y1, u0, v0, u1, v1, tex, r, g, b, a; } SsLoadSprite;
-extern void Sprite_DrawList(void *, s32, s32, SsLoadSprite *);
+extern void Sprite_DrawListFine(void *, SsLoadSprite *); /* sys/sprite.c: corners in sixteenths */
+extern s32 ChrView_PortStageFrame(s32 stage); /* battle/view_a_d.c: the arena in 3D, by its intro cameras */
+extern void ChrView_PortStageEnd(void);
+extern void Port_MenuScene3D(int on);
+extern s32 Port_NetActive(void);
+extern s32 Port_NetSession(void);
 /*
  * The stage and music choice as the approved "Cinema" screen (previas-mapas-scouter/arena_cinema.py, approved on
  * 2026-12-03): the stage filling the window, the two fighters chosen with their auras, the VS between them, the
@@ -509,10 +514,10 @@ static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0,
             memset(list, 0, sizeof(list));
             list[0].flags = 1;
             list[0].tex = col + row * 4;
-            list[0].x0 = (s32)Ps_X(px0);
-            list[0].y0 = (s32)Ps_Y(py0);
-            list[0].x1 = (s32)Ps_X(px1);
-            list[0].y1 = (s32)Ps_Y(py1);
+            list[0].x0 = (s32)(Ps_X(px0) * 16.0f);
+            list[0].y0 = (s32)(Ps_Y(py0) * 16.0f);
+            list[0].x1 = (s32)(Ps_X(px1) * 16.0f);
+            list[0].y1 = (s32)(Ps_Y(py1) * 16.0f);
             list[0].u0 = (s32)(cx0 - tu0);
             list[0].v0 = (s32)(cy0 - tv0);
             list[0].u1 = (s32)(cx1 - tu0);
@@ -522,7 +527,7 @@ static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0,
             list[0].b = b;
             list[0].a = alpha;
             list[1].flags = 2;
-            Sprite_DrawList(pic, 0, 0, list);
+            Sprite_DrawListFine(pic, list);
         }
     }
 }
@@ -755,10 +760,10 @@ static void Ss_FaceDraw(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, f32 a0, f3
     h = 1 << (s32)((tex0 >> 30) & 0xF);
     memset(list, 0, sizeof(list));
     list[0].flags = 1;
-    list[0].x0 = (s32)Ps_X(x0);
-    list[0].y0 = (s32)Ps_Y(y0);
-    list[0].x1 = (s32)Ps_X(x1);
-    list[0].y1 = (s32)Ps_Y(y1);
+    list[0].x0 = (s32)(Ps_X(x0) * 16.0f);
+    list[0].y0 = (s32)(Ps_Y(y0) * 16.0f);
+    list[0].x1 = (s32)(Ps_X(x1) * 16.0f);
+    list[0].y1 = (s32)(Ps_Y(y1) * 16.0f);
     list[0].u0 = (s32)((f32)w * (flip ? a1 : a0));
     list[0].u1 = (s32)((f32)w * (flip ? a0 : a1));
     list[0].v0 = (s32)((f32)h * b0);
@@ -768,7 +773,7 @@ static void Ss_FaceDraw(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, f32 a0, f3
     list[0].b = b;
     list[0].a = alpha > 128 ? 128 : alpha;
     list[1].flags = 2;
-    Sprite_DrawList(res, 0, 0, list);
+    Sprite_DrawListFine(res, list);
 }
 static f32 Ss_FaceAspect(MTexRes *res) { /* width over height */
     u64 tex0;
@@ -793,6 +798,40 @@ s32 PortStageSel_UsesNew(void) {
     return !sClassic; /* works for vanilla BT3, BT4 and any modified ISO */
 }
 
+/* The arena in 3D: once the cursor has rested on a stage (reading its file holds a frame), the stage's own intro,
+   coming in over its picture. Not online (that held frame would be the other player's wait too). arena_3d = 0: never. */
+static PORT_HOST s32 sArena;       /* 1 while the 3D is ours */
+static PORT_HOST s32 sArenaStage;
+static PORT_HOST u64 sArenaMs;     /* since when it is up */
+static void Ss_ArenaOff(void) {
+    if (sArena) {
+        ChrView_PortStageEnd();
+        Port_MenuScene3D(0);
+    }
+    sArena = 0;
+}
+/* Draws it: how much of the dark still lies over it (0 none), -1 no arena this frame. */
+static f32 Ss_Arena(s32 stage, f32 since) {
+    if (!Port_Setting("arena_3d", 1) || Port_NetActive() || Port_NetSession() || since < 0.45f) {
+        Ss_ArenaOff();
+        return -1.0f;
+    }
+    Port_MenuScene3D(1); /* (every frame: the character select under this one says 0) */
+    if (!sArena) {
+        sArena = 1;
+        sArenaStage = -1;
+    }
+    if (!ChrView_PortStageFrame(stage)) {
+        Ss_ArenaOff();
+        return -1.0f;
+    }
+    if (sArenaStage != stage) {
+        sArenaStage = stage;
+        sArenaMs = sNowMs;
+    }
+    return 1.0f - Ss_Clamp((Ss_Sec(sArenaMs) - 0.1f) / 0.4f);
+}
+
 void PortStageSel_Off(void) {
     if (sUp || sWasUp) {
         if (sWasUp && !sLeaving) {
@@ -802,6 +841,7 @@ void PortStageSel_Off(void) {
         Ss_FaceFreeAll();
         Port_TboArtFreeStage();
     }
+    Ss_ArenaOff();
     sUp = 0;
     sWasUp = 0;
     if (sFloor) {
@@ -851,7 +891,7 @@ void PortStageSel_Frame(const SsView *v) {
             sStageNameOf[k] = 0;
         }
         if (!sFloor && GsDraw_ScreenScaleFloorGet() == 0) {
-            GsDraw_ScreenScaleFloor(12); /* (at least 3x: no 3D on this screen, the letters and pictures sharp; never clobber Online's 4x floor) */
+            GsDraw_ScreenScaleFloor(8); /* (at least 2x: letters sharp, and the 3D arena behind stays light; never clobber Online's 4x floor) */
             sFloor = 1;
         }
     }
@@ -974,37 +1014,15 @@ static s32 Ss_A(f32 v) { /* 0..1 -> 0..255 */
 }
 
 /* ------------------------------------------------------------------------------------------------ the stage behind */
-static void Ss_Backdrop(s32 stage, f32 t, f32 cx, f32 cy, f32 radius) {
-    f32 u0, v0, u1, v1, w = sR - sL;
-    s32 k;
+static void Ss_Backdrop(s32 stage, f32 t) {
+    f32 u0, v0, u1, v1;
 
     if (!Ss_HasPic(stage)) {
-        if (radius < 0.0f) {
-            Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(22, 40, 76, 255), Ss_C(6, 8, 20, 255));
-        }
+        Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(22, 40, 76, 255), Ss_C(6, 8, 20, 255));
         return;
     }
-    Ss_Flight(stage, 2.0f + t * 0.8f, w, 448.0f, 0, &u0, &v0, &u1, &v1);
-    if (radius < 0.0f) {
-        Ss_DrawStageRect(stage, sL, 0.0f, sR, 448.0f, u0, v0, u1, v1, PS_PLAIN, 0x80);
-        return;
-    }
-    for (k = 0; k < 40; k++) { /* a circle opening: in bands */
-        f32 a = 448.0f * (f32)k / 40.0f, b = 448.0f * (f32)(k + 1) / 40.0f;
-        f32 d = (0.5f * (a + b) - cy) / (radius * KV), half, l, r;
-
-        if (d <= -1.0f || d >= 1.0f) {
-            continue;
-        }
-        half = radius * KU * Ss_Sqrt(1.0f - d * d);
-        l = cx - half > sL ? cx - half : sL;
-        r = cx + half < sR ? cx + half : sR;
-        if (r <= l) {
-            continue;
-        }
-        Ss_DrawStageRect(stage, l, a, r, b, u0 + (u1 - u0) * (l - sL) / w, v0 + (v1 - v0) * a / 448.0f,
-                         u0 + (u1 - u0) * (r - sL) / w, v0 + (v1 - v0) * b / 448.0f, PS_PLAIN, 0x80);
-    }
+    Ss_Flight(stage, 2.0f + t * 0.8f, sR - sL, 448.0f, 0, &u0, &v0, &u1, &v1);
+    Ss_DrawStageRect(stage, sL, 0.0f, sR, 448.0f, u0, v0, u1, v1, PS_PLAIN, 0x80);
 }
 static void Ss_Shade(void) { /* the film's darkening: top, bottom and the sides */
     u32 no = Ss_C(5, 7, 16, 0), base = Ss_C(5, 7, 16, 22), top = Ss_C(5, 7, 16, 190), bot = Ss_C(5, 7, 16, 232), side = Ss_C(5, 7, 16, 105);
@@ -1068,15 +1086,16 @@ static void Ss_Aura(f32 cx, s32 r, s32 g, s32 b, f32 t, f32 p, s32 seed) {
 static void Ss_Fighter(s32 side, f32 t, f32 p, f32 win) {
     const SsFighter *f = &sV.team[side][0];
     MTexRes *res = Ss_FaceGet(f->file);
-    f32 s = side == 0 ? -1.0f : 1.0f, phase = t * 2.6f + (side == 0 ? 0.0f : 1.6f);
-    f32 k = 1.0f + 0.012f * Ss_Sin(phase) + 0.07f * win, h = 600.0f * k, w, cx, top, x0, x1, y0, y1;
+    f32 s = side == 0 ? -1.0f : 1.0f;
+    f32 hover = t * 1.55f + (side == 0 ? 0.0f : 2.4f);
+    f32 k = 1.0f + 0.008f * Ss_Sin(hover * 1.3f) + 0.07f * win, h = 600.0f * k, w, cx, top, x0, x1, y0, y1;
     s32 n;
     static const f32 kOff[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {.7f, .7f}, {-.7f, .7f}, {.7f, -.7f}, {-.7f, -.7f}};
 
     if (p <= 0.0f) {
         return;
     }
-    cx = (side == 0 ? FL(255.0f) : FR(1345.0f)) + (s * (1.0f - Ss_Back(p)) * 760.0f - s * 38.0f * win + 4.0f * s * Ss_Sin(t * 1.3f)) * KU;
+    cx = (side == 0 ? FL(255.0f) : FR(1345.0f)) + (s * (1.0f - Ss_Back(p)) * 760.0f - s * 38.0f * win + 9.0f * s * Ss_Sin(hover * 0.55f)) * KU;
     if (res == NULL) {
         if (f->file < 0) {
             Ss_Say(cx, FY(400.0f), "?", 260.0f, 0.0f, 1, 255, 255, 255, 255, 3.0f);
@@ -1084,7 +1103,7 @@ static void Ss_Fighter(s32 side, f32 t, f32 p, f32 win) {
         return;
     }
     w = h * Ss_FaceAspect(res);
-    top = 756.0f - h + 6.0f * Ss_Sin(phase);
+    top = 744.0f - h + 17.0f * Ss_Sin(hover) + 3.0f * Ss_Sin(hover * 2.1f);
     x0 = cx - w * 0.5f * KU;
     x1 = cx + w * 0.5f * KU;
     y0 = FY(top);
@@ -1104,7 +1123,7 @@ static void Ss_Mates(s32 side, f32 t, f32 p) {
 
     for (k = 1; k < n && k < 5; k++) {
         f32 q = Ss_Back((p - 0.12f * (f32)k) / 0.6f), s = side == 0 ? -1.0f : 1.0f;
-        f32 y = 245.0f + 82.0f * (f32)(k - 1) + 3.0f * Ss_Sin(t * 2.4f + (f32)k);
+        f32 y = 245.0f + 82.0f * (f32)(k - 1) + 5.0f * Ss_Sin(t * 1.55f + (f32)k * 1.3f);
         f32 cx = (side == 0 ? FL(500.0f) : FR(1100.0f)) + s * (1.0f - q) * 700.0f * KU;
         MTexRes *res = Ss_FaceGet(sV.team[side][k].file);
 
@@ -1123,54 +1142,112 @@ static void Ss_Mates(s32 side, f32 t, f32 p) {
     }
 }
 
-static void Ss_Bolt(f32 ax, f32 ay, f32 bx, f32 by, s32 seed, u32 c) {
-    f32 px = ax, py = ay;
+/* A lightning from a to b: a path broken in halves again and again, drawn as one ribbon that thins to its ends, with a
+   wide soft glow under a thin white heart, and a branch or two. */
+#define SS_BOLT 17
+static void Ss_Ribbon(const f32 *x, const f32 *y, s32 n, f32 w0, f32 w1, u32 c) { /* x, y: film's pixels */
+    f32 lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f;
     s32 k;
 
-    for (k = 1; k <= 7; k++) {
-        f32 q = (f32)k / 7.0f;
-        f32 x = ax + (bx - ax) * q + (k < 7 ? (Ss_Hash(seed + k * 2) - 0.5f) * 26.0f * KU : 0.0f);
-        f32 y = ay + (by - ay) * q + (k < 7 ? (Ss_Hash(seed + k * 2 + 1) - 0.5f) * 26.0f * KV : 0.0f);
+    for (k = 0; k < n; k++) {
+        s32 a = k > 0 ? k - 1 : 0, b = k < n - 1 ? k + 1 : n - 1;
+        f32 dx = x[b] - x[a], dy = y[b] - y[a], len = Ss_Sqrt(dx * dx + dy * dy);
+        f32 w = (w0 + (w1 - w0) * (f32)k / (f32)(n - 1)) * 0.5f;
+        f32 nx = len > 0.01f ? -dy / len * w : w, ny = len > 0.01f ? dx / len * w : 0.0f;
+        f32 plx = FC(x[k] + nx), ply = FY(y[k] + ny), prx = FC(x[k] - nx), pry = FY(y[k] - ny);
 
-        Ss_Line(px, py, x, y, 7.0f, c);
-        px = x;
-        py = y;
+        if (k > 0) {
+            Ps_Quad(lx, ly, plx, ply, rx, ry, prx, pry, c, c, c, c);
+        }
+        lx = plx; ly = ply; rx = prx; ry = pry;
+    }
+}
+static void Ss_Path(f32 *x, f32 *y, f32 ax, f32 ay, f32 bx, f32 by, f32 spread, s32 seed) {
+    f32 dx = bx - ax, dy = by - ay, len = Ss_Sqrt(dx * dx + dy * dy), nx, ny;
+    s32 step, k;
+
+    if (len < 1.0f) {
+        len = 1.0f;
+    }
+    nx = -dy / len;
+    ny = dx / len;
+    x[0] = ax; y[0] = ay; x[SS_BOLT - 1] = bx; y[SS_BOLT - 1] = by;
+    for (step = SS_BOLT - 1; step > 1; step /= 2) {
+        for (k = step / 2; k < SS_BOLT; k += step) {
+            f32 d = (Ss_Hash(seed + k * 7) - 0.5f) * spread * (f32)step / (f32)(SS_BOLT - 1);
+
+            x[k] = (x[k - step / 2] + x[k + step / 2]) * 0.5f + nx * d;
+            y[k] = (y[k - step / 2] + y[k + step / 2]) * 0.5f + ny * d;
+        }
+    }
+}
+static void Ss_Bolt(f32 ax, f32 ay, f32 bx, f32 by, s32 seed, s32 r, s32 g, s32 b, f32 alpha) {
+    f32 x[SS_BOLT], y[SS_BOLT], u[SS_BOLT], v[SS_BOLT];
+    s32 k;
+
+    Ss_Path(x, y, ax, ay, bx, by, 95.0f, seed);
+    Ss_Ribbon(x, y, SS_BOLT, 24.0f, 6.0f, Ss_C(r, g, b, (s32)(34.0f * alpha)));
+    Ss_Ribbon(x, y, SS_BOLT, 11.0f, 2.5f, Ss_C(r, g, b, (s32)(105.0f * alpha)));
+    Ss_Ribbon(x, y, SS_BOLT, 4.5f, 0.6f, Ss_C(r, g, b, (s32)(235.0f * alpha)));
+    Ss_Ribbon(x, y, SS_BOLT, 1.8f, 0.2f, Ss_C(255, 255, 255, (s32)(255.0f * alpha)));
+    for (k = 0; k < 2; k++) { /* the branches */
+        s32 from = 4 + k * 6;
+        f32 ex = x[from] + (Ss_Hash(seed + 91 + k) - 0.5f) * 150.0f, ey = y[from] + (by - ay) * (0.18f + 0.2f * Ss_Hash(seed + 95 + k));
+
+        Ss_Path(u, v, x[from], y[from], ex, ey, 45.0f, seed + 200 + k * 50);
+        Ss_Ribbon(u, v, SS_BOLT, 8.0f, 1.0f, Ss_C(r, g, b, (s32)(70.0f * alpha)));
+        Ss_Ribbon(u, v, SS_BOLT, 2.4f, 0.2f, Ss_C((r + 255) / 2, (g + 255) / 2, (b + 255) / 2, (s32)(220.0f * alpha)));
     }
 }
 
 static void Ss_Versus(f32 t, f32 p, f32 win) {
-    f32 cx = FC(800.0f), cy = FY(322.0f), k, r;
-    s32 a = Ss_A(p), n, seed;
+    f32 cx = FC(800.0f), cy = FY(322.0f), k;
+    s32 a = Ss_A(p), n, j;
 
     if (p <= 0.0f) {
         return;
     }
     k = Ss_Back(p) * (1.0f + 0.045f * Ss_Sin(t * 5.2f) + 0.18f * win);
-    seed = (s32)(t * 14.0f);
-    for (n = 0; n < 3; n++) {
-        f32 x = cx + (Ss_Hash(seed * 17 + n) - 0.5f) * 140.0f * KU;
+    Ss_Glow(cx, cy, 215.0f * k * KU, 215.0f * k * KV, 255, 150, 30, a / 2);
+    for (n = 0; n < 3; n++) { /* three above and three below, each flashing and fading on its own beat */
+        for (j = 0; j < 2; j++) {
+            f32 beat = t * (5.0f + 0.9f * (f32)n) + (f32)(n * 2 + j) * 0.37f;
+            s32 turn = (s32)beat, seed = turn * 131 + n * 977 + j * 4099;
+            f32 fade = (1.0f - (beat - (f32)turn)) * Ss_Clamp(p);
+            f32 far = 800.0f + (Ss_Hash(seed) - 0.5f) * 210.0f;
 
-        Ss_Bolt(x, FY(196.0f), cx, cy - 74.0f * k * KV, seed * 31 + n * 40, Ss_C(120, 200, 255, a * 9 / 10));
-        x = cx + (Ss_Hash(seed * 23 + n) - 0.5f) * 140.0f * KU;
-        Ss_Bolt(cx, cy + 74.0f * k * KV, x, FY(470.0f), seed * 53 + n * 40, Ss_C(255, 150, 70, a * 9 / 10));
-    }
-    Ss_Glow(cx, cy, 190.0f * k * KU, 190.0f * k * KV, 255, 150, 30, a / 2);
-    for (n = 0; n < 24; n++) { /* the ring of sparks, turning */
-        f32 q = (f32)n * 0.2617994f + t * 1.1f, r0 = 96.0f * k, r1 = r0 + (n % 3 == 0 ? 46.0f : 20.0f) * k;
-
-        Ss_Line(cx + r0 * Ss_Cos(q) * KU, cy + r0 * Ss_Sin(q) * KV, cx + r1 * Ss_Cos(q) * KU, cy + r1 * Ss_Sin(q) * KV, 6.0f, Ss_C(255, 200, 70, a * 220 / 255));
-    }
-    r = 95.0f * k;
-    for (n = 0; n < 2; n++) { /* the two squares */
-        f32 rot = n == 0 ? t * 0.9f : -t * 0.9f + 0.78f;
-        u32 c = n == 0 ? Ss_C(90, 170, 255, a) : Ss_C(255, 110, 60, a);
-        s32 j;
-
-        for (j = 0; j < 4; j++) {
-            f32 q0 = rot + (f32)j * 1.5707963f, q1 = q0 + 1.5707963f;
-
-            Ss_Line(cx + r * Ss_Cos(q0) * KU, cy + r * Ss_Sin(q0) * KV, cx + r * Ss_Cos(q1) * KU, cy + r * Ss_Sin(q1) * KV, 5.0f, c);
+            if (j == 0) {
+                Ss_Bolt(800.0f, 322.0f - 70.0f * k, far, 176.0f + 30.0f * Ss_Hash(seed + 1), seed, 105, 190, 255, fade);
+            } else {
+                Ss_Bolt(800.0f, 322.0f + 70.0f * k, far, 462.0f + 35.0f * Ss_Hash(seed + 1), seed, 255, 140, 60, fade);
+            }
         }
+    }
+    for (n = 0; n < 20; n++) { /* rays of light: long pointed ones, turning and breathing */
+        f32 q = (f32)n * 0.31416f + t * 0.45f, wide = n % 2 ? 0.028f : 0.05f;
+        f32 r1 = (n % 2 ? 150.0f : 205.0f) * k * (0.85f + 0.15f * Ss_Sin(t * 3.1f + (f32)n * 2.3f)), r0 = 62.0f * k;
+        u32 in = Ss_C(255, 214, 110, a * 150 / 255), out = Ss_C(255, 170, 40, 0);
+
+        Ps_Quad(cx + r0 * Ss_Cos(q - wide) * KU, cy + r0 * Ss_Sin(q - wide) * KV, cx + r0 * Ss_Cos(q + wide) * KU, cy + r0 * Ss_Sin(q + wide) * KV,
+                cx + r1 * Ss_Cos(q) * KU, cy + r1 * Ss_Sin(q) * KV, cx + r1 * Ss_Cos(q) * KU, cy + r1 * Ss_Sin(q) * KV, in, in, out, out);
+    }
+    for (n = 0; n < 2; n++) { /* two rings of energy, circling against each other */
+        f32 rot = n == 0 ? t * 2.1f : -t * 1.6f + 1.4f, r = (n == 0 ? 105.0f : 119.0f) * k;
+
+        for (j = 0; j < 2; j++) {
+            f32 q = rot + (f32)j * 3.1415927f;
+
+            Ss_Arc(cx, cy, r * 1.25f, 12.0f, q, q + 1.9f, 20, n == 0 ? Ss_C(90, 170, 255, a / 4) : Ss_C(255, 110, 60, a / 4));
+            Ss_Arc(cx, cy, r * 1.25f, 4.0f, q, q + 1.9f, 20, n == 0 ? Ss_C(165, 215, 255, a) : Ss_C(255, 170, 120, a));
+        }
+    }
+    for (n = 0; n < 14; n++) { /* sparks thrown off */
+        f32 life = t * (0.9f + 0.5f * Ss_Hash(n * 3 + 5)) + Ss_Hash(n * 3 + 6);
+        f32 q = Ss_Hash(n * 7 + (s32)life * 13) * 6.2831853f, r;
+
+        life -= (f32)(s32)life;
+        r = (90.0f + 150.0f * Ss_Out(life)) * k;
+        Ss_Glow(cx + r * Ss_Cos(q) * KU, cy + r * Ss_Sin(q) * KV, 9.0f * KU, 9.0f * KV, 255, 225, 140, (s32)(235.0f * (1.0f - life) * Ss_Clamp(p)));
     }
     if (Port_TboArtState(ARENA_VS) > 0) {
         f32 half = 117.0f * k;
@@ -1480,16 +1557,21 @@ void PortStageSel_Draw(void) {
 
         shake = q > shake ? q : shake;
     }
-    /* the stage, a new one opening in a circle from the VS */
+    /* behind everything, one thing only: the arena in 3D, or (until it is up) the stage's picture. From one to the
+       other, and from stage to stage, through the dark. */
     sShX = sShY = 0.0f;
-    if (changed && since < 0.55f && sPrevStage != stage) {
-        f32 r = Ss_Out(since / 0.55f) * 1080.0f;
+    {
+        f32 dark = Ss_Arena(stage, changed ? since : t - 0.9f);
 
-        Ss_Backdrop(sPrevStage, t, 256.0f, FY(322.0f), -1.0f);
-        Ss_Backdrop(stage, t, 256.0f, FY(322.0f), r);
-        Ss_Arc(256.0f, FY(322.0f), r * 1.25f, 18.0f, 0.0f, 6.2831853f, 48, Ss_C(255, 225, 150, Ss_A(1.0f - since / 0.55f)));
-    } else {
-        Ss_Backdrop(stage, t, 256.0f, 224.0f, -1.0f);
+        if (dark < 0.0f) {
+            Ss_Backdrop(stage, t);
+            dark = changed ? 1.0f - Ss_Clamp(since / 0.22f) : 0.0f;
+        }
+        if (dark > 0.0f) {
+            u32 c = Ss_C(0, 0, 0, Ss_A(dark));
+
+            Ps_Rect(sL, 0.0f, sR, 448.0f, c, c);
+        }
     }
     Ss_Shade();
     sShX = 13.0f * shake * Ss_Sin(t * 90.0f) * KU;

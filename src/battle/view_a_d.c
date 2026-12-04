@@ -781,6 +781,11 @@ void ChrView_PortFrame(f32 *screenX, f32 *yaw, s32 *chara, s32 *costume, s32 spl
     s32 any = 0;
     ChrViewInfo *ref = ChrView_GetCharaInfo(0);
 
+    {
+        extern void ChrView_PortStageEnd(void);
+
+        ChrView_PortStageEnd();
+    }
     Port_WorldEnter();
     gDmaCur = dma;
     gDmaVif1Started = vif;
@@ -940,6 +945,11 @@ void ChrView_PortFrame(f32 *screenX, f32 *yaw, s32 *chara, s32 *costume, s32 spl
 
 /* The screen is left: the world is forgotten, nothing of it was ever in the game. */
 void ChrView_PortEnd(void) {
+    {
+        extern void ChrView_PortStageEnd(void);
+
+        ChrView_PortStageEnd(); /* (the stage select's arena, if that is the world up) */
+    }
     File_PortReadRawCancel(); /* (no fighter's file is written into the viewer's memory any more: it is let go) */
     if (sHostLive) {
         Port_WorldForget();
@@ -948,6 +958,149 @@ void ChrView_PortEnd(void) {
     sHostVisible[0] = sHostVisible[1] = 0;
     sHostPedestal[0] = sHostPedestal[1] = 0;
     sHostStage = NULL;
+}
+
+/* ---- the stage select's arena (src/menu/port_stagesel.c) ----
+   The stage under the cursor in 3D behind the choice, filmed by its own intro cameras (the three cuts a fight opens
+   with, BtlSeqStageIntro), over and over. The same kind of world as the fighters' above: the stage file is read from the
+   disc in use into the world's memory and nothing of it reaches the game. Another stage: the world is forgotten and made
+   again. Returns 1 when this frame drew it, 0 when there is nothing to show (the caller keeps its picture). */
+#define CHRVIEW_PORT_STAGE_FILE 0x171 /* battle/battle_work.h BTL_FILE_STAGE (+ stage) */
+#define CHRVIEW_PORT_STAGES 0x3E /* the disc's and the added ones (0x23 is "random", no arena of its own) */
+/* A stage's model file (battle/battle_load.c BTL_STAGE_MODEL): the disc's, or an added stage's own. Read through the
+   port's file layer, so a modified disc's and a mod's stages are the ones seen. */
+#define CHRVIEW_PORT_STAGE_ID(s) ((s) >= 0x24 ? 0xD48 + 70000 + ((s) - 0x24) : (s) + CHRVIEW_PORT_STAGE_FILE)
+#define CHRVIEW_PORT_STAGE_MAX 0x1800000
+extern void DemoCam_Init(void);
+extern s32 DemoCam_PlayStageAnim(s32 idx);
+extern s32 DemoCam_IsActive(void);
+extern s32 DemoCam_Update(void);
+extern void StgAmb_SetSeScale(f32 scale);
+extern void StgAmb_SetBgmScale(f32 scale);
+extern void sceGsSyncPath();
+static CHRVIEW_HOST s32 sStgLive, sStgCut;
+static CHRVIEW_HOST s32 sStgId, sStgBad; /* the stage in the world, the one that could not be (both +1; 0 none) */
+static CHRVIEW_HOST void *sStgFile;
+
+void ChrView_PortStageEnd(void) {
+    if (sStgLive) {
+        sceGsSyncPath(0, 0); /* (what the last frame drew is read out of the world's memory) */
+        Port_WorldForget();
+    }
+    sStgLive = 0;
+    sStgId = 0;
+}
+
+static s32 ChrView_PortStageCut(void) {
+    s32 k;
+
+    for (k = 0; k < 3; k++) {
+        s32 cut = sStgCut;
+
+        sStgCut = (sStgCut + 1) % 3;
+        if (DemoCam_PlayStageAnim(cut)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+s32 ChrView_PortStageFrame(s32 stage) {
+    u32 *dma;
+    s32 vif, size, ok = 1;
+    ChrViewCommon *res;
+    void *gameStage;
+
+    if (stage < 0 || stage >= CHRVIEW_PORT_STAGES || stage == 0x23 || PortGame_IsBT4() || !Port_WorldCan()) {
+        ChrView_PortStageEnd();
+        return 0;
+    }
+    if (sStgLive && sStgId != stage + 1) {
+        ChrView_PortStageEnd();
+    }
+    if (sStgBad == stage + 1) {
+        return 0;
+    }
+    size = File_PortSize(CHRVIEW_PORT_STAGE_ID(stage));
+    if (size <= 0 || size > CHRVIEW_PORT_STAGE_MAX) {
+        sStgBad = stage + 1;
+        return 0;
+    }
+    if (!sStgLive && sHostLive) { /* (one world at a time: the fighters' is made again when their screen is back) */
+        sceGsSyncPath(0, 0);
+        ChrView_PortEnd();
+        sPortReading[0] = sPortReading[1] = NULL;
+    }
+    dma = gDmaCur;
+    vif = gDmaVif1Started;
+    Port_WorldEnter();
+    gDmaCur = dma;
+    gDmaVif1Started = vif;
+    res = (ChrViewCommon *)gCommonRes->unk20;
+    gameStage = res->stage;
+    if (!sStgLive) {
+        s32 cap = (size + 0x7FF) & ~0x7FF;
+        u32 since = Port_LoadTimeUs();
+
+        Port_WorldNoteDma(gDmaBuf[0], gDmaBuf[1], gDmaBufSize);
+        Port_WorldCaptureBegin();
+        Battle_GetWork()->flags &= ~0x100;
+        BtlObj_Init(0);
+        BtlObj_SetUnk44FC4(1.0f);
+        sStgFile = Heap_Alloc(cap, 0x40, 0, HEAP_ANY);
+        res->stage = sStgFile;
+        ok = sStgFile != NULL && File_PortReadRaw(CHRVIEW_PORT_STAGE_ID(stage), sStgFile, cap) > 0;
+        if (ok) {
+            StgModel_InitStage();
+            StgAmb_Term();
+            StgFx_Init();
+            Ot_Init();
+            BtlScene_Init(8);
+            DemoCam_Init();
+            sStgCut = 0;
+            ok = ChrView_PortStageCut();
+            Fade_Start(0, 1, 1.0f);
+        }
+        Port_WorldCaptureEnd();
+        sStgLive = 1;
+        sStgId = stage + 1;
+        fprintf(stderr, "bt3: stage select: arena %d (%d bytes) %s in %u ms\n", (int)stage, (int)size, ok ? "up" : "FAILED",
+                (unsigned)((Port_LoadTimeUs() - since) / 1000));
+    }
+    res->stage = sStgFile;
+    if (ok) {
+        StgAmb_SetBgmScale(0.0f);
+        StgAmb_SetSeScale(0.0f);
+        if (!DemoCam_IsActive()) {
+            ChrView_PortStageCut();
+        }
+        gBtlStage->flags &= ~1;
+        DemoCam_Update();
+        BtlStage_Update();
+        BtlScene_Update();
+        Gfx_MarkPass(1);
+        StgModel_Cull(gBtlCamView);
+        StgModel_Draw(gBtlCamView);
+        Gfx_MarkPass(3);
+        StgFx_DrawPreNoCheck();
+        Gfx_MarkPass(0);
+        Gfx_MarkPass(4);
+        Gfx_AddDefaultEnv();
+        BtlScene_Draw(1);
+        Ot_Draw();
+        Gfx_MarkPass(0);
+    }
+    res->stage = gameStage;
+    dma = gDmaCur;
+    vif = gDmaVif1Started;
+    Port_WorldLeave();
+    gDmaCur = dma;
+    gDmaVif1Started = vif;
+    if (!ok) {
+        ChrView_PortStageEnd();
+        sStgBad = stage + 1;
+    }
+    return ok;
 }
 
 /* PC build, for a screen that opens the viewer while it is up (the mod grid of the character select): as ChrView_Init,
