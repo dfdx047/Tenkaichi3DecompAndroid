@@ -248,11 +248,12 @@ void Heap_Init(void) {
 void *Heap_Alloc(s32 size, u32 align, s32 fromTail, s32 heap) {
     HeapBlock *block;
 #ifdef PORT
-    /* The character selects' viewer has a world of its own (port/src/gs/state.c): the game's heap is not touched. */
+    /* The character selects' viewer has a world of its own (port/src/gs/state.c): the game's heap is never touched,
+       even if the viewer's arena is full (falling back to the game heap would break online rollback determinism). */
+    extern int Port_WorldInHere(void);
     extern unsigned Port_WorldAlloc(int size, unsigned align);
-    unsigned world = Port_WorldAlloc(size, align);
-    if (world != 0) {
-        return (void *)world;
+    if (Port_WorldInHere()) {
+        return (void *)Port_WorldAlloc(size, align);
     }
 #endif
     if (size >= 0x10000 && align <= 0x40) {

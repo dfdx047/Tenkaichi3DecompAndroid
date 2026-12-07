@@ -1758,21 +1758,62 @@ static void run_frozen(void) {
 
 /* Walks one frame's list, the DMA chain at `tadr` on VIF1, handing each block to `block`. */
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte)) {
+    extern int Port_WorldOwns(unsigned addr); /* gs/state.c: character-select 3D viewer arena (not in rollback saves) */
     uint32_t stack[2], sp = 0;
     int guard;
 
     for (guard = 0; guard < 100000; guard++) {
-        const uint32_t *tag = (const uint32_t *)Port_Ptr(tadr);
-        uint32_t qwc = tag[0] & 0xFFFF, id = (tag[0] >> 28) & 7, addr = tag[1]; /* a game address: all 32 bits */
+        const uint32_t *tag;
+        uint32_t qwc, id, addr; /* a game address: all 32 bits */
         const uint32_t *data;
         int end = 0;
 
+        /* On a rollback re-run (gPortResim), Dma_Flush sends the restored frame's list, whose viewer tags can point
+           into WORLD_ARENA buffers already reused or being overwritten by the async file reader for another fighter.
+           The viewer's 3D world never holds game textures or state, so skip any link into it during resimulation. */
+        if (gPortResim && Port_WorldOwns(tadr)) {
+            break;
+        }
+        tag = (const uint32_t *)Port_Ptr(tadr);
+        qwc = tag[0] & 0xFFFF;
+        id = (tag[0] >> 28) & 7;
+        addr = tag[1];
+
         switch (id) {
-        case 0: data = (const uint32_t *)Port_Ptr(addr); end = 1; break;                 /* REFE */
+        case 0: /* REFE */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                return;
+            }
+            data = (const uint32_t *)Port_Ptr(addr);
+            end = 1;
+            break;
         case 1: data = tag + 4; tadr += 16 + qwc * 16; break;                             /* CNT */
-        case 2: data = tag + 4; tadr = addr; break;                                       /* NEXT */
-        case 3: case 4: data = (const uint32_t *)Port_Ptr(addr); tadr += 16; break;      /* REF, REFS */
-        case 5: data = tag + 4; if (sp < 2) { stack[sp++] = tadr + 16 + qwc * 16; } tadr = addr; break; /* CALL */
+        case 2: /* NEXT */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                /* Dma_AddNext always chains back to tag + 4 (tadr + 16 + qwc * 16): skip the viewer sub-chain. */
+                tadr += 16 + qwc * 16;
+                continue;
+            }
+            data = tag + 4;
+            tadr = addr;
+            break;
+        case 3: case 4: /* REF, REFS */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                tadr += 16;
+                continue;
+            }
+            data = (const uint32_t *)Port_Ptr(addr);
+            tadr += 16;
+            break;
+        case 5: /* CALL */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                tadr += 16 + qwc * 16;
+                continue;
+            }
+            data = tag + 4;
+            if (sp < 2) { stack[sp++] = tadr + 16 + qwc * 16; }
+            tadr = addr;
+            break;
         case 6: data = tag + 4; if (sp > 0) { tadr = stack[--sp]; } else { end = 1; } break;          /* RET */
         default: data = tag + 4; end = 1; break;                                          /* END */
         }
