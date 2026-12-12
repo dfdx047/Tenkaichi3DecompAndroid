@@ -5343,6 +5343,7 @@ static void Tb_Touch(void) {
 
 s32 PortTbo_Run(void) {
     s32 train;
+    s32 crossSearch = 0; /* back with CrossPlay's search still on */
 
     sTb = Heap_Alloc(sizeof(TboScreen), 0x20, 0, 2);
     memset(sTb, 0, sizeof(TboScreen));
@@ -5364,10 +5365,18 @@ s32 PortTbo_Run(void) {
         sTb->queue = sTbBgQueue;
         Ps_Copy(sTb->code, sTbBgCode, CODE_LEN + 1);
         sTb->waitBack = TB_HUB;
+        if (Match_CrossPlay()) { /* CrossPlay's search or room: still on the PC's service, and back to its page */
+            sCxOn = 1;
+            crossSearch = 1;
+            sTb->waitBack = TB_CROSS;
+            sTbWaitCross = sTb->host == 2;
+        }
         Tb_SetMode(TB_WAIT);
     }
-    sCxOn = 1;
-    Tb_CrossOff(); /* (the screens open on Dragon Net: CrossPlay's service is its page's alone) */
+    if (!crossSearch) {
+        sCxOn = 1;
+        Tb_CrossOff(); /* (the screens open on Dragon Net: CrossPlay's service is its page's alone) */
+    }
     DrNet_PresenceActive(DrNet_Mode() == 0); /* the players online: counted while these screens are up (Dragon Net) */
     GsDraw_ScreenScaleCap(16);   /* (at most 4x here: gs_draw.c; the player's own after; and in a session, gs_draw.c sScreenAside) */
     GsDraw_ScreenScaleFloor(12); /* (at least 3x: keeps Raditz and letters sharp without tanking mobile GPUs to 30 FPS) */

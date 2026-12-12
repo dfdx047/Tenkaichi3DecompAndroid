@@ -2616,6 +2616,7 @@ static s32 CHARSEL_RandomBgm(void) {
     return 8;
 }
 #define CHARSEL_RANDOM_BGM() CHARSEL_RandomBgm()
+extern int Port_NetPcRules(void); /* port/src/gs/net.c: a CrossPlay match */
 #else
 #define CHARSEL_RANDOM_BGM() (Rand_Range(9) + 8)
 #endif
@@ -2715,7 +2716,10 @@ s32 CharSel_Run(s32 section) {
             mode = 6;
             bgm = gCharSel->bgmIds[gCharSel->stage->bgmPlaying];
             screenMode = 0;
-#ifndef PORT
+#ifdef PORT
+            /* (against the PC: its draw, from the same generator; else battle_load.c draws from the playlist) */
+            if (bgm == CHARSEL_BGM_RANDOM && Port_NetPcRules()) { bgm = CHARSEL_RANDOM_BGM(); }
+#else
             if (bgm == CHARSEL_BGM_RANDOM) { bgm = CHARSEL_RANDOM_BGM(); }
 #endif
             announcer = 1;
@@ -2729,7 +2733,10 @@ s32 CharSel_Run(s32 section) {
             mode = 0;
             bgm = gCharSel->bgmIds[gCharSel->stage->bgmPlaying];
             screenMode = gCharSel->players == 1;
-#ifndef PORT
+#ifdef PORT
+            /* (against the PC: its draw, from the same generator; else battle_load.c draws from the playlist) */
+            if (bgm == CHARSEL_BGM_RANDOM && Port_NetPcRules()) { bgm = CHARSEL_RANDOM_BGM(); }
+#else
             if (bgm == CHARSEL_BGM_RANDOM) { bgm = CHARSEL_RANDOM_BGM(); }
 #endif
             switch (gSaveData->rule[0]) {

@@ -73,6 +73,7 @@ enum { NET_VERSION = 6, IN_HEAD = 44 }; /* 3 (0.1.15): the host's battle rules t
 static int sVersionBad; /* the other side answered with another version */
 static const uint32_t kVersion = NET_VERSION;
 #include "net_match.h"
+#include "net_dragon.h"
 #include "net_relay.h"
 #include "net_chat.h"
 #include "net_lobby.h"
@@ -108,6 +109,7 @@ static void session_hold(void);
 static int sAutoDelay;
 static int sOptAuto;      /* the host asked for the input delay to be chosen from the line's ping */
 #include "delay_policy.h"
+enum { NET_DELAY_MAX = 8 }; /* the most input delay a match is given (REDUNDANT above is made for it) */
 static DbtDelayPolicy sDbtDelay;
 static int sSetupRtt = -1; /* the smallest round trip measured while setting up, ms */
 static int sCfgAcked;
@@ -2300,6 +2302,9 @@ static void net_start(int role, const char *host, const char *join) {
         if (sAutoDelay) {
             { int dbt = DbtDelay_Choose(&sDbtDelay, Port_NetSpeedMilli());
             sDelay = dbt > 0 ? dbt : auto_delay(sSetupRtt);
+            if (sDelay > NET_DELAY_MAX) {
+                sDelay = NET_DELAY_MAX; /* (more is refused by the one who joins, in every release so far) */
+            }
             fprintf(stderr, "bt3: net: auto-delay peer=%d samples=%u rtt_p90_ms=%d delay=%d\n", sDbtDelay.peer_auto, sDbtDelay.count, DbtDelay_UpperRtt(&sDbtDelay), sDelay); }
         }
         fprintf(stderr, "bt3: net: round trip %d ms%s\n", sSetupRtt, sAutoDelay ? " (the input delay is chosen from it)" : "");
@@ -2343,8 +2348,8 @@ static void net_start(int role, const char *host, const char *join) {
         return;
     }
     if (sMode == 2 && sCfgGot) { /* the joining side always follows the host's negotiated choices */
-        if ((getenv("BT3_NET_DELAY") == NULL || sAutoDelay) && sCfgDelay >= 0 && sCfgDelay <= 8) {
-            sDelay = sCfgDelay;
+        if ((getenv("BT3_NET_DELAY") == NULL || sAutoDelay) && sCfgDelay >= 0) {
+            sDelay = sCfgDelay > NET_DELAY_MAX ? NET_DELAY_MAX : sCfgDelay;
         }
         if (getenv("BT3_NET_ROLLBACK") == NULL && sCfgRoll >= 0 && sCfgRoll <= 8 && (sCfgRoll == 0 || sCfgRoll % 2 == 0)) {
             sRollMax = Port_RollCan() ? sCfgRoll : 0;
@@ -3356,6 +3361,14 @@ int Port_NetSession(void) {
     return Port_NetActive() && sSession;
 }
 
+/* 1 in a CrossPlay match: the other copy may be the PC port, whose fight is its own program's. Where this one's
+   simulation differs from it on purpose (the music's draw, the ki discs' list) the PC's way is taken, the same on two
+   Androids in a CrossPlay room. Set as the session begins, so it does not change during one. */
+static int sPcRules;
+int Port_NetPcRules(void) {
+    return sPcRules && Port_NetSession();
+}
+
 /* For the game's start-up (src/menu/menu_i_c.c, menu_a_c.c): 1 when it has to be the game's own whatever the
    player's settings say, which is in every session. BT3_TEST_OWN_START=1 (testing the check above): this copy
    follows its settings in a session too, as 0.1.32 and 0.1.33 did. */
@@ -3422,6 +3435,7 @@ void Port_NetSessionBegin(int role, const char *address, int port) {
         sSock = -1;
     }
     sSession = 1;
+    sPcRules = Match_CrossPlay();
     sGoPending = 0;
     sArrived = 0;
     sMyArrival = sTheirArrival = 0;
@@ -4402,6 +4416,10 @@ static void lobby_background(void) {
         Port_LobbyLaunch();
     } else if (now <= 0) {
         sLobbyBg = 0;
+        if (Match_CrossPlay()) { /* (the search it was on for is over: the PC's service is CrossPlay's alone) */
+            Match_SetCrossPlay(0);
+            DrNet_UseMode(0);
+        }
         Port_UiNotice(now == -3 ? Port_LobbyError() : "Tenkaichi Budokai Online: the room was closed.");
     }
 }

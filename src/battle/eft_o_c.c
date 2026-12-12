@@ -308,6 +308,7 @@ s32 EftBodyFx_Stop(s32 objId) {
 /* Init callback of the manager: two texture sets, two model templates, a list of 20 discs. */
 void EftDiscMgr_Init(EftOTask *task) {
     extern u32 EftDiscMgr_WorkSize(void);
+    extern s32 EftDiscMgr_Capacity(void);
     gEftDisc = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftODiscMgr));
     gEftDisc->res = NULL;
     gEftDisc->res = BtlPool_Alloc(BtlPool_GetCurrent(), EftDiscMgr_WorkSize());
@@ -325,7 +326,7 @@ void EftDiscMgr_Init(EftOTask *task) {
     EftMesh_SetTexBase(gEftDisc->res->modelA, 0);
     EftMesh_SetTexBase(gEftDisc->res->modelB, 0);
     gEftDisc->res->unk410 = 0;
-    gEftDisc->res->list = BtlTask_CreateChildList(task, EFT_DISC_CAPACITY, sizeof(EftODisc));
+    gEftDisc->res->list = BtlTask_CreateChildList(task, EftDiscMgr_Capacity(), sizeof(EftODisc));
 }
 
 /* Update callback of the manager: the texture sets have not been advanced this frame. */

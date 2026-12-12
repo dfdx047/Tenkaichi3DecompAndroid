@@ -100,6 +100,11 @@ static void json_watchers(const char *json) {
    it): sixteen letters made up once per run. */
 static const char *match_who(void) {
     static char who[20];
+    if (Match_CrossPlay()) {
+        /* CrossPlay: one name for every Android. The service never puts a player in a room of the same name, so none
+           is put in the room another was given for a moment (match_thread gives it up at once). */
+        return "crossplayandroid";
+    }
     if (who[0] == '\0') {
         int i;
         SDL_srand(SDL_GetTicksNS() ^ (Uint64)(uintptr_t)&who);
@@ -1155,9 +1160,11 @@ again:
             /* CrossPlay: a place only in a room a PC player has opened (Match_SetCrossPlay): how many wait in this
                queue is asked every few seconds (not counted as searches by the service) until one does */
             char qb[48], qa[512];
+            int silent = 0; /* questions in a row the service did not answer */
             SDL_snprintf(qb, sizeof(qb), "{\"v\":%d}", sM.version);
             for (;;) {
-                const char *w;
+                const char *w = NULL;
+                qa[0] = '\0';
                 if (!PcSign_HasKey()) {
                     set_state(-1, "CrossPlay needs the official build of the game.");
                     return 0;
@@ -1165,7 +1172,23 @@ again:
                 if (POSTB("queues", qb, qa, sizeof(qa)) && (w = SDL_strstr(qa, "\"waiting\"")) != NULL && json_int(w, sM.queue, 0) > 0) {
                     break;
                 }
-                if (STOPPED() || !Match_BackgroundWait(3000, 1) || STOPPED()) {
+                if (STOPPED()) {
+                    return 0;
+                }
+                if (w != NULL) {
+                    silent = 0; /* (it answered: nobody waits in this queue yet) */
+                } else if (KEY_REFUSED(qa)) {
+                    set_state(-1, "The PC service refused this build's key: CrossPlay needs the newest official release.");
+                    return 0;
+                } else if (++silent >= 4 || Match_ServiceLimited()) {
+                    set_state(-1, "The matchmaking service could not be reached (is the network up?).");
+                    return 0;
+                }
+                if (!Match_BackgroundWait(3000, 1)) {
+                    set_state(-1, "The online connection was canceled after 3 minutes in the background.");
+                    return 0;
+                }
+                if (STOPPED()) {
                     return 0;
                 }
             }
@@ -1204,7 +1227,14 @@ again:
             json_str(answer, "key", hk, sizeof(hk));
             SDL_snprintf(lk, sizeof(lk), "{\"code\":\"%s\",\"key\":\"%s\"}", code, hk);
             POSTB("leave", lk, answer, sizeof(answer));
-            if (STOPPED() || !Match_BackgroundWait(2000, 1) || STOPPED()) {
+            if (STOPPED()) {
+                return 0;
+            }
+            if (!Match_BackgroundWait(2000, 1)) {
+                set_state(-1, "The online connection was canceled after 3 minutes in the background.");
+                return 0;
+            }
+            if (STOPPED()) {
                 return 0;
             }
             goto again;
