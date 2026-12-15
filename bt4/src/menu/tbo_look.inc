@@ -584,9 +584,10 @@ static void Td_Plate(f32 x0, f32 y0, f32 x1, f32 y1, char *tag, char *name, char
    chosen mode's facts as chips, and the buttons' prompts along the foot. The pictures are port/tools/tbo_hub_art.py's
    (the previews' own drawing), the letters the game's own (Bangers, Chakra Petch), in the chosen language. */
 static const char *const sTdHubChips[HUB_COUNT][2] = {
-    {"1 VS 1 OR TEAMS", "RIVAL NEAR YOU"}, {"WEEKLY SEASON", "MEDALS AND TROPHIES"}, {"YOU ARE THE HOST", "6-LETTER CODE"},
-    {"CODE OR ADDRESS", NULL}, {"PLAYERS AND CPU", "SIMULTANEOUS BATTLES"}, {"BRACKET", "2 TO 8 PLAYERS"},
-    {"PLAYER CARD", "LEADERBOARD"}};
+    {"1 VS 1 OR TEAMS", "RIVAL NEAR YOU"}, {"ANDROID VS PC - QUICK", "ROOMS & LOBBIES"},
+    {"WEEKLY SEASON", "MEDALS AND TROPHIES"}, {"YOU ARE THE HOST", "6-LETTER CODE"},
+    {"CODE OR ADDRESS", NULL}, {"PLAYERS AND CPU", "SIMULTANEOUS BATTLES"},
+    {"BRACKET", "2 TO 8 PLAYERS"}, {"PLAYER CARD", "LEADERBOARD"}};
 
 static void Td_HubFoot(void) {
     f32 x = 2712.0f - 70.0f, py = 1170.0f;
@@ -611,7 +612,7 @@ static void Td_Panel(f32 x0, f32 y0, f32 x1, f32 y1, s32 gold, char *title);
 static void Td_Hub(s32 live) {
     f32 in = Tb_In(0), slide = (1.0f - in) * -700.0f;
     f32 warp = sTb->warp > 0 ? (f32)sTb->warp / (f32)TB_WARP_FRAMES : 0.0f;
-    f32 x0 = 80.0f + slide, y0 = 268.0f, rowh = 112.0f, step = 126.0f, wide = 1060.0f;
+    f32 x0 = 80.0f + slide, y0 = 252.0f, rowh = 96.0f, step = 108.0f, wide = 1060.0f;
     f32 target = (f32)sTb->hubCur, gy, cx;
     s32 online = getenv("BT4_RENDER_TEST") ? -1 : Port_OnlinePresence(1), i;
     static char line[64];
@@ -636,6 +637,7 @@ static void Td_Hub(s32 live) {
         {
             static char *bardockSay[HUB_COUNT] = {
                 "Find a rival fast and fight!",
+                "Mobile vs PC on the dedicated CrossPlay server!",
                 "Climb the weekly ranks for trophies.",
                 "Set your own rules and open a room.",
                 "Got a room code? Jump right in!",
@@ -685,13 +687,18 @@ static void Td_Hub(s32 live) {
     gy = y0 + sTb->tmRow * step;
     Td_Three(TBO_HUB_ROW_ON, x0 - 40.0f, gy - 40.0f, x0 + wide + 50.0f + 40.0f, gy + rowh + 40.0f, 96.0f, 96.0f, 0x80);
     for (i = 0; i < HUB_COUNT; i++) {
+        static const s32 kHubIcon[HUB_COUNT] = {0, 3, 1, 2, 3, 4, 5, 6};
         f32 y = y0 + (f32)i * step, cy = y + rowh * 0.5f;
         s32 on = i == sTb->hubCur && fabsf(sTb->tmRow - (f32)i) < 0.5f;
-        f32 u0 = (f32)i / (f32)HUB_COUNT, u1 = (f32)(i + 1) / (f32)HUB_COUNT;
+        f32 u0 = (f32)kHubIcon[i] / 7.0f, u1 = (f32)(kHubIcon[i] + 1) / 7.0f;
 
+        if (i == HUB_CROSSPLAY && !on) {
+            Ps_Quad(Td_X(x0), Td_Y(y + 6.0f), Td_X(x0 + 8.0f), Td_Y(y + 6.0f), Td_X(x0), Td_Y(y + rowh - 6.0f), Td_X(x0 + 8.0f), Td_Y(y + rowh - 6.0f),
+                    TD_RGB(64, 224, 255), TD_RGB(64, 224, 255), TD_RGB(255, 198, 64), TD_RGB(255, 198, 64));
+        }
         Td_Pic(TBO_HUB_ICONS, x0, y, x0 + rowh, y + rowh, u0, on ? 0.5f : 0.0f, u1, on ? 1.0f : 0.5f, 0x80);
-        Td_Words(x0 + rowh + 30.0f, cy + 2.0f, sTbHubName[i], TD_B, on ? 66.0f : 60.0f,
-                 on ? TD_DARK_FLAT : TD_GREEN,
+        Td_Words(x0 + rowh + 30.0f, cy + 2.0f, sTbHubName[i], TD_B, on ? 62.0f : 56.0f,
+                 on ? TD_DARK_FLAT : (i == HUB_CROSSPLAY ? Td_Ink(TD_RGB(120, 240, 255), TD_RGB(255, 220, 120), TD_NONE) : TD_GREEN),
                  0, wide - rowh - 140.0f, 0);
         if (on) {
             cx = x0 + wide + 50.0f - 52.0f;
@@ -700,7 +707,7 @@ static void Td_Hub(s32 live) {
     }
     /* the chosen mode's facts */
     {
-        f32 x = x0, cy = y0 + 7.0f * step + 32.0f;
+        f32 x = x0, cy = y0 + (f32)HUB_COUNT * step + 18.0f;
         for (i = 0; i < 2; i++) {
             const char *t = sTdHubChips[sTb->hubCur][i];
             static char chip[2][64];
@@ -1219,7 +1226,7 @@ static void Td_Create(void) {
     for (i = 0; i < CR_COUNT; i++) {
         Tb_CreateValue(value[i], i);
     }
-    Td_Page(sTbTitle[TB_CREATE], 0, 0);
+    Td_Page(sTb->crossplay ? "CrossPlay - New Room" : sTbTitle[TB_CREATE], 0, 0);
     for (i = 0; i < CR_OPEN; i++) {
         f32 y = 360.0f + 96.0f * (f32)i;
         s32 r = raw[i] || (i == CR_DELAY && sTb->delay >= 0) || (i == CR_ADDR && sTb->createAddress);
@@ -1253,7 +1260,7 @@ static void Td_Join(void) {
     const TbKeyBtn *b = sTb->tagJoin ? sTagJoinBtn : sTbJoinBtn;
     s32 nb = sTb->tagJoin ? 3 : 4;
 
-    Td_Page((char *)((sTb->mode == TB_JOIN && sTb->tagJoin) ? "Join Room" : sTbTitle[TB_JOIN]), 1, 0);
+    Td_Page((char *)((sTb->mode == TB_JOIN && sTb->tagJoin) ? "Join Room" : sTb->crossplay ? "CrossPlay - Join X Code" : sTbTitle[TB_JOIN]), 1, 0);
     Td_Panel(80.0f, 360.0f, 1700.0f, 560.0f, 1, NULL);
     Td_Words(130.0f, 410.0f, sTb->tagJoin ? "ROOM CODE" : "CODE (6 LETTERS AND NUMBERS)", TD_C, 30.0f, TD_SOFT, 0, 1500.0f, 0);
     for (c = 0; c < CODE_LEN && c < 6; c++) {
@@ -1891,7 +1898,7 @@ static void Td_QuickLayout(s32 searching) {
     f32 cw = n == 3 ? 453.0f : 680.0f, gap = n == 3 ? 20.0f : 40.0f, px = 1560.0f, rx = px + 535.0f, ry = 720.0f, sweep;
 
     Td_Back(0);
-    Td_Head(sTbTitle[TB_QUICK], NULL);
+    Td_Head(sTb->crossplay ? "CrossPlay - Mobile vs PC" : sTbTitle[TB_QUICK], sTb->crossplay ? "CrossPlay" : NULL);
     for (i = 0; i < n; i++) {
         f32 x = 80.0f + (f32)i * (cw + gap), y = 380.0f;
         s32 q = sTb->quickFromTag ? i + 1 : i, lit = q == sTb->queue;
@@ -1919,7 +1926,7 @@ static void Td_QuickLayout(s32 searching) {
     Td_Panel(80.0f, 900.0f, 1480.0f, 1040.0f, 0, NULL);
     Td_Guide(Td_Caption(), 120.0f, 945.0f, 1320.0f, 32.0f, 50.0f, 2);
     /* the radar */
-    Td_Panel(px, 380.0f, 2630.0f, 1040.0f, 1, searching ? "LOOKING FOR A RIVAL" : "WAITING RIGHT NOW");
+    Td_Panel(px, 380.0f, 2630.0f, 1040.0f, 1, searching ? (sTb->crossplay ? "LOOKING FOR A PC RIVAL" : "LOOKING FOR A RIVAL") : (sTb->crossplay ? "MOBILE VS PC - DEDICATED" : "WAITING RIGHT NOW"));
     for (i = 0; i < 3; i++) {
         static const f32 r[3] = {220.0f, 160.0f, 100.0f};
         Td_Ring(rx, ry, r[i], 4.0f, Td_Rgba(255, 255, 255, 60 + 50 * i));
@@ -2404,6 +2411,65 @@ static void Td_LobbyWin(void) {
     }
 }
 
+static void Td_CrossPlay(void) {
+    static const char *const titles[4] = {
+        "QUICK MATCH - MOBILE VS PC",
+        "CREATE PRIVATE ROOM",
+        "CREATE CROSSPLAY LOBBY",
+        "JOIN BY X CODE"
+    };
+    static const char *const subs[4] = {
+        "MOBILE VS PC ONLY - 1V1 OR TEAMS",
+        "PRIVATE X CODE - ANY PLATFORM",
+        "UP TO 8 PLAYERS + SPECTATORS",
+        "JOIN PC OR ANDROID ROOM / LOBBY"
+    };
+    static const char *const badges[4] = {
+        "ANDROID VS PC",
+        "ALL PLATFORMS",
+        "MULTI-PLATFORM",
+        "CODE X*****"
+    };
+    static const f32 bx0[4] = {80.0f, 1392.0f, 80.0f, 1392.0f};
+    static const f32 by0[4] = {350.0f, 350.0f, 715.0f, 715.0f};
+    s32 i;
+
+    Td_Page("CROSSPLAY", 0, 1);
+    /* Dedicated server status badge on the top right (approved Dual Dimension header) */
+    {
+        f32 px0 = 1760.0f, px1 = 2632.0f, py0 = 212.0f, py1 = 296.0f;
+        Td_Panel(px0, py0, px1, py1, 1, NULL);
+        Td_Disc(px0 + 38.0f, (py0 + py1) * 0.5f, 11.0f, TD_RGB(64, 232, 255), TD_RGB(64, 232, 255));
+        Td_Words(px0 + 66.0f, (py0 + py1) * 0.5f, "DEDICATED SERVER - BT4-CROSSPLAY", TD_C, 28.0f,
+                 Td_Ink(TD_RGB(140, 244, 255), TD_RGB(255, 224, 128), TD_NONE), 0, px1 - px0 - 90.0f, 1);
+    }
+    for (i = 0; i < 4; i++) {
+        f32 x0 = bx0[i], y0 = by0[i], x1 = x0 + 1240.0f, y1 = y0 + 325.0f;
+        s32 on = sTb->cxCur == i;
+        u32 barTop = (i == 0 || i == 3) ? TD_RGB(64, 224, 255) : TD_RGB(255, 198, 64);
+        u32 barBot = (i == 0 || i == 3) ? TD_RGB(24, 140, 220) : TD_RGB(220, 120, 32);
+
+        Td_Panel(x0, y0, x1, y1, on, NULL);
+        Ps_Quad(Td_X(x0 + 4.0f), Td_Y(y0 + 12.0f), Td_X(x0 + 18.0f), Td_Y(y0 + 12.0f),
+                Td_X(x0 + 4.0f), Td_Y(y1 - 12.0f), Td_X(x0 + 18.0f), Td_Y(y1 - 12.0f),
+                barTop, barTop, barBot, barBot);
+        Td_Words(x0 + 48.0f, y0 + 78.0f, (char *)titles[i], TD_B, on ? 56.0f : 50.0f,
+                 on ? TD_GOLDC : TD_PALE, 0, 1140.0f, 1);
+        Td_Words(x0 + 48.0f, y0 + 162.0f, (char *)subs[i], TD_C, 30.0f,
+                 on ? TD_PALE : TD_SOFT, 0, 1140.0f, 1);
+        /* Platform badge pill */
+        {
+            f32 bw = Td_WordsW((char *)badges[i], TD_C, 26.0f) + 54.0f;
+            Td_Three(TBO_HUB_CHIP, x0 + 40.0f, y1 - 102.0f, x0 + 40.0f + bw, y1 - 30.0f, 36.0f, 36.0f, 0x80);
+            Td_Words(x0 + 40.0f + bw * 0.5f, y1 - 66.0f, (char *)badges[i], TD_C, 26.0f,
+                     on ? TD_GOLDC : Td_Ink(TD_RGB(140, 244, 255), TD_RGB(220, 248, 255), TD_NONE), 1, 0.0f, 1);
+        }
+        if (on) {
+            Td_Tri(x1 - 58.0f, y0 + 144.0f, x1 - 30.0f, y0 + 162.0f, x1 - 58.0f, y0 + 180.0f, TD_RGB(255, 210, 80));
+        }
+    }
+}
+
 /* Draws the whole screen in its redesign; 0: not this page (the old drawing does it) */
 static s32 Td_Draw(s32 live) {
     s32 mode = sTb->mode;
@@ -2427,6 +2493,7 @@ static s32 Td_Draw(s32 live) {
     Tb_PageIn(1);
     switch (mode) {
     case TB_RANKED: Td_Ranked(); break;
+    case TB_CROSSPLAY: Td_CrossPlay(); break;
     case TB_CREATE: Td_Create(); break;
     case TB_JOIN: Td_Join(); break;
     case TB_ADDR: Td_Addr(); break;

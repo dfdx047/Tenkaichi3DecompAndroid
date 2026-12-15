@@ -47,10 +47,28 @@
    versions, and lists the ones it takes in ALLOWED_VERSIONS. dragonnet_url.txt or BT3_MATCH_URL still overrides it. */
 #define DRNET_BT4_VERSION 140001
 #define DRNET_URL_DEFAULT "https://bt4-casual.bt4casual-worker.workers.dev"
+#define BT4_CROSSPLAY_URL_DEFAULT "https://bt4-crossplay.mellamannau22.workers.dev"
 static int supabase_discovery(void){return 0;}
 #else
+#define BT4_CROSSPLAY_URL_DEFAULT "https://bt4-crossplay.mellamannau22.workers.dev"
 static int supabase_discovery(void){const char *override=SDL_getenv("BT3_MATCH_URL");return !override||!override[0];}
 #endif
+
+static SDL_AtomicInt sCrossPlay;
+void Match_SetCrossPlay(int on) { SDL_SetAtomicInt(&sCrossPlay, on != 0 ? 1 : 0); }
+int Match_CrossPlay(void) { return SDL_GetAtomicInt(&sCrossPlay) != 0; }
+static const char *crossplay_url(void) {
+    const char *e = SDL_getenv("BT4_CROSSPLAY_URL");
+    return (e != NULL && e[0] != '\0') ? e : BT4_CROSSPLAY_URL_DEFAULT;
+}
+static const char *crossplay_plat_field(void) {
+    if (!Match_CrossPlay()) return "";
+#ifdef __ANDROID__
+    return ",\"platform\":\"android\"";
+#else
+    return ",\"platform\":\"pc\"";
+#endif
+}
 
 extern volatile int gPortInBackground; /* gs_gpu.c */
 
@@ -407,6 +425,7 @@ extern const char *Bt4Online_Url(void);
 static int ranked_search(void) { return sM.role == 3 && SDL_strcmp(sM.queue, "D20") == 0; }
 #endif
 static const char *search_url(void) {
+    if (Match_CrossPlay()) return crossplay_url();
 #ifdef __ANDROID__
     if (ranked_search()) return Bt4Online_Url();
 #endif
@@ -749,8 +768,8 @@ again:
         MatchStatus st;
         /* (`waited` and `area`: this game knows nearby matching, and searches again from its room when the service
            says `again`; see port/matchmaking/worker.js) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s%s}", sM.version, PORT_RELEASE, name, addrs,
-                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "", acctPart);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s%s%s}", sM.version, PORT_RELEASE, name, addrs,
+                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "", acctPart, crossplay_plat_field());
         if (!http_post("quick", body, answer, sizeof(answer))) {
             set_state(-1, "The matchmaking service could not be reached (is the network up?).");
             return 0;
@@ -791,8 +810,8 @@ again:
     }
     if (hosting) {
         if (sM.role == 1 || sM.role == 5) {
-            SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s]%s}", sM.version, PORT_RELEASE, name, addrs,
-                         sM.role == 5 ? ",\"lobby\":true" : "");
+            SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s]%s%s}", sM.version, PORT_RELEASE, name, addrs,
+                         sM.role == 5 ? ",\"lobby\":true" : "", crossplay_plat_field());
             if (!http_post("host", body, answer, sizeof(answer))) {
                 set_state(-1, "The matchmaking service could not be reached (is the network up?).");
                 return 0;
@@ -862,8 +881,8 @@ again:
                 char ask[1024];
                 MatchStatus st;
                 searched = SDL_GetTicks();
-                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"%s}",
-                             sM.version, PORT_RELEASE, name, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key, acctPart);
+                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"%s%s}",
+                             sM.version, PORT_RELEASE, name, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key, acctPart, crossplay_plat_field());
                 if (http_post("quick", ask, answer, sizeof(answer)) && !STOPPED()) {
                     SDL_memset(&st, 0, sizeof(st));
                     if (SDL_strstr(answer, "\"role\":\"join\"") != NULL && json_peer(answer, &st)) { /* (its own room is gone) */
@@ -972,7 +991,7 @@ again:
         set_state(-1, "Nobody joined: the room code has run out. Host again for a new one.");
     } else if (sM.role == 4) { /* a spectator: the host's addresses (and the host learns this one's by its poll) */
         MatchStatus st;
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, addrs);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"addrs\":[%s]%s}", sM.version, PORT_RELEASE, sM.code, name, addrs, crossplay_plat_field());
         if (!http_post("watch", body, answer, sizeof(answer))) {
             set_state(-1, "The matchmaking service could not be reached (is the network up?).");
             return 0;
@@ -1007,7 +1026,7 @@ again:
     } else {
         MatchStatus st;
         /* (`lobby`: this game can be a lobby's member; a code of a lobby is then answered as one) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, addrs);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"addrs\":[%s]%s}", sM.version, PORT_RELEASE, sM.code, name, addrs, crossplay_plat_field());
         if (!http_post("join", body, answer, sizeof(answer))) {
             set_state(-1, "The matchmaking service could not be reached (is the network up?).");
             return 0;
@@ -1224,7 +1243,7 @@ static int SDLCALL queues_thread(void *arg) {
         SDL_SetAtomicInt(&sQueueBusy,0);return 0;
     }
     SDL_snprintf(body, sizeof(body), "{\"v\":%d}", sQueueVersion);
-    if (http_post_at(match_url(), "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
+    if (http_post_at(Match_CrossPlay() ? crossplay_url() : match_url(), "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
         for (i = 0; i < MATCH_QUEUES; i++) {
             char key[16];
             const char *p;

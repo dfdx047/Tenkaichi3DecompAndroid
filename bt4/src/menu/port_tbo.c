@@ -344,18 +344,20 @@ extern const char *Port_TagPlayerName(int seat), *Port_TagCode(void), *Port_TagE
 #define TB_ADDR 12 /* Join by Address: keep its mode separate from Tag Team and lobby screens */
 #define TB_BRACKET 13 /* native lobby tournament bracket */
 #define TB_RANKED 14
+#define TB_CROSSPLAY 15 /* CrossPlay hub: Mobile vs PC dedicated worker (bt4-crossplay) */
 #define TB_FIGHTERS 161
 #define TB_TOURNAMENT_STAGE 4 /* the World Tournament Stage, at noon */
 
 /* the hub's modes, in the order of the list */
 #define HUB_QUICK 0
-#define HUB_RANKED 1
-#define HUB_CREATE 2
-#define HUB_JOIN 3
-#define HUB_TAG 4
-#define HUB_TOURNAMENT 5
-#define HUB_PROFILE 6
-#define HUB_COUNT 7
+#define HUB_CROSSPLAY 1
+#define HUB_RANKED 2
+#define HUB_CREATE 3
+#define HUB_JOIN 4
+#define HUB_TAG 5
+#define HUB_TOURNAMENT 6
+#define HUB_PROFILE 7
+#define HUB_COUNT 8
 
 /* Create Room's rows */
 #define CR_METHOD 0
@@ -492,6 +494,8 @@ typedef struct TboScreen {
     f32 tmRow;          /* where its cursor is drawn on the green screen (glides to hubCur) */
     f32 tmNeedle;       /* where the dial's needle points, in degrees from the top (turns to hubCur's) */
     s32 brCur;          /* the bracket page's button under the cursor */
+    s32 crossplay;      /* 1 while navigating/queuing/hosting/joining inside CrossPlay (dedicated bt4-crossplay worker) */
+    s32 cxCur;          /* CrossPlay hub 2x2 card cursor (0 quick, 1 create room, 2 lobby, 3 join) */
     char chat[TB_CHAT_MAX + 1];
     s32 chatLen;
 } TboScreen;
@@ -516,10 +520,11 @@ static char *Tb_Fmt(char *format) {
     return Port_TrLine(format, buf[k], 160) ? buf[k] : format;
 }
 
-static char *sTbHubName[HUB_COUNT]={"Quick Match","Ranked","Create Match","Join","Tag Team","Tournament","Profile"};
-static const s32 sTbHubReady[HUB_COUNT]={1,1,1,1,1,1,1};
+static char *sTbHubName[HUB_COUNT]={"Quick Match","CrossPlay","Ranked","Create Match","Join","Tag Team","Tournament","Profile"};
+static const s32 sTbHubReady[HUB_COUNT]={1,1,1,1,1,1,1,1};
 static char *sTbHubSay[HUB_COUNT]={
     "Search for an opponent in a public queue.",
+    "Mobile vs PC in Quick Match, plus open CrossPlay rooms and lobbies on a dedicated server.",
     "View your competitive season, rating and the global leaderboard.",
     "Open a lobby, choose the rules and invite players or spectators.",
     "Join a lobby with its code or the host address.",
@@ -527,6 +532,7 @@ static char *sTbHubSay[HUB_COUNT]={
     "Create an online tournament for 2 to 8 players. Follow the bracket and watch each match.",
     "Set the name other players see."
 };
+extern void Match_SetCrossPlay(int on); /* port/src/gs/net_match.c */
 static void Tb_LobbyOpen(void);
 static void Tb_LobbyCreate(s32 byCode);
 /* Quick Match's Region: what the player chooses, and what the matchmaking service is told (port/matchmaking/worker.js:
@@ -1040,7 +1046,7 @@ static void Tb_QuickUpdate(s32 live) {
         Tb_QuickStart();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(sTb->quickFromTag?TB_TAG:TB_HUB);
+        Tb_SetMode(sTb->quickFromTag ? TB_TAG : sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
     }
 }
 
@@ -1390,15 +1396,79 @@ static void Tb_HubUpdate(s32 live) {
     }
 }
 
+static void Tb_CrossPlayUpdate(s32 live) {
+    Pad *pad = &gPad[0];
+
+    Ps_Prompt(3, "Move");
+    Ps_Prompt(0, "Select");
+    Ps_Prompt(2, "Back");
+    if (!live) {
+        return;
+    }
+    if (pad->gameRepeat & (PADG_LEFT | PADG_RIGHT)) {
+        sTb->cxCur ^= 1;
+        Snd_PlaySe(1, 0);
+    } else if (pad->gameRepeat & (PADG_UP | PADG_DOWN)) {
+        sTb->cxCur ^= 2;
+        Snd_PlaySe(1, 0);
+    }
+    if (pad->gamePressed & (PADG_CROSS | PADG_START)) {
+        Snd_PlaySe(1, 1);
+        sTb->crossplay = 1;
+        Match_SetCrossPlay(1);
+        switch (sTb->cxCur) {
+        case 0: /* Partida Rapida: Celular vs PC */
+            sTb->quickFromTag = 0;
+            sTb->queue = Port_Setting("tbo_queue", 0) == 1;
+            sTb->qkCur = 0;
+            sTb->asked = sTb->frames - 100000;
+            Tb_SetMode(TB_QUICK);
+            break;
+        case 1: /* Criar Sala Privada (X code) */
+            sTb->crCur = CR_OPEN;
+            sTb->createAddress = 0;
+            Tb_SetMode(TB_CREATE);
+            break;
+        case 2: /* Criar Lobby CrossPlay (ate 8 jogadores) */
+            sTb->lbTournamentRequest = 0;
+            Tb_LobbyCreate(1);
+            break;
+        default: /* Entrar por Codigo X */
+            sTb->tagJoin = 0;
+            sTb->code[0] = 0;
+            sTb->codeLen = 0;
+            sTb->keyCol = 0;
+            sTb->keyRow = 0;
+            Tb_SetMode(TB_JOIN);
+            break;
+        }
+    } else if (pad->gamePressed & PADG_TRIANGLE) {
+        Snd_PlaySe(1, 2);
+        sTb->crossplay = 0;
+        Match_SetCrossPlay(0);
+        Tb_SetMode(TB_HUB);
+    }
+}
+
 /* The hub's chosen mode, once the Time Machine has jumped (its sound was played when it was chosen). */
 static void Tb_HubEnter(void) {
     {
+        if (sTb->hubCur != HUB_CROSSPLAY) {
+            sTb->crossplay = 0;
+            Match_SetCrossPlay(0);
+        }
         switch (sTb->hubCur) {
         case HUB_QUICK:
             sTb->quickFromTag=0;sTb->queue=Port_Setting("tbo_queue",0)==1;
             sTb->qkCur = 0; /* (the battles first: Cross searches from either row) */
             sTb->asked = sTb->frames - 100000;
             Tb_SetMode(TB_QUICK);
+            break;
+        case HUB_CROSSPLAY:
+            sTb->crossplay = 1;
+            sTb->cxCur = 0;
+            Match_SetCrossPlay(1);
+            Tb_SetMode(TB_CROSSPLAY);
             break;
         case HUB_CREATE:
             sTb->crCur = CR_OPEN;
@@ -1536,7 +1606,7 @@ static void Tb_CreateUpdate(s32 live) {
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
         Tb_SaveChoices();
-        Tb_SetMode(TB_HUB);
+        Tb_SetMode(sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
     }
 }
 
@@ -1732,7 +1802,7 @@ static void Tb_JoinUpdate(s32 live) {
             return;
         } else if (c == 27) { /* Esc: back, as triangle */
             Snd_PlaySe(1, 2);
-            Tb_SetMode(sTb->tagJoin ? TB_TAG : TB_HUB);
+            Tb_SetMode(sTb->tagJoin ? TB_TAG : sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
             return;
         } else if (c == 8) {
             Tb_CodeBack();
@@ -1766,7 +1836,7 @@ static void Tb_JoinUpdate(s32 live) {
         Tb_CodeBack();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(sTb->tagJoin ? TB_TAG : TB_HUB);
+        Tb_SetMode(sTb->tagJoin ? TB_TAG : sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
     }
 }
 
@@ -4412,6 +4482,11 @@ static char *Tb_Help(void) {
         return "Enter your player name, then choose Done. SQUARE deletes a character; START confirms.";
     case TB_RANKED:
         return "Choose individual or native team battles to earn ranking points.";
+    case TB_CROSSPLAY:
+        return sTb->cxCur == 0 ? "Quick Match pairs Mobile vs PC only on the dedicated CrossPlay server."
+             : sTb->cxCur == 1 ? "Create a private CrossPlay room (X code). Any platform can join."
+             : sTb->cxCur == 2 ? "Open a multiplatform CrossPlay lobby for up to 8 players and spectators."
+                               : "Enter a CrossPlay X code to join a room or lobby on PC or Android.";
     case TB_PROFILE:
         if (sTb->prCur == PR_LANG) {
             return "Choose the language of the online screens. It changes at once.";
@@ -4437,7 +4512,7 @@ static char *Tb_Help(void) {
 }
 
 /* Each page's title (by TB_ mode), as its heading shows it and the screen reader says it. */
-static char *sTbTitle[15] = {"Tenkaichi Budokai Online","New Lobby","Join","Searching","Profile","Profile","Quick Match","Train While Waiting","Tenkaichi Budokai Online","Tag Team","Tag Team Room","Lobby","Join by Address","Tournament","Ranked"};
+static char *sTbTitle[16] = {"Tenkaichi Budokai Online","New Lobby","Join","Searching","Profile","Profile","Quick Match","Train While Waiting","Tenkaichi Budokai Online","Tag Team","Tag Team Room","Lobby","Join by Address","Tournament","Ranked","CrossPlay"};
 
 /* ---- the screen reader (port/src/gs/a11y.c; silent unless the player has it on). The game's own screens are read
    from their state by port/src/a11y_game.c; these pages say what they show themselves: the page's title as it opens,
@@ -5099,11 +5174,22 @@ static void Tb_Touch(void) {
             gPad[0].gamePressed |= PADG_SQUARE;
         }
         break;
-    case TB_HUB: /* (Td_Hub: the seven rows beside Bardock) */
+    case TB_HUB: /* (Td_Hub: the eight rows beside Trunks) */
         for (i = 0; i < HUB_COUNT; i++) {
-            if (Tb_TouchIn(x, y, 40.0f, 260.0f + 126.0f * (f32)i, 1180.0f, 386.0f + 126.0f * (f32)i)) {
+            if (Tb_TouchIn(x, y, 40.0f, 248.0f + 108.0f * (f32)i, 1180.0f, 356.0f + 108.0f * (f32)i)) {
                 Tb_TouchPick(&sTb->hubCur, i);
             }
+        }
+        break;
+    case TB_CROSSPLAY: /* 2x2 Dual Dimension cards */
+        if (Tb_TouchIn(x, y, 80.0f, 350.0f, 1320.0f, 680.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 0);
+        } else if (Tb_TouchIn(x, y, 1392.0f, 350.0f, 2632.0f, 680.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 1);
+        } else if (Tb_TouchIn(x, y, 80.0f, 715.0f, 1320.0f, 1045.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 2);
+        } else if (Tb_TouchIn(x, y, 1392.0f, 715.0f, 2632.0f, 1045.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 3);
         }
         break;
     case TB_RANKED:
@@ -5441,6 +5527,9 @@ s32 PortTbo_Run(void) {
         case TB_RANKED:
             Tb_RankedUpdate(live);
             break;
+        case TB_CROSSPLAY:
+            Tb_CrossPlayUpdate(live);
+            break;
         case TB_TAG:
             Tb_TagUpdate(live); break;
         case TB_TAG_ROOM:
@@ -5529,6 +5618,9 @@ s32 PortTbo_Run(void) {
     if (sTb->train != 2) Port_TagClose();
     if (!sTb->train && (sTb->mode == TB_WAIT || sTb->mode == TB_SPAR)) {
         Port_LobbyCancel();
+    }
+    if (!sTb->train) {
+        Match_SetCrossPlay(0);
     }
     train = sTb->train;
     if (train == 2) { Heap_Free(sTb); sTb = NULL; Dma_ResetBuffers(); return 2; }
