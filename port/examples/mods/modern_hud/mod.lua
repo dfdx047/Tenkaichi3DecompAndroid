@@ -1,39 +1,46 @@
--- Modern HUD (Tenkaichi Remastered / Neo-Arcade): drawn over the picture in place of the game's gauges,
--- faces, timer and combo counter, respecting every BT3 health/ki/max-power/blast-stock rule:
---   - Slanted dark-steel + gold metallic portrait frame holding the selected fighter's real portrait;
---   - Multi-layer BT3 health bar (10000 HP/bar, up to 7 layers) with next-layer underlay, red damage trail,
---     hit shake, low-HP pulse, and colored layer diamonds underneath;
---   - Segmented electric-cyan Ki bar (20000 Ki/bar) with spent-Ki red trail, Max Power charge surge,
---     and animated procedural lightning arcs + electric glow while in Full Power (powered_up);
---   - Blast Stock / Level counter badge with stylized number and glowing charge orbs;
---   - Cohesive Neo-Arcade status chips, combo plate and timer.
+-- Modern HUD (Template 3 V3 Epico — Aura Saiyajin): active across all battle modes.
+-- Respects every BT3/BT4 gameplay rule:
+--   - Slanted Anime Ink portrait frame holding the selected fighter's real portrait;
+--   - Continuous multi-layer health bar (solid green at start, no cuts, 10000 HP/bar up to 7 layers,
+--     next layer underlay, red damage trail, hit shake, 1 HP minimum sliver, thin layer pips underneath);
+--   - Template 3 Ki bar (golden-amber bars 1..3 -> electric cyan bars 4..5, spent-Ki red trail, Max Power surge);
+--   - Epic Full Power (powered_up): forked multi-branch lightning bolts across the entire HUD (Ki bar,
+--     HP bar top, portrait frame), white-hot plasma spine, starburst at active tip, golden top rail ticks,
+--     energized cyan wing cap, sweeping diagonal energy sheen, rotating segmented orb ring, and rising sparks
+--     (100% deterministic math, zero math.random -> safe for rollback/online/CrossPlay);
+--   - Template 3 Blast Stock / Level orb with radial charge arc and centered number.
 
-local sin, cos, sqrt, floor, ceil, min, max, pi = math.sin, math.cos, math.sqrt, math.floor, math.ceil, math.min, math.max, math.pi
+local sin, cos, sqrt, floor, ceil, min, max, pi, atan = math.sin, math.cos, math.sqrt, math.floor, math.ceil, math.min, math.max, math.pi, math.atan
 local function clamp01(v) return v < 0 and 0 or v > 1 and 1 or v end
 
+-- Deterministic pseudo-random in [-1, 1] for crisp anime lightning (zero math.random)
+local function hash01(n)
+    local x = sin(n * 127.1 + 311.7) * 43758.5453123
+    return (x - floor(x)) * 2.0 - 1.0
+end
+
 -- ------------------------------------------------------------------------------------------------- layout
--- Compact scale matching the original HUD footprint (units of hud.h / 940; mirrored automatically for P2).
+-- Compact scale matching the original HUD footprint (units of hud.h / 940; mirrored for P2).
 local kBarX0, kBarX1 = 186, 566
 local kBarY0, kBarY1 = 22, 48
-local kBarSlant = 16
-local kKiX0, kKiY0, kKiY1 = 176, 68, 86
-local kKiSlant = 10
+local kBarSlant = 18
+local kKiX0, kKiY0, kKiY1 = 192, 70, 90
+local kKiSlant = 11
 local kFaceX, kFaceY, kArtW = 94, 82, 210
 
 -- Health bar colours by remaining layers including active bar (1 = last): dark, light
 local kBar = {
-    { { 232, 52, 40 }, { 255, 132, 92 } },  -- 1 red
-    { { 245, 132, 20 }, { 255, 204, 96 } }, -- 2 orange
-    { { 236, 202, 26 }, { 255, 245, 138 } }, -- 3 yellow
-    { { 36, 198, 68 }, { 156, 255, 118 } }, -- 4 green
+    { { 226, 46, 36 }, { 255, 118, 84 } },  -- 1 red
+    { { 242, 128, 18 }, { 255, 206, 92 } }, -- 2 orange
+    { { 234, 198, 22 }, { 255, 246, 134 } }, -- 3 yellow
+    { { 34, 194, 62 }, { 146, 255, 108 } }, -- 4 green
     { { 28, 196, 180 }, { 148, 255, 238 } }, -- 5 teal
     { { 40, 140, 245 }, { 150, 210, 255 } }, -- 6 blue
     { { 150, 90, 245 }, { 214, 180, 255 } }, -- 7 violet
 }
-local OUTLINE = { 6, 10, 20, 0.95 }
-local LOST = { 228, 28, 28, 0.95 }
-local kKiCol = { { 165, 242, 255 }, { 28, 162, 245 } }
-local kMpCol = { { 210, 248, 255 }, { 48, 145, 255 } }
+local INK = { 8, 10, 14, 0.98 }
+local LOST = { 212, 24, 24, 0.96 }
+local kMpCol = { { 215, 250, 255 }, { 48, 152, 255 } }
 local kStatColour = { { 232, 70, 52 }, { 70, 200, 255 }, { 120, 150, 255 }, { 255, 210, 60 } }
 local kStatName = { "attack", "speed", "defence", "ki" }
 local kStatShort = { "ATK", "SPD", "DEF", "KI" }
@@ -78,12 +85,10 @@ local function view(right, dx, dy)
     }
 end
 
--- Four-corner plate (clockwise from top-left)
 local function plate(hud, a, b, c, d, ca, cb, cc, cd)
     hud.band({ a, b }, { d, c }, { ca, cb }, { cd, cc })
 end
 
--- Slanted rectangle (top edge shifted toward screen middle by `slant`)
 local function slant_pts(v, x0, y0, x1, y1, slant)
     return { v.X(x0 + slant), v.Y(y0) }, { v.X(x1 + slant), v.Y(y0) }, { v.X(x1), v.Y(y1) }, { v.X(x0), v.Y(y1) }
 end
@@ -97,23 +102,80 @@ local function slant_box(hud, v, x0, y0, x1, y1, slant, c_top, c_bot, border_col
     end
 end
 
--- Deterministic procedural lightning arc (zero math.random -> safe for rollback/netplay)
-local function electric_bolt(hud, v, x0, x1, yMid, amp, now, seed, cOuter, cCore, wOuter, wCore)
-    if x1 <= x0 + 6 then return end
-    local segs = 14
+-- Arc drawn as polyline (for orb radial progress & rotating Full Power energy ring)
+local function arc_path(hud, v, cx, cy, r, a0Deg, a1Deg, c, th)
+    local span = a1Deg - a0Deg
+    if span <= 1 then return end
+    local segs = max(4, floor(span / 12))
     local pts = {}
     for i = 0, segs do
-        local u = i / segs
-        local x = x0 + (x1 - x0) * u
-        local env = sin(pi * u)
-        local v1 = sin(u * 23.0 + now * 28.0 + seed * 3.1)
-        local v2 = cos(u * 47.0 - now * 41.0 + seed * 7.3)
-        local v3 = sin(u * 71.0 + now * 63.0 + seed * 1.7)
-        local dy = (v1 * 0.5 + v2 * 0.35 + v3 * 0.25) * amp * (0.3 + 0.7 * env)
-        pts[#pts + 1] = { v.X(x), v.Y(yMid + dy) }
+        local a = (a0Deg + span * (i / segs)) * pi / 180
+        pts[#pts + 1] = { v.X(cx + cos(a) * r), v.Y(cy + sin(a) * r) }
     end
-    hud.path(pts, cOuter, wOuter * U, false)
+    hud.path(pts, c, th * U, false)
+end
+
+-- Epic Dragon Ball forked lightning bolt (snaps ~14 times/sec like anime lightning)
+local function jagged_lightning(hud, v, x0, y0, x1, y1, amp, fb, seed, cGlow, cMid, cCore, wGlow, wMid, wCore, branches)
+    local dx, dy = x1 - x0, y1 - y0
+    local dist = sqrt(dx * dx + dy * dy)
+    if dist < 8 then return end
+    local nx, ny = -dy / dist, dx / dist
+    local segs = max(6, min(16, floor(dist / 22)))
+    local pts, raw = {}, {}
+    pts[1] = { v.X(x0), v.Y(y0) }
+    raw[1] = { x0, y0 }
+    for i = 1, segs - 1 do
+        local u = i / segs
+        local env = sin(pi * u)
+        local h = hash01(i * 19.3 + seed * 73.1 + fb * 41.7)
+        local h2 = hash01(i * 53.7 + seed * 17.9 + fb * 29.3)
+        local off = (h * 0.72 + h2 * 0.28) * amp * (0.25 + 0.75 * env)
+        local px = x0 + dx * u + nx * off
+        local py = y0 + dy * u + ny * off
+        raw[i + 1] = { px, py }
+        pts[i + 1] = { v.X(px), v.Y(py) }
+    end
+    raw[segs + 1] = { x1, y1 }
+    pts[segs + 1] = { v.X(x1), v.Y(y1) }
+
+    hud.path(pts, cGlow, wGlow * U, false)
+    hud.path(pts, cMid, wMid * U, false)
     hud.path(pts, cCore, wCore * U, false)
+
+    if branches and segs > 4 then
+        local baseAng = atan(dy, dx)
+        for i = 2, segs - 2, 2 do
+            if hash01(i * 31.1 + seed * 11.7 + fb * 13.3) > 0.05 then
+                local bx, by = raw[i][1], raw[i][2]
+                local side = hash01(i * 7.7 + seed * 3.3 + fb * 5.1) >= 0 and 1 or -1
+                local blen = amp * (0.8 + 0.7 * math.abs(hash01(i * 43.3 + fb * 19.1)))
+                local ang = baseAng + side * (0.55 + 0.45 * math.abs(hash01(i * 23.9 + seed)))
+                local mx = bx + cos(ang) * blen * 0.55 + nx * side * amp * 0.22
+                local my = by + sin(ang) * blen * 0.55 + ny * side * amp * 0.22
+                local ex = bx + cos(ang + side * 0.25) * blen
+                local ey = by + sin(ang + side * 0.25) * blen
+                local bpts = { { v.X(bx), v.Y(by) }, { v.X(mx), v.Y(my) }, { v.X(ex), v.Y(ey) } }
+                hud.path(bpts, cGlow, max(1.2, wGlow * 0.52) * U, false)
+                hud.path(bpts, cMid, max(0.8, wMid * 0.55) * U, false)
+                hud.path(bpts, cCore, max(0.5, wCore * 0.55) * U, false)
+            end
+        end
+    end
+end
+
+local function starburst(hud, v, cx, cy, r, now, cGlow, cCore)
+    local rr = r * (0.82 + 0.24 * sin(now * 28))
+    local rays = { { 0, 1.35 }, { 90, 0.85 }, { 45, 0.55 }, { 135, 0.55 } }
+    for i = 1, 4 do
+        local a = rays[i][1] * pi / 180
+        local m = rays[i][2]
+        local dx, dy = cos(a) * rr * m, sin(a) * rr * m
+        hud.line(v.X(cx - dx), v.Y(cy - dy), v.X(cx + dx), v.Y(cy + dy), cGlow, 3.2 * U)
+        hud.line(v.X(cx - dx * 0.72), v.Y(cy - dy * 0.72), v.X(cx + dx * 0.72), v.Y(cy + dy * 0.72), cCore, 1.4 * U)
+    end
+    hud.disc(v.X(cx), v.Y(cy), rr * 0.34 * U, cGlow)
+    hud.disc(v.X(cx), v.Y(cy), rr * 0.16 * U, cCore)
 end
 
 local function text_fx(hud, v, t, x, baseY, size, top, bot, line, lineK, follow)
@@ -139,26 +201,26 @@ local function draw_stats(hud, v, f, an, dt)
             if on then an.up[k] = st > 0 end
             local up = an.up[k]
             local a = an.stat[k]
-            local x, sz = 184 + n * 38, 28
-            local y = 132
+            local x, sz = 194 + n * 38, 28
+            local y = 104
             n = n + 1
             local keep = alphaAll
             alphaAll = alphaAll * a
             local c = kStatColour[k]
             local p0, p1, p2, p3 = slant_pts(v, x, y, x + sz, y + sz, 6)
-            local back = rgba(10, 18, 34, 0.88)
+            local back = rgba(10, 14, 24, 0.9)
             plate(hud, p0, p1, p2, p3, back, back, back, back)
-            hud.path({ p0, p1, p2, p3 }, col(c, 1, up and 0.92 or 0.48), 1.5 * U, true)
+            hud.path({ p0, p1, p2, p3 }, col(c, 1, up and 0.94 or 0.48), 1.6 * U, true)
             local ts = 18 * U
             hud.text(v.X(x + 3 + sz / 2), v.Y(y + sz / 2) - ts * 0.5, kStatShort[k],
                      up and rgba(255, 255, 255, 1) or rgba(155, 160, 175, 0.9), ts, "center",
-                     { outline = rgba(4, 10, 24, 0.92), outline_size = 1.2 * U, fit = (sz - 6) * U })
+                     { outline = rgba(6, 8, 14, 0.95), outline_size = 1.2 * U, fit = (sz - 6) * U })
             local ax, ay, ar = v.X(x + sz + 2), v.Y(y + (up and 5 or sz - 5)), 5.5 * U
             local t0 = up and { ax, ay - ar } or { ax, ay + ar }
             local t1 = up and { ax + ar, ay + ar * 0.7 } or { ax + ar, ay - ar * 0.7 }
             local t2 = up and { ax - ar, ay + ar * 0.7 } or { ax - ar, ay - ar * 0.7 }
             hud.poly({ t0, t1, t2 }, up and rgba(92, 255, 122, 1) or rgba(255, 75, 58, 1))
-            hud.path({ t0, t1, t2 }, rgba(4, 10, 24, 0.92), 1.4 * U, true)
+            hud.path({ t0, t1, t2 }, rgba(6, 8, 14, 0.95), 1.4 * U, true)
             alphaAll = keep
         end
     end
@@ -197,30 +259,30 @@ local function draw_combo(hud, v, f, an, now)
     local msgT = now - (an.msgAt or -10)
     local msgOn = an.msgAt ~= nil and msgT < 1.4
     if inK <= 0 and not msgOn then return end
-    local x0, y0 = 190, 180
+    local x0, y0 = 192, 168
     local keep = alphaAll
     if inK > 0 then
         alphaAll = keep * inK
         local slide = (1 - inK) * -40
-        local d0, d1 = rgba(10, 18, 34, 0.82), rgba(10, 18, 34, 0)
+        local d0, d1 = rgba(10, 14, 24, 0.85), rgba(10, 14, 24, 0)
         plate(hud, { v.X(x0 + 14 + slide), v.Y(y0) }, { v.X(x0 + 236 + slide), v.Y(y0) }, { v.X(x0 + 222 + slide), v.Y(y0 + 82) },
               { v.X(x0 + slide), v.Y(y0 + 82) }, d0, d1, d1, d0)
-        local gd = rgba(242, 198, 82, 0.96)
+        local gd = rgba(255, 210, 72, 0.98)
         plate(hud, { v.X(x0 + 14 + slide), v.Y(y0) }, { v.X(x0 + 20 + slide), v.Y(y0) }, { v.X(x0 + 6 + slide), v.Y(y0 + 82) },
               { v.X(x0 + slide), v.Y(y0 + 82) }, gd, gd, gd, gd)
         local pop = 1 + 0.22 * (1 - clamp01((now - (an.popAt or 0)) / 0.18))
-        text_fx(hud, v, tostring(min(999, an.hits or 0)), x0 + 26 + slide, y0 + 52, 58 * U * pop, rgba(255, 246, 200, 1),
-                rgba(255, 178, 30, 1), rgba(32, 12, 4, 0.95), 0.07)
+        text_fx(hud, v, tostring(min(999, an.hits or 0)), x0 + 26 + slide, y0 + 52, 58 * U * pop, rgba(255, 248, 200, 1),
+                rgba(255, 174, 24, 1), rgba(18, 8, 4, 0.98), 0.08)
         local word = (bt3.label("combo-hits/0/0") or "HITS"):upper()
-        text_fx(hud, v, word, 8, y0 + 50, 21 * U, rgba(255, 255, 255, 1), rgba(255, 212, 120, 1), rgba(32, 12, 4, 0.95), nil, true)
+        text_fx(hud, v, word, 8, y0 + 50, 21 * U, rgba(255, 255, 255, 1), rgba(255, 214, 118, 1), rgba(18, 8, 4, 0.98), nil, true)
         if (an.dmgTo or 0) > 0 then
             local dmg = min(99999, floor(shown_damage(an, now) + 0.5))
             local loc = bt3.locale()
             local dot = loc == "es" or loc == "pt"
             local t = dmg >= 1000 and string.format("%d%s%03d", dmg // 1000, dot and "." or ",", dmg % 1000) or tostring(dmg)
-            text_fx(hud, v, t, x0 + 30 + slide, y0 + 76, 23 * U, rgba(255, 255, 255, 1), rgba(169, 226, 255, 1), rgba(4, 10, 28, 0.95))
+            text_fx(hud, v, t, x0 + 30 + slide, y0 + 76, 23 * U, rgba(255, 255, 255, 1), rgba(169, 226, 255, 1), rgba(6, 10, 20, 0.96))
             text_fx(hud, v, loc == "pt" and "DANO" or (loc == "es" and "DAÑO" or "DAMAGE"), 8, y0 + 75, 14 * U, rgba(207, 232, 255, 1),
-                    rgba(143, 184, 232, 1), rgba(4, 10, 28, 0.95), nil, true)
+                    rgba(143, 184, 232, 1), rgba(6, 10, 20, 0.96), nil, true)
         end
     end
     if msgOn then
@@ -232,7 +294,7 @@ local function draw_combo(hud, v, f, an, now)
         plate(hud, { v.X(x0 + 10 + slide), v.Y(by) }, { v.X(x0 + bw + slide), v.Y(by) }, { v.X(x0 + bw - 10 + slide), v.Y(by + 32) },
               { v.X(x0 + slide), v.Y(by + 32) }, col(c, 1, 0.95), col(c, 1, 0), col(c, 1, 0), col(c, 1, 0.95))
         local msg = bt3.label(kMsgLabel[an.msg or 0]) or kMsgEnglish[an.msg or 0]
-        text_fx(hud, v, msg, x0 + 18 + slide, by + 24, 24 * U, rgba(255, 255, 255, 1), rgba(255, 241, 200, 1), rgba(28, 8, 4, 0.92))
+        text_fx(hud, v, msg, x0 + 18 + slide, by + 24, 24 * U, rgba(255, 255, 255, 1), rgba(255, 241, 200, 1), rgba(18, 8, 4, 0.96))
     end
     alphaAll = keep
 end
@@ -242,11 +304,11 @@ local function draw_timer(hud, timer, now)
     local cx, w, h, sl, top = W / 2, 128 * U, 58 * U, 14 * U, 8 * U
     local a, b, c, d = { cx - w / 2, top }, { cx + w / 2, top }, { cx + w / 2 - sl, top + h }, { cx - w / 2 + sl, top + h }
     local function dn(p) return { p[1], p[2] + 3 * U } end
-    local sh = rgba(0, 0, 0, 0.4)
+    local sh = rgba(0, 0, 0, 0.45)
     plate(hud, dn(a), dn(b), dn(c), dn(d), sh, sh, sh, sh)
-    plate(hud, a, b, c, d, rgba(22, 34, 58, 0.96), rgba(22, 34, 58, 0.96), rgba(9, 16, 30, 0.96), rgba(9, 16, 30, 0.96))
-    hud.path({ a, b, c, d }, rgba(235, 192, 76, 0.92), 1.8 * U, true)
-    hud.line(cx - w / 2 + sl + 6 * U, top + h + 4 * U, cx + w / 2 - sl - 6 * U, top + h + 4 * U, rgba(96, 224, 255, 0.92), 2.2 * U)
+    plate(hud, a, b, c, d, rgba(16, 22, 36, 0.96), rgba(16, 22, 36, 0.96), rgba(8, 12, 20, 0.98), rgba(8, 12, 20, 0.98))
+    hud.path({ a, b, c, d }, rgba(255, 210, 76, 0.95), 2.2 * U, true)
+    hud.line(cx - w / 2 + sl + 6 * U, top + h + 4 * U, cx + w / 2 - sl - 6 * U, top + h + 4 * U, rgba(96, 228, 255, 0.95), 2.2 * U)
     if timer.clock and timer.value < 0 then
         local pts, r = {}, 30 * U
         for i = 0, 63 do
@@ -255,7 +317,7 @@ local function draw_timer(hud, timer, now)
             local x, y = r * cos(t) / dd, r * sin(t) * cos(t) / dd * 1.25
             pts[#pts + 1] = { cx + x - 0.16 * y, top + h * 0.5 + y }
         end
-        hud.path(pts, rgba(6, 12, 26, 0.95), 10 * U, true)
+        hud.path(pts, rgba(6, 10, 18, 0.98), 10 * U, true)
         hud.path(pts, rgba(255, 240, 190, 1), 4.5 * U, true)
         return
     end
@@ -263,7 +325,7 @@ local function draw_timer(hud, timer, now)
     local low = timer.clock and t < 10
     local pulse = low and 0.75 + 0.25 * sin(now * 9) or 1
     hud.text(cx, 54 * U, tostring(t), low and rgba(255, 210, 200, pulse) or rgba(255, 248, 220, 1), 48 * U, "center", {
-        bottom = low and rgba(255, 85, 58, pulse) or rgba(238, 194, 78, 1), outline = rgba(6, 12, 26, 0.95),
+        bottom = low and rgba(255, 85, 58, pulse) or rgba(255, 204, 72, 1), outline = rgba(6, 10, 18, 0.98),
         outline_size = 48 * U * 0.08, lean = 0.16, baseline = true,
     })
 end
@@ -278,7 +340,6 @@ local function draw_side(hud, side, right, f, an, now)
     local rawBlast = max(f.blast or 0, 0)
     local rawMp = clamp01((f.max_power or 0) / 30000)
 
-    -- Clamp dt to [0, 0.1] so pause/background never jumps animations
     local dt = an.frameAt and (now - an.frameAt) or 0
     if dt < 0 then dt = 0 elseif dt > 0.1 then dt = 0.1 end
     an.frameAt = now
@@ -313,22 +374,27 @@ local function draw_side(hud, side, right, f, an, now)
 
     local mp = f.powered_up and true or false
     local lowHp = hp > 0 and hp <= 10000
-    local goldBase = rgba(238, 194, 78, 0.96)
-    local goldHi = rgba(255, 240, 168, 1)
-    local elecCyan = rgba(105, 236, 255, 1)
-    local trimCol = mp and mix(goldBase, elecCyan, 0.35 + 0.25 * sin(now * 18))
-                    or (lowHp and mix(goldBase, rgba(255, 72, 56, 1), 0.35 + 0.35 * sin(now * 12)) or goldBase)
+    local fb = floor(now * 14)
+    local goldRim = rgba(255, 214, 86, 0.98)
+    local elecCyan = rgba(110, 240, 255, 1)
+    local trimCol = mp and mix(elecCyan, rgba(255, 232, 118, 1), 0.35 + 0.35 * sin(now * 16))
+                    or (lowHp and mix(goldRim, rgba(255, 66, 52, 1), 0.4 + 0.4 * sin(now * 12)) or goldRim)
 
-    -- Soft corner shade for crisp contrast over bright skies
-    hud.glow(v.X(90), v.Y(48), 520 * U, rgba(6, 12, 26, 0.52), rgba(6, 12, 26, 0.16))
+    -- Global Full Power electric aura behind the ENTIRE HUD!
+    if mp then
+        local gp = 0.78 + 0.22 * sin(now * 20)
+        hud.glow(v.X(280), v.Y(64), 340 * U, rgba(35, 195, 255, 0.36 * gp), rgba(20, 120, 255, 0.0))
+        hud.glow(v.X(96), v.Y(70), 150 * U, rgba(65, 225, 255, 0.34 * gp), rgba(20, 120, 255, 0.0))
+    else
+        hud.glow(v.X(96), v.Y(54), 480 * U, rgba(6, 10, 22, 0.52), rgba(6, 10, 22, 0.14))
+    end
 
-    -- 1. PORTRAIT HOUSING (Template 1 Neo-Arcade slanted steel + gold metallic trim)
-    local pSlant = 36
-    local px0, py0, px1, py1 = 22, 16, 152, 118
-    slant_box(hud, v, px0 - 4, py0 - 4, px1 + 4, py1 + 4, pSlant, rgba(16, 24, 42, 0.96), rgba(8, 14, 26, 0.98), trimCol, 2.4)
-    slant_box(hud, v, px0 + 1, py0 + 1, px1 - 1, py1 - 1, pSlant - 2, rgba(22, 34, 58, 0.92), rgba(10, 18, 34, 0.95), rgba(70, 125, 185, 0.55), 1.0)
+    -- 1. PORTRAIT FRAME (Anime Ink bold black shell + golden/electric trim, real character portrait inside)
+    local pSlant = 34
+    local px0, py0, px1, py1 = 22, 16, 150, 118
+    slant_box(hud, v, px0 - 6, py0 - 6, px1 + 6, py1 + 6, pSlant, rgba(INK[1], INK[2], INK[3], INK[4]), rgba(INK[1], INK[2], INK[3], INK[4]))
+    slant_box(hud, v, px0, py0, px1, py1, pSlant - 1, rgba(18, 24, 38, 0.96), rgba(10, 14, 24, 0.98), trimCol, 2.4)
 
-    -- Real selected character portrait inside the frame
     if bt3.setting("portraits") then
         local wx0, wx1 = v.X(px0 + 4), v.X(px1 + pSlant - 4)
         hud.portrait(side, v.X(kFaceX), v.Y(kFaceY), kArtW * U, 0, {
@@ -337,132 +403,141 @@ local function draw_side(hud, side, right, f, an, now)
             fade = { x = v.X(kFaceX + 4), y = v.Y(kFaceY - 6), r0 = 46 * U, r1 = 96 * U },
         })
     end
-    -- Re-stroke top gold rim over portrait bottom edge for clean framing
     do
-        local a, b, c, d = slant_pts(v, px0 - 4, py0 - 4, px1 + 4, py1 + 4, pSlant)
+        local a, b, c, d = slant_pts(v, px0, py0, px1, py1, pSlant - 1)
         hud.path({ a, b, c, d }, trimCol, 2.4 * U, true)
+        if mp then
+            hud.disc(a[1], a[2], 3.2 * U, rgba(220, 252, 255, 1))
+            hud.disc(b[1], b[2], 3.2 * U, rgba(220, 252, 255, 1))
+            hud.disc(c[1], c[2], 3.2 * U, rgba(220, 252, 255, 1))
+            hud.disc(d[1], d[2], 3.2 * U, rgba(220, 252, 255, 1))
+        end
     end
 
-    -- Hit shake on the bars cluster
+    -- Hit shake on the gauge cluster
     local shake = (now - (an.hitAt or -10)) < 0.25 and (1 - (now - an.hitAt) / 0.25) * 3.0 or 0
     local w = v
     if shake > 0 then
         w = view(right, cos(now * 70) * shake * U * 0.4 * (right and -1 or 1), sin(now * 90) * shake * U * 0.6)
     end
 
-    -- 2. HEALTH BAR (multi-layer BT3 rules + Neo-Arcade chamfered steel/gold housing)
+    -- 2. CONTINUOUS HEALTH BAR (solid green at start, NO cuts! Bold Anime Ink + Full Power details)
     local x0, x1 = kBarX0, kBarX1
     local len = x1 - x0
-    slant_box(hud, w, x0 - 8, kBarY0 - 6, x1 + 14, kBarY1 + 6, kBarSlant + 2, rgba(16, 24, 40, 0.96), rgba(8, 14, 26, 0.98), trimCol, 2.2)
-    slant_box(hud, w, x0, kBarY0, x1, kBarY1, kBarSlant, rgba(6, 10, 20, 0.96), rgba(6, 10, 20, 0.96), rgba(OUTLINE[1], OUTLINE[2], OUTLINE[3], OUTLINE[4]), 1.0)
+    slant_box(hud, w, x0 - 9, kBarY0 - 6, x1 + 15, kBarY1 + 7, kBarSlant + 2,
+              rgba(INK[1], INK[2], INK[3], INK[4]), rgba(INK[1], INK[2], INK[3], INK[4]),
+              mp and trimCol or rgba(235, 192, 72, 0.85), 2.0)
 
-    local barPart = left > 0 and clamp01((hp - (left - 1) * 10000) / 10000) or 0
-    -- BT3 rule: minimum visible sliver on the last bar while fighter is still alive (hp > 0)
-    if hp > 0 and left == 1 and barPart < 0.018 then barPart = 0.018 end
-
-    -- Underlying next bar layer (exact BT3 multi-layer rule)
-    if left > 1 then
-        slant_box(hud, w, x0, kBarY0 + 1.5, x1, kBarY1 - 1.5, kBarSlant - 1,
-                  col(kBar[left - 1][2], 0.72, 1), col(kBar[left - 1][1], 0.68, 1))
+    -- Rich Full Power mechanical details on HP housing (golden top ticks + glowing cyan wing cap)
+    if mp then
+        hud.line(w.X(x0 + kBarSlant), w.Y(kBarY0 - 4), w.X(x1 + kBarSlant + 8), w.Y(kBarY0 - 4), rgba(145, 245, 255, 0.9), 1.6 * U)
+        for tk = 0, 5 do
+            local tx = x0 + kBarSlant + 24 + tk * 60
+            slant_box(hud, w, tx, kBarY0 - 7.5, tx + 14, kBarY0 - 4, 3, rgba(255, 228, 102, 0.96), rgba(242, 182, 42, 0.96))
+        end
+        slant_box(hud, w, x1 + 4, kBarY0 - 2, x1 + 11, kBarY1 + 2, kBarSlant, rgba(130, 244, 255, 0.94), rgba(40, 185, 255, 0.94))
     end
 
-    -- Red damage trail
+    slant_box(hud, w, x0, kBarY0, x1, kBarY1, kBarSlant, rgba(12, 16, 26, 0.98), rgba(10, 14, 22, 0.98))
+
+    local barPart = left > 0 and clamp01((hp - (left - 1) * 10000) / 10000) or 0
+    if hp > 0 and left == 1 and barPart < 0.018 then barPart = 0.018 end
+
+    if left > 1 then
+        slant_box(hud, w, x0, kBarY0 + 1.5, x1, kBarY1 - 1.5, kBarSlant - 1,
+                  col(kBar[left - 1][2], 0.72, 1), col(kBar[left - 1][1], 0.65, 1))
+    end
+
     local trailPart = left > 0 and clamp01((an.trail - (left - 1) * 10000) / 10000) or 0
     if trailPart > barPart + 0.002 then
         slant_box(hud, w, x0, kBarY0 + 1.5, x0 + len * trailPart, kBarY1 - 1.5, kBarSlant - 1,
-                  rgba(255, 86, 66, 0.96), rgba(LOST[1], LOST[2], LOST[3], LOST[4]))
+                  rgba(255, 82, 62, 0.98), rgba(LOST[1], LOST[2], LOST[3], LOST[4]))
     end
 
-    -- Active health layer + top glossy sheen
     if barPart > 0.002 and left > 0 then
         local xe = x0 + len * barPart
         local hpFlash = lowHp and (0.85 + 0.15 * sin(now * 14)) or 1
         slant_box(hud, w, x0, kBarY0 + 1.5, xe, kBarY1 - 1.5, kBarSlant - 1,
                   col(kBar[left][2], hpFlash, 1), col(kBar[left][1], hpFlash, 1))
-        slant_box(hud, w, x0 + 4, kBarY0 + 2, xe - 1, kBarY0 + 8.5, 4,
-                  rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06))
-    end
-
-    -- Layer indicator diamonds right below the health bar (bars 1 .. bars-1)
-    for i = 0, bars - 2 do
-        local n = i + 1
-        local dx = x0 + 10 + i * 22
-        local dy = kBarY1 + 11.5
-        local pts = {
-            { w.X(dx + 7), w.Y(dy - 4.5) },
-            { w.X(dx + 15), w.Y(dy) },
-            { w.X(dx + 7), w.Y(dy + 4.5) },
-            { w.X(dx - 1), w.Y(dy) },
-        }
-        if n < left then
-            hud.poly(pts, col(kBar[n][2], 1, 1))
-            hud.path(pts, rgba(8, 14, 24, 0.95), 1.2 * U, true)
-        else
-            hud.poly(pts, rgba(16, 24, 40, 0.88))
-            hud.path(pts, rgba(72, 92, 124, 0.65), 1.0 * U, true)
+        slant_box(hud, w, x0 + 4, kBarY0 + 2, xe - 1, kBarY0 + 8.5, 5,
+                  rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.05))
+        -- Sweeping diagonal energy sheen in Full Power!
+        if mp then
+            local shU = (now * 0.85) % 1.0
+            local shX = x0 + len * barPart * shU
+            if shX + 32 < xe then
+                slant_box(hud, w, shX, kBarY0 + 1.5, shX + 32, kBarY1 - 1.5, kBarSlant - 1,
+                          rgba(255, 255, 255, 0.30), rgba(155, 245, 255, 0.24))
+            end
         end
     end
 
-    -- 3. KI / ENERGY BAR (segmented electric cyan + FULL POWER LIGHTNING!)
+    -- Thin Anime Ink layer pips underneath HP bar
+    for i = 0, bars - 2 do
+        local n = i + 1
+        local pxI0 = x0 + 2 + i * 44
+        local pxI1 = pxI0 + 38
+        local pyI0, pyI1 = kBarY1 + 9, kBarY1 + 14.5
+        if n < left then
+            slant_box(hud, w, pxI0, pyI0, pxI1, pyI1, 4, col(kBar[n][2], 1, 1), col(kBar[n][1], 1, 1), rgba(INK[1], INK[2], INK[3], INK[4]), 1.3)
+        else
+            slant_box(hud, w, pxI0, pyI0, pxI1, pyI1, 4, rgba(20, 24, 34, 0.9), rgba(16, 20, 30, 0.9), rgba(INK[1], INK[2], INK[3], INK[4]), 1.2)
+        end
+    end
+
+    -- 3. TEMPLATE 3 KI / ENERGY BAR (golden-amber bars 1..3 -> electric cyan bars 4..5 + FULL POWER PLASMA!)
     local kiMax = (f.ki_max or 0) > 0 and f.ki_max or 100000
     local kiBars = min(max((kiMax + 19999) // 20000, 1), 8)
-    local totalKiW = 310
-    local segGap = 5
+    local totalKiW = 306
+    local segGap = 4.5
     local segW = (totalKiW - (kiBars - 1) * segGap) / kiBars
     local kiVal = an.ki / 20000
     local mpCells = an.mp * kiBars
 
-    if mp then
-        local gp = 0.72 + 0.28 * sin(now * 22)
-        hud.glow(w.X(kKiX0 + totalKiW * 0.5), w.Y((kKiY0 + kKiY1) * 0.5), 190 * U,
-                 rgba(55, 210, 255, 0.42 * gp), rgba(30, 145, 255, 0.0))
-    end
+    slant_box(hud, w, kKiX0 - 7, kKiY0 - 5, kKiX0 + totalKiW + 8, kKiY1 + 5, kKiSlant + 2,
+              rgba(INK[1], INK[2], INK[3], INK[4]), rgba(INK[1], INK[2], INK[3], INK[4]),
+              mp and trimCol or rgba(190, 165, 95, 0.65), 1.8)
 
-    local pulse = mp and (0.86 + 0.14 * sin(now * 16)) or 1
-    local charge = (not mp and an.mp > 0.004) and (0.82 + 0.18 * sin(now * 20)) or 1
-
+    local charge = (not mp and an.mp > 0.004) and (0.84 + 0.16 * sin(now * 22)) or 1
     for i = 0, kiBars - 1 do
         local sx0 = kKiX0 + i * (segW + segGap)
         local sx1 = sx0 + segW
         local fill = mp and clamp01(mpCells - i) or clamp01(kiVal - i)
         local mpOv = mp and 0 or clamp01(mpCells - i)
         local lost = mp and 0 or clamp01(an.kiTrail / 20000 - i)
-        local on = fill >= 0.999
-        local bCol = (mp or on or mpOv > 0.01) and rgba(125, 238, 255, 0.95) or rgba(72, 108, 150, 0.8)
+        local cellRim = (mp and fill > 0.01) and rgba(155, 246, 255, 0.95) or rgba(INK[1], INK[2], INK[3], INK[4])
 
-        slant_box(hud, w, sx0, kKiY0, sx1, kKiY1, kKiSlant, rgba(8, 16, 32, 0.92), rgba(6, 12, 24, 0.95), bCol, (mp or on) and 1.6 or 1.1)
+        slant_box(hud, w, sx0, kKiY0, sx1, kKiY1, kKiSlant, rgba(14, 18, 28, 0.96), rgba(10, 14, 22, 0.98), cellRim, 1.4)
 
         if lost > fill + 0.01 then
-            slant_box(hud, w, sx0 + 1.5, kKiY0 + 2, sx0 + 1.5 + (segW - 3) * lost, kKiY1 - 2, kKiSlant - 1.5,
-                      rgba(255, 86, 66, 0.95), rgba(LOST[1], LOST[2], LOST[3], LOST[4]))
+            slant_box(hud, w, sx0 + 1.5, kKiY0 + 1.5, sx0 + 1.5 + (segW - 3) * lost, kKiY1 - 1.5, kKiSlant - 1.5,
+                      rgba(255, 80, 58, 0.96), rgba(LOST[1], LOST[2], LOST[3], LOST[4]))
         end
         if fill > 0.01 then
-            local c0, c1
+            local fx1 = sx0 + 1.5 + (segW - 3) * fill
             if mp then
-                local gMix = 0.35 * (0.5 + 0.5 * sin(now * 20 + i))
-                c0 = mix(rgba(155, 246, 255, 1), rgba(255, 238, 140, 1), gMix)
-                c1 = col({ 34, 172, 255 }, pulse, 1)
+                local pw = 0.5 + 0.5 * sin(now * 20 + i * 1.1)
+                local cTop = mix(rgba(255, 232, 102, 1), rgba(145, 246, 255, 1), 0.35 + 0.35 * pw)
+                local cBot = rgba(32, 162, 255, 1)
+                slant_box(hud, w, sx0 + 1.5, kKiY0 + 1.5, fx1, kKiY1 - 1.5, kKiSlant - 1.5, cTop, cBot)
+                -- White-hot plasma spine inside Ki bar!
+                slant_box(hud, w, sx0 + 2, kKiY0 + 7, fx1 - 1, kKiY0 + 12, 3, rgba(245, 253, 255, 0.72), rgba(155, 242, 255, 0.55))
             else
-                c0, c1 = col(kKiCol[1], 1, 1), col(kKiCol[2], 1, 1)
+                if i < 3 then
+                    slant_box(hud, w, sx0 + 1.5, kKiY0 + 1.5, fx1, kKiY1 - 1.5, kKiSlant - 1.5, rgba(255, 234, 118, 1), rgba(242, 146, 20, 1))
+                else
+                    slant_box(hud, w, sx0 + 1.5, kKiY0 + 1.5, fx1, kKiY1 - 1.5, kKiSlant - 1.5, rgba(168, 244, 255, 1), rgba(32, 166, 250, 1))
+                end
             end
-            slant_box(hud, w, sx0 + 1.5, kKiY0 + 2, sx0 + 1.5 + (segW - 3) * fill, kKiY1 - 2, kKiSlant - 1.5, c0, c1)
+            slant_box(hud, w, sx0 + 3, kKiY0 + 2, fx1 - 1, kKiY0 + 6.5, 3, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.04))
         end
         if mpOv > 0.01 then
-            slant_box(hud, w, sx0 + 1.5, kKiY0 + 2, sx0 + 1.5 + (segW - 3) * mpOv, kKiY1 - 2, kKiSlant - 1.5,
+            slant_box(hud, w, sx0 + 1.5, kKiY0 + 1.5, sx0 + 1.5 + (segW - 3) * mpOv, kKiY1 - 1.5, kKiSlant - 1.5,
                       col(kMpCol[1], charge, 1), col(kMpCol[2], charge, 1))
         end
     end
 
-    -- Electric lightning arcs while in Full Power!
-    if mp then
-        local exEnd = kKiX0 + totalKiW * max(0.18, an.mp) + 12
-        local yMid = (kKiY0 + kKiY1) * 0.5
-        electric_bolt(hud, w, kKiX0 - 4, exEnd, yMid - 2, 10, now, 1, rgba(50, 215, 255, 0.85), rgba(242, 252, 255, 1), 3.4, 1.4)
-        electric_bolt(hud, w, kKiX0 + 10, exEnd + 6, yMid + 3, 9, now, 2, rgba(255, 224, 108, 0.8), rgba(255, 252, 232, 1), 2.6, 1.1)
-        electric_bolt(hud, w, x0 + 10, x0 + 180, kBarY0 - 4, 6.5, now, 3, rgba(80, 226, 255, 0.78), rgba(245, 253, 255, 0.95), 2.2, 0.9)
-    end
-
-    -- 4. BLAST STOCK / LEVEL METER (stylized number emblem + glowing charge orbs)
+    -- 4. TEMPLATE 3 BLAST STOCK / LEVEL ORB (fiery golden orb + rotating Full Power ring)
     local stock = max(0, an.blast / 100000)
     local count = min(max(floor(stock + 0.001), 0), 99)
     local most = min(max((f.blast_max or 0) // 100000, 1), 7)
@@ -470,34 +545,60 @@ local function draw_side(hud, side, right, f, an, now)
     local fullStock = count >= most and most > 0
     local numPulse = fullStock and (0.84 + 0.16 * sin(now * 10)) or 1
 
-    local nx0, ny0, nx1, ny1 = 128, 96, 174, 126
-    slant_box(hud, v, nx0, ny0, nx1, ny1, 12, rgba(20, 38, 68, 0.96), rgba(10, 20, 38, 0.98), trimCol, 2.0)
-    hud.text(v.X((nx0 + nx1) * 0.5 + 5), v.Y(ny1 - 4), tostring(count),
-             col({ 255, 248, 210 }, numPulse, 1), 34 * U, "center", {
-        bottom = col({ 242, 194, 74 }, numPulse, 1), outline = rgba(6, 12, 24, 0.95),
-        outline_size = 34 * U * 0.08, lean = 0.16, baseline = true,
+    local ocx, ocy = px1 + 6, py1 - 14
+    hud.glow(v.X(ocx), v.Y(ocy), 42 * U,
+             mp and rgba(65, 225, 255, 0.55) or rgba(255, 172, 32, 0.45), rgba(0, 0, 0, 0))
+    hud.disc(v.X(ocx), v.Y(ocy), 26 * U, rgba(INK[1], INK[2], INK[3], INK[4]))
+    hud.disc(v.X(ocx), v.Y(ocy), 22 * U, mp and rgba(18, 34, 58, 0.98) or rgba(42, 26, 12, 0.98))
+    hud.circle(v.X(ocx), v.Y(ocy), 22 * U, trimCol, 2.2 * U)
+
+    if mp then
+        local rot = (now * 140) % 360
+        for s = 0, 270, 90 do
+            arc_path(hud, v, ocx, ocy, 29, rot + s, rot + s + 52, rgba(130, 244, 255, 0.92), 2.0)
+        end
+    end
+    if part > 0.02 then
+        arc_path(hud, v, ocx, ocy, 24, -90, -90 + 360 * part, mp and rgba(245, 253, 255, 1) or rgba(255, 244, 150, 1), 2.8)
+    end
+
+    hud.text(v.X(ocx), v.Y(ocy + 12), tostring(count),
+             mp and rgba(235, 252, 255, 1) or col({ 255, 248, 210 }, numPulse, 1), 36 * U, "center", {
+        bottom = mp and rgba(130, 236, 255, 1) or col({ 255, 198, 68 }, numPulse, 1),
+        outline = rgba(6, 10, 18, 0.98), outline_size = 36 * U * 0.08, lean = 0.12, baseline = true,
     })
 
-    -- Orbs bar right beside the level number
-    local orbSlots = most > 5 and most or 5
-    local orbStep = orbSlots > 5 and 20 or 24
-    local obx0, oby0, obx1, oby1 = nx1 + 6, ny0 + 4, nx1 + 18 + orbSlots * orbStep, ny1 - 2
-    slant_box(hud, v, obx0, oby0, obx1, oby1, 9, rgba(12, 20, 36, 0.92), rgba(8, 14, 26, 0.95), trimCol, 1.5)
-    local orbCy = (oby0 + oby1) * 0.5
-    local orbR = orbSlots > 5 and 6.5 or 7.5
-    for i = 0, orbSlots - 1 do
-        local ocx = obx0 + 16 + i * orbStep
-        if i < count then
-            hud.disc(v.X(ocx), v.Y(orbCy), orbR * U, rgba(42, 188, 255, 1))
-            hud.disc(v.X(ocx), v.Y(orbCy), orbR * 0.45 * U, rgba(235, 252, 255, 1))
-            hud.circle(v.X(ocx), v.Y(orbCy), orbR * U, rgba(205, 246, 255, 0.95), 1.2 * U)
-        elseif i == count and part > 0.02 then
-            hud.disc(v.X(ocx), v.Y(orbCy), orbR * U, rgba(16, 28, 48, 0.95))
-            hud.disc(v.X(ocx), v.Y(orbCy), orbR * part * U, rgba(65, 205, 255, 0.9))
-            hud.circle(v.X(ocx), v.Y(orbCy), orbR * U, rgba(95, 175, 230, 0.85), 1.1 * U)
-        else
-            hud.disc(v.X(ocx), v.Y(orbCy), orbR * U, rgba(14, 22, 38, 0.92))
-            hud.circle(v.X(ocx), v.Y(orbCy), orbR * U, rgba(66, 90, 122, 0.72), 1.0 * U)
+    -- 5. EPIC FULL POWER FORKED LIGHTNING + STARBURST + RISING SPARKS ACROSS THE ENTIRE HUD!
+    if mp then
+        local exEnd = kKiX0 + totalKiW * max(0.20, an.mp) + 10
+        local kyMid = (kKiY0 + kKiY1) * 0.5
+        -- Main raging cyan lightning across entire Ki bar
+        jagged_lightning(hud, w, kKiX0 - 8, kyMid - 2, exEnd + 10, kyMid - 1, 12, fb, 1,
+                         rgba(25, 195, 255, 0.45), rgba(110, 240, 255, 0.95), rgba(250, 254, 255, 1), 5.6, 2.5, 1.2, true)
+        -- Secondary golden Super Saiyan lightning weaving across Ki bar
+        jagged_lightning(hud, w, kKiX0 + 6, kyMid + 4, exEnd + 4, kyMid + 3, 10, fb, 2,
+                         rgba(255, 196, 40, 0.42), rgba(255, 234, 120, 0.92), rgba(255, 253, 235, 1), 4.4, 2.0, 1.0, true)
+        -- High-voltage arc wrapping the ENTIRE top of the HP bar
+        jagged_lightning(hud, w, x0 + 8, kBarY0 - 4, x1 + 12, kBarY0 - 3, 9.5, fb, 3,
+                         rgba(30, 205, 255, 0.42), rgba(130, 244, 255, 0.92), rgba(250, 254, 255, 1), 4.6, 2.1, 1.0, true)
+        -- Electric arc across top of portrait frame
+        jagged_lightning(hud, v, px0 + 10, py0 + 5, px1 + 26, py0 - 3, 8.5, fb, 4,
+                         rgba(50, 215, 255, 0.40), rgba(175, 248, 255, 0.90), rgba(255, 255, 255, 1), 4.0, 1.8, 0.9, true)
+        -- Vertical golden crackle down left edge of portrait frame
+        jagged_lightning(hud, v, px0 + pSlant - 3, py0 + 6, px0 - 3, py1 - 4, 8, fb, 5,
+                         rgba(255, 205, 55, 0.38), rgba(255, 240, 150, 0.88), rgba(255, 255, 245, 1), 3.8, 1.7, 0.9, false)
+        -- Starburst flare at active Ki tip
+        starburst(hud, w, exEnd, kyMid, 15, now, rgba(60, 225, 255, 0.78), rgba(255, 255, 255, 1))
+        -- Rising electric sparks across the entire HUD
+        for sp = 1, 14 do
+            local u = (sp * 0.173 + now * 0.65) % 1.0
+            local spx = 26 + ((sp * 39.7 + sin(now * 5 + sp) * 14) % 540)
+            local spy = 108 - u * 102
+            local sr = (1.6 + 1.4 * (1 - u)) * U
+            local sa = sin(pi * u)
+            local sc = (sp % 3 ~= 0) and rgba(120, 242, 255, 0.85 * sa) or rgba(255, 224, 96, 0.85 * sa)
+            hud.disc(v.X(spx), v.Y(spy), sr * 1.9, sc)
+            hud.disc(v.X(spx), v.Y(spy), sr * 0.9, rgba(255, 255, 255, sa))
         end
     end
 
@@ -506,10 +607,10 @@ local function draw_side(hud, side, right, f, an, now)
 end
 
 return {
-    name = "Modern HUD (Tenkaichi Remastered)",
-    version = "2.0",
+    name = "Modern HUD (Aura Saiyajin V3)",
+    version = "3.0",
     author = "Dragon Rage",
-    description = "Template 1 Neo-Arcade HUD: moldura aço/ouro com retrato real do personagem, vida em camadas com losangos, Ki segmentado com efeito elétrico em Full Power e medidor de Nível/Blast Stock com orbes.",
+    description = "Template 3 V3 Epico: retrato real em moldura Anime Ink, barra de vida continua (sem cortes), Ki dourado/azul e Full Power com raios ramificados, starburst, anel giratorio e faiscas em toda a barra.",
     settings = {
         { id = "opacity", label = "Opacity", type = "slider", min = 30, max = 100, step = 5, default = 100 },
         { id = "timer", label = "Draw the timer", type = "toggle", default = true,
@@ -517,7 +618,7 @@ return {
         { id = "combo", label = "Draw the combo counter", type = "toggle", default = true,
           tip = "Off: the game's own counter and messages stay." },
         { id = "portraits", label = "Show portraits", type = "toggle", default = true,
-          tip = "The fighters' real portraits inside the metallic frame." },
+          tip = "The fighters' real portraits inside the Anime Ink frame." },
     },
 
     on_hud = function(hud, game)
