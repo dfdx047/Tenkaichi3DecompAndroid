@@ -2441,7 +2441,7 @@ static void Td_CrossPlay(void) {
         Td_Panel(px0, py0, px1, py1, 1, NULL);
         Td_Disc(px0 + 38.0f, (py0 + py1) * 0.5f, 11.0f, TD_RGB(64, 232, 255), TD_RGB(64, 232, 255));
         Td_Words(px0 + 66.0f, (py0 + py1) * 0.5f, "DEDICATED SERVER - BT4-CROSSPLAY", TD_C, 28.0f,
-                 Td_Ink(TD_RGB(140, 244, 255), TD_RGB(255, 224, 128), TD_NONE), 0, px1 - px0 - 90.0f, 1);
+                 Td_Ink(TD_RGB(140, 244, 255), TD_RGB(255, 224, 128), TD_NONE), 0, px1 - px0 - 90.0f, 0);
     }
     for (i = 0; i < 4; i++) {
         f32 x0 = bx0[i], y0 = by0[i], x1 = x0 + 1240.0f, y1 = y0 + 325.0f;
@@ -2454,15 +2454,16 @@ static void Td_CrossPlay(void) {
                 Td_X(x0 + 4.0f), Td_Y(y1 - 12.0f), Td_X(x0 + 18.0f), Td_Y(y1 - 12.0f),
                 barTop, barTop, barBot, barBot);
         Td_Words(x0 + 48.0f, y0 + 78.0f, (char *)titles[i], TD_B, on ? 56.0f : 50.0f,
-                 on ? TD_GOLDC : TD_PALE, 0, 1140.0f, 1);
+                 on ? TD_GOLDC : TD_PALE, 0, 1140.0f, 0);
         Td_Words(x0 + 48.0f, y0 + 162.0f, (char *)subs[i], TD_C, 30.0f,
-                 on ? TD_PALE : TD_SOFT, 0, 1140.0f, 1);
+                 on ? TD_PALE : TD_SOFT, 0, 1140.0f, 0);
         /* Platform badge pill */
         {
-            f32 bw = Td_WordsW((char *)badges[i], TD_C, 26.0f) + 54.0f;
+            const char *bt = PortOnline_Text(badges[i]);
+            f32 bw = Td_WordsW((char *)bt, TD_C, 26.0f) + 54.0f;
             Td_Three(TBO_HUB_CHIP, x0 + 40.0f, y1 - 102.0f, x0 + 40.0f + bw, y1 - 30.0f, 36.0f, 36.0f, 0x80);
             Td_Words(x0 + 40.0f + bw * 0.5f, y1 - 66.0f, (char *)badges[i], TD_C, 26.0f,
-                     on ? TD_GOLDC : Td_Ink(TD_RGB(140, 244, 255), TD_RGB(220, 248, 255), TD_NONE), 1, 0.0f, 1);
+                     on ? TD_GOLDC : Td_Ink(TD_RGB(140, 244, 255), TD_RGB(220, 248, 255), TD_NONE), 1, 0.0f, 0);
         }
         if (on) {
             Td_Tri(x1 - 58.0f, y0 + 144.0f, x1 - 30.0f, y0 + 162.0f, x1 - 58.0f, y0 + 180.0f, TD_RGB(255, 210, 80));

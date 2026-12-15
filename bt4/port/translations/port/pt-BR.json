@@ -6398,6 +6398,106 @@
     "tbo/regulus/024": {
       "original": "Check your record, medals and code.",
       "text": "Veja seu histórico, medalhas e código."
+    },
+    "tbo/regulus/025": {
+      "original": "Mobile vs PC on the dedicated CrossPlay server!",
+      "text": "Celular vs PC no servidor dedicado CrossPlay!"
+    },
+    "tbo/regulus/026": {
+      "original": "Mobile vs PC in Quick Match, plus open CrossPlay rooms and lobbies on a dedicated server.",
+      "text": "Celular vs PC na Partida Rápida, além de salas e lobbies abertos no servidor dedicado."
+    },
+    "tbo/regulus/027": {
+      "original": "ANDROID VS PC - QUICK",
+      "text": "CELULAR VS PC - RÁPIDA"
+    },
+    "tbo/regulus/028": {
+      "original": "ROOMS & LOBBIES",
+      "text": "SALAS E LOBBIES"
+    },
+    "tbo/regulus/029": {
+      "original": "DEDICATED SERVER - BT4-CROSSPLAY",
+      "text": "SERVIDOR DEDICADO - BT4-CROSSPLAY"
+    },
+    "tbo/regulus/030": {
+      "original": "QUICK MATCH - MOBILE VS PC",
+      "text": "PARTIDA RÁPIDA - CELULAR VS PC"
+    },
+    "tbo/regulus/031": {
+      "original": "CREATE PRIVATE ROOM",
+      "text": "CRIAR SALA PRIVADA"
+    },
+    "tbo/regulus/032": {
+      "original": "CREATE CROSSPLAY LOBBY",
+      "text": "CRIAR LOBBY CROSSPLAY"
+    },
+    "tbo/regulus/033": {
+      "original": "JOIN BY X CODE",
+      "text": "ENTRAR POR CÓDIGO X"
+    },
+    "tbo/regulus/034": {
+      "original": "MOBILE VS PC ONLY - 1V1 OR TEAMS",
+      "text": "APENAS CELULAR VS PC - 1V1 OU EQUIPES"
+    },
+    "tbo/regulus/035": {
+      "original": "PRIVATE X CODE - ANY PLATFORM",
+      "text": "CÓDIGO X PRIVADO - QUALQUER PLATAFORMA"
+    },
+    "tbo/regulus/036": {
+      "original": "UP TO 8 PLAYERS + SPECTATORS",
+      "text": "ATÉ 8 JOGADORES + ESPECTADORES"
+    },
+    "tbo/regulus/037": {
+      "original": "JOIN PC OR ANDROID ROOM / LOBBY",
+      "text": "ENTRE EM SALAS OU LOBBIES DE PC E ANDROID"
+    },
+    "tbo/regulus/038": {
+      "original": "ALL PLATFORMS",
+      "text": "TODAS AS PLATAFORMAS"
+    },
+    "tbo/regulus/039": {
+      "original": "MULTI-PLATFORM",
+      "text": "MULTIPLATAFORMA"
+    },
+    "tbo/regulus/040": {
+      "original": "CODE X*****",
+      "text": "CÓDIGO X*****"
+    },
+    "tbo/regulus/041": {
+      "original": "CrossPlay - Mobile vs PC",
+      "text": "CrossPlay - Celular vs PC"
+    },
+    "tbo/regulus/042": {
+      "original": "CrossPlay - New Room",
+      "text": "CrossPlay - Nova Sala"
+    },
+    "tbo/regulus/043": {
+      "original": "CrossPlay - Join X Code",
+      "text": "CrossPlay - Entrar por Código X"
+    },
+    "tbo/regulus/044": {
+      "original": "LOOKING FOR A PC RIVAL",
+      "text": "BUSCANDO RIVAL NO PC"
+    },
+    "tbo/regulus/045": {
+      "original": "MOBILE VS PC - DEDICATED",
+      "text": "CELULAR VS PC - DEDICADO"
+    },
+    "tbo/regulus/046": {
+      "original": "Quick Match pairs Mobile vs PC only on the dedicated CrossPlay server.",
+      "text": "A Partida Rápida pareia apenas Celular vs PC no servidor dedicado CrossPlay."
+    },
+    "tbo/regulus/047": {
+      "original": "Create a private CrossPlay room (X code). Any platform can join.",
+      "text": "Crie uma sala privada CrossPlay (código X). Qualquer plataforma pode entrar."
+    },
+    "tbo/regulus/048": {
+      "original": "Open a multiplatform CrossPlay lobby for up to 8 players and spectators.",
+      "text": "Abra um lobby multiplataforma CrossPlay para até 8 jogadores e espectadores."
+    },
+    "tbo/regulus/049": {
+      "original": "Enter a CrossPlay X code to join a room or lobby on PC or Android.",
+      "text": "Digite um código X para entrar em uma sala ou lobby de PC ou Android."
     }
   }
 }
