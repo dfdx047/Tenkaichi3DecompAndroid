@@ -5516,6 +5516,7 @@ s32 PortTbo_Run(void) {
     DrNet_PresenceActive(0);
     GsDraw_ScreenScaleFloor(0);
     GsDraw_ScreenScaleCap(0);
+    { extern void Port_TboFilmFreeOnline(void); Port_TboFilmFreeOnline(); }
     train = sTb->train;
     if (train) {
         static u8 noItems[0x10]; /* an empty set of Z items */

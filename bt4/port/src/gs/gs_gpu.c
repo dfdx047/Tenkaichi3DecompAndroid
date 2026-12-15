@@ -245,6 +245,9 @@ static void target_drop(int i) {
     SDL_ReleaseGPUTexture(sDev, sTgCol[i]);
     SDL_ReleaseGPUTexture(sDev, sTgAux[i]);
     SDL_ReleaseGPUTexture(sDev, sTgDep[i]);
+    sTgCol[i] = NULL;
+    sTgAux[i] = NULL;
+    sTgDep[i] = NULL;
 }
 
 static GsTex target_color(int i) { return (GsTex)(uintptr_t)sTgCol[i]; }
@@ -2335,6 +2338,9 @@ static void vk_frame_end(void) {
         if (ovlTarget >= 0 && overlay_draw(n, ovlTarget)) {
             continue;
         }
+        if (d->target < 0 || d->target >= gsTargetCount || sTgCol[d->target] == NULL || sTgAux[d->target] == NULL || sTgDep[d->target] == NULL) {
+            continue;
+        }
 
         if (d->native >= 100) { /* a picture uploaded into this display buffer (GsGpu_FbUpload): scaled into its texture */
             SDL_GPUBlitInfo bl;
@@ -2867,13 +2873,17 @@ static void vk_frame_end(void) {
             SDL_SetGPUScissor(pass, &in);
             SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
             lastPipe = passNoDepth ? pipe_depthless(pipe_no_aux(pipe)) : pipe_no_aux(pipe);
-            SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
-            for (b = 0; b < 4; b++) {
-                clamp_scissor(&out[b]);
-                if (out[b].w > 0 && out[b].h > 0) {
-                    SDL_SetGPUScissor(pass, &out[b]);
-                    SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
+            if (lastPipe >= 0 && lastPipe < sPipeCount && sPipes[lastPipe].p != NULL) {
+                SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
+                for (b = 0; b < 4; b++) {
+                    clamp_scissor(&out[b]);
+                    if (out[b].w > 0 && out[b].h > 0) {
+                        SDL_SetGPUScissor(pass, &out[b]);
+                        SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
+                    }
                 }
+            } else {
+                lastPipe = -1;
             }
             haveScissor = 0;
         } else {

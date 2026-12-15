@@ -964,6 +964,7 @@ static void note_put(NoteLog *l, uint32_t tick, uint64_t v) {
         l->v = nv;
         nh = (uint8_t *)realloc(l->has, cap);
         if (nh == NULL) {
+            /* Keep l->cap unchanged so l->has stays in bounds; do not leak nv (already stored in l->v). */
             return;
         }
         memset(nh + l->cap, 0, cap - l->cap);

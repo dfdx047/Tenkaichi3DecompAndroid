@@ -591,7 +591,9 @@ export default {
         } catch (e) {
             return reply({ error: "bad request" }, 400);
         }
-        const ip = request.headers.get("cf-connecting-ip") ?? "";
+        const rawIp = request.headers.get("cf-connecting-ip") ?? "";
+        const proxiedIp = request.headers.get("x-bt4-proxy") === "bt4-online-v1" ? (request.headers.get("x-bt4-client-ip") ?? "").trim() : "";
+        const ip = proxiedIp || rawIp;
         const now = Math.floor(Date.now() / 1000);
         const what = url.pathname.slice(4);
 

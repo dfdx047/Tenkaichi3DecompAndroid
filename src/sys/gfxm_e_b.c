@@ -248,7 +248,12 @@ void BtlObjMdl_Init(ObjMdlObj *obj) {
         }
         if (obj->mdl.file == NULL) { /* (at the start of a battle: no other model to go on with) */
             fprintf(stderr, "bt3: stopped: a fighter's model file cannot be read from the game data. Install the ISO again.\n");
+            fflush(NULL);
+#ifdef __ANDROID__
+            _Exit(2);
+#else
             exit(2);
+#endif
         }
     }
 #endif

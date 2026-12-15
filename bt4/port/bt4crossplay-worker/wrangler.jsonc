@@ -1,0 +1,21 @@
+{
+    // Servidor dedicado do modo CrossPlay (Celular vs PC) — conta Cloudflare separada, não afeta bt4-online nem bt4-casual
+    "name": "bt4-crossplay",
+    "account_id": "f89e3a13ad8df9e96f1ab690f739dab4",
+    "main": "worker.js",
+    "compatibility_date": "2026-10-01",
+    "workers_dev": true,
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "bt4-tag-rooms",
+            "database_id": "a5c2a162-80c3-4eba-add8-80d9e0aa26ab"
+        }
+    ],
+    "vars": {
+        "ALLOWED_VERSIONS": "140001"
+    },
+    "triggers": {
+        "crons": ["*/15 * * * *"]
+    }
+}

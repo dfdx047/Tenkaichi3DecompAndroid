@@ -5521,6 +5521,7 @@ s32 PortTbo_Run(void) {
     PortTbo_CommunityBounds(0, 0, 0, 0, 0);
     sceGsSyncPath(0, 0);
     { extern void GsDraw_ScreenScaleFloor(int floor4); GsDraw_ScreenScaleFloor(0); } /* (the player's own resolution again) */
+    { extern void Port_TboFilmFreeOnline(void); Port_TboFilmFreeOnline(); }
     Port_EscQuit(1);
     Port_TextMode(0);
     Tb_WinTerm();

@@ -813,6 +813,9 @@ async function beat(env, body, now) {
         if (!await rankedRoom(env, code, meName, opp, now) || (seats.length >= 2 && !seats.some((x) => x.player === p.id))) return json({ error: "not admitted" });
         await env.DB.prepare("INSERT OR IGNORE INTO ranked_live (code, n, player, me, side, first, last) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .bind(code, n, p.id, meName, side, now, now).run();
+        // Starting a new Ranked battle proves this account is back online for any previous unfinished battle it went silent in.
+        await env.DB.prepare("UPDATE ranked_live SET seen_back = ? WHERE player = ? AND code <> ? AND outcome IS NULL AND claim IS NULL AND seen_back IS NULL AND last < ?")
+            .bind(now, p.id, code, now - OFFLINE_MS).run();
     } else {
         await env.DB.prepare("UPDATE ranked_live SET gap = CASE WHEN ? - last >= gap OR ? - gap_at > 25000 THEN ? - last ELSE gap END, gap_at = CASE WHEN ? - last >= gap OR ? - gap_at > 25000 THEN ? ELSE gap_at END, last = ? WHERE code = ? AND n = ? AND player = ?").bind(now, now, now, now, now, now, now, code, n, p.id).run();
     }
@@ -839,10 +842,10 @@ async function gone(env, body, now) {
 }
 
 // An account heard of again while a battle it went silent in is still undecided.
-async function cameBack(env, body, now) {
+async function cameBack(env, body, now, exceptCode = "") {
     const p = await who(env, body);
-    if (p) await env.DB.prepare("UPDATE ranked_live SET seen_back = ? WHERE player = ? AND outcome IS NULL AND claim IS NULL AND seen_back IS NULL AND last < ?")
-        .bind(now, p.id, now - OFFLINE_MS).run();
+    if (p) await env.DB.prepare("UPDATE ranked_live SET seen_back = ? WHERE player = ? AND code <> ? AND outcome IS NULL AND claim IS NULL AND seen_back IS NULL AND last < ?")
+        .bind(now, p.id, exceptCode, now - OFFLINE_MS).run();
 }
 
 // A game opened again says why it stopped in that battle: "closed" (the player closed it) or "fault" (a crash, a
@@ -897,8 +900,25 @@ export async function decide(env, code, n, now) {
     const [a, b] = rows;
     let loser = null, self = false;
     if (a.self !== b.self) {
-        loser = a.self ? a : b;
-        self = true;
+        const quitter = a.self ? a : b, other = quitter === a ? b : a;
+        // Anti-exploit: if `other` was ALREADY offline (> OFFLINE_MS) before `quitter` left the frozen match,
+        // NEVER reward the offline plug-puller with a win!
+        const otherGap = other.claim !== null ? Math.max(other.claim_gap || 0, Math.max(0, (quitter.claim || now) - other.last)) : Math.max(0, (quitter.claim || now) - other.last);
+        const quitGap = quitter.claim_gap || 0;
+        if (otherGap > OFFLINE_MS && quitGap <= OFFLINE_MS) {
+            if (other.claim !== null && otherGap - quitGap > 2500) {
+                loser = other;
+                self = false;
+            } else if (other.seen_back !== null && now - other.seen_back >= RETURN_MS) {
+                loser = other;
+                self = false;
+            } else {
+                return; // wait for the offline side to come back or explain; never punish the victim who exited a frozen match
+            }
+        } else {
+            loser = quitter;
+            self = true;
+        }
     } else if (a.self && b.self) {
         return close({ state: "link" });
     } else if (claims.length === 2) {

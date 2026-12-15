@@ -195,7 +195,12 @@ static int slot_of(const char *rel) {
         if (!Port_StageFits(rel, sSlot[old].size)) {
             fprintf(stderr, "bt3: the stage file %s is %ld bytes; the game has room for %d. It cannot be loaded.\n", path, sSlot[old].size,
                     Port_StageBufSize());
+            fflush(NULL);
+#ifdef __ANDROID__
+            _Exit(2);
+#else
             exit(2);
+#endif
         }
     }
     sSlot[old].used = ++sClock;

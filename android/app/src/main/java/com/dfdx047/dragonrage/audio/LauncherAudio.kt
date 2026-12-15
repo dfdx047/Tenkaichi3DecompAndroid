@@ -57,6 +57,8 @@ class LauncherAudio private constructor(private val appContext: Context) {
     private var inForeground = false
     private var fadeRunnable: Runnable? = null
     private var lastMoveAt = 0L
+    private var trackGen = 0
+    private var preparing = false
 
     @Volatile private var musicOn = true
     @Volatile private var musicGain = 0.25f
@@ -64,20 +66,22 @@ class LauncherAudio private constructor(private val appContext: Context) {
     @Volatile private var sfxGain = 0.45f
 
     init {
-        runCatching {
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            val sp = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attrs).build()
-            sp.setOnLoadCompleteListener { _, sampleId, status ->
-                if (status == 0) synchronized(loadedIds) { loadedIds.add(sampleId) }
+        Thread({
+            runCatching {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                val sp = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attrs).build()
+                sp.setOnLoadCompleteListener { _, sampleId, status ->
+                    if (status == 0) synchronized(loadedIds) { loadedIds.add(sampleId) }
+                }
+                Sfx.entries.forEach { s ->
+                    sfxIds[s] = sp.load(appContext, s.resId, 1)
+                }
+                pool = sp
             }
-            Sfx.entries.forEach { s ->
-                sfxIds[s] = sp.load(appContext, s.resId, 1)
-            }
-            pool = sp
-        }
+        }, "dr-sfx-load").apply { isDaemon = true }.start()
     }
 
     /** Perceptual curve so 35% feels genuinely subtle and pleasant in the background. */
@@ -125,9 +129,11 @@ class LauncherAudio private constructor(private val appContext: Context) {
         mainHandler.post {
             if (musicOn && musicGain > 0.001f) {
                 if (player != null && currentTrack == desiredTrack) {
-                    runCatching {
-                        if (player?.isPlaying != true) player?.start()
-                        fadeVolume(0f, musicGain, 260)
+                    if (!preparing) {
+                        runCatching {
+                            if (player?.isPlaying != true) player?.start()
+                            fadeVolume(0f, musicGain, 260)
+                        }
                     }
                 } else {
                     startTrack(desiredTrack)
@@ -165,8 +171,15 @@ class LauncherAudio private constructor(private val appContext: Context) {
 
     private fun startTrack(track: Track) {
         stopImmediate()
+        val gen = ++trackGen
+        preparing = true
+        currentTrack = track
         runCatching {
-            val afd = appContext.resources.openRawResourceFd(track.resId) ?: return
+            val afd = appContext.resources.openRawResourceFd(track.resId) ?: run {
+                preparing = false
+                currentTrack = null
+                return
+            }
             val mp = MediaPlayer()
             mp.setAudioAttributes(
                 AudioAttributes.Builder()
@@ -177,11 +190,37 @@ class LauncherAudio private constructor(private val appContext: Context) {
             afd.use { mp.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
             mp.isLooping = true
             mp.setVolume(0f, 0f)
-            mp.prepare()
-            mp.start()
+            mp.setOnPreparedListener { ready ->
+                if (trackGen != gen || !inForeground || !musicOn || musicGain <= 0.001f || desiredTrack != track) {
+                    runCatching { ready.release() }
+                    if (player === ready) {
+                        player = null
+                        currentTrack = null
+                        preparing = false
+                    }
+                    return@setOnPreparedListener
+                }
+                preparing = false
+                runCatching {
+                    ready.start()
+                    fadeVolume(0f, musicGain, 340)
+                }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (player === failed) {
+                    player = null
+                    currentTrack = null
+                    preparing = false
+                }
+                true
+            }
             player = mp
-            currentTrack = track
-            fadeVolume(0f, musicGain, 340)
+            mp.prepareAsync()
+        }.onFailure {
+            preparing = false
+            currentTrack = null
+            player = null
         }
     }
 
@@ -244,12 +283,20 @@ class LauncherAudio private constructor(private val appContext: Context) {
 
     private fun stopImmediate() {
         cancelFade()
-        runCatching {
-            player?.stop()
-            player?.release()
-        }
+        trackGen++
+        val old = player
+        val wasPreparing = preparing
         player = null
         currentTrack = null
+        preparing = false
+        if (old != null) {
+            Thread({
+                runCatching {
+                    if (!wasPreparing && old.isPlaying) old.stop()
+                    old.release()
+                }
+            }, "dr-bgm-release").apply { isDaemon = true }.start()
+        }
     }
 
     companion object {

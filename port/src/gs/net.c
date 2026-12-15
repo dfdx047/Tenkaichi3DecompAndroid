@@ -175,6 +175,79 @@ void Port_NetPrefsSave(int delay, int rollback) {
     if (!ok) { remove(tmp); }
 }
 
+/* ---- This phone's class for the matchmaking (Dragon Net's quick match puts weak with weak, port/netgeo/match.js pick) ----
+   0 weak, 1 middle, 2 strong, -1 not known (then the service puts it with anyone, as before). Two things say it: the
+   launcher's tier of the graphics chip (setting dr_gpu_tier: 0 and 1 are the chips that are offered Lite mode, 2 the
+   middle, 3 and 4 the strong; a negative value is the tier of a phone that declined the profile: -2 - tier), and how the
+   last matches went on this phone (netplay_perf.txt, "bad=N", 0..3: more for a match that could not keep the match's
+   speed by itself, less for one that did; two or more is a weak phone whatever its chip says). BT3_NET_PERF=0|1|2
+   overrides both (testing). */
+#define PERF_FILE "netplay_perf.txt"
+static int perf_bad_read(void) {
+    char path[600], line[32];
+    FILE *f;
+    long v = 0;
+    char *end;
+
+    SDL_snprintf(path, sizeof(path), "%s/" PERF_FILE, Port_FileRoot());
+    if ((f = fopen(path, "rb")) == NULL) {
+        return 0;
+    }
+    if (fgets(line, sizeof(line), f) != NULL && strncmp(line, "bad=", 4) == 0) {
+        v = strtol(line + 4, &end, 10);
+        if (end == line + 4 || v < 0 || v > 3) {
+            v = 0;
+        }
+    }
+    fclose(f);
+    return (int)v;
+}
+
+static void perf_bad_save(int bad) {
+    char path[600], tmp[620], text[16];
+    FILE *f;
+    int ok;
+
+    if (bad < 0 || bad > 3) {
+        return;
+    }
+    SDL_snprintf(path, sizeof(path), "%s/" PERF_FILE, Port_FileRoot());
+    SDL_snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    SDL_snprintf(text, sizeof(text), "bad=%d\n", bad);
+    if ((f = fopen(tmp, "wb")) == NULL) {
+        return;
+    }
+    ok = fwrite(text, 1, strlen(text), f) == strlen(text);
+    ok = fclose(f) == 0 && ok;
+    if (ok) {
+        remove(path);
+        ok = rename(tmp, path) == 0;
+    }
+    if (!ok) {
+        remove(tmp);
+    }
+}
+
+int Port_NetPerfClass(void) {
+    extern int Port_Setting(const char *name, int def);
+    const char *forced = getenv("BT3_NET_PERF");
+    int v, tier;
+
+    if (forced != NULL) {
+        v = atoi(forced);
+        return v >= 0 && v <= 2 ? v : -1;
+    }
+    if (perf_bad_read() >= 2) {
+        return 0;
+    }
+    v = Port_Setting("dr_gpu_tier", -1);
+    tier = v >= 0 ? v : v <= -2 ? -2 - v : -1;
+    if (tier < 0 || tier > 4) {
+        return -1;
+    }
+    return tier <= 1 ? 0 : tier == 2 ? 1 : 2;
+}
+
 void Port_NetOptions(int rollback, int delay) {
     int prefDelay = -2, prefRoll = 8;
     int havePrefs = netplay_read(&prefDelay, &prefRoll);
@@ -819,6 +892,68 @@ static uint64_t sSecWaitMaxNs;  /* the longest wait of this second, and why it w
 static int sSecWaitWhy;
 uint64_t gPortNetWaitNs;
 
+/* A match's summary (written to the log when it ends, net_stats_report below): what the meter shows second by second,
+   added up, and the line's ping as it really was (the meter's ping is the lowest of the last 64: spikes and jitter, what
+   an overseas match suffers from, do not show in it). It says which of the two is the cause of a lagging match: the line
+   (ping, jitter, waits "silent"), the other player's phone (waits "behind": packets came, but without the input needed),
+   or this one (the match's speed below 100% here, pictures left out). Counters only: nothing here changes the game. */
+#define NS_BUCKETS 101 /* the ping in tens of milliseconds, the last one holds 1000 and more */
+static struct {
+    unsigned ticks;                              /* blanks played since the character select (the ones run again after a rollback,
+                                                    and the session's start-up, which is not run in real time, are not counted) */
+    uint32_t startMs;                            /* when the first of them began */
+    unsigned rtts, rttMin, rttMax;
+    int rttLast;
+    uint64_t rttSum, jitSum;
+    unsigned rttHist[NS_BUCKETS];
+    unsigned waits, waitsSilent, waitsBehind;
+    uint64_t waitNs, waitSilentNs, waitBehindNs, waitMaxNs;
+    unsigned rolls, rollBlanks, rollMax;
+    unsigned slowed;                             /* milliseconds this copy let its blanks come later to keep with the other */
+    unsigned skipBase;                           /* the pictures left out online before this match (GsDraw_OnlineSkipped) */
+} sNs;
+
+static void net_stats_reset(void) {
+    extern unsigned GsDraw_OnlineSkipped(void);
+
+    memset(&sNs, 0, sizeof(sNs));
+    sNs.rttMin = 0xFFFFFFFFu;
+    sNs.rttLast = -1;
+    sNs.skipBase = GsDraw_OnlineSkipped();
+}
+
+static void net_stats_tick(void) {
+    if (Port_NetWarp()) {
+        return;
+    }
+    if (sNs.ticks == 0) {
+        sNs.startMs = now_ms();
+    }
+    sNs.ticks++;
+}
+
+static void net_stats_rtt(int rtt) {
+    unsigned b;
+
+    if (rtt < 0 || rtt >= 5000) {
+        return;
+    }
+    sNs.rtts++;
+    sNs.rttSum += (unsigned)rtt;
+    if ((unsigned)rtt < sNs.rttMin) {
+        sNs.rttMin = (unsigned)rtt;
+    }
+    if ((unsigned)rtt > sNs.rttMax) {
+        sNs.rttMax = (unsigned)rtt;
+    }
+    if (sNs.rttLast >= 0) {
+        sNs.jitSum += (uint64_t)(rtt > sNs.rttLast ? rtt - sNs.rttLast : sNs.rttLast - rtt);
+    }
+    sNs.rttLast = rtt;
+    b = (unsigned)rtt / 10u;
+    sNs.rttHist[b < NS_BUCKETS ? b : NS_BUCKETS - 1]++;
+}
+
 typedef struct { uint64_t t0; unsigned pkts; } WaitMark;
 
 static WaitMark wait_begin(uint64_t t0) {
@@ -839,6 +974,18 @@ static void wait_end(WaitMark w, unsigned tick) {
         gap = now - sInLastNs;
     }
     why = gap * 10 >= took * 8 ? WHY_SILENT : WHY_BEHIND;
+    sNs.waits++;
+    sNs.waitNs += took;
+    if (why == WHY_SILENT) {
+        sNs.waitsSilent++;
+        sNs.waitSilentNs += took;
+    } else {
+        sNs.waitsBehind++;
+        sNs.waitBehindNs += took;
+    }
+    if (took > sNs.waitMaxNs) {
+        sNs.waitMaxNs = took;
+    }
     if (took > sSecWaitMaxNs) {
         sSecWaitMaxNs = took;
         sSecWaitWhy = why;
@@ -1903,6 +2050,7 @@ static int receive(void) {
                     /* The smallest of the last 64: a packet waits in the socket until the next blank looks, on both
                        sides, which adds up to two blanks to a single measurement and nothing to the best one. */
                     int rtt = (int)(now - echo - hold), k, best;
+                    net_stats_rtt(rtt);
                     sPingRing[sPingRingAt++ & 63] = rtt;
                     sPingRingFilled = sPingRingFilled < 64 ? sPingRingFilled + 1 : 64;
                     best = sPingRing[0];
@@ -2402,6 +2550,7 @@ static void net_start(int role, const char *host, const char *join) {
     /* (the host: from here its choices are final, and spectators are let in; a lobby's owner that joined passes the
        match on to the lobby's spectators) */
     sSpecOpen = sMode == 1 || Lobby_ServesSpectators();
+    net_stats_reset(); /* (a match of two: its summary starts here) */
     fprintf(stderr, "bt3: net: connected%s; input delay %d blanks, %s\n", sFromLobby && Port_LobbyRelayed() ? " through the relay" : sFromLobby ? " directly" : "", sDelay,
             sRollMax > 0 ? "rollback" : "waiting for each other");
     fprintf(stderr, "bt3: net: game speed %d%%\n", rules_speed());
@@ -2497,6 +2646,17 @@ int Port_NetActive(void) {
         }
     }
     return sMode > 0;
+}
+
+/* 1 while this copy PLAYS a match of two (the host or the one who joined, connected): not watching one (a spectator
+   has its own catching up), and not the Tag Team's room (its own rollback, tag_net.c). For the picture's frame skipping
+   online (gs_draw.c, skip_decide): a copy whose picture cannot keep up leaves some pictures out instead of making the
+   other player's game wait for it. */
+int Port_NetPlaying(void) {
+    if (TagNet_Enabled()) {
+        return 0;
+    }
+    return Port_NetActive() && (sMode == 1 || sMode == 2) && sConnected;
 }
 
 /* A new vertical blank begins (Port_VBlank): this player's input made now takes effect `delay` blanks on; then
@@ -2611,6 +2771,7 @@ static void roll_tick(unsigned tick) {
     }
     if (!sResim) {
         extern void PortSe_BlankBegins(unsigned tick); /* snd_se.c: which effects this blank starts */
+        net_stats_tick();
         PortSe_BlankBegins(tick);
         Port_TestSlow(2, 0);
         sample_local(tick);
@@ -2651,6 +2812,7 @@ static void roll_tick(unsigned tick) {
             if (sBalance >= 24 && getenv("BT3_NET_NOBALANCE") == NULL) { /* a blank and a half apart or more: a millisecond later */
                 gPortPaceShiftNs += 1000000;
                 sSlowed++;
+                sNs.slowed++;
             }
         }
         sSecWaitMs += (unsigned)((SDL_GetTicksNS() - t0) / 1000000ull);
@@ -2673,6 +2835,11 @@ static void roll_tick(unsigned tick) {
             sResim = 1;
             sRollbacks++;
             sRollTicks += tick - t;
+            sNs.rolls++;
+            sNs.rollBlanks += tick - t;
+            if (tick - t > sNs.rollMax) {
+                sNs.rollMax = tick - t;
+            }
             sSecRoll++;
             sSecRollTicks += tick - t;
             gPortResim = 1;
@@ -3135,6 +3302,7 @@ void Port_NetBeginTick(unsigned tick) {
     }
     sWaitNs += SDL_GetTicksNS() - t0;
     sWaits++;
+    net_stats_tick();
     sync_note(tick); /* (nothing is guessed here: every blank is sure when it begins) */
     sync_check(tick, tick);
     {   /* (the meter, when the two copies wait for each other every blank: time waited, and blanks that waited
@@ -3514,10 +3682,65 @@ void Port_NetArrived(void) {
     fprintf(stderr, "bt3: net: the start-up is over at blank %u, %u ms after connecting: the character select\n", (unsigned)sTick, (unsigned)(now_ms() - sStartedMs));
 }
 
+/* The match's summary, one line in the log (see sNs): the line, the other player's game and this one told apart. Written once
+   (the counters are cleared), and only for a match that was played for a while: a session left at the menus says nothing. */
+static void net_stats_report(void) {
+    extern unsigned GsDraw_OnlineSkipped(void);
+    unsigned i, seen = 0, p50 = 0, p90 = 0, have50 = 0, have90 = 0;
+    unsigned long elapsed = (unsigned long)(now_ms() - sNs.startMs);
+    int speed = Port_NetSpeedMilli();
+    double blankMs = 16.6833 * 1000.0 / (double)(speed > 0 ? speed : 1000);
+
+    if (sNs.ticks < 120) { /* (under two seconds of blanks: not a match) */
+        memset(&sNs, 0, sizeof(sNs));
+        return;
+    }
+    for (i = 0; i < NS_BUCKETS && sNs.rtts != 0; i++) {
+        seen += sNs.rttHist[i];
+        if (!have50 && seen * 2 >= sNs.rtts) {
+            p50 = i * 10 + 5;
+            have50 = 1;
+        }
+        if (!have90 && seen * 10 >= sNs.rtts * 9) {
+            p90 = i * 10 + 5;
+            have90 = 1;
+        }
+    }
+    fprintf(stderr, "bt3: net: summary: %u blanks in %lu s, this game ran at %d%% of the match's speed; "
+                    "ping min %u, median ~%u, p90 ~%u, max %u ms, jitter %.1f ms (%u samples); "
+                    "waited %u times, %u ms in all, longest %u ms (nothing came from them: %u times %u ms; their game behind this one: %u times %u ms); "
+                    "%u rollbacks, %.1f blanks each, up to %u; this game let its blanks come later by %u ms; "
+                    "%u pictures left out here (frame skip); input delay %d, rollback up to %d\n",
+            sNs.ticks, elapsed / 1000ul, elapsed != 0 ? (int)((double)sNs.ticks * blankMs * 100.0 / (double)elapsed) : 0,
+            sNs.rtts != 0 ? sNs.rttMin : 0u, p50, p90, sNs.rttMax, sNs.rtts > 1 ? (double)sNs.jitSum / (double)(sNs.rtts - 1) : 0.0, sNs.rtts,
+            sNs.waits, (unsigned)(sNs.waitNs / 1000000ull), (unsigned)(sNs.waitMaxNs / 1000000ull),
+            sNs.waitsSilent, (unsigned)(sNs.waitSilentNs / 1000000ull), sNs.waitsBehind, (unsigned)(sNs.waitBehindNs / 1000000ull),
+            sNs.rolls, sNs.rolls != 0 ? (double)sNs.rollBlanks / (double)sNs.rolls : 0.0, sNs.rollMax, sNs.slowed,
+            GsDraw_OnlineSkipped() - sNs.skipBase, sDelay, sRollMax);
+    if (sNs.ticks >= 1800 && elapsed != 0 && getenv("BT3_NET_PERF") == NULL) { /* (half a minute or more: what the matchmaking is told next time) */
+        /* This phone could not hold the match's speed by itself: below 90% while neither the waits for the other player nor its
+           own slowing down for the other's clock explain it (a strong phone with a weak rival waits and slows down: it is not
+           flagged), or a twentieth of the pictures or more had to be left out. */
+        unsigned long lostMs = (unsigned long)(sNs.waitNs / 1000000ull) + sNs.slowed;
+        double speedPct = (double)sNs.ticks * blankMs * 100.0 / (double)elapsed;
+        unsigned skipped = GsDraw_OnlineSkipped() - sNs.skipBase;
+        int struggled = (speedPct < 90.0 && lostMs * 100ul < elapsed * 5ul) || (unsigned long)skipped * 100ul > (unsigned long)sNs.ticks * 5ul;
+        int bad = perf_bad_read();
+
+        bad = struggled ? (bad < 3 ? bad + 1 : 3) : (bad > 0 ? bad - 1 : 0);
+        perf_bad_save(bad);
+        fprintf(stderr, "bt3: net: this phone %s in this match (%.0f%% of the match's speed, %u pictures left out): its record is %d of 3, "
+                        "the matchmaking is told %d (0 weak, 1 middle, 2 strong, -1 not known)\n",
+                struggled ? "struggled" : "held up", speedPct, skipped, bad, Port_NetPerfClass());
+    }
+    memset(&sNs, 0, sizeof(sNs));
+}
+
 /* The session is over (the game went back to the main menu, or the other side is gone): back to the game as it
    normally is. */
 void Port_NetLeave(void) {
     fprintf(stderr, "bt3: net: the session has ended\n");
+    net_stats_report();
     /* A session that ends before the two meet (a lobby's match when the rival's connection is gone) put up "Connecting
        to your rival..." and nothing took it away: only meeting did. It stayed over the menus until the game was closed. */
     Port_UiBanner(NULL, 0);

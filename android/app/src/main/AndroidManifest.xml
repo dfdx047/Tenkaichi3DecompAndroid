@@ -10,16 +10,12 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.opengles.aep" android:required="false" />
 
-    <!-- SDL: rumble on controllers and the device -->
+    <!-- SDL rumble, keep Wi-Fi/CPU awake during gameplay and BT2 online low-latency Wi-Fi lock -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Keep the Wi-Fi radio awake during gameplay. -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- texture pack downloads and the update check -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- (BT2 online: the low-latency Wi-Fi lock) -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- installing an update that was downloaded in the app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

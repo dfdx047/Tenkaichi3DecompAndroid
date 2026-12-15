@@ -51,9 +51,18 @@
 static FILE *sLog;
 static int sPipe[2];
 
+/* Cap bt3_log.txt to 8 MB and collapse consecutive identical spam lines (e.g. driver error loops that previously
+   grew bt3_log.txt to >115 MB and triggered Java OOM on log export). */
+#define LOG_FILE_MAX_BYTES (8u * 1024u * 1024u)
+
 static void *log_thread(void *arg) {
     char buf[1024];
+    char prev[1024];
     size_t used = 0;
+    size_t written = 0;
+    unsigned repeatCount = 0;
+    int truncated = 0;
+    prev[0] = '\0';
     (void)arg;
     for (;;) {
         ssize_t n = read(sPipe[0], buf + used, sizeof(buf) - 1 - used);
@@ -68,10 +77,38 @@ static void *log_thread(void *arg) {
                 break;
             }
             buf[len] = '\0';
-            __android_log_write(ANDROID_LOG_INFO, TAG, buf);
-            if (sLog != NULL) {
-                fprintf(sLog, "%s\n", buf);
-                fflush(sLog);
+            if (len > 0 && strcmp(buf, prev) == 0) {
+                repeatCount++;
+                if (repeatCount == 1 || (repeatCount % 500u) == 0u) {
+                    __android_log_print(ANDROID_LOG_INFO, TAG, "(previous line repeated %u times)", repeatCount);
+                    if (sLog != NULL && !truncated) {
+                        int w = fprintf(sLog, "(previous line repeated %u times)\n", repeatCount);
+                        if (w > 0) written += (size_t)w;
+                        fflush(sLog);
+                    }
+                }
+            } else {
+                if (repeatCount > 1 && (repeatCount % 500u) != 0u) {
+                    if (sLog != NULL && !truncated) {
+                        int w = fprintf(sLog, "(previous line repeated %u times)\n", repeatCount);
+                        if (w > 0) written += (size_t)w;
+                    }
+                }
+                repeatCount = 0;
+                snprintf(prev, sizeof(prev), "%s", buf);
+                __android_log_write(ANDROID_LOG_INFO, TAG, buf);
+                if (sLog != NULL && !truncated) {
+                    if (written + len + 2 > LOG_FILE_MAX_BYTES) {
+                        fprintf(sLog, "bt3: log file reached %u MB limit; further lines go to logcat only\n",
+                                (unsigned)(LOG_FILE_MAX_BYTES / (1024u * 1024u)));
+                        fflush(sLog);
+                        truncated = 1;
+                    } else {
+                        int w = fprintf(sLog, "%s\n", buf);
+                        if (w > 0) written += (size_t)w;
+                        fflush(sLog);
+                    }
+                }
             }
             len += nl != NULL;
             memmove(buf, buf + len, used - len);

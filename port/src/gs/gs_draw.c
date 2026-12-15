@@ -948,6 +948,7 @@ static void tbo_film_release(TboFilm *film) {
 
 static SDL_AtomicInt sPendingStageArtFree;
 static SDL_AtomicInt sPendingZwFilmFree;
+static SDL_AtomicInt sPendingOnlineFilmFree;
 
 void Port_TboArtFreeStage(void) {
     SDL_SetAtomicInt(&sPendingStageArtFree, 1);
@@ -955,6 +956,10 @@ void Port_TboArtFreeStage(void) {
 
 void Port_TboFilmFreeZw(void) {
     SDL_SetAtomicInt(&sPendingZwFilmFree, 1);
+}
+
+void Port_TboFilmFreeOnline(void) {
+    SDL_SetAtomicInt(&sPendingOnlineFilmFree, 1);
 }
 
 static void tbo_pending_free(void) {
@@ -971,6 +976,10 @@ static void tbo_pending_free(void) {
         tbo_film_release(&sZwBgFilm);
         tbo_film_release(&sZwShinFilm);
         tbo_film_release(&sZwCloudFilm);
+    }
+    if (SDL_CompareAndSwapAtomicInt(&sPendingOnlineFilmFree, 1, 0)) {
+        tbo_film_release(&sTboFilm);
+        tbo_film_release(&sRaditzFilm);
     }
 }
 
@@ -3098,22 +3107,30 @@ static void screen_scale_session(void) {
         return;
     }
     sScreenAside = aside;
+    if (aside) {
+        Port_TboFilmFreeOnline();
+    }
     q = screen_scale_bound(sUserScale4);
     gsPendingScale4 = q != gsScale4 ? q : 0;
     fprintf(stderr, "bt3: online session %s: the online screens' resolution %s\n", aside ? "began" : "ended", aside ? "set aside" : "again");
 }
 
-static void scale_apply(void) {
+static void interp_scale_changed(void);
+
+static int scale_apply(void) {
     screen_scale_session();
     if (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) {
         gsPendingScale4 = 0;
-        return;
+        return 0;
     }
+    /* Saved pictures reference the attachments about to be retired. */
+    interp_scale_changed();
     gsScale4 = gsPendingScale4; /* the back end's attachments and copies are rebuilt to this size */
     gsPendingScale4 = 0;
     sBackend->scaleChanged();
     gsTargetCount = 0;
     fprintf(stderr, "bt3: internal resolution %gx (%d x %d)\n", (double)SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
+    return 1;
 }
 
 /* The list of menu labels is made in a thread at start when it is not there (menu_labels.c, menu_text.c). What it
@@ -3462,7 +3479,9 @@ void GsDraw_ScreenScaleFloor(int floor4) {
     int had = sScreenCap4 || sScreenFloor4;
 #ifdef __ANDROID__
     if (floor4 > 0) {
-        int maxFloor = Port_Setting("dr_lite", 0) != 0 ? 8 : 12;
+        int lite = Port_Setting("dr_lite", 0) != 0;
+        int tier = Port_Setting("dr_gpu_tier", 1);
+        int maxFloor = tier <= 0 ? (lite ? 6 : 8) : lite ? 8 : 12;
         if (floor4 > maxFloor) {
             floor4 = maxFloor;
         }
@@ -5758,6 +5777,15 @@ static int interp_steps(void) {
     return gsInterp <= 0 ? 1 : gsInterp == 1 ? 2 : gsInterp == 2 ? 4 : 8;
 }
 
+static void interp_scale_changed(void) {
+    sInterpNext = 0;
+    sInterpRepeat = 0;
+    sInterpPrevCount = 0;
+    sInterpPrevPrimCount = 0;
+    sInterpPrevVertCount = 0;
+    memset(&sInterpSaved, 0, sizeof(sInterpSaved));
+}
+
 static void interp_counts_restore(void) {
     int i;
 
@@ -6010,12 +6038,54 @@ void GsDraw_FrameSkipSet(int on) {
     Port_SettingSave("frame_skip", sSkipOn);
 }
 
+/* Frame skipping in a match of two (online). The match runs at one pace on both copies and each blank needs both
+   players' input, so a copy that needs longer than a blank to SHOW its picture (a weak graphics chip) holds the other
+   player's game back too, however good that one's phone and line are. Leaving pictures out is the cure the game has
+   (GS_NO_PICTURE is what every re-run blank of a rollback does already: the game's state never depends on a picture),
+   so in a match it is on by itself, whatever the player's own "frame_skip" says (the launcher keeps that one off for
+   offline play). Not for a few blanks after this copy waited for the network: then the grid is late because of the
+   line, not of this phone, and what the copy does is what it did before. Setting "net_auto_skip" (0: off), on by
+   default; BT3_NET_AUTO_SKIP=0|1 overrides it. */
+#define ONLINE_SKIP_HOLD 12 /* blanks (a fifth of a second) */
+static int sOnlineSkipOn = -1, sOnlineHold;
+static uint64_t sOnlineWaitSeen;
+static unsigned sOnlineSkipped; /* ticks left out in matches (GsDraw_OnlineSkipped: the meter and the log) */
+
+static int online_skip(void) {
+    extern int Port_NetPlaying(void);       /* gs/net.c */
+    extern uint64_t gPortNetWaitNs;         /* gs/net.c: the time this copy has waited for the other player's input */
+    uint64_t waited = gPortNetWaitNs;
+
+    if (sOnlineSkipOn < 0) {
+        sOnlineSkipOn = getenv("BT3_NET_AUTO_SKIP") != NULL ? atoi(getenv("BT3_NET_AUTO_SKIP")) != 0 : Port_Setting("net_auto_skip", 1) != 0;
+    }
+    if (!sOnlineSkipOn || !Port_NetPlaying()) {
+        sOnlineWaitSeen = waited;
+        sOnlineHold = 0;
+        return 0;
+    }
+    if (waited != sOnlineWaitSeen) { /* it waited for the line since the last blank */
+        sOnlineWaitSeen = waited;
+        sOnlineHold = ONLINE_SKIP_HOLD;
+    }
+    if (sOnlineHold > 0) {
+        sOnlineHold--;
+        return 0;
+    }
+    return 1;
+}
+
+unsigned GsDraw_OnlineSkipped(void) {
+    return sOnlineSkipped;
+}
+
 static void skip_decide(void) {
     extern int Port_PaceBehindUs(void);        /* plat_stub.c */
     extern volatile int gPortNetWindowClose;   /* (any picture the settings or online window waits for is shown) */
     extern int gPortOverlayOpen;
     int behind = Port_PaceBehindUs();
-    int skip = GsDraw_FrameSkip() && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
+    int online = online_skip();
+    int skip = (GsDraw_FrameSkip() || online) && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
                behind > (int)(Port_BlankNs() / 1000ull) && sSkipRun < 4;
 
     if (getenv("BT3_SKIP_FORCE") != NULL) { /* testing: every other tick is left out, whatever the clock says */
@@ -6025,6 +6095,7 @@ static void skip_decide(void) {
     (void)gPortNetWindowClose;
     sSkipRun = skip ? sSkipRun + 1 : 0;
     sSkipped += (unsigned)skip;
+    sOnlineSkipped += (unsigned)(skip && online && !GsDraw_FrameSkip());
     gsSkipFrame = skip;
     if (getenv("BT3_GS_VERBOSE") != NULL && gGsFrame % 120 == 0 && sSkipped != 0) {
         fprintf(stderr, "skip: %u ticks were not shown in the last 120 pictures (the game was %d.%d ms behind just now)\n", sSkipped, behind / 1000, behind / 100 % 10);
@@ -6159,7 +6230,7 @@ void GsGpu_FrameEnd(void) {
             /* Smooth motion on and the tick due more than one picture, but not blendable (a cut): its picture is shown
                now and again at the in-between pictures' moments (sInterpRepeat), from the same list, kept as an
                in-between tick keeps it. Not where nothing is shown (BT3_INTERP_REALONLY, a run without pictures). */
-            int hasPendingFree = SDL_GetAtomicInt(&sPendingStageArtFree) != 0 || SDL_GetAtomicInt(&sPendingZwFilmFree) != 0;
+            int hasPendingFree = SDL_GetAtomicInt(&sPendingStageArtFree) != 0 || SDL_GetAtomicInt(&sPendingZwFilmFree) != 0 || SDL_GetAtomicInt(&sPendingOnlineFilmFree) != 0;
             int repeat = !hasPendingFree && interp_active() && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
                          getenv("BT3_INTERP_NOREPEAT") == NULL &&
                          /* not when the resolution changes after this picture (scale_apply below): every render target the
@@ -6187,10 +6258,11 @@ void GsGpu_FrameEnd(void) {
             sBackend->frameEnd();
             interp_cost(gpu_now() - t1);
             interp_present_log('S');
-            scale_apply();
+            /* A resize invalidates the list just saved for repeated pictures. */
+            int resized = scale_apply();
             menu_labels_apply();
             tbo_pending_free();
-            if (repeat) {
+            if (repeat && !resized) {
                 sInterpBlendShown = gpu_now();
                 sInterpBlendTook = sInterpBlendShown - t1 < 4000000ull ? sInterpBlendShown - t1 : 4000000ull;
                 sInterpRepeat = 1;

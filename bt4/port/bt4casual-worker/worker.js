@@ -80,7 +80,9 @@ export default {
             } catch {
                 return json({ error: "bad_request" }, 400);
             }
-            const ip = request.headers.get("CF-Connecting-IP") || "0.0.0.0";
+            const rawIp = request.headers.get("CF-Connecting-IP") || "0.0.0.0";
+            const proxiedIp = request.headers.get("x-bt4-proxy") === "bt4-online-v1" ? (request.headers.get("x-bt4-client-ip") || "").trim() : "";
+            const ip = proxiedIp || rawIp;
             return tagFetch(env, body, Math.floor(Date.now() / 1000), ip);
         }
         return rooms.fetch(request, env, ctx);

@@ -1336,9 +1336,13 @@ static void owner_hello(const uint8_t *pkt, int n, const struct sockaddr_in *fro
         why = LNO_DATA; /* (says none: 0.1.37, net.c FP_PEER_REQUIRED) */
     }
     for (k = 1; k < LOBBY_SLOTS; k++) {
-        if (sL.m[k].on && same(&sL.m[k].addr, from)) {
+        if (sL.m[k].on && (same(&sL.m[k].addr, from) || (nonce != 0 && sL.m[k].nonce == nonce))) {
+            if (!same(&sL.m[k].addr, from)) {
+                sL.m[k].addr = *from;
+                Relay_Permit(NetIo_Sock(), from);
+            }
             sL.m[k].heardNs = now_ns();
-            state_send(k); /* (its greeting came again: the answer was lost) */
+            state_send(k); /* (its greeting came again, or its NAT port rebound: do not duplicate the slot) */
             return;
         }
         if (!sL.m[k].on && free < 0) {

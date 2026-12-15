@@ -167,6 +167,19 @@ const win = async (m, winnerSide) => {
     ok((await me(m.B)).losses === 0 && row.length === 1 && row[0].forgiven === 1 && r.state === "link", "ABANDON_FREE_PER_DAY=1: the first silent exit of the day is forgiven", JSON.stringify([r, row]));
     h.env.ABANDON_FREE_PER_DAY = "0";
 }
+{ // anti-exploit: cheater turns off internet, victim clicks Leave (self: true) on frozen match -> cheater MUST NOT win
+    const m = await match();
+    await m.play();
+    for (let i = 0; i < 4; i++) { h.clock.advance(3000); await m.beatB(); } // A off for 12 s while B is online
+    const rb = await m.goneB(true); // victim clicks Leave while A is offline
+    ok(rb.state === "waiting" && (await me(m.A)).wins === 0 && (await me(m.B)).losses === 0,
+       "victim leaving while opponent is already offline does not award the offline cheater", JSON.stringify(rb));
+    h.clock.advance(3000);
+    const ra = await m.goneA(false); // cheater reconnects and claims line broke
+    const a = await me(m.A), b = await me(m.B);
+    ok(ra.state === "abandon" && ra.left === true && a.losses === 1 && b.wins === 1,
+       "when the offline cheater reconnects, the cheater loses and the victim wins", JSON.stringify([ra, a.losses, b.wins]));
+}
 { // off by default
     delete h.env.ABANDON_PENALTY;
     const r = await h.post("beat", { id: "x", secret: "y" });

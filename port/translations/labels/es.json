@@ -48,8 +48,8 @@
       "text": "9"
     },
     "timer-white/0/10": {
-      "original": "âˆž",
-      "text": "âˆž"
+      "original": "∞",
+      "text": "∞"
     },
     "timer-yellow/0/0": {
       "original": "0",
@@ -92,8 +92,8 @@
       "text": "9"
     },
     "timer-yellow/0/10": {
-      "original": "âˆž",
-      "text": "âˆž"
+      "original": "∞",
+      "text": "∞"
     },
     "timer-red/0/0": {
       "original": "0",
@@ -136,8 +136,8 @@
       "text": "9"
     },
     "timer-red/0/10": {
-      "original": "âˆž",
-      "text": "âˆž"
+      "original": "∞",
+      "text": "∞"
     },
     "win-counter/0/0": {
       "original": "Wins",
@@ -1572,8 +1572,8 @@
       "text": "240"
     },
     "versus-time-normal/0/4": {
-      "original": "âˆž",
-      "text": "âˆž"
+      "original": "∞",
+      "text": "∞"
     },
     "versus-com-level-normal/0/0": {
       "original": "Very Weak",
@@ -1756,8 +1756,8 @@
       "text": "240"
     },
     "versus-time-selected/0/4": {
-      "original": "âˆž",
-      "text": "âˆž"
+      "original": "∞",
+      "text": "∞"
     },
     "versus-com-level-selected/0/0": {
       "original": "Very Weak",

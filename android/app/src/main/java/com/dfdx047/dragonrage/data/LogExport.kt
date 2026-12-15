@@ -60,9 +60,9 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine("===== lobby_log.txt (lobby diagnostics) =====")
         val lobbyLog = File(paths.root, "lobby_log.txt")
         if (lobbyLog.exists()) {
-            val lines = runCatching { lobbyLog.readLines() }.getOrDefault(emptyList())
-            if (lines.size > 1000) appendLine("(${lines.size - 1000} earlier lines left out)")
-            lines.takeLast(1000).forEach { appendLine(redactLine(it)) }
+            val (lines, skippedBytes) = runCatching { readTailLines(lobbyLog, 1000, 192 * 1024) }.getOrDefault(emptyList<String>() to 0L)
+            if (skippedBytes > 0L) appendLine("(earlier ${skippedBytes / 1024} KB left out)")
+            lines.forEach { appendLine(redactLine(it)) }
         } else {
             appendLine("(none: the game has not written lobby diagnostics yet)")
         }
@@ -70,10 +70,11 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine("===== bt3_log.txt (the game's last run) =====")
         val log = File(paths.root, "bt3_log.txt")
         if (log.exists()) {
-            /* (as every other part: a file that cannot be read is said so, and the report still goes out) */
-            runCatching { log.readLines() }.onSuccess { lines ->
-                if (lines.size > 3000) appendLine("(${lines.size - 3000} earlier lines left out)")
-                lines.takeLast(3000).forEach { appendLine(redactLine(it)) }
+            /* (as every other part: a file that cannot be read is said so, and the report still goes out;
+               read only the tail so a multi-megabyte log never triggers OutOfMemoryError on low-RAM devices) */
+            runCatching { readTailLines(log, 3000, 512 * 1024) }.onSuccess { (lines, skippedBytes) ->
+                if (skippedBytes > 0L) appendLine("(earlier ${skippedBytes / 1024} KB left out)")
+                lines.forEach { appendLine(redactLine(it)) }
             }.onFailure { appendLine("(could not be read: ${it.message})") }
         } else {
             appendLine("(none: the game has not been started yet)")
@@ -83,14 +84,36 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             if (!f.exists()) continue
             appendLine()
             appendLine("===== $name ($label, ${java.text.DateFormat.getDateTimeInstance().format(Date(f.lastModified()))}) =====")
-            val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
-            if (lines.size > 600) appendLine("(${lines.size - 600} earlier lines left out)")
-            lines.takeLast(600).forEach { appendLine(redactLine(it)) }
+            val (lines, skippedBytes) = runCatching { readTailLines(f, 600, 192 * 1024) }.getOrDefault(emptyList<String>() to 0L)
+            if (skippedBytes > 0L) appendLine("(earlier ${skippedBytes / 1024} KB left out)")
+            lines.forEach { appendLine(redactLine(it)) }
         }
         appendLine()
         appendLine("===== logcat (this app) =====")
         append(logcat("main,system,crash", 4000).lineSequence().joinToString("\n") { redactLine(it) })
         appendLine()
+    }
+
+    private fun readTailLines(file: File, maxLines: Int, maxBytes: Int): Pair<List<String>, Long> {
+        val total = file.length()
+        if (total <= 0L) return emptyList<String>() to 0L
+        val start = (total - maxBytes.toLong()).coerceAtLeast(0L)
+        val toRead = (total - start).toInt()
+        val buf = ByteArray(toRead)
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            raf.seek(start)
+            var off = 0
+            while (off < toRead) {
+                val n = raf.read(buf, off, toRead - off)
+                if (n <= 0) break
+                off += n
+            }
+            val text = String(buf, 0, off, Charsets.UTF_8)
+            val raw = text.lines()
+            val trimmed = if (start > 0L && raw.size > 1) raw.drop(1) else raw
+            val tail = if (trimmed.size > maxLines) trimmed.takeLast(maxLines) else trimmed
+            return tail to start
+        }
     }
 
     private fun redactLine(line: String): String {

@@ -39,9 +39,16 @@ const CASUAL_ALWAYS = new Set(["/v1/presence", "/v1/tag", "/v1/host", "/v1/queue
 const CODE_PATHS = new Set(["/v1/join", "/v1/poll", "/v1/watch", "/v1/addrs", "/v1/leave", "/v1/relay"]);
 
 async function proxyCasual(url, raw, request) {
-    const headers = { "content-type": request.headers.get("content-type") || "application/json" };
+    const headers = {
+        "content-type": request.headers.get("content-type") || "application/json",
+        "x-bt4-proxy": "bt4-online-v1",
+    };
     const ip = request.headers.get("CF-Connecting-IP");
-    if (ip) headers["CF-Connecting-IP"] = ip;
+    if (ip) headers["x-bt4-client-ip"] = ip;
+    for (const h of ["x-bt3-release", "x-bt3-time", "x-bt3-sign"]) {
+        const v = request.headers.get(h);
+        if (v) headers[h] = v;
+    }
     return fetch(CASUAL_ORIGIN + url.pathname + url.search, { method: "POST", headers, body: raw });
 }
 

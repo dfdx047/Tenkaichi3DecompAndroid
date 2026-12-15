@@ -1795,15 +1795,30 @@ static void run_frozen(void) {
 
 /* Walks one frame's list, the DMA chain at `tadr` on VIF1, handing each block to `block`. */
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte)) {
+    static int warnedBadDma;
     uint32_t stack[2], sp = 0;
     int guard;
 
     for (guard = 0; guard < 100000; guard++) {
+        if (tadr < 0x10000u || (tadr & 0xFu) != 0) {
+            if (!warnedBadDma) {
+                fprintf(stderr, "bt3: gs: invalid VIF1 DMA tag address 0x%08x; stopping chain\n", tadr);
+                warnedBadDma = 1;
+            }
+            break;
+        }
         const uint32_t *tag = (const uint32_t *)Port_Ptr(tadr);
         uint32_t qwc = tag[0] & 0xFFFF, id = (tag[0] >> 28) & 7, addr = tag[1]; /* a game address: all 32 bits */
         const uint32_t *data;
         int end = 0;
 
+        if ((id == 0 || id == 3 || id == 4) && qwc > 0 && (addr < 0x10000u || (addr & 0xFu) != 0)) {
+            if (!warnedBadDma) {
+                fprintf(stderr, "bt3: gs: invalid VIF1 DMA ref address 0x%08x (tag 0x%08x); stopping chain\n", addr, tadr);
+                warnedBadDma = 1;
+            }
+            break;
+        }
         switch (id) {
         case 0: data = (const uint32_t *)Port_Ptr(addr); end = 1; break;                 /* REFE */
         case 1: data = tag + 4; tadr += 16 + qwc * 16; break;                             /* CNT */

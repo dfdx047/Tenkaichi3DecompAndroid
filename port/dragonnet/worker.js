@@ -1,4 +1,4 @@
-import {REGIONS, ANY_SECONDS, REGION_WIDEN_SECONDS, placeOf, regionOf, choiceIn, withChoice, pick} from "../netgeo/match.js";
+import {REGIONS, ANY_SECONDS, REGION_WIDEN_SECONDS, placeOf, regionOf, choiceIn, withChoice, withPerf, perfIn, pick} from "../netgeo/match.js";
 import {rankedFetch} from "./ranked.js";
 import {presenceFetch} from "./presence.js";
 import {chatFetch} from "./chat.js";
@@ -702,7 +702,8 @@ export default {
             const near = typeof body.waited === "number" && Number.isFinite(body.waited);
             const waited = near ? Math.max(0, Math.min(86400, Math.floor(body.waited))) : 0;
             const place = placeOf(request);
-            const me = { place, choice: near ? choiceIn(body.area) : null, waited, who };
+            // (`perf`: the phone's class, 0 weak 1 middle 2 strong; a weak and a strong one meet only after PERF_MIX_SECONDS: see match.js)
+            const me = { place, choice: near ? choiceIn(body.area) : null, waited, who, perf: near ? perfIn(body.perf) : null };
             // what a room of its own says to a newer game: search again from it every AGAIN_SECONDS; past widen
             // seconds (Auto) it is looking everywhere
             const told = near ? { again: AGAIN_SECONDS, ...(me.choice === "" ? { widen: ANY_SECONDS } : me.choice !== "*" ? { widen: REGION_WIDEN_SECONDS } : {}) } : {};
@@ -766,7 +767,7 @@ export default {
                 if (open && open.n >= ROOMS_PER_ADDRESS) {
                     return reply({ error: "busy" }, 429);
                 }
-                const made = await makeRoom(env, ip, now, body.v, body.name, addrs, queue, who, body.relay !== false && !asksLater(body), false, near ? withChoice(place, me.choice) : null);
+                const made = await makeRoom(env, ip, now, body.v, body.name, addrs, queue, who, body.relay !== false && !asksLater(body), false, near ? withPerf(withChoice(place, me.choice), me.perf) : null);
                 if (!made) {
                     return reply({ error: "busy" }, 503);
                 }
