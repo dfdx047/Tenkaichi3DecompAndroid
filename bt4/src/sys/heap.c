@@ -268,11 +268,14 @@ void *Heap_Alloc(s32 size, u32 align, s32 fromTail, s32 heap) {
     HeapBlock *block;
     void *data = NULL;
 #ifdef PORT
-    /* The character selects' viewer has a world of its own (port/src/gs/state.c): the game's heap is not touched. */
-    extern unsigned Port_WorldAlloc(int size, unsigned align);
-    unsigned world = Port_WorldAlloc(size, align);
-    if (world != 0) {
-        return (void *)world;
+    /* The character selects' viewer has a world of its own (port/src/gs/state.c): the game's heap is never touched
+       while Port_WorldInHere() is active, avoiding heap/rollback desyncs in CrossPlay if WORLD_ARENA fills up. */
+    {
+        extern int Port_WorldInHere(void);
+        extern unsigned Port_WorldAlloc(int size, unsigned align);
+        if (Port_WorldInHere()) {
+            return (void *)Port_WorldAlloc(size, align);
+        }
     }
 #endif
     block = Heap_AllocBlock(size, align, fromTail, heap);

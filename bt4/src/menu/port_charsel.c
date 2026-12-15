@@ -1236,8 +1236,14 @@ void PortCharSel_Abandon(void) {
 /* The fighters chosen: the way to the battle instead of the game's VS (the chosen fighter's opponent: oppChara,
    oppCostume). 0: it cannot be (no 3D on this screen): the game's own way then. */
 s32 PortCharSel_CinemaStart(s32 oppChara, s32 oppCostume, s32 leadChara, s32 leadCostume) {
+    extern int Match_CrossPlay(void);
     s32 online = Port_NetActive() || Port_NetSession();
 
+    /* In CrossPlay against PC, never start the Android 3D cinema transition (the PC client runs the standard
+       60-blank VS screen + stage intro, so starting cinema here would desync immediately before the fight). */
+    if (online && Match_CrossPlay()) {
+        return 0;
+    }
     /* Online, whether this machine can draw it or not must not change the game: the flow (the blanks it takes, the battle that follows) is the
        same on every copy, so it is always begun; a machine that cannot draw it (no 3D, a narrow screen) shows the select meanwhile. */
     if (!online && (!sOn || !s3D || sSplit || sNarrow || sNoCine)) {
