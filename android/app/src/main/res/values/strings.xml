@@ -109,7 +109,8 @@
     <string name="tex_direct_bt4_desc">48,739 HD textures (~2.54 GB in 2 parts · ~19.8 GB extracted). Download automatically or select both .zip.001 + .zip.002 parts together.</string>
     <string name="tex_direct_bt4_auto">Download &amp; Extract Automatically (Part 1 + 2)</string>
     <string name="tex_extract_zip_btn">Extract .zip / .zip.001 + .002</string>
-    <string name="err_split_zip_pick_all">Multi-part archive detected (.zip.001). Select ALL parts (.001 and .002) together in the picker so DragonRage extracts them automatically.</string>
+    <string name="err_split_zip_pick_all">Multi-part archive detected (.zip.001 / .zip.002). Long-press the first file in the picker to enable multi-select, then choose BOTH parts (.001 and .002) together so DragonRage extracts them automatically.</string>
+    <string name="tex_bt4_split_guide">Important (2-part pack): BT4 HD textures come split into Part 1 (.zip.001) and Part 2 (.zip.002). When tapping \"Extract .zip\" (or \"+ Add\"), long-press the first file and select BOTH .001 and .002 together — selecting only Part 1 will not extract.</string>
     <string name="verify_iso_btn">Verify ISO</string>
     <string name="iso_continue_anyway">Continue anyway</string>
     <string name="textures_use">Use texture packs</string>
@@ -244,7 +245,7 @@
     <string name="gpu_driver_system">System driver</string>
     <string name="gpu_driver_import">Import driver (.zip)</string>
     <string name="driver_bad_zip">That zip has no driver in it (.so)</string>
-    <string name="driver_imported">Driver imported: %1$s</string>
+    <string name="driver_imported">Driver installed and activated: %1$s</string>
     <string name="log_title">Bug report</string>
     <string name="log_text">If the game crashes or does not start: start it once, then come back here and save the log. It goes to Downloads, and you can send it straight away.</string>
     <string name="log_export">Save log to Downloads</string>

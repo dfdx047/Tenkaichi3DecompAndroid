@@ -958,6 +958,7 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
         set_int(L, "action", s->action);
+        set_int(L, "anim", s->anim);
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
@@ -1307,7 +1308,7 @@ static int load_one(const char *folder) {
     memset(in, 0, sizeof(*in));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
-    in->enabled = (strcmp(folder, "modern_hud") == 0 || strcmp(folder, "modern_camera") == 0 || strcmp(folder, "sparking_vfx") == 0) ? 1 : 0; /* bundled modern_hud, modern_camera & sparking_vfx active by default */
+    in->enabled = (strcmp(folder, "modern_hud") == 0 || strcmp(folder, "modern_camera") == 0) ? 1 : 0; /* bundled modern_hud & modern_camera active by default */
     snprintf(path, sizeof(path), "%s/%s/mod.lua", Mods_Folder(), folder);
     text = read_file(path, &size);
     if (text == NULL) {

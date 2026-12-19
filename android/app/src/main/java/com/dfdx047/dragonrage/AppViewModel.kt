@@ -168,6 +168,10 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     private val _driver = MutableStateFlow(drivers.selected()?.id)
     /** The chosen driver's id; null = the system's. */
     override val gpuDriver: StateFlow<String?> = _driver.asStateFlow()
+    private val _driverRunStatus = MutableStateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?>(
+        com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), drivers.selected())
+    )
+    override val driverRunStatus: StateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?> = _driverRunStatus.asStateFlow()
 
     override fun importDriver(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
         diary.info("driver", "import: ${ActivityLog.describe(resolver, uri)}")
@@ -181,6 +185,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             diary.info("driver", "imported: ${d.name} (${d.id})")
             drivers.select(d.id)
             _driver.value = d.id
+            _driverRunStatus.value = null
             say(str(R.string.driver_imported, d.name))
         }
     }
@@ -188,14 +193,18 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     override fun selectDriver(id: String?) = viewModelScope.launch(Dispatchers.IO) {
         diary.info("driver", "chosen: ${id ?: "the system's"}")
         drivers.select(id)
-        _driver.value = drivers.selected()?.id
+        val sel = drivers.selected()
+        _driver.value = sel?.id
+        _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), sel)
     }
 
     override fun deleteDriver(d: GpuDriver) = viewModelScope.launch(Dispatchers.IO) {
         diary.info("driver", "removed: ${d.name}")
         drivers.delete(d)
         _drivers.value = drivers.list()
-        _driver.value = drivers.selected()?.id
+        val sel = drivers.selected()
+        _driver.value = sel?.id
+        _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), sel)
     }
 
     private val _logShare = MutableSharedFlow<Uri>(extraBufferCapacity = 1)
@@ -405,8 +414,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         _lastRun.value = null
     }
 
-    /** A texture pack that could not be installed: why, and the report saved for it in Downloads. */
-    data class TexFail(val reason: String, val log: SavedLog?, val title: Int = R.string.texfail_title)
+    /** A texture pack that could not be installed: why, and the report saved for it in Downloads (if an unexpected error). */
+    data class TexFail(val reason: String, val log: SavedLog?, val title: Int = R.string.texfail_title, val showLog: Boolean = true)
 
     private val _texFail = MutableStateFlow<TexFail?>(null)
     val texFail: StateFlow<TexFail?> = _texFail.asStateFlow()
@@ -416,6 +425,11 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     private fun texFailed(e: Exception) {
+        if (e is com.dfdx047.dragonrage.data.SplitZipIncompleteException) {
+            diary.info("textures", "split zip needs all parts: ${e.message}")
+            _texFail.value = TexFail(e.message ?: str(R.string.err_split_zip_pick_all), log = null, showLog = false)
+            return
+        }
         diary.fail("textures", "install failed", e)
         _texFail.value = TexFail(e.message ?: e.javaClass.simpleName, autoLog())
     }
@@ -462,6 +476,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             drivers.select(d.id)
             _drivers.value = drivers.list()
             _driver.value = d.id
+            _driverRunStatus.value = null
             diary.info("driver", "downloaded and imported: ${d.name}")
             say(str(R.string.driver_imported, d.name))
         } finally {
@@ -516,6 +531,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             _stages.value = mods.listExtras(ExtraKind.STAGE)
             _songs.value = mods.listExtras(ExtraKind.SONG)
             _scripts.value = mods.listScripts()
+            _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), drivers.selected())
             settings.load()
             _settings.value = settings.snapshot()
             _touch.value = touchStore.load() // (the game's own quick menu may have changed it)

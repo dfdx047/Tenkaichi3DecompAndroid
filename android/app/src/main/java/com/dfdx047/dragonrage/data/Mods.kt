@@ -425,7 +425,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         return paths.scriptMods.listFiles { f -> f.isDirectory && File(f, "mod.lua").isFile }.orEmpty()
             .filterNot { it.name.startsWith("charmod_") }
             .map { d ->
-                val defOn = d.name == "modern_hud" || d.name == "modern_camera" || d.name == "sparking_vfx"
+                val defOn = d.name == "modern_hud" || d.name == "modern_camera"
                 val enabled = flags[d.name]?.let { it != "0" } ?: defOn
                 ScriptMod(d.name, scriptName(File(d, "mod.lua")) ?: d.name, enabled, d)
             }

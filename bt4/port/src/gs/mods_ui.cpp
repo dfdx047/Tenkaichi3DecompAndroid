@@ -58,7 +58,32 @@ static SDL_GPUTexture *image(int id) {
         if (Mods_ImagePath(id, path, sizeof(path)) == NULL) {
             return NULL;
         }
-        SDL_Surface *s = SDL_LoadPNG(path), *rgba = s != NULL ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32) : NULL;
+        // Read via stdio so relative paths under Mods_Folder() work on Android (where SDL_LoadPNG treats
+        // relative paths as APK assets instead of files in the app's working directory).
+        SDL_Surface *s = NULL;
+        FILE *fp = fopen(path, "rb");
+        if (fp != NULL) {
+            fseek(fp, 0, SEEK_END);
+            long sz = ftell(fp);
+            fseek(fp, 0, SEEK_SET);
+            if (sz > 0 && sz <= 16 * 1024 * 1024) {
+                void *buf = malloc((size_t)sz);
+                if (buf != NULL) {
+                    if ((long)fread(buf, 1, (size_t)sz, fp) == sz) {
+                        SDL_IOStream *io = SDL_IOFromConstMem(buf, (size_t)sz);
+                        if (io != NULL) {
+                            s = SDL_LoadPNG_IO(io, true);
+                        }
+                    }
+                    free(buf);
+                }
+            }
+            fclose(fp);
+        }
+        if (s == NULL) {
+            s = SDL_LoadPNG(path);
+        }
+        SDL_Surface *rgba = s != NULL ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32) : NULL;
         if (s != NULL) {
             SDL_DestroySurface(s);
         }

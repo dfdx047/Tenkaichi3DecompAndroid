@@ -94,7 +94,6 @@ fun TexturesScreen(vm: AppViewModel) {
         if (uris.isNotEmpty()) vm.importTexturePacks(uris)
     }
     var toDelete by remember { mutableStateOf<TexturePack?>(null) }
-    var downloading by remember { mutableStateOf(false) }
     var spacePrompt by remember { mutableStateOf<SpaceWarnPrompt?>(null) }
 
     Box(Modifier.fillMaxSize()) {
@@ -122,6 +121,24 @@ fun TexturesScreen(vm: AppViewModel) {
                             stringResource(R.string.tex_storage_low_warn, formatBytes(recommendedNeed), formatBytes(freeBytes)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+
+            // Use texture packs ON/OFF toggle right below storage (easy access for BT3 & BT4!)
+            item {
+                SectionCard(stringResource(R.string.textures_use), Icons.Rounded.Texture, accent = Dbz.KiBlue) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.textures_use_text),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = (settings[EngineSettings.TEXTURE_PACK] ?: 1) != 0,
+                            onCheckedChange = { vm.setting(EngineSettings.TEXTURE_PACK, if (it) 1 else 0) },
                         )
                     }
                 }
@@ -169,7 +186,7 @@ fun TexturesScreen(vm: AppViewModel) {
                                         title = "Baixar Parte 1 (BT4 HD Light)",
                                         neededBytes = BT4_UNPACKED_BYTES,
                                         freeBytes = vm.freeSpaceBytes(),
-                                        note = "Após baixar a Parte 1 (.zip.001) e a Parte 2 (.zip.002), toque em \"Adicionar / Extrair .zip\" e selecione OS DOIS arquivos juntos: o DragonRage extrai automaticamente!",
+                                        note = "Após baixar a Parte 1 (.zip.001) e a Parte 2 (.zip.002), toque em \"Extrair .zip\" e selecione OS DOIS arquivos juntos (segure em cima do primeiro para marcar ambos): o DragonRage extrai automaticamente!",
                                         onConfirm = { runCatching { uriHandler.openUri(BT4_HD_PART1_URL) } },
                                     )
                                 },
@@ -179,6 +196,23 @@ fun TexturesScreen(vm: AppViewModel) {
                                 onClick = { runCatching { uriHandler.openUri(BT4_HD_PART2_URL) } },
                                 modifier = Modifier.weight(1f),
                             ) { Text("Parte 2 (.002)") }
+                        }
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold, modifier = Modifier.size(18.dp))
+                                Text(
+                                    stringResource(R.string.tex_bt4_split_guide),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                         OutlinedButton(
                             onClick = { runCatching { uriHandler.openUri(BT4_REPO_URL) } },
@@ -223,36 +257,6 @@ fun TexturesScreen(vm: AppViewModel) {
             }
 
             item {
-                SectionCard(stringResource(R.string.textures_use), Icons.Rounded.Texture) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.textures_use_text),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = (settings[EngineSettings.TEXTURE_PACK] ?: 1) != 0,
-                            onCheckedChange = { vm.setting(EngineSettings.TEXTURE_PACK, if (it) 1 else 0) },
-                        )
-                    }
-                }
-            }
-            item {
-                SectionCard(stringResource(R.string.tex_dl_card), Icons.Rounded.Download) {
-                    Text(
-                        stringResource(R.string.tex_dl_card_text),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FilledTonalButton(onClick = { downloading = true }) {
-                        Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text(stringResource(R.string.tex_dl_button))
-                    }
-                }
-            }
-            item {
                 SectionCard(stringResource(R.string.textures_help_title), Icons.AutoMirrored.Rounded.HelpOutline, accent = Dbz.KiBlue) {
                     Text(stringResource(R.string.textures_help, vm.game.serial), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(R.string.textures_help_log), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -283,8 +287,6 @@ fun TexturesScreen(vm: AppViewModel) {
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
-
-    if (downloading) TextureDownloadDialog(vm) { downloading = false }
 
     spacePrompt?.let { sp ->
         val enough = sp.freeBytes >= sp.neededBytes

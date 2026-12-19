@@ -16,6 +16,9 @@ import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Thrown when the user picks only one part of a split archive (e.g. .zip.001 alone without .zip.002). */
+class SplitZipIncompleteException(message: String) : IllegalArgumentException(message)
+
 data class TexturePack(
     val name: String,
     val enabled: Boolean,
@@ -60,8 +63,8 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
         if (uris.size == 1) {
             val uri = uris[0]
             val fileName = resolver.displayName(uri)
-            if (Regex("""\.zip\.0*1$""", RegexOption.IGNORE_CASE).containsMatchIn(fileName)) {
-                throw IllegalArgumentException(context.getString(R.string.err_split_zip_pick_all))
+            if (Regex("""\.(zip|7z|rar)\.\d+""", RegexOption.IGNORE_CASE).containsMatchIn(fileName)) {
+                throw SplitZipIncompleteException(context.getString(R.string.err_split_zip_pick_all))
             }
             val isZip = resolver.openInputStream(uri)?.use { it.read() == 'P'.code && it.read() == 'K'.code }
                 ?: throw IllegalStateException(context.getString(R.string.err_open_file))
@@ -78,6 +81,9 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
         val sorted = uris.map { it to resolver.displayName(it) }.sortedWith(compareBy({ splitPartIndex(it.second) }, { it.second.lowercase() }))
         val firstUri = sorted.first().first
         val firstName = sorted.first().second
+        if (Regex("""\.(zip|7z|rar)\.\d+""", RegexOption.IGNORE_CASE).containsMatchIn(firstName) && splitPartIndex(firstName) > 1) {
+            throw SplitZipIncompleteException(context.getString(R.string.err_split_zip_pick_all))
+        }
         val isZip = resolver.openInputStream(firstUri)?.use { it.read() == 'P'.code && it.read() == 'K'.code }
             ?: throw IllegalStateException(context.getString(R.string.err_open_file))
         if (!isZip) throw IllegalArgumentException(context.getString(R.string.err_zip_only))

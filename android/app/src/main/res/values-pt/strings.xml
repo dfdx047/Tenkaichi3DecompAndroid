@@ -108,7 +108,8 @@
     <string name="tex_direct_bt4_desc">48.739 texturas HD (~2,54 GB em 2 partes · ~19,8 GB extraído). Baixe automaticamente ou selecione as duas partes (.zip.001 + .zip.002) juntas.</string>
     <string name="tex_direct_bt4_auto">Baixar e Extrair Automaticamente (Parte 1 + 2)</string>
     <string name="tex_extract_zip_btn">Extrair .zip / .zip.001 + .002</string>
-    <string name="err_split_zip_pick_all">Arquivo dividido detectado (.zip.001). Selecione TODAS as partes (.001 e .002) juntas no seletor para o DragonRage extrair automaticamente.</string>
+    <string name="err_split_zip_pick_all">Arquivo dividido em partes (.zip.001 / .zip.002)! Para extrair corretamente, segure o dedo sobre o primeiro arquivo no seletor e marque AS DUAS PARTES (.001 e .002) juntas — selecionar apenas a Parte 1 não funciona.</string>
+    <string name="tex_bt4_split_guide">Importante (pack em 2 partes): O pack HD do BT4 é dividido em Parte 1 (.zip.001) e Parte 2 (.zip.002). Ao tocar em \"Extrair .zip\" (ou \"+ Adicionar\"), segure no primeiro arquivo para ativar a seleção múltipla e selecione OS DOIS arquivos (.001 e .002) juntos — escolher só a Parte 1 não extrai.</string>
     <string name="verify_iso_btn">Verificar ISO</string>
     <string name="iso_continue_anyway">Continuar mesmo assim</string>
     <string name="textures_use">Usar packs de texturas</string>
@@ -243,7 +244,7 @@
     <string name="gpu_driver_system">Driver do sistema</string>
     <string name="gpu_driver_import">Importar driver (.zip)</string>
     <string name="driver_bad_zip">Esse zip não tem um driver (.so)</string>
-    <string name="driver_imported">Driver importado: %1$s</string>
+    <string name="driver_imported">Driver instalado e ativado: %1$s</string>
     <string name="log_title">Relatório de erro</string>
     <string name="log_text">Se o jogo crashar ou não abrir: abra o jogo uma vez, volte aqui e salve o log. Ele vai para a pasta Download e você já pode enviar.</string>
     <string name="log_export">Salvar log em Download</string>

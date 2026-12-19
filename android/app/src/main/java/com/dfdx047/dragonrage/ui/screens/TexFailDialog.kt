@@ -54,15 +54,23 @@ fun TexFailDialog(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (fail.reason.isNotEmpty()) Text(fail.reason, style = MaterialTheme.typography.bodyMedium)
-                SavedLogNote(fail.log)
+                if (fail.showLog) SavedLogNote(fail.log)
             }
         },
         confirmButton = {
-            Button(onClick = { fail.log?.let { shareLog(context, it.uri) } ?: vm.exportLog(); vm.dismissTexFail() }) {
-                Text(stringResource(R.string.log_send))
+            if (fail.showLog) {
+                Button(onClick = { fail.log?.let { shareLog(context, it.uri) } ?: vm.exportLog(); vm.dismissTexFail() }) {
+                    Text(stringResource(R.string.log_send))
+                }
+            } else {
+                Button(onClick = { vm.dismissTexFail() }) {
+                    Text(stringResource(R.string.close))
+                }
             }
         },
-        dismissButton = { TextButton(onClick = { vm.dismissTexFail() }) { Text(stringResource(R.string.close)) } },
+        dismissButton = if (fail.showLog) {
+            { TextButton(onClick = { vm.dismissTexFail() }) { Text(stringResource(R.string.close)) } }
+        } else null,
     )
 }
 

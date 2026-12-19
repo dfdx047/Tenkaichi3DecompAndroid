@@ -438,7 +438,7 @@ private enum class Dest(val route: String, val label: Int, val icon: ImageVector
     DRIVERS("drivers", R.string.nav_drivers, Icons.Rounded.DeveloperBoard, main = true),
     MORE("more", R.string.nav_more, Icons.Rounded.GridView, main = true),
     TEXTURES("textures", R.string.nav_textures, Icons.Rounded.Texture, main = false, info = R.string.more_textures),
-    MODS("mods", R.string.nav_mods, Icons.Rounded.Extension, main = false, bt4 = false, info = R.string.more_mods),
+    MODS("mods", R.string.nav_mods, Icons.Rounded.Extension, main = false, bt4 = true, info = R.string.more_mods),
     ACHIEVEMENTS("achievements", R.string.nav_achievements, Icons.Rounded.EmojiEvents, main = false, info = R.string.more_achievements),
     CHEATS("cheats", R.string.nav_cheats, Icons.Rounded.LockOpen, main = false, bt4 = false, info = R.string.more_cheats),
     SAVES("saves", R.string.nav_saves, Icons.Rounded.Save, main = false, info = R.string.more_saves),

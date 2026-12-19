@@ -116,6 +116,7 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
     override val gpuName: StateFlow<String> = _gpuName.asStateFlow()
     private val _driverLists = MutableStateFlow<Map<com.dfdx047.dragonrage.data.DriverSource, AppViewModel.DriverList>>(emptyMap())
     override val driverLists: StateFlow<Map<com.dfdx047.dragonrage.data.DriverSource, AppViewModel.DriverList>> = _driverLists.asStateFlow()
+    override val driverRunStatus: StateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?> = MutableStateFlow(null)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {

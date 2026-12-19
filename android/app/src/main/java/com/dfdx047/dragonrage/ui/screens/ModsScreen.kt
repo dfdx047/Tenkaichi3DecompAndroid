@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,10 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -61,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,11 +77,14 @@ import com.dfdx047.dragonrage.data.CharacterMod
 import com.dfdx047.dragonrage.data.ExtraItem
 import com.dfdx047.dragonrage.data.ExtraKind
 import com.dfdx047.dragonrage.data.FileMod
+import com.dfdx047.dragonrage.data.Game
 import com.dfdx047.dragonrage.data.ScriptMod
 import com.dfdx047.dragonrage.data.formatBytes
 import com.dfdx047.dragonrage.ui.components.EmptyState
 import com.dfdx047.dragonrage.ui.components.ScreenTitle
 import com.dfdx047.dragonrage.ui.theme.Dbz
+
+private const val GITHUB_SCRIPTS_URL = "https://github.com/dfdx047/Tenkaichi3DecompAndroid/tree/main/lua_scripts"
 
 @Composable
 fun ModsScreen(vm: AppViewModel) {
@@ -86,7 +93,8 @@ fun ModsScreen(vm: AppViewModel) {
     val stages by vm.stages.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val scripts by vm.scriptMods.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val uriHandler = LocalUriHandler.current
+    var tab by rememberSaveable(vm.game) { mutableIntStateOf(if (vm.game == Game.BT4) 3 else 0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) vm.importMod(uris, preferCharacter = (tab == 0))
     }
@@ -164,6 +172,11 @@ fun ModsScreen(vm: AppViewModel) {
                         }
                     }
                     3 -> {
+                        item(key = "scripts_download_card") {
+                            ScriptsDownloadCard(
+                                onDownloadClick = { runCatching { uriHandler.openUri(GITHUB_SCRIPTS_URL) } },
+                            )
+                        }
                         if (scripts.isEmpty()) item {
                             EmptyState(Icons.Rounded.Code, stringResource(R.string.scripts_empty), stringResource(R.string.scripts_empty_text))
                         }
@@ -311,24 +324,29 @@ private fun ModGuideCard(tab: Int) {
                 accent = Dbz.KiBlue,
             )
             3 -> ModGuideContent(
-                title = "Guia: Scripts Lua (HUD, Câmera e VFX)",
-                subtitle = "Como criar scripts mod.lua compatíveis com BT3, BT4 e Online",
-                formats = listOf("mod.lua", ".zip com mod.lua"),
-                structureTitle = "Modelo mínimo de um script mod.lua",
-                structureCode = "return {\n" +
+                title = "Guia: Scripts Lua (HUD, Câmera e Extras)",
+                subtitle = "Como criar, baixar e instalar scripts mod.lua independentes no BT3 e BT4",
+                formats = listOf("mod.lua", ".zip com mod.lua + .png"),
+                structureTitle = "Estrutura de um script mod.lua (+ imagens opcionais)",
+                structureCode = "meu_script.zip\n" +
+                    "└─ meu_script/\n" +
+                    "   ├─ mod.lua          (obrigatório)\n" +
+                    "   └─ icone.png        (opcional: bt3.image(\"icone.png\"))\n\n" +
+                    "return {\n" +
                     "  name = \"Meu Mod\", version = \"1.0\", author = \"Voce\",\n" +
                     "  on_frame  = function(game) end,\n" +
                     "  on_hud    = function(hud, game) end,\n" +
                     "  on_camera = function(cam, game) end,\n" +
                     "}",
                 howItWorks = listOf(
-                    "Importe um arquivo .lua ou um .zip contendo mod.lua dentro de uma pasta.",
-                    "Scripts podem desenhar HUD (hud.band, hud.text, hud.portrait), aplicar iluminação (bt3.look) e ajustar câmera.",
-                    "Ligue ou desligue cada script na chave desta aba — inclusive os extras como Sparking! ZERO VFX.",
+                    "Toque em 'Baixar Scripts no GitHub' abaixo para pegar pacotes .zip prontos ou crie seu próprio mod.lua.",
+                    "Toque em '+ Adicionar' e selecione o .zip (ou .lua): a launcher instala na pasta mods/ do jogo atual.",
+                    "BT3 e BT4 têm pastas e listas independentes: o que você ativa no BT4 não interfere no BT3 (e vice-versa).",
+                    "Use a chave ao lado de cada script para ligar ou desligar na hora, sem alterar sua ISO.",
                 ),
                 tips = listOf(
                     "Scripts não alteram memória da luta e não têm io/os/math.random: 100% seguros no Online e Rollback.",
-                    "Use matemática determinística (sin/cos com game.time) para animações e partículas.",
+                    "A API expõe game.fighters (hp, ki, action, anim, sx/sy, moves), bt3.look, bt3.image e hud.image/band/text/portrait.",
                 ),
                 accent = Dbz.SaiyanGold,
             )
@@ -603,6 +621,40 @@ private fun ScriptCard(m: ScriptMod, onToggle: (Boolean) -> Unit, onDelete: () -
             }
             Switch(checked = m.enabled, onCheckedChange = onToggle)
             IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+        }
+    }
+}
+
+@Composable
+private fun ScriptsDownloadCard(onDownloadClick: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, Dbz.SaiyanGold.copy(alpha = 0.45f)),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Download, null, tint = Dbz.SaiyanGold, modifier = Modifier.size(20.dp))
+                Text(
+                    "Baixar Scripts Oficiais (GitHub)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                "Acesse diretamente a pasta de scripts do repositório no GitHub para baixar arquivos .zip prontos e importar aqui com o botão + Adicionar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onDownloadClick,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Dbz.SaiyanGold, contentColor = Color.Black),
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("Abrir pasta de Scripts no GitHub", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
