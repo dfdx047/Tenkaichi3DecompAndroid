@@ -1,10 +1,12 @@
 package com.dfdx047.dragonrage.data
 
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -95,6 +97,10 @@ object AudioConverter {
         var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 44100
         var srcChannels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 2
         var outChannels = srcChannels.coerceIn(1, 2)
+        var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
+        if (Build.VERSION.SDK_INT >= 24 && format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+            pcmEncoding = format.getInteger(MediaFormat.KEY_PCM_ENCODING)
+        }
 
         val codec = MediaCodec.createDecoderByType(mime)
         var outStream: BufferedOutputStream? = null
@@ -169,6 +175,9 @@ object AudioConverter {
                             srcChannels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                             outChannels = srcChannels.coerceIn(1, 2)
                         }
+                        if (Build.VERSION.SDK_INT >= 24 && of.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                            pcmEncoding = of.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                        }
                     }
                     outIdx >= 0 -> {
                         val outBuf = codec.getOutputBuffer(outIdx)
@@ -176,21 +185,53 @@ object AudioConverter {
                             outBuf.position(info.offset)
                             outBuf.limit(info.offset + info.size)
                             outBuf.order(ByteOrder.LITTLE_ENDIAN)
-                            val shorts = outBuf.asShortBuffer()
-                            val nFrames = shorts.remaining() / srcChannels
-                            for (f in 0 until nFrames) {
-                                if (outChannels == 1) {
-                                    block[0][blockPos] = shorts.get().toInt()
-                                } else {
-                                    val l = shorts.get().toInt()
-                                    val r = shorts.get().toInt()
-                                    // Discard extra surround channels (>2ch) cleanly
-                                    for (extra in 2 until srcChannels) shorts.get()
-                                    block[0][blockPos] = l
-                                    block[1][blockPos] = r
+                            if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                val floats = outBuf.asFloatBuffer()
+                                val nFrames = floats.remaining() / srcChannels
+                                for (f in 0 until nFrames) {
+                                    val s0 = (floats.get() * 32767f).roundToInt().coerceIn(-32768, 32767)
+                                    if (outChannels == 1) {
+                                        block[0][blockPos] = s0
+                                    } else {
+                                        val s1 = (floats.get() * 32767f).roundToInt().coerceIn(-32768, 32767)
+                                        for (extra in 2 until srcChannels) floats.get()
+                                        block[0][blockPos] = s0
+                                        block[1][blockPos] = s1
+                                    }
+                                    blockPos++
+                                    if (blockPos == FRAME_SAMPLES) flushBlock()
                                 }
-                                blockPos++
-                                if (blockPos == FRAME_SAMPLES) flushBlock()
+                            } else if (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT) {
+                                val nFrames = outBuf.remaining() / srcChannels
+                                for (f in 0 until nFrames) {
+                                    val s0 = (((outBuf.get().toInt() and 0xFF) - 128) shl 8)
+                                    if (outChannels == 1) {
+                                        block[0][blockPos] = s0
+                                    } else {
+                                        val s1 = (((outBuf.get().toInt() and 0xFF) - 128) shl 8)
+                                        for (extra in 2 until srcChannels) outBuf.get()
+                                        block[0][blockPos] = s0
+                                        block[1][blockPos] = s1
+                                    }
+                                    blockPos++
+                                    if (blockPos == FRAME_SAMPLES) flushBlock()
+                                }
+                            } else {
+                                val shorts = outBuf.asShortBuffer()
+                                val nFrames = shorts.remaining() / srcChannels
+                                for (f in 0 until nFrames) {
+                                    if (outChannels == 1) {
+                                        block[0][blockPos] = shorts.get().toInt()
+                                    } else {
+                                        val l = shorts.get().toInt()
+                                        val r = shorts.get().toInt()
+                                        for (extra in 2 until srcChannels) shorts.get()
+                                        block[0][blockPos] = l
+                                        block[1][blockPos] = r
+                                    }
+                                    blockPos++
+                                    if (blockPos == FRAME_SAMPLES) flushBlock()
+                                }
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)

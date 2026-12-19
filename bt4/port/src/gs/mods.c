@@ -973,9 +973,29 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "hit_seq", s->hitSeq);
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
+        set_int(L, "action", s->action);
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
+        if (g->hasView) {
+            const float *m = g->w2s;
+            float cx = f->pos[0], cy = f->pos[1] - 0.9f, cz = f->pos[2];
+            float px = cx * m[0] + cy * m[4] + cz * m[8]  + m[12];
+            float py = cx * m[1] + cy * m[5] + cz * m[9]  + m[13];
+            float pw = cx * m[3] + cy * m[7] + cz * m[11] + m[15];
+            if (pw > 0.01f) {
+                float nx = (px / pw - 1792.0f) / 512.0f;
+                float ny = (py / pw - 1824.0f) / 448.0f;
+                set_num(L, "sx", (double)nx);
+                set_num(L, "sy", (double)ny);
+                set_num(L, "sw", (double)pw);
+                set_bool(L, "on_screen", nx >= -0.25f && nx <= 1.25f && ny >= -0.25f && ny <= 1.25f);
+            } else {
+                set_bool(L, "on_screen", 0);
+            }
+        } else {
+            set_bool(L, "on_screen", 0);
+        }
         {   /* the moves: 1, 2 the skills (Blast 1), 3, 4 the techniques (Blast 2), 5 the ultimate; buttons with the
                charge button held (src/battle/btl_input.c, inputs 113, 114, 108..110) */
             static const char *const kind[FP_MOVES] = {"skill", "skill", "special", "special", "ultimate"};

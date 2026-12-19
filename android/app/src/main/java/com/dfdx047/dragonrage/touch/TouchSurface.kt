@@ -22,6 +22,9 @@ interface TouchSurface {
     /** With the controls switched off, still tell the engine where a tap was (TouchBridge.tap): BT3 only, whose
      *  menus use it; the other engines keep the touch passing through to the game. */
     var tapWhenOff: Boolean
+
+    /** True while in menus (not in active battle): controls visibility of the menu-only Back ("← Voltar") chip. */
+    var inMenus: Boolean
 }
 
 /** The view of the layout the config asks for: the game-specific one (default, in [game]'s look) or the classic generic pad. */

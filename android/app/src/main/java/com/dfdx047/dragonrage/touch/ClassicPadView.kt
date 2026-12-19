@@ -97,6 +97,14 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
 
     override var tapWhenOff = false
 
+    override var inMenus = true
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
+
     /** The game's own menu is open: the controller is not drawn and touches go to the game (the menu). */
     override var suppressed = false
         set(v) {
@@ -337,7 +345,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
                 listener?.onConfigChanged(config)
                 return true
             }
-            if (tapWhenOff && ev.actionMasked == MotionEvent.ACTION_DOWN && backChip.hit(ev.x, ev.y)) {
+            if (tapWhenOff && inMenus && ev.actionMasked == MotionEvent.ACTION_DOWN && backChip.hit(ev.x, ev.y)) {
                 listener?.onPad(Ps2.TRIANGLE, 128, 128, 128, 128)
                 postDelayed({ listener?.onPad(0, 128, 128, 128, 128) }, 90L)
                 return true
@@ -640,7 +648,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     override fun onDraw(canvas: Canvas) {
         if (!editing && !suppressed && config.mode == TouchMode.OFF) {
             showChip.draw(canvas)
-            if (tapWhenOff) backChip.draw(canvas)
+            if (tapWhenOff && inMenus) backChip.draw(canvas)
             return
         }
         if (!editing && (suppressed || hiddenForPad || config.mode == TouchMode.OFF)) return

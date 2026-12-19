@@ -1442,9 +1442,11 @@ void Gs_RenderIdle(void) {
 }
 
 static int render_register(uint32_t addr, uint64_t data) {
+    extern void GsGpu_InterpHurry(int on);
     if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
         return 0;
     }
+    GsGpu_InterpHurry(1); /* wake GsGpu_InterpRun immediately instead of stalling the game thread for 16ms */
     pthread_mutex_lock(&sLock);
     while (sJob != 0) {
         pthread_cond_wait(&sDone, &sLock);
@@ -1461,9 +1463,11 @@ static int render_register(uint32_t addr, uint64_t data) {
 }
 
 static int render_gif(uint32_t addr, uint32_t qwc, int chain) {
+    extern void GsGpu_InterpHurry(int on);
     if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
         return 0;
     }
+    GsGpu_InterpHurry(1); /* wake GsGpu_InterpRun immediately instead of stalling the game thread */
     pthread_mutex_lock(&sLock);
     while (sJob != 0) {
         pthread_cond_wait(&sDone, &sLock);
@@ -1547,7 +1551,7 @@ static int render_thread_wanted(void) {
        frame's drawing, 8 to 17 ms a picture on a mid-range phone, otherwise waits for the game's tick and the tick for it.) */
     int dflt = 0;
 #ifdef __ANDROID__
-    dflt = getenv("BT3_TAG_TEAM") != NULL;
+    dflt = SDL_GetNumLogicalCPUCores() >= 4;
 #endif
     int want = e != NULL ? atoi(e) != 0 : Port_Setting("render_thread", dflt) != 0 || Port_Setting("dr_lite", 0) != 0;
 #ifdef __APPLE__

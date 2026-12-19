@@ -1845,6 +1845,7 @@ static void show_target(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swa
 /* --- ZeroFG v1.3 GPU optical-flow frame generation (Vulkan / SDL3 GPU) ------------------------------------ */
 static SDL_GPUGraphicsPipeline *sZfgPipe;
 static SDL_GPUTexture *sZfgTex[2];
+static SDL_GPUTexture *sZfgOut;
 static Uint32 sZfgW, sZfgH;
 static int sZfgPipeState;     /* 0 uninitialized, 1 ready, -1 unavailable */
 static int sZfgIdx;           /* next slot to write (0 or 1) */
@@ -1869,7 +1870,7 @@ static int zfg_make(void) {
     }
     SDL_zero(cd);
     SDL_zero(ci);
-    cd.format = SDL_GetGPUSwapchainTextureFormat(sDev, sWindow);
+    cd.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     ci.vertex_shader = sFxVs;
     ci.fragment_shader = fs;
     ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
@@ -1886,12 +1887,15 @@ static int zfg_make(void) {
 }
 
 static int zfg_ensure(Uint32 w, Uint32 h) {
-    /* Cap optical-flow history at 1024x896 so ZeroFG stays < 0.8ms even at 3x-4x internal resolution. */
-    if (w > 1024) { w = 1024; }
-    if (h > 896) { h = 896; }
+    extern int gsZeroFgProfile;
+    /* L2-cache-friendly history cap by profile (real frames still present full 2x-4x native via show_target). */
+    Uint32 capW = gsZeroFgProfile <= 0 ? 512u : gsZeroFgProfile == 1 ? 640u : 768u;
+    Uint32 capH = gsZeroFgProfile <= 0 ? 448u : gsZeroFgProfile == 1 ? 560u : 672u;
+    if (w > capW) { w = capW; }
+    if (h > capH) { h = capH; }
     if (w < 64) { w = 64; }
     if (h < 64) { h = 64; }
-    if (sZfgTex[0] != NULL && sZfgTex[1] != NULL && sZfgW == w && sZfgH == h) {
+    if (sZfgTex[0] != NULL && sZfgTex[1] != NULL && sZfgOut != NULL && sZfgW == w && sZfgH == h) {
         return 1;
     }
     for (int i = 0; i < 2; i++) {
@@ -1899,6 +1903,10 @@ static int zfg_ensure(Uint32 w, Uint32 h) {
             SDL_ReleaseGPUTexture(sDev, sZfgTex[i]);
             sZfgTex[i] = NULL;
         }
+    }
+    if (sZfgOut != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sZfgOut);
+        sZfgOut = NULL;
     }
     SDL_GPUTextureCreateInfo ci;
     SDL_zero(ci);
@@ -1911,11 +1919,12 @@ static int zfg_ensure(Uint32 w, Uint32 h) {
     ci.num_levels = 1;
     sZfgTex[0] = SDL_CreateGPUTexture(sDev, &ci);
     sZfgTex[1] = SDL_CreateGPUTexture(sDev, &ci);
+    sZfgOut = SDL_CreateGPUTexture(sDev, &ci);
     sZfgW = w;
     sZfgH = h;
     sZfgReady = 0;
     sZfgIdx = 0;
-    return sZfgTex[0] != NULL && sZfgTex[1] != NULL;
+    return sZfgTex[0] != NULL && sZfgTex[1] != NULL && sZfgOut != NULL;
 }
 
 static void zfg_capture(SDL_GPUCommandBuffer *cmd, int best) {
@@ -1964,14 +1973,15 @@ static void zfg_present_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Ui
         dy = sh / 16;
     }
 #endif
+    /* Synthesize intermediate frame at exact history resolution (sZfgW x sZfgH) — 6x-9x fewer fragment
+       invocations than full 1080p/1220p swapchain — then hardware-blit linearly to the swapchain. */
     SDL_zero(ct);
-    ct.texture = swap;
-    ct.clear_color.a = 1.0f;
-    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.texture = sZfgOut;
+    ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
     ct.store_op = SDL_GPU_STOREOP_STORE;
     pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     SDL_BindGPUGraphicsPipeline(pass, sZfgPipe);
-    vp.x = (float)dx; vp.y = (float)dy; vp.w = (float)w; vp.h = (float)h; vp.min_depth = 0.0f; vp.max_depth = 1.0f;
+    vp.x = 0.0f; vp.y = 0.0f; vp.w = (float)sZfgW; vp.h = (float)sZfgH; vp.min_depth = 0.0f; vp.max_depth = 1.0f;
     SDL_SetGPUViewport(pass, &vp);
     tb[0].texture = sZfgTex[sZfgPrevIdx];
     tb[0].sampler = sSamplers[7]; /* linear clamp */
@@ -1989,6 +1999,22 @@ static void zfg_present_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Ui
     SDL_PushGPUFragmentUniformData(cmd, 0, &uni, sizeof(uni));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
+    {
+        SDL_GPUBlitInfo bl;
+        SDL_zero(bl);
+        bl.source.texture = sZfgOut;
+        bl.source.w = sZfgW;
+        bl.source.h = sZfgH;
+        bl.destination.texture = swap;
+        bl.destination.x = dx;
+        bl.destination.y = dy;
+        bl.destination.w = w;
+        bl.destination.h = h;
+        bl.load_op = SDL_GPU_LOADOP_CLEAR;
+        bl.clear_color.a = 1.0f;
+        bl.filter = SDL_GPU_FILTER_LINEAR;
+        SDL_BlitGPUTexture(cmd, &bl);
+    }
     gUiPresentX = (int)dx;
     gUiPresentY = (int)dy;
     gUiPresentW = (int)w;
@@ -2010,6 +2036,8 @@ void GsGpu_ZeroFgReset(void) {
     sZfgFirstPhase = 0.0f;
 }
 
+static uint64_t sHb[6], sHbPass, sHbCopy;
+static unsigned sHbN;
 static void gpu_lost_check(void);
 
 int GsGpu_ZeroFgShow(float phase, int cut) {
@@ -2042,6 +2070,7 @@ int GsGpu_ZeroFgShow(float phase, int cut) {
         gpu_lost_check();
         return 0;
     }
+    sHbN++;
     return 1;
 }
 
@@ -2305,9 +2334,7 @@ static void gpu_lost_check(void) {
     }
 }
 
-/* the heartbeat's sums (Android's "alive" line every 300 frames): frame-end times, frames, passes and copies */
-static uint64_t sHb[6], sHbPass, sHbCopy;
-static unsigned sHbN;
+/* the heartbeat's sums (declared above near ZeroFG so generated frames are counted too) */
 
 static void vk_frame_end(void) {
     dead_tex_release(0); /* (the textures given back two pictures ago and more) */
@@ -3206,7 +3233,7 @@ static void vk_frame_end(void) {
     {
         static int one = -1;
         if (one < 0) {
-            one = getenv("BT3_GPU_ONE_SUBMIT") != NULL;
+            one = getenv("BT3_GPU_ONE_SUBMIT") != NULL && atoi(getenv("BT3_GPU_ONE_SUBMIT")) != 0;
         }
         if (!one) {
             if (!SDL_SubmitGPUCommandBuffer(cmd)) {

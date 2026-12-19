@@ -127,6 +127,10 @@ open class GameActivity : SDLActivity() {
     private val watchMenu = object : Runnable {
         override fun run() {
             pad?.suppressed = touchHiddenByHotkey || overlayOpen || TouchBridge.menuOpen() || menu?.isShown == true
+            val teamSz = TouchBridge.playerTeamSize()
+            if (teamSz >= 0) {
+                pad?.inMenus = (teamSz == 0)
+            }
             handler.postDelayed(this, 100)
         }
     }
@@ -1148,15 +1152,18 @@ open class GameActivity : SDLActivity() {
     /** The game folder, the app's native libraries (the engine, adrenotools' hooks) and the chosen GPU driver, if any. */
     override fun getArguments(): Array<String> {
         val driver = gpuDriver()
-        // Lite mode on a Mali: the render passes' areas cut to what they draw (loader.c, area_driver)
-        val liteMali = game != com.dfdx047.dragonrage.data.Game.BT2 && runCatching { // (BT4's engine reads BT3_VK_AREA too)
-            EngineSettings(paths.settings).get(EngineSettings.LITE, 0) != 0 && Renderer.isMali(Renderer.gpuName(paths))
+        // Tile-based render areas (loader.c, BT3_VK_AREA): Lite mode on Mali only (on Qualcomm Adreno
+        // stock drivers, sub-rectangle renderArea disables fast GMEM binning and hurts FPS on Adreno 610/650).
+        val useVkArea = game != com.dfdx047.dragonrage.data.Game.BT2 && runCatching { // (BT4's engine reads BT3_VK_AREA too)
+            val gpu = Renderer.gpuName(paths)
+            val lite = EngineSettings(paths.settings).get(EngineSettings.LITE, 0) != 0
+            lite && Renderer.isMali(gpu)
         }.getOrDefault(false)
         // the Tag Team mod: always there in BT3 (it has its own row in the game's main menu)
         val tagTeam = game == com.dfdx047.dragonrage.data.Game.BT3
         return arrayOf(
             paths.root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "",
-            if (liteMali) "1" else "0",
+            if (useVkArea) "1" else "0",
             if (tagTeam) "1" else "0",
         )
     }

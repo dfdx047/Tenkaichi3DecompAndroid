@@ -224,11 +224,7 @@ int gsGlarePercent = GLOW_DEFAULT;
    whole (gfxm_a.c GfxPost_DrawGlow: its passes on the work pages and the pass that adds it back, which then adds
    nothing). [glow] is the chain's tint: the sky's glare passes its level as a grey with alpha 0 (see sGlowIsGlare). */
 int Port_GlowSkip(unsigned glow) {
-    static int lite = -1;
-    if (lite < 0) {
-        lite = Port_Setting("dr_lite", 0) != 0;
-    }
-    return lite && ((glow >> 24) == 0 ? gsGlarePercent : gsGlowPercent) == 0;
+    return ((glow >> 24) == 0 ? gsGlarePercent : gsGlowPercent) == 0;
 }
 int gsSharpBlur = 1; /* the setting "Sharp stage blur" (sharp_blur): see draw_state */
 static int sGlowIsGlare; /* the glow chain under way is the sky's glare (gfxm_a.c GfxPost_DrawGlow: see below) */
@@ -1393,25 +1389,82 @@ static void tex_decode(const TexDecode *d) {
    the texture and takes the decoded pixels (freed after it has uploaded them). */
 /* Scale2x: edges of a low-resolution picture continued along their slope instead of doubled into steps. dst holds
    (2 * w) x (2 * h). */
-static void chip_scale2x(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *dst) {
-    uint32_t x, y;
+/* Smooth Catmull-Rom 4x bicubic + anime edge-sharpening upscaler for 64x64 character select portrait chips
+   (replaces nearest-neighbor Scale2x which left BT3's 48x41 shaded anime faces blocky/pixelated). */
+static float chip_catmull(float t) {
+    float a = t < 0.0f ? -t : t;
+    if (a < 1.0f) return (1.5f * a - 2.5f) * a * a + 1.0f;
+    if (a < 2.0f) return ((-0.5f * a + 2.5f) * a - 4.0f) * a + 2.0f;
+    return 0.0f;
+}
 
-    for (y = 0; y < h; y++) {
-        for (x = 0; x < w; x++) {
-            uint32_t e = src[y * w + x];
-            uint32_t b = src[(y ? y - 1 : y) * w + x], hh = src[(y + 1 < h ? y + 1 : y) * w + x];
-            uint32_t d = src[y * w + (x ? x - 1 : x)], f = src[y * w + (x + 1 < w ? x + 1 : x)];
-            uint32_t *o = dst + (size_t)y * 2 * (w * 2) + x * 2;
+static void chip_upscale4x(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *dst) {
+    uint32_t dw = w * 4u, dh = h * 4u, ox, oy;
+    uint32_t *tmp = malloc((size_t)dw * dh * 4u);
+    uint32_t *out = tmp != NULL ? tmp : dst;
 
-            if (b != hh && d != f) {
-                o[0] = d == b ? d : e;
-                o[1] = b == f ? f : e;
-                o[w * 2] = d == hh ? d : e;
-                o[w * 2 + 1] = hh == f ? f : e;
-            } else {
-                o[0] = o[1] = o[w * 2] = o[w * 2 + 1] = e;
+    for (oy = 0; oy < dh; oy++) {
+        float sy = ((float)oy + 0.5f) * 0.25f - 0.5f;
+        int iy = (int)floorf(sy);
+        float fy = sy - (float)iy;
+        float wy[4];
+        int ky;
+        for (ky = 0; ky < 4; ky++) wy[ky] = chip_catmull((float)(ky - 1) - fy);
+        for (ox = 0; ox < dw; ox++) {
+            float sx = ((float)ox + 0.5f) * 0.25f - 0.5f;
+            int ix = (int)floorf(sx);
+            float fx = sx - (float)ix;
+            float wx[4], acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            int kx;
+            for (kx = 0; kx < 4; kx++) wx[kx] = chip_catmull((float)(kx - 1) - fx);
+            for (ky = 0; ky < 4; ky++) {
+                int py = iy + ky - 1;
+                if (py < 0) py = 0;
+                if (py >= (int)h) py = (int)h - 1;
+                for (kx = 0; kx < 4; kx++) {
+                    int px = ix + kx - 1;
+                    float wt = wx[kx] * wy[ky];
+                    uint32_t c;
+                    if (px < 0) px = 0;
+                    if (px >= (int)w) px = (int)w - 1;
+                    c = src[(uint32_t)py * w + (uint32_t)px];
+                    acc[0] += (float)(c & 0xFFu) * wt;
+                    acc[1] += (float)((c >> 8) & 0xFFu) * wt;
+                    acc[2] += (float)((c >> 16) & 0xFFu) * wt;
+                    acc[3] += (float)((c >> 24) & 0xFFu) * wt;
+                }
+            }
+            {
+                int r = (int)(acc[0] + 0.5f), g = (int)(acc[1] + 0.5f), b = (int)(acc[2] + 0.5f), a = (int)(acc[3] + 0.5f);
+                if (r < 0) r = 0; else if (r > 255) r = 255;
+                if (g < 0) g = 0; else if (g > 255) g = 255;
+                if (b < 0) b = 0; else if (b > 255) b = 255;
+                if (a < 0) a = 0; else if (a > 255) a = 255;
+                out[oy * dw + ox] = (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
             }
         }
+    }
+    if (tmp != NULL) {
+        /* Crisp anime unsharp mask (enhances cel-shaded lines cleanly without ringing). */
+        for (oy = 0; oy < dh; oy++) {
+            uint32_t ym = oy > 0 ? oy - 1 : 0, yp = oy + 1 < dh ? oy + 1 : dh - 1;
+            for (ox = 0; ox < dw; ox++) {
+                uint32_t xm = ox > 0 ? ox - 1 : 0, xp = ox + 1 < dw ? ox + 1 : dw - 1;
+                uint32_t c = tmp[oy * dw + ox];
+                uint32_t c0 = tmp[ym * dw + ox], c1 = tmp[yp * dw + ox], c2 = tmp[oy * dw + xm], c3 = tmp[oy * dw + xp];
+                int k;
+                uint32_t packed = (c & 0xFF000000u);
+                for (k = 0; k < 24; k += 8) {
+                    int v = (int)((c >> k) & 0xFFu);
+                    int avg = ((int)((c0 >> k) & 0xFFu) + (int)((c1 >> k) & 0xFFu) + (int)((c2 >> k) & 0xFFu) + (int)((c3 >> k) & 0xFFu)) >> 2;
+                    int s = v + ((v - avg) * 3) / 5;
+                    if (s < 0) s = 0; else if (s > 255) s = 255;
+                    packed |= ((uint32_t)s << k);
+                }
+                dst[oy * dw + ox] = packed;
+            }
+        }
+        free(tmp);
     }
 }
 
@@ -1620,18 +1673,14 @@ static GsTex texture_get(int ctx) {
         }
     }
     if (!replaced && !menuText && px != NULL && gsChipUp && tw == 64 && th == 64) {
-        uint32_t *two = malloc(128u * 128u * 4u), *four = malloc(256u * 256u * 4u);
+        uint32_t *four = malloc(256u * 256u * 4u);
 
-        if (two != NULL && four != NULL) {
-            chip_scale2x(px, 64, 64, two);
-            chip_scale2x(two, 128, 128, four);
+        if (four != NULL) {
+            chip_upscale4x(px, 64, 64, four);
             free(px);
             px = four;
-            four = NULL;
             rw = rh = 256;
         }
-        free(two);
-        free(four);
     }
     if (toonSharp > 0 && !replaced && !menuText && px != NULL && rw == tw && rh == th) { /* (not a chip enlarged above) */
         uint32_t sw = 0, sh = 0;
@@ -2424,7 +2473,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         /* The setting "2D filtering" (sSmooth2d): the game's own 2D art is sampled at every output pixel too, inside
            the piece's rectangle of its sheet (gs.frag has the rule for it, another than the replacement's). Off,
            a GS pixel of 2D art is one block of output pixels, as on the console. */
-        if ((sSmooth2d && d.tex != gsWhite) ||
+        if (((sSmooth2d || gsChipUp) && d.tex != gsWhite) ||
             (sLast != NULL && sLast->tex == d.tex && sLast->replaced && !(getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0))) {
             packed2d = 1; /* its rectangle is worked out below, from the vertices */
         } else {
@@ -5837,8 +5886,8 @@ static void interp_cost(uint64_t ns) {
     /* What the pictures of a tick may take. With the render thread they have nearly all of it, as the game computes
        the next tick beside them; 70% was the one-thread budget and cut a Galaxy S22 to 30 pictures a second for ~50 s
        at 100% speed (a picture in 11.7 ms, 1.1.0). */
-    uint64_t budget = gsOnRenderThread ? 33366700ull * 9 / 10 : 33366700ull * 7 / 10;
-    unsigned lateLim = 30;
+    uint64_t budget = gsOnRenderThread ? 33366700ull * 94 / 100 : 33366700ull * 7 / 10;
+    unsigned lateLim = gsOnRenderThread ? 45 : 30;
 
     {   /* Not the first pictures of a run: they create the pipelines and load what the first screens need, and
            took long enough on any machine to switch the in-between pictures off for a moment and say so (seen in
@@ -6384,6 +6433,7 @@ void GsGpu_FrameEnd(void) {
                 }
             }
             {
+                extern int Port_PaceBehindUs(void);
                 int zfgSteps = 0;
                 if (!interp_active() && gsZeroFg >= 2 && !Port_NetActive() && !GS_NO_PICTURE && gsDrawCount != 0 &&
                     (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) && GsGpu_ZeroFgActive()) {
@@ -6391,6 +6441,7 @@ void GsGpu_FrameEnd(void) {
                     if (blanksNow < 1) { blanksNow = 1; }
                     if (blanksNow > 2) { blanksNow = 2; }
                     zfgSteps = (gsZeroFg <= 4 ? gsZeroFg : 4) * blanksNow / 2;
+                    /* Only gate ZeroFG on real per-frame GPU duration (not accumulated Port_PaceBehindUs which stays stale after a single dip). */
                 }
                 if (zfgSteps > 1) {
                     GsGpu_ZeroFgSetFirstPhase(1.0f / (float)zfgSteps);
@@ -6399,16 +6450,23 @@ void GsGpu_FrameEnd(void) {
                 }
                 t1 = gpu_now();
                 sBackend->frameEnd();
-                if (zfgSteps > 1) {
-                    sZfgShownAt = gpu_now();
-                    sZfgSteps = zfgSteps;
-                    sZfgNext = 2;
-                    sZfgTickNs = sInterpTickNs;
-                    if (sZfgTookNs == 0) { sZfgTookNs = 1000000ull; }
-                } else {
-                    sZfgNext = 0;
+                {
+                    uint64_t nowEnd = gpu_now();
+                    uint64_t frameDur = nowEnd - t1;
+                    if (zfgSteps > 1 && frameDur < 33000000ull) {
+                        uint64_t stepNs = sInterpTickNs / (uint64_t)zfgSteps;
+                        uint64_t lead = frameDur / 2;
+                        if (lead > stepNs * 4 / 10) { lead = stepNs * 4 / 10; }
+                        sZfgShownAt = nowEnd > lead ? nowEnd - lead : nowEnd;
+                        sZfgSteps = zfgSteps;
+                        sZfgNext = 2;
+                        sZfgTickNs = sInterpTickNs;
+                        if (sZfgTookNs == 0) { sZfgTookNs = 800000ull; }
+                    } else {
+                        sZfgNext = 0;
+                    }
+                    interp_cost(frameDur);
                 }
-                interp_cost(gpu_now() - t1);
             }
             interp_present_log('S');
             /* A resize invalidates the list just saved for repeated pictures. */

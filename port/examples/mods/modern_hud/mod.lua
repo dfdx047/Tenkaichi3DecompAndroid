@@ -8,7 +8,7 @@
 --   - hud_style == 2: BT3 Rebuild HUD (metallic slate hexagon timer, crisp portrait, slim metallic HP bar,
 --                     5-segment metallic Ki housing, golden-rimmed Blast Stock badge)
 
-local sin, cos, sqrt, floor, ceil, min, max, pi, atan = math.sin, math.cos, math.sqrt, math.floor, math.ceil, math.min, math.max, math.pi, math.atan
+local abs, sin, cos, sqrt, floor, ceil, min, max, pi, atan = math.abs, math.sin, math.cos, math.sqrt, math.floor, math.ceil, math.min, math.max, math.pi, math.atan
 local function clamp01(v) return v < 0 and 0 or v > 1 and 1 or v end
 
 -- Deterministic pseudo-random in [-1, 1] for anime energy sparks (zero math.random)
@@ -227,6 +227,7 @@ local function shown_damage(an, now)
 end
 
 -- Authentic Sparking! ZERO combo readout (sleek translucent dark fade, crisp italic white-cyan HITS + damage)
+-- Authentic Sparking! ZERO combo readout (sleek dark ribbon + electric cyan outer accent bar + pop-scale italic counter)
 local function draw_combo_sz(hud, v, f, an, now)
     if f.hit_seq ~= an.hitSeq then
         an.hitSeq = f.hit_seq
@@ -251,49 +252,53 @@ local function draw_combo_sz(hud, v, f, an, now)
         end
         an.msgSeq = f.message_seq
     end
-    local inK = an.comboOn and clamp01((now - (an.comboAt or now)) / 0.14) or 1 - clamp01((now - (an.comboOutAt or -10)) / 0.24)
+    local inK = an.comboOn and clamp01((now - (an.comboAt or now)) / 0.13) or 1 - clamp01((now - (an.comboOutAt or -10)) / 0.24)
     local msgT = now - (an.msgAt or -10)
     local msgOn = an.msgAt ~= nil and msgT < 1.35
     if inK <= 0 and not msgOn then return end
-    local x0, y0 = 166, 120
+    local x0, y0 = 152, 86
     local keep = alphaAll
     if inK > 0 then
         alphaAll = keep * inK
-        local slide = (1 - inK) * -28
-        local d0, d1 = rgba(10, 16, 26, 0.58), rgba(10, 16, 26, 0.0)
-        plate(hud, { v.X(x0 + 10 + slide), v.Y(y0) }, { v.X(x0 + 196 + slide), v.Y(y0) },
-              { v.X(x0 + 184 + slide), v.Y(y0 + 66) }, { v.X(x0 + slide), v.Y(y0 + 66) }, d0, d1, d1, d0)
-        local pop = 1 + 0.18 * (1 - clamp01((now - (an.popAt or 0)) / 0.16))
-        text_fx(hud, v, tostring(min(999, an.hits or 0)), x0 + 14 + slide, y0 + 38, 44 * U * pop,
-                rgba(240, 252, 255, 1), rgba(142, 232, 255, 1), rgba(6, 12, 22, 0.92), 0.08)
-        local word = (bt3.label("combo-hits/0/0") or "HITS"):upper()
-        text_fx(hud, v, word, 7, y0 + 36, 17 * U, rgba(220, 242, 255, 0.98), rgba(130, 212, 248, 0.95),
-                rgba(6, 10, 18, 0.92), 0.09, true)
-        -- Thin crisp Sparking! ZERO divider line between HITS and damage
-        hud.line(v.X(x0 + 10 + slide), v.Y(y0 + 44), v.X(x0 + 150 + slide), v.Y(y0 + 44), rgba(215, 238, 255, 0.55), 1.2 * U)
+        local slide = (1 - inK) * -26
+        local d0, d1 = rgba(8, 14, 26, 0.70), rgba(8, 14, 26, 0.0)
+        plate(hud, { v.X(x0 + 10 + slide), v.Y(y0) }, { v.X(x0 + 206 + slide), v.Y(y0) },
+              { v.X(x0 + 194 + slide), v.Y(y0 + 62) }, { v.X(x0 + slide), v.Y(y0 + 62) }, d0, d1, d1, d0)
+        -- Signature Sparking! ZERO electric cyan outer slanted accent stripe
+        local ac0, ac1 = rgba(120, 238, 255, 0.98), rgba(34, 168, 255, 0.92)
+        plate(hud, { v.X(x0 + 10 + slide), v.Y(y0) }, { v.X(x0 + 14.5 + slide), v.Y(y0) },
+              { v.X(x0 + 4.5 + slide), v.Y(y0 + 62) }, { v.X(x0 + slide), v.Y(y0 + 62) }, ac0, ac0, ac1, ac1)
+        local pop = 1 + 0.22 * (1 - clamp01((now - (an.popAt or 0)) / 0.16))
+        text_fx(hud, v, tostring(min(999, an.hits or 0)), x0 + 22 + slide, y0 + 36, 40 * U * pop,
+                rgba(250, 254, 255, 1), rgba(155, 234, 255, 1), rgba(4, 10, 20, 0.94), 0.08)
+        local rawWord = (bt3.label("combo-hits/0/0") or "HITS"):upper()
+        local word = (rawWord:sub(-1) == "!") and rawWord or (rawWord .. "!")
+        text_fx(hud, v, word, 7, y0 + 34, 15.5 * U, rgba(226, 246, 255, 0.98), rgba(118, 212, 252, 0.96),
+                rgba(4, 10, 20, 0.94), 0.09, true)
+        hud.line(v.X(x0 + 14 + slide), v.Y(y0 + 41), v.X(x0 + 162 + slide), v.Y(y0 + 41), rgba(185, 232, 255, 0.52), 1.1 * U)
         if (an.dmgTo or 0) > 0 then
             local dmg = min(99999, floor(shown_damage(an, now) + 0.5))
             local loc = bt3.locale()
             local dot = loc == "es" or loc == "pt"
             local t = dmg >= 1000 and string.format("%d%s%03d", dmg // 1000, dot and "." or ",", dmg % 1000) or tostring(dmg)
-            text_fx(hud, v, t, x0 + 16 + slide, y0 + 62, 19 * U, rgba(255, 255, 255, 1),
-                    rgba(205, 234, 255, 0.96), rgba(6, 10, 18, 0.94), 0.09)
-            text_fx(hud, v, loc == "pt" and "DANO" or (loc == "es" and "DAÑO" or "DAMAGE"), 6, y0 + 61, 12 * U,
-                    rgba(195, 224, 245, 0.92), rgba(145, 190, 225, 0.88), rgba(6, 10, 18, 0.94), 0.10, true)
+            text_fx(hud, v, t, x0 + 22 + slide, y0 + 58, 17.5 * U, rgba(255, 255, 255, 1),
+                    rgba(205, 236, 255, 0.96), rgba(4, 10, 20, 0.94), 0.09)
+            text_fx(hud, v, loc == "pt" and "DANO" or (loc == "es" and "DAÑO" or "DAMAGE"), 6, y0 + 57, 11.5 * U,
+                    rgba(195, 226, 248, 0.92), rgba(135, 192, 232, 0.90), rgba(4, 10, 20, 0.94), 0.10, true)
         end
     end
     if msgOn then
         local a = msgT < 0.1 and msgT / 0.1 or msgT > 1.25 and (1.35 - msgT) / 0.1 or 1
         alphaAll = keep * clamp01(a)
         local slide = (1 - clamp01(msgT / 0.1)) * -22
-        local by, bw = y0 + 74, 220
+        local by, bw = y0 + 68, 224
         local c = kMsgColour[an.msg or 0]
         plate(hud, { v.X(x0 + 8 + slide), v.Y(by) }, { v.X(x0 + bw + slide), v.Y(by) },
-              { v.X(x0 + bw - 8 + slide), v.Y(by + 28) }, { v.X(x0 + slide), v.Y(by + 28) },
-              col(c, 1, 0.72), col(c, 1, 0), col(c, 1, 0), col(c, 1, 0.72))
+              { v.X(x0 + bw - 8 + slide), v.Y(by + 26) }, { v.X(x0 + slide), v.Y(by + 26) },
+              col(c, 1, 0.76), col(c, 1, 0), col(c, 1, 0), col(c, 1, 0.76))
         local msg = bt3.label(kMsgLabel[an.msg or 0]) or kMsgEnglish[an.msg or 0]
-        text_fx(hud, v, msg, x0 + 14 + slide, by + 21, 21 * U, rgba(255, 255, 255, 1),
-                rgba(216, 242, 255, 1), rgba(8, 12, 20, 0.94), 0.09)
+        text_fx(hud, v, msg, x0 + 14 + slide, by + 19.5, 19.5 * U, rgba(255, 255, 255, 1),
+                rgba(216, 242, 255, 1), rgba(6, 10, 20, 0.94), 0.09)
     end
     alphaAll = keep
 end
@@ -369,46 +374,99 @@ local function draw_combo(hud, v, f, an, now)
 end
 
 -- ------------------------------------------------------------------------------------------------- SPARKING! ZERO HUD (style == 1)
--- Faithful to real Dragon Ball: Sparking! ZERO HUD:
---   - Compact dark translucent angled square timer box at top-center with crisp thin pure-white border & clean white ∞ / digits;
---   - Clean floating real character portrait at top-left / top-right (NO opaque black cover!);
---   - Sleek white-rimmed translucent glass trapezoid HP bar (teal-cyan -> mint-emerald gradient, vivid red damage trail);
---   - Stacked thin life-stock ticks cleanly above the HP bar;
---   - Slim angled cyan Ki bar tucked directly underneath HP (electric cyan-gold glow & subtle sparks in Sparking! mode);
---   - Crisp bold slightly-italic white Blast Stock number directly below portrait with slim progress bar.
+-- Pixel-accurate Dragon Ball: Sparking! ZERO HUD matching reference video frames:
+--   - Compact inverted dark-navy trapezoid timer box at top-center with crisp thin silver-white rim & bold white ∞ / digits;
+--   - Clean floating character portrait at top-left / top-right with curved crescent Blast-Stock progress arc wrapping its bottom-inner edge + bold italic white Skill Count digit;
+--   - Ultra-slim swept tapered HP blade (sloping gently upward toward the center timer, dark metallic outline + silver highlight, teal-cyan -> bright lime-emerald fill, vivid crimson damage trail, low-HP heartbeat pulse, tiny colored life-stock micro-bars tucked right above the outer half);
+--   - Razor-slim 5-segment Ki bar tucked tightly under HP with live Ki-charging pulse wave & sparks, spent-Ki trail, and blazing Sparking! / Max Power surge animation;
+--   - Glowing active Super / Ultimate move label (e.g. Super Kamehameha), live animated Buff/Debuff status indicators, Team reserve pips, and authentic combo banner.
 local function draw_timer_sz(hud, timer, now)
     if not timer then return end
-    local cx, w, h, sl, top = W / 2, 92 * U, 60 * U, 5 * U, 8 * U
-    local a = { cx - w / 2, top }
-    local b = { cx + w / 2, top }
-    local c = { cx + w / 2 - sl, top + h }
-    local d = { cx - w / 2 + sl, top + h }
-    -- Subtle drop shadow
-    local sh = rgba(0, 0, 0, 0.36)
+    local cx, topW, botW, h, top = W / 2, 82 * U, 62 * U, 40 * U, 6 * U
+    local a = { cx - topW / 2, top }
+    local b = { cx + topW / 2, top }
+    local c = { cx + botW / 2, top + h }
+    local d = { cx - botW / 2, top + h }
+    local sh = rgba(0, 0, 0, 0.44)
     plate(hud, { a[1], a[2] + 3 * U }, { b[1], b[2] + 3 * U }, { c[1], c[2] + 3 * U }, { d[1], d[2] + 3 * U }, sh, sh, sh, sh)
-    -- Dark smoky translucent glass fill + crisp pure-white border
-    plate(hud, a, b, c, d, rgba(12, 16, 24, 0.72), rgba(12, 16, 24, 0.72), rgba(6, 10, 16, 0.80), rgba(6, 10, 16, 0.80))
-    hud.path({ a, b, c, d }, rgba(244, 250, 255, 0.92), 2.0 * U, true)
+    plate(hud, a, b, c, d, rgba(14, 22, 38, 0.86), rgba(14, 22, 38, 0.86), rgba(7, 12, 24, 0.92), rgba(7, 12, 24, 0.92))
+    hud.path({ a, b, c, d }, rgba(236, 246, 255, 0.90), 1.7 * U, true)
     if timer.clock and timer.value < 0 then
-        local pts, r = {}, 24 * U
-        for i = 0, 63 do
-            local t = 2 * pi * i / 64
+        local pts, r = {}, 18.5 * U
+        for i = 0, 56 do
+            local t = 2 * pi * i / 56
             local dd = 1 + sin(t) * sin(t)
-            local x, y = r * cos(t) / dd, r * sin(t) * cos(t) / dd * 1.22
+            local x, y = r * cos(t) / dd, r * sin(t) * cos(t) / dd * 1.18
             pts[#pts + 1] = { cx + x, top + h * 0.50 + y }
         end
-        hud.path(pts, rgba(6, 10, 18, 0.85), 7.5 * U, true)
-        hud.path(pts, rgba(250, 252, 255, 1), 3.8 * U, true)
+        hud.path(pts, rgba(4, 8, 16, 0.88), 6.0 * U, true)
+        hud.path(pts, rgba(250, 253, 255, 1), 3.1 * U, true)
         return
     end
     local t = timer.value > 999 and 999 or timer.value < 0 and 0 or timer.value
     local low = timer.clock and t < 10
-    local pulse = low and (0.75 + 0.25 * sin(now * 9)) or 1
+    local pulse = low and (0.72 + 0.28 * sin(now * 10)) or 1
     hud.text(cx, top + h * 0.78, tostring(t),
-             low and rgba(255, 195, 185, pulse) or rgba(252, 254, 255, 1), 40 * U, "center", {
-        bottom = low and rgba(255, 74, 54, pulse) or rgba(226, 238, 250, 1),
-        outline = rgba(6, 10, 18, 0.92), outline_size = 40 * U * 0.08, lean = 0.06, baseline = true,
+             low and rgba(255, 185, 175, pulse) or rgba(252, 254, 255, 1), 30 * U, "center", {
+        bottom = low and rgba(255, 62, 46, pulse) or rgba(220, 236, 252, 1),
+        outline = rgba(4, 8, 16, 0.94), outline_size = 30 * U * 0.08, lean = 0.06, baseline = true,
     })
+end
+
+-- Swept tapered blade helper (outer end at x0/y0..y1, sloping smoothly upward toward sharp inner tip at x1)
+local function sz_blade_pts(w, x0, x1, yTop0, yBot0, yTop1, yBot1, frac0, frac1, tipCut)
+    local u0, u1 = frac0 or 0, frac1 or 1
+    local ax = x0 + (x1 - x0) * u0
+    local bx = x0 + (x1 - x0) * u1
+    local at = yTop0 + (yTop1 - yTop0) * u0
+    local ab = yBot0 + (yBot1 - yBot0) * u0
+    local bt = yTop0 + (yTop1 - yTop0) * u1
+    local bb = yBot0 + (yBot1 - yBot0) * u1
+    local cutL = (u0 <= 0.001) and (tipCut * 0.65) or 0
+    local cutR = (u1 >= 0.999) and tipCut or (tipCut * 0.55)
+    return { w.X(ax + cutL), w.Y(at) }, { w.X(bx + cutR), w.Y(bt) },
+           { w.X(bx), w.Y(bb) }, { w.X(ax), w.Y(ab) }
+end
+
+local function sz_blade(hud, w, x0, x1, yTop0, yBot0, yTop1, yBot1, frac0, frac1, tipCut, c0, c1, c2, c3)
+    local a, b, c, d = sz_blade_pts(w, x0, x1, yTop0, yBot0, yTop1, yBot1, frac0, frac1, tipCut)
+    plate(hud, a, b, c, d, c0, c1, c2, c3)
+end
+
+-- Curved crescent Blast-Stock arc hugging the bottom-inner curve of the fighter portrait (exact Sparking! ZERO signature)
+local function sz_crescent(hud, v, cx, cy, rIn, rOut, aStart, aEnd, fillFrac, trackCol, rimCol, fillA, fillB, segs)
+    local n = segs or 16
+    local outerPts, innerPts = {}, {}
+    for i = 0, n do
+        local u = i / n
+        local ang = aStart + (aEnd - aStart) * u
+        local cs, sn = cos(ang), sin(ang)
+        -- Taper thickness gently at both tips like a sleek crescent blade
+        local taper = sin(pi * (0.12 + 0.76 * u))
+        local ro = rIn + (rOut - rIn) * (0.35 + 0.65 * taper)
+        outerPts[i + 1] = { v.X(cx + cs * ro), v.Y(cy + sn * ro) }
+        innerPts[i + 1] = { v.X(cx + cs * rIn), v.Y(cy + sn * rIn) }
+    end
+    for i = 1, n do
+        plate(hud, outerPts[i], outerPts[i + 1], innerPts[i + 1], innerPts[i], trackCol, trackCol, trackCol, trackCol)
+    end
+    local fSeg = clamp01(fillFrac) * n
+    for i = 1, n do
+        if fSeg > i - 1 then
+            local part = min(1, fSeg - (i - 1))
+            local p1 = outerPts[i]
+            local p2 = { outerPts[i][1] + (outerPts[i + 1][1] - outerPts[i][1]) * part,
+                         outerPts[i][2] + (outerPts[i + 1][2] - outerPts[i][2]) * part }
+            local p3 = { innerPts[i][1] + (innerPts[i + 1][1] - innerPts[i][1]) * part,
+                         innerPts[i][2] + (innerPts[i + 1][2] - innerPts[i][2]) * part }
+            local p4 = innerPts[i]
+            local u = (i - 0.5) / n
+            local fc = mix(fillA, fillB, u)
+            plate(hud, p1, p2, p3, p4, fc, fc, fc, fc)
+        end
+    end
+    hud.path(outerPts, rimCol, 1.35 * U, false)
+    hud.path(innerPts, rgba(12, 20, 34, 0.85), 1.1 * U, false)
 end
 
 local function draw_side_sz(hud, side, right, f, an, now)
@@ -429,252 +487,376 @@ local function draw_side_sz(hud, side, right, f, an, now)
     if key ~= an.key then
         an.key, an.trail, an.lastHp, an.ki, an.blast = key, hp, hp, rawKi, rawBlast
         an.kiTrail, an.lastKi = rawKi, rawKi
-        an.mp = rawMp
+        an.mp, an.lastBars, an.lastStock, an.lastMp = rawMp, left, floor(rawBlast / 100000), false
+        an.moveName, an.moveAt = nil, -10
     end
     if hp < an.lastHp then an.hitAt = now end
+    if left < (an.lastBars or left) then an.barBreakAt = now end
+    an.lastBars = left
     an.lastHp = hp
     if hp < an.trail - 0.5 then
         if now - (an.hitAt or 0) > 0.42 then
-            an.trail = max(an.trail - max(2600, (an.trail - hp) * 3.2) * dt, hp)
+            an.trail = max(an.trail - max(2800, (an.trail - hp) * 3.4) * dt, hp)
         end
     else
         an.trail = hp
     end
-    an.ki = an.ki + (rawKi - an.ki) * clamp01(dt * 15)
+
+    -- Detect live Ki charging & Super / Skill / Ultimate activation (triggers move name banner like ref video!)
+    local kiDelta = rawKi - (an.lastKi or rawKi)
+    local isCharging = (f.charging == true) or (f.charge_held == true and kiDelta > 20) or (kiDelta > 240)
+    if isCharging then an.chargeVis = min(1, (an.chargeVis or 0) + dt * 7.5)
+    else an.chargeVis = max(0, (an.chargeVis or 0) - dt * 4.5) end
+
+    if kiDelta < -18000 and f.moves then
+        local spent = -kiDelta
+        local picked = nil
+        if an.lastMp and f.moves[5] and f.moves[5].name ~= "" then
+            picked = f.moves[5].name
+        else
+            local bestDiff = 999999
+            for k = 3, 4 do
+                local mv = f.moves[k]
+                if mv and mv.name ~= "" and (mv.cost or 0) > 0 then
+                    local df = abs(spent - mv.cost)
+                    if df < bestDiff then bestDiff, picked = df, mv.name end
+                end
+            end
+        end
+        if picked then an.moveName, an.moveAt = picked, now end
+    elseif (rawBlast - (an.lastBlastRaw or rawBlast)) < -95000 and f.moves then
+        local spentB = -(rawBlast - (an.lastBlastRaw or rawBlast))
+        for k = 1, 2 do
+            local mv = f.moves[k]
+            if mv and mv.name ~= "" and abs(spentB - (mv.cost or 100000)) < 50000 then
+                an.moveName, an.moveAt = mv.name, now
+                break
+            end
+        end
+    end
+    an.lastBlastRaw = rawBlast
+    an.lastMp = f.powered_up == true
+
+    an.ki = an.ki + (rawKi - an.ki) * clamp01(dt * 16)
     if rawKi < an.lastKi then an.kiAt = now end
     an.lastKi = rawKi
     if rawKi < an.kiTrail - 0.5 then
-        if now - (an.kiAt or 0) > 0.85 then
-            an.kiTrail = max(an.kiTrail - max(15000, (an.kiTrail - rawKi) * 3) * dt, rawKi)
+        if now - (an.kiAt or 0) > 0.78 then
+            an.kiTrail = max(an.kiTrail - max(16000, (an.kiTrail - rawKi) * 3.4) * dt, rawKi)
         end
     else
         an.kiTrail = rawKi
     end
-    an.blast = an.blast + (rawBlast - an.blast) * clamp01(dt * 12)
-    an.mp = an.mp + (rawMp - an.mp) * clamp01(dt * 14)
+    an.blast = an.blast + (rawBlast - an.blast) * clamp01(dt * 13)
+    an.mp = an.mp + (rawMp - an.mp) * clamp01(dt * 15)
+
+    local stock = max(0, an.blast / 100000)
+    local count = min(max(floor(stock + 0.001), 0), 99)
+    if count ~= (an.lastStock or count) then
+        if count > (an.lastStock or 0) then an.stockUpAt = now end
+        an.stockPopAt = now
+        an.lastStock = count
+    end
 
     local mp = f.powered_up and true or false
     local lowHp = hp > 0 and hp <= 10000
-    local fb = floor(now * 14)
+    local chargeVis = an.chargeVis or 0
+    local fb = floor(now * 16)
 
     -- Hit shake on the gauge cluster
-    local shake = (now - (an.hitAt or -10)) < 0.22 and (1 - (now - an.hitAt) / 0.22) * 2.8 or 0
+    local shake = (now - (an.hitAt or -10)) < 0.22 and (1 - (now - an.hitAt) / 0.22) * 2.6 or 0
     local w = v
     if shake > 0 then
-        w = view(right, cos(now * 75) * shake * U * 0.45 * (right and -1 or 1), sin(now * 92) * shake * U * 0.55)
+        w = view(right, cos(now * 78) * shake * U * 0.42 * (right and -1 or 1), sin(now * 94) * shake * U * 0.52)
     end
 
-    -- 1. CLEAN FLOATING CHARACTER PORTRAIT (Sparking! ZERO signature — NO black box hiding the fighter!)
-    local px0, py0, px1, py1 = 6, 2, 160, 134
+    -- 1. CLEAN FLOATING CHARACTER PORTRAIT (Exact Sparking! ZERO top-corner framing with animated charge/Sparking! aura)
+    local px0, py0, px1, py1 = 4, 2, 134, 122
     if mp then
-        local gp = 0.78 + 0.22 * sin(now * 18)
-        hud.glow(v.X(84), v.Y(70), 116 * U, rgba(56, 215, 255, 0.36 * gp), rgba(20, 110, 255, 0.0))
-        hud.glow(v.X(310), v.Y(50), 260 * U, rgba(44, 200, 255, 0.24 * gp), rgba(20, 110, 255, 0.0))
+        local gp = 0.74 + 0.26 * sin(now * 20)
+        hud.glow(v.X(68), v.Y(64), 104 * U, rgba(64, 224, 255, 0.42 * gp), rgba(20, 110, 255, 0.0))
+        hud.glow(v.X(68), v.Y(64), 68 * U, rgba(255, 224, 110, 0.28 * gp), rgba(255, 160, 40, 0.0))
+    elseif chargeVis > 0.05 then
+        local gp = (0.65 + 0.35 * sin(now * 22)) * chargeVis
+        hud.glow(v.X(68), v.Y(64), 94 * U, rgba(95, 232, 255, 0.34 * gp), rgba(24, 140, 255, 0.0))
     else
-        hud.glow(v.X(84), v.Y(68), 98 * U, rgba(6, 12, 22, 0.34), rgba(6, 12, 22, 0.0))
+        hud.glow(v.X(68), v.Y(62), 86 * U, rgba(4, 10, 20, 0.36), rgba(4, 10, 20, 0.0))
     end
 
     if bt3.setting("portraits") ~= false then
         local wx0, wx1 = v.X(px0), v.X(px1)
-        hud.portrait(side, v.X(82), v.Y(74), 196 * U, 0, {
+        hud.portrait(side, v.X(68), v.Y(68), 178 * U, 0, {
             face = true, flip = right, tint = rgba(255, 255, 255, 1),
             window = { x0 = min(wx0, wx1), y0 = v.Y(py0 - 10), x1 = max(wx0, wx1), y1 = v.Y(py1) },
-            fade = { x = v.X(82), y = v.Y(68), r0 = 56 * U, r1 = 104 * U },
+            fade = { x = v.X(68), y = v.Y(62), r0 = 48 * U, r1 = 92 * U },
         })
     end
 
-    -- 2. SLEEK SPARKING! ZERO TRANSLUCENT GLASS TRAPEZOID HP BAR
-    local x0, x1 = 148, 506
-    local y0, y1 = 30, 52
-    local slL, slR = 16, 6
-    local len = x1 - x0
+    -- 2. SIGNATURE CURVED CRESCENT BLAST-STOCK GAUGE AROUND PORTRAIT + BOLD ITALIC SKILL COUNT DIGIT
+    local most = min(max((f.blast_max or 0) // 100000, 1), 7)
+    local part = (count >= most and most > 0) and 1 or clamp01(stock - count)
+    local fullStock = count >= most and most > 0
+    local stockFlash = clamp01(1 - (now - (an.stockUpAt or -10)) / 0.45)
+    local stockPop = 1 + 0.24 * clamp01(1 - (now - (an.stockPopAt or -10)) / 0.18)
 
-    -- Thin stacked life-stock ticks RIGHT ABOVE the HP bar (like Sparking! ZERO)
+    -- Crescent wraps gracefully along the bottom-inner rim of the portrait (matching ref_00_01_3 / ref_00_07_8!)
+    local arcFillA = mp and rgba(135, 248, 255, 1) or rgba(220, 246, 255, 0.98)
+    local arcFillB = mp and rgba(255, 232, 118, 1) or rgba(92, 214, 255, 0.98)
+    local arcRim = stockFlash > 0.01 and mix(rgba(220, 240, 255, 0.85), rgba(140, 252, 255, 1), stockFlash)
+                   or rgba(215, 234, 248, 0.78)
+    sz_crescent(hud, v, 68, 66, 52, 60.5, pi * 0.68, pi * 0.08, part,
+                rgba(8, 14, 24, 0.74), arcRim, arcFillA, arcFillB, 16)
+    if stockFlash > 0.02 then
+        hud.glow(v.X(52), v.Y(134), (42 + 26 * (1 - stockFlash)) * U,
+                 rgba(120, 244, 255, 0.58 * stockFlash), rgba(40, 160, 255, 0.0))
+    end
+
+    local numPulse = fullStock and (0.85 + 0.15 * sin(now * 10)) or 1
+    local bx, by = 38, 144
+    hud.text(v.X(bx), v.Y(by), tostring(count),
+             mp and rgba(218, 252, 255, 1) or col({ 252, 254, 255 }, numPulse, 1), 38 * U * stockPop, "center", {
+        bottom = mp and rgba(112, 230, 255, 1) or col({ 210, 232, 250 }, numPulse, 1),
+        outline = rgba(4, 8, 18, 0.95), outline_size = 38 * U * 0.09, lean = 0.16, baseline = true,
+    })
+
+    -- 3. ULTRA-SLIM SWEPT TAPERED SPARKING! ZERO HP BLADE (Exact match to ref_00_00_2 & ref_00_07_8!)
+    local x0, x1 = 128, 536
+    local yT0, yB0 = 33, 45.5   -- outer end (near portrait): 12.5px slim!
+    local yT1, yB1 = 23, 33.5   -- inner tip (sweeping smoothly up toward center ∞ timer): 10.5px tapered!
+    local tipCut = 12
+
+    -- Tiny compact colored extra-life micro-bars tucked right ABOVE the outer half of the HP bar (near portrait!)
     local extras = max(0, bars - 1)
     if extras > 0 then
-        local pipW, pipGap = 28, 6
+        local pipW, pipGap = 18, 4
+        local brk = clamp01(1 - (now - (an.barBreakAt or -10)) / 0.35)
         for i = 1, extras do
-            local bx0 = x0 + slL + 6 + (i - 1) * (pipW + pipGap)
-            local bx1 = bx0 + pipW
+            local pxA = x0 + 16 + (i - 1) * (pipW + pipGap)
+            local pxB = pxA + pipW
+            local uMid = ((pxA + pxB) * 0.5 - x0) / (x1 - x0)
+            local pyBase = yT0 + (yT1 - yT0) * uMid - 8.5
             local lit = i < left
             if lit then
                 local pc = kBarSZ[min(i + 1, #kBarSZ)]
-                slant_box(hud, w, bx0, 17, bx1, 23, 5,
-                          col(pc[2], 1.05, 0.96), col(pc[1], 0.96, 0.96),
-                          rgba(240, 252, 255, 0.72), 1.0)
+                slant_box(hud, w, pxA, pyBase, pxB, pyBase + 4.2, 3.2,
+                          col(pc[2], 1.06, 0.98), col(pc[1], 0.98, 0.98),
+                          rgba(10, 16, 26, 0.92), 1.0)
             else
-                slant_box(hud, w, bx0, 17, bx1, 23, 5,
-                          rgba(14, 20, 30, 0.56), rgba(10, 14, 22, 0.64),
-                          rgba(220, 236, 250, 0.34), 0.9)
+                local flash = (i == left and brk > 0.01) and brk or 0
+                slant_box(hud, w, pxA, pyBase, pxB, pyBase + 4.2, 3.2,
+                          flash > 0 and rgba(255, 110, 88, 0.85 * flash) or rgba(12, 18, 28, 0.56),
+                          rgba(8, 12, 22, 0.64), rgba(215, 232, 248, 0.34), 0.85)
             end
         end
     end
 
-    -- Dark smoky translucent glass track
-    sz_trap(hud, w, x0, y0, x1, y1, slL, slR,
-            rgba(10, 15, 24, 0.58), rgba(10, 15, 24, 0.52),
-            rgba(6, 10, 18, 0.68), rgba(6, 10, 18, 0.64))
+    -- Dark metallic outer drop-frame + smoky translucent track
+    sz_blade(hud, w, x0 - 2.5, x1 + 2.5, yT0 - 2.2, yB0 + 2.2, yT1 - 2.2, yB1 + 2.2, 0, 1, tipCut,
+             rgba(6, 10, 18, 0.82), rgba(6, 10, 18, 0.78), rgba(4, 6, 12, 0.86), rgba(4, 6, 12, 0.84))
+    sz_blade(hud, w, x0, x1, yT0, yB0, yT1, yB1, 0, 1, tipCut,
+             rgba(14, 20, 32, 0.64), rgba(14, 20, 32, 0.56), rgba(8, 12, 22, 0.74), rgba(8, 12, 22, 0.68))
 
     local barPart = left > 0 and clamp01((hp - (left - 1) * 10000) / 10000) or 0
-    if hp > 0 and left == 1 and barPart < 0.016 then barPart = 0.016 end
+    if hp > 0 and left == 1 and barPart < 0.015 then barPart = 0.015 end
 
     -- Underlay of next health bar layer
     if left > 1 then
         local uc = kBarSZ[left - 1]
-        sz_trap(hud, w, x0 + 1.5, y0 + 1.5, x1 - 1.5, y1 - 1.5, slL - 1.5, slR - 1,
-                col(uc[1], 0.45, 0.82), col(uc[1], 0.38, 0.76),
-                col(uc[1], 0.32, 0.80), col(uc[1], 0.40, 0.85))
+        sz_blade(hud, w, x0 + 1, x1 - 1, yT0 + 1, yB0 - 1, yT1 + 1, yB1 - 1, 0, 1, tipCut,
+                 col(uc[1], 0.42, 0.82), col(uc[1], 0.36, 0.76),
+                 col(uc[1], 0.28, 0.80), col(uc[1], 0.36, 0.85))
     end
 
-    -- Vivid crimson-red damage trail (exactly like Sparking! ZERO)
+    -- Vivid crimson-red damage trail (exactly like P2 Vegeta in ref_00_07_8!)
     local trailPart = left > 0 and clamp01((an.trail - (left - 1) * 10000) / 10000) or 0
     if trailPart > barPart + 0.002 then
-        local tx1 = x0 + len * trailPart
-        local tSlR = slL + (slR - slL) * trailPart
-        sz_trap(hud, w, x0 + 1.5, y0 + 1.5, tx1, y1 - 1.5, slL - 1.5, tSlR,
-                rgba(250, 48, 44, 0.96), rgba(242, 34, 34, 0.96),
-                rgba(186, 14, 18, 0.96), rgba(206, 20, 24, 0.96))
+        sz_blade(hud, w, x0 + 1, x1 - 1, yT0 + 1, yB0 - 1, yT1 + 1, yB1 - 1, barPart, trailPart, tipCut,
+                 rgba(255, 62, 48, 0.98), rgba(242, 28, 28, 0.98),
+                 rgba(182, 12, 18, 0.98), rgba(208, 20, 24, 0.98))
     end
 
-    -- Active HP fill (teal-cyan -> mint-emerald gradient on healthy bars)
+    -- Active HP fill (authentic Sparking! ZERO cyan-teal -> bright lime-emerald gradient on healthy bars)
     if barPart > 0.002 and left > 0 then
-        local xe = x0 + len * barPart
-        local fSlR = slL + (slR - slL) * barPart
-        local hpFlash = lowHp and (0.86 + 0.14 * sin(now * 14)) or 1
+        local hpFlash = lowHp and (0.82 + 0.18 * sin(now * 16)) or 1
         local c = kBarSZ[left]
-        local cLeftTop = col(c[2], hpFlash, 0.98)
-        local cRightTop = col(c[1], hpFlash * 1.12, 0.98)
-        local cLeftBot = col(c[1], hpFlash * 0.96, 0.98)
-        local cRightBot = col(c[1], hpFlash * 0.84, 0.98)
-        sz_trap(hud, w, x0 + 1.5, y0 + 1.5, xe, y1 - 1.5, slL - 1.5, fSlR,
-                cLeftTop, cRightTop, cRightBot, cLeftBot)
-        -- Clean glass specular highlight along top third
-        sz_trap(hud, w, x0 + 5, y0 + 2.2, xe - 1, y0 + 8.5, slL * 0.45, fSlR * 0.45,
-                rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.22),
-                rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.03))
+        -- Outer near portrait = bright luminous teal-cyan; inner toward center = vibrant mint-lime (like ref_00_00_2!)
+        local cOutT = (left >= 3) and rgba(48, 232, 228, 0.98) or col(c[2], hpFlash, 0.98)
+        local cInT  = (left >= 3) and rgba(162, 255, 134, 0.98) or col(c[1], hpFlash * 1.12, 0.98)
+        local cOutB = (left >= 3) and rgba(18, 174, 198, 0.98) or col(c[1], hpFlash * 0.94, 0.98)
+        local cInB  = (left >= 3) and rgba(78, 224, 108, 0.98) or col(c[1], hpFlash * 0.82, 0.98)
+        sz_blade(hud, w, x0 + 1, x1 - 1, yT0 + 1, yB0 - 1, yT1 + 1, yB1 - 1, 0, barPart, tipCut,
+                 cOutT, cInT, cInB, cOutB)
+        -- Sleek top-edge glass specular sheen
+        sz_blade(hud, w, x0 + 2, x1 - 2, yT0 + 1.2, yT0 + 5.0, yT1 + 1.2, yT1 + 4.4, 0, barPart, tipCut * 0.7,
+                 rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.24),
+                 rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02))
         if mp then
-            local shU = (now * 0.90) % 1.0
-            local shX = x0 + len * barPart * shU
-            if shX + 36 < xe then
-                slant_box(hud, w, shX, y0 + 1.5, shX + 36, y1 - 1.5, 10,
-                          rgba(255, 255, 255, 0.34), rgba(145, 246, 255, 0.22))
+            local shU = (now * 1.05) % 1.0
+            local uA, uB = max(0, shU - 0.09) * barPart, min(1, shU + 0.09) * barPart
+            if uB > uA + 0.01 then
+                sz_blade(hud, w, x0 + 1, x1 - 1, yT0 + 1, yB0 - 1, yT1 + 1, yB1 - 1, uA, uB, tipCut,
+                         rgba(255, 255, 255, 0.42), rgba(155, 248, 255, 0.28),
+                         rgba(155, 248, 255, 0.16), rgba(255, 255, 255, 0.30))
             end
         end
     end
 
-    -- Crisp thin pure-white/silver Sparking! ZERO outer rim drawn ON TOP of the HP bar
-    local hpRim = mp and mix(rgba(155, 248, 255, 1), rgba(255, 240, 155, 1), 0.35 + 0.35 * sin(now * 16))
-                  or (lowHp and mix(rgba(244, 250, 255, 0.92), rgba(255, 92, 76, 0.98), 0.45 + 0.45 * sin(now * 12))
-                      or rgba(242, 248, 255, 0.92))
+    -- Crisp razor-thin silver-white top/outer bevel outline on HP blade
+    local hpRim = mp and mix(rgba(162, 248, 255, 1), rgba(255, 236, 145, 1), 0.35 + 0.35 * sin(now * 18))
+                  or (lowHp and mix(rgba(232, 244, 255, 0.92), rgba(255, 76, 62, 0.98), 0.5 + 0.5 * sin(now * 14))
+                      or rgba(232, 244, 255, 0.88))
     do
-        local a, b, c, d = sz_trap_pts(w, x0, y0, x1, y1, slL, slR)
-        hud.path({ a, b, c, d }, hpRim, 2.0 * U, true)
+        local a, b, c, d = sz_blade_pts(w, x0, x1, yT0, yB0, yT1, yB1, 0, 1, tipCut)
+        hud.path({ a, b, c, d }, hpRim, 1.45 * U, true)
     end
 
-    -- 3. SLIM ANGLED SPARKING! ZERO KI BAR DIRECTLY UNDERNEATH HP
-    local kx0, kx1 = 158, 476
-    local ky0, ky1 = 58, 70
-    local kSlL, kSlR = 9, 4
-    local kLen = kx1 - kx0
+    -- 4. RAZOR-SLIM 5-SEGMENT TAPERED KI BAR TUCKED DIRECTLY UNDER HP (WITH LIVE CHARGE & SPARKING! ANIMATIONS!)
+    local kx0, kx1 = 136, 488
+    local kyT0, kyB0 = 50.0, 57.5
+    local kyT1, kyB1 = 41.2, 47.6
+    local kTip = 9
     local kiMax = (f.ki_max or 0) > 0 and f.ki_max or 100000
     local kiBars = min(max((kiMax + 19999) // 20000, 1), 8)
     local kiFrac = mp and clamp01(an.mp) or clamp01(an.ki / (kiBars * 20000))
     local kiTrailFrac = mp and 0 or clamp01(an.kiTrail / (kiBars * 20000))
 
-    -- Translucent dark Ki track
-    sz_trap(hud, w, kx0, ky0, kx1, ky1, kSlL, kSlR,
-            rgba(10, 15, 24, 0.58), rgba(10, 15, 24, 0.50),
-            rgba(6, 10, 18, 0.68), rgba(6, 10, 18, 0.62))
+    -- Dark frame + smoky track
+    sz_blade(hud, w, kx0 - 1.8, kx1 + 1.8, kyT0 - 1.5, kyB0 + 1.5, kyT1 - 1.5, kyB1 + 1.5, 0, 1, kTip,
+             rgba(6, 10, 18, 0.80), rgba(6, 10, 18, 0.74), rgba(4, 6, 12, 0.84), rgba(4, 6, 12, 0.80))
+    sz_blade(hud, w, kx0, kx1, kyT0, kyB0, kyT1, kyB1, 0, 1, kTip,
+             rgba(12, 18, 30, 0.62), rgba(12, 18, 30, 0.54), rgba(6, 10, 20, 0.72), rgba(6, 10, 20, 0.66))
 
-    -- Spent-Ki crimson trail
+    -- Spent-Ki crimson-amber drain trail
     if kiTrailFrac > kiFrac + 0.004 then
-        local tx1 = kx0 + kLen * kiTrailFrac
-        local tSl = kSlL + (kSlR - kSlL) * kiTrailFrac
-        sz_trap(hud, w, kx0 + 1, ky0 + 1, tx1, ky1 - 1, kSlL - 1, tSl,
-                rgba(244, 64, 52, 0.92), rgba(210, 32, 30, 0.92),
-                rgba(170, 18, 22, 0.92), rgba(190, 24, 28, 0.92))
+        sz_blade(hud, w, kx0 + 0.8, kx1 - 0.8, kyT0 + 0.8, kyB0 - 0.8, kyT1 + 0.8, kyB1 - 0.8, kiFrac, kiTrailFrac, kTip,
+                 rgba(255, 86, 62, 0.94), rgba(226, 36, 36, 0.94),
+                 rgba(176, 18, 22, 0.94), rgba(202, 26, 28, 0.94))
     end
 
-    -- Continuous sleek Sparking! ZERO Ki fill (ice-cyan-blue, turning golden-cyan plasma in Sparking!)
+    -- Active Ki fill + LIVE CHARGING WAVE + SPARKING! MAX POWER SURGE
     if kiFrac > 0.003 then
-        local fx1 = kx0 + kLen * kiFrac
-        local fSl = kSlL + (kSlR - kSlL) * kiFrac
         if mp then
-            local pw = 0.5 + 0.5 * sin(now * 20)
-            local cTop = mix(rgba(255, 238, 128, 1), rgba(176, 248, 255, 1), 0.35 + 0.35 * pw)
-            local cBot = rgba(36, 174, 255, 1)
-            sz_trap(hud, w, kx0 + 1, ky0 + 1, fx1, ky1 - 1, kSlL - 1, fSl, cTop, rgba(240, 254, 255, 1), cBot, cBot)
+            local pw = 0.5 + 0.5 * sin(now * 22)
+            local cTop = mix(rgba(255, 240, 122, 1), rgba(176, 250, 255, 1), 0.35 + 0.35 * pw)
+            local cBot = mix(rgba(255, 148, 32, 1), rgba(40, 186, 255, 1), 0.45 + 0.35 * pw)
+            sz_blade(hud, w, kx0 + 0.8, kx1 - 0.8, kyT0 + 0.8, kyB0 - 0.8, kyT1 + 0.8, kyB1 - 0.8, 0, kiFrac, kTip,
+                     cTop, rgba(255, 254, 210, 1), cBot, cBot)
         else
             local overcharge = (not mp and an.mp > 0.004)
-            local cLT = overcharge and rgba(255, 244, 152, 1) or rgba(168, 244, 255, 0.98)
-            local cRT = overcharge and rgba(255, 220, 88, 1) or rgba(214, 250, 255, 1)
-            local cLB = overcharge and rgba(244, 162, 32, 0.98) or rgba(42, 174, 248, 0.98)
-            local cRB = overcharge and rgba(235, 132, 20, 0.98) or rgba(68, 212, 255, 0.98)
-            sz_trap(hud, w, kx0 + 1, ky0 + 1, fx1, ky1 - 1, kSlL - 1, fSl, cLT, cRT, cRB, cLB)
+            local chBoost = 1 + 0.22 * chargeVis * (0.5 + 0.5 * sin(now * 26))
+            local cLT = overcharge and rgba(255, 244, 152, 1) or col({ 166, 242, 255 }, chBoost, 0.98)
+            local cRT = overcharge and rgba(255, 218, 84, 1)  or col({ 226, 252, 255 }, chBoost, 1.0)
+            local cLB = overcharge and rgba(244, 158, 28, 0.98) or col({ 38, 170, 248 }, chBoost, 0.98)
+            local cRB = overcharge and rgba(235, 128, 18, 0.98) or col({ 82, 218, 255 }, chBoost, 0.98)
+            sz_blade(hud, w, kx0 + 0.8, kx1 - 0.8, kyT0 + 0.8, kyB0 - 0.8, kyT1 + 0.8, kyB1 - 0.8, 0, kiFrac, kTip,
+                     cLT, cRT, cRB, cLB)
         end
-        sz_trap(hud, w, kx0 + 3, ky0 + 1.5, fx1 - 1, ky0 + 4.8, kSlL * 0.4, fSl * 0.4,
-                rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.24),
-                rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02))
+        -- Animated Ki-Charging energy wave sweeping rapidly across the Ki bar whenever charging!
+        if chargeVis > 0.04 or mp then
+            local spd = mp and 1.65 or 1.35
+            local wPos = (now * spd) % 1.0
+            local uA = max(0, (wPos - 0.14) * kiFrac)
+            local uB = min(kiFrac, (wPos + 0.14) * kiFrac)
+            local wAlpha = mp and 0.62 or (0.72 * chargeVis)
+            if uB > uA + 0.01 then
+                sz_blade(hud, w, kx0 + 0.8, kx1 - 0.8, kyT0 + 0.5, kyB0 - 0.5, kyT1 + 0.5, kyB1 - 0.5, uA, uB, kTip,
+                         rgba(255, 255, 255, wAlpha), rgba(205, 252, 255, wAlpha),
+                         rgba(140, 240, 255, wAlpha * 0.6), rgba(255, 255, 255, wAlpha * 0.8))
+            end
+            -- Luminous charge tip glow right at the leading edge of the Ki fill!
+            local tipX = kx0 + (kx1 - kx0) * kiFrac
+            local tipY = (kyT0 + kyB0) * 0.5 + ((kyT1 + kyB1) * 0.5 - (kyT0 + kyB0) * 0.5) * kiFrac
+            hud.glow(w.X(tipX), w.Y(tipY), (mp and 26 or 20) * U,
+                     mp and rgba(255, 236, 130, 0.72) or rgba(155, 246, 255, 0.75 * chargeVis),
+                     rgba(40, 180, 255, 0.0))
+        end
     end
 
-    -- Subtle crisp divider notches for the 5 Ki bars
+    -- Crisp 5-bar Ki divider notches
     for i = 1, kiBars - 1 do
         local u = i / kiBars
-        local nx = kx0 + kLen * u
-        local nSl = kSlL + (kSlR - kSlL) * u
-        hud.line(w.X(nx + nSl), w.Y(ky0 + 1), w.X(nx), w.Y(ky1 - 1), rgba(10, 16, 26, 0.72), 1.4 * U)
+        local nx = kx0 + (kx1 - kx0) * u
+        local nt = kyT0 + (kyT1 - kyT0) * u
+        local nb = kyB0 + (kyB1 - kyB0) * u
+        hud.line(w.X(nx + kTip * 0.55), w.Y(nt + 0.8), w.X(nx), w.Y(nb - 0.8), rgba(8, 12, 22, 0.78), 1.35 * U)
     end
 
-    -- Crisp thin silver-white border on Ki bar
+    -- Crisp thin Ki rim (glows cyan when charging, golden-cyan in Sparking!)
+    local kiRim = mp and rgba(175, 250, 255, 0.96)
+                  or (chargeVis > 0.05 and mix(rgba(218, 234, 248, 0.78), rgba(145, 244, 255, 1), chargeVis)
+                      or rgba(218, 234, 248, 0.76))
     do
-        local a, b, c, d = sz_trap_pts(w, kx0, ky0, kx1, ky1, kSlL, kSlR)
-        hud.path({ a, b, c, d }, mp and rgba(168, 248, 255, 0.96) or rgba(226, 240, 252, 0.82), 1.5 * U, true)
+        local a, b, c, d = sz_blade_pts(w, kx0, kx1, kyT0, kyB0, kyT1, kyB1, 0, 1, kTip)
+        hud.path({ a, b, c, d }, kiRim, 1.25 * U, true)
     end
 
-    -- 4. CRISP BOLD WHITE BLAST STOCK NUMBER UNDERNEATH PORTRAIT (Identical to Sparking! ZERO `0`)
-    local stock = max(0, an.blast / 100000)
-    local count = min(max(floor(stock + 0.001), 0), 99)
-    local most = min(max((f.blast_max or 0) // 100000, 1), 7)
-    local part = (count >= most and most > 0) and 1 or clamp01(stock - count)
-    local fullStock = count >= most and most > 0
-    local numPulse = fullStock and (0.86 + 0.14 * sin(now * 10)) or 1
-
-    local bx, by = 52, 166
-    hud.text(v.X(bx), v.Y(by), tostring(count),
-             mp and rgba(214, 250, 255, 1) or col({ 252, 254, 255 }, numPulse, 1), 44 * U, "center", {
-        bottom = mp and rgba(118, 232, 255, 1) or col({ 214, 232, 248 }, numPulse, 1),
-        outline = rgba(6, 10, 18, 0.92), outline_size = 44 * U * 0.08, lean = 0.14, baseline = true,
-    })
-    -- Slim translucent charge gauge right beneath the Skill Count digit
-    local gx0, gx1, gy0, gy1 = bx - 22, bx + 22, by + 6, by + 10.5
-    slant_box(hud, v, gx0, gy0, gx1, gy1, 3, rgba(10, 16, 24, 0.62), rgba(8, 12, 20, 0.70), rgba(220, 238, 252, 0.55), 0.9)
-    if part > 0.02 then
-        slant_box(hud, v, gx0 + 1, gy0 + 0.8, gx0 + 1 + (gx1 - gx0 - 2) * part, gy1 - 0.8, 2.5,
-                  mp and rgba(145, 248, 255, 1) or rgba(246, 252, 255, 0.98),
-                  mp and rgba(48, 184, 255, 1) or rgba(120, 224, 255, 0.96))
-    end
-
-    -- 5. REFINED SPARKING! ENERGY SPARKS & LIGHTNING (only when powered_up / Sparking! mode is active)
-    if mp then
-        local exEnd = kx0 + kLen * max(0.25, an.mp)
-        local kyMid = (ky0 + ky1) * 0.5
-        jagged_lightning(hud, w, kx0, kyMid, exEnd, kyMid, 8, fb, 1,
-                         rgba(38, 205, 255, 0.42), rgba(140, 246, 255, 0.94), rgba(252, 255, 255, 1), 4.2, 1.9, 0.9, true)
-        jagged_lightning(hud, w, x0 + 12, y0 - 2, x1, y0 - 2, 6.5, fb, 2,
-                         rgba(255, 212, 72, 0.34), rgba(155, 244, 255, 0.86), rgba(255, 255, 255, 1), 3.4, 1.5, 0.8, false)
-        for sp = 1, 8 do
-            local u = (sp * 0.193 + now * 0.72) % 1.0
-            local spx = 148 + ((sp * 47.3 + sin(now * 5 + sp) * 12) % 356)
-            local spy = 74 - u * 54
-            local sr = (1.4 + 1.2 * (1 - u)) * U
-            local sa = sin(pi * u)
-            local sc = (sp % 3 ~= 0) and rgba(135, 246, 255, 0.84 * sa) or rgba(255, 232, 118, 0.84 * sa)
-            hud.disc(v.X(spx), v.Y(spy), sr * 1.8, sc)
-            hud.disc(v.X(spx), v.Y(spy), sr * 0.8, rgba(255, 255, 255, sa))
+    -- 5. LIVE CHARGING SPARKS & SPARKING! ELECTRIC ARCS
+    if mp or chargeVis > 0.12 then
+        local spCount = mp and 8 or 4
+        local spAlpha = mp and 1.0 or chargeVis
+        if mp then
+            local endU = max(0.28, an.mp)
+            local exEnd = kx0 + (kx1 - kx0) * endU
+            local yMid0, yMid1 = (kyT0 + kyB0) * 0.5, (kyT1 + kyB1) * 0.5
+            local exY = yMid0 + (yMid1 - yMid0) * endU
+            jagged_lightning(hud, w, kx0, yMid0, exEnd, exY, 7, fb, 1,
+                             rgba(38, 205, 255, 0.44), rgba(145, 248, 255, 0.94), rgba(255, 255, 255, 1), 3.8, 1.7, 0.85, true)
+            -- Glowing SPARKING! badge tucked right under Ki bar
+            local spPulse = 0.75 + 0.25 * sin(now * 16)
+            hud.text(w.X(kx0 + 8), w.Y(kyB0 + 17), "SPARKING!",
+                     rgba(255, 244, 148, spPulse), 13.5 * U, right and "right" or "left", {
+                bottom = rgba(120, 242, 255, spPulse),
+                outline = rgba(6, 12, 24, 0.95), outline_size = 13.5 * U * 0.11, lean = 0.14, baseline = true,
+            })
+        end
+        for sp = 1, spCount do
+            local u = (sp * 0.217 + now * (mp and 0.85 or 1.15)) % 1.0
+            local frac = ((sp * 0.371 + sin(now * 6 + sp) * 0.08) % max(0.18, kiFrac))
+            local spx = kx0 + (kx1 - kx0) * frac
+            local spyBase = kyB0 + (kyB1 - kyB0) * frac
+            local spy = spyBase - u * (mp and 36 or 22)
+            local sr = (1.3 + 1.1 * (1 - u)) * U
+            local sa = sin(pi * u) * spAlpha
+            local sc = (mp and sp % 2 == 0) and rgba(255, 232, 118, 0.86 * sa) or rgba(135, 246, 255, 0.86 * sa)
+            hud.disc(v.X(spx), v.Y(spy), sr * 1.7, sc)
+            hud.disc(v.X(spx), v.Y(spy), sr * 0.75, rgba(255, 255, 255, sa))
         end
     end
 
-    draw_stats(hud, v, f, an, dt, 162, 78)
+    -- 6. TEAM RESERVE INDICATORS (when Team / DP Battle has > 1 fighter)
+    if (f.count or 1) > 1 and f.members then
+        local tx = 14
+        for m = 1, min(f.count, 5) do
+            if m ~= (f.active or 1) then
+                local mem = f.members[m]
+                local alive = mem and (mem.hp or 0) > 0
+                local cTop = alive and rgba(135, 236, 255, 0.92) or rgba(52, 60, 74, 0.62)
+                local cBot = alive and rgba(42, 152, 238, 0.92) or rgba(28, 34, 44, 0.62)
+                slant_box(hud, v, tx, 156, tx + 14, 161.5, 3, cTop, cBot, rgba(8, 14, 24, 0.88), 0.9)
+                tx = tx + 18
+            end
+        end
+    end
+
+    -- 7. ACTIVE SUPER / ULTIMATE MOVE NAME LABEL (Matching "Super Kamehameha" in ref_00_00_2!)
+    local moveT = now - (an.moveAt or -10)
+    if an.moveName and moveT >= 0 and moveT < 2.4 then
+        local mA = moveT < 0.14 and (moveT / 0.14) or (moveT > 2.0 and (2.4 - moveT) / 0.4 or 1)
+        local mSlide = (1 - clamp01(moveT / 0.16)) * -20
+        local keepA = alphaAll
+        alphaAll = keepA * clamp01(mA)
+        local my = 158
+        hud.glow(v.X(96 + mSlide), v.Y(my - 6), 96 * U, rgba(96, 132, 255, 0.34), rgba(40, 60, 180, 0.0))
+        hud.text(v.X(16 + mSlide), v.Y(my), an.moveName,
+                 rgba(242, 246, 255, 1), 21 * U, right and "right" or "left", {
+            bottom = rgba(164, 188, 255, 1),
+            outline = rgba(26, 20, 64, 0.94), outline_size = 21 * U * 0.11, lean = 0.08, baseline = true,
+        })
+        alphaAll = keepA
+    end
+
+    -- 8. LIVE BUFF / DEBUFF STATUS BADGES & COMBO COUNTER
+    draw_stats(hud, v, f, an, dt, mp and 228 or 146, 62)
     draw_combo_sz(hud, v, f, an, now)
 end
 

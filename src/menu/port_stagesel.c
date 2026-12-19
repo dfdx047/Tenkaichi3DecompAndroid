@@ -866,7 +866,8 @@ static f32 Ss_Arena(s32 stage, f32 since) {
         sArenaStage = -1;
     }
     if (sArenaStage != stage) {
-        Ss_IsoTrimForArena(stage);
+        /* Keep visible carousel cards cached so switching to 3D never flashes blank cards. */
+        sArenaStage = -1;
     }
     if (!ChrView_PortStageFrame(stage)) {
         Ss_ArenaOff();
@@ -1624,8 +1625,9 @@ void PortStageSel_Draw(void) {
     s32 changed = sChangeMs > sBeginMs, stage = sStage, s;
     f32 win = 0.0f, l = 0.0f, fp, out, shake, flash;
 
+    /* Render 3D arena BEFORE enabling GS_WHOLE_ON so 3D perspective & depth stay clean and never glitch 2D overlays. */
     Port_GsMarker(GS_MUTE_OFF);
-    Port_GsMarker(GS_WHOLE_ON);
+    Port_GsMarker(GS_WHOLE_OFF);
     Ps_SetAnim(-1, -1, 0);
     Ps_SetShift(0.0f);
     Ss_Measure();
@@ -1650,6 +1652,7 @@ void PortStageSel_Draw(void) {
     {
         f32 dark = Ss_Arena(stage, changed ? since : t - 0.9f);
 
+        Port_GsMarker(GS_WHOLE_ON);
         if (dark < 0.0f) {
             Ss_Backdrop(stage, t);
             dark = changed ? 1.0f - Ss_Clamp(since / 0.22f) : 0.0f;

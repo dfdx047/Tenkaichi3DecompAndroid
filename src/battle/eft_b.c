@@ -849,11 +849,19 @@ void EftBubble_EmitCamera(s32 view) {
     Vec4 tmp;
     Mtx44 m;
     extern EftBView *BtlCam_GetNativeView(s32);
-    EftBView *v = BtlCam_GetNativeView(view);
+    EftBView *v;
     f32 x;
     f32 y;
     f32 size;
     s32 tex;
+
+    if (gBtlCam == NULL || gEftBubble == NULL) {
+        return;
+    }
+    v = BtlCam_GetNativeView(view);
+    if (v == NULL) {
+        return;
+    }
 
     Mtx_InverseRT(&m, &v->world2view2);
     Vec4_Scale(&pos, (Vec4 *)m.m[2], 10.0f);
@@ -881,7 +889,7 @@ void EftBubble_UpdateChrs(void) {
     EftBubbleChr *chr;
     s32 i;
 
-    if (Battle_GetWork()->flags & EFTB_BATTLE_PAUSE) {
+    if (gEftBubble == NULL || gEftBubble->chr == NULL || gBtlCam == NULL || (Battle_GetWork()->flags & EFTB_BATTLE_PAUSE)) {
         return;
     }
     chr = gEftBubble->chr;
@@ -918,6 +926,9 @@ void EftBubble_UpdateAmbient(void) {
     s32 views;
     s32 i;
 
+    if (gBtlCam == NULL || gEftBubble == NULL || gEftBubble->chr == NULL) {
+        return;
+    }
     if (Battle_GetWork()->flags & EFTB_BATTLE_PAUSE) {
         return;
     }
