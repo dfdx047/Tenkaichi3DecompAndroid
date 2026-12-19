@@ -28,8 +28,9 @@ sealed interface OnlineState {
 object OnlineStatus {
     private const val NET_VERSION = 6 // the online protocol's version (port/src/gs/net.c NET_VERSION)
     private const val DRNET_SIM = 1   // Dragon Net's simulation version (port/src/gs/net_dragon.h): v = NET_VERSION * 1000 + DRNET_SIM
-    /** Dragon Net (Android + Switch): VPS primary, with A -> B Worker failover matching port/src/gs/net_match.c. */
+    /** Dragon Net (Android + Switch): Worker A -> Supabase Friendly -> VPS -> Worker B failover matching port/src/gs/net_match.c. */
     const val DRAGON_VPS_URL = "https://dragonnetandroid.duckdns.org"
+    const val DRAGON_FRIENDLY_URL = "https://jeowmebvwxcqfbmcjqlf.supabase.co/functions/v1/bt3"
     const val DRAGON_URL = "https://mitigo-rooms.minetivacraft.workers.dev"
     const val DRAGON_URL_B = "https://dbt-nx-matchmaking.alexyt2021es.workers.dev"
     const val MODE = "net_mode" // the engine's setting: 0 Dragon Net (Android + Switch), 1 against PC
@@ -42,7 +43,7 @@ object OnlineStatus {
             ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
         val customB = runCatching { File(paths.root, "dragonnet_url_b.txt").readText().trim() }.getOrNull()
             ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
-        return listOfNotNull(DRAGON_VPS_URL, customA ?: DRAGON_URL, customB ?: DRAGON_URL_B).distinct()
+        return listOfNotNull(customA ?: DRAGON_URL, DRAGON_FRIENDLY_URL, DRAGON_VPS_URL, customB ?: DRAGON_URL_B).distinct()
     }
     const val DEFAULT_URL = "https://odd-surf-0af7.bt3decomp.workers.dev"
 

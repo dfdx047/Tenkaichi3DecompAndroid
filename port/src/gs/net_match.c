@@ -193,14 +193,15 @@ static int match_server_selector_active(void) {
            match_role_uses_matchmaking(sM.role);
 }
 
-static void match_server_urls(const char *urls[3]) {
-    urls[0] = MATCH_VPS_URL;
-    urls[1] = DrNet_Url();
-    urls[2] = DrNet_UrlB();
+static void match_server_urls(const char *urls[4]) {
+    urls[0] = DrNet_Url();
+    urls[1] = DRNET_FRIENDLY_URL;
+    urls[2] = MATCH_VPS_URL;
+    urls[3] = DrNet_UrlB();
 }
 
 static const char *match_server_active_url(void) {
-    const char *urls[3], *url;
+    const char *urls[4], *url;
     int day = utc_day();
     match_server_urls(urls);
     SDL_LockMutex(sMatchServerLock);
@@ -209,17 +210,20 @@ static const char *match_server_active_url(void) {
         sMatchServerFails = 0;
         sMatchServerDay = day;
     }
+    if (sMatchServerIndex < 0 || sMatchServerIndex >= 4 || urls[sMatchServerIndex][0] == '\0') {
+        sMatchServerIndex = 0;
+    }
     url = urls[sMatchServerIndex];
     SDL_UnlockMutex(sMatchServerLock);
     return url;
 }
 
 static void match_server_result(const char *base, int failed) {
-    const char *urls[3];
+    const char *urls[4];
     int i, day = utc_day();
     match_server_urls(urls);
-    for (i = 0; i < 3 && SDL_strcmp(base, urls[i]) != 0; i++) {}
-    if (i == 3) return;
+    for (i = 0; i < 4 && SDL_strcmp(base, urls[i]) != 0; i++) {}
+    if (i == 4) return;
     SDL_LockMutex(sMatchServerLock);
     if (sMatchServerDay != day) {
         sMatchServerIndex = 0;
@@ -227,11 +231,11 @@ static void match_server_result(const char *base, int failed) {
         sMatchServerDay = day;
     }
     if (!failed) {
+        sMatchServerIndex = i;
         sMatchServerFails = 0;
     } else if (i == sMatchServerIndex && ++sMatchServerFails >= DRNET_FAILS) {
-        /* VPS -> A -> B, and after B back to the VPS: no server is a dead end for the rest of the day */
-        sMatchServerIndex = (sMatchServerIndex + 1) % 3;
-        if (urls[sMatchServerIndex][0] == '\0') sMatchServerIndex = (sMatchServerIndex + 1) % 3; /* (no B set) */
+        sMatchServerIndex = (sMatchServerIndex + 1) % 4;
+        if (urls[sMatchServerIndex][0] == '\0') sMatchServerIndex = (sMatchServerIndex + 1) % 4;
         sMatchServerFails = 0;
     }
     SDL_UnlockMutex(sMatchServerLock);
@@ -839,15 +843,45 @@ static int http_post_to(const char *base, const char *what, const char *json, ch
     return http_post_to_ex(base, what, json, out, size, 1);
 }
 
+static int http_post_with_failover(char *base, size_t baseSz, const char *what, const char *json, char *out, size_t size) {
+    int ok = http_post_to_ex(base, what, json, out, size, 1);
+    int bad = !ok || out[0] != '{' || match_server_daily_limit(base, out) ||
+              SDL_strstr(out, "\"error\":\"version\"") != NULL ||
+              SDL_strstr(out, "\"error\":\"internal") != NULL;
+    if (!bad || !match_server_selector_active()) {
+        return ok;
+    }
+    /* Immediate failover across remaining Dragon Net servers so a dead VPS/Worker never blocks room creation */
+    const char *urls[4];
+    int i;
+    match_server_urls(urls);
+    for (i = 0; i < 4; i++) {
+        if (urls[i][0] == '\0' || SDL_strcmp(base, urls[i]) == 0) continue;
+        fprintf(stderr, "dragonnet: failover %s -> trying %s\n", what, urls[i]);
+        ok = http_post_to_ex(urls[i], what, json, out, size, 1);
+        bad = !ok || out[0] != '{' || match_server_daily_limit(urls[i], out) ||
+              SDL_strstr(out, "\"error\":\"version\"") != NULL ||
+              SDL_strstr(out, "\"error\":\"internal") != NULL;
+        if (!bad) {
+            SDL_strlcpy(base, urls[i], baseSz);
+            SDL_LockMutex(sM.lock);
+            SDL_strlcpy(sM.url, urls[i], sizeof(sM.url));
+            SDL_UnlockMutex(sM.lock);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int http_post(const char *what, const char *json, char *out, size_t size) {
     return http_post_to(NULL, what, json, out, size);
 }
-#define POSTB(w, j, o, s) http_post_to(base, (w), (j), (o), (s))
+#define POSTB(w, j, o, s) http_post_with_failover(base, sizeof(base), (w), (j), (o), (s))
 
 /* A code entered on Dragon Net may belong to the other region-independent Worker. Retry only code joins and
    spectator requests; keep the selected service in sM.url once the room is found so its later polls follow it. */
 static int retry_code_on_other_dragon_server(char *base, const char *what, const char *body, char *answer, size_t size) {
-    const char *urls[3];
+    const char *urls[4];
     char originalStack[2048], *original;
     int i;
     if (DrNet_Mode() != 0 || DrRanked_Active() ||
@@ -861,7 +895,7 @@ static int retry_code_on_other_dragon_server(char *base, const char *what, const
     if (original == NULL) return 0;
     SDL_memcpy(original, answer, size);
     match_server_urls(urls);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         if (SDL_strcmp(base, urls[i]) == 0 || urls[i][0] == '\0') continue;
         if (!http_post_to_ex(urls[i], what, body, answer, size, 0)) continue;
         if (SDL_strstr(answer, "\"peer\":") != NULL && SDL_strstr(answer, "\"error\"") == NULL) {
