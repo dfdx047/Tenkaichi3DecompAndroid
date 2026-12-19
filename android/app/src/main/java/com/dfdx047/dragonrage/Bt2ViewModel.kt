@@ -209,7 +209,34 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
         _runs.value = runs.listFiles()?.sortedByDescending { it.name }.orEmpty()
     }
 
-    // ---- the disc image
+    // ---- the disc image & non-blocking ISO verifier
+
+    private val _isoWarning = MutableStateFlow<com.dfdx047.dragonrage.data.IsoCheckResult.Warning?>(null)
+    val isoWarning: StateFlow<com.dfdx047.dragonrage.data.IsoCheckResult.Warning?> = _isoWarning.asStateFlow()
+
+    fun checkAndInstallIso(uri: Uri) {
+        if (installJob?.isActive == true) return
+        viewModelScope.launch {
+            val res = com.dfdx047.dragonrage.data.IsoVerifier.verify(
+                getApplication(), getApplication<Application>().contentResolver, uri, Game.BT2,
+            )
+            when (res) {
+                is com.dfdx047.dragonrage.data.IsoCheckResult.Ok -> {
+                    say(res.summary)
+                    installFromIso(uri)
+                }
+                is com.dfdx047.dragonrage.data.IsoCheckResult.Warning -> _isoWarning.value = res
+            }
+        }
+    }
+
+    fun confirmIsoWarning() {
+        val w = _isoWarning.value ?: return
+        _isoWarning.value = null
+        if (w.canContinue) installFromIso(w.uri)
+    }
+
+    fun dismissIsoWarning() { _isoWarning.value = null }
 
     fun installFromIso(uri: Uri) {
         if (installJob?.isActive == true) return

@@ -68,7 +68,8 @@ import com.dfdx047.dragonrage.ui.theme.TitleStyle
 fun Bt2HomeScreen(vm: Bt2ViewModel) {
     val install by vm.install.collectAsStateWithLifecycle()
     val bt2Settings by vm.settings.collectAsStateWithLifecycle()
-    val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.installFromIso(uri) }
+    val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.checkAndInstallIso(uri) }
+    val isoWarning by vm.isoWarning.collectAsStateWithLifecycle()
     val engineReplaced by vm.engineReplaced.collectAsStateWithLifecycle()
     var confirmRemove by remember { mutableStateOf(false) }
     val installed = install is InstallState.Installed
@@ -174,6 +175,25 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
             text = { Text(stringResource(R.string.bt2_remove_text)) },
             confirmButton = { TextButton(onClick = { confirmRemove = false; vm.removeImage() }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    isoWarning?.let { w ->
+        AlertDialog(
+            onDismissRequest = vm::dismissIsoWarning,
+            icon = { androidx.compose.material3.Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold) },
+            title = { Text(w.title) },
+            text = { Text(w.detail) },
+            confirmButton = {
+                if (w.canContinue) {
+                    androidx.compose.material3.Button(onClick = vm::confirmIsoWarning) { Text(stringResource(R.string.iso_continue_anyway)) }
+                } else {
+                    TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.close)) }
+                }
+            },
+            dismissButton = if (w.canContinue) {
+                { TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.cancel)) } }
+            } else null,
         )
     }
 }

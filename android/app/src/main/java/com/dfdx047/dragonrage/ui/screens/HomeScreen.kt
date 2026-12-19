@@ -100,8 +100,12 @@ fun HomeScreen(vm: AppViewModel) {
     val stages by vm.stages.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.installFromIso(uri)
+        if (uri != null) vm.checkAndInstallIso(uri)
     }
+    val verifyIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.verifyIsoOnly(uri)
+    }
+    val isoWarning by vm.isoWarning.collectAsStateWithLifecycle()
     var confirmRemove by remember { mutableStateOf(false) }
 
     Column(
@@ -185,7 +189,10 @@ fun HomeScreen(vm: AppViewModel) {
                             Hint(stringResource(R.string.game_data_modified), stringResource(R.string.game_data))
                         }
                     }
-                    TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.remove_game_data)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { verifyIso.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.verify_iso_btn)) }
+                        TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.remove_game_data)) }
+                    }
                 }
                 is InstallState.Failed -> {
                     Row(verticalAlignment = Alignment.Top) {
@@ -240,6 +247,25 @@ fun HomeScreen(vm: AppViewModel) {
             text = { Text(stringResource(R.string.remove_game_data_text)) },
             confirmButton = { TextButton(onClick = { confirmRemove = false; vm.removeGameData() }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    isoWarning?.let { w ->
+        AlertDialog(
+            onDismissRequest = vm::dismissIsoWarning,
+            icon = { Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold) },
+            title = { Text(w.title) },
+            text = { Text(w.detail) },
+            confirmButton = {
+                if (w.canContinue) {
+                    Button(onClick = vm::confirmIsoWarning) { Text(stringResource(R.string.iso_continue_anyway)) }
+                } else {
+                    TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.close)) }
+                }
+            },
+            dismissButton = if (w.canContinue) {
+                { TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.cancel)) } }
+            } else null,
         )
     }
 }

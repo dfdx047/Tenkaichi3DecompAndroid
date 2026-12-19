@@ -46,6 +46,8 @@ import com.dfdx047.dragonrage.data.OnlineStatus
 import com.dfdx047.dragonrage.data.LogExport
 import com.dfdx047.dragonrage.data.ImportResult
 import com.dfdx047.dragonrage.data.InstallState
+import com.dfdx047.dragonrage.data.IsoCheckResult
+import com.dfdx047.dragonrage.data.IsoVerifier
 import com.dfdx047.dragonrage.data.Mods
 import com.dfdx047.dragonrage.data.TexturePack
 import com.dfdx047.dragonrage.data.TexturePacks
@@ -519,7 +521,58 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         }
     }
 
-    // ---- game data
+    // ---- game data & non-blocking ISO verifier
+
+    private val _isoWarning = MutableStateFlow<IsoCheckResult.Warning?>(null)
+    val isoWarning: StateFlow<IsoCheckResult.Warning?> = _isoWarning.asStateFlow()
+
+    fun checkAndInstallIso(uri: Uri) {
+        if (installJob?.isActive == true) return
+        viewModelScope.launch {
+            _busy.value = Busy(str(R.string.step_checking), str(R.string.detail_finding))
+            val res = try {
+                IsoVerifier.verify(getApplication(), resolver, uri, game)
+            } finally {
+                _busy.value = null
+            }
+            when (res) {
+                is IsoCheckResult.Ok -> {
+                    diary.info("iso", "verifier ok: ${res.summary}")
+                    say(res.summary)
+                    installFromIso(uri)
+                }
+                is IsoCheckResult.Warning -> {
+                    diary.warn("iso", "verifier warning: ${res.title} — ${res.detail}")
+                    _isoWarning.value = res
+                }
+            }
+        }
+    }
+
+    fun verifyIsoOnly(uri: Uri) {
+        viewModelScope.launch {
+            _busy.value = Busy(str(R.string.step_checking), str(R.string.detail_finding))
+            val res = try {
+                IsoVerifier.verify(getApplication(), resolver, uri, game)
+            } finally {
+                _busy.value = null
+            }
+            when (res) {
+                is IsoCheckResult.Ok -> say("ISO verificada: ${res.summary}")
+                is IsoCheckResult.Warning -> _isoWarning.value = res
+            }
+        }
+    }
+
+    fun confirmIsoWarning() {
+        val w = _isoWarning.value ?: return
+        _isoWarning.value = null
+        if (w.canContinue) installFromIso(w.uri)
+    }
+
+    fun dismissIsoWarning() {
+        _isoWarning.value = null
+    }
 
     fun installFromIso(uri: Uri) {
         if (installJob?.isActive == true) return
@@ -585,10 +638,14 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     // ---- texture packs
 
-    fun importTexturePack(uri: Uri) = work(str(R.string.busy_import_pack)) {
+    fun freeSpaceBytes(): Long = packs.freeSpaceBytes()
+
+    fun importTexturePack(uri: Uri) = importTexturePacks(listOf(uri))
+
+    fun importTexturePacks(uris: List<Uri>) = work(str(R.string.busy_import_pack)) {
         try {
-            diary.info("textures", "import: ${ActivityLog.describe(resolver, uri)}")
-            val p = packs.import(uri) { setDetail(it) }
+            diary.info("textures", "import (${uris.size} file(s)): ${uris.joinToString { ActivityLog.describe(resolver, it) }}")
+            val p = packs.importMany(uris) { setDetail(it) }
             _packs.value = packs.list()
             diary.info("textures", "installed: ${p.name}, ${p.textures} textures")
             say(str(R.string.msg_pack_installed, p.name, p.textures))
@@ -596,6 +653,47 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             throw e
         } catch (e: Exception) {
             texFailed(e)
+        }
+    }
+
+    /** Downloads a multi-part split texture archive (e.g. BT4-HD-Light-v1.0.zip.001 + .002), extracts it, and deletes temp parts. */
+    fun downloadSplitTexturePack(urls: List<String>, name: String, requiredBytes: Long) {
+        if (urls.isEmpty() || urls.any { !it.trim().startsWith("https://") }) {
+            say(str(R.string.err_https_only))
+            return
+        }
+        work(str(R.string.busy_download_pack)) {
+            val free = packs.freeSpaceBytes()
+            if (requiredBytes > 0L && free < requiredBytes) {
+                texFailed(IllegalArgumentException(str(R.string.err_no_space, formatBytes(requiredBytes), formatBytes(free))))
+                return@work
+            }
+            val dir = File(paths.temp, "split-${System.currentTimeMillis()}").apply { mkdirs() }
+            val parts = mutableListOf<File>()
+            try {
+                try {
+                    urls.forEachIndexed { idx, rawUrl ->
+                        val u = rawUrl.trim()
+                        val partFile = File(dir, "%s.zip.%03d".format(java.util.Locale.ROOT, name.replace(' ', '_'), idx + 1))
+                        Net.download(u, partFile) { done, total ->
+                            val prefix = "Parte ${idx + 1}/${urls.size}: "
+                            setDetail(prefix + str(R.string.progress_downloading, formatBytes(done)) + if (total > 0) " / ${formatBytes(total)}" else "")
+                        }
+                        diary.info("textures", "downloaded part ${idx + 1}/${urls.size} (${partFile.length()} bytes) from $u")
+                        parts += partFile
+                    }
+                    val p = packs.importSplitFiles(name, parts) { d -> setDetail(d) }
+                    _packs.value = packs.list()
+                    diary.info("textures", "installed split pack: ${p.name}, ${p.textures} textures")
+                    say(str(R.string.msg_pack_installed, p.name, p.textures))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    texFailed(e)
+                }
+            } finally {
+                dir.deleteRecursively()
+            }
         }
     }
 
