@@ -386,6 +386,14 @@ private fun AboutCard(vm: AppViewModel) {
                 Text(stringResource(R.string.check_updates))
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = vm::reopenOnboarding) {
+                Text(stringResource(R.string.onboarding_reopen_btn))
+            }
+            OutlinedButton(onClick = vm::testUpdateNotification) {
+                Text(stringResource(R.string.notif_update_test_btn))
+            }
+        }
         var licences by remember { mutableStateOf<List<String>?>(null) }
         val context = LocalContext.current
         TextButton(onClick = {

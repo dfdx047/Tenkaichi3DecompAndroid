@@ -52,6 +52,7 @@ import com.dfdx047.dragonrage.data.Mods
 import com.dfdx047.dragonrage.data.TexturePack
 import com.dfdx047.dragonrage.data.TexturePacks
 import com.dfdx047.dragonrage.data.UiPrefs
+import com.dfdx047.dragonrage.data.UpdateNotifier
 import com.dfdx047.dragonrage.engine.EngineBridge
 import com.dfdx047.dragonrage.touch.TouchConfig
 import com.dfdx047.dragonrage.touch.TouchStore
@@ -779,10 +780,44 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 else diary.warn("update", "check failed: ${it.javaClass.simpleName}: ${it.message}")
             }
             // (the version only: the whole UpdateInfo carries the release notes, ~115 lines a start, and filled the exported diary)
-            if (info != null) diary.info("update", "available: ${info.version}${if (info.nightly) " (nightly)" else ""}, ${info.size} bytes")
+            if (info != null) {
+                diary.info("update", "available: ${info.version}${if (info.nightly) " (nightly)" else ""}, ${info.size} bytes")
+                UpdateNotifier.notifyUpdateAvailable(getApplication(), info.version)
+            }
             _update.value = if (info != null) UpdateState.Available(info) else UpdateState.Idle
             if (manual && info == null) say(str(if (r.isSuccess) R.string.update_none else R.string.update_check_failed))
         }
+    }
+
+    fun applyOnboardingHardware(isSnapdragon: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        if (isSnapdragon) {
+            settings.set(EngineSettings.RENDERER, 0) // Vulkan
+            settings.set(EngineSettings.SCALE, 2)
+            settings.set(EngineSettings.SCALE4, 8)
+            settings.set(EngineSettings.ZERO_FG, 2)
+            settings.set(EngineSettings.ZERO_FG_PROFILE, 1) // Balanced
+            settings.set(EngineSettings.INTERP, 0)
+            diary.info("onboarding", "applied Snapdragon/Adreno defaults (Vulkan, 2x, ZeroFG 2x Balanced)")
+            say("Perfil Snapdragon (Adreno) aplicado: Vulkan + ZeroFG 2.0 Equilibrado.")
+        } else {
+            settings.set(EngineSettings.RENDERER, 1) // OpenGL ES (stable on Mali)
+            settings.set(EngineSettings.SCALE, 1)
+            settings.set(EngineSettings.SCALE4, 4)
+            settings.set(EngineSettings.ZERO_FG, 2)
+            settings.set(EngineSettings.ZERO_FG_PROFILE, 0) // Performance
+            settings.set(EngineSettings.INTERP, 0)
+            diary.info("onboarding", "applied Mali defaults (OpenGL ES, 1x, ZeroFG 2x Performance)")
+            say("Perfil Mali/Exynos aplicado: OpenGL ES estável + ZeroFG 2.0 Desempenho.")
+        }
+        _settings.value = settings.snapshot()
+    }
+
+    fun reopenOnboarding() = ui.setOnboardingDone(false)
+    fun finishOnboarding() = ui.setOnboardingDone(true)
+
+    fun testUpdateNotification() {
+        val posted = UpdateNotifier.notifyUpdateAvailable(getApplication(), BuildConfig.VERSION_NAME)
+        say(if (posted) "Notificação de atualização enviada para a barra do Android!" else "Ative a permissão de notificações do Android para receber avisos de atualização.")
     }
 
     fun dismissUpdate() {

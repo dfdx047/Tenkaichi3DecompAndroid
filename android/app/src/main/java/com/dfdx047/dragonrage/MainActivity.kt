@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
@@ -99,7 +100,10 @@ import com.dfdx047.dragonrage.ui.components.ScreenTitle
 import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
 import com.dfdx047.dragonrage.ui.components.glyphsFor
 import com.dfdx047.dragonrage.ui.screens.Bt2SavesScreen
+import com.dfdx047.dragonrage.ui.screens.AchievementsScreen
+import com.dfdx047.dragonrage.ui.screens.AchievementCornerOverlay
 import com.dfdx047.dragonrage.ui.screens.CheatsScreen
+import com.dfdx047.dragonrage.ui.screens.OnboardingWizardDialog
 import com.dfdx047.dragonrage.ui.screens.ControlsScreen
 import com.dfdx047.dragonrage.ui.screens.DebugScreen
 import com.dfdx047.dragonrage.ui.screens.DriversScreen
@@ -150,6 +154,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         uiPrefs = UiPrefs.get(this)
         launcherAudio = LauncherAudio.get(this)
+        com.dfdx047.dragonrage.data.UpdateNotifier.ensureChannel(this)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            !com.dfdx047.dragonrage.data.UpdateNotifier.hasPermission(this)
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7002)
+        }
 
         setContent {
             // Welcome screen first (which game), then that game's pages with its own view model, folder, theme and music
@@ -429,6 +439,7 @@ private enum class Dest(val route: String, val label: Int, val icon: ImageVector
     MORE("more", R.string.nav_more, Icons.Rounded.GridView, main = true),
     TEXTURES("textures", R.string.nav_textures, Icons.Rounded.Texture, main = false, info = R.string.more_textures),
     MODS("mods", R.string.nav_mods, Icons.Rounded.Extension, main = false, bt4 = false, info = R.string.more_mods),
+    ACHIEVEMENTS("achievements", R.string.nav_achievements, Icons.Rounded.EmojiEvents, main = false, info = R.string.more_achievements),
     CHEATS("cheats", R.string.nav_cheats, Icons.Rounded.LockOpen, main = false, bt4 = false, info = R.string.more_cheats),
     SAVES("saves", R.string.nav_saves, Icons.Rounded.Save, main = false, info = R.string.more_saves),
     SETTINGS("settings", R.string.nav_settings, Icons.Rounded.Settings, main = false, info = R.string.more_settings),
@@ -442,10 +453,19 @@ private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val ui by vm.uiState.collectAsStateWithLifecycle()
+    val gpuName by vm.gpuName.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
     // files may have been changed from outside (file manager, adb) while the app was in the background
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshAll(); vm.resumeUpdate(); vm.checkLastRun() }
+    if (!ui.onboardingDone) {
+        OnboardingWizardDialog(
+            detectedGpu = gpuName,
+            onSelectHardware = { snap -> vm.applyOnboardingHardware(snap) },
+            onFinish = { vm.finishOnboarding() },
+        )
+    }
     UpdateDialog(vm)
     SelectStyleDialog(vm)
     LastRunDialog(vm)
@@ -466,6 +486,7 @@ private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
         composable(Dest.MORE.route) { MoreScreen(pages) { nav.navigate(it.route) { launchSingleTop = true } } }
         composable(Dest.TEXTURES.route) { TexturesScreen(vm) }
         composable(Dest.MODS.route) { ModsScreen(vm) }
+        composable(Dest.ACHIEVEMENTS.route) { AchievementsScreen(vm.game) }
         composable(Dest.CHEATS.route) { CheatsScreen(vm) }
         composable(Dest.SAVES.route) { SavesScreen(vm) }
         composable(Dest.SETTINGS.route) { SettingsScreen(vm) }
@@ -501,6 +522,7 @@ private fun Bt2App(bt2: Bt2ViewModel, onSwitchGame: () -> Unit) {
         composable(Dest.MORE.route) { MoreScreen(pages) { nav.navigate(it.route) { launchSingleTop = true } } }
         composable(Dest.TEXTURES.route) { Bt2TexturesScreen(bt2) }
         composable(Dest.MODS.route) { Bt2ModsScreen() }
+        composable(Dest.ACHIEVEMENTS.route) { AchievementsScreen(Game.BT2) }
         composable(Dest.CHEATS.route) { Bt2CheatsScreen(bt2) }
         composable(Dest.SAVES.route) { Bt2SavesScreen(bt2) }
         composable(Dest.SETTINGS.route) { Bt2SettingsScreen(bt2) }
@@ -637,6 +659,7 @@ private fun GameShell(
                         modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
                         builder = graph,
                     )
+                    AchievementCornerOverlay(Modifier.align(Alignment.TopEnd))
                     GamepadHintBar(
                         hints = hints,
                         modifier = Modifier

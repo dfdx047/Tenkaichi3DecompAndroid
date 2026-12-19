@@ -32,6 +32,7 @@ data class UiState(
     val sfxEnabled: Boolean = true,
     val sfxVolume: Int = 55,
     val welcomeAnim: WelcomeAnimMode = WelcomeAnimMode.DEFAULT_WITH_RARE,
+    val onboardingDone: Boolean = false,
 )
 
 /** The launcher's own look, audio, and controller navigation settings, kept apart from engine settings. */
@@ -63,6 +64,7 @@ class UiPrefs private constructor(context: Context) {
         sfxEnabled = prefs.getBoolean("sfx_enabled", true),
         sfxVolume = prefs.getInt("sfx_volume", 55).coerceIn(0, 100),
         welcomeAnim = readEnum("welcome_anim", WelcomeAnimMode.DEFAULT_WITH_RARE) { WelcomeAnimMode.valueOf(it) },
+        onboardingDone = prefs.getBoolean("onboarding_done", false),
     )
 
     private fun update(edit: android.content.SharedPreferences.Editor.() -> Unit, next: UiState.() -> UiState) {
@@ -83,6 +85,7 @@ class UiPrefs private constructor(context: Context) {
     fun setSfxEnabled(on: Boolean) = update({ putBoolean("sfx_enabled", on) }) { copy(sfxEnabled = on) }
     fun setSfxVolume(vol: Int) = update({ putInt("sfx_volume", vol.coerceIn(0, 100)) }) { copy(sfxVolume = vol.coerceIn(0, 100)) }
     fun setWelcomeAnim(mode: WelcomeAnimMode) = update({ putString("welcome_anim", mode.name) }) { copy(welcomeAnim = mode) }
+    fun setOnboardingDone(done: Boolean) = update({ putBoolean("onboarding_done", done) }) { copy(onboardingDone = done) }
 
     /** The game chosen last on the welcome screen (Game.id). */
     val game: Game get() = Game.of(prefs.getString("game", null))

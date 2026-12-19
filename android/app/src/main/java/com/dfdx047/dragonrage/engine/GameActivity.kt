@@ -159,6 +159,72 @@ open class GameActivity : SDLActivity() {
                 if (rate > 30) applyPreferredRefreshRate(rate)
             }
         }
+        // Phase 7: RetroAchievements in-game corner unlock banner + chime SFX
+        handler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                val ra = com.dfdx047.dragonrage.data.RetroAchievements.get(this)
+                val unlocked = ra.unlock(game, when (game) {
+                    com.dfdx047.dragonrage.data.Game.BT2 -> 201
+                    com.dfdx047.dragonrage.data.Game.BT3 -> 301
+                    com.dfdx047.dragonrage.data.Game.BT4 -> 401
+                }, playSound = true)
+                if (unlocked != null) showInGameAchievementToast(unlocked)
+            }
+        }, 5500)
+    }
+
+    /** Displays an animated golden RetroAchievements corner banner inside the live game window. */
+    fun showInGameAchievementToast(a: com.dfdx047.dragonrage.data.Achievement) {
+        handler.post {
+            val root = mLayout ?: (window?.decorView as? ViewGroup) ?: return@post
+            val dp = resources.displayMetrics.density
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((14 * dp).toInt(), (9 * dp).toInt(), (14 * dp).toInt(), (9 * dp).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xF0161A2E.toInt())
+                    setStroke((2 * dp).toInt(), 0xFFFFD54F.toInt())
+                    cornerRadius = 12f * dp
+                }
+                elevation = 24f * dp
+            }
+            box.addView(TextView(this).apply {
+                text = "★ CONQUISTA DESBLOQUEADA · +${a.points} PTS"
+                setTextColor(0xFFFFD54F.toInt())
+                textSize = 10f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            box.addView(TextView(this).apply {
+                text = a.title
+                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            box.addView(TextView(this).apply {
+                text = a.description
+                setTextColor(0xFFD0D6E8.toInt())
+                textSize = 11f
+            })
+            val lp = android.widget.RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
+                addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                topMargin = (14 * dp).toInt()
+                rightMargin = (14 * dp).toInt()
+            }
+            box.translationX = 280f * dp
+            box.alpha = 0f
+            root.addView(box, lp)
+            box.bringToFront()
+            box.animate().translationX(0f).alpha(1f).setDuration(320).start()
+            handler.postDelayed({
+                box.animate().translationX(280f * dp).alpha(0f).setDuration(300).withEndAction {
+                    runCatching { root.removeView(box) }
+                }.start()
+            }, 4600)
+        }
     }
 
     /** The pictures a second BT3 and BT4 show: Smooth motion 60/120/240 (interp 1..3), ZeroFG 2x..4x of 30 (they
