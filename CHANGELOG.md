@@ -1,3 +1,88 @@
+# Dragon Rage 1.2.0
+
+**Major quality-of-life, performance, and feature update — for all three native games (Budokai Tenkaichi 3, 4 and 2) on Android arm64.**
+Installs cleanly over 1.1.x, 1.0.x, 0.9.0 and 0.8.x without uninstalling: all saves, settings, controls, mods and imported games stay intact.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/rebuild_hud_perf_bt3.jpg" alt="BT3 Rebuild HUD and Unified Draggable Performance Overlay in Dragon Rage 1.2.0" width="96%">
+</p>
+
+You need your own disc image (`.iso`) for each game:
+- **Budokai Tenkaichi 3**: USA release, `SLUS-21678`.
+- **Budokai Tenkaichi 4**: Team BT4's mod, **Beta 14 Rev2**, in **English or Spanish** (`SLUS-219.78`).
+- **Budokai Tenkaichi 2**: USA release, `SLUS-21441`.
+
+---
+
+## Native ARM64 NEON HD Texture Extractor (`.rar`, `.zip`, `.zip.001 + .002`) & Delete All Button
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/textures_neon_progress.jpg" alt="Native ARM64 NEON texture extractor with crash-safe resume on BT4" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/textures_bt4_delete_all.jpg" alt="Textures screen with free storage and Delete All Textures button" width="49%">
+</p>
+
+- **New native C++ extractor (`libtexfast.so`) with ARM64 NEON + hardware IEEE 802.3 CRC32 + multi-threading**: dramatically speeds up massive HD texture pack installs on mobile (over **300 MB/s** decompression throughput on Snapdragon 865).
+- **Direct native `.rar` (RAR4 & RAR5) and Split-ZIP (`.zip.001 + .zip.002`) support**: import the official **BT3 HD pack (`.rar`, 18,704 textures)** and the 2-part **BT4 pack (`BT4-HD-Light-v1.0.zip.001 + .002`, 48,739 textures)** directly inside Dragon Rage with no external unpacker needed.
+- **Crash-safe automatic resume + final integrity verification**: atomic writes (`.part → rename`) ensure exiting mid-extraction never corrupts files. Re-selecting the archive skips already-valid textures (size + `DDS`/`PNG` header), repairs/extracts only missing entries, and runs a final integrity check before completing.
+- **New "Delete all textures" button** right inside the **Available storage** card (BT3 & BT4), displaying total occupied space and wiping all installed packs, unfinished `.unpacking_*` folders, and temporary import cache after confirmation.
+- **Streamlined Textures layout**: **Available storage** at the top → **Use texture packs** switch right below → official direct download + clear guide explaining multi-selection of `.zip.001 + .zip.002` in BT4 (removed legacy manual URL cards).
+
+## Unified Customizable, Draggable & Theme-Synced Performance Overlay (BT3, BT4 & BT2)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/perf_overlay_bt4_synced.jpg" alt="Performance overlay synced to BT4 SSB Cyan and Violet theme" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/perf_drawer_bt4.jpg" alt="Individual Performance Overlay metric toggles inside the BT4 in-game drawer" width="49%">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/perf_settings_bt2.jpg" alt="Global Performance Meter settings in the BT2 launcher" width="66%">
+</p>
+
+- **Fully customizable** with independent toggles for every metric: **FPS & game speed (%)**, **CPU usage (%)**, **CPU temperature (°C)**, **GPU usage (%)**, **GPU temperature (°C)**, **Battery level (%)**, and **Battery temperature (°C)**.
+- **Freely draggable anywhere on screen** during gameplay (plus a 1-tap **Reset overlay position** button in both the launcher and in-game menu).
+- **Real-time global multi-process sync across all 3 games (BT3, BT4 & BT2) and the Launcher**: toggling any metric or dragging the overlay in-game immediately updates the global settings shared by the launcher and all three engines.
+- **Matches the active Launcher theme automatically**: adapts seamlessly to each game's **default Dark/Light theme** (BT3 Orange/Gold, BT4 SSB Cyan/Violet, BT2 Scouter Green) as well as **Android 12+ Material You** dynamic colors.
+
+## Live Online Server Status + Global Player Count (BT3, BT4 & BT2) & CrossPlay
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/online_status_bt3.jpg" alt="Live online server status on BT3 Home" width="32%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/online_status_bt4.jpg" alt="Live online server status and player count on BT4 Home" width="32%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/online_status_bt2.jpg" alt="Live global online status on BT2 Home" width="32%">
+</p>
+
+- **Live status badge on all 3 Home screens** (green **`SERVER ONLINE`** / red **`SERVER OFFLINE`**) showing the **total global online player count** across reachable queues/rooms.
+- **PC ↔ Android CrossPlay** in BT3 & BT4 with full EN/PT/ES localization, fixed 3D character-select rollback/desync crashes against PC, and **instant Dragon Net failover**.
+- **Redesigned Online hubs**: updated **Tenkaichi Budokai Online (TBO)** in BT3 (Time Nest backdrop) and redesigned **BT4 Online** (Planet Vegeta + seamless Bardock loop + clean trilingual Profile screen).
+
+## New Battle HUDs, Rebuild Character Select & Cinema Stage Select
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/hud_selector_launcher.jpg" alt="Visual HUD and Character Select style picker in the launcher" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/rebuild_charsel_costume.jpg" alt="Rebuild Character Select with Costume panel clear of the 3D fighter" width="49%">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/stagesel_cinema.jpg" alt="Flicker-free 60 FPS Cinema Stage Select" width="66%">
+</p>
+
+- **Visual HUD style selector in the Launcher**: pick between **Original (PS2)**, **Sparking! ZERO** (angled bars with aligned character portraits), and **BT3 Rebuild** (metallic hex timer, fixed Ki scale, charge wave FX, and dedicated **SPARKING! / MAX POWER!** buildup indicator).
+- **Fixed & optimized Rebuild Character Select (BT3 & BT4)**: crisp high-resolution roster icons, stable 60 FPS without crashes when browsing, and **repositioned Costume / Customization panel** so the 3D fighter model stays 100% visible while picking outfits.
+- **Flicker-free Cinema / 3D Arena Stage Select**: expanded preview cache (`4 → 8` slots) completely eliminating scroll crashes and flashing/swapping stage thumbnails.
+- **Sparking! ZERO battle camera**, **ZeroFG v1.3** (with **Performance / Balanced / Quality** profiles), and **Smooth Motion (3D 60/120/240 FPS interpolation)** all available side-by-side across BT3, BT4 and BT2.
+
+## Full Mods System for BT3 & BT4 + Official `lua_scripts/` + Music Converter
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/mods_bt4_scripts.jpg" alt="Independent BT4 Mods screen with Lua Scripts guide and GitHub download button" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/drivers_top_fallback.jpg" alt="Redesigned Drivers screen with active driver at top and live fallback alert" width="49%">
+</p>
+
+- **Independent Mods tab now available in BT4 too** (right below Textures), kept completely separate from BT3, covering **Characters, Stages, Music, Lua Scripts, and Files**.
+- **Official [`lua_scripts/`](https://github.com/dfdx047/Tenkaichi3DecompAndroid/tree/main/lua_scripts) repository folder + 1-tap download button** inside the **Scripts** tab, full interactive guides on every Mods screen (portrait & landscape), and fixed Android PNG loading for Lua mods.
+- **Built-in audio converter (`.mp3`, `.wav`, `.m4a`, `.opus`, `.flac` → CRI ADX)** so any custom track can be installed straight from your phone without buzzing/beeping audio.
+
+## Drivers, Direct Menu Touch, RetroAchievements & Onboarding
+- **Upgraded Drivers screen**: **Active driver** and **Downloaded drivers** moved to the top, **automatic activation upon download**, and **live Fallback detection** alerting immediately if a custom GPU driver failed to load and fell back to the system driver.
+- **Native touch navigation in menus** (BT3 & BT4) + top-right **Back** chip (visible only in menus, clear of controller hints).
+- **RetroAchievements** (Achievements tab + golden in-game unlock banner with sound), **interactive Onboarding wizard** (Snapdragon vs Mali auto-profiling), and Android update notifications.
+- **ISO integrity checker** plus GPU stability/VRAM/stencil optimizations restoring smooth performance across entry-level and Snapdragon 865 devices.
+
+---
+
 # Dragon Rage 1.1.0
 
 **Largest Dragon Rage update yet — for all three native games (Budokai Tenkaichi 3, 4 and 2) on Android arm64.**

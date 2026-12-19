@@ -76,5 +76,13 @@ port/matchmaking-node/node_modules/
 android/app/dragonrage-test.jks
 bt4/docs/AUDITORIA*
 
+# pastas locais de validação, testes de mods e objetos intermediários de build
+/verify_final/
+/mods-teste/
+/bt4/android/
+/third_party/unrar_build_arm64/
+/scripts/validate_*.py
+/scripts/build_test_mods.py
+
 # the stage select's pictures: made from the disc (previas-mapas-scouter/arte_jogo.py), never committed
 port/tbo/ui/stg_*.png
