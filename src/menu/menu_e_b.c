@@ -1146,7 +1146,7 @@ void TeamSel_Init(s32 section) {
             }
         }
     }
-    if (!StgGrid_IsSelectable(gTeamSel->stageIds, gTsProgress->stageCell)) {
+    if (gTsProgress->stageCell < 0 || gTsProgress->stageCell >= gTeamSel->stageCount || !StgGrid_IsSelectable(gTeamSel->stageIds, gTsProgress->stageCell)) {
         gTsProgress->stageCell = 0;
         gTeamSel->stage->col = 0;
         gTeamSel->stage->row = 0;
@@ -1299,13 +1299,13 @@ void TeamSel_Term(void) {
 #define TEAMSEL_PORT_STAGE() ((gTeamSel->flags & (TEAMSEL_STAGE | TEAMSEL_LEAVING)) != 0)
 #include "menu/port_stagesel.h"
 
-/* The stage and music choice as the new screen sees it (menu/port_stagesel.c), once a frame; not in a Tag Team session
-   (the user, 2026-11-29: the team battles yes, Tag Team no). */
+/* The stage and music choice as the new screen sees it (menu/port_stagesel.c), once a frame (team battles and Tag
+   Team). */
 static void TeamSel_PortStageFrame(void) {
     extern int Port_NetActive(void);
     SsView s;
 
-    if (!TEAMSEL_PORT_STAGE() || TagSession_Selected() || !PortStageSel_UsesNew()) {
+    if (!TEAMSEL_PORT_STAGE() || !PortStageSel_UsesNew()) {
         PortStageSel_Off();
         return;
     }
@@ -1321,6 +1321,39 @@ static void TeamSel_PortStageFrame(void) {
     s.bgmPlaying = gTeamSel->stage->bgm; /* (and the entry chosen) */
     s.leaving = (gTeamSel->flags & TEAMSEL_LEAVING) != 0;
     s.online = Port_NetActive() || Port_NetSession();
+    s.noMusic = TagSession_Selected() && TagSession_Mode() == TAG_MODE_GAUNTLET;
+    {
+        s32 k, i;
+
+        for (k = 0; k < 2; k++) {
+            s32 n = gTeamSel->side[k]->memberCount, m = 0;
+
+            memset(s.team[k], 0, sizeof(s.team[k]));
+            for (i = 0; i < n && i < 5; i++) {
+                s32 chara = gTsProgress->team[k].member[i].chara, sk = sTsMemberSkin[k][i];
+                s32 code = sk >= 0 ? PORT_SKIN_CODE(sk, 0) : 0;
+
+                if (chara < 0) {
+                    continue;
+                }
+                s.team[k][m].file = chara >= TS_RANDOM ? -1 : sk >= 0 ? Port_SkinFile(chara, code, 10, 0) : chara + TS_FACE_FILE;
+                PortCharSel_Name(s.team[k][m].name, sizeof(s.team[k][m].name), gTeamSel->nameText, chara, code, k);
+                m++;
+            }
+            if (m == 0) {
+                s.team[k][0].file = -1;
+                m = 1;
+            }
+            s.teamCount[k] = m;
+        }
+        if (s.teamCount[0] > 1 || s.teamCount[1] > 1) {
+            s.role[0] = SS_ROLE_TEAM1;
+            s.role[1] = SS_ROLE_TEAM2;
+        } else {
+            s.role[0] = gTeamSel->players == 2 ? SS_ROLE_CPU : SS_ROLE_P1;
+            s.role[1] = gTeamSel->players == 1 ? SS_ROLE_P2 : SS_ROLE_CPU;
+        }
+    }
     PortStageSel_Frame(&s);
 }
 
@@ -1347,6 +1380,22 @@ static void TeamSel_PortFill(CsView *v, s32 side) {
     v->customRow = m->customRow;
     v->chara = s->chara;
     v->color = m->color;
+    {
+        s32 sk = s->state == PORT_TS_ZW ? sTsZwHover[side] : sTsZwPick[side];
+
+        if (sk < 0 && s->cur >= 0 && s->cur < 5 && s->state == TEAMSEL_ST_TEAM) {
+            sk = sTsMemberSkin[side][s->cur];
+        } else if (sk < 0 && s->cur == TS_CUR_MENU && s->state == TEAMSEL_ST_TEAM) {
+            sk = sTsMemberSkin[side][0];
+        }
+        if (sk >= 0) {
+            v->chara = Port_SkinChara(sk);
+            v->color = PORT_SKIN_CODE(sk, s->state == PORT_TS_ZW ? 0 : m->color);
+        } else if (s->state == TEAMSEL_ST_GRID && s->chara == TS_ZW && sTsZwCount > 0) {
+            v->chara = Port_SkinChara(sTsZwSkin[0]);
+            v->color = PORT_SKIN_CODE(sTsZwSkin[0], 0);
+        }
+    }
     v->plate = m->plate;
     v->colorCount = gTeamSel->colorCount[side];
     v->plateCount = gTeamSel->plateCount[side];
@@ -1848,6 +1897,8 @@ void TeamSel_Draw(void) {
         return;
     }
     if (PortStageSel_Shown()) { /* the stage and music choice: the new screen */
+        gUiNameIdx = -1;
+        gUiSongIdx = -1;
         Font_FlushAll();
         PortStageSel_Draw();
         return;
@@ -1969,7 +2020,9 @@ static void TeamSel_PortStageStep(s32 dir) {
     }
     TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
     gTeamSel->stage->stage = gTeamSel->stageIds[idx];
-    TeamSel_RequestStage();
+    if (!PortStageSel_Shown()) {
+        TeamSel_RequestStage();
+    }
 }
 static u32 TeamSel_NavRepeat(s32 p) {
     extern int Port_NetActive(void);
@@ -2045,7 +2098,7 @@ f32 TeamSel_Input(s32 *result) {
                     Snd_PlaySe(2, dir < 0 ? 2 : 1);
                     break;
                 }
-                if (!Port_NetActive() && (gPad[0].gamePressed & 0x800)) {
+                if (!Port_NetActive() && !(TagSession_Selected() && TagSession_Mode() == TAG_MODE_GAUNTLET) && (gPad[0].gamePressed & 0x800)) {
                     gTeamSel->stage->mask = 0;
                     TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_ok");
                     Flash_GotoLabel(&gTeamSel->flash[0], "fl_bgm", 1);

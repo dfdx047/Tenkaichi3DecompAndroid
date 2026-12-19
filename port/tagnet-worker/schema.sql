@@ -43,3 +43,10 @@ CREATE TABLE IF NOT EXISTS tag_quick (
     role INTEGER
 );
 CREATE INDEX IF NOT EXISTS tag_quick_wait ON tag_quick (v, code, created);
+CREATE TABLE IF NOT EXISTS tag_limits (
+    slot INTEGER NOT NULL,
+    what TEXT NOT NULL,
+    who TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (slot, what, who)
+);

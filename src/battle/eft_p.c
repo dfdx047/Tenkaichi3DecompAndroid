@@ -106,6 +106,11 @@ extern void *D_002C3B38[];
 
 u32 EftDiscMgr_WorkSize(void) { return (sizeof(EftDiscMgr)+15)&~15; }
 
+/* A CrossPlay match (port/src/gs/net.c): the PC program simulates the same fight with the disc's own list of discs
+   (20 of them, the first one unlinked at each end and given each throw's hit parameters), so this copy must too. */
+extern int Port_NetPcRules(void);
+s32 EftDiscMgr_Capacity(void) { return Port_NetPcRules() ? 20 : EFT_DISC_CAPACITY; }
+
 /* Discs can finish out of order after hitting different opponents. Removing
    the head for every completion can leave a dead task in this owner's list. */
 static void EftDiscMgr_Unlink(s32 objId,EftPTask *task) {
@@ -191,7 +196,11 @@ void EftDisc_Term(EftPTask *task) {
     if (w->flags & EFT_DISC_PIECE) {
         EftEmit_TermState(arg->set, w->emit);
     } else if (arg->kind < 2) {
-        EftDiscMgr_Unlink(arg->objId,task);
+        if (Port_NetPcRules()) {
+            EftDiscMgr_PopHeld(arg->objId);
+        } else {
+            EftDiscMgr_Unlink(arg->objId,task);
+        }
     }
     memset(w, 0, sizeof(EftDisc));
 }
@@ -308,6 +317,14 @@ void EftDisc_SetHeldAtk(EftPTask *task, EftDiscAtk *atk) {
 
     if (!gEftDisc || !task || !atk || (u32)atk->objId>=EFT_DISC_OWNERS) {
         return;
+    }
+    if (Port_NetPcRules()) {
+        EftDiscNode *n = gEftDisc->mgr->head[atk->objId];
+
+        if (n == NULL || n->task == NULL) {
+            return;
+        }
+        task = n->task;
     }
     w = task->work;
     if (w == NULL) {
@@ -492,15 +509,16 @@ EftDiscNode *EftDiscMgr_AllocNode(void) {
     EftDiscMgr *mgr = gEftDisc->mgr;
     u8 i;
     EftDiscNode *n;
+    s32 capacity = EftDiscMgr_Capacity();
 
-    if (mgr->cursor >= EFT_DISC_CAPACITY) {
+    if (mgr->cursor >= capacity) {
         mgr->cursor = 0;
     }
     i = mgr->cursor;
     do {
         n = &mgr->node[i];
         i++;
-        if (i >= EFT_DISC_CAPACITY) {
+        if (i >= capacity) {
             i = 0;
         }
         if (n->flags == 0) {

@@ -207,7 +207,11 @@ extern "C" void TagDirect_Session(const char *endpoint,const char *code,const ch
     TagDirect_Close();service.endpoint=endpoint;while(!service.endpoint.empty()&&service.endpoint.back()=='/')service.endpoint.pop_back();service.code=code;service.cap=cap;service.self=self;service.quit=false;service.wake=SDL_CreateSemaphore(0);if(!service.wake)return;service.thread=SDL_CreateThread(thread,"BT4 Tag network",nullptr);
 }
 extern "C" void TagDirect_State(const unsigned char *packet){if(!service.thread)return;std::lock_guard<std::mutex> g(service.lock);memcpy(service.snapshot.data(),packet,512);++service.snapshotSerial;DirectService::notify(&service);}
-extern "C" void TagDirect_Close(void){service.quit=true;DirectService::notify(&service);if(service.thread){SDL_WaitThread(service.thread,nullptr);service.thread=nullptr;}if(service.wake){SDL_DestroySemaphore(service.wake);service.wake=nullptr;}std::lock_guard<std::mutex> g(service.lock);service.input.clear();service.frames.clear();service.queuedFrames=0;service.events.clear();service.snapshotSerial=0;service.active=service.host=0;service.ping=service.relayPing=-1;}
+extern "C" void TagDirect_Close(void){service.quit=true;DirectService::notify(&service);if(service.thread){SDL_WaitThread(service.thread,nullptr);service.thread=nullptr;}
+    SDL_Semaphore *oldWake=nullptr;
+    {std::lock_guard<std::mutex> g(service.lock);oldWake=service.wake;service.wake=nullptr;service.input.clear();service.frames.clear();service.queuedFrames=0;service.events.clear();service.snapshotSerial=0;service.active=service.host=0;service.ping=service.relayPing=-1;}
+    if(oldWake)SDL_DestroySemaphore(oldWake);
+}
 extern "C" int TagDirect_Active(void){return service.active;}
 extern "C" int TagDirect_Host(void){return service.host;}
 extern "C" int TagDirect_Ping(void){return service.ping;}

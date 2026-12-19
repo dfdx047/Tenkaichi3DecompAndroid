@@ -21,6 +21,9 @@ bool parseSessionFile(const std::string& text, SessionFile& out) {
         else if (key == "code") out.code = value;
         else if (key == "me") out.myName = value;
         else if (key == "peer") out.peerName = value;
+        else if (key == "turn_server") out.turnServer = value;
+        else if (key == "turn_user") out.turnUser = value;
+        else if (key == "turn_cred") out.turnCredential = value;
         else if (key == "addr" && !value.empty() && out.addresses.size() < 8) out.addresses.push_back(value);
     }
     return role && !out.code.empty() && !out.addresses.empty();
@@ -28,6 +31,9 @@ bool parseSessionFile(const std::string& text, SessionFile& out) {
 
 std::string formatSessionFile(const SessionFile& f) {
     std::string t = std::string("role=") + (f.host ? "host" : "guest") + "\nat=" + std::to_string(f.at) + "\nport=" + std::to_string(f.port) + "\ncode=" + f.code + "\nme=" + f.myName + "\npeer=" + f.peerName + "\n";
+    if (!f.turnServer.empty() && !f.turnUser.empty()) {
+        t += "turn_server=" + f.turnServer + "\nturn_user=" + f.turnUser + "\nturn_cred=" + f.turnCredential + "\n";
+    }
     for (const auto& a : f.addresses) t += "addr=" + a + "\n";
     return t;
 }
@@ -46,6 +52,9 @@ bool FightSession::begin(const SessionFile& file, Env env) {
     env_ = std::move(env);
     if (!link_.open(file.port)) {log("online: the match could not open its socket"); return false;}
     link_.setGiveUpMs(90000);                    // (the other side's engine starts a few seconds either way)
+    if (!file.turnServer.empty() && !file.turnUser.empty()) {
+        link_.beginRelay(file.turnServer, file.turnUser, file.turnCredential);
+    }
     link_.start(file.code, file.addresses);
     // As BT2-Recomp's online battle (runtime/probe/online_session.cpp): the engine starts both games at the Dueling screen
     // (BT2_START_SCREEN=30, android_main.cpp) and the two run in lockstep from the first field, the host's controller
@@ -158,6 +167,7 @@ int FightSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
         log("online: waiting for the other game at the start");
         const std::uint32_t since = now();
         while (!ctl_.met()) {                    // the game's time stands still here: the one that arrived first does not go on
+            if (leaveRequested_.load(std::memory_order_acquire)) {end("the player left", false); return 0;}
             pump();
             if (const char* bad = lineBad()) {end(bad, link_.peerLeft()); return 0;}
             if (now() - since > env_.meetTimeoutMs) {end("the other game did not reach the character select", false); return 0;}
@@ -180,6 +190,7 @@ int FightSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
     if (!lock_.ready(field_)) {
         ++waits_;
         while (!lock_.ready(field_)) {
+            if (leaveRequested_.load(std::memory_order_acquire)) {end("the player left", false); return 0;}
             pump();
             if (const char* bad = lineBad()) {end(bad, link_.peerLeft()); return 0;}
             if (now() - lastSend_ >= 8) sendInputs();          // (a waiting game says its latest again every few milliseconds)

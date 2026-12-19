@@ -62,6 +62,10 @@ android/.kotlin/
 apply_dragonrage_patch*.py
 /lab-apk/
 /APK/
+/isos/
+/discord/
+/dumps/
+/pc-port/
 /previews-animacoes/
 /.wrangler/
 .wrangler/

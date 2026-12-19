@@ -42,6 +42,7 @@ s32 Ps_Side(void);
 s32 Ps_Wrap(s32 v, s32 lo, s32 hi);
 void Ps_PageSet(void);
 void Ps_SetShift(f32 x); /* what is drawn on the page is moved this far right (a page coming in) */
+f32 Ps_Cascade(f32 y);    /* how far left a piece at height y still is while the page comes in (Ps_SetAnim) */
 f32 Ps_X(f32 x);
 f32 Ps_Left(void);
 f32 Ps_Y(f32 y);
@@ -77,6 +78,7 @@ void Ps_PromptsClear(void); /* once a frame, before the page sets its prompts */
 void Ps_Prompt(s32 kind, char *label);
 f32 Ps_PromptX(s32 k);
 void Ps_PromptsDraw(void);
+void Ps_PromptsTemplate(f32 y); /* the Tenkaichi Budokai Online templates' prompts at that line (0: as before) */
 void Ps_Text(f32 x, f32 y, char *s, f32 scale, f32 width, s32 style);
 void Ps_Disc(f32 cx, f32 cy, f32 r, u32 mid, u32 edge);
 #endif

@@ -325,11 +325,12 @@ static int entry(void*){
                     auto business=reply.is_object()?str(reply,"error"):std::string();
                     if(business!="RATE_LIMITED"&&business!="AUTH_REQUIRED")reply={{"error","SIGNALING_UNAVAILABLE"}};
                     if(job.consumer!=4){httpFailures=std::min(5u,httpFailures+1);retryHttp=now+(1000u<<httpFailures);nextPolicy=std::min(nextPolicy,now+5000);}
-                    if(lastHttpStatus==0&&(job.op=="create"||job.op=="join"||job.op=="queue"||job.op=="ranked_queue"))uncertain[activeProject]=SDL_GetTicks()+BT4_ROOM_IDLE_MS+5000;
+                    /* Bound transport-timeout uncertainty backoff to 15s (not 30m!) so a single dropped packet never soft-locks matchmaking. */
+                    if(lastHttpStatus==0&&(job.op=="create"||job.op=="join"||job.op=="queue"||job.op=="ranked_queue"))uncertain[activeProject]=SDL_GetTicks()+15000;
                 }else{if(job.consumer!=4){httpFailures=0;retryHttp=0;}
                     if(job.op=="presence")onlineMenu=job.args.value("active",false);
                     if(job.consumer<2&&(job.op=="queue"||job.op=="ranked_queue")&&str(reply,"state")=="waiting"){queueJob[job.consumer]=job;queued[job.consumer]=true;}
-                    if(job.consumer<2&&job.op=="cancel")queued[job.consumer]=false;
+                    if(job.consumer<2&&job.op=="cancel"){queued[job.consumer]=false;uncertain[activeProject]=0;}
                     rememberRoom(job.consumer,reply);
                     if(job.op=="leave"&&!reply.contains("error")&&(str(job.args,"generation").empty()||str(job.args,"generation")==pinnedGeneration)){
                         setPin("");uncertain[activeProject]=0;
@@ -401,5 +402,7 @@ extern "C" int Bt4Signal_Read(int consumer,char *out,size_t capacity){
 extern "C" void Bt4Signal_Close(void){
     std::lock_guard<std::mutex> lifecycleGuard(lifecycle);
     state.quit=true;wake(nullptr);if(state.thread)SDL_WaitThread(state.thread,nullptr);state.thread=nullptr;
-    if(state.wake)SDL_DestroySemaphore(state.wake);state.wake=nullptr;std::lock_guard<std::mutex> g(state.lock);state.jobs.clear();state.consumers=0;state.realtime=0;state.releasedGenerations.clear();state.roomGeneration.clear();for(auto &q:state.events)q.clear();
+    SDL_Semaphore *oldWake=nullptr;
+    {std::lock_guard<std::mutex> g(state.lock);oldWake=state.wake;state.wake=nullptr;state.jobs.clear();state.consumers=0;state.realtime=0;state.releasedGenerations.clear();state.roomGeneration.clear();for(auto &q:state.events)q.clear();}
+    if(oldWake)SDL_DestroySemaphore(oldWake);
 }

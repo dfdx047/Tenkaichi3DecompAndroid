@@ -5,7 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-enum { TN_FIGHTERS=10, TN_PLAYERS=10, TN_SPECTATORS=10, TN_OBSERVER=10, TN_OPTIONS=TAG_OPT_COUNT };
+enum { TN_FIGHTERS=10, TN_PLAYERS=10, TN_SPECTATORS=10, TN_OBSERVER=10, TN_OPTIONS=TAG_OPT_NET_COUNT };
 typedef struct TagNetConfig {
     int revision,disc,seed,stage,music,time,cpu,size[2];
     int chara[10],costume[10],owner[10],options[TN_OPTIONS];

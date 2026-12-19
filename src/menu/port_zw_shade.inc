@@ -98,9 +98,11 @@ static void Zc_Filter(Pad *pad, s32 only, s32 apply) {
             sZcEdit = 1;
             Snd_PlaySe(1, 1);
         } else if (only && sZcItem == 4) {
+            s32 own = (sZw->reg[Co_Region() * 4 + 3] >> 16) & 0x1FFF;
+            u32 act = own ? PADG_CROSS : PADG_RIGHT;
             sZw->pkRow = CP_ONLY;
-            pad->gamePressed |= PADG_RIGHT;
-            pad->gameRepeat |= PADG_RIGHT;
+            pad->gamePressed |= act;
+            pad->gameRepeat |= act;
         } else {
             sZw->pkRow = 0;
             pad->gamePressed |= sZcItem == buttons ? PADG_TRIANGLE : sZcItem == buttons + 1 ? PADG_SQUARE : PADG_CROSS;
@@ -420,6 +422,15 @@ static void Za_ColourDraw(void) {
         Za_Dot(1420.0f + (f32)(i % 10) * 96.0f, 680.0f + (f32)(i / 10) * 84.0f, 62.0f, kSwatch[i], 0);
     }
     Za_Dot(950.0f, 220.0f, 90.0f, Co_FromHsv(sZw->pkH, sZw->pkS, sZw->pkV), 0);
+    { /* (still the game's own colour: the dot is only where the picker starts, OK keeps the game's; 2026-12-04) */
+        s32 t = sZw->fxTarget, own = t == 3 ? sZw->w.auraColour : t >= 0 && t < 3 ? sZw->w.techColour[t] : t == 6 || t == 7 ? sZw->w.skillColour[t - 6]
+                                                    : t >= 9 && t <= 13 ? sZw->w.glow[t - 9] : -1;
+
+        if (own == 0) {
+            Zt_Text(950.0f, 300.0f, ZL("Ainda a cor do jogo: toque numa cor", "Still the game's colour: tap a colour", "A\303\272n el color del juego: toca un color"),
+                    28.0f, 700.0f, ZT_GOLD, 1, 0x80);
+        }
+    }
     Zt_Pill(ZW_T_RED, 1340.0f, 945.0f, 1675.0f, 1050.0f, ZL("Cancelar", "Cancel", "Cancelar"), 36.0f, 0x80);
     Zt_Pill(ZW_T_BAR, 1690.0f, 945.0f, 2025.0f, 1050.0f, ZL("A do jogo", "The game's", "La del juego"), 36.0f, 0x80);
     Zt_Pill(ZW_T_GREEN, 2040.0f, 945.0f, 2360.0f, 1050.0f, "OK", 40.0f, 0x80);
@@ -463,7 +474,7 @@ static void Za_ColourTap(f32 x, f32 y) {
     } else if (Zt_In(x, y, 2040.0f, 945.0f, 2360.0f, 1060.0f)) {
         sZw->pkRow = 0; /* (not on "its own") */
         Zt_Press(PADG_CROSS);
-    } else if (x >= 1360.0f && y >= 290.0f && y < 650.0f) {
+    } else if (x >= 1360.0f && y >= 290.0f && y < 640.0f) {
         s32 k = (s32)((y - 290.0f) / 125.0f);
         f32 v = (x - 1390.0f) / 920.0f;
 
@@ -473,9 +484,10 @@ static void Za_ColourTap(f32 x, f32 y) {
             Fx_Set((s32)(0x1000000 | Co_FromHsv(sZw->pkH, sZw->pkS, sZw->pkV)));
             Snd_PlaySe(1, 0);
         }
-    } else if (x >= 1372.0f && y >= 640.0f && y < 890.0f) {
+    } else if (x >= 1372.0f && x < 2332.0f && y >= 640.0f && y < 890.0f) {
         i = (s32)((y - 638.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
-        if (i >= 0 && i < 30 && Zc_TouchPick(3, was)) {
+        if (i >= 0 && i < 30) { /* (a colour is taken with the first touch: it moves nothing else, 2026-12-04) */
+            Zc_TouchPick(3, 3);
             sZcSwatch = i;
             Co_ToHsv(kSwatch[i], &sZw->pkH, &sZw->pkS, &sZw->pkV);
             Fx_Set((s32)(0x1000000 | kSwatch[i]));
@@ -614,8 +626,18 @@ static void Za_Tap(f32 x, f32 y) {
     if (x <= 760.0f) { /* the textures */
         if (y < 222.0f) {
             sZw->shTexTop = sZw->shTexTop > 4 ? sZw->shTexTop - 4 : 0;
+            if (sZw->shTexRow >= sZw->shTexTop + 8) {
+                for (i = sZw->shTexTop + 7; i >= sZw->shTexTop && i < sZw->coRows; i--) {
+                    if (sZw->coList[i] >= 0) { sZw->shTexRow = i; break; }
+                }
+            }
         } else if (y >= 995.0f) {
             sZw->shTexTop = sZw->shTexTop + 8 < sZw->coRows ? sZw->shTexTop + 4 : sZw->shTexTop;
+            if (sZw->shTexRow < sZw->shTexTop) {
+                for (i = sZw->shTexTop; i < sZw->shTexTop + 8 && i < sZw->coRows; i++) {
+                    if (sZw->coList[i] >= 0) { sZw->shTexRow = i; break; }
+                }
+            }
         } else {
             i = sZw->shTexTop + (s32)((y - 225.0f) / 96.0f);
             if (i >= 0 && i < sZw->coRows && sZw->coList[i] >= 0) {
@@ -637,7 +659,7 @@ static void Za_Tap(f32 x, f32 y) {
             Za_Colour(0);
             Snd_PlaySe(1, 1);
             return;
-        } else if (x >= 1372.0f && y >= 563.0f && y < 815.0f) {
+        } else if (x >= 1372.0f && x < 2332.0f && y >= 563.0f && y < 815.0f) {
             i = (s32)((y - 563.0f) / 84.0f) * 10 + (s32)((x - 1372.0f) / 96.0f);
             if (i < 0 || i >= 30) {
                 return;

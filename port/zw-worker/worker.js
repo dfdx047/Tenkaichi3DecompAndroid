@@ -137,6 +137,7 @@ async function quickMatch(env, t, now) {
 }
 async function quickState(env, ticket, now) {
     const t = await env.DB.prepare("SELECT * FROM zw_quick WHERE ticket = ?").bind(ticket).first();
+    if (!t) return { state: "gone" };
     if (!t.code) {
         const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM zw_quick WHERE code IS NULL AND v = ? AND touched >= ?").bind(t.v, now - QUICK_IDLE).first();
         return { state: "waiting", waiting: n.n };
@@ -151,7 +152,8 @@ async function whoIs(env, code, key, now) {
     const room = await env.DB.prepare("SELECT * FROM zw_rooms WHERE code = ?").bind(code.toUpperCase()).first();
     if (!room || room.touched < now - ROOM_IDLE) return null;
     const me = await env.DB.prepare("SELECT * FROM zw_players WHERE code = ? AND key = ?").bind(room.code, key).first();
-    return me ? { room, me } : null;
+    if (!me || (me.slot === 1 && me.touched < now - GUEST_IDLE)) return null;
+    return { room, me };
 }
 
 // The relay of Metered (metered.ca, free plan): METERED_APP is the app's name (<name>.metered.live), METERED_KEY its
@@ -175,12 +177,18 @@ async function meteredLogin(env) {
     }
 }
 
-async function relayLogin(env, now) {
+async function relayLogin(env, ip, now) {
     const metered = env.METERED_APP && env.METERED_KEY;
     if (!metered && (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN)) {
         return { why: "this server has no relay (TURN key not set)" };
     }
     const day = now - (now % 86400);
+    // Check per-IP daily limit FIRST so one IP cannot exhaust the global TURN quota.
+    const perIpRow = await env.DB.prepare("INSERT INTO zw_limits (hour, what, who, n) VALUES (?, 'relay', ?, 1) ON CONFLICT (hour, what, who) DO UPDATE SET n = n + 1 RETURNING n")
+        .bind(day, ip || "unknown").first().catch(() => null);
+    if (perIpRow && perIpRow.n > (Number(env.RELAY_PER_DAY_IP) || 10)) {
+        return { why: "too many relay logins for this address today" };
+    }
     const row = await env.DB.prepare("INSERT INTO zw_relay_days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1 RETURNING n").bind(day).first();
     if (row && row.n > (Number(env.TURN_DAILY_MAX) || RELAY_PER_DAY)) {
         return { why: "the relay's logins for today are used up" };
@@ -392,7 +400,7 @@ export async function handle(request, env, now) {
         return reply({});
     }
     if (what === "relay") {
-        const login = await relayLogin(env, now);
+        const login = await relayLogin(env, ip, now);
         return reply(login.server ? { turn: { server: login.server, username: login.username, credential: login.credential } } : { noRelay: login.why });
     }
     if (what === "leave") {
@@ -438,8 +446,9 @@ export class ZwRelay {
         return new Response(null, { status: 101, webSocket: client });
     }
     webSocketMessage(ws, message) {
-        if (typeof message === "string" || message.byteLength < 2 || message.byteLength > 2048) return;
+        if (typeof message === "string" || message.byteLength < 1 || message.byteLength > 2048) return;
         const tag = this.state.getTags(ws)[0] || "";
+        if (tag === "h" && message.byteLength < 2) return;
         const bytes = new Uint8Array(message);
         // (a socket whose player is gone throws on send: each is tried on its own, so one that is closing never keeps a
         // packet from the others, e.g. a player's new connection beside the old one)

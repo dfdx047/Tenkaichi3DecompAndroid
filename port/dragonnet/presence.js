@@ -9,15 +9,25 @@ async function hash(text) {
     const data = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return Array.from(new Uint8Array(data), b => b.toString(16).padStart(2, '0')).join('');
 }
+function ipNet(ip) {
+    const s = String(ip ?? "").trim().toLowerCase();
+    if (!s.includes(":")) return s;
+    const parts = s.split("::");
+    const left = parts[0] ? parts[0].split(":") : [];
+    const right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+    const missing = parts.length === 2 ? Math.max(0, 8 - left.length - right.length) : 0;
+    const full = [...left, ...Array(missing).fill("0"), ...right].slice(0, 8);
+    return full.slice(0, 4).map((h) => h.padStart(4, "0")).join(":") + "::/64";
+}
 export async function presenceFetch(env, body, now, ip) {
     if (!versionAllowed(env, body.v)) return reply({error: 'version'}, 409);
     if (typeof body.id !== 'string' || !/^[0-9a-f]{32}$/.test(body.id) ||
         (body.action !== undefined && !['beat', 'leave'].includes(body.action)))
         return reply({error: 'bad request'}, 400);
     const db = env.DB, id = await hash('presence:' + body.id);
-    // A daily network digest limits phantom clients without storing
+    // A daily network digest (/64 normalized for IPv6) limits phantom clients without storing
     // raw IP addresses in this table. Identifiers/names never appear in responses.
-    const network = await hash('presence:' + Math.floor(now / 86400) + ':' + ip);
+    const network = await hash('presence:' + Math.floor(now / 86400) + ':' + ipNet(ip));
     const cutoff = now - PRESENCE_TTL;
     await db.prepare('DELETE FROM online_presence WHERE seen<=?').bind(cutoff).run();
     if (body.action === 'leave') {

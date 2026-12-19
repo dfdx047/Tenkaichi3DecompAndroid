@@ -949,7 +949,11 @@ static void reg_write(uint32_t addr, uint64_t d) {
     }
 }
 
+static int render_register(uint32_t addr, uint64_t data);
 void Gs_RegWrite(uint32_t addr, uint64_t d) {
+    if (render_register(addr, d)) {
+        return;
+    }
     reg_write(addr, d);
 }
 
@@ -1213,16 +1217,18 @@ static pthread_t sThread;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sWake = PTHREAD_COND_INITIALIZER, sDone = PTHREAD_COND_INITIALIZER;
 static int sThreaded;
-static int sJob;            /* 0 none, 1 start the GPU back end, 2 run a list */
+static int sJob;            /* 0 none, 1 start the GPU back end, 2 run a list, 4 register write, 5 GIF transfer */
 static int sJobResim;       /* the list handed over is of a frame that is only being re-run (gPortResim then) */
 _Thread_local int gsOnRenderThread; /* gs_internal.h: 1 on the render thread */
 int gsListResim;            /* gs_internal.h: the list the render thread runs is a re-run frame's */
-static uint32_t sJobTadr;
-static int sJobTte, sInitResult;
+static uint32_t sJobTadr, sJobReg, sJobGifQwc;
+static uint64_t sJobRegData;
+static int sJobTte, sJobGifChain, sInitResult;
 static int sStopping; /* the program is ending: the render thread leaves its loop (render_stop) */
 static int sListDone; /* the list being run has been drawn and its first picture shown (Smooth motion's others may follow) */
 static void run_chain(uint32_t tadr, int tte);
 static void run_frozen(void);
+void Port_GsGifChannel(uint32_t addr, uint32_t qwc, int chain);
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte));
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
 static size_t sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
@@ -1314,6 +1320,14 @@ static void *render_thread(void *arg) {
         }
         if (sJob == 1) {
             sInitResult = GsGpu_Init();
+        } else if (sJob == 4) {
+            reg_write(sJobReg, sJobRegData);
+        } else if (sJob == 5) {
+            uint32_t addr = sJobTadr, qwc = sJobGifQwc;
+            int chain = sJobGifChain;
+            pthread_mutex_unlock(&sLock);
+            Port_GsGifChannel(addr, qwc, chain);
+            pthread_mutex_lock(&sLock);
         } else {
             uint32_t tadr = sJobTadr;
             int tte = sJobTte;
@@ -1425,6 +1439,45 @@ void Gs_RenderIdle(void) {
     if (sThreaded && !pthread_equal(pthread_self(), sThread)) { /* (on the render thread itself: it is the one running) */
         render_wait();
     }
+}
+
+static int render_register(uint32_t addr, uint64_t data) {
+    if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
+        return 0;
+    }
+    pthread_mutex_lock(&sLock);
+    while (sJob != 0) {
+        pthread_cond_wait(&sDone, &sLock);
+    }
+    sJobReg = addr;
+    sJobRegData = data;
+    sJob = 4;
+    pthread_cond_signal(&sWake);
+    while (sJob != 0) {
+        pthread_cond_wait(&sDone, &sLock);
+    }
+    pthread_mutex_unlock(&sLock);
+    return 1;
+}
+
+static int render_gif(uint32_t addr, uint32_t qwc, int chain) {
+    if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
+        return 0;
+    }
+    pthread_mutex_lock(&sLock);
+    while (sJob != 0) {
+        pthread_cond_wait(&sDone, &sLock);
+    }
+    sJobTadr = addr;
+    sJobGifQwc = qwc;
+    sJobGifChain = chain;
+    sJob = 5;
+    pthread_cond_signal(&sWake);
+    while (sJob != 0) {
+        pthread_cond_wait(&sDone, &sLock);
+    }
+    pthread_mutex_unlock(&sLock);
+    return 1;
 }
 
 static void render_post(int job, uint32_t tadr, int tte) {
@@ -1550,8 +1603,8 @@ void Port_GsGifChannel(uint32_t addr, uint32_t qwc, int chain) {
     if (!gs_on()) {
         return;
     }
-    if (sThreaded) {
-        render_wait(); /* the GS is one device: this transfer goes after the list that is being drawn */
+    if (render_gif(addr, qwc, chain)) {
+        return;
     }
     if (!chain) {
         Gs_Gif((const uint8_t *)Port_Ptr(addr), qwc);
@@ -1758,21 +1811,77 @@ static void run_frozen(void) {
 
 /* Walks one frame's list, the DMA chain at `tadr` on VIF1, handing each block to `block`. */
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte)) {
+    extern int Port_WorldOwns(unsigned addr); /* gs/state.c: character-select 3D viewer arena (not in rollback saves) */
+    static int warnedBadDma;
     uint32_t stack[2], sp = 0;
     int guard;
 
     for (guard = 0; guard < 100000; guard++) {
-        const uint32_t *tag = (const uint32_t *)Port_Ptr(tadr);
-        uint32_t qwc = tag[0] & 0xFFFF, id = (tag[0] >> 28) & 7, addr = tag[1]; /* a game address: all 32 bits */
+        const uint32_t *tag;
+        uint32_t qwc, id, addr; /* a game address: all 32 bits */
         const uint32_t *data;
         int end = 0;
 
+        /* On a rollback re-run (gPortResim), Dma_Flush sends the restored frame's list, whose viewer tags can point
+           into WORLD_ARENA buffers already reused or being overwritten by the async file reader for another fighter.
+           The viewer's 3D world never holds game textures or state, so skip any link into it during resimulation. */
+        if (gPortResim && Port_WorldOwns(tadr)) {
+            break;
+        }
+        if (tadr < 0x10000u || (tadr & 0xFu) != 0) {
+            if (!warnedBadDma) {
+                fprintf(stderr, "bt3: gs: invalid VIF1 DMA tag address 0x%08x; stopping chain\n", tadr);
+                warnedBadDma = 1;
+            }
+            break;
+        }
+        tag = (const uint32_t *)Port_Ptr(tadr);
+        qwc = tag[0] & 0xFFFF;
+        id = (tag[0] >> 28) & 7;
+        addr = tag[1];
+
+        if ((id == 0 || id == 3 || id == 4) && qwc > 0 && (addr < 0x10000u || (addr & 0xFu) != 0)) {
+            if (!warnedBadDma) {
+                fprintf(stderr, "bt3: gs: invalid VIF1 DMA ref address 0x%08x (tag 0x%08x); stopping chain\n", addr, tadr);
+                warnedBadDma = 1;
+            }
+            break;
+        }
         switch (id) {
-        case 0: data = (const uint32_t *)Port_Ptr(addr); end = 1; break;                 /* REFE */
+        case 0: /* REFE */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                return;
+            }
+            data = (const uint32_t *)Port_Ptr(addr);
+            end = 1;
+            break;
         case 1: data = tag + 4; tadr += 16 + qwc * 16; break;                             /* CNT */
-        case 2: data = tag + 4; tadr = addr; break;                                       /* NEXT */
-        case 3: case 4: data = (const uint32_t *)Port_Ptr(addr); tadr += 16; break;      /* REF, REFS */
-        case 5: data = tag + 4; if (sp < 2) { stack[sp++] = tadr + 16 + qwc * 16; } tadr = addr; break; /* CALL */
+        case 2: /* NEXT */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                /* Dma_AddNext always chains back to tag + 4 (tadr + 16 + qwc * 16): skip the viewer sub-chain. */
+                tadr += 16 + qwc * 16;
+                continue;
+            }
+            data = tag + 4;
+            tadr = addr;
+            break;
+        case 3: case 4: /* REF, REFS */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                tadr += 16;
+                continue;
+            }
+            data = (const uint32_t *)Port_Ptr(addr);
+            tadr += 16;
+            break;
+        case 5: /* CALL */
+            if (gPortResim && Port_WorldOwns(addr)) {
+                tadr += 16 + qwc * 16;
+                continue;
+            }
+            data = tag + 4;
+            if (sp < 2) { stack[sp++] = tadr + 16 + qwc * 16; }
+            tadr = addr;
+            break;
         case 6: data = tag + 4; if (sp > 0) { tadr = stack[--sp]; } else { end = 1; } break;          /* RET */
         default: data = tag + 4; end = 1; break;                                          /* END */
         }

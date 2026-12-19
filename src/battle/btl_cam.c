@@ -1038,7 +1038,7 @@ s32 TagOnline_BeginDraw(void) {
 found:  actor=TagFusion_Owner(actor);
     }
     { extern void DemoCam_DrawSave(void),TagNet_RandDrawing(int); DemoCam_DrawSave(); TagNet_RandDrawing(1); }
-    { extern unsigned long long TagOnline_Digest(void); onlineDigest=TagOnline_Digest(); }
+    { extern unsigned long long TagOnline_Digest(void); extern int TagNet_DrawAudit(void); onlineDigest=TagNet_DrawAudit()?TagOnline_Digest():0; }
     onlineActor=actor;onlineSavedRandom=gPortRandNext;onlineSavedMtIndex=gRandIndex;onlineSavedVu0R=gPortVu0R;
     for(i=0;i<624;i++)onlineSavedMt[i]=gRandState[i];
     onlineSavedView=nativeViews[0];onlineSavedCurrent=gBtlCam->cur;onlineSavedMatrix=gBtlCamView;
@@ -1082,6 +1082,7 @@ void TagOnline_EndDraw(void) {
     { extern void DemoCam_DrawRestore(void),TagNet_RandDrawing(int); DemoCam_DrawRestore(); TagNet_RandDrawing(0); }
     { /* (the battle as drawing found it, and as it left it: the same, or the log says where it changed) */
       extern unsigned long long TagOnline_Digest(void); extern void TagNet_DrawChanged(unsigned long long,unsigned long long);
-      unsigned long long after=TagOnline_Digest(); if(after!=onlineDigest)TagNet_DrawChanged(onlineDigest,after); }
+      extern int TagNet_DrawAudit(void);
+      if(TagNet_DrawAudit()){unsigned long long after=TagOnline_Digest(); if(after!=onlineDigest)TagNet_DrawChanged(onlineDigest,after);} }
 }
 #endif

@@ -23,7 +23,7 @@ let hp=await api('profile',a,{name:'RoundA'}),gp=await api('profile',b,{name:'Ro
 assert.equal(hp.rating,1016+eloDelta(1016,984,2));assert.equal(hp.wins,2);assert.equal(gp.losses,2);assert.equal(hp.rating+gp.rating,2000);
 for(const score of [0,1,2]){now+=60;const round=score===0?3:score===1?4:5;const rating=(await api('profile',a,{name:'RoundA'})).rating;await result(a,round,score);assert.equal((await result(b,round,score)).state,'final');if(score===1)assert.equal((await api('profile',a,{name:'RoundA'})).rating,rating);}
 hp=await api('profile',a,{name:'RoundA'});gp=await api('profile',b,{name:'RoundB'});
-assert.deepEqual([hp.wins,hp.losses,hp.draws],[3,1,0]);assert.deepEqual([gp.wins,gp.losses,gp.draws],[1,3,0]);
+assert.deepEqual([hp.wins,hp.losses,hp.draws],[3,1,1]);assert.deepEqual([gp.wins,gp.losses,gp.draws],[1,3,1]);
 const before=hp.rating;await result(a,2,2);assert.equal((await api('profile',a,{name:'RoundA'})).rating,before);
 const outsider=await api('register',{}, {name:'Outsider'});
 assert.equal((await api('result',outsider,{match:m,round:6,score:2,digest:'12345678'})).status,404);

@@ -261,6 +261,8 @@
     <string name="shortcut_add_text">Cria na tela inicial um ícone que abre o jogo direto, sem passar pelo app. Segurando o ícone do app também aparece a opção Jogar.</string>
     <string name="shortcut_asked">Atalho pedido: confirme na janela que o Android mostrar.</string>
     <string name="shortcut_unsupported">Este launcher não oferece atalhos fixos. Segure o ícone do app: há uma opção Jogar.</string>
+    <string name="touch_right_stick">Analógico direito</string>
+    <string name="touch_right_stick_text">Adiciona um analógico direito virtual na tela (layout Mobile). Útil para girar o personagem no editor do Z Warriors. Arraste em \"Editar layout\" para posicionar. No layout Clássico, ative o \"R stick\" pelo editor.</string>
     <string name="touch_auto_mode">Menu / luta automático</string>
     <string name="touch_auto_mode_text">Botões de menu nos menus e botões de luta na partida, trocados sozinhos. O botão MENU / LUTA na tela continua trocando na mão (para o menu de pausa em uma luta, por exemplo). Só no estilo do jogo.</string>
     <string name="renderer">Renderizador</string>
@@ -475,6 +477,8 @@
     <string name="select_new_text_bt4">Grade, lutador 3D grande descendo do céu, Visualizar Equipe, em grafite e prata.</string>
     <string name="select_style_text_bt4">Para o Budokai Tenkaichi 4. Cada jogador vê a que escolheu: no online, o outro pode usar a outra e nada muda para ele. Vale na próxima vez que o jogo abrir.</string>
     <string name="select_style_ok">Usar esta</string>
+    <string name="stage_select_new">Nova seleção de mapas</string>
+    <string name="stage_select_new_text">Desative para voltar à seleção de mapas clássica do BT3. Vale na próxima vez que o jogo abrir.</string>
     <string name="tp_title">Toque Pro</string>
     <string name="tp_intro">Ajuste o controle na tela para jogar sem controle físico, também no online: como o analógico segue o polegar, o tamanho de cada botão para o toque e o que fica segurado sozinho.</string>
     <string name="tp_guide">Como funciona</string>

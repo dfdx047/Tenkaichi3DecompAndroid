@@ -24,10 +24,15 @@ object TouchBridge {
 
     fun playerTeamSize(): Int = if (nativeMissing) -1 else try {
         nativePlayerTeamSize().coerceIn(-1, 5)
-    } catch (t: Throwable) {
+    } catch (t: UnsatisfiedLinkError) {
         // (the launcher's own process has no engine: ask once, not twice a second with an error each time)
-        if (t is UnsatisfiedLinkError) nativeMissing = true
-        // The previous implementation swallowed UnsatisfiedLinkError and left the team buttons hidden forever.
+        nativeMissing = true
+        if (!loggedTeamQueryFailure) {
+            loggedTeamQueryFailure = true
+            Log.d("bt3", "touch roster: native engine not loaded in this process")
+        }
+        -1
+    } catch (t: Throwable) {
         if (!loggedTeamQueryFailure) {
             loggedTeamQueryFailure = true
             Log.e("bt3", "touch roster: native team-size query failed", t)

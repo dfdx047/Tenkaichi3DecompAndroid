@@ -31,12 +31,11 @@ void md5(const std::uint8_t* msg, std::size_t length, std::uint8_t out[16]) {
         0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1,
         0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
     std::uint32_t h[4] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u};
-    std::uint8_t buf[256 + 72] = {};
-    if (length > 256) length = 256;
-    std::memcpy(buf, msg, length);
-    buf[length] = 0x80;
-    const std::size_t total = (length + 9 + 63) & ~std::size_t(63);
-    for (int i = 0; i < 8; ++i) buf[total - 8 + i] = std::uint8_t(std::uint64_t(length) * 8 >> (8 * i));
+    std::vector<std::uint8_t> buf(msg, msg + length);
+    buf.push_back(0x80);
+    while (buf.size() % 64 != 56) buf.push_back(0);
+    for (int i = 0; i < 8; ++i) buf.push_back(std::uint8_t(std::uint64_t(length) * 8 >> (8 * i)));
+    const std::size_t total = buf.size();
     for (std::size_t off = 0; off < total; off += 64) {
         std::uint32_t w[16], a = h[0], b = h[1], c = h[2], d = h[3];
         for (int i = 0; i < 16; ++i) w[i] = std::uint32_t(buf[off + i * 4]) | std::uint32_t(buf[off + i * 4 + 1]) << 8 | std::uint32_t(buf[off + i * 4 + 2]) << 16 | std::uint32_t(buf[off + i * 4 + 3]) << 24;

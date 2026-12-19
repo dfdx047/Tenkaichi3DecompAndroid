@@ -250,7 +250,7 @@ void BtlObjMdl_Init(ObjMdlObj *obj) {
             fprintf(stderr, "bt3: stopped: a fighter's model file cannot be read from the game data. Install the ISO again, from a good copy of the disc.\n");
             /* (not exit(): its handlers ran while the render and sound threads still held their locks, and the game
                then ended in an abort, "destroyed mutex", that hid this line behind a crash: Galaxy S22, 1.1.0) */
-            fflush(stderr);
+            fflush(NULL);
             _Exit(2);
         }
     }

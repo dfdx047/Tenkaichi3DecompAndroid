@@ -28,11 +28,20 @@ object Renderer {
 
     fun isMali(gpu: String) = gpu.contains("Mali", ignoreCase = true)
 
+    /** PowerVR B-Series (BXM/BXE) Vulkan drivers on MediaTek crash inside vulkan.mtk.so during gameplay;
+     *  OpenGL ES 3.2 runs cleanly on the same hardware. */
+    fun isPowerVrVulkanBroken(gpu: String): Boolean {
+        if (!gpu.contains("PowerVR", ignoreCase = true)) return false
+        return gpu.contains("B-Series", ignoreCase = true) ||
+            gpu.contains("BXM", ignoreCase = true) ||
+            gpu.contains("BXE", ignoreCase = true)
+    }
+
     /** The renderer the engine is to use: 1 = OpenGL ES, 0 = Vulkan. */
     fun gpuApi(choice: Int, gpu: String): Int = when (choice) {
         VULKAN -> 0
         OPENGL -> 1
-        else -> 0
+        else -> if (isPowerVrVulkanBroken(gpu)) 1 else 0
     }
 
     /** Writes "gpu_api" from the choice and the GPU (the launcher on start and on a change; the game before it starts). */

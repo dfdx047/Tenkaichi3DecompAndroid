@@ -100,6 +100,8 @@ int PortMods_CamGet(ModsCam *out) {
 void PortMods_CamSet(const ModsCam *cam) {
     memcpy(sCam.pos, cam->pos, sizeof(sCam.pos));
     memcpy(sCam.rot, cam->rot, sizeof(sCam.rot));
+    sCam.zoom = cam->zoom;       /* (as BT4's: the zoom and the stage collision a script chose were dropped here) */
+    sCam.collide = cam->collide;
     sCamOut = 1;
 }
 

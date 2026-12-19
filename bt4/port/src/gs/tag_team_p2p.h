@@ -11,6 +11,7 @@ int TagPeer_Read(unsigned char packet[512],uint64_t *at);
 int TagPeer_Status(void);
 int TagPeer_Ping(void);
 int TagPeer_Descriptor(char *json,unsigned capacity);
+void TagPeer_Wait(int maxMs);
 #ifdef __cplusplus
 }
 #endif

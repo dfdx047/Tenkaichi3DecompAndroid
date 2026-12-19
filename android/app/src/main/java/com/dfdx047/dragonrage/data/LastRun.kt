@@ -54,7 +54,12 @@ object LastRun {
         // only a folder with files in it, which the engine did not take, is a pack that does not work.
         find("texture pack: no replacement textures")?.let { line ->
             val folder = line.substringAfter(" found in ", "").trim()
-            if (folder.isNotEmpty() && runCatching { File(folder).walkTopDown().any { it.isFile } }.getOrDefault(false)) {
+            if (folder.isNotEmpty() && runCatching {
+                    File(folder).walkTopDown().any { f ->
+                        f.isFile && !f.name.startsWith(".") && f.extension.lowercase() in setOf("png", "dds", "jpg", "jpeg", "webp", "bmp", "tga")
+                    }
+                }.getOrDefault(false)
+            ) {
                 return Report(Problem.TEXTURES, line.substringAfter("bt3: ").trim())
             }
         }

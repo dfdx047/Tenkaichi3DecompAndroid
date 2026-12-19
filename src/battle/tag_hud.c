@@ -19,6 +19,7 @@ extern s32 BtlChar_TestFlag(BtlMgrChr *, s32);
 extern void BtlCharApi_GetPos(s32, Vec4 *);
 extern f32 BtlCharApi_GetHeight(s32);
 extern s32 BtlCharApi_GetChara(s32);
+extern void BtlCharApi_GetRot(s32, Vec4 *);
 extern s32 BtlScene_IsSingleView(void);
 extern s32 DemoCam_IsActive(void);
 extern BtlCamView *BtlCam_GetNativeView(s32);
@@ -96,6 +97,12 @@ void TagTeam_AfterUpdate(void) {
         a->assistPower=TagAssist_Multiplier(a->assistAlly>=0?a->assistAlly:i);
         a->hits = chr->unkD44; a->damage = chr->unkD40;
         {
+            Vec4 p, r;
+            BtlCharApi_GetPos(chr->objId, &p);
+            BtlCharApi_GetRot(chr->objId, &r);
+            a->wx = p.x; a->wy = p.y; a->wz = p.z; a->heading = r.y;
+        }
+        {
             extern void Port_TagInputTrace(s32,s32,u32,s32);
             Port_TagInputTrace(i,chr->pad,BtlInput_Get((BtlInputChr *)chr)->pressed,chr->action);
         }
@@ -121,6 +128,15 @@ void TagTeam_AfterUpdate(void) {
         h->reviveBody = h->spectating ? -1 : TagRevive_Nearby(h->actor);
         TagTeam_ViewRect(v, h->rect);
         if(TagNet_Active()){h->rect[0]=h->rect[1]=0;h->rect[2]=512;h->rect[3]=448;}
+        {
+            /* Which way is right and ahead on screen, read from the view
+               matrix itself (no assumption about its handedness). */
+            Mtx44 *m = &view->world2screen;
+            f32 cx = 1792 + h->rect[0] + h->rect[2] * 0.5f;
+            h->camAhead[0] = m->m[0][3]; h->camAhead[1] = m->m[2][3];
+            h->camRight[0] = m->m[0][0] - cx * m->m[0][3];
+            h->camRight[1] = m->m[2][0] - cx * m->m[2][3];
+        }
         for (i = 0; i < s.count; i++) {
             Vec4 p;
             BtlMgrChr *chr = BtlChar_Get(i);

@@ -508,14 +508,14 @@ static unsigned char sLangMissing[3];
    picture per pixel shimmers. Takes `px`; 0 if no texture could be had. */
 /* The smaller copies of a picture (its mipmap levels), each a quarter of the one before, colour weighted by alpha.
    lv[0] = px; returns how many levels there are. (Any thread: it only reads px and allocates.) */
-static int tbo_levels(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12]) {
+static int tbo_levels_cap(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12], int maxLevels) {
     uint32_t x, y;
     int levels = 1, k;
 
     lv[0] = px;
     lw[0] = w;
     lh[0] = h;
-    while (px != NULL && levels < 12 && (lw[levels - 1] > 1 || lh[levels - 1] > 1)) {
+    while (px != NULL && levels < maxLevels && levels < 12 && (lw[levels - 1] > 1 || lh[levels - 1] > 1)) {
         uint32_t pw = lw[levels - 1], ph = lh[levels - 1], nw = pw > 1 ? pw / 2 : 1, nh = ph > 1 ? ph / 2 : 1;
         uint32_t *src = lv[levels - 1], *dst = malloc((size_t)nw * nh * 4);
         if (dst == NULL) {
@@ -548,7 +548,9 @@ static int tbo_levels(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], ui
     return levels;
 }
 
-/* Uploads a picture and its levels (made by tbo_levels, or made here); takes them. 0 when it could not. */
+static int tbo_levels(uint32_t *px, uint32_t w, uint32_t h, uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12]) {
+    return tbo_levels_cap(px, w, h, lv, lw, lh, 12);
+}
 static GsTex tbo_upload_levels(uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12], int levels) {
     uint32_t *px = lv[0], w = lw[0], h = lh[0];
     GsTex tex;
@@ -573,11 +575,15 @@ static GsTex tbo_upload_levels(uint32_t *lv[12], uint32_t lw[12], uint32_t lh[12
     return tex;
 }
 
-static GsTex tbo_upload(uint32_t *px, uint32_t w, uint32_t h) {
+static GsTex tbo_upload_cap(uint32_t *px, uint32_t w, uint32_t h, int maxLevels) {
     uint32_t *lv[12], lw[12], lh[12];
-    int levels = tbo_levels(px, w, h, lv, lw, lh);
+    int levels = tbo_levels_cap(px, w, h, lv, lw, lh, maxLevels);
 
     return tbo_upload_levels(lv, lw, lh, levels);
+}
+
+static GsTex tbo_upload(uint32_t *px, uint32_t w, uint32_t h) {
+    return tbo_upload_cap(px, w, h, 12);
 }
 
 /* The lines of letters (gs/tbo_text.c): each place's texture and what it shows, and what the place gave in which
@@ -773,6 +779,7 @@ typedef struct {
     int want;        /* the thread makes the next one */
     int fails;       /* pictures in a row that could not be made (the thread's, or the renderer's without it) */
     int failed;      /* the thread gave up and has left (under lock): the renderer takes the film down */
+    int stop;        /* requested clean shutdown when leaving the screen (under lock) */
 } TboFilm;
 /* A film whose pictures cannot be made (a damaged file, no memory) is given up after this many tries in a row,
    about a second, and the picture (tbo/ui/<name>.png) is shown instead. Before, the thread tried again every
@@ -853,8 +860,12 @@ static int tbo_film_thread(void *arg) {
     for (;;) {
         uint32_t *px;
 
-        while (!film->want) {
+        while (!film->want && !film->stop) {
             SDL_WaitCondition(film->wake, film->lock);
+        }
+        if (film->stop) {
+            SDL_UnlockMutex(film->lock);
+            return 0;
         }
         film->want = 0;
         SDL_UnlockMutex(film->lock);
@@ -906,7 +917,70 @@ static void tbo_film_drop(TboFilm *film) {
         sBackend->texDestroy(film->tex);
         film->tex = 0;
     }
-    fprintf(stderr, "bt3: artwork: tbo/ui/%s.mpg: %d pictures in a row could not be decoded: the picture instead\n", film->name, film->fails);
+    if (!film->stop) {
+        fprintf(stderr, "bt3: artwork: tbo/ui/%s.mpg: %d pictures in a row could not be decoded: the picture instead\n", film->name, film->fails);
+    }
+}
+
+/* Cleanly stops a film thread and releases its decoder, RAM buffer and GPU texture so it can be re-opened later. */
+static void tbo_film_release(TboFilm *film) {
+    if (!film->tried && film->plm == NULL && film->tex == 0 && film->thread == NULL) {
+        return;
+    }
+    if (film->lock != NULL) {
+        SDL_LockMutex(film->lock);
+        film->stop = 1;
+        if (film->wake != NULL) {
+            SDL_SignalCondition(film->wake);
+        }
+        SDL_UnlockMutex(film->lock);
+    }
+    tbo_film_drop(film);
+    film->tried = 0;
+    film->failed = 0;
+    film->fails = 0;
+    film->want = 0;
+    film->stop = 0;
+    film->frame = 0;
+    film->lastMs = 0;
+    film->due = 0.0;
+}
+
+static SDL_AtomicInt sPendingStageArtFree;
+static SDL_AtomicInt sPendingZwFilmFree;
+static SDL_AtomicInt sPendingOnlineFilmFree;
+
+void Port_TboArtFreeStage(void) {
+    SDL_SetAtomicInt(&sPendingStageArtFree, 1);
+}
+
+void Port_TboFilmFreeZw(void) {
+    SDL_SetAtomicInt(&sPendingZwFilmFree, 1);
+}
+
+void Port_TboFilmFreeOnline(void) {
+    SDL_SetAtomicInt(&sPendingOnlineFilmFree, 1);
+}
+
+static void tbo_pending_free(void) {
+    if (SDL_CompareAndSwapAtomicInt(&sPendingStageArtFree, 1, 0)) {
+        int i;
+        for (i = STG_SCOUTER; i <= STG_PIC_34 && i < TBO_ART_COUNT; i++) {
+            if (sTboTex[i] != 0) {
+                sBackend->texDestroy(sTboTex[i]);
+                sTboTex[i] = 0;
+            }
+        }
+    }
+    if (SDL_CompareAndSwapAtomicInt(&sPendingZwFilmFree, 1, 0)) {
+        tbo_film_release(&sZwBgFilm);
+        tbo_film_release(&sZwShinFilm);
+        tbo_film_release(&sZwCloudFilm);
+    }
+    if (SDL_CompareAndSwapAtomicInt(&sPendingOnlineFilmFree, 1, 0)) {
+        tbo_film_release(&sTboFilm);
+        tbo_film_release(&sRaditzFilm);
+    }
 }
 
 static GsTex tbo_film_texture(TboFilm *film) {
@@ -1128,7 +1202,7 @@ static GsTex tbo_texture(uint32_t id) {
     }
     free(native);
     if (rgba != NULL) SDL_DestroySurface(rgba);
-    tex = tbo_upload(px, w, h);
+    tex = (id >= STG_SCOUTER && id <= STG_PIC_34) ? tbo_upload_cap(px, w, h, 3) : tbo_upload(px, w, h);
     if (tex == 0) {
         return gsWhite;
     }
@@ -1650,6 +1724,8 @@ static GsTex clut_texture(uint32_t cbp) {
     }
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
+        sCluts[old].tex = 0;
+        sCluts[old].hash = 0;
     }
     upload = malloc(sizeof(px));
     memcpy(upload, px, sizeof(px));
@@ -1797,22 +1873,22 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
     if (!create) {
         return -1;
     }
-    slot = gsTargetCount;
-    if (gsTargetCount == MAX_TARGETS) {
-        /* Every buffer address the game has ever drawn to holds three large textures. The menus and each stage
-           use their own set, so one that has not been touched for two seconds gives its slot to the new one. */
-        slot = -1;
-        for (i = 0; i < gsTargetCount; i++) {
-            if (gsTargets[i].last + 120 < gGsFrame && (slot < 0 || gsTargets[i].last < gsTargets[slot].last)) {
-                slot = i;
-            }
+    slot = -1;
+    /* Every buffer address the game has ever drawn to holds three large textures. The menus and each stage
+       use their own set, so one that has not been touched for two seconds gives its slot (and its already-allocated
+       textures) to the new one without reallocating VRAM. */
+    for (i = 0; i < gsTargetCount; i++) {
+        if (gsTargets[i].last + 120 < gGsFrame && (slot < 0 || gsTargets[i].last < gsTargets[slot].last)) {
+            slot = i;
         }
-        if (slot < 0) {
+    }
+    if (slot < 0) {
+        if (gsTargetCount >= MAX_TARGETS) {
             return -1;
         }
-        sBackend->targetDrop(slot);
+        slot = gsTargetCount;
+        sBackend->targetEnsure(slot);
     }
-    sBackend->targetEnsure(slot);
     gsTargets[slot].fbp = fbp;
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
@@ -3031,22 +3107,30 @@ static void screen_scale_session(void) {
         return;
     }
     sScreenAside = aside;
+    if (aside) {
+        Port_TboFilmFreeOnline();
+    }
     q = screen_scale_bound(sUserScale4);
     gsPendingScale4 = q != gsScale4 ? q : 0;
     fprintf(stderr, "bt3: online session %s: the online screens' resolution %s\n", aside ? "began" : "ended", aside ? "set aside" : "again");
 }
 
-static void scale_apply(void) {
+static void interp_scale_changed(void);
+
+static int scale_apply(void) {
     screen_scale_session();
     if (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) {
         gsPendingScale4 = 0;
-        return;
+        return 0;
     }
+    /* Saved pictures reference the attachments about to be retired. */
+    interp_scale_changed();
     gsScale4 = gsPendingScale4; /* the back end's attachments and copies are rebuilt to this size */
     gsPendingScale4 = 0;
     sBackend->scaleChanged();
     gsTargetCount = 0;
     fprintf(stderr, "bt3: internal resolution %gx (%d x %d)\n", (double)SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
+    return 1;
 }
 
 /* The list of menu labels is made in a thread at start when it is not there (menu_labels.c, menu_text.c). What it
@@ -3388,9 +3472,22 @@ void GsDraw_ScreenScaleCap(int cap4) {
     }
 }
 /* The redesigned online screens open (floor4 > 0, in quarters) or close (0): see sScreenFloor4. menu/port_tbo.c. */
+int GsDraw_ScreenScaleFloorGet(void) {
+    return sScreenFloor4;
+}
 void GsDraw_ScreenScaleFloor(int floor4) {
     int had = sScreenCap4 || sScreenFloor4;
-    if (floor4 > 0 && !sScreenFloor4) {
+#ifdef __ANDROID__
+    if (floor4 > 0) {
+        int lite = Port_Setting("dr_lite", 0) != 0;
+        int tier = Port_Setting("dr_gpu_tier", 1);
+        int maxFloor = tier <= 0 ? (lite ? 6 : 8) : lite ? 8 : 12;
+        if (floor4 > maxFloor) {
+            floor4 = maxFloor;
+        }
+    }
+#endif
+    if (floor4 > 0 && floor4 != sScreenFloor4) {
         sScreenFloor4 = floor4;
         screen_scale_limits(had);
     } else if (floor4 <= 0 && sScreenFloor4) {
@@ -5680,6 +5777,15 @@ static int interp_steps(void) {
     return gsInterp <= 0 ? 1 : gsInterp == 1 ? 2 : gsInterp == 2 ? 4 : 8;
 }
 
+static void interp_scale_changed(void) {
+    sInterpNext = 0;
+    sInterpRepeat = 0;
+    sInterpPrevCount = 0;
+    sInterpPrevPrimCount = 0;
+    sInterpPrevVertCount = 0;
+    memset(&sInterpSaved, 0, sizeof(sInterpSaved));
+}
+
 static void interp_counts_restore(void) {
     int i;
 
@@ -5979,6 +6085,47 @@ static int own_pace_behind_us(void) {
     return t > sOwnNext ? (int)((t - sOwnNext) / 1000ull) : 0;
 }
 
+/* Frame skipping in a match of two (online). The match runs at one pace on both copies and each blank needs both
+   players' input, so a copy that needs longer than a blank to SHOW its picture (a weak graphics chip) holds the other
+   player's game back too, however good that one's phone and line are. Leaving pictures out is the cure the game has
+   (GS_NO_PICTURE is what every re-run blank of a rollback does already: the game's state never depends on a picture),
+   so in a match it is on by itself, whatever the player's own "frame_skip" says (the launcher keeps that one off for
+   offline play). Not for a few blanks after this copy waited for the network: then the grid is late because of the
+   line, not of this phone, and what the copy does is what it did before. Setting "net_auto_skip" (0: off), on by
+   default; BT3_NET_AUTO_SKIP=0|1 overrides it. */
+#define ONLINE_SKIP_HOLD 12 /* blanks (a fifth of a second) */
+static int sOnlineSkipOn = -1, sOnlineHold;
+static uint64_t sOnlineWaitSeen;
+static unsigned sOnlineSkipped; /* ticks left out in matches (GsDraw_OnlineSkipped: the meter and the log) */
+
+static int online_skip(void) {
+    extern int Port_NetPlaying(void);       /* gs/net.c */
+    extern uint64_t gPortNetWaitNs;         /* gs/net.c: the time this copy has waited for the other player's input */
+    uint64_t waited = gPortNetWaitNs;
+
+    if (sOnlineSkipOn < 0) {
+        sOnlineSkipOn = getenv("BT3_NET_AUTO_SKIP") != NULL ? atoi(getenv("BT3_NET_AUTO_SKIP")) != 0 : Port_Setting("net_auto_skip", 1) != 0;
+    }
+    if (!sOnlineSkipOn || !Port_NetPlaying()) {
+        sOnlineWaitSeen = waited;
+        sOnlineHold = 0;
+        return 0;
+    }
+    if (waited != sOnlineWaitSeen) { /* it waited for the line since the last blank */
+        sOnlineWaitSeen = waited;
+        sOnlineHold = ONLINE_SKIP_HOLD;
+    }
+    if (sOnlineHold > 0) {
+        sOnlineHold--;
+        return 0;
+    }
+    return 1;
+}
+
+unsigned GsDraw_OnlineSkipped(void) {
+    return sOnlineSkipped;
+}
+
 static void skip_decide(void) {
     extern int Port_PaceBehindUs(void);        /* plat_stub.c */
     extern int Port_SpeedMilli(void);          /* plat_stub.c: online the match's, else the player's "Game speed" */
@@ -5986,13 +6133,14 @@ static void skip_decide(void) {
     extern volatile int gPortNetWindowClose;   /* (any picture the settings or online window waits for is shown) */
     extern int gPortOverlayOpen;
     int behind = Port_PaceBehindUs(), late = (int)(Port_BlankNs() / 1000ull), own = own_pace_behind_us();
+    int online = online_skip();
     int skip;
 
     if (Port_SpeedMilli() > 1000 && !Port_NetSession() && !Port_NetActive()) { /* (online: the match's pace, as before) */
         behind = own;
         late = 16683;
     }
-    skip = GsDraw_FrameSkip() && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
+    skip = (GsDraw_FrameSkip() || online) && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
            behind > late && sSkipRun < 4;
 
     if (getenv("BT3_SKIP_FORCE") != NULL) { /* testing: every other tick is left out, whatever the clock says */
@@ -6002,6 +6150,7 @@ static void skip_decide(void) {
     (void)gPortNetWindowClose;
     sSkipRun = skip ? sSkipRun + 1 : 0;
     sSkipped += (unsigned)skip;
+    sOnlineSkipped += (unsigned)(skip && online && !GsDraw_FrameSkip());
     gsSkipFrame = skip;
     if (getenv("BT3_GS_VERBOSE") != NULL && gGsFrame % 120 == 0 && sSkipped != 0) {
         fprintf(stderr, "skip: %u ticks were not shown in the last 120 pictures (the game was %d.%d ms behind just now)\n", sSkipped, behind / 1000, behind / 100 % 10);
@@ -6054,6 +6203,8 @@ void GsGpu_FrameEnd(void) {
             gsZeroFg = Port_Setting("zero_fg", 0);
             if (gsZeroFg != 2 && gsZeroFg != 3 && gsZeroFg != 4) gsZeroFg = 0;
             if (gsZeroFg >= 2) gsInterp = 0;
+        }
+        if (interp_active() && sInterpPrev == NULL) {
             sInterpPrev = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
             sInterpBlend = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
             sInterpPrevSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
@@ -6063,6 +6214,21 @@ void GsGpu_FrameEnd(void) {
             sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
             sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
             sInterpPrimUsed = malloc(INTERP_MAX_PRIMS);
+            if (!sInterpPrev || !sInterpBlend || !sInterpPrevSig || !sInterpSig ||
+                !sInterpPrevVerts || !sInterpBlendVerts || !sInterpPrevPrims || !sInterpPrims || !sInterpPrimUsed) {
+                free(sInterpPrev); sInterpPrev = NULL;
+                free(sInterpBlend); sInterpBlend = NULL;
+                free(sInterpPrevSig); sInterpPrevSig = NULL;
+                free(sInterpSig); sInterpSig = NULL;
+                free(sInterpPrevVerts); sInterpPrevVerts = NULL;
+                free(sInterpBlendVerts); sInterpBlendVerts = NULL;
+                free(sInterpPrevPrims); sInterpPrevPrims = NULL;
+                free(sInterpPrims); sInterpPrims = NULL;
+                free(sInterpPrimUsed); sInterpPrimUsed = NULL;
+                gsInterp = 0;
+                gsZeroFg = 0;
+                fprintf(stderr, "bt3: interpolation history allocation failed; using native presentation\n");
+            }
         }
         {
             /* A scene the game shows at 60 a second (one vertical blank per picture: menus, the character select) has
@@ -6119,7 +6285,8 @@ void GsGpu_FrameEnd(void) {
             /* Smooth motion on and the tick due more than one picture, but not blendable (a cut): its picture is shown
                now and again at the in-between pictures' moments (sInterpRepeat), from the same list, kept as an
                in-between tick keeps it. Not where nothing is shown (BT3_INTERP_REALONLY, a run without pictures). */
-            int repeat = interp_active() && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
+            int hasPendingFree = SDL_GetAtomicInt(&sPendingStageArtFree) != 0 || SDL_GetAtomicInt(&sPendingZwFilmFree) != 0 || SDL_GetAtomicInt(&sPendingOnlineFilmFree) != 0;
+            int repeat = !hasPendingFree && interp_active() && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
                          getenv("BT3_INTERP_NOREPEAT") == NULL &&
                          /* not when the resolution changes after this picture (scale_apply below): every render target the
                             kept list draws to is dropped there, and replaying it crashed in SDL (BeginRenderPass on a
@@ -6146,9 +6313,11 @@ void GsGpu_FrameEnd(void) {
             sBackend->frameEnd();
             interp_cost(gpu_now() - t1);
             interp_present_log('S');
-            scale_apply();
+            /* A resize invalidates the list just saved for repeated pictures. */
+            int resized = scale_apply();
             menu_labels_apply();
-            if (repeat) {
+            tbo_pending_free();
+            if (repeat && !resized) {
                 sInterpBlendShown = gpu_now();
                 sInterpBlendTook = sInterpBlendShown - t1 < 4000000ull ? sInterpBlendShown - t1 : 4000000ull;
                 sInterpRepeat = 1;

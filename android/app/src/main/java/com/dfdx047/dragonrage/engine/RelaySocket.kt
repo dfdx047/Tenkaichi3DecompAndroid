@@ -2,6 +2,7 @@ package com.dfdx047.dragonrage.engine
 
 import android.util.Log
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
@@ -45,9 +46,16 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
     fun receive(): ByteArray? = inbox.poll()
 
     fun close() {
-        if (!open) return
+        if (!open) {
+            runCatching { socket.close() }
+            return
+        }
+        open = false
         outbox.clear()
         outbox.offer(closing)
+        writer.interrupt()
+        reader.interrupt()
+        runCatching { socket.close() }
     }
 
     /** Also says something every [KEEP_ALIVE_S] seconds of silence: a phone's network drops an idle connection. */
@@ -105,22 +113,41 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
 
     private fun readLoop() {
         val head = ByteArray(8)
+        var frag: ByteArrayOutputStream? = null
         try {
             while (open) {
                 readFully(head, 2)
+                val fin = (head[0].toInt() and 0x80) != 0
                 val opcode = head[0].toInt() and 0x0F
                 var len = (head[1].toInt() and 0x7F).toLong()
                 val masked = head[1].toInt() and 0x80 != 0
                 if (len == 126L) { readFully(head, 2); len = ((head[0].toInt() and 0xFF) shl 8 or (head[1].toInt() and 0xFF)).toLong() }
                 else if (len == 127L) { readFully(head, 8); len = 0; for (i in 0 until 8) len = len shl 8 or (head[i].toLong() and 0xFF) }
-                if (len > 1 shl 20) throw java.io.IOException("message too large")
+                if (len > (1 shl 20)) throw java.io.IOException("message too large")
                 val mask = ByteArray(4)
                 if (masked) readFully(mask, 4)
                 val data = ByteArray(len.toInt())
                 readFully(data, data.size)
                 if (masked) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i and 3].toInt()).toByte()
                 when (opcode) {
-                    0x2 -> if (inbox.size < 4096) inbox.add(data)
+                    0x2 -> {
+                        if (fin && frag == null) {
+                            if (inbox.size < 4096) inbox.add(data)
+                        } else {
+                            frag = ByteArrayOutputStream(data.size * 2).apply { write(data) }
+                        }
+                    }
+                    0x0 -> {
+                        val acc = frag
+                        if (acc != null) {
+                            if (acc.size() + data.size > (1 shl 20)) throw java.io.IOException("fragmented message too large")
+                            acc.write(data)
+                            if (fin) {
+                                if (inbox.size < 4096) inbox.add(acc.toByteArray())
+                                frag = null
+                            }
+                        }
+                    }
                     0x9 -> frame(0xA, data) // ping: pong
                     0x8 -> { open = false }
                 }
@@ -145,43 +172,47 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
         private const val READ_TIMEOUT_MS = 0
 
         /** Opens the WebSocket at [url] ("https://host/path?query"); null when it could not. Blocks for the handshake. */
-        fun connect(url: String): RelaySocket? = try {
-            val u = URI(url)
-            val port = if (u.port > 0) u.port else 443
-            val s = SSLSocketFactory.getDefault().createSocket() as SSLSocket
-            s.connect(java.net.InetSocketAddress(u.host, port), 10_000)
-            s.soTimeout = 15_000 // (the handshake and the answer's header; then the reader's own)
-            s.tcpNoDelay = true
-            // the certificate must be this host's: the room's key travels in the address
-            s.sslParameters = s.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
-            s.startHandshake()
-            val out = s.outputStream
-            val input = BufferedInputStream(s.inputStream)
-            val key = Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
-            val path = (u.rawPath ?: "/") + (u.rawQuery?.let { "?$it" } ?: "")
-            out.write(("GET $path HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-                "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nUser-Agent: DragonRage-Android\r\n\r\n").toByteArray())
-            out.flush()
-            val status = StringBuilder()
-            var last4 = 0
-            while (true) { // the answer's header, up to its empty line
-                val c = input.read()
-                if (c < 0) break
-                if (status.length < 4096) status.append(c.toChar())
-                last4 = (last4 shl 8) or c
-                if (last4 == 0x0D0A0D0A) break
-            }
-            if (!status.startsWith("HTTP/1.1 101")) {
-                Log.w("bt3", "tag relay: refused: ${status.lineSequence().firstOrNull()}")
-                runCatching { s.close() }
+        fun connect(url: String): RelaySocket? {
+            var s: SSLSocket? = null
+            return try {
+                val u = URI(url)
+                val port = if (u.port > 0) u.port else 443
+                s = SSLSocketFactory.getDefault().createSocket() as SSLSocket
+                s.connect(java.net.InetSocketAddress(u.host, port), 10_000)
+                s.soTimeout = 15_000 // (the handshake and the answer's header; then the reader's own)
+                s.tcpNoDelay = true
+                // the certificate must be this host's: the room's key travels in the address
+                s.sslParameters = s.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+                s.startHandshake()
+                val out = s.outputStream
+                val input = BufferedInputStream(s.inputStream)
+                val key = Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
+                val path = (u.rawPath ?: "/") + (u.rawQuery?.let { "?$it" } ?: "")
+                out.write(("GET $path HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                    "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nUser-Agent: DragonRage-Android\r\n\r\n").toByteArray())
+                out.flush()
+                val status = StringBuilder()
+                var last4 = 0
+                while (true) { // the answer's header, up to its empty line
+                    val c = input.read()
+                    if (c < 0) break
+                    if (status.length < 4096) status.append(c.toChar())
+                    last4 = (last4 shl 8) or c
+                    if (last4 == 0x0D0A0D0A) break
+                }
+                if (!status.startsWith("HTTP/1.1 101")) {
+                    Log.w("bt3", "tag relay: refused: ${status.lineSequence().firstOrNull()}")
+                    runCatching { s.close() }
+                    null
+                } else {
+                    s.soTimeout = READ_TIMEOUT_MS
+                    RelaySocket(s, input, out)
+                }
+            } catch (e: Exception) {
+                runCatching { s?.close() }
+                Log.w("bt3", "tag relay: could not connect: $e")
                 null
-            } else {
-                s.soTimeout = READ_TIMEOUT_MS
-                RelaySocket(s, input, out)
             }
-        } catch (e: Exception) {
-            Log.w("bt3", "tag relay: could not connect: $e")
-            null
         }
     }
 }

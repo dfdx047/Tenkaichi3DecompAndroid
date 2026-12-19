@@ -40,13 +40,13 @@ struct Job{unsigned serial=0;std::string op;Dj args;unsigned session=0;int tries
 constexpr int kTries=4;
 struct State{
     std::mutex lock,lifecycle;SDL_Thread *thread=nullptr;SDL_Semaphore *wake=nullptr;
-    std::atomic<bool> quit{false};std::atomic<int> status{0},pace{2};
+    std::atomic<bool> quit{false},woken{false};std::atomic<int> status{0},pace{2};
     bool listening=false;unsigned session=0;std::deque<Job> jobs;std::deque<std::string> events;
     std::string key,url;int version=kVersion;
     /* counts of the quick queues (the menu's) */
     std::string countsContent;Uint64 countsAsked=0,countsAt=0;int counts[3]={0,0,0};bool countsKnown=false;
 } dn;
-void wake(){if(dn.wake)SDL_SignalSemaphore(dn.wake);}
+void wake(){if(dn.wake&&!dn.woken.exchange(true,std::memory_order_acq_rel))SDL_SignalSemaphore(dn.wake);}
 void emit(const Dj &j){
     std::string text=j.dump();if(text.size()>24576)return;
     std::lock_guard<std::mutex> g(dn.lock);if(!dn.listening)return;
@@ -103,10 +103,11 @@ int entry(void*){
                 answer={{"error","SIGNALING_UNAVAILABLE"}};
                 retry=now+1000;
             }else if(!answer.contains("error")){
-                if(admission(job.op)&&(!str(answer,"generation").empty()||str(answer,"state")=="waiting")){active=true;nextPoll=0;fastUntil=now+5000;}
-                if(job.op=="leave")active=false;
+                if(admission(job.op)&&(!str(answer,"generation").empty()||str(answer,"state")=="waiting")){active=true;cursor=0;nextPoll=0;fastUntil=now+5000;}
+                if(job.op=="leave"||job.op=="cancel"){active=false;cursor=0;}
                 if(job.op=="signal")fastUntil=SDL_GetTicks()+4000;
             }
+            if(job.op=="leave"||job.op=="cancel"){active=false;cursor=0;}
             if(answer.contains("error"))fprintf(stderr,"bt4: dragon net: %s: %s\n",job.op.c_str(),str(answer,"error").c_str());
             {std::lock_guard<std::mutex> g(dn.lock);current=job.session==dn.session;}
             if(!current&&admission(job.op)){
@@ -131,13 +132,13 @@ int entry(void*){
                 auto c=answer.find("cursor");if(c!=answer.end()&&c->is_number_integer()&&c->get<long long>()>=cursor)cursor=c->get<long long>();
                 bool more=list!=answer.end()&&list->is_array()&&list->size()>=32;
                 int level=dn.pace.load();Uint64 at=SDL_GetTicks();
-                nextPoll=at+(more||level>=2||at<fastUntil?250:level==1?1000:15000);
+                nextPoll=at+(more?250:(level>=2||at<fastUntil)?500:level==1?2500:15000);
             }else nextPoll=SDL_GetTicks()+(str(answer,"error")=="RATE_LIMITED"?5000:2000);
             continue;
         }
         {
             bool ask;std::string content;{std::lock_guard<std::mutex> g(dn.lock);content=dn.countsContent;
-                ask=!content.empty()&&now-dn.countsAsked<5000&&(!dn.countsAt||now-dn.countsAt>=30000);if(ask)dn.countsAt=now;}
+                ask=!content.empty()&&now-dn.countsAsked<5000&&(!dn.countsAt||now-dn.countsAt>=60000);if(ask)dn.countsAt=now;}
             if(ask){Dj answer;
                 if(post("counts",{{"wire","bt4-p2p-2"},{"content",content}},answer,buffer)&&!answer.contains("error")){
                     std::lock_guard<std::mutex> g(dn.lock);const char *keys[3]={"F6","T2","T5"};
@@ -146,8 +147,11 @@ int entry(void*){
                 continue;
             }
         }
-        Uint64 wait=active&&listening?(nextPoll>now?nextPoll-now:0):100;
-        SDL_WaitSemaphoreTimeout(dn.wake,(Sint32)(wait>100?100:wait));
+        Uint64 wait=active&&listening?(nextPoll>now?nextPoll-now:0):1000;
+        if(retry>now&&retry-now<wait)wait=retry-now;
+        dn.woken.store(false,std::memory_order_release);
+        bool hasJob=false;{std::lock_guard<std::mutex> g(dn.lock);hasJob=!dn.jobs.empty()&&now>=retry;}
+        if(!hasJob&&wait>0)SDL_WaitSemaphoreTimeout(dn.wake,(Sint32)(wait>1000?1000:wait));
     }
     return 0;
 }
@@ -194,7 +198,7 @@ extern "C" void TagSignal_Listen(int consumer,int enabled){
 #endif
     if(consumer!=1)return;
     std::lock_guard<std::mutex> g(dn.lock);
-    if(enabled){dn.listening=true;return;}
+    if(enabled){dn.listening=true;wake();return;}
     /* closed: its answers and events go, so does its work (its leave and cancel stay) */
     dn.listening=false;dn.events.clear();++dn.session;dn.pace=2;
     for(auto it=dn.jobs.begin();it!=dn.jobs.end();)if(it->op!="leave"&&it->op!="cancel")it=dn.jobs.erase(it);else ++it;

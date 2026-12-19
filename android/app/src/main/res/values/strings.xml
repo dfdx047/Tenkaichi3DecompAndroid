@@ -262,6 +262,8 @@
     <string name="shortcut_add_text">Creates an icon on the home screen that starts the game directly, without opening the app. The app icon\'s long-press menu has a Play entry too.</string>
     <string name="shortcut_asked">Shortcut requested: confirm it in the window that Android shows.</string>
     <string name="shortcut_unsupported">This launcher does not offer pinned shortcuts. Long-press the app icon: there is a Play entry.</string>
+    <string name="touch_right_stick">Right stick</string>
+    <string name="touch_right_stick_text">Adds a virtual right analog stick on screen (Mobile layout). Useful to rotate the character in the Z Warriors editor. Drag it in \"Edit layout\" to place it. In the Classic layout, enable \"R stick\" in the editor.</string>
     <string name="touch_auto_mode">Automatic menu / fight</string>
     <string name="touch_auto_mode_text">Menu buttons in the menus and fight buttons in a fight, switched by itself. The MENU / FIGHT button on the screen still changes it by hand (for the pause menu in a fight, for example). Game-specific layout only.</string>
     <string name="renderer">Renderer</string>
@@ -476,6 +478,8 @@
     <string name="select_new_text_bt4">Grid, large 3D fighter coming down from the sky, Team view, in graphite and silver.</string>
     <string name="select_style_text_bt4">For Budokai Tenkaichi 4. Each player sees the one they chose: online, the other player may use the other one and nothing changes for them. Applies the next time the game opens.</string>
     <string name="select_style_ok">Use this one</string>
+    <string name="stage_select_new">New stage select</string>
+    <string name="stage_select_new_text">Disable to restore the original BT3 stage select. Applies the next time the game opens.</string>
     <string name="tp_title">Touch Pro</string>
     <string name="tp_intro">Tune the on-screen controller for playing without a physical controller, online too: how the stick follows your thumb, how big each button is to the touch, and what holds by itself.</string>
     <string name="tp_guide">How it works</string>

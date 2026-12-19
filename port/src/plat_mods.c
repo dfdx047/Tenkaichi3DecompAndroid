@@ -7272,19 +7272,26 @@ int Port_WarriorViewScale(int i) {
     static time_t cacheAt[MAX_MODS];
     static long cacheLen[MAX_MODS];
     static int cacheTo[MAX_MODS]; /* (the preview is one mod for every warrior: its file's size and template tell them apart too) */
+    static time_t cacheChecked[MAX_MODS];
     char path[700];
     WarriorPak mp, tp;
     struct stat st;
+    time_t now;
     long len = 0;
     int r = 100;
 
     if (i < 0 || i >= sModCount) {
         return 100;
     }
+    now = time(NULL);
+    if (cache[i] > 0 && cacheTo[i] == target_of(&sMod[i]) && cacheChecked[i] == now) {
+        return cache[i];
+    }
     mod_file(&sMod[i], 0, path, sizeof(path));
     if (path[0] == ' ' || stat(path, &st) != 0) {
         return 100;
     }
+    cacheChecked[i] = now;
     if (cache[i] > 0 && cacheAt[i] == st.st_mtime && cacheLen[i] == (long)st.st_size && cacheTo[i] == target_of(&sMod[i])) { /* (made again: read again) */
         return cache[i];
     }
@@ -11161,6 +11168,18 @@ void Port_DropPut(const char *path) {
 }
 
 int Port_DropTake(uint32_t outAddr) {
+#ifdef __ANDROID__
+    if (sDropped[0] == '\0') {
+        char cwd[512], src[640], dst[640];
+        if (getcwd(cwd, sizeof(cwd)) != NULL) {
+            snprintf(src, sizeof(src), "%s/zw_picked_picture.png", cwd);
+            snprintf(dst, sizeof(dst), "%s/zw_picked_picture_use.png", cwd);
+            if (rename(src, dst) == 0) {
+                snprintf(sDropped, sizeof(sDropped), "%s", dst);
+            }
+        }
+    }
+#endif
     if (sDropped[0] == '\0') {
         return 0;
     }
@@ -11213,17 +11232,78 @@ int Port_ModPortrait(int i, uint32_t outAddr, int max) {
  * which then is the mod's portrait everywhere (and what its chip is cut from).
  */
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
 
 static void SDLCALL pick_done(void *user, const char *const *files, int filter) {
     (void)user;
     (void)filter;
-    if (files != NULL && files[0] != NULL) {
-        Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
+    if (files == NULL || files[0] == NULL) {
+        return;
     }
+    if (strncmp(files[0], "content://", 10) == 0) {
+        size_t n = 0;
+        void *d = SDL_LoadFile(files[0], &n);
+        if (d != NULL && n >= 8) {
+            const uint8_t *b = (const uint8_t *)d;
+            const char *ext = (b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') ? ".png"
+                            : (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) ? ".jpg"
+                            : (b[0] == 'B' && b[1] == 'M') ? ".bmp" : NULL;
+            if (ext != NULL) {
+                char to[700], cwd[500];
+                const char *r = root();
+                FILE *fp;
+                if (r[0] == '/' || getcwd(cwd, sizeof(cwd)) == NULL) {
+                    snprintf(to, sizeof(to), "%s/picked_picture%s", r, ext);
+                } else {
+                    snprintf(to, sizeof(to), "%s/%s/picked_picture%s", cwd, r, ext);
+                }
+                if ((fp = fopen(to, "wb")) != NULL) {
+                    size_t put = fwrite(d, 1, n, fp);
+                    fclose(fp);
+                    if (put == n) {
+                        fprintf(stderr, "bt3: portrait: %lu bytes of content:// kept as %s\n", (unsigned long)n, to);
+                        SDL_free(d);
+                        Port_DropPut(to);
+                        return;
+                    }
+                }
+            }
+        }
+        fprintf(stderr, "bt3: portrait: content:// could not be copied (%s)\n", d == NULL ? SDL_GetError() : "unsupported format or write failed");
+        SDL_free(d);
+    }
+    Port_DropPut(files[0]); /* (taken as if dropped on the window: Port_DropTake) */
 }
 
 /* A picture file chosen in the system's open dialog arrives as a dropped one (Port_DropTake), later. */
 void Port_PickPicture(void) {
+#ifdef __ANDROID__
+    {
+        char cwd[512], oldp[640];
+        JNIEnv *env;
+        jobject act;
+        if (getcwd(cwd, sizeof(cwd)) != NULL) {
+            snprintf(oldp, sizeof(oldp), "%s/zw_picked_picture.png", cwd);
+            remove(oldp);
+        }
+        env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+        act = (jobject)SDL_GetAndroidActivity();
+        if (env != NULL && act != NULL) {
+            jclass cls = (*env)->GetObjectClass(env, act);
+            jmethodID mid = cls != NULL ? (*env)->GetMethodID(env, cls, "pickPicture", "()V") : NULL;
+            if (mid != NULL) {
+                (*env)->CallVoidMethod(env, act, mid);
+            }
+            if (cls != NULL) {
+                (*env)->DeleteLocalRef(env, cls);
+            }
+            (*env)->DeleteLocalRef(env, act);
+            return;
+        }
+    }
+#endif
     static const SDL_DialogFileFilter filters[] = {{"Pictures", "png;jpg;jpeg;bmp"}, {"All files", "*"}};
 
     SDL_ShowOpenFileDialog(pick_done, NULL, NULL, filters, 2, NULL, false);
@@ -11232,6 +11312,25 @@ void Port_PickPicture(void) {
 #define ART_W 256
 #define ART_H 512
 #define ART_PACK_MAX 0x16800 /* what the select screens' buffers take */
+
+/* A picture file as a surface, read with fopen and decoded from memory: SDL_LoadSurface takes a path that is not a whole
+   one (the game's "gamedata/mods/...") as an asset inside the APK on Android, where it finds nothing. */
+static SDL_Surface *load_pic(const char *path) {
+    long len = 0;
+    uint8_t *d = read_all(path, &len);
+    SDL_IOStream *io;
+    SDL_Surface *s;
+
+    if (d == NULL || len <= 0) {
+        free(d);
+        SDL_SetError("could not open %s", path);
+        return NULL;
+    }
+    io = SDL_IOFromConstMem(d, (size_t)len);
+    s = io != NULL ? SDL_LoadSurface_IO(io, true) : NULL; /* (closes the stream) */
+    free(d);
+    return s;
+}
 
 /* The picture a mod's portrait is made from, as RGBA (8-bit alpha): its picture file, else its own portrait, else
    its fighter's. malloc'ed; NULL = none. */
@@ -11245,7 +11344,7 @@ static uint8_t *art_source(const Mod *m, int *w, int *h) {
         SDL_Surface *s, *c;
 
         snprintf(path, sizeof(path), "%s/%s", m->dir, m->artSrc);
-        s = SDL_LoadSurface(path);
+        s = load_pic(path);
         if (s != NULL) {
             c = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
             SDL_DestroySurface(s);
@@ -11779,27 +11878,32 @@ int Port_ModArtSource(int i, uint32_t pathAddr) {
     SDL_Surface *s;
 
     if (m == NULL || ext == NULL || strlen(ext) > 5) {
+        fprintf(stderr, "bt3: portrait: source refused: %s (mod %d, path \"%.120s\")\n", m == NULL ? "no such warrior/mod" : "no usable file name extension", i, path);
         return 0;
     }
-    s = SDL_LoadSurface(path);
+    s = load_pic(path);
     if (s == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: SDL could not read the picture (%s)\n", SDL_GetError());
         return 0; /* not a picture this build reads */
     }
     SDL_DestroySurface(s);
     d = read_all(path, &len);
     if (d == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: the file could not be read again\n");
         return 0;
     }
     snprintf(name, sizeof(name), "portrait_src%s", ext);
     snprintf(to, sizeof(to), "%s/%s", m->dir, name);
     fp = fopen(to, "wb");
     if (fp == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: %s could not be written\n", to);
         free(d);
         return 0;
     }
     fwrite(d, 1, (size_t)len, fp);
     fclose(fp);
     free(d);
+    fprintf(stderr, "bt3: portrait: source kept as %s\n", to);
     snprintf(m->artSrc, sizeof(m->artSrc), "%s", name);
     write_settings(m);
     return 1;

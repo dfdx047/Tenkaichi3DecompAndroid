@@ -205,6 +205,7 @@
     {"%s  (locked)", {"%s  (locked)", "%s  (travado)", "%s  (bloqueado)"}},
     {"The body's own", {"The body's own", "O do corpo", "El del cuerpo"}},
     {" (%s aura)", {" (%s aura)", " (aura de %s)", " (aura de %s)"}},
+    {" (your aura colour)", {" (your aura colour)", " (sua cor de aura)", " (tu color de aura)"}},
     {"Too many fighters' shading (16 at most): some parts borrow another's and look off. Fewer hair layers fix it.", {"Too many fighters' shading (16 at most): some parts borrow another's and look off. Fewer hair layers fix it.", "Sombras de lutadores demais (m\303\241ximo 16): algumas pe\303\247as pegam outra e ficam estranhas. Menos camadas de cabelo resolve.", "Demasiadas sombras (m\303\241ximo 16): algunas piezas toman otra y se ven mal. Menos capas de pelo lo arregla."}},
     {"Start editing Costume 2?", {"Start editing Costume 2?", "Come\303\247ar a editar o Traje 2?", "\302\277Editar el Traje 2?"}},
     {"Turn costumes off?", {"Turn costumes off?", "Desligar os trajes?", "\302\277Desactivar los trajes?"}},

@@ -1,25 +1,31 @@
 #include "common.h"
+#include "menu/menu_a.h"
+#include "menu/menu_d.h"
 #include "menu/port_screen.h"
 #include "menu/port_stagesel.h"
 #include "menu/tbo_art.h"
 
 #ifdef PORT
+typedef struct SsLoadSprite { s32 flags, x0, y0, x1, y1, u0, v0, u1, v1, tex, r, g, b, a; } SsLoadSprite;
+extern void Sprite_DrawListFine(void *, SsLoadSprite *); /* sys/sprite.c: corners in sixteenths */
+extern s32 ChrView_PortStageFrame(s32 stage); /* battle/view_a_d.c: the arena in 3D, by its intro cameras */
+extern void ChrView_PortStageEnd(void);
+extern void Port_MenuScene3D(int on);
+extern s32 Port_NetActive(void);
+extern s32 Port_NetSession(void);
 /*
- * The stage and music choice as the approved Scouter screen (previas-mapas-scouter/filme.py, the film the user
- * approved on 2026-11-28): the stage moving in a large frame on the left, the stages in a column on the right with the
- * Scouter over the chosen one, the music in a list of its own (Square), and the animations of the film: the screen
- * coming in, the column turning, the Scouter analysing and locking on, the stage taking the screen when confirmed.
+ * The stage and music choice as the approved "Cinema" screen (previas-mapas-scouter/arena_cinema.py, approved on
+ * 2026-12-03): the stage filling the window, the two fighters chosen with their auras, the VS between them, the
+ * stages in a row at the foot, the music in a screen of its own, and the film's animations and sounds.
  *
- * Only the drawing is new. The choice is the select's (src/menu/menu_c_e.c), read once a frame (SsView); nothing here
- * writes the game's state, and every variable here is the machine's own (online the state can go back and forth).
- * The times are the clock's, not frames: a frame run again (rollback) does not speed anything up.
+ * Only the drawing is new. The choice is the select's (src/menu/menu_c_e.c, menu_e_b.c), read once a frame (SsView);
+ * nothing here writes the game's state, and every variable here is the machine's own (online the state can go back and
+ * forth). The times are the clock's, not frames.
  *
- * Pictures (tbo/ui, not in git: made from the disc, previas-mapas-scouter/arte_jogo.py): stg_00..34 the stages (the
- * picture 512 x 448 and under it the same small and blurred, for the background), stg_scouter the Scouter without its
- * picture. Without them the cards are plain and the Scouter is not drawn.
+ * Pictures: the stages and the fighters are read from the disc in use (any disc, added skins, Z Warriors); tbo/ui has
+ * arena_vs.png (the VS) and, when made, stg_00..34 as a fallback.
  *
- * Positions are those of the film's 2000 x 900 frame: the left part kept at the window's left edge, the right part at
- * its right edge (on a window narrower than 20:9 the whole is smaller).
+ * Positions are the film's 1600 x 720 (FL, FR, FC, FY).
  *
  * (No characters outside ASCII in this file: the ptr32 step breaks on them. Use \x escapes.)
  */
@@ -29,10 +35,14 @@
 #define PORT_HOST __attribute__((section(".porthst")))
 #endif
 
+extern void Port_ArenaSfx(s32 kind); /* port/src/gs/arena_sfx.c */
+enum { SFX_ENTER, SFX_IMPACT, SFX_MOVE, SFX_OPEN, SFX_MUSIC_IN, SFX_MUSIC_MOVE, SFX_MUSIC_PICK, SFX_CONFIRM, SFX_BACK };
 extern int Port_Setting(const char *name, int def);
 extern int Port_TboArtState(int id);
 extern void Port_GsMarker(s32 effect);
 extern void GsDraw_ScreenScaleFloor(int floor4);
+extern int GsDraw_ScreenScaleFloorGet(void);
+extern void Port_TboArtFreeStage(void);
 extern u64 SDL_GetTicks(void);
 extern void Port_StageSelName(int kind, int v, char *out, int cap); /* port/src/a11y_game.c */
 extern s32 PortGame_IsBT4(void);
@@ -74,20 +84,24 @@ static PORT_HOST s32 sSongNameOf[SS_SONGS];
 static PORT_HOST f32 sKx, sKy, sL, sR, sTop;
 
 /* ------------------------------------------------------------------------------------------------ words */
-enum { W_TITLE, W_MUSIC, W_CHANGE, W_OK, W_BACK, W_TURN, W_PICKMUSIC, W_PICK, W_SCAN, W_LOCK, W_CHOSEN, W_COUNT };
+enum { W_ARENA, W_BACK, W_FIGHT, W_SWAP, W_MUSIC_SHORT, W_PICKMUSIC, W_PICK, W_PLAYING, W_BATTLE, W_P1, W_P2, W_CPU, W_FOE, W_TEAM1, W_TEAM2, W_COUNT };
 static const char *Ss_Word(s32 id) {
     static const char *const kWords[W_COUNT][3] = {
-        { "SELECT ARENA", "SELECIONAR ARENA", "SELECCIONAR ARENA" },
-        { "Music: ", "M\xC3\xBAsica: ", "M\xC3\xBAsica: " },
-        { "Change", "Trocar", "Cambiar" },
-        { "Confirm", "Confirmar", "Confirmar" },
+        { "ARENA", "ARENA", "ARENA" },
         { "Back", "Voltar", "Volver" },
-        { "Turn", "Girar", "Girar" },
+        { "FIGHT HERE", "LUTAR AQUI", "LUCHAR AQU\xC3\x8D" },
+        { "CHANGE MUSIC", "TROCAR M\xC3\x9ASICA", "CAMBIAR M\xC3\x9ASICA" },
+        { "MUSIC", "M\xC3\x9ASICA", "M\xC3\x9ASICA" },
         { "CHOOSE THE MUSIC", "ESCOLHA A M\xC3\x9ASICA", "ELIGE LA M\xC3\x9ASICA" },
         { "Choose", "Escolher", "Elegir" },
-        { "SCANNING", "ANALISANDO", "ANALIZANDO" },
-        { "TARGET LOCKED", "ALVO TRAVADO", "OBJETIVO FIJADO" },
-        { "ARENA CHOSEN", "ARENA ESCOLHIDA", "ARENA ELEGIDA" },
+        { "PLAYING", "TOCANDO", "SONANDO" },
+        { "LET THE BATTLE BEGIN!", "QUE COMECE A BATALHA!", "\xC2\xA1QUE EMPIECE LA BATALLA!" },
+        { "PLAYER 1", "JOGADOR 1", "JUGADOR 1" },
+        { "PLAYER 2", "JOGADOR 2", "JUGADOR 2" },
+        { "CPU", "CPU", "CPU" },
+        { "OPPONENT", "ADVERS\xC3\x81RIO", "RIVAL" },
+        { "TEAM 1", "EQUIPE 1", "EQUIPO 1" },
+        { "TEAM 2", "EQUIPE 2", "EQUIPO 2" },
     };
     s32 lang = Port_Setting("dr_lang", 0);
 
@@ -95,6 +109,44 @@ static const char *Ss_Word(s32 id) {
 }
 
 /* ------------------------------------------------------------------------------------------------ small maths */
+static const char *const kBlurb[35] = {
+    "Terra aberta sob o sol do meio-dia.",
+    "Montanhas de pedra, palco de duelos antigos.",
+    "C\xC3\xA9u verde, \xC3\xA1guas calmas e uma batalha lend\xC3\xA1ria.",
+    "Cinco minutos para o planeta explodir.",
+    "O maior torneio do mundo, sob o sol.",
+    "Acima das nuvens, onde os guerreiros treinam.",
+    "O ringue de Cell sob o c\xC3\xA9u da tarde.",
+    "O mundo sagrado dos deuses.",
+    "Um dia l\xC3\xA1 fora vale um ano aqui dentro.",
+    "O que restou depois da passagem dos androides.",
+    "Estrada entre picos, sem lugar para fugir.",
+    "Pequenas ilhas cercadas pelo mar.",
+    "A ilha do Mestre Kame, no meio do oceano.",
+    "Um planeta distante mergulhado na noite.",
+    "Um campo de gelo que n\xC3\xA3o perdoa um passo em falso.",
+    "A Terra devastada pela batalha.",
+    "Sem ch\xC3\xA3o, sem c\xC3\xA9u: s\xC3\xB3 o poder dos lutadores.",
+    "A vila mais animada de todas.",
+    "O outro mundo, onde os vil\xC3\xB5" "es ainda lutam.",
+    "Areia sem fim sob um sol impiedoso.",
+    "O castelo do Rei, cen\xC3\xA1rio de uma invas\xC3\xA3o.",
+    "A torre onde a Fita Vermelha se escondeu.",
+    "O lar onde a aventura come\xC3\xA7ou.",
+    "O entardecer cobre a terra aberta.",
+    "A noite cai sobre a terra aberta.",
+    "Pedras douradas pelo fim de tarde.",
+    "Duelo entre rochas sob as estrelas.",
+    "A grande final ao p\xC3\xB4r do sol.",
+    "O ringue onde o destino da Terra foi decidido.",
+    "A cidade destru\xC3\xAD" "da ao entardecer.",
+    "Luzes apagadas, s\xC3\xB3 restam as ru\xC3\xADnas.",
+    "O deserto em brasa no fim do dia.",
+    "Dunas frias sob a lua.",
+    "A estrada da montanha ao p\xC3\xB4r do sol.",
+    "Um planeta distante no crep\xC3\xBAsculo.",
+};
+
 static f32 Ss_Clamp(f32 v) {
     return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
 }
@@ -314,11 +366,187 @@ static void Ss_Upper(char *out, const char *in, s32 cap) {
 }
 
 /* ------------------------------------------------------------------------------------------------ pictures */
-static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
+#define SS_ISO_CACHE 16   /* LRU cache of real stage preview MTexRes loaded straight from the active ISO (supports any modded ISO) */
+typedef struct SsIsoSlot {
+    s32 stage;
+    s32 fail;
+    u32 stamp;
+    void *data;
+    MTexRes *pic;
+} SsIsoSlot;
+static PORT_HOST SsIsoSlot sIso[SS_ISO_CACHE];
+static PORT_HOST u32 sIsoTick;
+
+static void Ss_IsoFreeAll(void) {
+    s32 i;
+    s32 any = 0;
+
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].data != NULL) {
+            any = 1;
+            break;
+        }
+    }
+    if (any) {
+        sceGsSyncPath(0, 0);
+    }
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].data != NULL) {
+            Heap_Free(sIso[i].data);
+        }
+        sIso[i].data = NULL;
+        sIso[i].pic = NULL;
+        sIso[i].stage = -1;
+        sIso[i].fail = 0;
+        sIso[i].stamp = 0;
+    }
+    sIsoTick = 0;
+}
+
+static MTexRes *Ss_IsoGet(s32 stage) {
+    s32 i;
+
+    if (stage == SS_RANDOM) {
+        s32 ready[SS_ISO_CACHE], n = 0;
+        for (i = 0; i < SS_ISO_CACHE; i++) {
+            if (sIso[i].pic != NULL) {
+                ready[n++] = i;
+            }
+        }
+        if (n > 0) {
+            return sIso[ready[(s32)(sNowMs / 220) % n]].pic;
+        }
+        return NULL;
+    }
+    if (stage < 0 || stage >= SS_LOCKED) {
+        return NULL;
+    }
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].stage == stage && sIso[i].pic != NULL) {
+            sIso[i].stamp = ++sIsoTick;
+            return sIso[i].pic;
+        }
+    }
+    return NULL;
+}
+
+static s32 Ss_IsoAsk(s32 stage) {
+    s32 i, slot = -1;
+    u32 oldest = 0xFFFFFFFFu;
+    void *file, *unpacked;
+    MTexRes *res;
+
+    if (stage < 0 || stage >= SS_LOCKED || stage == SS_RANDOM) {
+        return 0;
+    }
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].stage == stage) {
+            sIso[i].stamp = ++sIsoTick;
+            return 0; /* already cached or already known missing */
+        }
+        if (sIso[i].stage < 0 && slot < 0) {
+            slot = i;
+        }
+    }
+    if (slot < 0) {
+        for (i = 0; i < SS_ISO_CACHE; i++) {
+            if (sIso[i].stage != sStage && sIso[i].stage != sPrevStage && sIso[i].stamp < oldest) {
+                oldest = sIso[i].stamp;
+                slot = i;
+            }
+        }
+        if (slot < 0) {
+            slot = 0;
+        }
+    }
+    if (sIso[slot].data != NULL) {
+        sceGsSyncPath(0, 0);
+        Heap_Free(sIso[slot].data);
+        sIso[slot].data = NULL;
+        sIso[slot].pic = NULL;
+    }
+    sIso[slot].stage = stage;
+    sIso[slot].fail = 0;
+    sIso[slot].stamp = ++sIsoTick;
+    file = File_LoadSync(CHARSEL_STAGE_FILE_ID(stage), NULL, 0);
+    if (file == NULL) {
+        sIso[slot].fail = 1;
+        return 1;
+    }
+    unpacked = Sprite_Unpack(file, NULL, NULL);
+    Heap_Free(file);
+    if (unpacked == NULL) {
+        sIso[slot].fail = 1;
+        return 1;
+    }
+    res = (MTexRes *)unpacked;
+    Res_RelocateOffsets(&res, res, res);
+    sIso[slot].data = unpacked;
+    sIso[slot].pic = res;
+    return 1;
+}
+
+/* Draw UV subrect [u0..u1] x [v0..v1] of an ISO stage MTexRes (8 tiles of 128x256 forming 512x512). */
+static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
+    f32 su0 = u0 * 512.0f, sv0 = v0 * 512.0f, su1 = u1 * 512.0f, sv1 = v1 * 512.0f;
+    f32 du = su1 - su0, dv = sv1 - sv0;
+    s32 r = (s32)((tint >> 16) & 0xFF), g = (s32)((tint >> 8) & 0xFF), b = (s32)(tint & 0xFF);
+    s32 row, col;
+
+    if (pic == NULL || du <= 0.001f || dv <= 0.001f || x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    for (row = 0; row < 2; row++) {
+        f32 tv0 = (f32)(row * 256), tv1 = tv0 + 256.0f;
+        f32 cy0 = sv0 > tv0 ? sv0 : tv0, cy1 = sv1 < tv1 ? sv1 : tv1;
+        if (cy1 <= cy0) continue;
+        for (col = 0; col < 4; col++) {
+            f32 tu0 = (f32)(col * 128), tu1 = tu0 + 128.0f;
+            f32 cx0 = su0 > tu0 ? su0 : tu0, cx1 = su1 < tu1 ? su1 : tu1;
+            SsLoadSprite list[2];
+            f32 px0, py0, px1, py1;
+
+            if (cx1 <= cx0) continue;
+            px0 = x0 + (x1 - x0) * (cx0 - su0) / du;
+            px1 = x0 + (x1 - x0) * (cx1 - su0) / du;
+            py0 = y0 + (y1 - y0) * (cy0 - sv0) / dv;
+            py1 = y0 + (y1 - y0) * (cy1 - sv0) / dv;
+            memset(list, 0, sizeof(list));
+            list[0].flags = 1;
+            list[0].tex = col + row * 4;
+            list[0].x0 = (s32)(Ps_X(px0) * 16.0f);
+            list[0].y0 = (s32)(Ps_Y(py0) * 16.0f);
+            list[0].x1 = (s32)(Ps_X(px1) * 16.0f);
+            list[0].y1 = (s32)(Ps_Y(py1) * 16.0f);
+            list[0].u0 = (s32)(cx0 - tu0);
+            list[0].v0 = (s32)(cy0 - tv0);
+            list[0].u1 = (s32)(cx1 - tu0);
+            list[0].v1 = (s32)(cy1 - tv0);
+            list[0].r = r;
+            list[0].g = g;
+            list[0].b = b;
+            list[0].a = alpha;
+            list[1].flags = 2;
+            Sprite_DrawListFine(pic, list);
+        }
+    }
+}
+
+static s32 Ss_Pic(s32 stage) { /* fallback static stage picture id, -1: none */
     s32 id;
 
     if (stage == SS_RANDOM) {
-        stage = (s32)(sNowMs / 220) % SS_STAGES; /* "random": the stages in turn */
+        /* Pick only among already-loaded stage pictures so Random never flashes blue "?" placeholders. */
+        s32 ready[SS_STAGES], n = 0, k;
+        for (k = 0; k < SS_STAGES; k++) {
+            if (Port_TboArtState(STG_PIC_00 + k) > 0) {
+                ready[n++] = k;
+            }
+        }
+        if (n <= 0) {
+            return -1;
+        }
+        return STG_PIC_00 + ready[(s32)(sNowMs / 220) % n];
     }
     if (stage < 0 || stage >= SS_STAGES) {
         return -1;
@@ -326,10 +554,27 @@ static s32 Ss_Pic(s32 stage) { /* the stage's picture, -1: none (yet) */
     id = STG_PIC_00 + stage;
     return Port_TboArtState(id) > 0 ? id : -1;
 }
-static void Ss_Ask(s32 id) { /* the picture read now, before it is shown (a dot, alpha 1: as the storm's) */
+static s32 Ss_HasPic(s32 stage) {
+    return Ss_IsoGet(stage) != NULL || Ss_Pic(stage) >= 0;
+}
+static void Ss_DrawStageRect(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
+    MTexRes *iso = Ss_IsoGet(stage);
+
+    if (iso != NULL) {
+        Ss_IsoDrawRect(iso, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+    } else {
+        s32 id = Ss_Pic(stage);
+        if (id >= 0) {
+            Ps_Sprite(id, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+        }
+    }
+}
+static s32 Ss_Ask(s32 id) { /* request at most one uncached picture per frame to avoid multi-PNG CPU stalls */
     if (id >= 0 && Port_TboArtState(id) == 0) {
         Ps_SpriteScreen(id, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.01f, 0.01f, PS_PLAIN, 1);
+        return 1;
     }
+    return 0;
 }
 
 /* The part of the stage's picture a box of this shape shows (the picture is 4:3 on the screen, in the upper 448 of
@@ -372,9 +617,8 @@ static void Ss_Flight(s32 stage, f32 t, f32 w, f32 h, s32 still, f32 *u0, f32 *v
     *v1 = (cy + b * 0.5f) * 0.875f;
 }
 
-/* A picture over a rounded box, in horizontal bands (its corners cut round). cutTop / cutBot: only what is left of
-   the line from (cutTop, y0) to (cutBot, y1) (a cut coming across); a cutTop past x1 cuts nothing. */
-static void Ss_PicBox(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha,
+/* A stage picture over a rounded box, in horizontal bands (prefers real ISO MTexRes, falls back to static PNG). */
+static void Ss_PicBox(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha,
                       f32 cutTop, f32 cutBot, s32 bands) {
     f32 rx = r * sKx, ry = r * sKy;
     s32 k;
@@ -408,316 +652,142 @@ static void Ss_PicBox(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, f32
         if (rr <= l) {
             continue;
         }
-        Ps_Sprite(id, l, a, rr, b, u0 + (u1 - u0) * (l - x0) / (x1 - x0), v0 + (v1 - v0) * (a - y0) / (y1 - y0),
-                  u0 + (u1 - u0) * (rr - x0) / (x1 - x0), v0 + (v1 - v0) * (b - y0) / (y1 - y0), tint, alpha);
+        Ss_DrawStageRect(stage, l, a, rr, b, u0 + (u1 - u0) * (l - x0) / (x1 - x0), v0 + (v1 - v0) * (a - y0) / (y1 - y0),
+                         u0 + (u1 - u0) * (rr - x0) / (x1 - x0), v0 + (v1 - v0) * (b - y0) / (y1 - y0), tint, alpha);
     }
 }
 
-/* A stage's card: the picture in a white (or gold) frame; no picture: a plain card with its name. */
-static void Ss_Card(s32 stage, f32 cx, f32 cy, f32 w, f32 h, f32 r, f32 line, u32 lineCol, s32 alpha, s32 dim, s32 label) {
-    f32 x0 = cx - w * 0.5f * sKx, x1 = cx + w * 0.5f * sKx, y0 = cy - h * 0.5f * sKy, y1 = cy + h * 0.5f * sKy;
-    f32 lx = line * 0.5f * sKx, ly = line * 0.5f * sKy;
-    s32 id = Ss_Pic(stage);
-    f32 u0, v0, u1, v1;
+/* ------------------------------------------------------------------------------------------------ the fighters */
+#define SS_FACES 12
+typedef struct SsFaceSlot {
+    s32 file;      /* file id + 1 (0 empty) */
+    u32 stamp;
+    void *data;
+    MTexRes *pic;
+} SsFaceSlot;
+static PORT_HOST SsFaceSlot sFace[SS_FACES];
+static PORT_HOST u32 sFaceTick;
 
-    Ss_Round(x0 - lx, y0 - ly + 12.0f * sKy, x1 + lx, y1 + ly + 12.0f * sKy, r + line * 0.5f, Ss_C(0, 20, 40, alpha * 45 / 128));
-    Ss_Round(x0 - lx, y0 - ly, x1 + lx, y1 + ly, r + line * 0.5f, lineCol);
-    if (id >= 0) {
-        Ss_Flight(stage, 0.0f, x1 - x0, y1 - y0, 1, &u0, &v0, &u1, &v1);
-        Ss_PicBox(id, x0 + lx, y0 + ly, x1 - lx, y1 - ly, r - line * 0.5f, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 12);
-    } else {
-        Ss_Round(x0 + lx, y0 + ly, x1 - lx, y1 - ly, r - line * 0.5f, Ss_C(20, 60, 90, alpha * 255 / 128));
-        if (stage == SS_RANDOM || !label) {
-            Ss_White((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, stage == SS_RANDOM ? "?" : Ss_StageName(stage), stage == SS_RANDOM ? 110.0f : 34.0f, x1 - x0 - 20.0f * sKx, 1, 255);
+static void Ss_FaceFreeAll(void) {
+    s32 i, any = 0;
+
+    for (i = 0; i < SS_FACES; i++) {
+        any |= sFace[i].data != NULL;
+    }
+    if (any) {
+        sceGsSyncPath(0, 0);
+    }
+    for (i = 0; i < SS_FACES; i++) {
+        if (sFace[i].data != NULL) {
+            Heap_Free(sFace[i].data);
+        }
+        memset(&sFace[i], 0, sizeof(sFace[i]));
+    }
+}
+
+static MTexRes *Ss_FaceGet(s32 file) {
+    s32 i;
+
+    for (i = 0; i < SS_FACES; i++) {
+        if (file >= 0 && sFace[i].file == file + 1) {
+            sFace[i].stamp = ++sFaceTick;
+            return sFace[i].pic;
         }
     }
-    if (dim > 0) {
-        Ss_Round(x0 + lx, y0 + ly, x1 - lx, y1 - ly, r - line * 0.5f, Ss_C(10, 30, 60, dim));
-    }
-    if (label) {
-        Ss_White((x0 + x1) * 0.5f, label < 0 ? y0 + 34.0f * sKy : y1 - 32.0f * sKy, Ss_StageName(stage), 28.0f, x1 - x0 - 30.0f * sKx, 1, 255);
-    }
+    return NULL;
 }
 
-/* ------------------------------------------------------------------------------------------------ the film of the stage */
-/* What floats in each stage's air: colour, how many, which way (pixels a second), size. */
-static void Ss_FxOf(s32 stage, s32 *rgb, s32 *n, f32 *vx, f32 *vy, f32 *size) {
-    *rgb = 0xFFFFFF; *n = 30; *vx = 10.0f; *vy = -8.0f; *size = 3.0f;
-    switch (stage) {
-    case 0: *rgb = 0xF0FFAA; *n = 46; *vx = 36.0f; *vy = 14.0f; break;
-    case 1: *rgb = 0xFFD6A0; *n = 70; *vx = 120.0f; *vy = 10.0f; break;
-    case 2: *rgb = 0xD2FFBE; *n = 46; *vx = 22.0f; *vy = -14.0f; break;
-    case 3: case 18: *rgb = 0xFF9628; *n = 90; *vx = 14.0f; *vy = -80.0f; *size = 4.0f; break;
-    case 4: *rgb = 0xFFF0AA; *n = 36; *vx = -40.0f; *vy = 30.0f; *size = 4.0f; break;
-    case 5: *n = 50; *vx = -70.0f; *vy = 4.0f; break;
-    case 9: case 15: *rgb = 0xBEBEC8; *n = 60; *vx = 20.0f; *vy = 24.0f; break;
-    case 11: case 12: *n = 34; *vx = 18.0f; *vy = -6.0f; break;
-    case 14: *n = 110; *vx = -30.0f; *vy = 90.0f; *size = 4.0f; break;
-    case 16: *n = 60; *vx = 0.0f; *vy = 0.0f; *size = 2.5f; break;
-    case 19: *rgb = 0xFFDCA0; *n = 70; *vx = 110.0f; *vy = 6.0f; break;
+/* Reads one portrait: the very file the character select shows, so any disc (modded too), an added skin and a Z
+   Warriors fighter with an imported picture come out as they do there. 1: something was read this call. */
+static s32 Ss_FaceAsk(s32 file) {
+    s32 i, slot = 0;
+    u32 oldest = 0xFFFFFFFFu;
+    void *packed, *unpacked;
+    MTexRes *res;
+
+    if (file < 0) {
+        return 0;
     }
+    for (i = 0; i < SS_FACES; i++) {
+        if (sFace[i].file == file + 1) {
+            return 0;
+        }
+    }
+    for (i = 0; i < SS_FACES; i++) {
+        if (sFace[i].file == 0) {
+            slot = i;
+            break;
+        }
+        if (sFace[i].stamp < oldest) {
+            oldest = sFace[i].stamp;
+            slot = i;
+        }
+    }
+    if (sFace[slot].data != NULL) {
+        sceGsSyncPath(0, 0);
+        Heap_Free(sFace[slot].data);
+    }
+    memset(&sFace[slot], 0, sizeof(sFace[slot]));
+    sFace[slot].file = file + 1;
+    sFace[slot].stamp = ++sFaceTick;
+    packed = File_LoadSync(file, NULL, 0);
+    if (packed == NULL) {
+        return 1;
+    }
+    unpacked = Sprite_Unpack(packed, NULL, NULL);
+    Heap_Free(packed);
+    if (unpacked == NULL) {
+        return 1;
+    }
+    res = (MTexRes *)unpacked;
+    Res_RelocateOffsets(&res, res, res);
+    sFace[slot].data = unpacked;
+    sFace[slot].pic = res;
+    return 1;
 }
 
-static void Ss_Particles(s32 stage, f32 t, f32 x0, f32 y0, f32 x1, f32 y1, s32 alpha) {
-    s32 rgb, n, k;
-    f32 vx, vy, size;
-    f32 w = (x1 - x0) / sKx, h = (y1 - y0) / sKy; /* the film's pixels */
+/* The part [a0..a1] x [b0..b1] (fractions) of a portrait into a box of the page. */
+static void Ss_FaceDraw(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, f32 a0, f32 b0, f32 a1, f32 b1, s32 flip, s32 r, s32 g, s32 b, s32 alpha) {
+    SsLoadSprite list[2];
+    u64 tex0;
+    s32 w, h;
 
-    if (stage == SS_RANDOM) {
+    if (res == NULL || res->tex == NULL || alpha <= 0 || x1 <= x0 || y1 <= y0) {
         return;
     }
-    Ss_FxOf(stage, &rgb, &n, &vx, &vy, &size);
-    for (k = 0; k < n; k++) {
-        f32 sx = Ss_Hash(stage * 977 + k * 3), sy = Ss_Hash(stage * 977 + k * 3 + 1), sp = 0.5f + Ss_Hash(stage * 977 + k * 3 + 2);
-        f32 ph = sp * 6.28f;
-        f32 x = sx * w + vx * sp * t + 14.0f * Ss_Sin(t * 1.7f + ph);
-        f32 y = sy * h + vy * sp * t;
-        f32 r = size * (0.5f + sp * 0.5f);
-        s32 a = (s32)((110.0f + 100.0f * Ss_Abs(Ss_Sin(t * 2.0f + ph))) * (f32)alpha / 128.0f);
-        u32 c = Ss_C(rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF, a);
+    tex0 = *(u64 *)(res->tex + 0x30);
+    w = 1 << (s32)((tex0 >> 26) & 0xF);
+    h = 1 << (s32)((tex0 >> 30) & 0xF);
+    memset(list, 0, sizeof(list));
+    list[0].flags = 1;
+    list[0].x0 = (s32)(Ps_X(x0) * 16.0f);
+    list[0].y0 = (s32)(Ps_Y(y0) * 16.0f);
+    list[0].x1 = (s32)(Ps_X(x1) * 16.0f);
+    list[0].y1 = (s32)(Ps_Y(y1) * 16.0f);
+    list[0].u0 = (s32)((f32)w * (flip ? a1 : a0));
+    list[0].u1 = (s32)((f32)w * (flip ? a0 : a1));
+    list[0].v0 = (s32)((f32)h * b0);
+    list[0].v1 = (s32)((f32)h * b1);
+    list[0].r = r;
+    list[0].g = g;
+    list[0].b = b;
+    list[0].a = alpha > 128 ? 128 : alpha;
+    list[1].flags = 2;
+    Sprite_DrawListFine(res, list);
+}
+static f32 Ss_FaceAspect(MTexRes *res) { /* width over height */
+    u64 tex0;
 
-        x -= (f32)(s32)(x / w) * w;
-        y -= (f32)(s32)(y / h) * h;
-        if (x < 0.0f) {
-            x += w;
-        }
-        if (y < 0.0f) {
-            y += h;
-        }
-        if (x < r + 4.0f || x > w - r - 4.0f || y < r + 4.0f || y > h - r - 4.0f) {
-            continue;
-        }
-        Ps_Rect(x0 + (x - r) * sKx, y0 + (y - r) * sKy, x0 + (x + r) * sKx, y0 + (y + r) * sKy, c, c);
+    if (res == NULL || res->tex == NULL) {
+        return 0.5f;
     }
+    tex0 = *(u64 *)(res->tex + 0x30);
+    return (f32)(1 << (s32)((tex0 >> 26) & 0xF)) / (f32)(1 << (s32)((tex0 >> 30) & 0xF));
 }
 
-/* The large frame: the stage in flight, what floats in it, a light passing; a new stage cut in across the old. */
-static void Ss_Movie(s32 stage, s32 prev, f32 t, f32 cut, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, s32 alpha) {
-    s32 id = Ss_Pic(stage), pid;
-    f32 u0, v0, u1, v1, sw;
-
-    if (cut < 1.0f && prev != stage && (pid = Ss_Pic(prev)) >= 0) {
-        Ss_Flight(prev, 3.0f, x1 - x0, y1 - y0, 0, &u0, &v0, &u1, &v1);
-        Ss_PicBox(pid, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 24);
-    } else {
-        cut = 1.0f;
-    }
-    if (id < 0) {
-        Ss_Round(x0, y0, x1, y1, r, Ss_C(20, 60, 90, alpha * 255 / 128));
-        Ss_White((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, stage == SS_RANDOM ? "?" : Ss_StageName(stage), 70.0f, x1 - x0, 1, 255);
-        return;
-    }
-    Ss_Flight(stage, t + 0.4f, x1 - x0, y1 - y0, 0, &u0, &v0, &u1, &v1);
-    if (cut < 1.0f) {
-        f32 e = Ss_Out(cut), w = x1 - x0, slant = 130.0f * sKx;
-        f32 cx = x0 - 260.0f * sKx + e * (w + 520.0f * sKx);
-
-        Ss_PicBox(id, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, cx + slant, cx - slant, 24);
-        if (cx - slant < x1 && cx + slant > x0) {
-            Ss_Line(cx + slant, y0, cx - slant, y1, 14.0f, Ss_C(220, 255, 235, 255));
-        }
-    } else {
-        Ss_PicBox(id, x0, y0, x1, y1, r, u0, v0, u1, v1, PS_PLAIN, alpha, 1e9f, 1e9f, 24);
-    }
-    Ss_Particles(stage, t, x0, y0, x1, y1, alpha);
-    /* the light that passes (kept inside the frame's straight part) */
-    sw = (t * 0.22f) - (f32)(s32)(t * 0.22f / 1.6f) * 1.6f - 0.3f;
-    sw = x0 + sw * (x1 - x0 + 500.0f * sKx) - 250.0f * sKx;
-    if (sw > x0 + r * sKx && sw - 210.0f * sKx < x1 - r * sKx) {
-        f32 a = sw, b = sw + 150.0f * sKx, c = sw - 60.0f * sKx, d = sw - 210.0f * sKx;
-        f32 lo = x0 + r * sKx, hi = x1 - r * sKx;
-        u32 col = Ss_C(255, 255, 255, 24 * alpha / 128);
-
-        a = a < lo ? lo : a > hi ? hi : a;
-        b = b < lo ? lo : b > hi ? hi : b;
-        c = c < lo ? lo : c > hi ? hi : c;
-        d = d < lo ? lo : d > hi ? hi : d;
-        Ps_Quad(a, y0, b, y0, d, y1, c, y1, col, col, col, col);
-    }
-}
-
-/* ------------------------------------------------------------------------------------------------ the Scouter */
-/* The lens's width at 20 heights from y 288 to 602 of the film (traced from the approved drawing, anime.py LENS). */
-static const f32 kLens[20][2] = {
-    {1325.0f, 1744.0f}, {1299.0f, 1756.0f}, {1277.0f, 1766.0f}, {1269.0f, 1770.0f}, {1267.0f, 1770.0f},
-    {1267.0f, 1770.0f}, {1267.0f, 1770.0f}, {1267.0f, 1770.0f}, {1266.0f, 1770.0f}, {1266.0f, 1770.0f},
-    {1266.0f, 1770.0f}, {1265.0f, 1770.0f}, {1265.0f, 1770.0f}, {1265.0f, 1770.0f}, {1264.0f, 1770.0f},
-    {1266.0f, 1770.0f}, {1273.0f, 1769.0f}, {1289.0f, 1762.0f}, {1306.0f, 1747.0f}, {1328.0f, 1730.0f},
-};
-
-/* Signs of the Scouter's writing: n of them from (x, y), `size` pixels of the film tall. */
-static void Ss_Glyphs(f32 x, f32 y, s32 n, f32 size, u32 c, s32 seed) {
-    s32 k;
-    f32 w = size * 0.62f * sKx, h = size * sKy, lw = size * 0.16f;
-
-    for (k = 0; k < n; k++) {
-        f32 gx = x + (f32)k * (w + size * 0.3f * sKx);
-        u32 bits = (u32)(Ss_Hash(seed * 31 + k) * 65535.0f) | 0x11;
-
-        if (bits & 1) Ss_Line(gx, y, gx + w, y, lw, c);
-        if (bits & 2) Ss_Line(gx, y, gx, y + h, lw, c);
-        if (bits & 4) Ss_Line(gx + w, y, gx + w, y + h, lw, c);
-        if (bits & 8) Ss_Line(gx, y + h * 0.5f, gx + w, y + h * 0.5f, lw, c);
-        if (bits & 16) Ss_Line(gx, y + h, gx + w, y + h * 0.35f, lw, c);
-        if (bits & 32) Ss_Line(gx, y + h, gx + w, y + h, lw, c);
-        if (bits & 64) Ss_Line(gx + w * 0.5f, y, gx + w * 0.5f, y + h * 0.6f, lw, c);
-    }
-}
-
-static void Ss_Scouter(s32 stage, f32 dx, f32 dy, f32 t, f32 since, s32 alpha) {
-    s32 id = Ss_Pic(stage), k;
-    f32 u0, v0, u1, v1;
-    f32 bx0 = RX(1250.0f) + dx, bx1 = RX(1790.0f) + dx, by0 = TY(275.0f) + dy, by1 = TY(615.0f) + dy;
-
-    if (Port_TboArtState(STG_SCOUTER) <= 0) {
-        Ss_Ask(STG_SCOUTER);
-        return;
-    }
-    /* what the lens sees: the stage, a little brighter (the glass's green is in the drawing over it) */
-    if (id >= 0) {
-        Ss_Flight(stage, t + 1.3f, bx1 - bx0, by1 - by0, 0, &u0, &v0, &u1, &v1);
-        for (k = 0; k < 20; k++) {
-            f32 a = TY(288.0f + 15.7f * (f32)k) + dy, b = TY(288.0f + 15.7f * (f32)(k + 1)) + dy;
-            f32 l = RX(kLens[k][0]) + dx, r = RX(kLens[k][1]) + dx;
-
-            Ps_Sprite(id, l, a, r, b, u0 + (u1 - u0) * (l - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (a - by0) / (by1 - by0),
-                      u0 + (u1 - u0) * (r - bx0) / (bx1 - bx0), v0 + (v1 - v0) * (b - by0) / (by1 - by0), 0x909090, alpha);
-        }
-    }
-    Ps_Sprite(STG_SCOUTER, RX(1240.0f) + dx, TY(200.0f) + dy, RX(2000.0f) + dx, TY(720.0f) + dy, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
-    /* the sight: arcs closing in and turning, the four marks, the sweep, the writing, the reading */
-    {
-        f32 cx = RX(1512.0f) + dx, cy = TY(446.0f) + dy;
-        f32 lock = Ss_Clamp(since / 0.6f);
-        f32 r = 86.0f + 90.0f * (1.0f - Ss_Out(lock));
-        f32 spin = t * 1.9f + (1.0f - lock) * 5.2f;
-        u32 g = Ss_C(236, 255, 220, 235 * alpha / 128);
-        u32 gold = Ss_C(255, 236, 90, 255 * alpha / 128);
-        f32 sw;
-        char text[40];
-
-        for (k = 0; k < 4; k++) {
-            f32 a0 = spin + (f32)k * 1.5707963f;
-
-            Ss_Arc(cx, cy, r, 7.0f, a0, a0 + 1.22f, 8, g);
-        }
-        for (k = 0; k < 4; k++) {
-            f32 ux = k == 0 ? 1.0f : k == 1 ? -1.0f : 0.0f, uy = k == 2 ? 1.0f : k == 3 ? -1.0f : 0.0f;
-
-            Ss_Tri(cx + ux * 100.0f * sKx, cy + uy * 100.0f * sKy, cx + (ux * 126.0f - uy * 17.0f) * sKx, cy + (uy * 126.0f + ux * 17.0f) * sKy,
-                   cx + (ux * 126.0f + uy * 17.0f) * sKx, cy + (uy * 126.0f - ux * 17.0f) * sKy, g);
-        }
-        Ps_Rect(cx - 6.0f * sKx, cy - 6.0f * sKy, cx + 6.0f * sKx, cy + 6.0f * sKy, g, g);
-        sw = t * 380.0f - (f32)(s32)(t * 380.0f / 460.0f) * 460.0f;
-        Ss_Line(cx - 230.0f * sKx + (sw + 20.0f) * sKx, cy - 118.0f * sKy, cx - 230.0f * sKx + (sw - 36.0f) * sKx, cy + 112.0f * sKy, 12.0f,
-                Ss_C(230, 255, 230, 70 * alpha / 128));
-        Ss_Glyphs(RX(1610.0f) + dx, TY(330.0f) + dy, 5, 22.0f, g, lock < 1.0f ? (s32)(t * 16.0f) : stage * 3);
-        Ss_Glyphs(RX(1626.0f) + dx, TY(372.0f) + dy, 4, 14.0f, g, lock < 1.0f ? (s32)(t * 16.0f) + 7 : stage * 3 + 1);
-        Ss_Glyphs(RX(1330.0f) + dx, TY(526.0f) + dy, 6, 15.0f, g, lock < 1.0f ? (s32)(t * 16.0f) + 3 : stage * 3 + 2);
-        if (lock < 1.0f) {
-            s32 pct = (s32)(lock * 10.0f) * 10, n = 0;
-            const char *w = Ss_Word(W_SCAN);
-
-            while (w[n] != 0 && n < 30) {
-                text[n] = w[n];
-                n++;
-            }
-            text[n++] = ' ';
-            if (pct >= 100) {
-                text[n++] = '1';
-            }
-            if (pct >= 10) {
-                text[n++] = (char)('0' + (pct / 10) % 10);
-            }
-            text[n++] = '0';
-            text[n++] = '%';
-            text[n] = 0;
-            Ss_Text(RX(1326.0f) + dx, TY(337.0f) + dy, text, 24.0f, 0.0f, 0, g, g, Ss_C(0, 60, 30, 255), 0, 0.0f);
-        } else {
-            Ss_Text(RX(1326.0f) + dx, TY(337.0f) + dy, Ss_Word(W_LOCK), 24.0f, 0.0f, 0, gold, gold, Ss_C(0, 60, 30, 255), 0, 0.0f);
-        }
-        if (since >= 0.6f && since < 0.95f) {
-            f32 q = (since - 0.6f) / 0.35f;
-
-            Ss_Arc(cx, cy, 96.0f + 120.0f * q, 9.0f, 0.0f, 6.2831853f, 24, Ss_C(200, 255, 210, (s32)(220.0f * (1.0f - q)) * alpha / 128));
-        }
-    }
-}
-
-/* ------------------------------------------------------------------------------------------------ the music list */
-static void Ss_Eq(f32 x, f32 y, f32 t, s32 n, f32 w, f32 hmax, u32 c, s32 seed) {
-    s32 k;
-
-    for (k = 0; k < n; k++) {
-        f32 v = Ss_Abs(Ss_Sin(t * (5.5f + (f32)((k * 17 + seed * 7) % 40) * 0.1f) + (f32)k * 0.9f + (f32)seed)) * 0.75f +
-                0.25f * Ss_Abs(Ss_Sin(t * 9.0f + (f32)k * 2.3f));
-        f32 h = 6.0f + hmax * v;
-
-        Ps_Rect(x + (f32)k * (w + 6.0f) * sKx, y - h * sKy, x + ((f32)k * (w + 6.0f) + w) * sKx, y, c, c);
-    }
-}
-
-static void Ss_Button(s32 kind, f32 x, f32 y, f32 px) {
-    Ps_Button(kind, x, y, px * sKy);
-}
-
-static void Ss_MusicPanel(f32 open, f32 t) {
-    f32 x, y, x1, y1;
-    s32 k, n = sV.bgmCount, first;
-    f32 cur = sBgmPos;
-
-    if (open <= 0.001f || n <= 0) {
-        return;
-    }
-    Ps_Rect(LX(0.0f), 0.0f, RX(1222.0f), 448.0f, Ss_C(6, 24, 40, (s32)(120.0f * Ss_Clamp(open))), Ss_C(6, 24, 40, (s32)(120.0f * Ss_Clamp(open))));
-    x = LX(-1150.0f + 1198.0f * open);
-    y = TY(130.0f);
-    x1 = x + 1146.0f * sKx;
-    y1 = TY(780.0f);
-    Ss_Round(x, y + 14.0f * sKy, x1, y1 + 14.0f * sKy, 40.0f, Ss_C(0, 20, 45, 70));
-    Ss_Round(x, y, x1, y1, 40.0f, Ss_C(250, 255, 252, 250));
-    Ss_Round(x, y, x1, y + 108.0f * sKy, 40.0f, Ss_C(0, 165, 125, 255));
-    Ps_Rect(x, y + 60.0f * sKy, x1, y + 108.0f * sKy, Ss_C(0, 165, 125, 255), Ss_C(0, 165, 125, 255));
-    Ss_White(x + 44.0f * sKx, y + 54.0f * sKy, Ss_Word(W_PICKMUSIC), 50.0f, 820.0f * sKx, 0, 255);
-    Ss_Eq(x + 890.0f * sKx, y + 88.0f * sKy, t, 14, 10.0f, 56.0f, Ss_C(190, 255, 220, 255), 0);
-    first = (s32)(cur + 0.5f) - 2;
-    if (first > n - 6) {
-        first = n - 6;
-    }
-    if (first < 0) {
-        first = 0;
-    }
-    for (k = first; k < n && k < first + 6; k++) {
-        f32 ry = y + (130.0f + (f32)(k - first) * 80.0f) * sKy;
-        f32 near = Ss_Clamp(1.0f - Ss_Abs((f32)k - cur));
-        s32 on = near > 0.5f;
-        char num[4];
-
-        if (near > 0.02f) {
-            f32 off = 18.0f * near * sKx;
-
-            Ss_Round(x + 24.0f * sKx + off, ry, x1 - 18.0f * sKx + off, ry + 72.0f * sKy, 22.0f, Ss_C(0, 165, 125, (s32)(255.0f * near)));
-        }
-        Ps_Disc(x + 74.0f * sKx, ry + 36.0f * sKy, 22.0f * sKy, on ? Ss_C(255, 205, 40, 255) : Ss_C(214, 236, 228, 255),
-                on ? Ss_C(255, 205, 40, 255) : Ss_C(214, 236, 228, 255));
-        if (on) {
-            Ss_Tri(x + 66.0f * sKx, ry + 24.0f * sKy, x + 66.0f * sKx, ry + 48.0f * sKy, x + 86.0f * sKx, ry + 36.0f * sKy, Ss_C(18, 34, 72, 255));
-            Ss_White(x + 124.0f * sKx, ry + 36.0f * sKy, Ss_SongName(k), 40.0f, 760.0f * sKx, 0, 255);
-            Ss_Eq(x + 930.0f * sKx, ry + 58.0f * sKy, t, 9, 10.0f, 36.0f, Ss_C(190, 255, 220, 255), k);
-        } else {
-            num[0] = (char)('0' + ((k + 1) / 10) % 10);
-            num[1] = (char)('0' + (k + 1) % 10);
-            num[2] = 0;
-            Ss_Ink(x + 74.0f * sKx, ry + 36.0f * sKy, (k + 1) >= 10 ? num : num + 1, 24.0f, 0.0f, 1, 255);
-            Ss_Ink(x + 124.0f * sKx, ry + 36.0f * sKy, Ss_SongName(k), 34.0f, 760.0f * sKx, 0, 255);
-        }
-    }
-    Ss_Button(0, x + 64.0f * sKx, y + 616.0f * sKy, 36.0f);
-    Ss_Ink(x + 92.0f * sKx, y + 616.0f * sKy, Ss_Word(W_PICK), 28.0f, 0.0f, 0, 200);
-    Ss_Button(2, x + 300.0f * sKx, y + 616.0f * sKy, 36.0f);
-    Ss_Ink(x + 328.0f * sKx, y + 616.0f * sKy, Ss_Word(W_BACK), 28.0f, 0.0f, 0, 200);
-}
-
+static void Ss_FaceFreeAll(void);
+static PORT_HOST s32 sImpact;
+static PORT_HOST s32 sPrevBgm, sPrevPlaying;
 /* ------------------------------------------------------------------------------------------------ the frame */
 s32 PortStageSel_UsesNew(void) {
     if (sClassic < 0) {
@@ -725,10 +795,53 @@ s32 PortStageSel_UsesNew(void) {
 
         sClassic = env != NULL ? atoi(env) : Port_Setting("stage_select_classic", 0);
     }
-    return !PortGame_IsBT4() && !sClassic;
+    return !sClassic; /* works for vanilla BT3, BT4 and any modified ISO */
+}
+
+/* The arena in 3D: once the cursor has rested on a stage (reading its file holds a frame), the stage's own intro,
+   coming in over its picture. Not online (that held frame would be the other player's wait too). arena_3d = 0: never. */
+static PORT_HOST s32 sArena;       /* 1 while the 3D is ours */
+static PORT_HOST s32 sArenaStage;
+static PORT_HOST u64 sArenaMs;     /* since when it is up */
+static void Ss_ArenaOff(void) {
+    if (sArena) {
+        ChrView_PortStageEnd();
+        Port_MenuScene3D(0);
+    }
+    sArena = 0;
+}
+/* Draws it: how much of the dark still lies over it (0 none), -1 no arena this frame. */
+static f32 Ss_Arena(s32 stage, f32 since) {
+    if (!Port_Setting("arena_3d", 1) || Port_NetActive() || Port_NetSession() || since < 0.45f) {
+        Ss_ArenaOff();
+        return -1.0f;
+    }
+    Port_MenuScene3D(1); /* (every frame: the character select under this one says 0) */
+    if (!sArena) {
+        sArena = 1;
+        sArenaStage = -1;
+    }
+    if (!ChrView_PortStageFrame(stage)) {
+        Ss_ArenaOff();
+        return -1.0f;
+    }
+    if (sArenaStage != stage) {
+        sArenaStage = stage;
+        sArenaMs = sNowMs;
+    }
+    return 1.0f - Ss_Clamp((Ss_Sec(sArenaMs) - 0.1f) / 0.4f);
 }
 
 void PortStageSel_Off(void) {
+    if (sUp || sWasUp) {
+        if (sWasUp && !sLeaving) {
+            Port_ArenaSfx(SFX_BACK);
+        }
+        Ss_IsoFreeAll();
+        Ss_FaceFreeAll();
+        Port_TboArtFreeStage();
+    }
+    Ss_ArenaOff();
     sUp = 0;
     sWasUp = 0;
     if (sFloor) {
@@ -758,6 +871,12 @@ void PortStageSel_Frame(const SsView *v) {
     sV = *v;
     sNowMs = SDL_GetTicks();
     if (!sWasUp) { /* the choice comes up: everything from its start */
+        Ss_IsoFreeAll();
+        Ss_FaceFreeAll();
+        sImpact = 0;
+        sPrevBgm = v->bgm;
+        sPrevPlaying = v->bgmPlaying;
+        Port_ArenaSfx(SFX_ENTER);
         sBeginMs = sChangeMs = sNowMs;
         sLastMs = sNowMs;
         sMusicOpen = 0;
@@ -771,8 +890,8 @@ void PortStageSel_Frame(const SsView *v) {
         for (k = 0; k < SS_MAX; k++) {
             sStageNameOf[k] = 0;
         }
-        if (!sFloor) {
-            GsDraw_ScreenScaleFloor(12); /* (at least 3x: no 3D on this screen, the letters and pictures sharp) */
+        if (!sFloor && GsDraw_ScreenScaleFloorGet() == 0) {
+            GsDraw_ScreenScaleFloor(8); /* (at least 2x: letters sharp, and the 3D arena behind stays light; never clobber Online's 4x floor) */
             sFloor = 1;
         }
     }
@@ -812,6 +931,10 @@ void PortStageSel_Frame(const SsView *v) {
         sPrevStage = sStage;
         sStage = v->stage;
         sChangeMs = sNowMs;
+        if (sWasUp) {
+            Port_ArenaSfx(SFX_MOVE);
+            Port_ArenaSfx(SFX_OPEN);
+        }
     }
     {
         f32 k2 = sDt * 13.0f;
@@ -832,7 +955,13 @@ void PortStageSel_Frame(const SsView *v) {
         sMusicMs = sNowMs;
         if (sMusicOpen) {
             sBgmPos = (f32)v->bgm;
+            sPrevBgm = v->bgm;
         }
+        Port_ArenaSfx(sMusicOpen ? SFX_MUSIC_IN : v->bgmPlaying != sPrevPlaying ? SFX_MUSIC_PICK : SFX_BACK);
+        sPrevPlaying = v->bgmPlaying;
+    } else if (sMusicOpen && v->bgm != sPrevBgm) {
+        sPrevBgm = v->bgm;
+        Port_ArenaSfx(SFX_MUSIC_MOVE);
     }
     {
         f32 k2 = sDt * 16.0f;
@@ -842,279 +971,660 @@ void PortStageSel_Frame(const SsView *v) {
     if (v->leaving && !sLeaving) {
         sLeaving = 1;
         sLeaveMs = sNowMs;
+        Port_ArenaSfx(SFX_CONFIRM);
+    } else if (!v->leaving && sLeaving) {
+        /* Online rollback may revert a predicted confirmation; clear the overlay immediately. */
+        sLeaving = 0;
     }
     sUp = 1;
     sWasUp = 1;
 }
 
+/* ------------------------------------------------------------------------------------------------ the film's measures */
+/* The approved film is 1600 x 720: these are its coordinates (x from the left edge, from the right edge, from the
+   middle), with the shake of the impacts. */
+#define KU (1.25f * sKx)
+#define KV (1.25f * sKy)
+#define FL(x) (sL + (x) * KU + sShX)
+#define FR(x) (sR - (1600.0f - (x)) * KU + sShX)
+#define FC(x) (256.0f + ((x) - 800.0f) * KU + sShX)
+#define FY(y) (sTop + (y) * KV + sShY)
+static PORT_HOST f32 sShX, sShY;
+
+static void Ss_Glow(f32 cx, f32 cy, f32 rx, f32 ry, s32 r, s32 g, s32 b, s32 a) {
+    u32 mid = Ss_C(r, g, b, a), edge = Ss_C(r, g, b, 0);
+    f32 t0, t1;
+    s32 k;
+
+    for (k = 0; k < 28; k++) {
+        t0 = (f32)k * 0.2243995f;
+        t1 = (f32)(k + 1) * 0.2243995f;
+        Ps_Quad(cx, cy, cx, cy, cx + Ss_Cos(t0) * rx, cy + Ss_Sin(t0) * ry, cx + Ss_Cos(t1) * rx, cy + Ss_Sin(t1) * ry, mid, mid, edge, edge);
+    }
+}
+/* A slanted band: top edge from (x0, y0) to (x1, y0), the bottom one moved left by `slant`. */
+static void Ss_Slant(f32 x0, f32 x1, f32 y0, f32 y1, f32 slantL, f32 slantR, u32 top, u32 bottom) {
+    Ps_Quad(x0, y0, x1, y0, x0 - slantL, y1, x1 - slantR, y1, top, top, bottom, bottom);
+}
+static void Ss_Say(f32 x, f32 y, const char *s, f32 px, f32 maxw, s32 align, s32 r, s32 g, s32 b, s32 a, f32 ow) {
+    Ss_Text(x, y, s, px * 1.25f, maxw, align, Ss_C(r, g, b, a), Ss_C(r * 9 / 10, g * 9 / 10, b * 9 / 10, a), Ss_C(6, 8, 18, a), Ss_C(6, 8, 18, a), ow);
+}
+static s32 Ss_A(f32 v) { /* 0..1 -> 0..255 */
+    return (s32)(255.0f * Ss_Clamp(v));
+}
+
+/* ------------------------------------------------------------------------------------------------ the stage behind */
+static void Ss_Backdrop(s32 stage, f32 t) {
+    f32 u0, v0, u1, v1;
+
+    if (!Ss_HasPic(stage)) {
+        Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(22, 40, 76, 255), Ss_C(6, 8, 20, 255));
+        return;
+    }
+    Ss_Flight(stage, 2.0f + t * 0.8f, sR - sL, 448.0f, 0, &u0, &v0, &u1, &v1);
+    Ss_DrawStageRect(stage, sL, 0.0f, sR, 448.0f, u0, v0, u1, v1, PS_PLAIN, 0x80);
+}
+static void Ss_Shade(void) { /* the film's darkening: top, bottom and the sides */
+    u32 no = Ss_C(5, 7, 16, 0), base = Ss_C(5, 7, 16, 22), top = Ss_C(5, 7, 16, 190), bot = Ss_C(5, 7, 16, 232), side = Ss_C(5, 7, 16, 105);
+
+    Ps_Rect(sL, 0.0f, sR, 448.0f, base, base);
+    Ps_Rect(sL, 0.0f, sR, 160.0f, top, no);
+    Ps_Rect(sL, 250.0f, sR, 448.0f, no, bot);
+    Ps_Quad(sL, 0.0f, sL + 110.0f, 0.0f, sL, 448.0f, sL + 110.0f, 448.0f, side, no, side, no);
+    Ps_Quad(sR - 110.0f, 0.0f, sR, 0.0f, sR - 110.0f, 448.0f, sR, 448.0f, no, side, no, side);
+}
+static void Ss_Embers(f32 t) {
+    s32 k;
+
+    for (k = 0; k < 80; k++) {
+        f32 sx = Ss_Hash(k * 5 + 1), sy = Ss_Hash(k * 5 + 2), v = 0.5f + 1.7f * Ss_Hash(k * 5 + 3), r = 0.7f + 1.7f * Ss_Hash(k * 5 + 4);
+        f32 py = sy - t * v * 0.11f, px = sx + 0.02f * Ss_Sin(t * 1.7f + sy * 30.0f), x, y;
+        u32 c;
+
+        py -= (f32)(s32)py;
+        if (py < 0.0f) {
+            py += 1.0f;
+        }
+        c = Ss_C(255, 190 + (s32)(18.0f * v), 80, (s32)(220.0f * Ss_Abs(Ss_Sin(3.1415927f * py))));
+        x = sL + px * (sR - sL);
+        y = py * 448.0f;
+        Ss_Glow(x, y, r * 2.2f * KU, r * 2.2f * KV, 255, 160, 40, (s32)(90.0f * Ss_Abs(Ss_Sin(3.1415927f * py))));
+        Ps_Rect(x - r * 0.6f * KU, y - r * 0.6f * KV, x + r * 0.6f * KU, y + r * 0.6f * KV, c, c);
+    }
+}
+
+/* ------------------------------------------------------------------------------------------------ aura and fighters */
+static void Ss_Aura(f32 cx, s32 r, s32 g, s32 b, f32 t, f32 p, s32 seed) {
+    s32 k;
+
+    if (p <= 0.0f) {
+        return;
+    }
+    Ss_Glow(cx, FY(560.0f), 330.0f * KU, 330.0f * KV, r, g, b, (s32)(150.0f * p));
+    Ss_Glow(cx, FY(400.0f), 250.0f * KU, 340.0f * KV, r, g, b, (s32)((105.0f + 25.0f * Ss_Sin(t * 7.0f)) * p));
+    for (k = 0; k < 7; k++) { /* tongues of the flame */
+        f32 x = cx + ((f32)k - 3.0f) * 58.0f * KU;
+        f32 h = 330.0f + 170.0f * Ss_Hash(seed + k) - 38.0f * Ss_Abs((f32)k - 3.0f) + 45.0f * Ss_Sin(t * 6.0f + (f32)k * 1.9f);
+        f32 tip = x + 24.0f * KU * Ss_Sin(t * 4.3f + (f32)k);
+        u32 low = Ss_C(r, g, b, (s32)(72.0f * p)), high = Ss_C(r, g, b, 0);
+
+        Ps_Quad(tip, FY(720.0f - h - 60.0f), tip, FY(720.0f - h - 60.0f), x - 55.0f * KU, FY(760.0f), x + 55.0f * KU, FY(760.0f), high, high, low, low);
+    }
+    for (k = 0; k < 22; k++) { /* the streaks going up */
+        f32 x = cx + (Ss_Hash(seed * 3 + k) - 0.5f) * 460.0f * KU;
+        f32 ph = Ss_Hash(seed * 7 + k) + t * (0.7f + 0.8f * Ss_Hash(seed * 11 + k));
+        f32 y, len = 60.0f + 90.0f * Ss_Hash(seed * 13 + k);
+        s32 a;
+
+        ph -= (f32)(s32)ph;
+        y = 740.0f - ph * 700.0f;
+        a = (s32)(190.0f * Ss_Abs(Ss_Sin(3.1415927f * ph)) * p);
+        Ps_Rect(x - 1.6f * KU, FY(y), x + 1.6f * KU, FY(y + len), Ss_C(r + 90 > 255 ? 255 : r + 90, g + 90 > 255 ? 255 : g + 90, b + 90 > 255 ? 255 : b + 90, a), Ss_C(r, g, b, 0));
+    }
+}
+
+static void Ss_Fighter(s32 side, f32 t, f32 p, f32 win) {
+    const SsFighter *f = &sV.team[side][0];
+    MTexRes *res = Ss_FaceGet(f->file);
+    f32 s = side == 0 ? -1.0f : 1.0f;
+    f32 hover = t * 1.55f + (side == 0 ? 0.0f : 2.4f);
+    f32 k = 1.0f + 0.008f * Ss_Sin(hover * 1.3f) + 0.07f * win, h = 600.0f * k, w, cx, top, x0, x1, y0, y1;
+    s32 n;
+    static const f32 kOff[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {.7f, .7f}, {-.7f, .7f}, {.7f, -.7f}, {-.7f, -.7f}};
+
+    if (p <= 0.0f) {
+        return;
+    }
+    cx = (side == 0 ? FL(255.0f) : FR(1345.0f)) + (s * (1.0f - Ss_Back(p)) * 760.0f - s * 38.0f * win + 9.0f * s * Ss_Sin(hover * 0.55f)) * KU;
+    if (res == NULL) {
+        if (f->file < 0) {
+            Ss_Say(cx, FY(400.0f), "?", 260.0f, 0.0f, 1, 255, 255, 255, 255, 3.0f);
+        }
+        return;
+    }
+    w = h * Ss_FaceAspect(res);
+    top = 744.0f - h + 17.0f * Ss_Sin(hover) + 3.0f * Ss_Sin(hover * 2.1f);
+    x0 = cx - w * 0.5f * KU;
+    x1 = cx + w * 0.5f * KU;
+    y0 = FY(top);
+    y1 = FY(top + h);
+    for (n = 0; n < 8; n++) { /* the lit edge */
+        f32 dx = kOff[n][0] * 7.0f * KU, dy = kOff[n][1] * 7.0f * KV;
+
+        Ss_FaceDraw(res, x0 + dx, y0 + dy, x1 + dx, y1 + dy, 0.0f, 0.0f, 1.0f, 1.0f, side, side == 0 ? 40 : 255, side == 0 ? 150 : 90, side == 0 ? 255 : 40, 30);
+    }
+    Ss_FaceDraw(res, x0, y0, x1, y1, 0.0f, 0.0f, 1.0f, 1.0f, side, 128, 128, 128, 128);
+}
+
+/* The rest of a team: small portraits in a column between the leader and the VS. */
+static void Ss_Mates(s32 side, f32 t, f32 p) {
+    s32 n = sV.teamCount[side], k;
+    u32 line = side == 0 ? Ss_C(80, 170, 255, 255) : Ss_C(255, 115, 80, 255);
+
+    for (k = 1; k < n && k < 5; k++) {
+        f32 q = Ss_Back((p - 0.12f * (f32)k) / 0.6f), s = side == 0 ? -1.0f : 1.0f;
+        f32 y = 245.0f + 82.0f * (f32)(k - 1) + 5.0f * Ss_Sin(t * 1.55f + (f32)k * 1.3f);
+        f32 cx = (side == 0 ? FL(500.0f) : FR(1100.0f)) + s * (1.0f - q) * 700.0f * KU;
+        MTexRes *res = Ss_FaceGet(sV.team[side][k].file);
+
+        if (p - 0.12f * (f32)k <= 0.0f) {
+            continue;
+        }
+        Ss_Round(cx - 42.0f * KU, FY(y - 38.0f), cx + 42.0f * KU, FY(y + 38.0f), 16.0f, line);
+        Ss_Round(cx - 38.0f * KU, FY(y - 34.0f), cx + 38.0f * KU, FY(y + 34.0f), 13.0f, Ss_C(10, 14, 32, 255));
+        if (res != NULL) {
+            f32 b = Ss_FaceAspect(res) * 0.76f * 68.0f / 76.0f; /* the head and shoulders */
+
+            Ss_FaceDraw(res, cx - 38.0f * KU, FY(y - 34.0f), cx + 38.0f * KU, FY(y + 34.0f), 0.12f, 0.02f, 0.88f, 0.02f + b, side, 128, 128, 128, 128);
+        } else {
+            Ss_Say(cx, FY(y), "?", 40.0f, 0.0f, 1, 255, 255, 255, 255, 1.5f);
+        }
+    }
+}
+
+/* A lightning from a to b: a path broken in halves again and again, drawn as one ribbon that thins to its ends, with a
+   wide soft glow under a thin white heart, and a branch or two. */
+#define SS_BOLT 17
+static void Ss_Ribbon(const f32 *x, const f32 *y, s32 n, f32 w0, f32 w1, u32 c) { /* x, y: film's pixels */
+    f32 lx = 0.0f, ly = 0.0f, rx = 0.0f, ry = 0.0f;
+    s32 k;
+
+    for (k = 0; k < n; k++) {
+        s32 a = k > 0 ? k - 1 : 0, b = k < n - 1 ? k + 1 : n - 1;
+        f32 dx = x[b] - x[a], dy = y[b] - y[a], len = Ss_Sqrt(dx * dx + dy * dy);
+        f32 w = (w0 + (w1 - w0) * (f32)k / (f32)(n - 1)) * 0.5f;
+        f32 nx = len > 0.01f ? -dy / len * w : w, ny = len > 0.01f ? dx / len * w : 0.0f;
+        f32 plx = FC(x[k] + nx), ply = FY(y[k] + ny), prx = FC(x[k] - nx), pry = FY(y[k] - ny);
+
+        if (k > 0) {
+            Ps_Quad(lx, ly, plx, ply, rx, ry, prx, pry, c, c, c, c);
+        }
+        lx = plx; ly = ply; rx = prx; ry = pry;
+    }
+}
+static void Ss_Path(f32 *x, f32 *y, f32 ax, f32 ay, f32 bx, f32 by, f32 spread, s32 seed) {
+    f32 dx = bx - ax, dy = by - ay, len = Ss_Sqrt(dx * dx + dy * dy), nx, ny;
+    s32 step, k;
+
+    if (len < 1.0f) {
+        len = 1.0f;
+    }
+    nx = -dy / len;
+    ny = dx / len;
+    x[0] = ax; y[0] = ay; x[SS_BOLT - 1] = bx; y[SS_BOLT - 1] = by;
+    for (step = SS_BOLT - 1; step > 1; step /= 2) {
+        for (k = step / 2; k < SS_BOLT; k += step) {
+            f32 d = (Ss_Hash(seed + k * 7) - 0.5f) * spread * (f32)step / (f32)(SS_BOLT - 1);
+
+            x[k] = (x[k - step / 2] + x[k + step / 2]) * 0.5f + nx * d;
+            y[k] = (y[k - step / 2] + y[k + step / 2]) * 0.5f + ny * d;
+        }
+    }
+}
+static void Ss_Bolt(f32 ax, f32 ay, f32 bx, f32 by, s32 seed, s32 r, s32 g, s32 b, f32 alpha) {
+    f32 x[SS_BOLT], y[SS_BOLT], u[SS_BOLT], v[SS_BOLT];
+    s32 k;
+
+    Ss_Path(x, y, ax, ay, bx, by, 95.0f, seed);
+    Ss_Ribbon(x, y, SS_BOLT, 24.0f, 6.0f, Ss_C(r, g, b, (s32)(34.0f * alpha)));
+    Ss_Ribbon(x, y, SS_BOLT, 11.0f, 2.5f, Ss_C(r, g, b, (s32)(105.0f * alpha)));
+    Ss_Ribbon(x, y, SS_BOLT, 4.5f, 0.6f, Ss_C(r, g, b, (s32)(235.0f * alpha)));
+    Ss_Ribbon(x, y, SS_BOLT, 1.8f, 0.2f, Ss_C(255, 255, 255, (s32)(255.0f * alpha)));
+    for (k = 0; k < 2; k++) { /* the branches */
+        s32 from = 4 + k * 6;
+        f32 ex = x[from] + (Ss_Hash(seed + 91 + k) - 0.5f) * 150.0f, ey = y[from] + (by - ay) * (0.18f + 0.2f * Ss_Hash(seed + 95 + k));
+
+        Ss_Path(u, v, x[from], y[from], ex, ey, 45.0f, seed + 200 + k * 50);
+        Ss_Ribbon(u, v, SS_BOLT, 8.0f, 1.0f, Ss_C(r, g, b, (s32)(70.0f * alpha)));
+        Ss_Ribbon(u, v, SS_BOLT, 2.4f, 0.2f, Ss_C((r + 255) / 2, (g + 255) / 2, (b + 255) / 2, (s32)(220.0f * alpha)));
+    }
+}
+
+static void Ss_Versus(f32 t, f32 p, f32 win) {
+    f32 cx = FC(800.0f), cy = FY(322.0f), k;
+    s32 a = Ss_A(p), n, j;
+
+    if (p <= 0.0f) {
+        return;
+    }
+    k = Ss_Back(p) * (1.0f + 0.045f * Ss_Sin(t * 5.2f) + 0.18f * win);
+    Ss_Glow(cx, cy, 215.0f * k * KU, 215.0f * k * KV, 255, 150, 30, a / 2);
+    for (n = 0; n < 3; n++) { /* three above and three below, each flashing and fading on its own beat */
+        for (j = 0; j < 2; j++) {
+            f32 beat = t * (5.0f + 0.9f * (f32)n) + (f32)(n * 2 + j) * 0.37f;
+            s32 turn = (s32)beat, seed = turn * 131 + n * 977 + j * 4099;
+            f32 fade = (1.0f - (beat - (f32)turn)) * Ss_Clamp(p);
+            f32 far = 800.0f + (Ss_Hash(seed) - 0.5f) * 210.0f;
+
+            if (j == 0) {
+                Ss_Bolt(800.0f, 322.0f - 70.0f * k, far, 176.0f + 30.0f * Ss_Hash(seed + 1), seed, 105, 190, 255, fade);
+            } else {
+                Ss_Bolt(800.0f, 322.0f + 70.0f * k, far, 462.0f + 35.0f * Ss_Hash(seed + 1), seed, 255, 140, 60, fade);
+            }
+        }
+    }
+    for (n = 0; n < 20; n++) { /* rays of light: long pointed ones, turning and breathing */
+        f32 q = (f32)n * 0.31416f + t * 0.45f, wide = n % 2 ? 0.028f : 0.05f;
+        f32 r1 = (n % 2 ? 150.0f : 205.0f) * k * (0.85f + 0.15f * Ss_Sin(t * 3.1f + (f32)n * 2.3f)), r0 = 62.0f * k;
+        u32 in = Ss_C(255, 214, 110, a * 150 / 255), out = Ss_C(255, 170, 40, 0);
+
+        Ps_Quad(cx + r0 * Ss_Cos(q - wide) * KU, cy + r0 * Ss_Sin(q - wide) * KV, cx + r0 * Ss_Cos(q + wide) * KU, cy + r0 * Ss_Sin(q + wide) * KV,
+                cx + r1 * Ss_Cos(q) * KU, cy + r1 * Ss_Sin(q) * KV, cx + r1 * Ss_Cos(q) * KU, cy + r1 * Ss_Sin(q) * KV, in, in, out, out);
+    }
+    for (n = 0; n < 2; n++) { /* two rings of energy, circling against each other */
+        f32 rot = n == 0 ? t * 2.1f : -t * 1.6f + 1.4f, r = (n == 0 ? 105.0f : 119.0f) * k;
+
+        for (j = 0; j < 2; j++) {
+            f32 q = rot + (f32)j * 3.1415927f;
+
+            Ss_Arc(cx, cy, r * 1.25f, 12.0f, q, q + 1.9f, 20, n == 0 ? Ss_C(90, 170, 255, a / 4) : Ss_C(255, 110, 60, a / 4));
+            Ss_Arc(cx, cy, r * 1.25f, 4.0f, q, q + 1.9f, 20, n == 0 ? Ss_C(165, 215, 255, a) : Ss_C(255, 170, 120, a));
+        }
+    }
+    for (n = 0; n < 14; n++) { /* sparks thrown off */
+        f32 life = t * (0.9f + 0.5f * Ss_Hash(n * 3 + 5)) + Ss_Hash(n * 3 + 6);
+        f32 q = Ss_Hash(n * 7 + (s32)life * 13) * 6.2831853f, r;
+
+        life -= (f32)(s32)life;
+        r = (90.0f + 150.0f * Ss_Out(life)) * k;
+        Ss_Glow(cx + r * Ss_Cos(q) * KU, cy + r * Ss_Sin(q) * KV, 9.0f * KU, 9.0f * KV, 255, 225, 140, (s32)(235.0f * (1.0f - life) * Ss_Clamp(p)));
+    }
+    if (Port_TboArtState(ARENA_VS) > 0) {
+        f32 half = 117.0f * k;
+
+        Ps_Sprite(ARENA_VS, cx - half * KU, cy - half * KV, cx + half * KU, cy + half * KV, 0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, a / 2);
+    } else {
+        Ss_Say(cx, cy, "VS", 88.0f * (k > 0.1f ? k : 0.1f), 0.0f, 1, 255, 238, 150, a, 3.0f);
+    }
+}
+
+static void Ss_Plate(s32 side, f32 t, f32 p) {
+    f32 s = side == 0 ? -1.0f : 1.0f, ox = s * (1.0f - Ss_Out(p)) * 460.0f * KU, sw;
+    f32 x = (side == 0 ? FL(0.0f) : FR(1600.0f)) + ox;
+    u32 fill = Ss_C(7, 10, 24, 232), line = side == 0 ? Ss_C(80, 170, 255, 255) : Ss_C(255, 115, 80, 255);
+    f32 d = -s; /* inwards */
+
+    if (p <= 0.0f) {
+        return;
+    }
+    if (side == 0) {
+        Ss_Slant(x - 40.0f * KU, x + 350.0f * KU, FY(448.0f), FY(520.0f), 0.0f, 28.0f * KU, fill, fill);
+    } else {
+        Ss_Slant(x - 350.0f * KU, x + 40.0f * KU, FY(448.0f), FY(520.0f), -28.0f * KU, 0.0f, fill, fill);
+    }
+    Ss_Line(x, FY(448.0f), x + d * 350.0f * KU, FY(448.0f), 4.0f, line);
+    Ss_Line(x, FY(520.0f), x + d * 322.0f * KU, FY(520.0f), 4.0f, line);
+    Ss_Line(x + d * 350.0f * KU, FY(448.0f), x + d * 322.0f * KU, FY(520.0f), 4.0f, line);
+    sw = t * 330.0f + (side ? 400.0f : 0.0f);
+    sw = sw - (f32)(s32)(sw / 900.0f) * 900.0f - 100.0f;
+    if (sw > 0.0f && sw < 290.0f) {
+        f32 a = x + d * sw * KU;
+        u32 c = Ss_C(255, 255, 255, 55);
+
+        Ps_Quad(a, FY(450.0f), a + d * 30.0f * KU, FY(450.0f), a - d * 26.0f * KU, FY(518.0f), a + d * 4.0f * KU, FY(518.0f), c, c, c, c);
+    }
+    Ss_Say(x + d * 30.0f * KU, FY(475.0f), sV.team[side][0].name, 44.0f, 290.0f * KU, side ? 2 : 0, 255, 255, 255, 255, 1.6f);
+    Ss_Say(x + d * 32.0f * KU, FY(507.0f), Ss_Word(W_P1 + sV.role[side]), 18.0f, 270.0f * KU, side ? 2 : 0,
+           side ? 255 : 90, side ? 125 : 175, side ? 90 : 255, 255, 1.0f);
+}
+
+static void Ss_Eq(f32 x, f32 y, f32 t, s32 n, f32 w, f32 hmax, u32 c, s32 seed) {
+    s32 k;
+
+    for (k = 0; k < n; k++) {
+        f32 v = Ss_Abs(Ss_Sin(t * (5.5f + (f32)((k * 17 + seed * 7) % 40) * 0.1f) + (f32)k * 0.9f + (f32)seed)) * 0.75f +
+                0.25f * Ss_Abs(Ss_Sin(t * 9.0f + (f32)k * 2.3f));
+        f32 h = 6.0f + hmax * v;
+
+        Ps_Rect(x + (f32)k * (w + 6.0f) * sKx, y - h * sKy, x + ((f32)k * (w + 6.0f) + w) * sKx, y, c, c);
+    }
+}
+
+static void Ss_Button(s32 kind, f32 x, f32 y, f32 px) {
+    Ps_Button(kind, x, y, px * sKy);
+}
+
+/* ------------------------------------------------------------------------------------------------ title and arenas */
+static void Ss_Heading(s32 stage, f32 since, f32 intro) {
+    char name[SS_NAME], pre[SS_NAME], one[8], num[24];
+    f32 px = 90.0f, x, p = Ss_Out(since / 0.5f) * Ss_Out(intro), w, sweep = since * 900.0f - 200.0f;
+    s32 i = 0, pos = sCur + 1, n = 0;
+    const char *word = Ss_Word(W_ARENA);
+
+    while (word[n] != 0 && n < 12) {
+        num[n] = word[n];
+        n++;
+    }
+    num[n++] = ' ';
+    num[n++] = (char)('0' + (pos / 10) % 10);
+    num[n++] = (char)('0' + pos % 10);
+    num[n++] = ' ';
+    num[n++] = '/';
+    num[n++] = ' ';
+    num[n++] = (char)('0' + (sListN / 10) % 10);
+    num[n++] = (char)('0' + sListN % 10);
+    num[n] = 0;
+    Ss_Say(FC(800.0f), FY(28.0f - (1.0f - Ss_Out(intro)) * 60.0f), num, 23.0f, 0.0f, 1, 255, 165, 30, 255, 1.4f);
+    Ss_Upper(name, Ss_StageName(stage), sizeof(name));
+    while (px > 40.0f && Ss_TextW(name, px * 1.25f) > 860.0f * KU) {
+        px -= 4.0f;
+    }
+    w = Ss_TextW(name, px * 1.25f);
+    x = FC(800.0f) - w * 0.5f;
+    for (n = 0; name[i] != 0; n++) { /* the letters fall one by one */
+        s32 len = 1, j;
+        f32 q, at;
+
+        while ((name[i + len] & 0xC0) == 0x80) {
+            len++;
+        }
+        for (j = 0; j < len && j < 6; j++) {
+            one[j] = name[i + j];
+        }
+        one[j] = 0;
+        for (j = 0; j < i; j++) {
+            pre[j] = name[j];
+        }
+        pre[i] = 0;
+        q = Ss_Out((since - (f32)n * 0.022f) / 0.3f) * Ss_Out(intro);
+        at = i > 0 ? Ss_TextW(pre, px * 1.25f) : 0.0f;
+        if (q > 0.01f && one[0] != ' ') {
+            f32 lx = (x + at - FC(0.0f)) / KU;
+            s32 gold = Ss_Abs(lx - sweep) < 55.0f;
+
+            Ss_Say(x + at, FY(90.0f - (1.0f - q) * 55.0f), one, px, 0.0f, 0, 255, gold ? 210 : 255, gold ? 90 : 255, Ss_A(q), 2.6f);
+        }
+        i += len;
+    }
+    w = 330.0f * Ss_Out(since / 0.6f) * Ss_Out(intro);
+    Ss_Slant(FC(800.0f - w), FC(800.0f + w), FY(142.0f), FY(147.0f), -8.0f * KU, 8.0f * KU, Ss_C(255, 165, 30, 255), Ss_C(255, 165, 30, 255));
+    if (stage >= 0 && stage < 35 && Port_Setting("dr_lang", 0) == 1) {
+        Ss_Say(FC(800.0f), FY(170.0f + (1.0f - p) * 14.0f), kBlurb[stage], 24.0f, 900.0f * KU, 1, 225, 232, 248, Ss_A(p), 1.4f);
+    }
+}
+
+static void Ss_Strip(f32 t, f32 intro, f32 out) {
+    f32 y = 584.0f + (1.0f - Ss_Out((intro - 0.35f) / 0.65f)) * 200.0f + (1.0f - out) * 220.0f;
+    s32 base = (s32)(sPos < 0.0f ? sPos - 1.0f : sPos), pass, k;
+
+    if (sListN <= 0 || out <= 0.0f) {
+        return;
+    }
+    for (pass = 0; pass < 2; pass++) {
+        for (k = base - 4; k <= base + 5; k++) {
+            f32 off = (f32)k - sPos, near = Ss_Clamp(1.0f - Ss_Abs(off)), w, h, x, cy, u0, v0, u1, v1;
+            s32 id = sV.ids[sList[(k % sListN + sListN) % sListN]];
+
+            if (off > 4.4f || off < -4.4f || (pass == 1) != (near > 0.02f)) {
+                continue;
+            }
+            if (sListN < 9 && (off > (f32)sListN * 0.5f || off <= -(f32)sListN * 0.5f)) {
+                continue; /* a short list: no card twice */
+            }
+            w = 152.0f + 56.0f * near;
+            h = 84.0f + 30.0f * near;
+            x = FC(800.0f + off * 172.0f + (off > 1.0f ? 1.0f : off < -1.0f ? -1.0f : off) * 30.0f * (1.0f - near));
+            cy = y + 6.0f - 10.0f * near;
+            if (pass == 1) {
+                f32 g = 0.6f + 0.4f * Ss_Sin(t * 5.0f);
+
+                Ss_Glow(x, FY(cy), (w * 0.5f + 46.0f) * KU, (h * 0.5f + 40.0f) * KV, 255, 180, 40, (s32)(170.0f * near * g));
+                Ss_Round(x - (w * 0.5f + 5.0f) * KU, FY(cy - h * 0.5f - 5.0f), x + (w * 0.5f + 5.0f) * KU, FY(cy + h * 0.5f + 5.0f), 20.0f,
+                         sOnMusicCol ? Ss_C(180, 190, 210, 255) : Ss_C(255, 190, 50, 255));
+            }
+            if (Ss_HasPic(id)) {
+                Ss_Flight(id, 0.0f, w * KU, h * KV, 1, &u0, &v0, &u1, &v1);
+                Ss_PicBox(id, x - w * 0.5f * KU, FY(cy - h * 0.5f), x + w * 0.5f * KU, FY(cy + h * 0.5f), 15.0f, u0, v0, u1, v1, PS_PLAIN, 0x80, 1e9f, 1e9f, 8);
+            } else {
+                Ss_Round(x - w * 0.5f * KU, FY(cy - h * 0.5f), x + w * 0.5f * KU, FY(cy + h * 0.5f), 15.0f, Ss_C(24, 40, 70, 255));
+                Ss_Say(x, FY(cy), id == SS_RANDOM ? "?" : Ss_StageName(id), id == SS_RANDOM ? 56.0f : 18.0f, (w - 12.0f) * KU, 1, 255, 255, 255, 255, 1.0f);
+            }
+            if (near < 0.98f) {
+                Ss_Round(x - w * 0.5f * KU, FY(cy - h * 0.5f), x + w * 0.5f * KU, FY(cy + h * 0.5f), 15.0f, Ss_C(4, 6, 16, (s32)(115.0f * (1.0f - near))));
+            }
+            if (pass == 1 && near > 0.5f) {
+                f32 ay = cy - h * 0.5f - 20.0f + 5.0f * Ss_Sin(t * 6.0f);
+
+                Ss_Tri(x - 13.0f * KU, FY(ay - 8.0f), x + 13.0f * KU, FY(ay - 8.0f), x, FY(ay + 8.0f), Ss_C(255, 215, 80, 255));
+            }
+        }
+    }
+}
+
+static void Ss_Footer(f32 t, f32 intro, f32 press, f32 out) {
+    f32 p = Ss_Out((intro - 0.6f) / 0.4f), k = 1.0f + 0.03f * Ss_Sin(t * 4.5f) - 0.08f * press;
+    f32 y = 678.0f + (1.0f - p) * 80.0f + (1.0f - out) * 150.0f, w = 168.0f * k, h = 27.0f * k, sw, tx;
+    char text[SS_NAME + 24];
+
+    if (p <= 0.0f || out <= 0.0f) {
+        return;
+    }
+    Ss_Glow(FC(800.0f), FY(y), (w + 70.0f) * KU, (h + 36.0f) * KV, 255, 140, 0, (s32)(150.0f + 90.0f * Ss_Sin(t * 4.5f)));
+    Ss_Slant(FC(800.0f - w + 14.0f), FC(800.0f + w + 14.0f), FY(y - h), FY(y + h), 28.0f * KU, 28.0f * KU, Ss_C(255, 182, 48, 255), Ss_C(255, 148, 14, 255));
+    sw = t * 420.0f - (f32)(s32)(t * 420.0f / 760.0f) * 760.0f - 230.0f;
+    if (sw > -w && sw < w - 40.0f) {
+        u32 c = Ss_C(255, 255, 255, 105);
+
+        Ss_Slant(FC(800.0f + sw + 14.0f), FC(800.0f + sw + 40.0f), FY(y - h), FY(y + h), 28.0f * KU, 28.0f * KU, c, c);
+    }
+    Ss_Button(0, FC(800.0f - w + 42.0f), FY(y), 40.0f);
+    Ss_Text(FC(818.0f), FY(y), sOnMusicCol ? Ss_Word(W_SWAP) : Ss_Word(W_FIGHT), 31.0f * k * 1.25f, (w * 2.0f - 96.0f) * KU, 1, Ss_C(50, 20, 0, 255),
+            Ss_C(40, 14, 0, 255), Ss_C(255, 232, 170, 255), 0, 0.0f);
+    Ss_Button(2, FC(446.0f), FY(y), 36.0f);
+    Ss_Say(FC(470.0f), FY(y), Ss_Word(W_BACK), 20.0f, 130.0f * KU, 0, 235, 238, 250, 255, 1.3f);
+    if (sV.noMusic) {
+        return;
+    }
+    if (!sV.online) {
+        Ss_Button(1, FC(1010.0f), FY(y), 36.0f);
+    }
+    tx = sV.online ? 1000.0f : 1038.0f;
+    Ss_Say(FC(tx), FY(y - 13.0f), Ss_Word(W_MUSIC_SHORT), 18.0f, 200.0f * KU, 0, 255, 185, 70, 255, 1.2f);
+    Ps_Copy(text, (char *)Ss_SongName(sV.bgmPlaying), sizeof(text));
+    Ss_Say(FC(tx), FY(y + 13.0f), text, 20.0f, 270.0f * KU, 0, 235, 238, 250, 255, 1.3f);
+}
+
+/* ------------------------------------------------------------------------------------------------ the music */
+static void Ss_MusicScreen(f32 open, f32 t) {
+    f32 dy, cur = sBgmPos, o = Ss_Clamp(open);
+    s32 k, n = sV.bgmCount, first;
+    char num[4];
+
+    if (open <= 0.001f || n <= 0) {
+        return;
+    }
+    Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(3, 5, 14, (s32)(190.0f * o)), Ss_C(3, 5, 14, (s32)(215.0f * o)));
+    dy = (1.0f - open) * 760.0f;
+    Ss_Glow(FC(800.0f), FY(360.0f + dy), 620.0f * KU, 420.0f * KV, 255, 140, 20, 70);
+    Ss_Round(FC(440.0f), FY(40.0f + dy), FC(1160.0f), FY(680.0f + dy), 30.0f, Ss_C(255, 165, 30, 255));
+    Ss_Round(FC(444.0f), FY(44.0f + dy), FC(1156.0f), FY(676.0f + dy), 27.0f, Ss_C(9, 12, 28, 248));
+    Ss_Say(FC(480.0f), FY(88.0f + dy), Ss_Word(W_PICKMUSIC), 40.0f, 520.0f * KU, 0, 255, 255, 255, 255, 1.6f);
+    Ss_Eq(FC(1022.0f), FY(112.0f + dy), t, 7, 9.0f * 0.8f, 52.0f, Ss_C(255, 185, 55, 255), 0);
+    Ss_Slant(FC(478.0f), FC(1122.0f), FY(126.0f + dy), FY(130.0f + dy), 6.0f * KU, 6.0f * KU, Ss_C(255, 165, 30, 255), Ss_C(255, 165, 30, 255));
+    first = (s32)(cur + 0.5f) - 3;
+    if (first > n - 7) {
+        first = n - 7;
+    }
+    if (first < 0) {
+        first = 0;
+    }
+    for (k = first; k < n && k < first + 7; k++) {
+        f32 y = 178.0f + (f32)(k - first) * 64.0f + dy, near = Ss_Clamp(1.0f - Ss_Abs((f32)k - cur));
+        s32 on = near > 0.5f, playing = k == sV.bgmPlaying;
+
+        Ss_Slant(FC(480.0f), FC(1124.0f), FY(y - 28.0f), FY(y + 28.0f), 10.0f * KU, 10.0f * KU, Ss_C(255, 255, 255, 16), Ss_C(255, 255, 255, 10));
+        if (near > 0.02f) {
+            Ss_Slant(FC(480.0f - 14.0f * near), FC(1124.0f + 14.0f * near), FY(y - 30.0f), FY(y + 30.0f), 10.0f * KU, 10.0f * KU,
+                     Ss_C(255, 182, 48, (s32)(255.0f * near)), Ss_C(240, 128, 10, (s32)(255.0f * near)));
+        }
+        num[0] = (char)('0' + ((k + 1) / 10) % 10);
+        num[1] = (char)('0' + (k + 1) % 10);
+        num[2] = 0;
+        Ss_Say(FC(520.0f), FY(y), num, 24.0f, 0.0f, 1, 255, on ? 255 : 185, on ? 255 : 70, 255, 1.2f);
+        Ss_Say(FC(566.0f), FY(y), Ss_SongName(k), on ? 30.0f : 25.0f, (playing ? 390.0f : 520.0f) * KU, 0, 255, 255, 255, on ? 255 : 215, 1.4f);
+        if (playing) {
+            Ss_Eq(FC(1060.0f), FY(y + 18.0f), t, 4, 6.0f, 28.0f, on ? Ss_C(40, 16, 0, 255) : Ss_C(120, 230, 160, 255), k);
+            Ss_Say(FC(1046.0f), FY(y), Ss_Word(W_PLAYING), 15.0f, 110.0f * KU, 2, on ? 255 : 120, on ? 255 : 230, on ? 255 : 160, 255, 1.0f);
+        }
+    }
+    if (first > 0) {
+        f32 y = 138.0f + dy - 3.0f * Ss_Sin(t * 6.0f);
+
+        Ss_Tri(FC(786.0f), FY(y + 10.0f), FC(814.0f), FY(y + 10.0f), FC(800.0f), FY(y - 2.0f), Ss_C(255, 215, 80, 255));
+    }
+    if (first + 7 < n) {
+        f32 y = 600.0f + dy + 3.0f * Ss_Sin(t * 6.0f);
+
+        Ss_Tri(FC(786.0f), FY(y), FC(814.0f), FY(y), FC(800.0f), FY(y + 12.0f), Ss_C(255, 215, 80, 255));
+    }
+    Ss_Button(0, FC(540.0f), FY(642.0f + dy), 38.0f);
+    Ss_Say(FC(566.0f), FY(642.0f + dy), Ss_Word(W_PICK), 22.0f, 200.0f * KU, 0, 255, 255, 255, 255, 1.3f);
+    Ss_Button(2, FC(960.0f), FY(642.0f + dy), 38.0f);
+    Ss_Say(FC(986.0f), FY(642.0f + dy), Ss_Word(W_BACK), 22.0f, 150.0f * KU, 0, 255, 255, 255, 255, 1.3f);
+}
+
+/* ------------------------------------------------------------------------------------------------ the screen */
+static void Ss_Preload(void) {
+    static const s32 kOrder[11] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5};
+    s32 s, k;
+
+    if (Ss_Ask(ARENA_VS)) {
+        return;
+    }
+    for (k = 0; k < 5; k++) {
+        for (s = 0; s < 2; s++) {
+            if (k < sV.teamCount[s] && Ss_FaceAsk(sV.team[s][k].file)) {
+                return;
+            }
+        }
+    }
+    for (k = 0; k < 11 && sListN > 0; k++) {
+        s32 id = sV.ids[sList[((sCur + kOrder[k]) % sListN + sListN) % sListN]];
+
+        if (id >= 0 && id < SS_LOCKED && id != SS_RANDOM) {
+            if (Ss_IsoAsk(id)) {
+                return;
+            }
+            if (Ss_IsoGet(id) == NULL && id < SS_STAGES && Ss_Ask(STG_PIC_00 + id)) {
+                return;
+            }
+        }
+    }
+}
+
 void PortStageSel_Draw(void) {
-    f32 t = Ss_Sec(sBeginMs), since = Ss_Sec(sChangeMs);
-    f32 changed = sChangeMs > sBeginMs ? 1.0f : 0.0f;
-    s32 k, base, stage = sStage;
-    f32 pu, ou, su, bob, kick, sdx, tu, nu, mu, music;
-    char text[SS_NAME + 8];
+    f32 t = Ss_Sec(sBeginMs), since = Ss_Sec(sChangeMs), intro = Ss_Clamp(t / 1.4f);
+    s32 changed = sChangeMs > sBeginMs, stage = sStage, s;
+    f32 win = 0.0f, l = 0.0f, fp, out, shake, flash;
 
     Port_GsMarker(GS_MUTE_OFF);
     Port_GsMarker(GS_WHOLE_ON);
     Ps_SetAnim(-1, -1, 0);
     Ps_SetShift(0.0f);
     Ss_Measure();
-    if (!changed) {
-        since = t - 1.6f; /* (the first lock: once the Scouter is in) */
-        if (since < 0.0f) {
-            since = 0.0f;
-        }
-    }
-    /* the pictures about to be shown, asked for first (under everything) */
-    Ss_Ask(STG_SCOUTER);
-    for (k = -3; k <= 3; k++) {
-        if (sListN > 0) {
-            s32 cell = sList[((sCur + k) % sListN + sListN) % sListN];
-            s32 id = sV.ids[cell];
-
-            if (id >= 0 && id < SS_STAGES) {
-                Ss_Ask(STG_PIC_00 + id);
-            }
-        }
-    }
-    /* the background: the stage blurred, the old one fading */
-    {
-        s32 id = Ss_Pic(stage), pid = Ss_Pic(sPrevStage);
-        f32 f = changed ? Ss_InOut(since / 0.35f) : 1.0f;
-        u32 veil = Ss_C(255, 255, 255, 34);
-
-        Ps_Rect(LX(0.0f), 0.0f, RX(2000.0f), 448.0f, Ss_C(110, 190, 170, 255), Ss_C(60, 150, 140, 255));
-        if (pid >= 0 && f < 1.0f) {
-            Ps_Sprite(pid, sL, 0.0f, sR, 448.0f, 1.0f / 512.0f, 449.0f / 512.0f, 72.0f / 512.0f, 511.0f / 512.0f, 0x878787, 0x80);
-        }
-        if (id >= 0) {
-            Ps_Sprite(id, sL, 0.0f, sR, 448.0f, 1.0f / 512.0f, 449.0f / 512.0f, 72.0f / 512.0f, 511.0f / 512.0f, 0x878787, (s32)(128.0f * f));
-        }
-        Ps_Rect(sL, 0.0f, sR, 448.0f, veil, veil);
-    }
-    /* the green band on the right, its scale running with the column */
-    pu = Ss_Out((t - 0.15f) / 0.6f);
-    {
-        f32 px = (1.0f - pu) * 820.0f * sKx, off;
-        u32 teal = Ss_C(0, 165, 125, 228), edge = Ss_C(235, 255, 244, 255), faint = Ss_C(210, 255, 230, 140), mark = Ss_C(220, 255, 235, 200);
-
-        Ps_Rect(RX(1222.0f) + px, 0.0f, sR + px, 448.0f, teal, teal);
-        Ps_Rect(RX(1222.0f) + px, 0.0f, RX(1232.0f) + px, 448.0f, edge, edge);
-        Ps_Rect(RX(1244.0f) + px, 0.0f, RX(1247.0f) + px, 448.0f, faint, faint);
-        off = sPos * 214.0f + t * 12.0f;
-        off -= (f32)(s32)(off / 100.0f) * 100.0f;
-        if (off < 0.0f) {
-            off += 100.0f;
-        }
-        for (k = -5; k < 52; k++) {
-            f32 yy = (f32)k * 20.0f + off - 100.0f;
-
-            if (yy < -10.0f || yy > 910.0f) {
-                continue;
-            }
-            Ps_Rect(RX(1250.0f) + px, TY(yy) - 1.5f * sKy, RX(k % 5 == 0 ? 1280.0f : 1264.0f) + px, TY(yy) + 1.5f * sKy, mark, mark);
-        }
-    }
-    /* the column of stages */
-    base = (s32)(sPos < 0.0f ? sPos - 1.0f : sPos);
-    if (sListN > 0) {
-        s32 pass;
-
-        for (pass = 0; pass < 2; pass++) { /* the others, then the chosen one over them */
-            for (k = base - 3; k <= base + 4; k++) {
-                f32 off = (f32)k - sPos, a, y, x, near;
-                s32 cell = sList[(k % sListN + sListN) % sListN], id = sV.ids[cell];
-
-                if (off > 2.8f || off < -2.8f) {
-                    continue;
-                }
-                near = Ss_Clamp(1.0f - Ss_Abs(off) * 1.4f);
-                if ((pass == 1) != (near > 0.02f)) {
-                    continue;
-                }
-                a = Ss_Back((t - 0.8f - 0.1f * (off + 2.5f)) / 0.5f);
-                if (a <= 0.0f) {
-                    continue;
-                }
-                y = 450.0f + off * 214.0f + 24.0f * (off > 1.0f ? 1.0f : off < -1.0f ? -1.0f : off);
-                x = RX(1512.0f) + 620.0f * sKx * (1.0f - a);
-                if (pass == 0) {
-                    Ss_Card(id, x, TY(y), 364.0f, 192.0f, 40.0f, 7.0f, Ss_C(255, 255, 255, 255), 0x80,
-                            off > 1.5f || off < -1.5f ? 55 : 8, off < 0.0f ? -1 : 1);
-                } else {
-                    f32 s = 0.8f + 0.2f * near;
-
-                    Ss_Card(id, x, TY(y), 504.0f * s, 256.0f * s, 34.0f, 12.0f,
-                            sOnMusicCol ? Ss_C(210, 220, 230, 255) : Ss_C(255, 208, 40, 255), 0x80, sOnMusicCol ? 70 : 0, 0);
-                }
-            }
-        }
-    }
-    /* the Scouter: comes flying in, bounces, floats, kicks at each change */
-    su = (t - 1.35f) / 0.8f;
-    bob = 5.0f * Ss_Sin(t * 2.1f);
-    kick = changed && since < 0.28f ? Ss_Sin(3.1415927f * since / 0.28f) : 0.0f;
-    sdx = 820.0f * (1.0f - Ss_Back(su)) + 24.0f * kick;
-    if (su > 0.0f) {
-        Ss_Scouter(stage, sdx * sKx, bob * sKy, t, su >= 1.0f ? since : 0.0f, 0x80);
-    }
-    if (t > 2.0f) { /* the arrows */
-        f32 b = 7.0f * Ss_Abs(Ss_Sin(t * 4.2f));
-
-        for (k = 0; k < 2; k++) {
-            f32 yy = k == 0 ? 270.0f - b : 628.0f + b, s = k == 0 ? -1.0f : 1.0f;
-            f32 cx = RX(1512.0f);
-
-            Ss_Tri(cx - 40.0f * sKx, TY(yy + 6.0f), cx + 40.0f * sKx, TY(yy + 6.0f), cx, TY(yy + 6.0f + s * 36.0f), Ss_C(0, 40, 40, 200));
-            Ss_Tri(cx - 46.0f * sKx, TY(yy - s * 4.0f), cx + 46.0f * sKx, TY(yy - s * 4.0f), cx, TY(yy + s * 42.0f), Ss_C(255, 255, 255, 255));
-            Ss_Tri(cx - 40.0f * sKx, TY(yy), cx + 40.0f * sKx, TY(yy), cx, TY(yy + s * 36.0f), Ss_C(255, 190, 20, 255));
-        }
-    }
-    /* the title */
-    tu = Ss_Back((t - 0.35f) / 0.6f);
-    {
-        f32 dy = -190.0f * (1.0f - tu) * sKy;
-
-        Ss_Round(LX(30.0f), TY(24.0f) + dy + 10.0f * sKy, LX(668.0f), TY(104.0f) + dy + 10.0f * sKy, 40.0f, Ss_C(0, 30, 40, 60));
-        Ss_Round(LX(30.0f), TY(24.0f) + dy, LX(668.0f), TY(104.0f) + dy, 40.0f, Ss_C(0, 165, 125, 255));
-        Ss_White(LX(349.0f), TY(65.0f) + dy, Ss_Word(W_TITLE), 52.0f, 580.0f * sKx, 1, 255);
-    }
-    /* the large frame: opens from its middle */
-    ou = Ss_Out((t - 0.5f) / 0.7f);
-    if (ou > 0.01f) {
-        f32 x0 = LX(48.0f), x1 = LX(1194.0f), y0 = TY(128.0f), y1 = TY(632.0f);
-        f32 lx = 6.0f * sKx, ly = 6.0f * sKy;
-        f32 cut = changed ? since / 0.42f : 1.0f;
-
-        if (ou < 0.999f) {
-            f32 mid = (x0 + x1) * 0.5f, half = (x1 - x0) * 0.5f * ou;
-            s32 id = Ss_Pic(stage);
-            f32 u0, v0, u1, v1;
-
-            if (id >= 0) {
-                Ss_Flight(stage, 0.4f, x1 - x0, y1 - y0, 0, &u0, &v0, &u1, &v1);
-                Ps_Sprite(id, mid - half, y0, mid + half, y1, u0 + (u1 - u0) * (0.5f - 0.5f * ou), v0, u0 + (u1 - u0) * (0.5f + 0.5f * ou), v1, PS_PLAIN, 0x80);
-            }
-            Ps_Rect(mid - half - lx, y0, mid - half + lx, y1, Ss_C(255, 255, 255, 255), Ss_C(255, 255, 255, 255));
-            Ps_Rect(mid + half - lx, y0, mid + half + lx, y1, Ss_C(255, 255, 255, 255), Ss_C(255, 255, 255, 255));
-        } else {
-            Ss_Round(x0 - lx, y0 - ly + 18.0f * sKy, x1 + lx, y1 + ly + 18.0f * sKy, 52.0f, Ss_C(0, 20, 45, 60));
-            Ss_Round(x0 - lx, y0 - ly, x1 + lx, y1 + ly, 52.0f, Ss_C(255, 255, 255, 255));
-            Ss_Movie(stage, sPrevStage, since, cut, x0 + lx, y0 + ly, x1 - lx, y1 - ly, 40.0f, 0x80);
-        }
-    }
-    /* the name */
-    nu = Ss_Out((t - 1.0f) / 0.5f);
-    {
-        f32 dx = -1300.0f * (1.0f - nu) * sKx + 2.0f * kick * sKx;
-        f32 na = changed ? Ss_Out(since / 0.3f) : Ss_Clamp((t - 1.4f) / 0.4f);
-        s32 pos = sCur + 1, total = sListN;
-
-        Ss_Round(LX(48.0f) + dx, TY(618.0f), LX(1194.0f) + dx, TY(704.0f), 43.0f, Ss_C(18, 34, 72, 244));
-        if (nu > 0.98f) {
-            Ss_White(LX(620.0f) - 24.0f * (1.0f - na) * sKx, TY(661.0f), sOnMusicCol ? Ss_Word(W_MUSIC) : Ss_StageName(stage), 60.0f, 840.0f * sKx, 1, (s32)(255.0f * na));
-            text[0] = (char)('0' + (pos / 10) % 10);
-            text[1] = (char)('0' + pos % 10);
-            text[2] = '/';
-            text[3] = (char)('0' + (total / 10) % 10);
-            text[4] = (char)('0' + total % 10);
-            text[5] = 0;
-            Ss_White(LX(1122.0f), TY(661.0f), text, 30.0f, 0.0f, 2, 255);
-        }
-    }
-    /* the music */
-    mu = Ss_Back((t - 1.2f) / 0.5f);
-    {
-        f32 dy = 300.0f * (1.0f - mu) * sKy;
-        f32 flash = sMusicMs != 0 && !sMusicOpen ? Ss_Clamp((Ss_Sec(sMusicMs) - 0.35f) / 0.6f) : 0.0f;
-        f32 pop = 1.0f + 0.06f * Ss_Sin(3.1415927f * flash);
-        f32 cx = LX(404.0f), cy = TY(761.0f) + dy, hw = 356.0f * sKx * pop, hh = 35.0f * sKy * pop;
-        s32 i;
-
-        if (sOnMusicCol) { /* (online: the music entry is the grid's column) */
-            f32 g = 0.5f + 0.5f * Ss_Sin(t * 6.0f);
-
-            Ss_Round(cx - hw - 6.0f * sKx, cy - hh - 6.0f * sKy, cx + hw + 6.0f * sKx, cy + hh + 6.0f * sKy, 26.0f, Ss_C(255, 205, 40, (s32)(150.0f + 105.0f * g)));
-        }
-        Ss_Round(cx - hw, cy - hh, cx + hw, cy + hh, 20.0f, Ss_C(255, 255, 255, 242));
-        if (mu > 0.98f) {
-            i = 0;
-            while (Ss_Word(W_MUSIC)[i] != 0 && i < SS_NAME) {
-                text[i] = Ss_Word(W_MUSIC)[i];
-                i++;
-            }
-            text[i] = 0;
-            Ps_Cat(text, (char *)Ss_SongName(sV.bgmPlaying), sizeof(text));
-            Ss_Ink(LX(80.0f), cy, text, 34.0f, 480.0f * sKx, 0, 255);
-            if (!sV.online) {
-                Ss_Button(1, LX(600.0f), cy, 34.0f);
-                Ss_Text(LX(730.0f), cy, Ss_Word(W_CHANGE), 30.0f, 0.0f, 2, Ss_C(235, 70, 170, 255), Ss_C(215, 50, 150, 255), Ss_C(255, 255, 255, 255), 0, 0.0f);
-            }
-        }
-    }
-    /* the buttons */
-    {
-        static const s32 kKind[3] = {0, 2, -1};
-        static const s32 kWord[3] = {W_OK, W_BACK, W_TURN};
-        f32 x = LX(48.0f);
-
-        for (k = 0; k < 3; k++) {
-            f32 bu = Ss_Back((t - 1.45f - 0.1f * (f32)k) / 0.45f), dy = 200.0f * (1.0f - bu) * sKy;
-            f32 w = 100.0f * sKx + Ss_TextW(Ss_Word(kWord[k]), 32.0f), cy = TY(850.0f) + dy;
-
-            Ss_Round(x, cy - 32.0f * sKy, x + w, cy + 32.0f * sKy, 32.0f, Ss_C(255, 255, 255, 246));
-            if (kKind[k] >= 0) {
-                Ss_Button(kKind[k], x + 32.0f * sKx, cy, 46.0f);
-            } else { /* up and down */
-                Ps_Disc(x + 32.0f * sKx, cy, 24.0f * sKy, Ss_C(255, 150, 0, 255), Ss_C(255, 150, 0, 255));
-                Ss_Tri(x + 22.0f * sKx, cy - 3.0f * sKy, x + 42.0f * sKx, cy - 3.0f * sKy, x + 32.0f * sKx, cy - 15.0f * sKy, Ss_C(255, 255, 255, 255));
-                Ss_Tri(x + 22.0f * sKx, cy + 3.0f * sKy, x + 42.0f * sKx, cy + 3.0f * sKy, x + 32.0f * sKx, cy + 15.0f * sKy, Ss_C(255, 255, 255, 255));
-            }
-            Ss_Ink(x + 70.0f * sKx, cy, Ss_Word(kWord[k]), 32.0f, 0.0f, 0, 255);
-            x += w + 24.0f * sKx;
-        }
-    }
-    /* the music list */
-    if (sMusicMs != 0) {
-        f32 s = Ss_Sec(sMusicMs);
-
-        music = sMusicOpen ? Ss_Back(s / 0.55f) : 1.0f - Ss_InOut(s / 0.45f);
-        Ss_MusicPanel(music, t);
-    }
-    /* coming in: a light green flash, a line of light across */
-    if (t < 0.6f) {
-        f32 a = 1.0f - Ss_Out(t / 0.6f), q = Ss_Clamp((t - 0.15f) / 0.4f), half = 448.0f * Ss_Clamp(t / 0.35f) * 0.2f + 1.5f;
-
-        Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(190, 255, 222, (s32)(255.0f * a)), Ss_C(190, 255, 222, (s32)(255.0f * a)));
-        Ps_Rect(sL, 224.0f - half, sR, 224.0f + half, Ss_C(255, 255, 255, (s32)(220.0f * (1.0f - q))), Ss_C(255, 255, 255, (s32)(220.0f * (1.0f - q))));
-    }
-    /* confirmed: the Scouter's pulse, the stage takes the screen, its name across it */
+    Ss_Preload();
     if (sLeaving) {
-        f32 l = Ss_Sec(sLeaveMs), q = Ss_InOut((l - 0.12f) / 0.6f);
-        f32 cx = RX(1512.0f), cy = TY(446.0f);
+        l = Ss_Sec(sLeaveMs);
+        win = Ss_Out(l / 0.45f);
+    }
+    if (!sImpact && t >= 1.08f) {
+        sImpact = 1;
+        Port_ArenaSfx(SFX_IMPACT);
+    }
+    shake = Ss_Clamp(1.0f - Ss_Abs(t - 1.18f) / 0.22f);
+    if (sLeaving) {
+        f32 q = Ss_Clamp(1.0f - Ss_Abs(l - 0.2f) / 0.3f);
 
-        if (l < 0.7f) {
-            f32 p = l / 0.7f;
+        shake = q > shake ? q : shake;
+    }
+    /* behind everything, one thing only: the arena in 3D, or (until it is up) the stage's picture. From one to the
+       other, and from stage to stage, through the dark. */
+    sShX = sShY = 0.0f;
+    {
+        f32 dark = Ss_Arena(stage, changed ? since : t - 0.9f);
 
-            Ss_Arc(cx, cy, 120.0f + 1800.0f * p, 46.0f, 0.0f, 6.2831853f, 40, Ss_C(220, 255, 230, (s32)(235.0f * (1.0f - p))));
+        if (dark < 0.0f) {
+            Ss_Backdrop(stage, t);
+            dark = changed ? 1.0f - Ss_Clamp(since / 0.22f) : 0.0f;
         }
+        if (dark > 0.0f) {
+            u32 c = Ss_C(0, 0, 0, Ss_A(dark));
+
+            Ps_Rect(sL, 0.0f, sR, 448.0f, c, c);
+        }
+    }
+    Ss_Shade();
+    sShX = 13.0f * shake * Ss_Sin(t * 90.0f) * KU;
+    sShY = 9.0f * shake * Ss_Cos(t * 77.0f) * KV;
+    fp = Ss_Clamp((t - 0.15f) / 0.85f);
+    Ss_Aura(FL(255.0f), 50, 140, 255, t, Ss_Out(fp), 101);
+    Ss_Aura(FR(1345.0f), 255, 75, 40, t, Ss_Out(fp), 211);
+    Ss_Embers(t);
+    for (s = 0; s < 2; s++) {
+        Ss_Fighter(s, t, fp, win);
+    }
+    for (s = 0; s < 2; s++) {
+        Ss_Mates(s, t, Ss_Clamp((t - 0.7f) / 1.0f));
+    }
+    Ss_Versus(t, Ss_Clamp((t - 0.85f) / 0.5f), win);
+    Font_FlushAll();
+    for (s = 0; s < 2; s++) {
+        Ss_Plate(s, t, Ss_Clamp((t - 0.7f) / 0.6f));
+    }
+    Ss_Heading(stage, changed ? since : (t > 0.55f ? t - 0.55f : 0.0f), intro);
+    out = sLeaving ? 1.0f - Ss_Out(l / 0.3f) : 1.0f;
+    Ss_Strip(t, intro, out);
+    Ss_Footer(t, intro, sLeaving ? Ss_Clamp(1.0f - l / 0.2f) : 0.0f, out);
+    Font_FlushAll();
+    if (sMusicMs != 0 && !sLeaving) {
+        f32 m = Ss_Sec(sMusicMs);
+
+        Ss_MusicScreen(sMusicOpen ? Ss_Back(m / 0.45f) : 1.0f - Ss_InOut(m / 0.35f), t);
+        Font_FlushAll();
+    }
+    if (sLeaving) { /* confirmed */
+        f32 q = Ss_Out((l - 0.12f) / 0.35f);
+        u32 c = Ss_C(255, 160, 16, Ss_A(q) * 235 / 255), edge = Ss_C(255, 242, 190, Ss_A(q));
+
         if (q > 0.0f) {
-            f32 x0 = LX(48.0f) + (sL - LX(48.0f)) * q, x1 = LX(1194.0f) + (sR - LX(1194.0f)) * q;
-            f32 y0 = TY(128.0f) * (1.0f - q), y1 = TY(632.0f) + (448.0f - TY(632.0f)) * q;
-
-            Ss_Movie(stage, stage, 3.0f + l, 1.0f, x0, y0, x1, y1, 40.0f * (1.0f - q), 0x80);
+            Ps_Quad(sL, FY(600.0f), sR, FY(574.0f), sL, FY(694.0f), sR, FY(668.0f), c, c, c, c);
+            Ss_Line(sL, FY(600.0f), sR, FY(574.0f), 6.0f, edge);
+            Ss_Line(sL, FY(694.0f), sR, FY(668.0f), 6.0f, edge);
+            Ss_Text(FC(800.0f), FY(634.0f), Ss_Word(W_BATTLE), 58.0f * (2.0f - q) * 1.25f, (sR - sL) * 0.92f, 1, Ss_C(255, 255, 255, Ss_A(q)),
+                    Ss_C(255, 240, 200, Ss_A(q)), Ss_C(125, 30, 0, Ss_A(q)), Ss_C(125, 30, 0, Ss_A(q)), 3.0f);
         }
-        if (l > 0.55f) {
-            f32 nq = Ss_Back((l - 0.55f) / 0.4f), dx = -(sR - sL) * (1.0f - nq);
-            u32 navy = Ss_C(18, 34, 72, 220), gold = Ss_C(255, 205, 40, 255);
+    }
+    flash = Ss_Clamp(1.0f - Ss_Abs(t - 1.1f) / 0.13f);
+    if (sLeaving) {
+        f32 q = Ss_Clamp(1.0f - Ss_Abs(l - 0.06f) / 0.14f);
 
-            Ps_Rect(sL + dx, TY(560.0f), sR + dx, TY(740.0f), navy, navy);
-            Ps_Rect(sL + dx, TY(740.0f), sR + dx, TY(752.0f), gold, gold);
-            Ss_Upper(text, Ss_StageName(stage), sizeof(text));
-            Ss_White((sL + sR) * 0.5f + dx, TY(628.0f), text, 104.0f, (sR - sL) * 0.9f, 1, 255);
-            Ss_Text((sL + sR) * 0.5f + dx, TY(710.0f), Ss_Word(W_CHOSEN), 34.0f, 0.0f, 1, Ss_C(190, 255, 220, 255), Ss_C(190, 255, 220, 255),
-                    Ss_C(0, 40, 30, 255), 0, 0.0f);
-        }
+        flash = q > flash ? q : flash;
+    }
+    if (flash > 0.0f) {
+        Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(255, 248, 225, (s32)(215.0f * flash)), Ss_C(255, 248, 225, (s32)(215.0f * flash)));
+    }
+    if (t < 0.25f) {
+        Ps_Rect(sL, 0.0f, sR, 448.0f, Ss_C(0, 0, 0, Ss_A(1.0f - t / 0.25f)), Ss_C(0, 0, 0, Ss_A(1.0f - t / 0.25f)));
     }
     Font_FlushAll();
     Port_GsMarker(GS_WHOLE_OFF);

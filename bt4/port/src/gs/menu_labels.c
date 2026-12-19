@@ -1734,14 +1734,55 @@ static int ml_read_one(MlCtx *c, const char *dataDir, int i, int anyDisc) {
     struct stat st;
     FILE *fp;
     uint8_t *data;
-    long size;
+    long size, span = -1;
 
-    snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", dataDir, kMlFiles[i].number);
-    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || (fp = fopen(path, "rb")) == NULL) {
+    /* Native BT4 uses pzs4us1/ with its own artwork in the same menu archive slots. */
+    snprintf(path, sizeof(path), "%s/pzs4us1/%05d.bin", dataDir, kMlFiles[i].number);
+    if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+        anyDisc = 1;
+        fp = fopen(path, "rb");
+    } else {
+        snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", dataDir, kMlFiles[i].number);
+        fp = stat(path, &st) == 0 && S_ISREG(st.st_mode) ? fopen(path, "rb") : NULL;
+    }
+    if (fp == NULL) {
+        /* Android installs keep the archives whole (layout=afs: PZS4US1.AFS / PZS3US1.AFS), with no loose .bin files. */
+        extern int Port_AfsSpanShared(const char *rel, char *path, unsigned n, long *base, long *size);
+        char rel[64], afs[1024];
+        long base;
+        snprintf(rel, sizeof(rel), "pzs4us1/%05d.bin", kMlFiles[i].number);
+        if (Port_AfsSpanShared(rel, afs, (unsigned)sizeof(afs), &base, &span) && span > 0 && (fp = fopen(afs, "rb")) != NULL) {
+            if (fseek(fp, base, SEEK_SET) == 0) {
+                anyDisc = 1;
+            } else {
+                fclose(fp);
+                fp = NULL;
+                span = -1;
+            }
+        }
+        if (fp == NULL) {
+            snprintf(rel, sizeof(rel), "pzs3us1/%05d.bin", kMlFiles[i].number);
+            if (Port_AfsSpanShared(rel, afs, (unsigned)sizeof(afs), &base, &span) && span > 0 && (fp = fopen(afs, "rb")) != NULL) {
+                if (fseek(fp, base, SEEK_SET) == 0) {
+                    anyDisc = 1;
+                } else {
+                    fclose(fp);
+                    fp = NULL;
+                    span = -1;
+                }
+            }
+        }
+    }
+    if (fp == NULL) {
         ml_fail(c, "%s is missing (the game data of the USA release, SLUS-21678, is needed)", path);
         return MENU_LABELS_OTHER_DISC;
     }
-    if (fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0 || fseek(fp, 0, SEEK_SET) != 0 || size > 64 * 1024 * 1024 ||
+    if (span >= 0) {
+        size = span;
+    } else if (fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0 || fseek(fp, 0, SEEK_SET) != 0) {
+        size = -1;
+    }
+    if (size < 0 || size > 64 * 1024 * 1024 ||
         (!anyDisc && (uint32_t)size != kMlFiles[i].size)) {
         fclose(fp);
         ml_fail(c, "%s is not the file of the USA release (SLUS-21678): its menu textures are numbered differently", path);

@@ -1393,6 +1393,11 @@ BtlTask *BtlTaskList_AddHead(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
 BtlTask *BtlTaskList_AddTail(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
     BtlTask *task;
 
+#ifdef PORT
+    if (list == NULL) {
+        return NULL;
+    }
+#endif
     if (list->tail == NULL) {
         task = BtlTaskList_AddFirst(list, cls, arg);
     } else {

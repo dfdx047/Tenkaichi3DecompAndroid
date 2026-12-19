@@ -101,6 +101,11 @@ static void json_watchers(const char *json) {
    it): sixteen letters made up once per run. */
 static const char *match_who(void) {
     static char who[20];
+    if (Match_CrossPlay()) {
+        /* CrossPlay: one name for every Android. The service never puts a player in a room of the same name, so none
+           is put in the room another was given for a moment (match_thread gives it up at once). */
+        return "crossplayandroid";
+    }
     if (who[0] == '\0') {
         int i;
         SDL_srand(SDL_GetTicksNS() ^ (Uint64)(uintptr_t)&who);
@@ -281,6 +286,28 @@ static const char *match_url(void) {
         fprintf(stderr, "net: matchmaking service against PC %s\n", fromFile[0] != '\0' ? fromFile : MATCH_URL_DEFAULT);
     }
     return fromFile[0] != '\0' ? fromFile : MATCH_URL_DEFAULT;
+}
+
+/* CrossPlay (the online screen's CrossPlay page): Android against the PC, on the PC port's own service. While it is
+   on (Match_SetCrossPlay, with DrNet_Mode 1 for the length of the page), a quick match there:
+   - is signed with the PC port's key (pc_sign.c), and only requests to that service are (cross_base);
+   - never opens a room of its own: it asks how many PC players wait (/v1/queues) and takes a place in a room only
+     when one is open, and a room the service would make for it is given up at once. Every Android in CrossPlay does
+     the same, so two of them never meet: the rooms there are the PC players' (the service lets only signed releases
+     search, net.c refuses a rival who says it is an Android besides: T_PLAT). */
+static SDL_AtomicInt sCross;
+void Match_SetCrossPlay(int on) {
+    SDL_SetAtomicInt(&sCross, on != 0);
+}
+int Match_CrossPlay(void) {
+    return SDL_GetAtomicInt(&sCross) != 0 && DrNet_Mode() != 0;
+}
+/* 1: `base` is the PC port's service and CrossPlay is on (its key signs; nothing else is signed with it) */
+static int cross_base(const char *base) {
+    return Match_CrossPlay() && base != NULL && SDL_strcmp(base, match_url()) == 0;
+}
+int Match_CrossPlayKey(void) {
+    return PcSign_HasKey();
 }
 
 static void set_state(int state, const char *error) {
@@ -566,7 +593,7 @@ static int http_post_once(const char *base, const char *what, const char *json, 
 
     SDL_snprintf(url, sizeof(url), "%s/v1/%s", base, what);
     SDL_snprintf(path, sizeof(path), "/v1/%s", what);
-    if (Sign_Request("POST", path, PORT_RELEASE, when, json, sig)) { /* (a program without a key: no headers) */
+    if (cross_base(base) ? PcSign_Request("POST", path, PORT_RELEASE, when, json, sig) : Sign_Request("POST", path, PORT_RELEASE, when, json, sig)) { /* (a program without a key: no headers) */
         SDL_snprintf(head[0], sizeof(head[0]), "X-BT3-Release: %d", PORT_RELEASE);
         SDL_snprintf(head[1], sizeof(head[1]), "X-BT3-Time: %lld", when);
         SDL_snprintf(head[2], sizeof(head[2]), "X-BT3-Sign: %s", sig);
@@ -749,6 +776,7 @@ void Port_SetOnlineBackground(int paused) {
 
 int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
     Uint64 start = SDL_GetTicks();
+    Uint32 origActiveMs = activeMs;
     if (gPortInBackground) {
         Uint32 since = (Uint32)SDL_GetAtomicInt(&sBackgroundSince);
         if (since == 0) { since = (Uint32)start; SDL_SetAtomicInt(&sBackgroundSince, (int)since); }
@@ -757,10 +785,14 @@ int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
     } else {
         SDL_SetAtomicInt(&sBackgroundSince, 0);
     }
-    while (SDL_GetTicks() - start < activeMs) {
+    for (;;) {
+        Uint64 elapsed = SDL_GetTicks() - start;
+        Uint32 limit = gPortInBackground ? MATCH_BACKGROUND_POLL_MS : origActiveMs;
+        if (elapsed >= (Uint64)limit) break;
         if (!gPortInBackground) {
+            Uint64 rem = (Uint64)limit - elapsed;
             SDL_SetAtomicInt(&sBackgroundSince, 0);
-            SDL_Delay((Uint32)(activeMs - (SDL_GetTicks() - start) > 100 ? 100 : activeMs - (SDL_GetTicks() - start)));
+            SDL_Delay((Uint32)(rem > 100 ? 100 : rem));
             continue;
         }
         {
@@ -787,7 +819,7 @@ static int http_post_to_ex(const char *base, const char *what, const char *json,
     ok = limit_test(out, size) || http_post_once(base, what, json, out, size, NULL);
     limited = limit_after(base, what, ok, out);
     /* refused for the time it was signed for: the answer says the service's time; once more by that */
-    if (ok && Sign_HasKey() && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
+    if (ok && (cross_base(base) ? PcSign_HasKey() : Sign_HasKey()) && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
         clock_learn(out);
         ok = http_post_once(base, what, json, out, size, NULL);
     }
@@ -1034,8 +1066,26 @@ static int lan_address(int localPort, char *out, size_t size) {
 
 /* ---- the thread ---- */
 
+static int match_relay_cancelled(void) {
+    return SDL_GetAtomicInt(&sM.cancel) != 0;
+}
+
+/* This phone's class for the service's quick match (net.c Port_NetPerfClass: 0 weak, 1 middle, 2 strong): the service puts
+   a weak phone with a weak one first, so that its slowness does not hold a strong one's game back. A field of its own, and
+   only when it is known: a service that does not know it ignores it, one that does takes its absence as "anyone". */
+extern int Port_NetPerfClass(void);
+static void match_perf_field(char *out, size_t size) {
+    int c = Port_NetPerfClass();
+
+    if (c >= 0 && c <= 2) {
+        SDL_snprintf(out, size, ",\"perf\":%d", c);
+    } else if (size > 0) {
+        out[0] = '\0';
+    }
+}
+
 static int SDLCALL match_thread(void *arg) {
-    char pub[64] = "", lan[64] = "", addrs[160], body[512], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
+    char pub[64] = "", lan[64] = "", addrs[160], body[512], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "", perfField[24] = "";
     int i, n = 0, hosting, searches = 0, again = 0;
     Uint64 began = SDL_GetTicks(); /* (a quick match: when the search began, for `waited`) */
 
@@ -1076,10 +1126,48 @@ again:
            one who joins), or gives it a room of its own in the queue to wait in (then it is the host). A room
            lasts ten minutes; when it runs out the search simply starts again. */
         MatchStatus st;
+        if (Match_CrossPlay()) {
+            /* CrossPlay: a place only in a room a PC player has opened (Match_SetCrossPlay): how many wait in this
+               queue is asked every few seconds (not counted as searches by the service) until one does */
+            char qb[48], qa[512];
+            int silent = 0; /* questions in a row the service did not answer */
+            SDL_snprintf(qb, sizeof(qb), "{\"v\":%d}", sM.version);
+            for (;;) {
+                const char *w = NULL;
+                qa[0] = '\0';
+                if (!PcSign_HasKey()) {
+                    set_state(-1, "CrossPlay needs the official build of the game.");
+                    return 0;
+                }
+                if (POSTB("queues", qb, qa, sizeof(qa)) && (w = SDL_strstr(qa, "\"waiting\"")) != NULL && json_int(w, sM.queue, 0) > 0) {
+                    break;
+                }
+                if (STOPPED()) {
+                    return 0;
+                }
+                if (w != NULL) {
+                    silent = 0; /* (it answered: nobody waits in this queue yet) */
+                } else if (KEY_REFUSED(qa)) {
+                    set_state(-1, "The PC service refused this build's key: CrossPlay needs the newest official release.");
+                    return 0;
+                } else if (++silent >= 4 || Match_ServiceLimited()) {
+                    set_state(-1, "The matchmaking service could not be reached (is the network up?).");
+                    return 0;
+                }
+                if (!Match_BackgroundWait(3000, 1)) {
+                    set_state(-1, "The online connection was canceled after 3 minutes in the background.");
+                    return 0;
+                }
+                if (STOPPED()) {
+                    return 0;
+                }
+            }
+        }
         /* (`waited` and `area`: this game knows nearby matching, and searches again from its room when the service
            says `again`; see port/matchmaking/worker.js) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s}", sM.version, PORT_RELEASE, name, sM.country, addrs,
-                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "");
+        match_perf_field(perfField, sizeof(perfField));
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s%s}", sM.version, PORT_RELEASE, name, sM.country, addrs,
+                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "", perfField);
         if (!POSTB("quick", body, answer, sizeof(answer))) {
             set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
             return 0;
@@ -1103,8 +1191,29 @@ again:
             json_str(answer, "key", key, sizeof(key));
             goto joined;
         }
+        if (Match_CrossPlay() && SDL_strstr(answer, "\"role\":\"host\"") != NULL) {
+            /* CrossPlay: the PC player's room was taken a moment before and the service made one for this game. An
+               Android never waits in a room there (another Android could be put in it): it is given up at once. */
+            char code[16] = "", hk[40] = "", lk[96];
+            json_str(answer, "code", code, sizeof(code));
+            json_str(answer, "key", hk, sizeof(hk));
+            SDL_snprintf(lk, sizeof(lk), "{\"code\":\"%s\",\"key\":\"%s\"}", code, hk);
+            POSTB("leave", lk, answer, sizeof(answer));
+            if (STOPPED()) {
+                return 0;
+            }
+            if (!Match_BackgroundWait(2000, 1)) {
+                set_state(-1, "The online connection was canceled after 3 minutes in the background.");
+                return 0;
+            }
+            if (STOPPED()) {
+                return 0;
+            }
+            goto again;
+        }
         if (SDL_strstr(answer, "\"role\":\"host\"") == NULL) {
             set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
+                          KEY_REFUSED(answer) && Match_CrossPlay() ? "The PC service refused this build's key: CrossPlay needs the newest official release." :
                           KEY_REFUSED(answer) ? key_refused(answer, "Quick match needs an official release of the game.") :
                           SDL_strstr(answer, "busy") != NULL ? "Too many searches from this address; try again in a few minutes." :
                           SDL_strstr(answer, "bad request") != NULL || SDL_strstr(answer, "error") != NULL ? "The matchmaking service does not know quick match yet." :
@@ -1155,7 +1264,7 @@ again:
                 fprintf(stderr, "relay: the service %s%s\n", SDL_strstr(answer, "\"turn\"") != NULL ? "gave access" : "gave no access: ", why);
             }
             if (SDL_getenv("BT3_NO_RELAY") == NULL && json_str(answer, "server", server, sizeof(server)) && json_str(answer, "username", user, sizeof(user)) &&
-                json_str(answer, "credential", pass, sizeof(pass)) && Relay_Allocate(sM.sock, server, user, pass, relay, sizeof(relay)) && !STOPPED()) {
+                json_str(answer, "credential", pass, sizeof(pass)) && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled) && !STOPPED()) {
                 SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", sM.code, key, addrs, relay);
                 POSTB("addrs", body, answer, sizeof(answer));
                 SDL_strlcpy(relayAddr, relay, sizeof(relayAddr));
@@ -1201,8 +1310,9 @@ again:
                 char ask[768];
                 MatchStatus st;
                 searched = SDL_GetTicks();
-                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"}",
-                             sM.version, PORT_RELEASE, name, sM.country, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key);
+                match_perf_field(perfField, sizeof(perfField));
+                SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"%s}",
+                             sM.version, PORT_RELEASE, name, sM.country, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key, perfField);
                 if (POSTB("quick", ask, answer, sizeof(answer)) && !STOPPED()) {
                     SDL_memset(&st, 0, sizeof(st));
                     if (SDL_strstr(answer, "\"role\":\"join\"") != NULL && json_peer(answer, &st)) { /* (its own room is gone) */
@@ -1272,7 +1382,7 @@ again:
                                 int got;
                                 SDL_SetAtomicInt(&sM.sockBusy, 1);
                                 SDL_Delay(80); /* (the lobby is between two looks at the socket by then) */
-                                got = !STOPPED() && Relay_Allocate(sM.sock, server, user, pass, relay, sizeof(relay));
+                                got = !STOPPED() && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
                                 SDL_SetAtomicInt(&sM.sockBusy, 0);
                                 if (got && !STOPPED()) {
                                     char more[512];
@@ -1417,7 +1527,7 @@ lobby:
                         int got;
                         SDL_SetAtomicInt(&sM.sockBusy, 1);
                         SDL_Delay(80); /* (the lobby is between two looks at the socket by then) */
-                        got = !STOPPED() && Relay_Allocate(sM.sock, server, user, pass, relay, sizeof(relay));
+                        got = !STOPPED() && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
                         SDL_SetAtomicInt(&sM.sockBusy, 0);
                         if (got && !STOPPED()) {
                             char more[512];
@@ -1523,6 +1633,8 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     }
     SDL_AddAtomicInt(&sM.gen, 1);
     SDL_SetAtomicInt(&sM.cancel, 0);
+    SDL_SetAtomicInt(&sM.sockBusy, 0);
+    SDL_LockMutex(sM.lock);
     SDL_memset(&sM.st, 0, sizeof(sM.st));
     sM.st.state = 1;
     sM.role = role;
@@ -1544,7 +1656,9 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     SDL_strlcpy(sM.name, name != NULL ? name : "Player", sizeof(sM.name));
     SDL_strlcpy(sM.country, "UN", sizeof(sM.country)); /* public matchmaking metadata has no community profile dependency */
     sM.url[0] = '\0';
-    if (DrRanked_Active()) {
+    if (Match_CrossPlay()) {
+        /* leave sM.url empty so match_thread uses match_url() (PC CrossPlay service) */
+    } else if (DrRanked_Active()) {
         SDL_strlcpy(sM.url, DRNET_FRIENDLY_URL, sizeof(sM.url));
     } else if (match_server_selector_active()) {
         SDL_strlcpy(sM.url, match_server_active_url(), sizeof(sM.url));
@@ -1553,6 +1667,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     }
     sM.watchCount = 0;
     sM.watchGen++;
+    SDL_UnlockMutex(sM.lock);
     SDL_SetAtomicInt(&sM.relayAsk, 0);
     sM.thread = SDL_CreateThread(match_thread, "bt3-match", (void *)(intptr_t)SDL_GetAtomicInt(&sM.gen));
     if (sM.thread == NULL) {
@@ -1699,8 +1814,9 @@ void Match_Poll(MatchStatus *out) {
 /* Stops looking (and, for a host, gives the room up). Does not wait for the thread: a request to the Worker that is
    under way ends by itself. */
 void Match_Cancel(void) {
+    SDL_AddAtomicInt(&sM.gen, 1);
+    SDL_SetAtomicInt(&sM.cancel, 1);
     if (sM.thread != NULL) {
-        SDL_SetAtomicInt(&sM.cancel, 1);
         SDL_DetachThread(sM.thread);
         sM.thread = NULL;
     }

@@ -1317,7 +1317,7 @@ static int load_one(const char *folder) {
     memset(in, 0, sizeof(*in));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
-    in->enabled = 0; /* (off until the player switches it on in F1 > Mods: a mod dropped in the folder does nothing by itself) */
+    in->enabled = strcmp(folder, "modern_hud") == 0 ? 1 : 0; /* modern_hud active by default across all modes; still toggleable in Mods */
     snprintf(path, sizeof(path), "%s/%s/mod.lua", Mods_Folder(), folder);
     text = read_file(path, &size);
     if (text == NULL) {
@@ -1625,8 +1625,9 @@ void Mods_Camera(void) {
             }
             lua_pop(L, 1);
             lua_getfield(L, r, "collide");
-            if (lua_isboolean(L, -1)) {
+            if (lua_isboolean(L, -1) && lua_toboolean(L, -1) != cam.collide) {
                 cam.collide = lua_toboolean(L, -1);
+                changed = 1;
             }
             lua_pop(L, 1);
         }

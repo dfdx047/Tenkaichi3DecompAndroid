@@ -1008,7 +1008,7 @@ void CharSel_Init(s32 section) {
             CSPROG->side[i].pick = *(CharSelPick *)gCharSel->side[i];
         }
     }
-    if (!StgGrid_IsSelectable(gCharSel->stageIds, CSPROG->stage)) {
+    if (CSPROG->stage < 0 || CSPROG->stage >= gCharSel->stageCount || !StgGrid_IsSelectable(gCharSel->stageIds, CSPROG->stage)) {
         CSPROG->stage = 0;
         gCharSel->stage->col = 0;
         gCharSel->stage->row = 0;
@@ -1136,6 +1136,16 @@ static void CharSel_PortFill(CsView *v, s32 side) {
     v->customRow = s->customRow;
     v->chara = s->chara;
     v->color = s->colorPlate;
+    if (sZwSel[side] >= 0) {
+        v->chara = Port_SkinChara(sZwSel[side]);
+        v->color = PORT_SKIN_CODE(sZwSel[side], s->colorPlate);
+    } else if (gPortSelSkin[side] >= 8) {
+        v->chara = Port_SkinChara((gPortSelSkin[side] - 8) >> 2);
+        v->color = gPortSelSkin[side];
+    } else if (s->state == CHARSEL_ST_GRID && PortZw_OnTile(side) && sZwCount > 0) {
+        v->chara = Port_SkinChara(sZwSkin[0]);
+        v->color = PORT_SKIN_CODE(sZwSkin[0], 0);
+    }
     v->plate = s->customPlate;
     v->colorCount = gCharSel->colorCount[side];
     v->plateCount = gCharSel->customRows[side];
@@ -1194,6 +1204,22 @@ static void CharSel_PortStageFrame(void) {
     s.bgmPlaying = gCharSel->stage->bgmPlaying;
     s.leaving = (gCharSel->flags & CHARSEL_LEAVING) != 0;
     s.online = Port_NetActive() || Port_NetSession();
+    s.noMusic = 0;
+    {
+        s32 k;
+
+        for (k = 0; k < 2; k++) {
+            CharSelSide *sd = gCharSel->side[k];
+            s32 chara = sd->state == CHARSEL_ST_DONE ? sd->picked : sd->chara;
+
+            memset(s.team[k], 0, sizeof(s.team[k]));
+            s.teamCount[k] = 1;
+            s.team[k][0].file = chara >= 0 && chara < MCHR_RANDOM ? Port_SkinFile(chara, gPortSelSkin[k], 10, 0) : -1;
+            PortCharSel_Name(s.team[k][0].name, sizeof(s.team[k][0].name), gCharSel->nameText, chara, gPortSelSkin[k], k);
+        }
+        s.role[0] = gCharSel->players == 2 ? SS_ROLE_CPU : SS_ROLE_P1;
+        s.role[1] = gCharSel->players == 1 ? SS_ROLE_P2 : SS_ROLE_CPU;
+    }
     PortStageSel_Frame(&s);
 }
 
@@ -1643,6 +1669,8 @@ void CharSel_Draw(void) {
         return;
     }
     if (PortStageSel_Shown()) { /* the stage and music choice: the new screen (no item panel is up in it) */
+        gUiNameIdx = -1;
+        gUiSongIdx = -1;
         Font_FlushAll();
         PortStageSel_Draw();
         return;
@@ -1747,7 +1775,9 @@ static void CharSel_PortStageStep(s32 dir) {
     }
     CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_on_start");
     gCharSel->stage->stage = gCharSel->stageIds[idx];
-    CharSel_RequestStage();
+    if (!PortStageSel_Shown()) {
+        CharSel_RequestStage();
+    }
 }
 #endif
 #ifdef PORT
@@ -2613,6 +2643,7 @@ static s32 CHARSEL_RandomBgm(void) {
     return 8;
 }
 #define CHARSEL_RANDOM_BGM() CHARSEL_RandomBgm()
+extern int Port_NetPcRules(void); /* port/src/gs/net.c: a CrossPlay match */
 #else
 #define CHARSEL_RANDOM_BGM() (Rand_Range(9) + 8)
 #endif
@@ -2712,7 +2743,10 @@ s32 CharSel_Run(s32 section) {
             mode = 6;
             bgm = gCharSel->bgmIds[gCharSel->stage->bgmPlaying];
             screenMode = 0;
-#ifndef PORT
+#ifdef PORT
+            /* (against the PC: its draw, from the same generator; else battle_load.c draws from the playlist) */
+            if (bgm == CHARSEL_BGM_RANDOM && Port_NetPcRules()) { bgm = CHARSEL_RANDOM_BGM(); }
+#else
             if (bgm == CHARSEL_BGM_RANDOM) { bgm = CHARSEL_RANDOM_BGM(); }
 #endif
             announcer = 1;
@@ -2726,7 +2760,10 @@ s32 CharSel_Run(s32 section) {
             mode = 0;
             bgm = gCharSel->bgmIds[gCharSel->stage->bgmPlaying];
             screenMode = gCharSel->players == 1;
-#ifndef PORT
+#ifdef PORT
+            /* (against the PC: its draw, from the same generator; else battle_load.c draws from the playlist) */
+            if (bgm == CHARSEL_BGM_RANDOM && Port_NetPcRules()) { bgm = CHARSEL_RANDOM_BGM(); }
+#else
             if (bgm == CHARSEL_BGM_RANDOM) { bgm = CHARSEL_RANDOM_BGM(); }
 #endif
             switch (gSaveData->rule[0]) {

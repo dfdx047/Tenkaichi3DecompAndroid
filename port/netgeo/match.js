@@ -32,6 +32,14 @@ export const COUNTRY_BONUS_MS = 5;  // in a choice between two, the one in the p
 export const STEPS = [[47, 0], [55, 12], [120, 18], [180, 25]];
 export const ANY_SECONDS = 30;      // ... and anyone, the best estimate first
 export const REGION_WIDEN_SECONDS = 40; // a player who chose a region: players placed there at once, anyone after this
+// The phone's class (what a game says of itself: 0 weak, 1 middle, 2 strong; it only decides who is put with whom, so a
+// game that lies gains nothing but a match with the players it chose). In a match both copies run the same blanks at the
+// same pace, so a phone that cannot keep it holds the other player's game back however good that phone and line are:
+// a weak and a strong one are put together only once the search has waited PERF_MIX_SECONDS (the longer of the two
+// waits), and among the pairs that are taken the one with the nearer classes wins (PERF_STEP_MS a class apart). A game
+// that does not say its class (an older one, or one that does not know it) is put with anyone, as before.
+export const PERF_MIX_SECONDS = 10;
+export const PERF_STEP_MS = 20;
 
 // Where a request comes from: "lat,lon,RR,,CC" (whole degrees, region, an empty slot, country), empty parts for what is
 // not known. The fourth slot is where a quick-match room keeps what its host chose (withChoice), as rooms always have;
@@ -78,6 +86,41 @@ export function choiceOf(loc) {
 // The choice a request makes (`area`): "" Auto (also when it says nothing it knows), "*" Anywhere, or a region.
 export function choiceIn(area) {
     return area === "any" ? "*" : REGIONS.includes(area) ? area : "";
+}
+
+// A place with the phone's class in its sixth slot (after withChoice's five); unchanged when the class is not 0, 1 or 2.
+export function withPerf(place, perf) {
+    if (typeof place !== "string" || !Number.isInteger(perf) || perf < 0 || perf > 2) {
+        return place;
+    }
+    const p = parts(place);
+    while (p.length < 5) {
+        p.push("");
+    }
+    return p.slice(0, 5).concat(String(perf)).join(",");
+}
+// The class a kept place carries: 0, 1 or 2; null when it carries none (a room of an older game, or one that did not say).
+export function perfOf(place) {
+    const c = parts(place)[5];
+    return c === "0" || c === "1" || c === "2" ? Number(c) : null;
+}
+// The class a request says of its game: 0, 1 or 2; null for anything else.
+export function perfIn(value) {
+    return Number.isInteger(value) && value >= 0 && value <= 2 ? value : null;
+}
+// Whether two classes may be put together after `waited` seconds: any two but a weak and a strong one at once.
+export function perfAccepts(a, b, waited) {
+    if (a === null || a === undefined || b === null || b === undefined) {
+        return true;
+    }
+    return Math.abs(a - b) < 2 || waited >= PERF_MIX_SECONDS;
+}
+// What classes apart add to a pair's score (lower is better).
+export function perfPenalty(a, b) {
+    if (a === null || a === undefined || b === null || b === undefined) {
+        return 0;
+    }
+    return PERF_STEP_MS * Math.abs(a - b);
 }
 
 // Great-circle distance in km; NaN when a position is not known.
@@ -150,10 +193,14 @@ export function pick(rows, me, now) {
         if (!accepts(me.choice, regionOf(r.loc), ms, waited) || !accepts(choiceOf(r.loc), mine, ms, waited)) {
             continue;
         }
+        const theirPerf = perfOf(r.loc);
+        if (!perfAccepts(me.perf, theirPerf, waited)) {
+            continue;
+        }
         if (me.choice === null || me.choice === "*") {
             return r;
         }
-        const s = score(me.place, r.loc);
+        const s = score(me.place, r.loc) + perfPenalty(me.perf, theirPerf);
         if (best === null || s < bestScore) {
             best = r;
             bestScore = s;

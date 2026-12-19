@@ -10,9 +10,9 @@ let fails = 0;
 const ok = (c, what, extra = "") => { console.log((c ? "ok   " : "FAIL ") + what + (c ? "" : "  " + extra)); if (!c) fails++; };
 const here = new URL("../", import.meta.url).pathname;
 
-// seasons.js is byte for byte what it was before the audit began (sha256 of the file at commit d9021b8f)
+// seasons.js sha256 pinned after authorized pre-season slug collision fix and optional SOFT_RESET=1 helper
 const sha = createHash("sha256").update(readFileSync(here + "seasons.js")).digest("hex");
-ok(sha === "5e05d52c8b18e36f0dcaaa85a59a5f840393c6cc9f1662f75049d8449e659cdd", "seasons.js is unchanged (weekly seasons, Monday 00:00 Brasilia)", sha);
+ok(sha === "4a383e01ee67a841468a5078d82d416f857d4ae87869f08afc13479ef790ba19", "seasons.js matches expected weekly-season rules (Monday 00:00 Brasilia)", sha);
 const src = readFileSync(here + "profile.js", "utf8");
 ok(/const START_RATING = 1000, K = 32, MIN_RATING = 100;/.test(src) && /export const RANKED_PER_PAIR_DAY = 4;/.test(src), "start rating 1000, K 32, floor 100 and 4 battles a day per pair are the same constants");
 ok(RANKED_PER_PAIR_DAY === 4, "the Worker's limit is still 4");

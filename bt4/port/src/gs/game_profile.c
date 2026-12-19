@@ -67,8 +67,18 @@ static int base_language(const char *root){
 void Port_GameProfileInit(void){
     const char *override=getenv("BT3_DATA"),*base=SDL_GetBasePath();char root[1600],saved[16];int installed,i;
     sExternal=override&&override[0];sSkip=getenv("BT4_PROFILE_SKIP_ONCE")!=NULL;
-    /* Language data can live elsewhere. Custom content stays by the program. */
+    /* Language data can live elsewhere. Custom content stays by the program.
+     * On Android, SDL_GetBasePath() returns the shared BT3 files root rather than BT4's cwd (files/bt4),
+     * which caused BT3 stages/songs to leak into BT4 (#603). Use getcwd() on Android so BT4 stays isolated. */
+#ifdef __ANDROID__
+    if(!getenv("BT4_CONTENT_ROOT")){
+        char cwd[1600];
+        if(getcwd(cwd,sizeof(cwd))!=NULL&&cwd[0]!='\0')profile_env_set("BT4_CONTENT_ROOT",cwd);
+        else if(base)profile_env_set("BT4_CONTENT_ROOT",base);
+    }
+#else
     if(base&&!getenv("BT4_CONTENT_ROOT"))profile_env_set("BT4_CONTENT_ROOT",base);
+#endif
     profile_env_set("BT4_PROFILE_SKIP_ONCE",NULL);
     SDL_snprintf(root,sizeof(root),"%s",sExternal?override:"gamedata");
     installed=base_language(root);

@@ -46,18 +46,18 @@ export function createSessionClass(module) {
             this.code=new URL(request.url).pathname.split('/').pop();
             const [client,server]=Object.values(new WebSocketPair());
             const id=++this.serial;server.accept();
-            this.peers.set(server,{id,joined:false,window:Date.now(),messages:0,chats:0,ack:0,lastMessage:Date.now()});
+            this.peers.set(server,{id,joined:false,opened:Date.now(),window:Date.now(),messages:0,chats:0,ack:0,lastMessage:Date.now()});
             this.watchConnections();
             server.addEventListener('message',event=>this.message(server,event.data));
             server.addEventListener('close',()=>{try{server.close(1000,'');}catch{}this.close(server);});
             server.addEventListener('error',()=>this.close(server));
-            server.send(this.kernel.snapshot(id,0,this.code));
+            try{server.send(this.kernel.snapshot(id,0,this.code));}catch{this.close(server);}
             return new Response(null,{status:101,webSocket:client});
         }
         broadcast(result=0,only=null){
             this.voice.refresh();
             this.tagLink.refresh();
-            for(const [ws,p] of this.peers)if(!only||ws===only){try{const packet=this.kernel.snapshot(p.id,result,this.code);new DataView(packet).setUint32(508,p.ack,true);ws.send(packet);}catch{this.close(ws);}}
+            for(const [ws,p] of this.peers)if((!only&&p.joined)||ws===only){try{const packet=this.kernel.snapshot(p.id,result,this.code);new DataView(packet).setUint32(508,p.ack,true);ws.send(packet);}catch{this.close(ws);}}
         }
         message(ws,data){
             const peer=this.peers.get(ws);if(!peer)return;
@@ -77,21 +77,21 @@ export function createSessionClass(module) {
                 if(peer.linkAt&&now-peer.linkAt<1000)return;peer.linkAt=now;
                 if(!peer.linkToken)peer.linkToken=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');
                 const packet=new Uint8Array(512),out=new DataView(packet.buffer);out.setUint32(0,0x54540009,true);out.setUint32(4,105,true);
-                packet.set(new TextEncoder().encode(peer.linkToken),16);ws.send(packet.buffer);return;
+                packet.set(new TextEncoder().encode(peer.linkToken),16);try{ws.send(packet.buffer);}catch{this.close(ws);}return;
             }
             if(cmd===20){
                 if(this.kernel.api.Kernel_Seat(peer.id)<0)return;
                 if(peer.voiceAt&&now-peer.voiceAt<1000)return;peer.voiceAt=now;
                 if(!peer.voiceToken)peer.voiceToken=[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');
                 const packet=new Uint8Array(512),out=new DataView(packet.buffer);out.setUint32(0,0x54540009,true);out.setUint32(4,102,true);
-                packet.set(new TextEncoder().encode(peer.voiceToken),16);ws.send(packet.buffer);return;
+                packet.set(new TextEncoder().encode(peer.voiceToken),16);try{ws.send(packet.buffer);}catch{this.close(ws);}return;
             }
             if(cmd===16){
-                if(this.kernel.api.Kernel_Seat(peer.id)<0 || ++peer.chats>2)return;
+                if(!peer.joined||this.kernel.api.Kernel_Seat(peer.id)<0 || ++peer.chats>2)return;
                 const packet=new Uint8Array(data.slice(0));const out=new DataView(packet.buffer);out.setUint32(12,peer.id,true);
                 // Text only, maximum 160 UTF-8 bytes; sender identity cannot be forged.
                 packet.fill(0,176);
-                for(const [other] of this.peers){try{other.send(packet.buffer);}catch{this.close(other);}}return;
+                for(const [other,q] of this.peers)if(q.joined){try{other.send(packet.buffer);}catch{this.close(other);}}return;
             }
             let result;
             // After COMMIT the native host is the sole input/frame authority.
@@ -151,7 +151,7 @@ export function createSessionClass(module) {
         stopClock(){if(this.clockTimer!==null)clearTimeout(this.clockTimer);this.clockTimer=null;}
         clockTick(){
             this.clockTimer=null;
-            if(this.tagLink.active)return;
+            if(this.tagLink.active||!this.peers.size)return;
             if(!this.paced||this.kernel.api.Kernel_Phase()!==5)return;
             const now=Date.now(),step=1000/34.2;let burst=0;
             while(now>=this.clockNext&&burst++<4){
@@ -161,6 +161,7 @@ export function createSessionClass(module) {
             }
             // A delayed server callback must not emit an unbounded backlog in one event.
             if(this.clockNext<now-step*4)this.clockNext=now;
+            if(!this.peers.size||!this.paced||this.tagLink.active||this.kernel.api.Kernel_Phase()!==5)return;
             this.clockTimer=setTimeout(()=>this.clockTick(),Math.max(1,this.clockNext-Date.now()));
         }
         syncDiagnostics(){
@@ -176,7 +177,7 @@ export function createSessionClass(module) {
             // Old clients do not understand notice packets. Send only to advertised/new clients.
             for(const [ws,p]of this.peers)if(p.detailedSync||(p.features&2)){try{ws.send(packet);}catch{this.close(ws);}}
         }
-        sendFrame(packet){for(const [ws]of this.peers){try{ws.send(packet);}catch{this.close(ws);}}}
+        sendFrame(packet){for(const [ws,p]of this.peers)if(p.joined){try{ws.send(packet);}catch{this.close(ws);}}}
         frames(){let packet;while((packet=this.kernel.take()))this.sendFrame(packet);}
         watchConnections(){
             if(this.leaseTimer!==null||!this.peers.size)return;
@@ -186,9 +187,15 @@ export function createSessionClass(module) {
             const now=Date.now();
             if(now-this.born>3*3600000){this.abort('Room expired');return;}
             // The existing clients send a heartbeat at least once per second.
-            // Only missing traffic expires a connection; gameplay never waits
-            // for this maintenance task. A quiet but connected lobby is kept.
-            for(const [ws,p]of this.peers)if(Number.isFinite(p.lastMessage)&&now-p.lastMessage>(p.joined?120000:15000))this.close(ws);
+            // Unjoined sockets must complete join within 15s of opening (cannot keep a slot alive via junk traffic).
+            for(const [ws,p]of this.peers){
+                if(!p.joined){
+                    const since=Number.isFinite(p.opened)?p.opened:p.lastMessage;
+                    if(Number.isFinite(since)&&now-since>15000)this.close(ws);
+                }else if(Number.isFinite(p.lastMessage)&&now-p.lastMessage>120000){
+                    this.close(ws);
+                }
+            }
         }
         close(ws){
             const peer=this.peers.get(ws);if(!peer)return;this.peers.delete(ws);

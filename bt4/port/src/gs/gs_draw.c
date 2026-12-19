@@ -910,6 +910,7 @@ typedef struct {
     int want;        /* the thread makes the next one */
     int fails;       /* pictures in a row that could not be made (the thread's, or the renderer's without it) */
     int failed;      /* the thread gave up and has left (under lock): the renderer takes the film down */
+    int stop;        /* requested clean shutdown when leaving the screen (under lock) */
 } TboFilm;
 /* A film whose pictures cannot be made (a damaged file, no memory) is given up after this many tries in a row,
    about a second, and the picture (tbo/ui/<name>.png) is shown instead. Before, the thread tried again every
@@ -917,7 +918,8 @@ typedef struct {
 #define TBO_FILM_TRIES 100
 static TboFilm sTboFilm = {"bg", 0};
 static TboFilm sRaditzFilm = {"raditz", 1};
-static TboFilm sTrunksFilm = {"trunks", 1}; /* the Online main screen's new look: Trunks */
+static TboFilm sTrunksFilm = {"trunks", 1}; /* the Online main screen's new look: Bardock */
+static TboFilm sHubBgFilm = {"hub_bg", 0};  /* the Online screens' animated Planet Vegeta backdrop */
 
 static uint8_t *tbo_film_read(const char *name, size_t *len) {
     const char *base = SDL_GetBasePath();
@@ -984,8 +986,12 @@ static int tbo_film_thread(void *arg) {
     for (;;) {
         uint32_t *px;
 
-        while (!film->want) {
+        while (!film->want && !film->stop) {
             SDL_WaitCondition(film->wake, film->lock);
+        }
+        if (film->stop) {
+            SDL_UnlockMutex(film->lock);
+            return 0;
         }
         film->want = 0;
         SDL_UnlockMutex(film->lock);
@@ -1037,7 +1043,48 @@ static void tbo_film_drop(TboFilm *film) {
         sBackend->texDestroy(film->tex);
         film->tex = 0;
     }
-    fprintf(stderr, "bt3: artwork: tbo/ui/%s.mpg: %d pictures in a row could not be decoded: the picture instead\n", film->name, film->fails);
+    if (!film->stop) {
+        fprintf(stderr, "bt3: artwork: tbo/ui/%s.mpg: %d pictures in a row could not be decoded: the picture instead\n", film->name, film->fails);
+    }
+}
+
+/* Cleanly stops a film thread and releases its decoder, RAM buffer and GPU texture so it can be re-opened later. */
+static void tbo_film_release(TboFilm *film) {
+    if (!film->tried && film->plm == NULL && film->tex == 0 && film->thread == NULL) {
+        return;
+    }
+    if (film->lock != NULL) {
+        SDL_LockMutex(film->lock);
+        film->stop = 1;
+        if (film->wake != NULL) {
+            SDL_SignalCondition(film->wake);
+        }
+        SDL_UnlockMutex(film->lock);
+    }
+    tbo_film_drop(film);
+    film->tried = 0;
+    film->failed = 0;
+    film->fails = 0;
+    film->want = 0;
+    film->stop = 0;
+    film->frame = 0;
+    film->lastMs = 0;
+    film->due = 0.0;
+}
+
+static SDL_AtomicInt sPendingOnlineFilmFree;
+
+void Port_TboFilmFreeOnline(void) {
+    SDL_SetAtomicInt(&sPendingOnlineFilmFree, 1);
+}
+
+static void tbo_pending_free(void) {
+    if (SDL_CompareAndSwapAtomicInt(&sPendingOnlineFilmFree, 1, 0)) {
+        tbo_film_release(&sTrunksFilm);
+        tbo_film_release(&sHubBgFilm);
+        tbo_film_release(&sTboFilm);
+        tbo_film_release(&sRaditzFilm);
+    }
 }
 
 static GsTex tbo_film_texture(TboFilm *film) {
@@ -1311,6 +1358,19 @@ static GsTex tbo_texture(uint32_t id) {
         GsTex film = tbo_film_texture(&sTboFilm);
         if (film != 0) {
             return film;
+        }
+    }
+    if (id == TBO_HUB_BG) { /* (animated Planet Vegeta sky; falls back to hub_bg.png if absent or on Lite/Tier-0 Android) */
+#ifdef __ANDROID__
+        int skipBgFilm = Port_Setting("dr_lite", 0) != 0 || Port_Setting("dr_gpu_tier", 1) <= 0;
+#else
+        int skipBgFilm = 0;
+#endif
+        if (!skipBgFilm) {
+            GsTex film = tbo_film_texture(&sHubBgFilm);
+            if (film != 0) {
+                return film;
+            }
         }
     }
     if (id == TBO_TRUNKS) { /* (no film, or one that cannot be read: trunks.png, its first picture) */
@@ -2065,6 +2125,7 @@ static GsTex clut_texture(uint32_t cbp) {
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
         sCluts[old].tex = 0; /* (until the new one is made: when it is not, the slot must not hand out the old one) */
+        sCluts[old].hash = 0;
     }
     upload = malloc(sizeof(px));
     tex = upload != NULL ? sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1) : 0;
@@ -2222,12 +2283,15 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
             }
         }
     }
-    /* Reuse an expired attachment before allocating another full-resolution
-       colour/alpha/depth set. Menu history must not grow the GPU working set. */
-    if (slot >= 0) sBackend->targetDrop(slot);
-    else if (gsTargetCount < MAX_TARGETS) slot = gsTargetCount;
-    else return -1;
-    sBackend->targetEnsure(slot);
+    /* Reuse an expired attachment (and its already-allocated GPU textures) before allocating another
+       full-resolution colour/alpha/depth set. Menu history must not grow the GPU working set. */
+    if (slot < 0) {
+        if (gsTargetCount >= MAX_TARGETS) {
+            return -1;
+        }
+        slot = gsTargetCount;
+        sBackend->targetEnsure(slot);
+    }
     gsTargets[slot].fbp = fbp;
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
@@ -3682,6 +3746,9 @@ static void screen_scale_session(void) {
         return;
     }
     sScreenAside = aside;
+    if (aside) {
+        Port_TboFilmFreeOnline();
+    }
     gsPendingScale4 = aside ? sUserScale4 : (sUserScale4 > sScreenFloor4 ? sUserScale4 : sScreenFloor4);
     fprintf(stderr, "bt3: online session %s: the online screens' resolution %s\n", aside ? "began" : "ended", aside ? "set aside" : "again");
 }
@@ -4056,6 +4123,16 @@ void GsDraw_ScreenScaleFloor(int floor4) {
     if (sScreenCap4) {
         return; /* (a Tag Team fight's light graphics: the cap rules) */
     }
+#ifdef __ANDROID__
+    if (floor4 > 0) {
+        int lite = Port_Setting("dr_lite", 0) != 0;
+        int tier = Port_Setting("dr_gpu_tier", 1);
+        int maxFloor = tier <= 0 ? (lite ? 6 : 8) : lite ? 8 : 12;
+        if (floor4 > maxFloor) {
+            floor4 = maxFloor;
+        }
+    }
+#endif
     if (floor4 > 0 && !sScreenFloor4) {
         sUserScale4 = gsPendingScale4 ? gsPendingScale4 : gsScale4;
         sScreenFloor4 = floor4;
@@ -4172,17 +4249,24 @@ int GsGpu_Init(void) {
         if (sb == &sVulkanBackend) {
             /* Vulkan can fail ONCE and work a moment later (2026-11-21, the user's phone: a start-up right after the game was
                left, "vulkan unsupported!" in a millisecond; the next start was fine): the whole session then ran on OpenGL ES,
-               at half the speed in the select and with its own faults. So it is tried a few times more before it is given up. */
+               at half the speed in the select and with its own faults. Skip retries when the failure is permanent (incompatible
+               custom driver or core pipeline probe failure) so fallback to OpenGL ES is immediate. */
+            extern int GsGpu_VulkanPermanentFailure(void);
             int tries;
 
-            for (tries = 1; tries <= 5; tries++) {
-                SDL_Delay(400);
-                sBackend = sb;
-                if (sb->init()) {
-                    fprintf(stderr, "bt3: Vulkan started on try %d (after %d ms)\n", tries + 1, tries * 400);
-                    goto renderer_ready;
+            if (!GsGpu_VulkanPermanentFailure()) {
+                for (tries = 1; tries <= 2; tries++) {
+                    SDL_Delay(250);
+                    sBackend = sb;
+                    if (sb->init()) {
+                        fprintf(stderr, "bt3: Vulkan started on try %d (after %d ms)\n", tries + 1, tries * 250);
+                        goto renderer_ready;
+                    }
+                    sBackend = NULL;
+                    if (GsGpu_VulkanPermanentFailure()) {
+                        break;
+                    }
                 }
-                sBackend = NULL;
             }
         }
         fprintf(stderr, "bt3: Vulkan unavailable; trying OpenGL\n");
@@ -6880,7 +6964,8 @@ void GsGpu_FrameEnd(void) {
             /* Smooth motion on and the tick due more than one picture, but not blendable (a cut): its picture is shown
                now and again at the in-between pictures' moments (sInterpRepeat), from the same list, kept as an
                in-between tick keeps it. Not where nothing is shown (BT3_INTERP_REALONLY, a run without pictures). */
-            int repeat = interp_active() && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
+            int hasPendingFree = SDL_GetAtomicInt(&sPendingOnlineFilmFree) != 0;
+            int repeat = !hasPendingFree && interp_active() && sInterpSteps > 1 && !GS_NO_PICTURE && gsDrawCount != 0 && getenv("BT3_INTERP_REALONLY") == NULL &&
                          getenv("BT3_INTERP_NOREPEAT") == NULL &&
                          /* not when the resolution changes after this picture (scale_apply below): every render target the
                             kept list draws to is dropped there, and replaying it crashed in SDL (BeginRenderPass on a
@@ -6909,6 +6994,7 @@ void GsGpu_FrameEnd(void) {
             interp_present_log('S');
             /* A resize invalidates the list just saved for repeated pictures. */
             int resized = scale_apply();
+            tbo_pending_free();
             menu_labels_apply();
             if (repeat && !resized) {
                 sInterpBlendShown = gpu_now();

@@ -13,6 +13,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -159,9 +160,9 @@ class GameDataInstaller(
         if (free < total + 256L * 1024 * 1024) {
             throw Stop(context.getString(R.string.err_space, formatBytes(total), formatBytes(free)))
         }
-        // A fresh start: whatever an earlier, interrupted run left is replaced (mods stay).
+        // A fresh start: whatever an earlier, interrupted run left is replaced (mods and Dragon Net identity stay).
         paths.installedMarker.delete()
-        paths.gameData.listFiles()?.filter { it.name != "mods" }?.forEach { it.deleteRecursively() }
+        paths.gameData.listFiles()?.filter { it.name != "mods" && !it.name.startsWith("dragonnet-") }?.forEach { it.deleteRecursively() }
         paths.gameData.mkdirs()
 
         val buf = ByteBuffer.allocateDirect(8 shl 20)
@@ -302,14 +303,14 @@ class GameDataInstaller(
 
     fun uninstall() {
         paths.installedMarker.delete()
-        paths.gameData.listFiles()?.filter { it.name != "mods" }?.forEach { it.deleteRecursively() }
+        paths.gameData.listFiles()?.filter { it.name != "mods" && !it.name.startsWith("dragonnet-") }?.forEach { it.deleteRecursively() }
     }
 
     private fun sha1(data: ByteArray): String =
-        MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-1").digest(data).joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     private fun sha256(data: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     companion object {
         /** Why a file is not a disc image, from its first bytes: a compressed archive or disc format (the players sent

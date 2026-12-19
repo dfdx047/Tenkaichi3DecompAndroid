@@ -18,12 +18,24 @@ void *Bpe_Decode(void *src, void *dst, s32 *rawSize) {
     s32 hi;
     void *buf;
 
+    if (src == NULL) {
+        if (rawSize != NULL) {
+            *rawSize = 0;
+        }
+        return dst;
+    }
     size = *(s32 *)src;
     src = (s32 *)src + 1;
     packSize = *(s32 *)src;
     src = (s32 *)src + 1;
     if (rawSize != NULL) {
         *rawSize = size;
+    }
+    if (size <= 0 || size > 64 * 1024 * 1024 || packSize < 0 || packSize > 64 * 1024 * 1024) {
+        if (rawSize != NULL) {
+            *rawSize = 0;
+        }
+        return dst;
     }
     if (dst != NULL) {
         buf = dst;
@@ -32,48 +44,72 @@ void *Bpe_Decode(void *src, void *dst, s32 *rawSize) {
     }
     out = buf;
     in = src;
-    while (in - (u8 *)src != packSize) {
-        count = *in++;
-        for (i = 0; i < 256; i++) {
-            left[i] = i;
-        }
-        c = 0;
-        for (;;) {
-            if (count > 127) {
-                c += count - 127;
-                count = 0;
-            }
-            if (c == 256) {
-                break;
-            }
-            for (i = 0; i <= count; i++, c++) {
-                left[c] = *in++;
-                if (c != left[c]) {
-                    right[c] = *in++;
-                }
-            }
-            if (c == 256) {
-                break;
-            }
+    if (size < 0 || packSize < 0 || buf == NULL) {
+        return buf;
+    }
+    {
+        u8 *inEnd = (u8 *)src + packSize;
+        u8 *outEnd = (u8 *)buf + size;
+        while (in < inEnd && out < outEnd) {
             count = *in++;
-        }
-        hi = *in++;
-        blockSize = *in++ + (hi << 8);
-        i = 0;
-        for (;;) {
-            if (i != 0) {
-                c = stack[--i];
-            } else {
-                if (blockSize-- == 0) {
+            for (i = 0; i < 256; i++) {
+                left[i] = i;
+            }
+            c = 0;
+            for (;;) {
+                if (count > 127) {
+                    c += count - 127;
+                    count = 0;
+                }
+                if (c >= 256) {
                     break;
                 }
-                c = *in++;
+                for (i = 0; i <= count && c < 256; i++, c++) {
+                    if (in >= inEnd) {
+                        return buf;
+                    }
+                    left[c] = *in++;
+                    if (c != left[c]) {
+                        if (in >= inEnd) {
+                            return buf;
+                        }
+                        right[c] = *in++;
+                    }
+                }
+                if (c >= 256) {
+                    break;
+                }
+                if (in >= inEnd) {
+                    return buf;
+                }
+                count = *in++;
             }
-            if (c == left[c]) {
-                *out++ = c;
-            } else {
-                stack[i++] = right[c];
-                stack[i++] = left[c];
+            if (in + 2 > inEnd) {
+                return buf;
+            }
+            hi = *in++;
+            blockSize = *in++ + (hi << 8);
+            i = 0;
+            for (;;) {
+                if (i != 0) {
+                    c = stack[--i];
+                } else {
+                    if (blockSize-- <= 0 || in >= inEnd) {
+                        break;
+                    }
+                    c = *in++;
+                }
+                if (c == left[c]) {
+                    if (out >= outEnd) {
+                        return buf;
+                    }
+                    *out++ = c;
+                } else if (i <= 253) {
+                    stack[i++] = right[c];
+                    stack[i++] = left[c];
+                } else {
+                    return buf;
+                }
             }
         }
     }

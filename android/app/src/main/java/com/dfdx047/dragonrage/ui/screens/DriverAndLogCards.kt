@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeveloperBoard
@@ -83,6 +84,30 @@ fun LogCard(vm: AppViewModel) {
         Text(stringResource(R.string.log_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FilledTonalButton(onClick = { vm.exportLog() }) {
             Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.log_export))
+        }
+    }
+}
+
+/** Portable export/import of online account credentials (BT3 + BT4 profiles, medals & trophies). */
+@Composable
+fun AccountBackupCard(vm: AppViewModel) {
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.importAccountBackup(it) }
+    }
+    SectionCard("Conta Online (Backup e Recuperação)", Icons.Rounded.AccountCircle, accent = Dbz.KiBlue) {
+        Text(
+            "Suas credenciais online (BT3 e BT4: nome, medalhas, troféus e ranking) agora participam do Backup Automático do Android. Você também pode exportar um arquivo .dracct para guardar fora do aparelho e restaurar a qualquer momento.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onClick = { vm.exportAccountBackup() }) {
+                Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("Exportar conta")
+            }
+            Spacer(Modifier.size(8.dp))
+            FilledTonalButton(onClick = { pick.launch(arrayOf("*/*")) }) {
+                Icon(Icons.Rounded.Upload, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text("Restaurar conta")
+            }
         }
     }
 }

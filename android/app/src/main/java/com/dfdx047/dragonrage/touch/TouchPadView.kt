@@ -43,7 +43,9 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
 
     override var config: TouchConfig = initial
         set(v) {
+            val hadRightStick = field.rightStick
             field = v
+            if (hadRightStick && !v.rightStick) releaseAll() // (switched off with a thumb on it: let it go)
             rebuild()
         }
 
@@ -639,11 +641,13 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         // the special shortcuts exist only once switched on in Controls (then placed / hidden like the others)
         if (e.ctl == Ctl.SMART_SPECIAL && !config.smartSpecial) return false
         if (e.ctl == Ctl.SPECIAL_RING && !config.specialRing) return false
+        // The right stick exists only once switched on in Controls (TouchConfig.rightStick); PRÓX. still sends its own
+        // pulse through rx/ry whether or not the stick is drawn.
+        if (e.ctl == Ctl.STICK_R && !config.rightStick) return false
         if (editing) {
-            // The right stick is only an internal target-selection input; PRÓX. sends its pulse. Do not draw
-            // this duplicate virtual stick in the editor. Every actual on-screen button remains editable,
-            // including Pause, Options, MENU/LUTA, Start/Select and controls hidden by the user.
-            return e.ctl != Ctl.STICK_R
+            // Every actual on-screen control remains editable, including Pause, Options, MENU/LUTA, Start/Select
+            // and controls hidden by the user.
+            return true
         }
         // TEAM_SWAP is superseded by the existing L3/TROCA control at runtime, but remains editable here.
         if (e.ctl == Ctl.TEAM_SWAP) return false
@@ -655,8 +659,9 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         if (!navigationMode) return e.ctl != Ctl.DPAD
         return when (e.ctl) {
             Ctl.DPAD, Ctl.CROSS, Ctl.CIRCLE, Ctl.SQUARE, Ctl.TRIANGLE,
-            Ctl.START, Ctl.SELECT, Ctl.MENU, Ctl.OPTIONS, Ctl.NAV_MODE -> true
-            else -> false // hide movement sticks, combat macros and shoulder actions while navigating menus
+            Ctl.START, Ctl.SELECT, Ctl.MENU, Ctl.OPTIONS, Ctl.NAV_MODE,
+            Ctl.STICK_R -> true // (the right stick, when on, stays in the menus: it rotates the model in Z Warriors' editor)
+            else -> false // hide the movement stick, combat macros and shoulder actions while navigating menus
         }
     }
 

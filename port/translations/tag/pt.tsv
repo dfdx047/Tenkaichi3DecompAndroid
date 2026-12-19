@@ -915,3 +915,15 @@ A player kept the others waiting too long. A CPU took their fighter.	Um jogador 
 BLUE TEAM	EQUIPE AZUL
 RED TEAM	EQUIPE VERMELHA
 NORMAL MODES	MODOS NORMAIS
+Dragon Radar	Radar do Dragão
+Radar Enemy Speed	Velocidade no Radar
+Radar Size	Tamanho do Radar
+Radar Height	Altura do Radar
+Radar Shows Allies	Aliados no Radar
+Radar in the lower left corner: you are the red arrow, enemies are blinking yellow dots.	Radar no canto inferior esquerdo: você é a seta vermelha, os inimigos são pontos amarelos piscando.
+Off, movement trails, or trails and speed numbers.	Desligado, rastros do movimento, ou rastros com a velocidade em números.
+Size of the Dragon Radar, in percent.	Tamanho do Radar do Dragão, em porcentagem.
+Raise the radar above the corner, for example to clear a touch stick.	Sobe o radar acima do canto, por exemplo para não ficar sob o analógico de toque.
+Also show teammates, as small steady blue dots.	Mostra também os aliados, como pequenos pontos azuis fixos.
+Trails	Rastros
+Trails and numbers	Rastros e números

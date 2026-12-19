@@ -54,7 +54,8 @@ extern "C" void TagNet_Draw(void) {
     if(!TagNet_Enabled())return;
     if(TagNet_NativeMenu()) {
         auto &io=ImGui::GetIO();
-        if(!gPortOverlayOpen && !std::getenv("BT3_PAD") && gUiPresentW>0&&gUiPresentH>0) {
+        static const bool noPad=std::getenv("BT3_PAD")!=nullptr;
+        if(!gPortOverlayOpen && !noPad && gUiPresentW>0&&gUiPresentH>0) {
             SDL_LockSpinlock(&pointerLock);
             pointerState[0]=int((io.MousePos.x-gUiPresentX)*512/gUiPresentW);
             pointerState[1]=int((io.MousePos.y-gUiPresentY)*448/gUiPresentH);

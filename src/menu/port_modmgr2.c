@@ -1412,6 +1412,26 @@ static void Art_Update(s32 live) {
     if (!live) {
         return;
     }
+    {
+        char drop[700];
+
+        if (Port_DropTake(drop)) {
+            if (Port_ModArtSource(sMm->cur, drop)) {
+                Mm_Refresh();
+                Mm_FreeFaces();
+                a[0] = 0;
+                a[1] = 0;
+                a[2] = 100;
+                a[3] = 100;
+                Art_Base();
+                Mm_Note("PICTURE LOADED");
+                Snd_PlaySe(1, 1);
+            } else {
+                Mm_Note("CAN'T READ THAT PICTURE (USE PNG OR JPG)");
+                Snd_PlaySe(1, 2);
+            }
+        }
+    }
     if (pad->gameHeld & (PADG_RIGHT | PADG_RIGHT2)) {
         a[0] += 3;
     }
@@ -1460,7 +1480,11 @@ static void Art_Update(s32 live) {
         Mm_SetMode(MM_DETAIL);
     } else if (pad->gamePressed & PADG_SQUARE) {
         Snd_PlaySe(1, 1);
+#ifdef __ANDROID__
+        Port_PickPicture();
+#else
         Browser_OpenPicture();
+#endif
     } else if (pad->gamePressed & PADG_CIRCLE) {
         Port_ModArtReset(sMm->cur);
         Mm_Refresh();

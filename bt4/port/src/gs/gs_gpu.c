@@ -262,6 +262,9 @@ static void target_drop(int i) {
     SDL_ReleaseGPUTexture(sDev, sTgCol[i]);
     SDL_ReleaseGPUTexture(sDev, sTgAux[i]);
     SDL_ReleaseGPUTexture(sDev, sTgDep[i]);
+    sTgCol[i] = NULL;
+    sTgAux[i] = NULL;
+    sTgDep[i] = NULL;
 }
 
 static GsTex target_color(int i) { return (GsTex)(uintptr_t)sTgCol[i]; }
@@ -416,10 +419,27 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
     return 1;
 }
 
+/* A texture given back by the cache is released two pictures later, not at once: a draw of the list being built (or of
+   the one before) that still names it would otherwise bind freed memory (R2). */
+#define DEAD_TEX 2048
+static struct { SDL_GPUTexture *tex; unsigned frame; } sDeadTex[DEAD_TEX];
+static unsigned sDeadHead, sDeadTail;
+static void dead_tex_release(int all) {
+    while (sDeadTail != sDeadHead && (all || sDeadTex[sDeadTail % DEAD_TEX].frame + 2 <= gGsFrame)) {
+        SDL_ReleaseGPUTexture(sDev, sDeadTex[sDeadTail % DEAD_TEX].tex);
+        sDeadTail++;
+    }
+}
 static void tex_destroy(GsTex tex) {
     extern unsigned gDrawImgFreed; /* BT3_DRAW_LOG */
     gDrawImgFreed++;
-    SDL_ReleaseGPUTexture(sDev, (SDL_GPUTexture *)(uintptr_t)tex);
+    if (sDeadHead - sDeadTail == DEAD_TEX) {
+        SDL_ReleaseGPUTexture(sDev, sDeadTex[sDeadTail % DEAD_TEX].tex);
+        sDeadTail++;
+    }
+    sDeadTex[sDeadHead % DEAD_TEX].tex = (SDL_GPUTexture *)(uintptr_t)tex;
+    sDeadTex[sDeadHead % DEAD_TEX].frame = gGsFrame;
+    sDeadHead++;
 }
 
 static int tex_slots_left(void) { return MAX_PENDING - sPendingCount; }
@@ -1012,6 +1032,9 @@ static int window_ready(void) {
 #define window_ready() 1
 #endif
 
+static int sVulkanPermanentFail;
+int GsGpu_VulkanPermanentFailure(void) { return sVulkanPermanentFail; }
+
 /* Failure before UI setup must leave no device/window or queued upload behind,
    so a saved unsupported renderer can safely fall back to Vulkan/OpenGL. */
 static void init_failed(void) {
@@ -1021,10 +1044,19 @@ static void init_failed(void) {
     sPendingCount = 0;
     if (sDev) {
 #define DROP(fn, value) do { if (value) { fn(sDev, value); value = NULL; } } while (0)
+        for (i = 0; i < sPipeCount; i++) { DROP(SDL_ReleaseGPUGraphicsPipeline, sPipes[i].p); sPipes[i].key = 0; }
+        sPipeCount = 0;
+        memset(sDepthlessOf, 0, sizeof(sDepthlessOf));
+        memset(sOverlayOf, 0, sizeof(sOverlayOf));
         DROP(SDL_ReleaseGPUGraphicsPipeline, sOutlinePipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sKeyPipe);
+        DROP(SDL_ReleaseGPUGraphicsPipeline, sGradePipe);
+        DROP(SDL_ReleaseGPUGraphicsPipeline, sAvgPipe);
+        DROP(SDL_ReleaseGPUSampler, sGradeSampler);
+        DROP(SDL_ReleaseGPUTexture, sBalance);
         DROP(SDL_ReleaseGPUShader, sVs); DROP(SDL_ReleaseGPUShader, sFs);
         DROP(SDL_ReleaseGPUShader, sFsNz); DROP(SDL_ReleaseGPUShader, sFsWb);
+        DROP(SDL_ReleaseGPUShader, sFsNd); DROP(SDL_ReleaseGPUShader, sFsNzNd);
         DROP(SDL_ReleaseGPUShader, sVu0Vs); DROP(SDL_ReleaseGPUShader, sVu4Vs); DROP(SDL_ReleaseGPUShader, sVu6Vs);
         DROP(SDL_ReleaseGPUShader, sFxVs); DROP(SDL_ReleaseGPUShader, sDclutFs);
         DROP(SDL_ReleaseGPUBuffer, sVbuf); DROP(SDL_ReleaseGPUBuffer, sVuVbuf); DROP(SDL_ReleaseGPUBuffer, sVuIbuf);
@@ -1051,6 +1083,9 @@ static int gpu_init(const char *driver) {
     gsTargetW = sTW;
     gsTargetH = sTH;
 
+    if (strcmp(driver, "vulkan") == 0) {
+        sVulkanPermanentFail = 0;
+    }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "bt3: SDL_Init: %s\n", SDL_GetError());
         return 0;
@@ -1081,6 +1116,9 @@ static int gpu_init(const char *driver) {
     }
     if (!sDev) {
         fprintf(stderr, "bt3: %s device: %s\n", driver, SDL_GetError());
+        if (strcmp(driver, "vulkan") == 0 && getenv("BT3_CUSTOM_DRIVER") != NULL) {
+            sVulkanPermanentFail = 1;
+        }
         return 0;
     }
     {   /* The flat shadows' stencil (depth D32S8 instead of D32, since 0.6.0). Setting "shadow_stencil": 0 automatic,
@@ -1278,6 +1316,25 @@ static int gpu_init(const char *driver) {
     if (!sVbuf || !sVxfer || !sVuVbuf || !sVuXfer || !sVuIbuf || !sVuIXfer ||
         !sVu0Vs || !sVu4Vs || !sVu6Vs || !sWhite || !sDclutFs || !sAuxCopy || !sDateCopy) { goto fail; }
     for (i = 0; i < 16; i++) { if (!sSamplers[i]) { goto fail; } }
+    {   /* Probe a core 2-target + depth GS pipeline before declaring Vulkan ready. Drivers such as
+           PowerVR B-Series BXM-8-256 pass single-target post-fx pipelines but reject the main GS
+           pipeline on frame 0; probing here allows clean fallback to D32_FLOAT or OpenGL ES. */
+        uint32_t probeKey = sFsNzNd != NULL ? 0x088f1400u : 0x008f1400u;
+        pipeline_create(probeKey, 0);
+        if (sPipeCount == 0 && sShadowStencil) {
+            fprintf(stderr, "bt3: core GS pipeline failed with D32_FLOAT_S8_UINT; retrying with D32_FLOAT\n");
+            sShadowStencil = 0;
+            sDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+            pipeline_create(probeKey, 0);
+        }
+        if (sPipeCount == 0) {
+            fprintf(stderr, "bt3: %s driver cannot create core GS pipeline; falling back\n", driver);
+            if (strcmp(driver, "vulkan") == 0) {
+                sVulkanPermanentFail = 1;
+            }
+            goto fail;
+        }
+    }
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     {   /* the graphics card's name, for F1 > Video */
         SDL_PropertiesID props = SDL_GetGPUDeviceProperties(sDev);
@@ -1445,6 +1502,11 @@ static int sLastShown = -1; /* the target shown last (the paused picture) */
 #ifdef __ANDROID__
 #include <dlfcn.h>
 static void (*sNextArea)(int x, int y, int w, int h);
+#ifdef __ANDROID__
+static int16_t sDrawBox[MAX_DRAWS][4];
+static unsigned sDrawBoxFrame = ~0u;
+#endif
+
 static void pass_area(uint32_t n, int target) {
     static int on = -1;
     int x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30), W = sTW * SCALE, H = sTH * SCALE;
@@ -1473,26 +1535,30 @@ static void pass_area(uint32_t n, int target) {
         }
         a0 = d->scissor[0], b0 = d->scissor[1], a1 = d->scissor[0] + d->scissor[2], b1 = d->scissor[1] + d->scissor[3];
         if (!d->vu && !d->wall) { /* the vertices' box, a GS pixel wider on every side */
-            float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
-            uint32_t k;
-            for (k = 0; k < d->count; k++) {
-                const Vtx *v = &gsVerts[d->first + k];
-                if (!(v->x == v->x) || !(v->y == v->y)) { /* (not a number: the scissor) */
-                    bx0 = -1e9f, by0 = -1e9f, bx1 = 1e9f, by1 = 1e9f;
-                    break;
+            if (sDrawBoxFrame == gGsFrame) {
+                a0 = sDrawBox[j][0], b0 = sDrawBox[j][1], a1 = sDrawBox[j][2], b1 = sDrawBox[j][3];
+            } else {
+                float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
+                uint32_t k;
+                for (k = 0; k < d->count; k++) {
+                    const Vtx *v = &gsVerts[d->first + k];
+                    if (!(v->x == v->x) || !(v->y == v->y)) { /* (not a number: the scissor) */
+                        bx0 = -1e9f, by0 = -1e9f, bx1 = 1e9f, by1 = 1e9f;
+                        break;
+                    }
+                    if (v->x < bx0) { bx0 = v->x; }
+                    if (v->x > bx1) { bx1 = v->x; }
+                    if (v->y < by0) { by0 = v->y; }
+                    if (v->y > by1) { by1 = v->y; }
                 }
-                if (v->x < bx0) { bx0 = v->x; }
-                if (v->x > bx1) { bx1 = v->x; }
-                if (v->y < by0) { by0 = v->y; }
-                if (v->y > by1) { by1 = v->y; }
-            }
-            if (d->count > 0 && bx0 > -1e6f && bx1 < 1e6f && by0 > -1e6f && by1 < 1e6f) {
-                int c0 = (int)floorf(bx0 * (float)SCALE) - SCALE, e0 = (int)floorf(by0 * (float)SCALE) - SCALE;
-                int c1 = (int)ceilf(bx1 * (float)SCALE) + SCALE, e1 = (int)ceilf(by1 * (float)SCALE) + SCALE;
-                if (c0 > a0) { a0 = c0; }
-                if (e0 > b0) { b0 = e0; }
-                if (c1 < a1) { a1 = c1; }
-                if (e1 < b1) { b1 = e1; }
+                if (d->count > 0 && bx0 > -1e6f && bx1 < 1e6f && by0 > -1e6f && by1 < 1e6f) {
+                    int c0 = (int)floorf(bx0 * (float)SCALE) - SCALE, e0 = (int)floorf(by0 * (float)SCALE) - SCALE;
+                    int c1 = (int)ceilf(bx1 * (float)SCALE) + SCALE, e1 = (int)ceilf(by1 * (float)SCALE) + SCALE;
+                    if (c0 > a0) { a0 = c0; }
+                    if (e0 > b0) { b0 = e0; }
+                    if (c1 < a1) { a1 = c1; }
+                    if (e1 < b1) { b1 = e1; }
+                }
             }
         }
         if (a1 <= a0 || b1 <= b0) {
@@ -1914,6 +1980,10 @@ static void aux_plan(void) {
             uint32_t j;
             for (j = 0; j < d->count; j++) {
                 const Vtx *v = &gsVerts[d->first + j];
+                if (!(v->x == v->x) || !(v->y == v->y)) {
+                    bx0 = -1e9f, by0 = -1e9f, bx1 = 1e9f, by1 = 1e9f;
+                    break;
+                }
                 if (v->x < bx0) { bx0 = v->x; }
                 if (v->x > bx1) { bx1 = v->x; }
                 if (v->y < by0) { by0 = v->y; }
@@ -1928,6 +1998,9 @@ static void aux_plan(void) {
                 if (c1 < y1) { y1 = c1; }
             }
         }
+#ifdef __ANDROID__
+        sDrawBox[i][0] = (int16_t)x0, sDrawBox[i][1] = (int16_t)y0, sDrawBox[i][2] = (int16_t)x1, sDrawBox[i][3] = (int16_t)y1;
+#endif
         if (r[0] > x0) { x0 = r[0]; }
         if (r[1] > y0) { y0 = r[1]; }
         if (r[2] < x1) { x1 = r[2]; }
@@ -1938,6 +2011,9 @@ static void aux_plan(void) {
             r[0] = W, r[1] = H, r[2] = 0, r[3] = 0;
         }
     }
+#ifdef __ANDROID__
+    sDrawBoxFrame = gGsFrame;
+#endif
 }
 static int pipe_no_aux(int p) {
     if (sPipes[p].noAux == 0) {
@@ -2130,6 +2206,7 @@ static void vk_frame_end(void) {
             }
         }
     }
+    dead_tex_release(0); /* (the textures given back two pictures ago and more) */
     if(!geometry_reserve(&sVbuf,&sVxfer,&sVertexCapacity,gsVertCount*sizeof(Vtx),
             MAX_VERTS*sizeof(Vtx),SDL_GPU_BUFFERUSAGE_VERTEX,"GS vertices") ||
        !geometry_reserve(&sVuVbuf,&sVuXfer,&sVuCapacity,gsVuVertCount*48,
@@ -2137,6 +2214,11 @@ static void vk_frame_end(void) {
        !geometry_reserve(&sVuIbuf,&sVuIXfer,&sIndexCapacity,gsVuIdxCount*sizeof(uint32_t),
             MAX_VU_IDX*sizeof(uint32_t),SDL_GPU_BUFFERUSAGE_INDEX,"VU indices")){
         fprintf(stderr,"gpu: geometry allocation failed: %s\n",SDL_GetError());
+        for (i = 0; i < sPendingCount; i++) {
+            free(sPending[i].px);
+        }
+        sPendingCount = 0;
+        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
         return;
     }
     sEndT[0] = gpu_now();
@@ -2329,6 +2411,9 @@ static void vk_frame_end(void) {
         if (ovlTarget >= 0 && overlay_draw(n, ovlTarget)) {
             continue;
         }
+        if (d->target < 0 || d->target >= gsTargetCount || sTgCol[d->target] == NULL || sTgAux[d->target] == NULL || sTgDep[d->target] == NULL) {
+            continue;
+        }
 
         if (d->native >= 100) { /* a picture uploaded into this display buffer (GsGpu_FbUpload): scaled into its texture */
             SDL_GPUBlitInfo bl;
@@ -2441,7 +2526,7 @@ static void vk_frame_end(void) {
             SDL_FColor bc;
             SDL_Rect sc = { d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
             float params[4] = {(float)d->src, d->misc[0], 0.0f, 0.0f};
-            if (!gsTargets[d->target].cleared || sPipes[d->pipeline].p == NULL) { /* (no pipeline: pipeline_create) */
+            if (!gsTargets[d->target].cleared || d->pipeline < 0 || d->pipeline >= sPipeCount || sPipes[d->pipeline].p == NULL) { /* (no pipeline: pipeline_create) */
                 continue;
             }
             if (pass != NULL) {
@@ -2458,6 +2543,10 @@ static void vk_frame_end(void) {
             cts[1].texture = sTgAux[d->target];
             sPassN++;
             pass = SDL_BeginGPURenderPass(cmd, cts, 2, NULL);
+            {
+                SDL_GPUViewport vp = {0.0f, 0.0f, (float)(sTW * SCALE), (float)(sTH * SCALE), 0.0f, 1.0f};
+                SDL_SetGPUViewport(pass, &vp);
+            }
             SDL_BindGPUGraphicsPipeline(pass, sPipes[d->pipeline].p);
             bc.r = bc.g = bc.b = bc.a = d->blendc;
             SDL_SetGPUBlendConstants(pass, bc);
@@ -2486,7 +2575,7 @@ static void vk_frame_end(void) {
             }
             cur = -1;
             {
-                Uint32 w = GS_W * SCALE, h = GS_H * SCALE;
+                Uint32 w = (Uint32)(sTW * SCALE), h = (Uint32)(sTH * SCALE);
                 if (sGradeCopy == NULL || sGradeW != w || sGradeH != h) {
                     SDL_GPUTextureCreateInfo tci;
                     Uint32 m = w > h ? w : h;
@@ -2522,8 +2611,8 @@ static void vk_frame_end(void) {
                         SDL_GPUColorTargetInfo bt;
                         SDL_GPUTextureSamplerBinding bs;
                         SDL_FColor k;
-                        /* a level where the picture (512 x 448 GS pixels of the 1024 x 1024 buffer) is ~8 texels across */
-                        float lod[4] = {6.0f, 512.0f / (float)GS_W, 448.0f / (float)GS_H, 0.0f};
+                        /* a level where the picture (512 x 448 GS pixels of the sTW x sTH buffer) is ~8 texels across */
+                        float lod[4] = {6.0f, 512.0f / (float)sTW, 448.0f / (float)sTH, 0.0f};
                         for (Uint32 sc3 = SCALE; sc3 > 1; sc3 >>= 1) { lod[0] += 1.0f; }
                         SDL_zero(bt);
                         bt.texture = sBalance;
@@ -2547,6 +2636,10 @@ static void vk_frame_end(void) {
                     ft.load_op = SDL_GPU_LOADOP_LOAD;
                     ft.store_op = SDL_GPU_STOREOP_STORE;
                     pass = SDL_BeginGPURenderPass(cmd, &ft, 1, NULL);
+                    {
+                        SDL_GPUViewport vp = {0.0f, 0.0f, (float)(sTW * SCALE), (float)(sTH * SCALE), 0.0f, 1.0f};
+                        SDL_SetGPUViewport(pass, &vp);
+                    }
                     SDL_BindGPUGraphicsPipeline(pass, sGradePipe);
                     /* The target is 1024-square, but only the 512x448 game
                        picture is presented. Do not shade unused padding. */
@@ -2604,6 +2697,10 @@ static void vk_frame_end(void) {
             ft.store_op = SDL_GPU_STOREOP_STORE;
             sPassN++;
             pass = SDL_BeginGPURenderPass(cmd, &ft, 1, NULL);
+            {
+                SDL_GPUViewport vp = {0.0f, 0.0f, (float)(sTW * SCALE), (float)(sTH * SCALE), 0.0f, 1.0f};
+                SDL_SetGPUViewport(pass, &vp);
+            }
             SDL_BindGPUGraphicsPipeline(pass, d->native == 2 ? sKeyPipe : sOutlinePipe);
             fs.texture = sAuxCopy; /* the ids as copied by the game, not the live alpha (later passes overwrite it) */
             fs.sampler = sSamplers[6]; /* nearest, clamped */
@@ -2797,12 +2894,19 @@ static void vk_frame_end(void) {
                 split = 1; /* (a vertex program's draw is not split: its vertices would be worked out again) */
             }
         }
-        if (sPipes[pipe].p == NULL || sPipes[passNoDepth ? pipe_depthless(pipe) : pipe].p == NULL) {
-            continue; /* a pipeline the driver would not make (pipeline_create): the draw is left out */
-        }
-        if ((passNoDepth ? pipe_depthless(pipe) : pipe) != lastPipe) { /* (in a pass without depth, its variant) */
-            lastPipe = passNoDepth ? pipe_depthless(pipe) : pipe;
-            SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
+        {
+            int bindPipe;
+            if (pipe < 0 || pipe >= sPipeCount || sPipes[pipe].p == NULL) {
+                continue; /* a pipeline the driver would not make (pipeline_create): the draw is left out */
+            }
+            bindPipe = passNoDepth ? pipe_depthless(pipe) : pipe;
+            if (bindPipe < 0 || bindPipe >= sPipeCount || sPipes[bindPipe].p == NULL) {
+                continue;
+            }
+            if (bindPipe != lastPipe) { /* (in a pass without depth, its variant) */
+                lastPipe = bindPipe;
+                SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
+            }
         }
         if ((SDL_GPUTexture *)(uintptr_t)d->tex != lastTex || (int)d->sampler != lastSampler) {
             SDL_GPUTextureSamplerBinding two[2];
@@ -2858,13 +2962,17 @@ static void vk_frame_end(void) {
             SDL_SetGPUScissor(pass, &in);
             SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
             lastPipe = passNoDepth ? pipe_depthless(pipe_no_aux(pipe)) : pipe_no_aux(pipe);
-            SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
-            for (b = 0; b < 4; b++) {
-                clamp_scissor(&out[b]);
-                if (out[b].w > 0 && out[b].h > 0) {
-                    SDL_SetGPUScissor(pass, &out[b]);
-                    SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
+            if (lastPipe >= 0 && lastPipe < sPipeCount && sPipes[lastPipe].p != NULL) {
+                SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
+                for (b = 0; b < 4; b++) {
+                    clamp_scissor(&out[b]);
+                    if (out[b].w > 0 && out[b].h > 0) {
+                        SDL_SetGPUScissor(pass, &out[b]);
+                        SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
+                    }
                 }
+            } else {
+                lastPipe = -1;
             }
             haveScissor = 0;
         } else {

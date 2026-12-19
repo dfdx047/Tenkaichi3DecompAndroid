@@ -75,6 +75,9 @@ static int line_measure(TboLine *l, uint32_t generation) {
 
 /* The number of a line (TBO_TEXT_BASE and on), -1 if it cannot be written (no font, no text, no room). */
 static int text_id(const char *text, int kind, int translate) {
+    /* a lone character is never a line to translate: the keypads write their keys one by one, and the catalogues
+       have "W" (a win: "V") and "L" (a loss: "D"), which came out on the W and L keys */
+    if(text!=NULL&&text[0]!=0&&text[1]==0)translate=0;
     if(translate)text=PortOnline_Text(text);
     uint32_t generation = MenuText_LineGeneration();
     uint64_t now = SDL_GetTicks();
@@ -123,6 +126,7 @@ int PortTbo_TextIdLiteral(const char *text,int kind){return text_id(text,kind,0)
 /* How far the pen goes for a line, in thousandths of its capitals' height, without keeping it (for laying out:
    where to break a line). 0 without a font. */
 static int text_measure(const char *text, int kind, int translate) {
+    if(text!=NULL&&text[0]!=0&&text[1]==0)translate=0;
     if(translate)text=PortOnline_Text(text);
     int w, h, base, cap, adv;
     if (text == NULL || text[0] == '\0' || kind < 0 || kind > 5 || kind == 2) {

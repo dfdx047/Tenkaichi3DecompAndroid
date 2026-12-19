@@ -25,7 +25,12 @@ static int customLoaded;
 
 static void fail(const char *message) {
     fprintf(stderr, "native disc: %s\n", message);
+#ifdef __ANDROID__
+    fflush(NULL);
+    _Exit(2);
+#else
     exit(2);
+#endif
 }
 static FILE *open_data(const char *relative) {
     char path[1600];
@@ -251,8 +256,24 @@ static void custom_path(char *path,size_t capacity,const char *suffix) {
     snprintf(path,capacity,"%s/native-bt4-custom%s",root?root:"saves",suffix);
 }
 void *PortGame_CustomSlot(void *original,int slot) {
-    if(slot<0 || slot>=(PortGame_IsBT4()?250:97)) fail("Invalid equipment slot.");
+    static unsigned char fallbackCustom[56];
+    static int warnedBadSlot;
+    if(slot<0 || slot>=250) {
+        if(!warnedBadSlot) {
+            fprintf(stderr, "native disc: out-of-range equipment slot %d; using scratch slot\n", slot);
+            warnedBadSlot=1;
+        }
+        memset(fallbackCustom,0,sizeof(fallbackCustom));
+        return fallbackCustom;
+    }
     if(slot<97) return (unsigned char *)original+slot*56;
+    if(!PortGame_IsBT4()) {
+        if(!warnedBadSlot) {
+            fprintf(stderr, "native disc: modded BT3 equipment slot %d (>=97); using in-memory extra slot\n", slot);
+            warnedBadSlot=1;
+        }
+        return extraCustom[slot-97];
+    }
     if(!customLoaded) {
         char path[1600],header[8];FILE *f;
         custom_path(path,sizeof(path),".bin");f=fopen(path,"rb");

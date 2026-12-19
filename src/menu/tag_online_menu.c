@@ -531,7 +531,7 @@ static void illustration(s32 id) {
     struct {f32 rect[4];s32 id,values[TAG_OPT_COUNT];} preview;
     plate(324,99,169,241,0,0);text(408,110,"PREVIEW",0.7f,149,2);
     preview.rect[0]=Ps_X(330);preview.rect[1]=Ps_Y(144);preview.rect[2]=Ps_X(487);preview.rect[3]=Ps_Y(284);preview.id=id;
-    for(i=0;i<TAG_OPT_COUNT;i++)preview.values[i]=room.config.options[i];preview.values[id]=v;
+    for(i=0;i<TAG_OPT_COUNT;i++)preview.values[i]=i<TN_OPTIONS?room.config.options[i]:Port_TagOption(i);preview.values[id]=v;
     if(Port_TagOnlinePreview((u32)&preview)) {
         Port_TagOptionFormat(id,v,(u32)value,sizeof(value));text(408,307,value,0.67f,146,1);return;
     }

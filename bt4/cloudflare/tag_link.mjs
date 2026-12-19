@@ -210,7 +210,7 @@ export class TagLinkHub {
         if(frame!==this.lastFrame+1)return;
         this.lastFrame=frame;this.history.set(frame,data.slice(0));
         while(this.history.size>HISTORY)this.history.delete(this.history.keys().next().value);
-        for(const [other]of this.peers)this.send(other,data);
+        for(const [other]of this.peers)if(other!==ws)this.send(other,data);
     }
     message(ws,data) {
         const p=this.peers.get(ws);if(!p)return;

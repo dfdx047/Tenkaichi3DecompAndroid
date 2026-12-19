@@ -75,7 +75,9 @@ enum class Ctl(
     // Battle mode uses a virtual stick. Menu mode swaps to this D-pad because BT3's menus read digital directions.
     DPAD(CtlKind.DPAD, 0, 128f, 0.10f, 0.43f),
     STICK_L(CtlKind.STICK_L, 0, 148f, 0.145f, 0.775f),
-    STICK_R(CtlKind.STICK_R, 0, 100f, 0.70f, 0.78f, shownByDefault = false),
+    // Right stick (opt-in: TouchConfig.rightStick, "Analógico direito" in Controls). Default spot is bottom-centre, clear of
+    // the thumb cluster, the left stick and the special shortcuts. Shown only while rightStick is on (TouchPadView).
+    STICK_R(CtlKind.STICK_R, 0, 100f, 0.47f, 0.77f),
 
     // Combat controls form a mobile thumb cluster rather than the classic PS2 diamond.
     // The tiny controller symbol is only a reference; the illustrated action is the primary affordance.
@@ -177,6 +179,8 @@ data class TouchConfig(
     val specialRing: Boolean = false,  // the hold-to-choose ring button
     val smartHoldMs: Int = SpecialTiming.HOLD_DEFAULT_MS,      // held this long: the Ultimate
     val smartTapMs: Int = SpecialTiming.DOUBLE_TAP_DEFAULT_MS, // a second tap within this window: the other Blast 2
+    // ---- right stick (off by default): a virtual right analog on the Mobile layout, e.g. to rotate a character in Z Warriors
+    val rightStick: Boolean = false,
 ) {
     fun placeOf(c: Ctl): Placement? = places[c]
 
@@ -224,6 +228,7 @@ data class TouchConfig(
         put("leftHanded", leftHanded)
         put("smartSpecial", smartSpecial)
         put("specialRing", specialRing)
+        put("rightStick", rightStick)
         put("smartHoldMs", smartHoldMs)
         put("smartTapMs", smartTapMs)
         put("profiles", JSONArray().apply { profiles.forEach { put(JSONObject().put("name", it.name).put("config", it.config)) } })
@@ -308,6 +313,7 @@ data class TouchConfig(
                 // (1.1: a file without these keys has both shortcuts off and the default timings)
                 smartSpecial = o.optBoolean("smartSpecial", false),
                 specialRing = o.optBoolean("specialRing", false),
+                rightStick = o.optBoolean("rightStick", false),
                 smartHoldMs = o.optInt("smartHoldMs", SpecialTiming.HOLD_DEFAULT_MS)
                     .coerceIn(SpecialTiming.HOLD_MIN_MS, SpecialTiming.HOLD_MAX_MS),
                 smartTapMs = o.optInt("smartTapMs", SpecialTiming.DOUBLE_TAP_DEFAULT_MS)

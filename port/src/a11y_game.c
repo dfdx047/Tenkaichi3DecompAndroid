@@ -1583,10 +1583,14 @@ void Port_StageSelName(int kind, int v, char GAME_PTR out, int cap) {
         return;
     }
     if (kind == 0) {
+        static char customStage[32];
         if (v >= 0 && v <= CHARSEL_STAGE_RANDOM) {
             en = kStageNames[v];
         } else if (v >= PORT_STAGE_FIRST && v - PORT_STAGE_FIRST < gPortExtraStageCount && v - PORT_STAGE_FIRST < PORT_STAGE_MAX) {
             en = gPortStageNames[v - PORT_STAGE_FIRST];
+        } else if (v >= 0 && v < 0x3E) {
+            snprintf(customStage, sizeof(customStage), "Stage %d", v + 1);
+            en = customStage;
         } else {
             en = "Locked";
         }

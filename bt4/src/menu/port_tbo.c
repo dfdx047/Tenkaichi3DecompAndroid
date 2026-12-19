@@ -345,18 +345,20 @@ extern const char *Port_TagPlayerName(int seat), *Port_TagCode(void), *Port_TagE
 #define TB_ADDR 12 /* Join by Address: keep its mode separate from Tag Team and lobby screens */
 #define TB_BRACKET 13 /* native lobby tournament bracket */
 #define TB_RANKED 14
+#define TB_CROSSPLAY 15 /* CrossPlay hub: Mobile vs PC dedicated worker (bt4-crossplay) */
 #define TB_FIGHTERS 161
 #define TB_TOURNAMENT_STAGE 4 /* the World Tournament Stage, at noon */
 
 /* the hub's modes, in the order of the list */
 #define HUB_QUICK 0
-#define HUB_RANKED 1
-#define HUB_CREATE 2
-#define HUB_JOIN 3
-#define HUB_TAG 4
-#define HUB_TOURNAMENT 5
-#define HUB_PROFILE 6
-#define HUB_COUNT 7
+#define HUB_CROSSPLAY 1
+#define HUB_RANKED 2
+#define HUB_CREATE 3
+#define HUB_JOIN 4
+#define HUB_TAG 5
+#define HUB_TOURNAMENT 6
+#define HUB_PROFILE 7
+#define HUB_COUNT 8
 
 /* Create Room's rows */
 #define CR_METHOD 0
@@ -494,6 +496,8 @@ typedef struct TboScreen {
     f32 tmRow;          /* where its cursor is drawn on the green screen (glides to hubCur) */
     f32 tmNeedle;       /* where the dial's needle points, in degrees from the top (turns to hubCur's) */
     s32 brCur;          /* the bracket page's button under the cursor */
+    s32 crossplay;      /* 1 while navigating/queuing/hosting/joining inside CrossPlay (dedicated bt4-crossplay worker) */
+    s32 cxCur;          /* CrossPlay hub 2x2 card cursor (0 quick, 1 create room, 2 lobby, 3 join) */
     char chat[TB_CHAT_MAX + 1];
     s32 chatLen;
 } TboScreen;
@@ -518,10 +522,11 @@ static char *Tb_Fmt(char *format) {
     return Port_TrLine(format, buf[k], 160) ? buf[k] : format;
 }
 
-static char *sTbHubName[HUB_COUNT]={"Quick Match","Ranked","Create Match","Join","Tag Team","Tournament","Profile"};
-static const s32 sTbHubReady[HUB_COUNT]={1,1,1,1,1,1,1};
+static char *sTbHubName[HUB_COUNT]={"Quick Match","CrossPlay","Ranked","Create Match","Join","Tag Team","Tournament","Profile"};
+static const s32 sTbHubReady[HUB_COUNT]={1,1,1,1,1,1,1,1};
 static char *sTbHubSay[HUB_COUNT]={
     "Search for an opponent in a public queue.",
+    "Mobile vs PC in Quick Match, plus open CrossPlay rooms and lobbies on a dedicated server.",
     "View your competitive season, rating and the global leaderboard.",
     "Open a lobby, choose the rules and invite players or spectators.",
     "Join a lobby with its code or the host address.",
@@ -529,6 +534,7 @@ static char *sTbHubSay[HUB_COUNT]={
     "Create an online tournament for 2 to 8 players. Follow the bracket and watch each match.",
     "Set the name other players see."
 };
+extern void Match_SetCrossPlay(int on); /* port/src/gs/net_match.c */
 static void Tb_LobbyOpen(void);
 static void Tb_LobbyCreate(s32 byCode);
 /* Quick Match's Region: what the player chooses, and what the matchmaking service is told (port/matchmaking/worker.js:
@@ -1042,7 +1048,7 @@ static void Tb_QuickUpdate(s32 live) {
         Tb_QuickStart();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(sTb->quickFromTag?TB_TAG:TB_HUB);
+        Tb_SetMode(sTb->quickFromTag ? TB_TAG : sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
     }
 }
 
@@ -1195,15 +1201,16 @@ static void Tb_TagUpdate(s32 live){
         sTb->tagJoin=1;sTb->code[0]=0;sTb->codeLen=sTb->keyCol=sTb->keyRow=0;Tb_SetMode(TB_JOIN);return;
     }
     Ps_Prompt(3,"Change");Ps_Prompt(0,"Confirm");Ps_Prompt(2,"Back");if(!live)return;
-    {   /* the setup's options in two columns as tbo_look.inc lays them out (Create Room: the big button at the right's foot) */
-        static const s32 shown[8]={0,1,2,3,4,5,7,-1};
-        s32 item[8],col[8],row[8],n=0,k;
-        for(k=0;shown[k]>=0;++k){
+    {   /* clean single-column vertical navigation matching the widescreen Tag setup layout */
+        static const s32 shown[8]={0,1,2,3,4,5,7,6};
+        s32 item[8],n=0,k,idx=0;
+        for(k=0;k<8;++k){
             if(sTb->tagPreset!=3&&!Tb_TagSquads()&&(shown[k]==1||shown[k]==2))continue;
-            item[n]=shown[k];col[n]=n%2;row[n]=n/2;++n;
+            if(shown[k]==sTb->tagCur)idx=n;
+            item[n++]=shown[k];
         }
-        item[n]=6;col[n]=1;row[n]=3;++n;
-        Tb_ColumnMove(&sTb->tagCur,item,col,row,n);
+        Ps_Move(&idx,n);
+        sTb->tagCur=item[idx];
     }
     dir=Ps_Side();
     if(sTb->tagPreset!=3&&!Tb_TagSquads()&&(sTb->tagCur==1||sTb->tagCur==2))sTb->tagCur=(pad->gameRepeat&PADG_UP)?0:3;
@@ -1407,15 +1414,79 @@ static void Tb_HubUpdate(s32 live) {
     }
 }
 
+static void Tb_CrossPlayUpdate(s32 live) {
+    Pad *pad = &gPad[0];
+
+    Ps_Prompt(3, "Move");
+    Ps_Prompt(0, "Select");
+    Ps_Prompt(2, "Back");
+    if (!live) {
+        return;
+    }
+    if (pad->gameRepeat & (PADG_LEFT | PADG_RIGHT)) {
+        sTb->cxCur ^= 1;
+        Snd_PlaySe(1, 0);
+    } else if (pad->gameRepeat & (PADG_UP | PADG_DOWN)) {
+        sTb->cxCur ^= 2;
+        Snd_PlaySe(1, 0);
+    }
+    if (pad->gamePressed & (PADG_CROSS | PADG_START)) {
+        Snd_PlaySe(1, 1);
+        sTb->crossplay = 1;
+        Match_SetCrossPlay(1);
+        switch (sTb->cxCur) {
+        case 0: /* Partida Rapida: Celular vs PC */
+            sTb->quickFromTag = 0;
+            sTb->queue = Port_Setting("tbo_queue", 0) == 1;
+            sTb->qkCur = 0;
+            sTb->asked = sTb->frames - 100000;
+            Tb_SetMode(TB_QUICK);
+            break;
+        case 1: /* Criar Sala Privada (X code) */
+            sTb->crCur = CR_OPEN;
+            sTb->createAddress = 0;
+            Tb_SetMode(TB_CREATE);
+            break;
+        case 2: /* Criar Lobby CrossPlay (ate 8 jogadores) */
+            sTb->lbTournamentRequest = 0;
+            Tb_LobbyCreate(1);
+            break;
+        default: /* Entrar por Codigo X */
+            sTb->tagJoin = 0;
+            sTb->code[0] = 0;
+            sTb->codeLen = 0;
+            sTb->keyCol = 0;
+            sTb->keyRow = 0;
+            Tb_SetMode(TB_JOIN);
+            break;
+        }
+    } else if (pad->gamePressed & PADG_TRIANGLE) {
+        Snd_PlaySe(1, 2);
+        sTb->crossplay = 0;
+        Match_SetCrossPlay(0);
+        Tb_SetMode(TB_HUB);
+    }
+}
+
 /* The hub's chosen mode, once the Time Machine has jumped (its sound was played when it was chosen). */
 static void Tb_HubEnter(void) {
     {
+        if (sTb->hubCur != HUB_CROSSPLAY) {
+            sTb->crossplay = 0;
+            Match_SetCrossPlay(0);
+        }
         switch (sTb->hubCur) {
         case HUB_QUICK:
             sTb->quickFromTag=0;sTb->queue=Port_Setting("tbo_queue",0)==1;
             sTb->qkCur = 0; /* (the battles first: Cross searches from either row) */
             sTb->asked = sTb->frames - 100000;
             Tb_SetMode(TB_QUICK);
+            break;
+        case HUB_CROSSPLAY:
+            sTb->crossplay = 1;
+            sTb->cxCur = 0;
+            Match_SetCrossPlay(1);
+            Tb_SetMode(TB_CROSSPLAY);
             break;
         case HUB_CREATE:
             sTb->crCur = CR_OPEN;
@@ -1470,7 +1541,7 @@ static void Tb_RankedStart(void){
     Port_NetSpeedSet(Port_NetSpeedStandard());
     Port_NetRulesSet(0,0,3); // 240-second individual matches
     Port_NetOptions(Port_RollCan()?4:0,-2);
-    Port_LobbyQuickArea("any");Port_RankedSearch(1);
+    Port_LobbyQuickArea("auto");Port_RankedSearch(1);
 #ifdef __ANDROID__
     state=Port_LobbyStartQuick(TB_RANKED_QUEUE); /* (Ranked's own queue: only Ranked players meet there) */
 #else
@@ -1553,7 +1624,7 @@ static void Tb_CreateUpdate(s32 live) {
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
         Tb_SaveChoices();
-        Tb_SetMode(TB_HUB);
+        Tb_SetMode(sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
     }
 }
 
@@ -1749,7 +1820,7 @@ static void Tb_JoinUpdate(s32 live) {
             return;
         } else if (c == 27) { /* Esc: back, as triangle */
             Snd_PlaySe(1, 2);
-            Tb_SetMode(sTb->tagJoin ? TB_TAG : TB_HUB);
+            Tb_SetMode(sTb->tagJoin ? TB_TAG : sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
             return;
         } else if (c == 8) {
             Tb_CodeBack();
@@ -1783,12 +1854,14 @@ static void Tb_JoinUpdate(s32 live) {
         Tb_CodeBack();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(sTb->tagJoin ? TB_TAG : TB_HUB);
+        Tb_SetMode(sTb->tagJoin ? TB_TAG : sTb->crossplay ? TB_CROSSPLAY : TB_HUB);
     }
 }
 
 /* ---------------------------------------------------------------------------------------------- Profile */
 static s32 sTbAllAch; /* the profile showing "All achievements" (tbo_look.inc) */
+static s32 sTbShowCode; /* 1 while the player explicitly revealed their recovery code on the Profile screen */
+static s32 sTbProfTab; /* 0: Overview, 1: Trophies & Medals, 2: Achievements */
 
 static void Tb_ProfileUpdate(s32 live) {
     extern int MenuTranslation_TboLanguage(void);
@@ -1814,6 +1887,21 @@ static void Tb_ProfileUpdate(s32 live) {
     if (!live) {
         return;
     }
+    if (pad->gamePressed & PADG_L1) {
+        Snd_PlaySe(1, 0);
+        sTbProfTab = (sTbProfTab + 2) % 3;
+        return;
+    }
+    if (pad->gamePressed & PADG_R1) {
+        Snd_PlaySe(1, 0);
+        sTbProfTab = (sTbProfTab + 1) % 3;
+        return;
+    }
+    if (pad->gamePressed & PADG_SELECT) {
+        Snd_PlaySe(1, 0);
+        sTbShowCode = !sTbShowCode;
+        return;
+    }
     if (pad->gamePressed & PADG_SQUARE) {
         Snd_PlaySe(1, 1);
         sTbAllAch = 1;
@@ -1829,9 +1917,11 @@ static void Tb_ProfileUpdate(s32 live) {
         Snd_PlaySe(1, 0);
     } else if ((pad->gamePressed & PADG_CROSS) && sTb->prCur == PR_NAME) {
         Snd_PlaySe(1, 1);
+        sTbShowCode = 0;
         Tb_OpenName(0);
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
+        sTbShowCode = 0;
         Tb_SaveChoices();
         Tb_SetMode(TB_HUB);
     }
@@ -3211,30 +3301,26 @@ static void Tb_LobbyPopUpdate(void) {
     sTb->lbPopClose = TB_POP_OUT; /* (it slides out first) */
 }
 
-/* Up (-1) and down (1) on the right side: the rules (the owner's), then the two rows of buttons, and round. */
+/* Up (-1) and down (1) on the rules + vertical stack of up to 4 action buttons. */
 static s32 Tb_LobbyNext(s32 r, s32 dir) {
     s32 owner = sTbLv.owner;
-    s32 row1 = Tb_LobbyAct(2) != 0; /* (a second row of buttons) */
-
+    s32 lastBtn = LB_BTN, k;
+    for (k = 0; k < 4; k++) {
+        if (Tb_LobbyAct(k) != 0) lastBtn = LB_BTN + k;
+    }
     if (dir > 0) {
-        if (r < LB_BTN) {
-            return r + 1; /* (the last rule: to the first button) */
+        if (r < LB_BTN) return r + 1;
+        for (k = r - LB_BTN + 1; k < 4; k++) {
+            if (Tb_LobbyAct(k) != 0) return LB_BTN + k;
         }
-        if (r < LB_BTN + 2) {
-            return row1 ? (Tb_LobbyAct(r - LB_BTN + 2) != 0 ? r + 2 : LB_BTN + 2) : owner ? 0 : r;
-        }
-        return owner ? 0 : r - 2;
+        return owner ? 0 : LB_BTN;
     }
-    if (r == 0) {
-        return row1 ? LB_BTN + 2 : LB_BTN;
+    if (r == 0) return lastBtn;
+    if (r < LB_BTN) return r - 1;
+    for (k = r - LB_BTN - 1; k >= 0; k--) {
+        if (Tb_LobbyAct(k) != 0) return LB_BTN + k;
     }
-    if (r < LB_BTN) {
-        return r - 1;
-    }
-    if (r < LB_BTN + 2) {
-        return owner ? LB_BTN - 1 : row1 ? LB_BTN + 2 : r;
-    }
-    return LB_BTN;
+    return owner ? LB_BTN - 1 : lastBtn;
 }
 
 /* Back from a match (the game was put back to the moment it was asked for): the page as it was, a tournament's
@@ -3394,16 +3480,10 @@ static void Tb_LobbyUpdate(s32 live) {
                 Tb_Note("THE RULES CANNOT CHANGE DURING A MATCH");
             }
         } else if (side != 0) {
-            s32 k = r - LB_BTN;
-
-            if (side < 0 && (k & 1) == 0) {
+            if (side < 0) {
                 sTb->lbCol = 0;
-            } else if (side > 0 && (k & 1) == 0 && Tb_LobbyAct(k + 1) != 0) {
-                sTb->lbRight = r + 1;
-            } else if (side < 0) {
-                sTb->lbRight = r - 1;
+                Snd_PlaySe(1, 0);
             }
-            Snd_PlaySe(1, 0);
         }
     }
     if (pad->gamePressed & PADG_CROSS) {
@@ -4422,6 +4502,11 @@ static char *Tb_Help(void) {
         return "Enter your player name, then choose Done. SQUARE deletes a character; START confirms.";
     case TB_RANKED:
         return "Choose individual or native team battles to earn ranking points.";
+    case TB_CROSSPLAY:
+        return sTb->cxCur == 0 ? "Quick Match pairs Mobile vs PC only on the dedicated CrossPlay server."
+             : sTb->cxCur == 1 ? "Create a private CrossPlay room (X code). Any platform can join."
+             : sTb->cxCur == 2 ? "Open a multiplatform CrossPlay lobby for up to 8 players and spectators."
+                               : "Enter a CrossPlay X code to join a room or lobby on PC or Android.";
     case TB_PROFILE:
         if (sTb->prCur == PR_LANG) {
             return "Choose the language of the online screens. It changes at once.";
@@ -4447,7 +4532,7 @@ static char *Tb_Help(void) {
 }
 
 /* Each page's title (by TB_ mode), as its heading shows it and the screen reader says it. */
-static char *sTbTitle[15] = {"Tenkaichi Budokai Online","New Lobby","Join","Searching","Profile","Profile","Quick Match","Train While Waiting","Tenkaichi Budokai Online","Tag Team","Tag Team Room","Lobby","Join by Address","Tournament","Ranked"};
+static char *sTbTitle[16] = {"Tenkaichi Budokai Online","New Lobby","Join","Searching","Profile","Profile","Quick Match","Train While Waiting","Tenkaichi Budokai Online","Tag Team","Tag Team Room","Lobby","Join by Address","Tournament","Ranked","CrossPlay"};
 
 /* ---- the screen reader (port/src/gs/a11y.c; silent unless the player has it on). The game's own screens are read
    from their state by port/src/a11y_game.c; these pages say what they show themselves: the page's title as it opens,
@@ -5081,46 +5166,180 @@ static void Tb_Touch(void) {
         return;
     }
     sTdBody = 0;
+    /* Global footer Back prompt tap (bottom-right corner) works across all inner screens */
+    if (sTb->mode != TB_HUB && Tb_TouchIn(x, y, 2380.0f, 1110.0f, 2700.0f, 1218.0f)) {
+        gPad[0].gamePressed |= PADG_TRIANGLE;
+        return;
+    }
     switch (sTb->mode) {
-    case TB_PROFILE: /* (Td_Profile: the achievements' shelf opens all of them) */
-        if (!sTbAllAch && Tb_TouchIn(x, y, 1050.0f, 682.0f, 2662.0f, 918.0f)) {
+    case TB_PROFILE: /* (the clean profile, tbo_look.inc Td_Profile: the tabs, Name, Language, the code, the achievements) */
+        if (sTbAllAch) {
+            gPad[0].gamePressed |= PADG_TRIANGLE;
+        } else if (Tb_TouchIn(x, y, 129.0f, 732.0f, 713.0f, 828.0f)) {
+            Tb_TouchPick(&sTb->prCur, PR_NAME);
+        } else if (Tb_TouchIn(x, y, 129.0f, 854.0f, 713.0f, 950.0f)) {
+            Tb_TouchPick(&sTb->prCur, PR_LANG);
+        } else if (Tb_TouchIn(x, y, 900.0f, 30.0f, 1240.0f, 126.0f)) {
+            sTbProfTab = 0;
+            Snd_PlaySe(1, 0);
+        } else if (Tb_TouchIn(x, y, 1250.0f, 30.0f, 1820.0f, 126.0f)) {
+            sTbProfTab = 1;
+            Snd_PlaySe(1, 0);
+        } else if (Tb_TouchIn(x, y, 1830.0f, 30.0f, 2260.0f, 126.0f)) {
+            sTbProfTab = 2;
+            Snd_PlaySe(1, 0);
+        } else if (Tb_TouchIn(x, y, 100.0f, 985.0f, 745.0f, 1095.0f)) {
+            gPad[0].gamePressed |= PADG_SELECT;
+        } else if (sTbProfTab == 2 && Tb_TouchIn(x, y, 800.0f, 150.0f, 2617.0f, 1105.0f)) {
             gPad[0].gamePressed |= PADG_SQUARE;
         }
         break;
-    case TB_HUB: /* (Td_Hub: the seven rows beside Trunks) */
+    case TB_HUB: /* (Td_Hub: the eight rows beside Trunks) */
         for (i = 0; i < HUB_COUNT; i++) {
-            if (Tb_TouchIn(x, y, 40.0f, 260.0f + 126.0f * (f32)i, 1180.0f, 386.0f + 126.0f * (f32)i)) {
+            if (Tb_TouchIn(x, y, 40.0f, 248.0f + 108.0f * (f32)i, 1180.0f, 356.0f + 108.0f * (f32)i)) {
                 Tb_TouchPick(&sTb->hubCur, i);
             }
         }
         break;
+    case TB_CROSSPLAY: /* 2x2 Dual Dimension cards */
+        if (Tb_TouchIn(x, y, 80.0f, 350.0f, 1320.0f, 680.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 0);
+        } else if (Tb_TouchIn(x, y, 1392.0f, 350.0f, 2632.0f, 680.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 1);
+        } else if (Tb_TouchIn(x, y, 80.0f, 715.0f, 1320.0f, 1045.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 2);
+        } else if (Tb_TouchIn(x, y, 1392.0f, 715.0f, 2632.0f, 1045.0f)) {
+            Tb_TouchPick(&sTb->cxCur, 3);
+        }
+        break;
     case TB_RANKED:
-        for (i = 0; i < 3 && !sTb->rankedPage; i++) {
-            if (Tb_TouchIn(x, y, 1260.0f, 380.0f + 125.0f * (f32)i, 2630.0f, 490.0f + 125.0f * (f32)i)) {
-                Tb_TouchPick(&sTb->rankedCur, i);
+        if (!sTb->rankedPage) {
+            for (i = 0; i < 3; i++) {
+                if (Tb_TouchIn(x, y, 1260.0f, 380.0f + 125.0f * (f32)i, 2630.0f, 490.0f + 125.0f * (f32)i)) {
+                    Tb_TouchPick(&sTb->rankedCur, i);
+                }
             }
+        } else if (sTb->rankedPage == 1 && Tb_TouchIn(x, y, 80.0f, 344.0f, 2632.0f, 1064.0f)) {
+            gPad[0].gameRepeat |= (x < Td_X(1356.0f) ? PADG_LEFT : PADG_RIGHT);
         }
         break;
     case TB_CREATE:
         for (i = 0; i < CR_OPEN; i++) {
             if (Tb_TouchIn(x, y, 80.0f, 360.0f + 96.0f * (f32)i, 1560.0f, 444.0f + 96.0f * (f32)i)) {
-                Tb_TouchPick(&sTb->crCur, i);
+                sTb->crCur = i;
+                if (i != CR_ADDR || sTb->createAddress) {
+                    gPad[0].gameRepeat |= (x < Td_X(1180.0f) ? PADG_LEFT : PADG_RIGHT);
+                }
             }
         }
         if (Tb_TouchIn(x, y, 1700.0f, 740.0f, 2570.0f, 852.0f)) {
             Tb_TouchPick(&sTb->crCur, CR_OPEN);
         }
         break;
+    case TB_WAIT:
+        if (!sTb->found && Tb_TouchIn(x, y, 1560.0f, 360.0f, 2632.0f, 1040.0f)) {
+            gPad[0].gamePressed |= PADG_SQUARE;
+        }
+        break;
     case TB_SPAR:
-        if (Tb_TouchIn(x, y, 110.0f, 300.0f, 1150.0f, 430.0f)) {
-            Tb_TouchPick(&sTb->spCur, 0);
-        } else if (Tb_TouchIn(x, y, 110.0f, 460.0f, 1150.0f, 590.0f)) {
-            Tb_TouchPick(&sTb->spCur, 1);
-        } else if (Tb_TouchIn(x, y, 150.0f, 660.0f, 1110.0f, 800.0f)) {
+        if (Tb_TouchIn(x, y, 130.0f, 476.0f, 1430.0f, 586.0f)) {
+            sTb->spCur = 0;
+            gPad[0].gameRepeat |= (x < Td_X(980.0f) ? PADG_LEFT : PADG_RIGHT);
+        } else if (Tb_TouchIn(x, y, 130.0f, 616.0f, 1430.0f, 726.0f)) {
+            sTb->spCur = 1;
+            gPad[0].gameRepeat |= (x < Td_X(980.0f) ? PADG_LEFT : PADG_RIGHT);
+        } else if (Tb_TouchIn(x, y, 130.0f, 780.0f, 1430.0f, 896.0f)) {
             Tb_TouchPick(&sTb->spCur, 2);
         }
         break;
-    case TB_QUICK: { /* the battle's cards: another one is chosen (a step to the right), the chosen one searches */
+    case TB_TAG:
+        if (!sTb->tagSetup) {
+            for (i = 0; i < Tb_TagEntries(); i++) {
+                f32 x0 = 80.0f + 1304.0f * (f32)(i % 2), y0 = 364.0f + 356.0f * (f32)(i / 2);
+                if (Tb_TouchIn(x, y, x0, y0, x0 + 1248.0f, y0 + 316.0f)) {
+                    Tb_TouchPick(&sTb->tagCur, i);
+                }
+            }
+        } else {
+            s32 slot = 0;
+            for (i = 0; i < 8; i++) {
+                if (i == 6) continue;
+                if (sTb->tagPreset != 3 && (i == 1 || i == 2)) continue;
+                if (Tb_TouchIn(x, y, 80.0f, 360.0f + 96.0f * (f32)slot, 1560.0f, 444.0f + 96.0f * (f32)slot)) {
+                    if (i == 7) {
+                        Tb_TouchPick(&sTb->tagCur, i);
+                    } else {
+                        sTb->tagCur = i;
+                        gPad[0].gameRepeat |= (x < Td_X(1180.0f) ? PADG_LEFT : PADG_RIGHT);
+                    }
+                }
+                slot++;
+            }
+            if (Tb_TouchIn(x, y, 1696.0f, 740.0f, 2576.0f, 852.0f)) {
+                Tb_TouchPick(&sTb->tagCur, 6);
+            }
+        }
+        break;
+    case TB_TAG_ROOM:
+        if (!(sTb->tagQuick && Port_TagPhase() < 2) && !sTb->tagChatTyping) {
+            s32 local = !strcmp(Port_TagCode(), "LOCAL0");
+            for (i = 0; i < Port_TagSlots(); i++) {
+                s32 t = Port_TagTeam(i), k = Port_TagTeamIndex(i);
+                f32 x0 = t ? 1392.0f : 80.0f, y0 = 442.0f + sTdTagStep * (f32)k;
+                if (Tb_TouchIn(x, y, x0 + 40.0f, y0, x0 + 1200.0f, y0 + sTdTagStep - 12.0f)) {
+                    sTb->tagRoomAction = 0;
+                    Tb_TouchPick(&sTb->tagRoomCur, i);
+                }
+            }
+            if (Tb_TouchIn(x, y, local ? 740.0f : 1392.0f, 928.0f, local ? 1972.0f : 2632.0f, 1040.0f)) {
+                sTb->tagRoomAction = 1;
+                gPad[0].gamePressed |= PADG_CROSS;
+            }
+        }
+        break;
+    case TB_LOBBY:
+        if (sTbLv.state == 3) {
+            gPad[0].gamePressed |= PADG_CROSS;
+        } else if (sTb->lbChat) {
+            Tb_TouchKeys(x, y, NAME_ROWS, sTbNameKeys[sTb->lower], sTbNameBtn, 4, 340.0f, 420.0f, 212.0f, 70.0f, 16.0f, -1);
+        } else if (sTb->lbPop == LB_POP_MEMBER || sTb->lbPop == LB_POP_LEAVE || sTb->lbPop == LB_POP_CALLOFF) {
+            s32 count = Tb_LobbyPopCount();
+            for (i = 0; i < count; i++) {
+                f32 py = 510.0f + 122.0f * (f32)i;
+                if (Tb_TouchIn(x, y, 696.0f, py, 2016.0f, py + 100.0f)) {
+                    Tb_TouchPick(&sTb->lbPopCur, i);
+                }
+            }
+        } else if (sTbLv.state == 2) {
+            for (i = 0; i < LB_RULES; i++) {
+                if (Tb_TouchIn(x, y, 112.0f, 436.0f + 98.0f * (f32)i, 948.0f, 520.0f + 98.0f * (f32)i)) {
+                    if (sTbLv.owner && sTbLv.phase == 0) {
+                        sTb->lbCol = 1;
+                        sTb->lbRight = i;
+                        gPad[0].gameRepeat |= (x < Td_X(680.0f) ? PADG_LEFT : PADG_RIGHT);
+                    }
+                }
+            }
+            for (i = 0; i < LB_ROWS; i++) {
+                if (Tb_TouchIn(x, y, 1052.0f, 436.0f + 72.0f * (f32)i, 1952.0f, 496.0f + 72.0f * (f32)i)) {
+                    sTb->lbCol = 0;
+                    Tb_TouchPick(&sTb->lbPlace, i);
+                }
+            }
+            for (i = 0; i < 4; i++) {
+                if (Tb_LobbyAct(i) != 0 && Tb_TouchIn(x, y, 2024.0f, 572.0f + 122.0f * (f32)i, 2632.0f, 676.0f + 122.0f * (f32)i)) {
+                    sTb->lbCol = 1;
+                    Tb_TouchPick(&sTb->lbRight, LB_BTN + i);
+                }
+            }
+        }
+        break;
+    case TB_BLOCK:
+        if (Tb_TouchIn(x, y, 996.0f, 804.0f, 1716.0f, 916.0f)) {
+            gPad[0].gamePressed |= PADG_CROSS;
+        }
+        break;
+    case TB_QUICK: { /* tap an unselected card to select it, tap the selected card to search; tap region to cycle */
         s32 n = sTb->quickFromTag ? 3 : 2;
         f32 cw = n == 3 ? 453.0f : 680.0f, gap = n == 3 ? 20.0f : 40.0f;
 
@@ -5128,27 +5347,36 @@ static void Tb_Touch(void) {
             f32 left = 80.0f + (f32)i * (cw + gap);
 
             if (Tb_TouchIn(x, y, left, 380.0f, left + cw, 860.0f)) {
+                s32 want = sTb->quickFromTag ? i + 1 : i;
                 sTb->qkCur = 0;
-                if ((sTb->quickFromTag ? i + 1 : i) == sTb->queue) {
+                if (want == sTb->queue) {
                     gPad[0].gamePressed |= PADG_START;
                 } else {
-                    gPad[0].gamePressed |= PADG_CROSS;
+                    sTb->queue = want;
+                    Snd_PlaySe(1, 0);
                 }
             }
         }
         if (!sTb->quickFromTag && Tb_TouchIn(x, y, 1700.0f, 940.0f, 2490.0f, 1020.0f)) {
-            Tb_TouchPick(&sTb->qkCur, 1);
+            sTb->qkCur = 1;
+            gPad[0].gameRepeat |= (x < Td_X(2095.0f) ? PADG_LEFT : PADG_RIGHT);
         }
         break;
     }
     case TB_JOIN:
-        Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTb->tagJoin ? sTagJoinBtn : sTbJoinBtn, sTb->tagJoin ? 3 : 4, 80.0f, 580.0f, 164.0f, 80.0f, 16.0f, 1);
+        if (!sTb->tagJoin && Tb_TouchIn(x, y, 1800.0f, 480.0f, 2590.0f, 630.0f)) {
+            sTb->keyRow = KEY_ROWS + 1;
+            sTb->keyCol = 0;
+            gPad[0].gamePressed |= PADG_CROSS;
+        } else {
+            Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTb->tagJoin ? sTagJoinBtn : sTbJoinBtn, sTb->tagJoin ? 3 : 4, 80.0f, 580.0f, 164.0f, 80.0f, 16.0f, 1);
+        }
         break;
     case TB_ADDR:
-        Tb_TouchKeys(x, y, ADDR_ROWS, sTbAddrKeys, sTbAddrBtn, 3, 120.0f, 425.0f, 165.0f, 62.0f, 16.0f, -1);
+        Tb_TouchKeys(x, y, ADDR_ROWS, sTbAddrKeys, sTbAddrBtn, 3, 204.0f, 544.0f, 240.0f, 70.0f, 16.0f, -1);
         break;
     case TB_NAME:
-        Tb_TouchKeys(x, y, NAME_ROWS, NAME_PAD_KEYS, NAME_PAD_BTNS, NAME_PAD_NB, 400.0f, 405.0f, 200.0f, 64.0f, 16.0f, -1);
+        Tb_TouchKeys(x, y, NAME_ROWS, NAME_PAD_KEYS, NAME_PAD_BTNS, NAME_PAD_NB, 340.0f, 420.0f, 212.0f, 70.0f, 16.0f, -1);
         break;
     default:
         break;
@@ -5327,6 +5555,9 @@ s32 PortTbo_Run(void) {
         case TB_RANKED:
             Tb_RankedUpdate(live);
             break;
+        case TB_CROSSPLAY:
+            Tb_CrossPlayUpdate(live);
+            break;
         case TB_TAG:
             Tb_TagUpdate(live); break;
         case TB_TAG_ROOM:
@@ -5407,6 +5638,7 @@ s32 PortTbo_Run(void) {
     PortTbo_CommunityBounds(0, 0, 0, 0, 0);
     sceGsSyncPath(0, 0);
     { extern void GsDraw_ScreenScaleFloor(int floor4); GsDraw_ScreenScaleFloor(0); } /* (the player's own resolution again) */
+    { extern void Port_TboFilmFreeOnline(void); Port_TboFilmFreeOnline(); }
     Port_EscQuit(1);
     Port_TextMode(0);
     Tb_WinTerm();
@@ -5414,6 +5646,9 @@ s32 PortTbo_Run(void) {
     if (sTb->train != 2) Port_TagClose();
     if (!sTb->train && (sTb->mode == TB_WAIT || sTb->mode == TB_SPAR)) {
         Port_LobbyCancel();
+    }
+    if (!sTb->train) {
+        Match_SetCrossPlay(0);
     }
     train = sTb->train;
     if (train == 2) { Heap_Free(sTb); sTb = NULL; Dma_ResetBuffers(); return 2; }

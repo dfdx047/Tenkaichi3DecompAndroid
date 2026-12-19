@@ -329,6 +329,11 @@ void EftShot_Start(EftHStartArg *arg) {
         return;
     }
     group = s->task;
+#ifdef PORT
+    if (group == NULL || group->children == NULL) {
+        return;
+    }
+#endif
     s->arg = *arg;
     s->unk40 = 0;
     s->param->life = arg->time * 30.0f;

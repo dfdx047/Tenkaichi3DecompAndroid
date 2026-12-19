@@ -216,6 +216,7 @@ Kaio-ken red|Vermelho Kaio-ken|Rojo Kaio-ken
 %s  (locked)|%s  (travado)|%s  (bloqueado)
 The body's own|O do corpo|El del cuerpo
  (%s aura)| (aura de %s)| (aura de %s)
+ (your aura colour)| (sua cor de aura)| (tu color de aura)
 Too many fighters' shading (16 at most): some parts borrow another's and look off. Fewer hair layers fix it.|Sombras de lutadores demais (máximo 16): algumas peças pegam outra e ficam estranhas. Menos camadas de cabelo resolve.|Demasiadas sombras (máximo 16): algunas piezas toman otra y se ven mal. Menos capas de pelo lo arregla.
 Start editing Costume 2?|Começar a editar o Traje 2?|¿Editar el Traje 2?
 Turn costumes off?|Desligar os trajes?|¿Desactivar los trajes?

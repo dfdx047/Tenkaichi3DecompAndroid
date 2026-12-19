@@ -964,6 +964,7 @@ static void note_put(NoteLog *l, uint32_t tick, uint64_t v) {
         l->v = nv;
         nh = (uint8_t *)realloc(l->has, cap);
         if (nh == NULL) {
+            /* Keep l->cap unchanged so l->has stays in bounds; do not leak nv (already stored in l->v). */
             return;
         }
         memset(nh + l->cap, 0, cap - l->cap);
@@ -2978,7 +2979,7 @@ static void spec_tick(unsigned tick) {
                 said = 1;
                 spec_hold("Waiting for the match...");
             }
-            SDL_DelayNS(500000);
+            net_idle_wait();
         }
         if (said) {
             Port_UiBanner(NULL, 0);
@@ -3605,7 +3606,25 @@ int Port_NetSessionsEnded(void) {
     return sSessionsEnded;
 }
 
+static void net_session_free_logs(void) {
+    free(sLog);
+    sLog = NULL;
+    sLogN = 0;
+    sLogCap = 0;
+    free(sNotesSure.v);
+    free(sNotesSure.has);
+    sNotesSure.v = NULL;
+    sNotesSure.has = NULL;
+    sNotesSure.cap = 0;
+    free(sNotesOwn.v);
+    free(sNotesOwn.has);
+    sNotesOwn.v = NULL;
+    sNotesOwn.has = NULL;
+    sNotesOwn.cap = 0;
+}
+
 void Port_NetSessionEnd(void) {
+    net_session_free_logs();
     sSessionsEnded++;
 #ifdef __ANDROID__
     Bt4Profile_SessionEnd();
@@ -3649,7 +3668,9 @@ void Port_NetLeave(void) {
        the line, or by this player's own choice */
     Bt4Profile_Left(sByeWhy == BYE_APART || sGone == 2 ? -1 : sByeWhy == BYE_LOST || sGone == 1 ? 0 : 1);
 #endif
-    Port_RankedDisconnected(sByeWhy == BYE_LOST || (sGone == 1 && sByeHeard != BYE_LOST));
+    /* If the peer timed out (BYE_LOST) or disconnected unexpectedly (sGone == 1), report peerGone = 1 so the
+       victim can receive the verified timeout-forfeit win instead of silently getting 0 points. */
+    Port_RankedDisconnected(sByeWhy == BYE_LOST || sGone == 1);
     PortVoice_Leave(1);sVoiceRoomKeyKnown=0;sVoiceRoomKeySent=0;memset(sVoiceRoomKey,0,sizeof(sVoiceRoomKey));
     fprintf(stderr, "bt3: net: the session has ended\n");
     Lobby_SessionLeaving(); /* (a lobby's owner: everyone back to the lobby, before the goodbyes) */

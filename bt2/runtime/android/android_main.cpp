@@ -437,6 +437,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* ar
     }
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_GameActivity_nativeSetOnlineBackground(JNIEnv*,jobject,jboolean) {
+    // BT2 handles backgrounding through SDL lifecycle events; exported so GameActivity's base onResume/onPause JNI call resolves cleanly.
+}
 // ---- The on-screen controller (com.dfdx047.dragonrage.engine.TouchBridge).
 extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeSetPad(JNIEnv*,jclass,jint buttons,jint lx,jint ly,jint rx,jint ry) {
     TouchPad::set(unsigned(buttons),lx,ly,rx,ry);

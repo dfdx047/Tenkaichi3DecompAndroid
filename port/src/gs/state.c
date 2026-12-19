@@ -809,6 +809,8 @@ static uint32_t *sDirty;           /* global page numbers written since the last
 static volatile uint32_t sDirtyCount;
 static volatile uint8_t *sDirtyMark; /* per global page: in sDirty already */
 static uint32_t *sStamp;           /* per global page: the save whose list holds it already */
+static uint32_t *sRollSeen;        /* per global page: deduplication stamp during roll_back */
+static uint32_t sRollSeenGen;
 static uint32_t sArenaPages;       /* pages of the block region in use at the last collect */
 /* Hot pages. A page written at nearly every blank (in a fight of many fighters, hundreds of them) cost each blank a
    write fault (the signal goes through Android's signal chain: several system calls) and two mprotect calls. A page
@@ -1238,6 +1240,8 @@ static void track_start(void) {
     sDirty = malloc(sizeof(uint32_t) * sTrackPages);
     sDirtyMark = calloc(1, sTrackPages);
     sStamp = calloc(sizeof(uint32_t), sTrackPages);
+    sRollSeen = calloc(sizeof(uint32_t), sTrackPages);
+    sRollSeenGen = 0;
     if (sHotOn < 0) {
         sHotOn = getenv("BT3_ROLL_HOT") == NULL || atoi(getenv("BT3_ROLL_HOT")) != 0;
     }
@@ -1279,6 +1283,57 @@ static void track_start(void) {
     }
 #endif
     sTracking = 1;
+}
+
+static void shadow_free(void *p, size_t size) {
+    if (p == NULL) {
+        return;
+    }
+#ifdef _WIN32
+    (void)size;
+    VirtualFree(p, 0, MEM_RELEASE);
+#else
+    munmap(p, size);
+#endif
+}
+
+/* Stops write tracking, restores full RW permissions and original signal handlers, and releases shadow memory. */
+static void track_stop(void) {
+    int t;
+    if (!sTracking) {
+        return;
+    }
+    sTracking = 0;
+#ifndef _WIN32
+    if (sTracks > 0 && sTrack[0].base != NULL && sTrack[0].pages != 0) {
+        mprotect(sTrack[0].base, (size_t)sTrack[0].pages * PG, PROT_READ | PROT_WRITE);
+    }
+    if (sTracks > 1 && sTrack[1].base != NULL && sArenaPages != 0) {
+        mprotect(sTrack[1].base, (size_t)sArenaPages * PG, PROT_READ | PROT_WRITE);
+    }
+    sigaction(SIGSEGV, &sOldSegv, NULL);
+#ifdef __APPLE__
+    sigaction(SIGBUS, &sOldBus, NULL);
+#endif
+#endif
+    for (t = 0; t < sTracks; t++) {
+        shadow_free(sTrack[t].shadow, (size_t)sTrack[t].pages * PG);
+        sTrack[t].shadow = NULL;
+    }
+    free(sDirty); sDirty = NULL;
+    free((void *)sDirtyMark); sDirtyMark = NULL;
+    free(sStamp); sStamp = NULL;
+    free(sRollSeen); sRollSeen = NULL;
+    free(sHot); sHot = NULL;
+    free(sHotMark); sHotMark = NULL;
+    free(sStreak); sStreak = NULL;
+    free(sLastSave); sLastSave = NULL;
+    sDirtyCount = 0;
+    sHotCount = 0;
+    sTracks = 0;
+    sTrackPages = 0;
+    sArenaPages = 0;
+    sRollSeenGen = 0;
 }
 
 /* The pages written since the last collect, into sDirty (each once). Returns how many. */
@@ -1341,27 +1396,31 @@ static int cmp_u32(const void *a, const void *b);
 static void dirty_rearm(void) {
     uint32_t i, n = sDirtyCount;
 #ifndef _WIN32
-    /* read-only again, neighbours in one call (the list is in the order of the writes: sort it first) */
-    uint32_t j;
-    qsort(sDirty, n, sizeof(sDirty[0]), cmp_u32);
-    for (i = 0; i < n; i = j) {
-        uint8_t *sh, *m;
-        int second;
-        if (sHotMark != NULL && sHotMark[sDirty[i]]) { /* (a hot page stays writable) */
-            j = i + 1;
+    /* Filter out hot pages before sorting: hot pages stay writable and never need mprotect or qsort. */
+    uint32_t j, cold = 0;
+    for (i = 0; i < n; i++) {
+        uint32_t p = sDirty[i];
+        sDirtyMark[p] = 0;
+        if (sHotMark != NULL && sHotMark[p]) {
             continue;
         }
-        m = page_at(sDirty[i], &sh);
-        second = sDirty[i] >= sTrack[1].first && sTracks > 1;
-        for (j = i + 1; j < n && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second &&
-                        !(sHotMark != NULL && sHotMark[sDirty[j]]); j++) {
+        sDirty[cold++] = p;
+    }
+    if (cold > 1) {
+        qsort(sDirty, cold, sizeof(sDirty[0]), cmp_u32);
+    }
+    for (i = 0; i < cold; i = j) {
+        uint8_t *sh, *m = page_at(sDirty[i], &sh);
+        int second = sDirty[i] >= sTrack[1].first && sTracks > 1;
+        for (j = i + 1; j < cold && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second; j++) {
         }
         mprotect(m, (size_t)(j - i) * PG, PROT_READ);
     }
-#endif
+#else
     for (i = 0; i < n; i++) {
         sDirtyMark[sDirty[i]] = 0;
     }
+#endif
     sDirtyCount = 0;
 }
 
@@ -1477,21 +1536,58 @@ static void roll_back(int k) {
         fprintf(stderr, "bt3: state: asked to go back %d saves, the ring holds %d\n", k, sRolls);
         exit(2);
     }
-    /* what was written since the newest save: back from the shadow (the pages stay noted as written) */
-    n = dirty_collect();
-    for (i = 0; i < n; i++) {
-        uint8_t *sh, *m = page_at(sDirty[i], &sh);
-        touch_page(sDirty[i]);
-        memcpy(m, sh, PG);
-    }
-    /* then each save's own pages, from the one before the newest down to the target */
-    for (j = sRolls - 2; j >= target; j--) {
-        r = sRoll[j];
-        for (i = 0; i < r->n; i++) {
-            uint8_t *sh, *m = page_at(r->pg[i], &sh);
-            touch_page(r->pg[i]);
-            memcpy(m, r->data + (size_t)i * PG, PG);
-            memcpy(sh, r->data + (size_t)i * PG, PG);
+    if (sRollSeen != NULL) {
+        /* Restore from target forward (earliest pre-image wins), deduplicating pages so each hot page is
+           copied at most once instead of once per save in the rollback window. */
+        if (++sRollSeenGen == 0) {
+            memset(sRollSeen, 0, sizeof(uint32_t) * sTrackPages);
+            sRollSeenGen = 1;
+        }
+        for (j = target; j <= sRolls - 2; j++) {
+            r = sRoll[j];
+            for (i = 0; i < r->n; i++) {
+                uint32_t p = r->pg[i];
+                if (sRollSeen[p] == sRollSeenGen) {
+                    continue;
+                }
+                sRollSeen[p] = sRollSeenGen;
+                {
+                    uint8_t *sh, *m = page_at(p, &sh);
+                    touch_page(p);
+                    memcpy(m, r->data + (size_t)i * PG, PG);
+                    memcpy(sh, r->data + (size_t)i * PG, PG);
+                }
+            }
+        }
+        /* Pages written since the newest save that were not already restored from an older save: back from shadow. */
+        n = dirty_collect();
+        for (i = 0; i < n; i++) {
+            uint32_t p = sDirty[i];
+            if (sRollSeen[p] == sRollSeenGen) {
+                continue;
+            }
+            {
+                uint8_t *sh, *m = page_at(p, &sh);
+                touch_page(p);
+                memcpy(m, sh, PG);
+            }
+        }
+    } else {
+        /* Fallback when sRollSeen could not be allocated. */
+        n = dirty_collect();
+        for (i = 0; i < n; i++) {
+            uint8_t *sh, *m = page_at(sDirty[i], &sh);
+            touch_page(sDirty[i]);
+            memcpy(m, sh, PG);
+        }
+        for (j = sRolls - 2; j >= target; j--) {
+            r = sRoll[j];
+            for (i = 0; i < r->n; i++) {
+                uint8_t *sh, *m = page_at(r->pg[i], &sh);
+                touch_page(r->pg[i]);
+                memcpy(m, r->data + (size_t)i * PG, PG);
+                memcpy(sh, r->data + (size_t)i * PG, PG);
+            }
         }
     }
     r = sRoll[target];
@@ -1531,6 +1627,18 @@ void Port_RollForget(void) {
             r->n = 0;
         }
     }
+}
+
+void Port_RollRelease(void) {
+    int i;
+    sRolls = 0;
+    for (i = 0; i < ROLL_MAX; i++) {
+        if (sRoll[i] != NULL) {
+            roll_free(sRoll[i]);
+            sRoll[i] = NULL;
+        }
+    }
+    track_stop();
 }
 
 /* For online play (gs/net.c). */
@@ -1787,6 +1895,7 @@ void Port_SessionReturn(void) {
     extern void PortCharSel_Abandon(void);
 
     Port_NetSessionEnd();
+    Port_RollRelease();
     PortCharSel_Abandon(); /* (left in the middle of a character select: its End will not run) */
     state_load(&sOwn);
 }
@@ -1795,6 +1904,7 @@ int Port_RollCan(void) { return 0; }
 int Port_RollSave(void) { return 0; }
 void Port_RollBack(int k) { (void)k; }
 void Port_RollForget(void) {}
+void Port_RollRelease(void) {}
 void Port_StateTouch(void *p, unsigned long n) { (void)p; (void)n; }
 volatile int gPortNetWindowClose;
 void Port_SyncTest(unsigned vblank) { (void)vblank; }

@@ -63,7 +63,7 @@ static s32 Zf_At(void) { /* the box the focus is on: the one whose middle is nea
 
 /* tap: the screen's own function for a finger at a place. */
 static void Zf_Filter(Pad *pad, void (*tap)(f32, f32)) {
-    u32 hit = pad->gamePressed, step = hit;
+    u32 hit = pad->gamePressed, step = pad->gameRepeat;
     u32 all = PADG_UP | PADG_UP2 | PADG_DOWN | PADG_DOWN2 | PADG_LEFT | PADG_LEFT2 | PADG_RIGHT | PADG_RIGHT2 | PADG_CROSS | PADG_TRIANGLE | PADG_CIRCLE;
     s32 at, i, dx = 0, dy = 0, to = -1;
     f32 best = 1.0e9f;

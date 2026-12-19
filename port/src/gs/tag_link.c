@@ -263,14 +263,20 @@ static int is_relay(const TlAddr *a) {
 }
 #ifdef __ANDROID__
 #include <jni.h>
+static SDL_SpinLock sJniLock;
 static jobject sAct;
 static jmethodID sROpen, sRSend, sRRecv, sRClose;
 static JNIEnv *relay_env(void) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    if (env != NULL && sAct == NULL) {
+    if (env == NULL) {
+        return NULL;
+    }
+    SDL_LockSpinlock(&sJniLock);
+    if (sAct == NULL) {
         jobject act = (jobject)SDL_GetAndroidActivity();
         jclass cls;
         if (act == NULL) {
+            SDL_UnlockSpinlock(&sJniLock);
             return NULL;
         }
         cls = (*env)->GetObjectClass(env, act);
@@ -282,12 +288,14 @@ static JNIEnv *relay_env(void) {
             (*env)->ExceptionClear(env);
             (*env)->DeleteLocalRef(env, cls);
             (*env)->DeleteLocalRef(env, act);
+            SDL_UnlockSpinlock(&sJniLock);
             return NULL;
         }
         sAct = (*env)->NewGlobalRef(env, act);
         (*env)->DeleteLocalRef(env, cls);
         (*env)->DeleteLocalRef(env, act);
     }
+    SDL_UnlockSpinlock(&sJniLock);
     return sAct != NULL ? env : NULL;
 }
 static int relay_open(const char *url) {
@@ -1423,7 +1431,11 @@ static int start(int hosting, const char *code, const char *name, int version, i
     TagLink_Stop();
     if (L.lock == NULL) {
         L.lock = SDL_CreateMutex();
+    }
+    if (sAllocLock == NULL) {
         sAllocLock = SDL_CreateMutex();
+    }
+    if (sRelayOpenLock == NULL) {
         sRelayOpenLock = SDL_CreateMutex();
     }
     if (!service_url()) {
@@ -1494,6 +1506,10 @@ static int start(int hosting, const char *code, const char *name, int version, i
     {
         ServiceArgs *a = (ServiceArgs *)SDL_calloc(1, sizeof(ServiceArgs));
         if (a == NULL) {
+            if (L.sock >= 0) { closesocket(L.sock); L.sock = -1; }
+            if (L.sock6 >= 0) { closesocket(L.sock6); L.sock6 = -1; }
+            L.active = L.hosting = L.codeReady = 0;
+            SDL_SetAtomicInt(&L.busy, 0);
             return 0;
         }
         a->gen = SDL_GetAtomicInt(&L.gen);
@@ -1509,7 +1525,13 @@ static int start(int hosting, const char *code, const char *name, int version, i
             sService = NULL;
             SDL_SetAtomicInt(&L.busy, 0);
             SDL_UnlockMutex(L.lock);
+            if (L.sock >= 0) { closesocket(L.sock); L.sock = -1; }
+            if (L.sock6 >= 0) { closesocket(L.sock6); L.sock6 = -1; }
+            L.active = 0;
             SDL_free(a);
+            if (L.sock >= 0) { closesocket(L.sock); L.sock = -1; }
+            if (L.sock6 >= 0) { closesocket(L.sock6); L.sock6 = -1; }
+            L.active = L.hosting = L.codeReady = 0;
             return 0;
         }
         SDL_DetachThread(L.thread); /* (it ends by itself when the room's number changes: TagLink_Stop) */
@@ -1552,8 +1574,14 @@ void TagLink_Stop(void) {
                 send_packet(&L.conn[i], T_FIN, 0, NULL, 0, NULL);
             }
         }
+        if (sAllocLock != NULL) {
+            SDL_LockMutex(sAllocLock);
+        }
         if (Relay_Active()) {
             Relay_Close(L.sock);
+        }
+        if (sAllocLock != NULL) {
+            SDL_UnlockMutex(sAllocLock);
         }
         if (!handed) {
             closesocket(L.sock);
@@ -1907,4 +1935,10 @@ void TagQuick_Clear(void) {
     SDL_LockMutex(Q.lock);
     SDL_memset(&Q.st, 0, sizeof(Q.st));
     SDL_UnlockMutex(Q.lock);
+}
+
+int TagLink_Sockets(int *s4, int *s6) {
+    if (s4) *s4 = L.active ? (int)L.sock : -1;
+    if (s6) *s6 = L.active ? (int)L.sock6 : -1;
+    return L.active;
 }
