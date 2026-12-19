@@ -144,7 +144,7 @@ private class MenuValues(private val file: () -> EngineSettings) {
     companion object {
         val KEYS = listOf(
             "scale4", "aspect_milli", "filter", "smooth_2d", "texture_pack", "texture_count", "gpu_api", "running_gl",
-            "frag_depth", "interp", "zero_fg", "present", "meter", "fx_off", "tag_lite", "glow", "glare",
+            "frag_depth", "interp", "zero_fg", "zero_fg_profile", "camera_style", "present", "meter", "fx_off", "tag_lite", "glow", "glare",
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
             "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained", "frame_skip",
@@ -460,18 +460,6 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
         ) { v.set("frag_depth", if (it) 1 else 0) }
 
         if (!gl) {
-            CompactDivider()
-            CompactChoice(
-                title = l.t("Smooth motion", "Movimento suave", "Movimiento suave"),
-                subtitle = l.t("Interpolates 3D motion without changing fight physics.", "Interpola o 3D sem alterar a física da luta.", "Interpola el 3D sin cambiar la física."),
-                options = listOf("30" to 0, "60" to 1, "120" to 2, "240" to 3),
-                selected = v.get("interp", 0).coerceIn(0, 3),
-            ) {
-                v.set("interp", it)
-                if (it > 0) v.set("zero_fg", 0)
-                (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(it, if (it > 0) 0 else v.get("zero_fg", 0))) }
-            }
-
             if (!online) {
                 CompactDivider()
                 val curFg = v.get("zero_fg", 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 }
@@ -479,11 +467,19 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
                     title = "Frame Gen (ZeroFG)",
                     options = listOf(l.t("Off", "Off", "Off") to 0, "2x" to 2, "3x" to 3, "4x" to 4),
                     selected = curFg,
-                    subtitle = l.t("Vulkan frame gen · offline only, exclusive with Smooth.", "Geração de quadros Vulkan · só offline.", "Generación de cuadros Vulkan · solo offline."),
+                    subtitle = l.t("Vulkan frame generation · offline only.", "Geração de quadros Vulkan · só offline.", "Generación de cuadros Vulkan · solo offline."),
                 ) {
                     v.set("zero_fg", it)
                     if (it > 0) v.set("interp", 0)
-                    (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(if (it > 0) 0 else v.get("interp", 0), it)) }
+                    (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(0, it)) }
+                }
+                if (curFg >= 2) {
+                    CompactDivider()
+                    CompactChoice(
+                        title = l.t("ZeroFG Profile", "Perfil ZeroFG", "Perfil ZeroFG"),
+                        options = listOf(l.t("Perf", "Desemp.", "Rend.") to 0, l.t("Balanced", "Equil.", "Equil.") to 1, l.t("Quality", "Qualid.", "Calidad") to 2),
+                        selected = v.get("zero_fg_profile", 1).coerceIn(0, 2),
+                    ) { v.set("zero_fg_profile", it) }
                 }
             }
 
@@ -678,6 +674,13 @@ private fun InterfaceTab(l: OverlayLang, v: MenuValues, bt4: Boolean, closeMenu:
             options = listOf(l.t("Original", "Original", "Original") to 0, "Sparking! ZERO" to 1, "BT3 Rebuild" to 2),
             selected = v.get("hud_style", 1).coerceIn(0, 2),
         ) { v.set("hud_style", it) }
+        CompactDivider()
+        CompactChoice(
+            title = l.t("Battle camera", "Câmera de batalha", "Cámara de batalla"),
+            subtitle = l.t("Original PS2 vs wider Sparking! ZERO framing.", "Original PS2 vs câmera afastada Sparking! ZERO.", "Original PS2 vs cámara amplia Sparking! ZERO."),
+            options = listOf(l.t("Original", "Original", "Original") to 0, "Sparking! ZERO" to 1),
+            selected = v.get("camera_style", 0).coerceIn(0, 1),
+        ) { v.set("camera_style", it) }
         CompactDivider()
         CompactChoice(
             title = l.t("Character select style", "Seleção de personagens", "Selección de personajes"),

@@ -1287,7 +1287,7 @@ static int load_one(const char *folder) {
     memset(in, 0, sizeof(*in));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
-    in->enabled = strcmp(folder, "modern_hud") == 0 ? 1 : 0; /* modern_hud active by default across all modes; still toggleable in Mods */
+    in->enabled = (strcmp(folder, "modern_hud") == 0 || strcmp(folder, "modern_camera") == 0) ? 1 : 0; /* modern_hud & modern_camera active by default; style 0 leaves original intact */
     snprintf(path, sizeof(path), "%s/%s/mod.lua", Mods_Folder(), folder);
     text = read_file(path, &size);
     if (text == NULL) {

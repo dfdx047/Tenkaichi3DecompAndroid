@@ -180,22 +180,15 @@ fun Bt2GraphicsScreen(vm: Bt2ViewModel) {
                     vm.updateRenderer { it.copy(preciseDepth = on) }
                 }
                 if (!rv.openGl) {
-                    Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
-                    ChipRow(
-                        options = listOf(stringResource(R.string.off) to 0, "60" to 1, "120" to 2, "240" to 3),
-                        selected = rv.smoothMotion.coerceIn(0, 3),
-                        exact = true,
-                    ) { m ->
-                        vm.updateRenderer { it.copy(smoothMotion = m, zeroFg = if (m > 0) 0 else it.zeroFg) }
-                    }
                     Text(stringResource(R.string.zerofg_title), style = MaterialTheme.typography.titleSmall)
                     ChipRow(
-                        options = listOf(stringResource(R.string.off) to 0, "2x" to 2, "3x" to 3, "4x" to 4),
+                        options = listOf(stringResource(R.string.off) to 0, "2x (60)" to 2, "3x (90)" to 3, "4x (120)" to 4),
                         selected = if (rv.zeroFg in listOf(0, 2, 3, 4)) rv.zeroFg else 0,
                         exact = true,
                     ) { fg ->
-                        vm.updateRenderer { it.copy(zeroFg = fg, smoothMotion = if (fg > 0) 0 else it.smoothMotion) }
+                        vm.updateRenderer { it.copy(zeroFg = fg, smoothMotion = 0) }
                     }
+                    com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
                 }
                 Text(stringResource(R.string.bt2_set_present), style = MaterialTheme.typography.titleSmall)
                 ChipRow(

@@ -3596,6 +3596,7 @@ int GsGpu_Init(void) {
  * picture is shown at all. */
 int gsInterp = -1;
 int gsZeroFg = -1;
+int gsZeroFgProfile = 1; /* 0 Performance, 1 Balanced, 2 Quality */
 static uint32_t sInterpBlkView[MAX_VU_UNIFORMS], sInterpPrevBlkView[MAX_VU_UNIFORMS]; /* the view each block is drawn in (a number made of its draws' scissor rectangle) */
 static float sInterpPrevRep[MAX_VU_UNIFORMS][3];
 static uint8_t sInterpFollow[MAX_VU_UNIFORMS]; /* the block is scenery that goes with the camera (the far backdrop) */
@@ -5828,6 +5829,16 @@ static void interp_cost(uint64_t ns) {
        the next tick beside them; 70% was the one-thread budget and cut a Galaxy S22 to 30 pictures a second for ~50 s
        at 100% speed (a picture in 11.7 ms, 1.1.0). */
     uint64_t budget = gsOnRenderThread ? 33366700ull * 9 / 10 : 33366700ull * 7 / 10;
+    unsigned lateLim = 30;
+    if (gsZeroFg >= 2) {
+        if (gsZeroFgProfile == 0) { /* Performance: tighter budget, faster step-down to hold 100% speed on Mali/entry GPUs */
+            budget = gsOnRenderThread ? 33366700ull * 70 / 100 : 33366700ull * 58 / 100;
+            lateLim = 12;
+        } else if (gsZeroFgProfile == 2) { /* Quality: generous budget to keep 2x/3x/4x through bursts & specials */
+            budget = gsOnRenderThread ? 33366700ull * 96 / 100 : 33366700ull * 84 / 100;
+            lateLim = 60;
+        }
+    }
 
     {   /* Not the first pictures of a run: they create the pipelines and load what the first screens need, and
            took long enough on any machine to switch the in-between pictures off for a moment and say so (seen in
@@ -5853,7 +5864,7 @@ static void interp_cost(uint64_t ns) {
         sInterpCap /= 2;
     }
     sInterpLate = sInterpCap > 1 && Port_PaceBehindUs() > (int)(Port_BlankNs() / 1000ull) ? sInterpLate + 1 : 0;
-    if (sInterpLate >= 30) {
+    if (sInterpLate >= lateLim) {
         sInterpCap /= 2;
         sInterpLate = 0;
     }
@@ -6202,6 +6213,8 @@ void GsGpu_FrameEnd(void) {
             gsInterp = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
             gsZeroFg = Port_Setting("zero_fg", 0);
             if (gsZeroFg != 2 && gsZeroFg != 3 && gsZeroFg != 4) gsZeroFg = 0;
+            gsZeroFgProfile = Port_Setting("zero_fg_profile", 1);
+            if (gsZeroFgProfile < 0 || gsZeroFgProfile > 2) gsZeroFgProfile = 1;
             if (gsZeroFg >= 2) gsInterp = 0;
         }
         if (interp_active() && sInterpPrev == NULL) {

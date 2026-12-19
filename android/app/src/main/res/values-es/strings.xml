@@ -483,6 +483,16 @@
     <string name="hud_style_sz_text">Barras inclinadas modernas con aura Full Power.</string>
     <string name="hud_style_rebuild">BT3 Rebuild</string>
     <string name="hud_style_rebuild_text">Timer hexagonal metálico, HP fino y 5 bloques de Ki.</string>
+    <string name="zerofg_mult_title">Multiplicador</string>
+    <string name="zerofg_profile_title">Perfil de calidad</string>
+    <string name="zerofg_prof_perf">Rendimiento</string>
+    <string name="zerofg_prof_bal">Equilibrado</string>
+    <string name="zerofg_prof_qual">Calidad</string>
+    <string name="camera_visual_title">Cámara y Visuales de Batalla</string>
+    <string name="camera_style_title">Cámara de batalla</string>
+    <string name="camera_original">Original</string>
+    <string name="camera_sz">Sparking! ZERO</string>
+    <string name="camera_style_hint">Sparking! ZERO aleja la cámara para mayor visión de la arena, manteniendo lock-on, especiales y colisión del escenario.</string>
     <string name="select_style_text">Para BT3 y el Tag Team. Se aplica la próxima vez que abras el juego; puedes cambiarla en Ajustes.</string>
     <string name="select_new_text_bt4">Cuadrícula, luchador 3D grande bajando del cielo, Ver equipo, en grafito y plata.</string>
     <string name="select_style_text_bt4">Para Budokai Tenkaichi 4. Cada jugador ve la que eligió: en línea, el otro puede usar la otra y nada cambia para él. Se aplica la próxima vez que abras el juego.</string>

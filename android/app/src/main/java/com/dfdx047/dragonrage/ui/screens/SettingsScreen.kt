@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -121,6 +122,56 @@ fun GraphicsScreen(vm: AppViewModel) {
             )
         }
 
+        SectionCard(stringResource(R.string.zerofg_title), Icons.Rounded.Speed, accent = Dbz.KiBlue) {
+            val curFg = get(EngineSettings.ZERO_FG, 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 }
+            Text(stringResource(R.string.zerofg_mult_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(stringResource(R.string.off) to 0, "2x (60)" to 2, "3x (90)" to 3, "4x (120)" to 4),
+                selected = curFg,
+                exact = true,
+                onSelect = {
+                    vm.setting(EngineSettings.ZERO_FG, it)
+                    if (it > 0) vm.setting(EngineSettings.INTERP, 0)
+                },
+            )
+            Text(stringResource(R.string.zerofg_profile_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.zerofg_prof_perf) to 0,
+                    stringResource(R.string.zerofg_prof_bal) to 1,
+                    stringResource(R.string.zerofg_prof_qual) to 2,
+                ),
+                selected = get(EngineSettings.ZERO_FG_PROFILE, 1).coerceIn(0, 2),
+                exact = true,
+                onSelect = { vm.setting(EngineSettings.ZERO_FG_PROFILE, it) },
+            )
+            Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
+        }
+
+        SectionCard(stringResource(R.string.camera_visual_title), Icons.Rounded.Videocam, accent = Dbz.SaiyanGold) {
+            Text(stringResource(R.string.camera_style_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.camera_original) to 0,
+                    stringResource(R.string.camera_sz) to 1,
+                ),
+                selected = get(EngineSettings.CAMERA_STYLE, 0).coerceIn(0, 1),
+                exact = true,
+                onSelect = { vm.setting(EngineSettings.CAMERA_STYLE, it) },
+            )
+            Hint(stringResource(R.string.camera_style_hint), stringResource(R.string.camera_style_title))
+            if (bt3) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ToggleRow(
+                    stringResource(R.string.stage_select_new),
+                    stringResource(R.string.stage_select_new_text),
+                    get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
+                ) {
+                    vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
+                }
+            }
+        }
+
         SectionCard(stringResource(R.string.video), Icons.Rounded.Tv) {
             val steps = EngineSettings.SCALE_STEPS
             val q = get(EngineSettings.SCALE4, 0).takeIf { it > 0 } ?: (get(EngineSettings.SCALE, EngineSettings.SCALE_DEFAULT) * 4)
@@ -198,20 +249,6 @@ fun GraphicsScreen(vm: AppViewModel) {
             ToggleRow(stringResource(R.string.lite), stringResource(R.string.help_lite), get(EngineSettings.LITE, 0) != 0) {
                 vm.setLite(it)
             }
-            Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
-            ChipRow(
-                options = listOf(stringResource(R.string.off) to 0, "60" to 1, "120" to 2, "240" to 3),
-                selected = get(EngineSettings.INTERP, 0).coerceIn(0, 3),
-                onSelect = { vm.setting(EngineSettings.INTERP, it) },
-            )
-            Hint(stringResource(R.string.help_interp), stringResource(R.string.fps60))
-            Text(stringResource(R.string.zerofg_title), style = MaterialTheme.typography.titleSmall)
-            ChipRow(
-                options = listOf(stringResource(R.string.off) to 0, "2x" to 2, "3x" to 3, "4x" to 4),
-                selected = get(EngineSettings.ZERO_FG, 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 },
-                onSelect = { vm.setting(EngineSettings.ZERO_FG, it) },
-            )
-            Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
             ToggleRow(stringResource(R.string.frame_skip), stringResource(R.string.frame_skip_text), get(EngineSettings.FRAME_SKIP, 1) != 0) {
                 vm.setting(EngineSettings.FRAME_SKIP, if (it) 1 else 0)
             }
@@ -255,24 +292,6 @@ fun GraphicsScreen(vm: AppViewModel) {
             }
             val glow = get(EngineSettings.GLOW, EngineSettings.GLOW_DEFAULT)
             StepSlider(stringResource(R.string.glow_strength), { "${it * 10}%" }, glow / 10, 0..20) { vm.setting(EngineSettings.GLOW, it * 10) }
-        }
-
-        if (bt3 || vm.game == com.dfdx047.dragonrage.data.Game.BT4) { // (the new select: BT3 and the Tag Team; BT4's own, select_classic in its bt4/ settings)
-            SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
-                val bt4 = vm.game == com.dfdx047.dragonrage.data.Game.BT4
-                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0).coerceIn(0, 2), { vm.setting(EngineSettings.SELECT_CLASSIC, it) }, bt4 = bt4)
-                Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
-                if (!bt4) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ToggleRow(
-                        stringResource(R.string.stage_select_new),
-                        stringResource(R.string.stage_select_new_text),
-                        get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
-                    ) {
-                        vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
-                    }
-                }
-            }
         }
     }
 }

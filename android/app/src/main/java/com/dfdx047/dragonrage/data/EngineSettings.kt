@@ -98,7 +98,9 @@ class EngineSettings(private val file: File) {
         const val ADPF = "adpf"                   // the system's performance hints (Android 13+): 1 on (default), 0 off
         const val SUSTAINED = "dr_sustained"      // Android's sustained performance mode for the game's window: 1 on
         const val INTERP = "interp"               // smooth motion: 0 off, 1 60, 2 120, 3 240 pictures a second (the engine's)
-        const val ZERO_FG = "zero_fg"             // ZeroFG 1.2 Vulkan frame generation (offline only): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
+        const val ZERO_FG = "zero_fg"             // ZeroFG 2.0 Vulkan frame generation (offline only): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
+        const val ZERO_FG_PROFILE = "zero_fg_profile" // ZeroFG profile: 0 Performance, 1 Balanced (default), 2 Quality
+        const val CAMERA_STYLE = "camera_style"   // Battle camera: 0 Original PS2, 1 Sparking! ZERO (wider)
         const val PRESENT = "present"             // present mode: 0 automatic, 1 vsync (FIFO), 2 mailbox, 3 immediate
         const val GPU_API = "gpu_api"             // the engine's renderer: 0 Vulkan, 1 OpenGL ES 3.2 (written from RENDERER)
         const val RENDERER = "dr_renderer"        // the player's choice: 0 automatic (OpenGL ES for Mali), 1 Vulkan, 2 OpenGL ES

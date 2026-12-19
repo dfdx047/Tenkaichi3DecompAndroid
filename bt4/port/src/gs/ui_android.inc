@@ -853,6 +853,8 @@ static void nm_snapshot(void) {
     nm_put("frag_depth", gGsFragDepth);
     nm_put("interp", gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp);
     nm_put("zero_fg", Port_NetActive() ? 0 : Port_Setting("zero_fg", 0));
+    nm_put("zero_fg_profile", Port_Setting("zero_fg_profile", 1));
+    nm_put("camera_style", Port_Setting("camera_style", 0));
     nm_put("present", sGL ? 0 : GsGpu_PresentGet());
     nm_put("meter", meter_on() ? 1 : 0);
     nm_put("fx_off", v.fxOff);
@@ -998,6 +1000,14 @@ static void nm_apply(const char *key, int value) {
     } else if (strcmp(key, "game_speed") == 0) {
         Port_GameSpeedSet(value < 50 ? 50 : value > 200 ? 200 : value);
         Port_AudioRefresh();
+    } else if (strcmp(key, "zero_fg_profile") == 0) {
+        extern int gsZeroFgProfile;
+        int p = value < 0 ? 0 : value > 2 ? 2 : value;
+        gsZeroFgProfile = p;
+        GsGpu_InterpReset();
+        save_setting("zero_fg_profile", p);
+    } else if (strcmp(key, "camera_style") == 0) {
+        save_setting("camera_style", value != 0 ? 1 : 0);
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "select_classic") == 0 || strcmp(key, "hud_style") == 0 || strcmp(key, "dr_orient") == 0 ||
