@@ -83,9 +83,22 @@ private data class SpaceWarnPrompt(
 fun TexturesScreen(vm: AppViewModel) {
     val packs by vm.texturePacks.collectAsStateWithLifecycle()
     val settings by vm.engineSettings.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val bt4 = vm.game == Game.BT4
-    val freeBytes = remember(packs) { vm.freeSpaceBytes() }
+    var freeBytes by remember { mutableStateOf(vm.freeSpaceBytes()) }
+    var usedTexBytes by remember { mutableStateOf(0L) }
+    var hasAnyTex by remember { mutableStateOf(packs.isNotEmpty()) }
+    androidx.compose.runtime.LaunchedEffect(packs, busy) {
+        if (busy == null) {
+            val stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Triple(vm.freeSpaceBytes(), vm.texturesUsedBytes(), vm.hasAnyTextureData())
+            }
+            freeBytes = stats.first
+            usedTexBytes = stats.second
+            hasAnyTex = stats.third
+        }
+    }
     val recommendedNeed = if (bt4) BT4_UNPACKED_BYTES else BT3_NEED_BYTES
     val lowSpace = freeBytes < recommendedNeed
 
@@ -94,6 +107,7 @@ fun TexturesScreen(vm: AppViewModel) {
         if (uris.isNotEmpty()) vm.importTexturePacks(uris)
     }
     var toDelete by remember { mutableStateOf<TexturePack?>(null) }
+    var askDeleteAll by remember { mutableStateOf(false) }
     var spacePrompt by remember { mutableStateOf<SpaceWarnPrompt?>(null) }
 
     Box(Modifier.fillMaxSize()) {
@@ -122,6 +136,25 @@ fun TexturesScreen(vm: AppViewModel) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                    if (hasAnyTex) {
+                        OutlinedButton(
+                            onClick = { askDeleteAll = true },
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text(
+                                if (usedTexBytes > 0L) {
+                                    "Apagar todas as texturas (${formatBytes(usedTexBytes)})"
+                                } else {
+                                    "Apagar todas as texturas"
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -329,6 +362,34 @@ fun TexturesScreen(vm: AppViewModel) {
             text = { Text(stringResource(R.string.delete_pack_text, formatBytes(p.bytes))) },
             confirmButton = { TextButton(onClick = { toDelete = null; vm.deletePack(p) }) { Text(stringResource(R.string.delete)) } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    if (askDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { askDeleteAll = false },
+            icon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Apagar todas as texturas?") },
+            text = {
+                Text(
+                    "Isso removerá TODOS os packs de textura instalados, extrações incompletas e arquivos temporários deste jogo, liberando cerca de ${formatBytes(usedTexBytes)}. Essa ação não pode ser desfeita.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        askDeleteAll = false
+                        vm.deleteAllTexturePacks()
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) { Text("Apagar tudo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askDeleteAll = false }) { Text(stringResource(R.string.cancel)) }
+            },
         )
     }
 }

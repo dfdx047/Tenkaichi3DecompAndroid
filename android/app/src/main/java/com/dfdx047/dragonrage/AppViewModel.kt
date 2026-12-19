@@ -730,6 +730,16 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         say(str(R.string.msg_pack_removed, pack.name))
     }
 
+    fun texturesUsedBytes(): Long = packs.totalUsedBytes()
+    fun hasAnyTextureData(): Boolean = packs.hasAnyData()
+
+    fun deleteAllTexturePacks() = work(str(R.string.busy_pack_remove)) {
+        val freed = packs.deleteAll()
+        diary.info("textures", "removed all textures & temp cache (${formatBytes(freed)})")
+        _packs.value = packs.list()
+        say("Todas as texturas foram apagadas (${formatBytes(freed)} liberados).")
+    }
+
     private val _catalog = MutableStateFlow<CatalogState>(CatalogState.Loading)
     val catalog: StateFlow<CatalogState> = _catalog.asStateFlow()
 

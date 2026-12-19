@@ -494,6 +494,33 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
 
     suspend fun delete(pack: TexturePack) = withContext(Dispatchers.IO) { pack.dir.deleteRecursively() }
 
+    /** Total disk bytes used by all installed texture packs, unfinished `.unpacking_*` folders, and import temp cache. */
+    fun totalUsedBytes(): Long {
+        var total = 0L
+        paths.textures.listFiles().orEmpty().forEach { total += it.sizeDeep() }
+        paths.texturesOff.listFiles().orEmpty().forEach { total += it.sizeDeep() }
+        val importCache = File(context.cacheDir, "import")
+        if (importCache.exists()) total += importCache.sizeDeep()
+        return total
+    }
+
+    /** True if there are any installed packs, unfinished extractions, or leftover import cache files to clean up. */
+    fun hasAnyData(): Boolean {
+        if (paths.textures.listFiles()?.isNotEmpty() == true) return true
+        if (paths.texturesOff.listFiles()?.isNotEmpty() == true) return true
+        val importCache = File(context.cacheDir, "import")
+        return importCache.exists() && (importCache.listFiles()?.isNotEmpty() == true)
+    }
+
+    /** Deletes ALL texture packs (enabled & disabled), unfinished `.unpacking_*` folders, and import cache for this game. */
+    suspend fun deleteAll(): Long = withContext(Dispatchers.IO) {
+        val before = totalUsedBytes()
+        paths.textures.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        paths.texturesOff.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        File(context.cacheDir, "import").deleteRecursively()
+        before
+    }
+
     companion object {
         private val NAME = Regex("^[0-9a-fA-F]+-([0-9a-fA-F]+-)?[0-9a-fA-F]+\\.(dds|png)$", RegexOption.IGNORE_CASE)
         fun isReplacement(fileName: String) = NAME.matches(fileName)

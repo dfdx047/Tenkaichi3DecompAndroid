@@ -360,15 +360,26 @@ static bool extract_one_zip_entry(const MultiFd &mfd, const ZipEntry &ze, const 
 
     uint32_t calc_crc = 0;
     uint64_t written = 0;
+    uint8_t magic_hdr[8] = {0};
+    size_t magic_got = 0;
     bool ok = true;
 
+    auto capture_magic = [&](const uint8_t *buf, size_t len) {
+        if (magic_got < 8) {
+            size_t take = (8 - magic_got < len) ? (8 - magic_got) : len;
+            memcpy(magic_hdr + magic_got, buf, take);
+            magic_got += take;
+        }
+    };
+
     if (ze.method == 0) {
-        // STORED: fast chunked copy + hardware CRC32
+        // STORED: fast chunked copy + hardware IEEE CRC32
         uint64_t rem = ze.comp_size;
         uint64_t off = data_off;
         while (rem > 0) {
             size_t chunk = (rem < in_buf.size()) ? (size_t)rem : in_buf.size();
             if (!mfd.read_at(off, in_buf.data(), chunk)) { ok = false; break; }
+            capture_magic(in_buf.data(), chunk);
             calc_crc = fast_crc32_update(calc_crc, in_buf.data(), chunk);
             size_t wdone = 0;
             while (wdone < chunk) {
@@ -382,7 +393,8 @@ static bool extract_one_zip_entry(const MultiFd &mfd, const ZipEntry &ze, const 
             written += chunk;
         }
     } else {
-        // DEFLATE: native zlib inflate (-MAX_WBITS raw deflate) + hardware CRC32
+        // DEFLATE: native zlib inflate (-MAX_WBITS raw deflate) + hardware IEEE CRC32
+        // Always drains all pending output even when avail_in reaches 0 on highly-compressed textures!
         z_stream zs;
         memset(&zs, 0, sizeof(zs));
         if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
@@ -393,38 +405,51 @@ static bool extract_one_zip_entry(const MultiFd &mfd, const ZipEntry &ze, const 
         uint64_t rem = ze.comp_size;
         uint64_t off = data_off;
         int zret = Z_OK;
-        while (rem > 0 && zret != Z_STREAM_END) {
-            size_t chunk = (rem < in_buf.size()) ? (size_t)rem : in_buf.size();
-            if (!mfd.read_at(off, in_buf.data(), chunk)) { ok = false; break; }
-            off += chunk;
-            rem -= chunk;
-            zs.next_in = in_buf.data();
-            zs.avail_in = (uInt)chunk;
-            while (zs.avail_in > 0 && zret != Z_STREAM_END) {
-                zs.next_out = out_buf.data();
-                zs.avail_out = (uInt)out_buf.size();
-                zret = inflate(&zs, Z_NO_FLUSH);
-                if (zret != Z_OK && zret != Z_STREAM_END) { ok = false; break; }
-                size_t have = out_buf.size() - zs.avail_out;
-                if (have > 0) {
-                    calc_crc = fast_crc32_update(calc_crc, out_buf.data(), have);
-                    size_t wdone = 0;
-                    while (wdone < have) {
-                        ssize_t w = write(wfd, out_buf.data() + wdone, have - wdone);
-                        if (w <= 0) { out_errno = errno; ok = false; break; }
-                        wdone += (size_t)w;
-                    }
-                    if (!ok) break;
-                    written += have;
-                }
+        while (ok && zret != Z_STREAM_END) {
+            if (zs.avail_in == 0 && rem > 0) {
+                size_t chunk = (rem < in_buf.size()) ? (size_t)rem : in_buf.size();
+                if (!mfd.read_at(off, in_buf.data(), chunk)) { ok = false; break; }
+                off += chunk;
+                rem -= chunk;
+                zs.next_in = in_buf.data();
+                zs.avail_in = (uInt)chunk;
             }
-            if (!ok) break;
+            zs.next_out = out_buf.data();
+            zs.avail_out = (uInt)out_buf.size();
+            zret = inflate(&zs, Z_NO_FLUSH);
+            if (zret != Z_OK && zret != Z_STREAM_END) { ok = false; break; }
+            size_t have = out_buf.size() - zs.avail_out;
+            if (have > 0) {
+                capture_magic(out_buf.data(), have);
+                calc_crc = fast_crc32_update(calc_crc, out_buf.data(), have);
+                size_t wdone = 0;
+                while (wdone < have) {
+                    ssize_t w = write(wfd, out_buf.data() + wdone, have - wdone);
+                    if (w <= 0) { out_errno = errno; ok = false; break; }
+                    wdone += (size_t)w;
+                }
+                if (!ok) break;
+                written += have;
+            } else if (zs.avail_in == 0 && rem == 0 && zret != Z_STREAM_END) {
+                ok = false;
+                break;
+            }
         }
         inflateEnd(&zs);
         if (ok && zret != Z_STREAM_END && ze.uncomp_size > 0) ok = false;
     }
 
     if (close(wfd) != 0) { out_errno = errno; ok = false; }
+
+    // Validate in-memory DDS/PNG magic header before atomic rename (avoids redundant FUSE re-open)
+    if (ok && ze.uncomp_size >= 8) {
+        if (has_suffix_ci(ze.rel, ".dds")) {
+            if (!(magic_got >= 4 && magic_hdr[0] == 'D' && magic_hdr[1] == 'D' && magic_hdr[2] == 'S' && magic_hdr[3] == ' ')) ok = false;
+        } else if (has_suffix_ci(ze.rel, ".png")) {
+            if (!(magic_got >= 8 && magic_hdr[0] == 0x89 && magic_hdr[1] == 'P' && magic_hdr[2] == 'N' && magic_hdr[3] == 'G' &&
+                  magic_hdr[4] == 0x0D && magic_hdr[5] == 0x0A && magic_hdr[6] == 0x1A && magic_hdr[7] == 0x0A)) ok = false;
+        }
+    }
 
     if (ok && written == ze.uncomp_size && (ze.crc32 == 0 || calc_crc == ze.crc32)) {
         if (rename(part_path.c_str(), final_path.c_str()) != 0) {
@@ -548,9 +573,9 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractZipFds(
         env->DeleteLocalRef(cls);
     }
 
-    // Parallel ARM64 NEON worker pool (4..6 threads)
+    // Parallel ARM64 NEON worker pool (4 threads optimal on Android FUSE without dir-lock contention)
     unsigned hw = std::thread::hardware_concurrency();
-    unsigned nthreads = hw >= 6 ? 6 : (hw >= 4 ? 4 : 2);
+    unsigned nthreads = hw >= 4 ? 4 : 2;
     if (entries.size() < 32) nthreads = 1;
 
     std::atomic<size_t> next_idx(0);
@@ -560,12 +585,13 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractZipFds(
     std::atomic<uint64_t> done_bytes(0);
     std::atomic<bool> cancel_flag(false);
     std::atomic<bool> nospace_flag(false);
+    std::vector<uint8_t> entry_ok(entries.size(), 0);
     std::unordered_set<std::string> dir_cache;
     std::mutex dir_mu;
 
     auto worker = [&]() {
-        std::vector<uint8_t> ibuf(128 * 1024);
-        std::vector<uint8_t> obuf(256 * 1024);
+        std::vector<uint8_t> ibuf(256 * 1024);
+        std::vector<uint8_t> obuf(512 * 1024);
         while (!cancel_flag.load(std::memory_order_relaxed)) {
             size_t idx = next_idx.fetch_add(1, std::memory_order_relaxed);
             if (idx >= entries.size()) break;
@@ -573,6 +599,7 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractZipFds(
             int err = 0;
             bool ok = extract_one_zip_entry(mfd, entries[idx], dest_root, ibuf, obuf, dir_cache, dir_mu, skipped, err);
             if (ok) {
+                entry_ok[idx] = 1;
                 done_files.fetch_add(1, std::memory_order_relaxed);
                 done_bytes.fetch_add(entries[idx].uncomp_size, std::memory_order_relaxed);
                 if (skipped) skipped_files.fetch_add(1, std::memory_order_relaxed);
@@ -620,16 +647,22 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractZipFds(
         return finish();
     }
 
-    // FINAL INTEGRITY VALIDATION PASS: verify EVERY extracted entry (size + DDS/PNG header) and repair any bad file!
-    std::vector<uint8_t> v_ibuf(128 * 1024), v_obuf(256 * 1024);
+    // FINAL INTEGRITY VALIDATION PASS:
+    // Freshly extracted files already passed hardware IEEE CRC32 + exact size + in-memory DDS/PNG header + atomic rename!
+    // Re-check & auto-repair any entry that failed on the first pass (or retry once cleanly).
+    std::vector<uint8_t> v_ibuf(256 * 1024), v_obuf(512 * 1024);
     int64_t verified = 0;
     int64_t still_bad = 0;
-    for (const auto &ze : entries) {
+    for (size_t i = 0; i < entries.size(); i++) {
+        if (entry_ok[i]) {
+            verified++;
+            continue;
+        }
+        const auto &ze = entries[i];
         std::string fpath = dest_root + "/" + ze.rel;
         if (file_matches_valid(fpath, ze.uncomp_size)) {
             verified++;
         } else {
-            // Re-extract corrupted/missing entry once cleanly!
             unlink(fpath.c_str());
             bool sk = false; int err = 0;
             if (extract_one_zip_entry(mfd, ze, dest_root, v_ibuf, v_obuf, dir_cache, dir_mu, sk, err) &&
