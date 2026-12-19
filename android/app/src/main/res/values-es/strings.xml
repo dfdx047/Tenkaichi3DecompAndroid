@@ -50,6 +50,7 @@
     <string name="busy_rename">Renombrando</string>
     <string name="busy_remove">Eliminando</string>
     <string name="msg_added">Agregado: %1$s</string>
+    <string name="count_characters">%1$d mod(s) de personaje</string>
     <string name="count_mods">%1$d mod(s)</string>
     <string name="count_stages">%1$d escenario(s)</string>
     <string name="count_songs">%1$d canción(es)</string>
@@ -72,7 +73,7 @@
     <string name="err_zip_empty">El zip está vacío.</string>
     <string name="err_no_textures">No se encontraron texturas en el formato de PCSX2 (nombres como 1a2b3c4d5e6f7a8b-0f1e2d3c-00004a64.dds).</string>
     <string name="err_zip_entry">Entrada no válida en el zip: %1$s</string>
-    <string name="err_mod_format">Formato no compatible: elige un .zip (mod), .unk (escenario) o .adx (canción).</string>
+    <string name="err_mod_format">Formato no compatible: elige un .zip (mod/personaje), .unk (escenario/personaje), .lua (script) o .adx/.mp3/.wav/.flac (canción).</string>
     <string name="err_not_mod">Este zip no parece un mod para el port: sus carpetas deben reflejar gamedata/ (pzs3us0, pzs3us1, pzs3us2 o disc).</string>
     <string name="progress_extracting">Extrayendo… %1$s</string>
     <string name="progress_applying">Aplicando mods %1$d/%2$d: %3$s</string>
@@ -89,15 +90,18 @@
     <string name="pack_off">desactivado</string>
     <string name="mods_title">Mods</string>
     <string name="mods_sub">Personajes, escenarios y música nueva</string>
+    <string name="tab_characters">Personajes (%1$d)</string>
     <string name="tab_files">Archivos (%1$d)</string>
     <string name="tab_stages">Escenarios (%1$d)</string>
     <string name="tab_songs">Canciones (%1$d)</string>
+    <string name="chars_empty">Sin mods de personaje</string>
+    <string name="chars_empty_text">Agrega paquetes .zip de personaje (con character.txt, modelos, texturas o mod.lua) o archivos .unk de luchador. Actívalos o desactívalos cuando quieras.</string>
     <string name="mods_empty">No hay mods</string>
     <string name="mods_empty_text">Mods en .zip que reemplazan archivos del juego, con las carpetas como en gamedata (pzs3us0, pzs3us1, pzs3us2, disc). Cuando dos mods cambian el mismo archivo, gana el de más abajo.</string>
     <string name="stages_empty">No hay escenarios extra</string>
     <string name="stages_empty_text">Agrega mapas .unk (los mismos que se usan con PCSX2). Aparecen como nuevas opciones en la selección de escenario.</string>
     <string name="songs_empty">No hay canciones extra</string>
-    <string name="songs_empty_text">Agrega canciones .adx. Se suman a la lista de música (BGM) con el nombre que elijas.</string>
+    <string name="songs_empty_text">Agrega canciones .adx, .mp3, .wav o .flac (o un .zip con ellas). Se suman a la lista de música (BGM) con el nombre que elijas.</string>
     <string name="delete_mod_q">¿Borrar el mod \"%1$s\"?</string>
     <string name="name_in_game">Nombre en el juego</string>
     <string name="name_in_game_hint">Escrito con la tipografía del propio juego en la pantalla de selección</string>

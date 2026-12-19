@@ -56,6 +56,8 @@ class GamePaths(context: Context, val game: Game = Game.BT3) {
     val saves = File(root, "saves")
     val settings = File(root, "bt3_settings.txt")
     val modLibrary = File(root, "modlib")
+    /** Character mods (each in charmods/<name>/, applied into gamedata/mods/ + optional textures/ & mods/). */
+    val charMods = File(root, "charmods")
     /** The script mods (Lua): mods/<folder>/mod.lua beside the game, where the engine looks (gs/mods.c). */
     val scriptMods = File(root, "mods")
     val temp = File(context.cacheDir, "import")
@@ -72,6 +74,6 @@ class GamePaths(context: Context, val game: Game = Game.BT3) {
     val bt2InstalledMarker = File(bt2Root, ".installed")
 
     fun ensure() {
-        listOf(gameData, textures, texturesOff, stages, songs, saves, modLibrary, temp, bt2Data, bt2Saves).forEach { it.mkdirs() }
+        listOf(gameData, textures, texturesOff, stages, songs, saves, modLibrary, charMods, scriptMods, temp, bt2Data, bt2Saves).forEach { it.mkdirs() }
     }
 }

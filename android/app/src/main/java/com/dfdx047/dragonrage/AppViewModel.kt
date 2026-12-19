@@ -24,6 +24,7 @@ import com.dfdx047.dragonrage.data.TextureCatalog
 import com.dfdx047.dragonrage.data.UpdateState
 import com.dfdx047.dragonrage.data.formatBytes
 import com.dfdx047.dragonrage.data.zipUnpackedSize
+import com.dfdx047.dragonrage.data.CharacterMod
 import com.dfdx047.dragonrage.data.ExtraItem
 import com.dfdx047.dragonrage.data.ExtraKind
 import com.dfdx047.dragonrage.data.FileMod
@@ -98,6 +99,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     private val _mods = MutableStateFlow<List<FileMod>>(emptyList())
     val fileMods: StateFlow<List<FileMod>> = _mods.asStateFlow()
+
+    private val _charMods = MutableStateFlow<List<CharacterMod>>(emptyList())
+    val characterMods: StateFlow<List<CharacterMod>> = _charMods.asStateFlow()
 
     private val _stages = MutableStateFlow<List<ExtraItem>>(emptyList())
     val stages: StateFlow<List<ExtraItem>> = _stages.asStateFlow()
@@ -504,6 +508,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         viewModelScope.launch(Dispatchers.IO) {
             _netplayOptions.value = NetplayOptions.read(paths.gameData)
             _packs.value = packs.list()
+            _charMods.value = mods.listCharacterMods()
             _mods.value = mods.listMods()
             _stages.value = mods.listExtras(ExtraKind.STAGE)
             _songs.value = mods.listExtras(ExtraKind.SONG)
@@ -745,29 +750,51 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         if (s is UpdateState.NeedPermission && getApplication<Application>().packageManager.canRequestPackageInstalls()) installUpdate(s.info)
     }
 
-    // ---- mods, stages, songs
+    // ---- mods, characters, stages, songs, scripts
 
-    fun importMod(uris: List<Uri>) = work(str(R.string.busy_import_mods), R.string.fail_mod_title) {
+    fun importMod(uris: List<Uri>, preferCharacter: Boolean = false) = work(str(R.string.busy_import_mods), R.string.fail_mod_title) {
         var mods0 = 0
+        var chars0 = 0
         var stages0 = 0
         var songs0 = 0
         var scripts0 = 0
         for (uri in uris) {
-            diary.info("mods", "import: ${ActivityLog.describe(resolver, uri)}")
-            when (val r = mods.import(uri) { setDetail(it) }) {
+            diary.info("mods", "import (preferChar=$preferCharacter): ${ActivityLog.describe(resolver, uri)}")
+            when (val r = mods.import(uri, preferCharacter = preferCharacter) { setDetail(it) }) {
                 is ImportResult.Mod -> mods0++
+                is ImportResult.Character -> chars0++
                 is ImportResult.Extras -> if (r.kind == ExtraKind.STAGE) stages0 += r.count else songs0 += r.count
                 is ImportResult.Scripts -> scripts0 += r.count
             }
         }
         refreshMods()
-        diary.info("mods", "added: $mods0 mods, $stages0 stages, $songs0 songs, $scripts0 scripts")
+        diary.info("mods", "added: $chars0 characters, $mods0 mods, $stages0 stages, $songs0 songs, $scripts0 scripts")
         say(str(R.string.msg_added, listOfNotNull(
+            chars0.takeIf { it > 0 }?.let { str(R.string.count_characters, it) },
             mods0.takeIf { it > 0 }?.let { str(R.string.count_mods, it) },
             stages0.takeIf { it > 0 }?.let { str(R.string.count_stages, it) },
             songs0.takeIf { it > 0 }?.let { str(R.string.count_songs, it) },
             scripts0.takeIf { it > 0 }?.let { str(R.string.count_scripts, it) },
         ).joinToString(", ")))
+    }
+
+    fun setCharacterEnabled(mod: CharacterMod, on: Boolean) = work(str(R.string.busy_apply_mods), R.string.fail_mod_title) {
+        diary.info("mods", "character ${mod.name}: ${if (on) "on" else "off"}")
+        mods.setCharacterEnabled(mod, on) { setDetail(it) }
+        refreshMods()
+    }
+
+    fun deleteCharacter(mod: CharacterMod) = work(str(R.string.busy_remove_mod)) {
+        diary.info("mods", "character removed: ${mod.name}")
+        mods.deleteCharacter(mod) { setDetail(it) }
+        refreshMods()
+        say(str(R.string.msg_mod_removed, mod.name))
+    }
+
+    fun setScriptEnabled(mod: com.dfdx047.dragonrage.data.ScriptMod, on: Boolean) = work(str(R.string.busy_apply_mods), R.string.fail_mod_title) {
+        diary.info("mods", "script ${mod.folder}: ${if (on) "on" else "off"}")
+        mods.setScriptEnabled(mod, on)
+        refreshMods()
     }
 
     fun setModEnabled(mod: FileMod, on: Boolean) = work(str(R.string.busy_apply_mods), R.string.fail_mod_title) {
@@ -805,6 +832,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     private fun refreshMods() {
+        _charMods.value = mods.listCharacterMods()
         _mods.value = mods.listMods()
         _stages.value = mods.listExtras(ExtraKind.STAGE)
         _songs.value = mods.listExtras(ExtraKind.SONG)

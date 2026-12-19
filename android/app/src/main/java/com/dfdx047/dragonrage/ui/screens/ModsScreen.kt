@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,9 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,13 +45,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import com.dfdx047.dragonrage.R
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.AppViewModel
+import com.dfdx047.dragonrage.R
+import com.dfdx047.dragonrage.data.CharacterMod
 import com.dfdx047.dragonrage.data.ExtraItem
 import com.dfdx047.dragonrage.data.ExtraKind
 import com.dfdx047.dragonrage.data.FileMod
@@ -62,14 +64,16 @@ import com.dfdx047.dragonrage.ui.theme.Dbz
 
 @Composable
 fun ModsScreen(vm: AppViewModel) {
+    val characters by vm.characterMods.collectAsStateWithLifecycle()
     val mods by vm.fileMods.collectAsStateWithLifecycle()
     val stages by vm.stages.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val scripts by vm.scriptMods.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) vm.importMod(uris)
+        if (uris.isNotEmpty()) vm.importMod(uris, preferCharacter = (tab == 0))
     }
+    var deleteChar by remember { mutableStateOf<CharacterMod?>(null) }
     var deleteMod by remember { mutableStateOf<FileMod?>(null) }
     var deleteExtra by remember { mutableStateOf<Pair<ExtraKind, ExtraItem>?>(null) }
     var deleteScript by remember { mutableStateOf<ScriptMod?>(null) }
@@ -78,11 +82,12 @@ fun ModsScreen(vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         Column {
             ScreenTitle(stringResource(R.string.mods_title), stringResource(R.string.mods_sub), Modifier.padding(horizontal = 16.dp))
-            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-                Tab(tab == 0, { tab = 0 }, text = { Text(stringResource(R.string.tab_files, mods.size)) })
+            ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
+                Tab(tab == 0, { tab = 0 }, text = { Text(stringResource(R.string.tab_characters, characters.size)) })
                 Tab(tab == 1, { tab = 1 }, text = { Text(stringResource(R.string.tab_stages, stages.size)) })
                 Tab(tab == 2, { tab = 2 }, text = { Text(stringResource(R.string.tab_songs, songs.size)) })
                 Tab(tab == 3, { tab = 3 }, text = { Text(stringResource(R.string.tab_scripts, scripts.size)) })
+                Tab(tab == 4, { tab = 4 }, text = { Text(stringResource(R.string.tab_files, mods.size)) })
             }
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
@@ -90,36 +95,21 @@ fun ModsScreen(vm: AppViewModel) {
             ) {
                 when (tab) {
                     0 -> {
-                        if (mods.isEmpty()) item {
+                        if (characters.isEmpty()) item {
                             EmptyState(
-                                Icons.Rounded.Extension, stringResource(R.string.mods_empty),
-                                stringResource(R.string.mods_empty_text),
+                                Icons.Rounded.Person, stringResource(R.string.chars_empty),
+                                stringResource(R.string.chars_empty_text),
                             )
                         }
-                        itemsIndexed(mods, key = { _, m -> m.id }) { i, m ->
-                            ModCard(
-                                m, first = i == 0, last = i == mods.lastIndex,
-                                onToggle = { vm.setModEnabled(m, it) },
-                                onUp = { vm.moveMod(m, -1) }, onDown = { vm.moveMod(m, 1) },
-                                onDelete = { deleteMod = m },
+                        itemsIndexed(characters, key = { _, m -> m.id }) { _, m ->
+                            CharacterModCard(
+                                m,
+                                onToggle = { vm.setCharacterEnabled(m, it) },
+                                onDelete = { deleteChar = m },
                             )
                         }
                     }
-                    3 -> {
-                        item {
-                            Text(
-                                stringResource(R.string.scripts_how), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (scripts.isEmpty()) item {
-                            EmptyState(Icons.Rounded.Code, stringResource(R.string.scripts_empty), stringResource(R.string.scripts_empty_text))
-                        }
-                        itemsIndexed(scripts, key = { _, m -> m.folder }) { _, m ->
-                            ScriptCard(m, onDelete = { deleteScript = m })
-                        }
-                    }
-                    else -> {
+                    1, 2 -> {
                         val kind = if (tab == 1) ExtraKind.STAGE else ExtraKind.SONG
                         val list = if (tab == 1) stages else songs
                         if (list.isEmpty()) item {
@@ -143,6 +133,40 @@ fun ModsScreen(vm: AppViewModel) {
                             )
                         }
                     }
+                    3 -> {
+                        item {
+                            Text(
+                                stringResource(R.string.scripts_how), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (scripts.isEmpty()) item {
+                            EmptyState(Icons.Rounded.Code, stringResource(R.string.scripts_empty), stringResource(R.string.scripts_empty_text))
+                        }
+                        itemsIndexed(scripts, key = { _, m -> m.folder }) { _, m ->
+                            ScriptCard(
+                                m,
+                                onToggle = { vm.setScriptEnabled(m, it) },
+                                onDelete = { deleteScript = m },
+                            )
+                        }
+                    }
+                    else -> {
+                        if (mods.isEmpty()) item {
+                            EmptyState(
+                                Icons.Rounded.Extension, stringResource(R.string.mods_empty),
+                                stringResource(R.string.mods_empty_text),
+                            )
+                        }
+                        itemsIndexed(mods, key = { _, m -> m.id }) { i, m ->
+                            ModCard(
+                                m, first = i == 0, last = i == mods.lastIndex,
+                                onToggle = { vm.setModEnabled(m, it) },
+                                onUp = { vm.moveMod(m, -1) }, onDown = { vm.moveMod(m, 1) },
+                                onDelete = { deleteMod = m },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -154,6 +178,9 @@ fun ModsScreen(vm: AppViewModel) {
         )
     }
 
+    deleteChar?.let { m ->
+        ConfirmDelete(stringResource(R.string.delete_mod_q, m.name), onConfirm = { vm.deleteCharacter(m) }, onDismiss = { deleteChar = null })
+    }
     deleteMod?.let { m ->
         ConfirmDelete(stringResource(R.string.delete_mod_q, m.name), onConfirm = { vm.deleteMod(m) }, onDismiss = { deleteMod = null })
     }
@@ -191,6 +218,32 @@ private fun ConfirmDelete(title: String, onConfirm: () -> Unit, onDismiss: () ->
 }
 
 @Composable
+private fun CharacterModCard(m: CharacterMod, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = if (m.enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Person, null, tint = if (m.enabled) Dbz.SaiyanGold else MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(m.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${m.slotHint} · ${stringResource(R.string.mod_info, m.files, formatBytes(m.bytes))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Switch(checked = m.enabled, onCheckedChange = onToggle)
+            IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+        }
+    }
+}
+
+@Composable
 private fun ModCard(
     m: FileMod, first: Boolean, last: Boolean,
     onToggle: (Boolean) -> Unit, onUp: () -> Unit, onDown: () -> Unit, onDelete: () -> Unit,
@@ -217,14 +270,20 @@ private fun ModCard(
 }
 
 @Composable
-private fun ScriptCard(mod: ScriptMod, onDelete: () -> Unit) {
-    Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+private fun ScriptCard(mod: ScriptMod, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = if (mod.enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Code, null, tint = Dbz.KiBlue)
+            Icon(Icons.Rounded.Code, null, tint = if (mod.enabled) Dbz.KiBlue else MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(mod.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("mods/${mod.folder}/mod.lua", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Switch(checked = mod.enabled, onCheckedChange = onToggle)
             IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
         }
     }

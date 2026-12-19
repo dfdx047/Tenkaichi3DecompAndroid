@@ -51,6 +51,7 @@
     <string name="busy_rename">Renaming</string>
     <string name="busy_remove">Removing</string>
     <string name="msg_added">Added: %1$s</string>
+    <string name="count_characters">%1$d character mod(s)</string>
     <string name="count_mods">%1$d mod(s)</string>
     <string name="count_stages">%1$d stage(s)</string>
     <string name="count_songs">%1$d song(s)</string>
@@ -73,7 +74,7 @@
     <string name="err_zip_empty">The zip is empty.</string>
     <string name="err_no_textures">No textures in PCSX2\'s format were found (names like 1a2b3c4d5e6f7a8b-0f1e2d3c-00004a64.dds).</string>
     <string name="err_zip_entry">Invalid entry in the zip: %1$s</string>
-    <string name="err_mod_format">Unsupported format: pick a .zip (mod), .unk (stage) or .adx (song).</string>
+    <string name="err_mod_format">Unsupported format: pick a .zip (mod/character), .unk (stage/character), .lua (script), or .adx/.mp3/.wav/.flac (song).</string>
     <string name="err_not_mod">This zip does not look like a mod for the port: its folders must mirror gamedata/ (pzs3us0, pzs3us1, pzs3us2 or disc).</string>
     <string name="progress_extracting">Extracting… %1$s</string>
     <string name="progress_applying">Applying mods %1$d/%2$d: %3$s</string>
@@ -90,15 +91,18 @@
     <string name="pack_off">off</string>
     <string name="mods_title">Mods</string>
     <string name="mods_sub">Characters, stages and new music</string>
+    <string name="tab_characters">Characters (%1$d)</string>
     <string name="tab_files">Files (%1$d)</string>
     <string name="tab_stages">Stages (%1$d)</string>
     <string name="tab_songs">Songs (%1$d)</string>
+    <string name="chars_empty">No character mods</string>
+    <string name="chars_empty_text">Add character mod .zip packs (with character.txt, fighter overrides, textures or mod.lua) or character .unk files. Toggle them on or off safely anytime.</string>
     <string name="mods_empty">No mods</string>
     <string name="mods_empty_text">Mods as .zip that replace game files, with folders as in gamedata (pzs3us0, pzs3us1, pzs3us2, disc). When two mods change the same file, the lower one wins.</string>
     <string name="stages_empty">No extra stages</string>
     <string name="stages_empty_text">Add .unk maps (the same ones used with PCSX2). They show up as new choices on the stage select.</string>
     <string name="songs_empty">No extra songs</string>
-    <string name="songs_empty_text">Add .adx songs. They join the music (BGM) list with the name you choose.</string>
+    <string name="songs_empty_text">Add .adx, .mp3, .wav or .flac songs (or a .zip containing them). They join the music (BGM) list with the name you choose.</string>
     <string name="delete_mod_q">Delete the mod \"%1$s\"?</string>
     <string name="name_in_game">Name in the game</string>
     <string name="name_in_game_hint">Written with the game\'s own lettering on the select screen</string>

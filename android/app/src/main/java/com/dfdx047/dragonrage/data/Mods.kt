@@ -14,40 +14,49 @@ import kotlinx.coroutines.withContext
 /** A mod that replaces game files: its files mirror gamedata/ (for example pzs3us1/00123.bin). */
 data class FileMod(val id: String, val name: String, val enabled: Boolean, val files: Int, val bytes: Long, val dir: File)
 
-/** An extra stage (.unk) or song (.adx), with the name shown in the game's menu. */
+/** A character mod: replaces fighter models/slots/textures/scripts cleanly under charmods/<id>/. */
+data class CharacterMod(val id: String, val name: String, val slotHint: String, val enabled: Boolean, val files: Int, val bytes: Long, val dir: File)
+
+/** An extra stage (.unk) or song (.adx/.mp3/.wav/.flac), with the name shown in the game's menu. */
 data class ExtraItem(val file: File, val displayName: String, val bytes: Long)
 
-/** A script mod (Lua, the PC port's docs/port/mods.md): mods/<folder>/mod.lua beside the game; switched on and set in the
-    game's F1 > Mods. [name] is the one its script gives (`name = "..."`), else the folder's. */
-data class ScriptMod(val folder: String, val name: String, val dir: File)
+/** A script mod (Lua, the PC port's docs/port/mods.md): mods/<folder>/mod.lua beside the game;
+ *  enabled state is synced directly with <root>/bt3_mods.txt read by port/src/gs/mods.c. */
+data class ScriptMod(val folder: String, val name: String, val enabled: Boolean, val dir: File)
 
-enum class ExtraKind(val ext: String, val manifest: String) { STAGE("unk", "maps.txt"), SONG("adx", "songs.txt") }
+enum class ExtraKind(val exts: Set<String>, val manifest: String) {
+    STAGE(setOf("unk"), "maps.txt"),
+    SONG(setOf("adx", "mp3", "wav", "flac"), "songs.txt"),
+}
 
 /** Why a .unk is not a stage the game can load (Mods.stageProblem): a Wii one (big-endian), or anything else. */
 enum class StageProblem { WII, BAD }
 
 sealed interface ImportResult {
     data class Mod(val mod: FileMod) : ImportResult
+    data class Character(val mod: CharacterMod) : ImportResult
     data class Extras(val kind: ExtraKind, val count: Int) : ImportResult
     data class Scripts(val count: Int) : ImportResult
 }
 
 /**
- * Mods in the PC port's three places:
- *  - file overrides: the engine uses gamedata/mods/<path> instead of gamedata/<path> (port/src/plat_file.c).
- *    The app keeps each mod in modlib/<mod>/ and rebuilds gamedata/mods/ from the ones switched on, in their
- *    order (a later mod wins over an earlier one for the same file);
- *  - stages/ (.unk) and songs/ (.adx), named by maps.txt / songs.txt (`file|Name In The Menu`).
+ * Mods in DragonRage:
+ *  - character mods (charmods/<name>/): dedicated fighter mods (file overrides + optional textures/ + mod.lua);
+ *  - file overrides (modlib/<name>/): rebuilt together with enabled character mods into gamedata/mods/;
+ *  - stages/ (.unk) and songs/ (.adx, .mp3, .wav, .flac), named by maps.txt / songs.txt;
+ *  - script mods (mods/<folder>/mod.lua), toggled via bt3_mods.txt.
  */
 class Mods(private val context: Context, private val paths: GamePaths, private val resolver: ContentResolver) {
 
-    private val stateFile get() = File(paths.modLibrary, "mods.txt") // order and switches: "1|folder" per line
+    private val stateFile get() = File(paths.modLibrary, "mods.txt")
+    private val charStateFile get() = File(paths.charMods, "charmods.txt")
+    private val luaStateFile get() = File(paths.root, "bt3_mods.txt")
 
     // ---- file overrides
 
     fun listMods(): List<FileMod> {
         val dirs = paths.modLibrary.listFiles { f -> f.isDirectory }.orEmpty().associateBy { it.name }
-        val state = readState()
+        val state = readState(stateFile)
         val ordered = state.map { it.first }.filter { it in dirs } + dirs.keys.filter { k -> state.none { it.first == k } }.sorted()
         return ordered.map { id ->
             val d = dirs.getValue(id)
@@ -55,19 +64,59 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         }
     }
 
-    private fun readState(): List<Pair<String, Boolean>> =
-        if (!stateFile.exists()) emptyList()
-        else stateFile.readLines().mapNotNull { l ->
+    // ---- character mods
+
+    fun listCharacterMods(): List<CharacterMod> {
+        val dirs = paths.charMods.listFiles { f -> f.isDirectory }.orEmpty().associateBy { it.name }
+        val state = readState(charStateFile)
+        val ordered = state.map { it.first }.filter { it in dirs } + dirs.keys.filter { k -> state.none { it.first == k } }.sorted()
+        return ordered.map { id ->
+            val d = dirs.getValue(id)
+            val meta = readCharMeta(d)
+            val display = meta["name"]?.takeIf { it.isNotBlank() } ?: id.replace('_', ' ')
+            val slot = meta["character"] ?: meta["slot"] ?: inferCharSlot(d)
+            CharacterMod(id, display, slot, state.firstOrNull { it.first == id }?.second ?: true, d.countFiles(), d.sizeDeep(), d)
+        }
+    }
+
+    private fun readCharMeta(dir: File): Map<String, String> {
+        val f = File(dir, "character.txt").takeIf { it.isFile } ?: File(dir, "mod_info.txt").takeIf { it.isFile } ?: return emptyMap()
+        return runCatching {
+            f.readLines().mapNotNull { line ->
+                val eq = line.indexOf('=')
+                if (eq < 1) null else line.substring(0, eq).trim().lowercase() to line.substring(eq + 1).trim()
+            }.toMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun inferCharSlot(dir: File): String {
+        val sample = dir.walkTopDown().firstOrNull { it.isFile && (it.extension.equals("unk", true) || it.extension.equals("bin", true) || it.name.equals("mod.lua", true)) }
+        return when {
+            sample == null -> "Custom"
+            sample.name.equals("mod.lua", true) -> "Script + Visual"
+            else -> sample.nameWithoutExtension
+        }
+    }
+
+    private fun readState(file: File): List<Pair<String, Boolean>> =
+        if (!file.exists()) emptyList()
+        else file.readLines().mapNotNull { l ->
             val bar = l.indexOf('|')
             if (bar < 1) null else l.substring(bar + 1) to (l.substring(0, bar) == "1")
         }
 
-    private fun writeState(mods: List<FileMod>) {
-        stateFile.writeText(mods.joinToString("\n", postfix = "\n") { "${if (it.enabled) 1 else 0}|${it.id}" })
+    private fun writeState(file: File, entries: List<Pair<String, Boolean>>) {
+        file.parentFile?.mkdirs()
+        file.writeText(entries.joinToString("\n", postfix = "\n") { "${if (it.second) 1 else 0}|${it.first}" })
     }
 
     suspend fun setEnabled(mod: FileMod, enabled: Boolean, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
-        writeState(listMods().map { if (it.id == mod.id) it.copy(enabled = enabled) else it })
+        writeState(stateFile, listMods().map { it.id to (if (it.id == mod.id) enabled else it.enabled) })
+        apply(onProgress)
+    }
+
+    suspend fun setCharacterEnabled(mod: CharacterMod, enabled: Boolean, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
+        writeState(charStateFile, listCharacterMods().map { it.id to (if (it.id == mod.id) enabled else it.enabled) })
         apply(onProgress)
     }
 
@@ -77,58 +126,132 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         val j = (i + delta).coerceIn(0, list.lastIndex)
         if (i < 0 || i == j) return@withContext
         list.add(j, list.removeAt(i))
-        writeState(list)
+        writeState(stateFile, list.map { it.id to it.enabled })
         apply(onProgress)
     }
 
     suspend fun delete(mod: FileMod, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
         mod.dir.deleteRecursively()
-        writeState(listMods())
+        writeState(stateFile, listMods().map { it.id to it.enabled })
         apply(onProgress)
     }
 
-    /** Rebuilds gamedata/mods/ from the mods switched on. */
+    suspend fun deleteCharacter(mod: CharacterMod, onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
+        // Clean up any linked script/texture copy deployed by this character mod
+        File(paths.scriptMods, "charmod_${mod.id}").deleteRecursively()
+        File(paths.textures, "charmod_${mod.id}").deleteRecursively()
+        setLuaModFlag("charmod_${mod.id}", null)
+        mod.dir.deleteRecursively()
+        writeState(charStateFile, listCharacterMods().map { it.id to it.enabled })
+        apply(onProgress)
+    }
+
+    /** Rebuilds gamedata/mods/ from enabled file mods + enabled character mods, and syncs character mod textures/scripts. */
     suspend fun apply(onProgress: (String) -> Unit) = withContext(Dispatchers.IO) {
         paths.mods.deleteRecursively()
         paths.mods.mkdirs()
-        val on = listMods().filter { it.enabled }
-        on.forEachIndexed { i, m ->
-            onProgress(context.getString(R.string.progress_applying, i + 1, on.size, m.name))
+        val onFiles = listMods().filter { it.enabled }
+        val onChars = listCharacterMods().filter { it.enabled }
+        val total = onFiles.size + onChars.size
+        var idx = 0
+        onFiles.forEach { m ->
+            idx++
+            onProgress(context.getString(R.string.progress_applying, idx, total.coerceAtLeast(1), m.name))
             m.dir.copyRecursively(paths.mods, overwrite = true)
+        }
+        // Sync every character mod (disable removes linked script/textures; enable deploys overrides + textures + script)
+        listCharacterMods().forEach { cm ->
+            val luaFolder = "charmod_${cm.id}"
+            val linkedLua = File(paths.scriptMods, luaFolder)
+            val linkedTex = File(paths.textures, luaFolder)
+            if (!cm.enabled) {
+                linkedLua.deleteRecursively()
+                linkedTex.deleteRecursively()
+                setLuaModFlag(luaFolder, null)
+            } else {
+                idx++
+                onProgress(context.getString(R.string.progress_applying, idx, total.coerceAtLeast(1), cm.name))
+                cm.dir.listFiles().orEmpty().forEach { child ->
+                    when {
+                        child.isDirectory && looksLikeGameData(child.name) ->
+                            child.copyRecursively(File(paths.mods, child.name), overwrite = true)
+                        child.isDirectory && child.name.equals("textures", true) -> {
+                            linkedTex.mkdirs()
+                            child.copyRecursively(linkedTex, overwrite = true)
+                        }
+                        child.isFile && child.name.equals("mod.lua", true) -> {
+                            linkedLua.mkdirs()
+                            child.copyTo(File(linkedLua, "mod.lua"), overwrite = true)
+                            setLuaModFlag(luaFolder, true)
+                        }
+                    }
+                }
+            }
         }
     }
 
     // ---- import
 
     /**
-     * A .unk or .adx goes to stages/ or songs/. A zip holding only .unk or only .adx files is unpacked there;
-     * any other zip becomes a file-override mod.
+     * Imports stages (.unk), songs (.adx/.mp3/.wav/.flac), scripts (.lua), character mods (zip or character .unk),
+     * or file-override zips. Ignores junk entries (__MACOSX, README, preview images) inside archives.
      */
-    suspend fun import(uri: Uri, onProgress: (String) -> Unit): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri, preferCharacter: Boolean = false, onProgress: (String) -> Unit): ImportResult = withContext(Dispatchers.IO) {
         val fileName = resolver.displayName(uri)
         val ext = fileName.substringAfterLast('.', "").lowercase()
-        ExtraKind.entries.firstOrNull { it.ext == ext }?.let { kind ->
-            val dest = uniqueFile(dirOf(kind), safeName(fileName))
+
+        // 1. Direct song files (.adx, .mp3, .wav, .flac)
+        if (ext in ExtraKind.SONG.exts) {
+            val dest = uniqueFile(dirOf(ExtraKind.SONG), safeName(fileName))
             resolver.openInputStream(uri)?.use { input -> dest.outputStream().use { input.copyTo(it) } }
                 ?: throw IllegalStateException(context.getString(R.string.err_open_file))
-            if (kind == ExtraKind.STAGE) {
-                stageProblem(dest)?.let { problem ->
-                    dest.delete()
-                    throw IllegalArgumentException(stageError(problem, fileName))
-                }
-            }
-            return@withContext ImportResult.Extras(kind, 1)
+            return@withContext ImportResult.Extras(ExtraKind.SONG, 1)
         }
-        if (ext == "lua") { // a script mod of one file: mods/<its name>/mod.lua
-            val dest = uniqueChild(paths.scriptMods, safeName(fileName.substringBeforeLast('.')))
+
+        // 2. Direct .unk file: either a PS2 stage or a character slot override (when preferCharacter or non-stage .unk)
+        if (ext == "unk") {
+            val tmp = uniqueFile(paths.temp, safeName(fileName))
+            try {
+                resolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                    ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+                val problem = stageProblem(tmp)
+                if (!preferCharacter && problem == null) {
+                    val dest = uniqueFile(dirOf(ExtraKind.STAGE), safeName(fileName))
+                    if (!tmp.renameTo(dest)) tmp.copyTo(dest, overwrite = true)
+                    return@withContext ImportResult.Extras(ExtraKind.STAGE, 1)
+                }
+                if (preferCharacter || looksLikeCharacterFile(fileName)) {
+                    val modName = safeName(fileName.substringBeforeLast('.'))
+                    val dest = uniqueChild(paths.charMods, modName)
+                    val target = File(dest, "pzs3us1/${safeName(fileName)}")
+                    target.parentFile?.mkdirs()
+                    if (!tmp.renameTo(target)) tmp.copyTo(target, overwrite = true)
+                    File(dest, "character.txt").writeText("name=${modName.replace('_', ' ')}\nslot=${fileName}\n")
+                    writeState(charStateFile, listCharacterMods().map { it.id to it.enabled })
+                    apply(onProgress)
+                    return@withContext ImportResult.Character(listCharacterMods().first { it.dir == dest })
+                }
+                throw IllegalArgumentException(stageError(problem ?: StageProblem.BAD, fileName))
+            } finally {
+                tmp.delete()
+            }
+        }
+
+        // 3. Direct Lua script (.lua)
+        if (ext == "lua") {
+            val folder = safeName(fileName.substringBeforeLast('.'))
+            val dest = uniqueChild(paths.scriptMods, folder)
             dest.mkdirs()
             resolver.openInputStream(uri)?.use { input -> File(dest, "mod.lua").outputStream().use { input.copyTo(it) } }
                 ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+            setLuaModFlag(dest.name, true)
             return@withContext ImportResult.Scripts(1)
         }
+
         if (ext != "zip") {
             throw IllegalArgumentException(context.getString(R.string.err_mod_format))
         }
+
         val name = safeName(fileName.substringBeforeLast('.'))
         val staging = uniqueChild(paths.temp, name)
         try {
@@ -136,42 +259,90 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
                 unzip(input, staging, onBytes = { onProgress(context.getString(R.string.progress_extracting, formatBytes(it))) })
             } ?: throw IllegalStateException(context.getString(R.string.err_open_file))
             if (files == 0) throw IllegalArgumentException(context.getString(R.string.err_zip_empty))
+
+            // Strip __MACOSX / hidden metadata before classifying
+            staging.walkTopDown().filter { it.name == "__MACOSX" || it.name.startsWith("._") }.toList().forEach { it.deleteRecursively() }
             val all = staging.walkTopDown().filter { it.isFile }.toList()
-            val kind = ExtraKind.entries.firstOrNull { k -> all.all { it.extension.equals(k.ext, true) || it.name.equals(k.manifest, true) } }
-            if (kind != null) {
-                if (kind == ExtraKind.STAGE) { // all of them checked before any is copied: the zip goes in whole or not
-                    all.filter { it.extension.equals(kind.ext, true) }.forEach { f ->
-                        stageProblem(f)?.let { throw IllegalArgumentException(stageError(it, f.name)) }
-                    }
-                }
-                var n = 0
-                all.filter { it.extension.equals(kind.ext, true) }.forEach { f ->
-                    f.copyTo(uniqueFile(dirOf(kind), f.name)); n++
-                }
-                return@withContext ImportResult.Extras(kind, n)
-            }
-            // Script mods: every folder with a mod.lua (the zip's own top when the script is there) goes to mods/
-            val scripts = all.filter { it.name.equals("mod.lua", true) }.mapNotNull { it.parentFile }.distinct()
-            if (scripts.isNotEmpty()) {
-                scripts.forEach { dir ->
-                    val dest = uniqueChild(paths.scriptMods, safeName(if (dir == staging) name else dir.name))
-                    dir.copyRecursively(dest, overwrite = true)
-                }
-                return@withContext ImportResult.Scripts(scripts.size)
-            }
-            // A file-override mod. Zips often wrap everything in one folder: strip it when the inside looks like
-            // gamedata (pzs3us0/1/2, disc/).
+            val payload = all.filterNot { isDocOrPreview(it) }
+
+            // Strip single wrapper directory when present
             var root = staging
             while (true) {
                 val kids = root.listFiles().orEmpty()
-                if (kids.size == 1 && kids[0].isDirectory && !looksLikeGameData(kids[0].name)) root = kids[0] else break
+                if (kids.size == 1 && kids[0].isDirectory && !looksLikeGameData(kids[0].name) && !kids[0].name.equals("textures", true)) {
+                    root = kids[0]
+                } else break
             }
-            if (root.listFiles().orEmpty().none { looksLikeGameData(it.name) }) {
+
+            // A) Dedicated Character Mod archive (has character.txt / character_mod marker, or imported from Characters tab)
+            val hasCharMeta = all.any { it.name.equals("character.txt", true) }
+            val hasGameData = root.listFiles().orEmpty().any { looksLikeGameData(it.name) }
+            val hasTextures = root.listFiles().orEmpty().any { it.isDirectory && it.name.equals("textures", true) }
+            val hasLua = all.any { it.name.equals("mod.lua", true) }
+            if (hasCharMeta || (preferCharacter && (hasGameData || hasTextures || hasLua || payload.any { looksLikeCharacterFile(it.name) }))) {
+                val dest = uniqueChild(paths.charMods, name)
+                if (!root.renameTo(dest)) root.copyRecursively(dest, overwrite = true)
+                // Loose character .unk files at root -> place under pzs3us1/ so plat_file.c overrides them
+                dest.listFiles().orEmpty().filter { it.isFile && it.extension.equals("unk", true) && looksLikeCharacterFile(it.name) }.forEach { f ->
+                    val into = File(dest, "pzs3us1/${f.name}")
+                    into.parentFile?.mkdirs()
+                    if (!f.renameTo(into)) { f.copyTo(into, overwrite = true); f.delete() }
+                }
+                if (!File(dest, "character.txt").exists()) {
+                    File(dest, "character.txt").writeText("name=${name.replace('_', ' ')}\n")
+                }
+                writeState(charStateFile, listCharacterMods().map { it.id to it.enabled })
+                apply(onProgress)
+                return@withContext ImportResult.Character(listCharacterMods().first { it.dir == dest })
+            }
+
+            // B) Stage or Song archive (ignore README/preview files and merge maps.txt / songs.txt manifests!)
+            val stageFiles = payload.filter { it.extension.lowercase() in ExtraKind.STAGE.exts }
+            val songFiles = payload.filter { it.extension.lowercase() in ExtraKind.SONG.exts }
+            if (songFiles.isNotEmpty() && !hasGameData && !hasLua && stageFiles.isEmpty()) {
+                val importedNames = readManifestFromTree(all, ExtraKind.SONG.manifest)
+                val destManifest = File(dirOf(ExtraKind.SONG), ExtraKind.SONG.manifest)
+                val merged = LinkedHashMap(readManifest(destManifest))
+                songFiles.forEach { f ->
+                    val out = uniqueFile(dirOf(ExtraKind.SONG), f.name)
+                    f.copyTo(out)
+                    importedNames[f.name]?.let { merged[out.name] = it }
+                }
+                if (merged.isNotEmpty()) writeManifest(destManifest, merged)
+                return@withContext ImportResult.Extras(ExtraKind.SONG, songFiles.size)
+            }
+            if (stageFiles.isNotEmpty() && !hasGameData && !hasLua && songFiles.isEmpty()) {
+                stageFiles.forEach { f -> stageProblem(f)?.let { throw IllegalArgumentException(stageError(it, f.name)) } }
+                val importedNames = readManifestFromTree(all, ExtraKind.STAGE.manifest)
+                val destManifest = File(dirOf(ExtraKind.STAGE), ExtraKind.STAGE.manifest)
+                val merged = LinkedHashMap(readManifest(destManifest))
+                stageFiles.forEach { f ->
+                    val out = uniqueFile(dirOf(ExtraKind.STAGE), f.name)
+                    f.copyTo(out)
+                    importedNames[f.name]?.let { merged[out.name] = it }
+                }
+                if (merged.isNotEmpty()) writeManifest(destManifest, merged)
+                return@withContext ImportResult.Extras(ExtraKind.STAGE, stageFiles.size)
+            }
+
+            // C) Script mods: every folder with a mod.lua goes to mods/ and is enabled automatically
+            val scripts = all.filter { it.name.equals("mod.lua", true) }.mapNotNull { it.parentFile }.distinct()
+            if (scripts.isNotEmpty()) {
+                scripts.forEach { dir ->
+                    val dest = uniqueChild(paths.scriptMods, safeName(if (dir == staging || dir == root) name else dir.name))
+                    dir.copyRecursively(dest, overwrite = true)
+                    setLuaModFlag(dest.name, true)
+                }
+                return@withContext ImportResult.Scripts(scripts.size)
+            }
+
+            // D) General file-override mod (pzs3us* / pzs4* / disc/)
+            if (!hasGameData) {
                 throw IllegalArgumentException(context.getString(R.string.err_not_mod))
             }
             val dest = uniqueChild(paths.modLibrary, name)
             if (!root.renameTo(dest)) root.copyRecursively(dest, overwrite = true)
-            writeState(listMods())
+            writeState(stateFile, listMods().map { it.id to it.enabled })
             apply(onProgress)
             ImportResult.Mod(listMods().first { it.dir == dest })
         } finally {
@@ -179,12 +350,62 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         }
     }
 
-    // ---- script mods
+    private fun isDocOrPreview(f: File): Boolean {
+        val ext = f.extension.lowercase()
+        val n = f.name.lowercase()
+        return ext in setOf("txt", "md", "png", "jpg", "jpeg", "webp", "nfo") && n != "maps.txt" && n != "songs.txt" && n != "character.txt"
+    }
 
-    fun listScripts(): List<ScriptMod> =
-        paths.scriptMods.listFiles { f -> f.isDirectory && File(f, "mod.lua").isFile }.orEmpty()
-            .map { d -> ScriptMod(d.name, scriptName(File(d, "mod.lua")) ?: d.name, d) }
+    private fun looksLikeCharacterFile(name: String): Boolean {
+        val low = name.lowercase()
+        return Regex("""^\d{3}_\d{2}_""").containsMatchIn(low) || low.contains("chara") || low.contains("goku") || low.contains("vegeta")
+    }
+
+    private fun readManifestFromTree(files: List<File>, manifestName: String): Map<String, String> {
+        val f = files.firstOrNull { it.name.equals(manifestName, true) } ?: return emptyMap()
+        return readManifest(f)
+    }
+
+    // ---- script mods (synced with bt3_mods.txt)
+
+    private fun readLuaModFlags(): LinkedHashMap<String, String> {
+        val map = LinkedHashMap<String, String>()
+        if (!luaStateFile.exists()) return map
+        runCatching {
+            luaStateFile.readLines().forEach { line ->
+                val eq = line.indexOf('=')
+                if (eq > 0) map[line.substring(0, eq).trim()] = line.substring(eq + 1).trim()
+            }
+        }
+        return map
+    }
+
+    private fun setLuaModFlag(folder: String, enabled: Boolean?) {
+        val map = readLuaModFlags()
+        if (enabled == null) {
+            map.remove(folder)
+        } else {
+            map[folder] = if (enabled) "1" else "0"
+        }
+        luaStateFile.parentFile?.mkdirs()
+        luaStateFile.writeText(map.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" })
+    }
+
+    fun listScripts(): List<ScriptMod> {
+        val flags = readLuaModFlags()
+        return paths.scriptMods.listFiles { f -> f.isDirectory && File(f, "mod.lua").isFile }.orEmpty()
+            .filterNot { it.name.startsWith("charmod_") }
+            .map { d ->
+                val defOn = d.name == "modern_hud" || d.name == "modern_camera"
+                val enabled = flags[d.name]?.let { it != "0" } ?: defOn
+                ScriptMod(d.name, scriptName(File(d, "mod.lua")) ?: d.name, enabled, d)
+            }
             .sortedBy { it.name.lowercase() }
+    }
+
+    fun setScriptEnabled(mod: ScriptMod, enabled: Boolean) {
+        setLuaModFlag(mod.folder, enabled)
+    }
 
     /** The `name = "..."` of the table a script returns (its first one, in its first 200 lines). */
     private fun scriptName(f: File): String? = runCatching {
@@ -193,9 +414,10 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
 
     fun deleteScript(mod: ScriptMod) {
         mod.dir.deleteRecursively()
+        setLuaModFlag(mod.folder, null)
     }
 
-    private fun looksLikeGameData(name: String) = name.lowercase().let { it.startsWith("pzs3") || it == "disc" }
+    private fun looksLikeGameData(name: String) = name.lowercase().let { it.startsWith("pzs3") || it.startsWith("pzs4") || it == "disc" }
 
     // ---- stages and songs
 
@@ -207,8 +429,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
     fun listExtras(kind: ExtraKind): List<ExtraItem> {
         val dir = dirOf(kind)
         val names = readManifest(File(dir, kind.manifest))
-        val files = dir.listFiles { f -> f.isFile && f.extension.equals(kind.ext, true) }.orEmpty()
-        // the engine's order: the manifest's first, then the rest by name without regard to case
+        val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in kind.exts }.orEmpty()
         val inManifest = names.keys.mapNotNull { k -> files.firstOrNull { it.name == k } }
         val rest = files.filter { f -> f !in inManifest }.sortedBy { it.name.lowercase() }
         return (inManifest + rest).map { f -> ExtraItem(f, names[f.name] ?: defaultName(f), f.length()) }
@@ -252,10 +473,6 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         /** `My_Song.adx` is shown as "My Song" (docs/port/adding_songs.md). */
         fun defaultName(f: File) = f.nameWithoutExtension.replace('_', ' ')
 
-        /** Null when [f] has the header of a PS2 stage file, the test the engine makes before it offers one
-         *  (port/src/plat_stages.c, stage_check, where the layout is described): the game takes the file's offsets
-         *  as they are, and a Wii stage crashed the fight it was chosen for. [StageProblem.WII] when the same test
-         *  passes with the bytes read big-endian. */
         fun stageProblem(f: File): StageProblem? = runCatching {
             RandomAccessFile(f, "r").use { file ->
                 when {
@@ -275,8 +492,8 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             file.seek(0)
             file.readFully(head, 0, 4)
             val n = word(0)
-            if (n < 24 || n > 64) return false // the game reads the sizes of entries up to 0x17
-            var prev = 4 * (n + 2) // the entries come after the table
+            if (n < 24 || n > 64) return false
+            var prev = 4 * (n + 2)
             if (prev > size) return false
             file.readFully(head, 4, 4 * (n.toInt() + 1))
             var first = 0L
@@ -287,12 +504,12 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
                 if (i == 0) first = ofs else if (i == 1) second = ofs
                 prev = ofs
             }
-            if (second - first < 0x60) return false // the stage header (0x60 bytes) is entry 0
+            if (second - first < 0x60) return false
             val hdr = ByteArray(0x60)
             file.seek(first)
             file.readFully(hdr)
             val h = ByteBuffer.wrap(hdr).order(order)
-            val room = (size - first) / 4 // its octree and texture file offsets count words from its start
+            val room = (size - first) / 4
             return (h.getInt(0x50).toLong() and 0xFFFFFFFFL) < room && (h.getInt(0x54).toLong() and 0xFFFFFFFFL) < room
         }
     }
