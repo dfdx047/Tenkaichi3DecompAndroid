@@ -148,7 +148,7 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
             "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained", "frame_skip",
-            "select_classic", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
+            "select_classic", "hud_style", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
         val TEXT_KEYS = listOf("gpu", "device", "fonts_menu", "fonts_battle", "fonts_text", "lobby_code", "lobby_server", "spec_names")
@@ -673,10 +673,17 @@ private fun InterfaceTab(l: OverlayLang, v: MenuValues, bt4: Boolean, closeMenu:
         ) { v.set("side_bars", it) }
         CompactDivider()
         CompactChoice(
+            title = l.t("Health bar style", "Estilo da barra de vida", "Estilo de barra de vida"),
+            subtitle = l.t("Original PS2, Sparking! ZERO or BT3 Rebuild.", "Original PS2, Sparking! ZERO ou BT3 Rebuild.", "Original PS2, Sparking! ZERO o BT3 Rebuild."),
+            options = listOf(l.t("Original", "Original", "Original") to 0, "Sparking! ZERO" to 1, "BT3 Rebuild" to 2),
+            selected = v.get("hud_style", 1).coerceIn(0, 2),
+        ) { v.set("hud_style", it) }
+        CompactDivider()
+        CompactChoice(
             title = l.t("Character select style", "Seleção de personagens", "Selección de personajes"),
-            subtitle = l.t("New 3D pedestal vs classic PS2 screen.", "Novo estilo 3D vs tela clássica de PS2.", "Nuevo estilo 3D vs pantalla clásica."),
-            options = listOf(l.t("New 3D", "Novo 3D", "Nuevo 3D") to 0, l.t("Classic", "Clássico", "Clásico") to 1),
-            selected = if (v.get("select_classic", 0) != 0) 1 else 0,
+            subtitle = l.t("DragonRage New, BT3 Rebuild or Classic PS2.", "Nova DragonRage, BT3 Rebuild ou Clássica PS2.", "Nueva DragonRage, BT3 Rebuild o Clásica PS2."),
+            options = listOf(l.t("New 3D", "Novo 3D", "Nuevo 3D") to 0, "Rebuild" to 2, l.t("Classic", "Clássico", "Clásico") to 1),
+            selected = v.get("select_classic", 0).coerceIn(0, 2),
             restartLabel = l.restartLabel,
         ) { v.set("select_classic", it) }
     }

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Warning
@@ -143,6 +145,9 @@ fun HomeScreen(vm: AppViewModel) {
 
         if (bt4) TagTeamHint(stringResource(R.string.tag_team_where_bt4)) else TagTeamCard(vm)
 
+        // Phase 3: Health Bar Style (Original / Sparking! ZERO / BT3 Rebuild) & Character Select Style (incl. BT3 Rebuild) directly on Home!
+        HomeStyleCards(vm, bt4)
+
         SectionCard(stringResource(R.string.game_data), Icons.Rounded.Album) {
             when (val s = install) {
                 InstallState.NotInstalled -> {
@@ -236,6 +241,23 @@ fun HomeScreen(vm: AppViewModel) {
             confirmButton = { TextButton(onClick = { confirmRemove = false; vm.removeGameData() }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun HomeStyleCards(vm: AppViewModel, bt4: Boolean) {
+    val s by vm.engineSettings.collectAsStateWithLifecycle()
+    val hudStyle = (s[EngineSettings.HUD_STYLE] ?: 1).coerceIn(0, 2)
+    val selectStyle = (s[EngineSettings.SELECT_CLASSIC] ?: 0).coerceIn(0, 2)
+
+    SectionCard(stringResource(R.string.hud_style_title), Icons.Rounded.Favorite, accent = Dbz.SaiyanGold) {
+        HudStylePicker(hudStyle, { vm.setting(EngineSettings.HUD_STYLE, it) })
+        Hint(stringResource(R.string.hud_style_hint), stringResource(R.string.hud_style_title))
+    }
+
+    SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = MaterialTheme.colorScheme.primary) {
+        SelectStylePicker(selectStyle, { vm.setting(EngineSettings.SELECT_CLASSIC, it) }, bt4 = bt4)
+        Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
     }
 }
 

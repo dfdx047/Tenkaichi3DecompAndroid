@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -66,6 +67,7 @@ import com.dfdx047.dragonrage.ui.theme.TitleStyle
 @Composable
 fun Bt2HomeScreen(vm: Bt2ViewModel) {
     val install by vm.install.collectAsStateWithLifecycle()
+    val bt2Settings by vm.settings.collectAsStateWithLifecycle()
     val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.installFromIso(uri) }
     val engineReplaced by vm.engineReplaced.collectAsStateWithLifecycle()
     var confirmRemove by remember { mutableStateOf(false) }
@@ -111,6 +113,11 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
         }
         if (installed) {
             com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.bt2_back_hint), stringResource(R.string.bt2_play))
+        }
+
+        SectionCard(stringResource(R.string.hud_style_title), Icons.Rounded.Favorite, accent = Dbz.SaiyanGold) {
+            com.dfdx047.dragonrage.ui.screens.HudStylePicker(bt2Settings.hudStyle, { style -> vm.update { it.copy(hudStyle = style) } })
+            com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.hud_style_hint), stringResource(R.string.hud_style_title))
         }
 
         SectionCard(stringResource(R.string.game_data), Icons.Rounded.Album) {

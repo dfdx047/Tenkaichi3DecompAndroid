@@ -45,6 +45,7 @@ class Bt2Settings(paths: GamePaths) {
         val fog: Boolean = true,            // Android: the GS's fog
         val presentMode: Int = 0,           // Android: 0 automatic, 1 FIFO, 2 mailbox, 3 immediate
         val screenFill: Boolean = false,    // Android: the game's picture drawn in the screen's own shape (not in online matches)
+        val hudStyle: Int = 0,              // Android: 0 Original, 1 Sparking! ZERO, 2 BT3 Rebuild
     ) {
         /** paraLLEl-GS's speed-for-accuracy options as BT2_GS_HACKS lists them (gs/gpu/gpu_gs_backend.cpp). */
         fun hacks(): String = listOfNotNull(
@@ -90,6 +91,7 @@ class Bt2Settings(paths: GamePaths) {
             presentMode = androidKeys["present_mode"]?.toIntOrNull()?.coerceIn(0, 3) ?: d.presentMode,
             outputScale = androidKeys["output_scale"]?.toIntOrNull()?.takeIf { it in OUTPUT_SCALES } ?: d.outputScale,
             screenFill = androidKeys["screen_fill"] == "1",
+            hudStyle = androidKeys["hud_style"]?.toIntOrNull()?.coerceIn(0, 2) ?: d.hudStyle,
         )
     }
 
@@ -102,7 +104,7 @@ class Bt2Settings(paths: GamePaths) {
             "fast_loading" to bit(v.fastLoading), "quick_start" to bit(v.quickStart), "low_input_lag" to bit(v.lowInputLag),
             "hd_outline" to bit(v.hdOutline), "light_depth_of_field" to bit(v.lightDepthOfField),
         ))
-        write(android, mapOf("gs_hacks" to v.hacks(), "output_scale" to v.outputScale.toString(), "present_mode" to v.presentMode.toString(), "screen_fill" to bit(v.screenFill)))
+        write(android, mapOf("gs_hacks" to v.hacks(), "output_scale" to v.outputScale.toString(), "present_mode" to v.presentMode.toString(), "screen_fill" to bit(v.screenFill), "hud_style" to v.hudStyle.toString()))
     }
 
     /** The phone's defaults for keys the player never set (the engine's are a PC window's): the picture fills the

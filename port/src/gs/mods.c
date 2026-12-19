@@ -1205,6 +1205,14 @@ static void settings_save(void) {
     fclose(fp);
 }
 
+static int l_app_setting(lua_State *L) {
+    extern int Port_Setting(const char *name, int def);
+    const char *key = luaL_checkstring(L, 1);
+    int def = (int)luaL_optinteger(L, 2, 0);
+    lua_pushinteger(L, Port_Setting(key, def));
+    return 1;
+}
+
 static void open_libs(lua_State *L, int i) {
     static const char *const drop[] = {"dofile", "loadfile", "load", NULL};
     int k;
@@ -1239,6 +1247,8 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_setting, 1);
     lua_setfield(L, -2, "setting");
+    lua_pushcfunction(L, l_app_setting);
+    lua_setfield(L, -2, "app_setting");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);

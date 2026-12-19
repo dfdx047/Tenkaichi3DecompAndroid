@@ -474,6 +474,16 @@
     <string name="select_new_text">Roster grid, 3D fighter and split screen, in blue and red.</string>
     <string name="select_classic">Classic</string>
     <string name="select_classic_text">The game\'s original screen.</string>
+    <string name="select_rebuild">BT3 Rebuild</string>
+    <string name="select_rebuild_text">Center portrait grid, 3D fighters on both sides, top team &amp; color boxes.</string>
+    <string name="hud_style_title">Health bar style</string>
+    <string name="hud_style_hint">Applies live in battle: Original PS2, Sparking! ZERO, or BT3 Rebuild.</string>
+    <string name="hud_style_original">Original</string>
+    <string name="hud_style_original_text">Classic PS2 health &amp; Ki bars.</string>
+    <string name="hud_style_sz">Sparking! ZERO</string>
+    <string name="hud_style_sz_text">Modern angled bars with Full Power aura.</string>
+    <string name="hud_style_rebuild">BT3 Rebuild</string>
+    <string name="hud_style_rebuild_text">Crisp metallic hex timer, slim HP &amp; 5 Ki bars.</string>
     <string name="select_style_text">For BT3 and the Tag Team. Applies the next time the game opens; you can change it in Settings.</string>
     <string name="select_new_text_bt4">Grid, large 3D fighter coming down from the sky, Team view, in graphite and silver.</string>
     <string name="select_style_text_bt4">For Budokai Tenkaichi 4. Each player sees the one they chose: online, the other player may use the other one and nothing changes for them. Applies the next time the game opens.</string>

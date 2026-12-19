@@ -308,12 +308,13 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     private val _selectStyleOffer = MutableStateFlow(false)
     val selectStyleOffer: StateFlow<Boolean> = _selectStyleOffer.asStateFlow()
 
-    /** [classic]: the game's own screen (select_classic 1); else the new one. Kept and not asked again. */
-    fun answerSelectStyle(classic: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+    /** [style]: 0 = new DragonRage, 1 = classic PS2, 2 = BT3 Rebuild. Kept and not asked again. */
+    fun answerSelectStyle(style: Int) = viewModelScope.launch(Dispatchers.IO) {
         if (!_selectStyleOffer.value) return@launch
         _selectStyleOffer.value = false
-        diary.info("settings", "character select: ${if (classic) "classic" else "new"}")
-        settings.set(EngineSettings.SELECT_CLASSIC, if (classic) 1 else 0)
+        val clamped = style.coerceIn(0, 2)
+        diary.info("settings", "character select: ${when (clamped) { 1 -> "classic"; 2 -> "bt3_rebuild"; else -> "new" }}")
+        settings.set(EngineSettings.SELECT_CLASSIC, clamped)
         settings.set(EngineSettings.SELECT_ASKED, 1)
         _settings.value = settings.snapshot()
     }

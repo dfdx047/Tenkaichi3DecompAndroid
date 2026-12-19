@@ -260,7 +260,7 @@ fun GraphicsScreen(vm: AppViewModel) {
         if (bt3 || vm.game == com.dfdx047.dragonrage.data.Game.BT4) { // (the new select: BT3 and the Tag Team; BT4's own, select_classic in its bt4/ settings)
             SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
                 val bt4 = vm.game == com.dfdx047.dragonrage.data.Game.BT4
-                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0) != 0, { vm.setting(EngineSettings.SELECT_CLASSIC, if (it) 1 else 0) }, bt4 = bt4)
+                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0).coerceIn(0, 2), { vm.setting(EngineSettings.SELECT_CLASSIC, it) }, bt4 = bt4)
                 Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
                 if (!bt4) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

@@ -473,6 +473,16 @@
     <string name="select_new_text">Cuadrícula, luchador 3D y pantalla dividida, en azul y rojo.</string>
     <string name="select_classic">Clásica</string>
     <string name="select_classic_text">La pantalla original del juego.</string>
+    <string name="select_rebuild">BT3 Rebuild</string>
+    <string name="select_rebuild_text">Cuadrícula central, luchadores 3D a los lados y selector de traje arriba.</string>
+    <string name="hud_style_title">Estilo de barra de vida</string>
+    <string name="hud_style_hint">Se aplica en batalla: Original PS2, Sparking! ZERO o BT3 Rebuild.</string>
+    <string name="hud_style_original">Original</string>
+    <string name="hud_style_original_text">Barras clásicas originales de PS2.</string>
+    <string name="hud_style_sz">Sparking! ZERO</string>
+    <string name="hud_style_sz_text">Barras inclinadas modernas con aura Full Power.</string>
+    <string name="hud_style_rebuild">BT3 Rebuild</string>
+    <string name="hud_style_rebuild_text">Timer hexagonal metálico, HP fino y 5 bloques de Ki.</string>
     <string name="select_style_text">Para BT3 y el Tag Team. Se aplica la próxima vez que abras el juego; puedes cambiarla en Ajustes.</string>
     <string name="select_new_text_bt4">Cuadrícula, luchador 3D grande bajando del cielo, Ver equipo, en grafito y plata.</string>
     <string name="select_style_text_bt4">Para Budokai Tenkaichi 4. Cada jugador ve la que eligió: en línea, el otro puede usar la otra y nada cambia para él. Se aplica la próxima vez que abras el juego.</string>

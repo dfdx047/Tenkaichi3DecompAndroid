@@ -90,7 +90,8 @@ class EngineSettings(private val file: File) {
         const val UNLOCK_ALL = "dr_unlock_all"    // 1: run Save_UnlockAll once on the next start, then 0
         const val FPS60 = "dr_fps60"              // reserved for the 60 fps mode
         const val TAG_FLAT = "tag_flat"           // cheat: no toon layer on any fighter in Tag Team (more speed, flatter look)
-        const val SELECT_CLASSIC = "select_classic" // the character select: 0 the new one (default), 1 the game's own
+        const val SELECT_CLASSIC = "select_classic" // the character select: 0 the new one (default), 1 classic PS2, 2 BT3 Rebuild
+        const val HUD_STYLE = "hud_style"         // battle health bar style: 0 Original PS2, 1 Sparking! ZERO (default), 2 BT3 Rebuild
         const val STAGE_SELECT_CLASSIC = "stage_select_classic" // the BT3 stage select: 0 the new one (default), 1 the game's original
         const val SELECT_ASKED = "dr_select_asked" // 1: the character select's look was chosen (SelectStyleDialog), not asked again
         const val TAG_LITE = "tag_lite"           // the Tag Team's light graphics (only in that mode; also in the in-game menu)
