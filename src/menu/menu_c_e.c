@@ -1823,6 +1823,11 @@ void CharSel_Input(s32 *running) {
     }
 
     if (gCharSel->flags & CHARSEL_STAGE_PHASE) {
+#ifdef PORT
+        if (PortStageSel_Shown()) {
+            PortStageSel_Touch();
+        }
+#endif
         switch (gCharSel->stage->state) {
         case CHARSEL_ST_STAGE:
 #ifdef PORT
@@ -2002,6 +2007,11 @@ void CharSel_Input(s32 *running) {
             break;
         }
     } else {
+#ifdef PORT
+    if (PortCharSel_Shown(0)) {
+        PortCharSel_Touch();
+    }
+#endif
     for (i = 0; i < count; i++) {
         if (gCharSel->side[CS_N ^ 1]->flags & CHARSEL_SIDE_ITEMS) {
             continue;

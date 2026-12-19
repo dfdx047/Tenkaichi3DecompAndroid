@@ -117,23 +117,31 @@ class LauncherController {
         if (pref == LauncherIconStyle.AUTO) detectedStyle else pref
 
     companion object {
+        private fun isRealGamepadDevice(d: InputDevice): Boolean {
+            if (d.id < 0) return false
+            val hasPad = (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+            val hasJoy = (d.sources and InputDevice.SOURCE_CLASS_JOYSTICK) != 0
+            if (!hasPad && !hasJoy) return false
+            val low = d.name?.lowercase().orEmpty()
+            if (low.contains("consumer control") || low.contains("avrcp") ||
+                low.contains("fingerprint") || low.contains("uinput-fpc") ||
+                low.contains("gpio-keys") || low.contains("pwrkey") || low.contains("headset")
+            ) {
+                return d.motionRanges.any { (it.source and InputDevice.SOURCE_CLASS_JOYSTICK) != 0 }
+            }
+            return true
+        }
+
         fun hasPhysicalGamepad(): Boolean = runCatching {
             InputDevice.getDeviceIds().any { id ->
                 val d = InputDevice.getDevice(id) ?: return@any false
-                !d.isVirtual && (
-                    (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                    (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-                )
+                isRealGamepadDevice(d)
             }
         }.getOrDefault(false)
 
         fun detectGamepadStyle(): LauncherIconStyle = runCatching {
-            val dev = InputDevice.getDeviceIds().asList().mapNotNull { id -> InputDevice.getDevice(id) }.firstOrNull { d ->
-                !d.isVirtual && (
-                    (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                    (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-                )
-            }
+            val dev = InputDevice.getDeviceIds().asList().mapNotNull { id -> InputDevice.getDevice(id) }
+                .firstOrNull { isRealGamepadDevice(it) }
             if (dev != null) classifyDevice(dev) else LauncherIconStyle.XBOX
         }.getOrDefault(LauncherIconStyle.XBOX)
 

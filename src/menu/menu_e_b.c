@@ -2081,8 +2081,18 @@ f32 TeamSel_Input(s32 *result) {
         }
         gTeamSel->flags |= TEAMSEL_STARTED;
     }
+#ifdef PORT
+    if (!(gTeamSel->flags & TEAMSEL_STAGE) && PortCharSel_Shown(0)) {
+        PortCharSel_Touch();
+    }
+#endif
 
     if (gTeamSel->flags & TEAMSEL_STAGE) {
+#ifdef PORT
+        if (PortStageSel_Shown()) {
+            PortStageSel_Touch();
+        }
+#endif
         switch (gTeamSel->stage->state) {
         case TEAMSEL_STAGE_GRID:
 #ifdef PORT

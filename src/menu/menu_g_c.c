@@ -567,6 +567,39 @@ void DuelMenu_Input(s32 *result) {
         DuelMenu_ClipGoto(DUEL_LEVEL_TOP, "fl_on_start");
         DM->flags |= DUELMENU_STARTED;
     }
+#ifdef PORT
+    {   /* Direct native touchscreen on the Duel / Versus menu bars + left stick support. */
+        extern s32 Port_MenuTap(u32 out);
+        static s32 at[2];
+        if (gPad[0].repeat & PAD_LSTICK_UP) gPad[0].gameRepeat |= PADG_UP;
+        if (gPad[0].repeat & PAD_LSTICK_DOWN) gPad[0].gameRepeat |= PADG_DOWN;
+        if (gPad[0].repeat & PAD_LSTICK_LEFT) gPad[0].gameRepeat |= PADG_LEFT;
+        if (gPad[0].repeat & PAD_LSTICK_RIGHT) gPad[0].gameRepeat |= PADG_RIGHT;
+        if (Port_MenuTap((u32)at)) {
+            if (at[0] >= 360 && at[1] >= 388) {
+                gPad[0].gamePressed |= PADG_TRIANGLE;
+            } else if (DM->level == DUEL_LEVEL_TOP && at[0] >= 10 && at[0] <= 332 && at[1] >= 96 && at[1] <= 304) {
+                s32 row = at[1] < 148 ? 0 : at[1] < 198 ? 1 : at[1] < 248 ? 2 : 3;
+                if (!(row == 1 && (DM->flags & DUELMENU_NO_PAD2))) {
+                    if (row != DM_CUR) {
+                        DM_LEVEL_GOTO("fl_off_start");
+                        DM_CUR = row;
+                        DM_LEVEL_GOTO("fl_on_start");
+                    }
+                    gPad[0].gamePressed |= PADG_CROSS;
+                }
+            } else if (DM->level == DUEL_LEVEL_TYPE && at[0] >= 10 && at[0] <= 332 && at[1] >= 96 && at[1] <= 280) {
+                s32 row = at[1] < 156 ? 0 : at[1] < 216 ? 1 : 2;
+                if (row != DM_CUR) {
+                    DM_LEVEL_GOTO("fl_off_start");
+                    DM_CUR = row;
+                    DM_LEVEL_GOTO("fl_on_start");
+                }
+                gPad[0].gamePressed |= PADG_CROSS;
+            }
+        }
+    }
+#endif
     switch (DM->level) {
     case DUEL_LEVEL_TOP:
         if (gPad[0].gameRepeat & PADG_UP) {

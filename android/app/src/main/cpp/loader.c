@@ -1237,7 +1237,7 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeSetP
     }
 }
 
-/* A tap between the controls, in window pixels: the Tag Team menus press what is under it (gs_input.c). */
+/* A tap between the controls, in window pixels: direct native touch on BT3 & BT4 menus (gs_input.c). */
 JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeTap(JNIEnv *env, jclass cls, jint x, jint y) {
     static void (*fn)(int, int);
     (void)env;
@@ -1247,6 +1247,19 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeTap(
     }
     if (fn != NULL) {
         fn(x, y);
+    }
+}
+
+/* Direct in-menu drag/scroll anchored at (ox, oy) with delta (dx, dy) in window pixels (gs_input.c). */
+JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeScroll(JNIEnv *env, jclass cls, jint ox, jint oy, jint dx, jint dy) {
+    static void (*fn)(int, int, int, int);
+    (void)env;
+    (void)cls;
+    if (fn == NULL && sEngine != NULL) {
+        fn = (void (*)(int, int, int, int))dlsym(sEngine, "Port_TouchScroll");
+    }
+    if (fn != NULL) {
+        fn(ox, oy, dx, dy);
     }
 }
 

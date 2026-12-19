@@ -121,6 +121,62 @@ int Port_MenuTap(unsigned out) {
     o[1] = (int)((long long)(y - gUiPresentY) * 448 / gUiPresentH);
     return 1;
 }
+/* Direct in-menu drag/scroll anchored at (ox, oy) with delta (dx, dy) in window pixels (Android: TouchPadView). */
+static volatile int sScrollOx, sScrollOy, sScrollDx, sScrollDy;
+static volatile unsigned sScrollSeq;
+static volatile Uint64 sScrollAt;
+static SDL_SpinLock sScrollLock;
+void Port_TouchScroll(int ox, int oy, int dx, int dy) {
+    SDL_LockSpinlock(&sScrollLock);
+    sScrollOx = ox;
+    sScrollOy = oy;
+    sScrollDx += dx;
+    sScrollDy += dy;
+    sScrollAt = SDL_GetTicks();
+    __atomic_fetch_add(&sScrollSeq, 1, __ATOMIC_ACQ_REL);
+    SDL_UnlockSpinlock(&sScrollLock);
+}
+int Port_TouchScrollTake(int *ox, int *oy, int *dx, int *dy) {
+    unsigned seq = __atomic_load_n(&sScrollSeq, __ATOMIC_ACQUIRE);
+    static unsigned seen;
+    int cdx, cdy;
+    Uint64 at;
+
+    if (seq == seen) {
+        return 0;
+    }
+    SDL_LockSpinlock(&sScrollLock);
+    seen = __atomic_load_n(&sScrollSeq, __ATOMIC_RELAXED);
+    *ox = sScrollOx;
+    *oy = sScrollOy;
+    cdx = sScrollDx;
+    cdy = sScrollDy;
+    at = sScrollAt;
+    sScrollDx = 0;
+    sScrollDy = 0;
+    SDL_UnlockSpinlock(&sScrollLock);
+    if (SDL_GetTicks() - at > 350 || (cdx == 0 && cdy == 0)) {
+        return 0;
+    }
+    *dx = cdx;
+    *dy = cdy;
+    return 1;
+}
+/* Menu scroll in 512 x 448 units (out: 4 ints = ox, oy, dx, dy). 1 once per scroll delta. */
+int Port_MenuScroll(unsigned out) {
+    extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
+    int ox, oy, dx, dy;
+    int *o = (int *)(uintptr_t)out;
+
+    if (!Port_TouchScrollTake(&ox, &oy, &dx, &dy) || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        return 0;
+    }
+    o[0] = (int)((long long)(ox - gUiPresentX) * 512 / gUiPresentW);
+    o[1] = (int)((long long)(oy - gUiPresentY) * 448 / gUiPresentH);
+    o[2] = (int)((long long)dx * 512 / gUiPresentW);
+    o[3] = (int)((long long)dy * 448 / gUiPresentH);
+    return 1;
+}
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value), Port_SettingsWrite(void);
 
@@ -737,9 +793,27 @@ int PortInput_ComboPoll(void) {
 #define PAD_MAPPINGS "gamepad_mappings.txt"
 
 static SDL_Mutex *sPadLock; /* (below, with the vibration's thread) */
+static int generic_mapping(SDL_Joystick *js, char *out, size_t size);
 #ifdef __ANDROID__
 static void setup_digital_triggers(int k, SDL_JoystickID id); /* (below, with pad_of) */
 #endif
+static int pad_quality_score(SDL_Gamepad *g) {
+    SDL_Joystick *js;
+    int score = 0;
+    if (g == NULL) return -1;
+    js = SDL_GetGamepadJoystick(g);
+    if (js != NULL) {
+        score += SDL_GetNumJoystickAxes(js) * 10;
+        score += SDL_GetNumJoystickButtons(js);
+    }
+    if (SDL_GamepadHasAxis(g, SDL_GAMEPAD_AXIS_LEFTX) && SDL_GamepadHasAxis(g, SDL_GAMEPAD_AXIS_LEFTY)) {
+        score += 100;
+    }
+    if (SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_SOUTH)) {
+        score += 50;
+    }
+    return score;
+}
 static void pads_refresh(void) {
     static unsigned calls;
     SDL_JoystickID *ids;
@@ -747,6 +821,12 @@ static void pads_refresh(void) {
     if(getenv("BT4_RENDER_TEST") != NULL)return;
 
     if (!sInit) {
+#ifdef __ANDROID__
+        /* Route USB & Bluetooth controllers cleanly through Android InputManager / SDLControllerManager:
+           avoids raw USB HIDAPI permission loops, focus-freeze disconnects, and duplicate handles on OEM ROMs. */
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+#endif
         SDL_InitSubSystem(SDL_INIT_GAMEPAD);
 #ifdef __ANDROID__
         {   /* (the current folder, written out whole: SDL opens a relative path inside the APK's assets, not where the
@@ -768,28 +848,39 @@ static void pads_refresh(void) {
     } else if (calls++ % (sIdCount == 0 ? 30u : 120u) != 0) { /* look for plugged and unplugged controllers */
         return;
     }
-    {   /* A controller SDL sees but makes no gamepad of (no mapping: a pad paired in its Switch, iOS, PC or keyboard
-           mode, without the A/B/X/Y keys of Android's) is never opened, and players' logs said nothing at all of it
-           ("no detecta mando Bluetooth", 1.1.0): named once, so a log tells "no pad" from "a pad in the wrong mode". */
-        static SDL_JoystickID said[16];
-        static int saidCount;
+    {   /* Automatically give unmapped physical USB/Bluetooth joysticks (PS2 USB adapters, Generic USB pads,
+           DirectInput/Switch-mode pads) a standard PS2 mapping so they work out of the box without setup. */
+        static SDL_JoystickID tried[16];
+        static int triedCount;
         int nj = 0, j, s;
         SDL_JoystickID *js = SDL_GetJoysticks(&nj);
         for (j = 0; js != NULL && j < nj; j++) {
+            SDL_Joystick *raw;
+            char map[1024];
             if (SDL_IsGamepad(js[j]) || SDL_IsJoystickVirtual(js[j])) {
                 continue;
             }
-            for (s = 0; s < saidCount && said[s] != js[j]; s++) {
+            for (s = 0; s < triedCount && tried[s] != js[j]; s++) {
             }
-            if (s < saidCount) {
+            if (s < triedCount) {
                 continue;
             }
-            if (saidCount < (int)(sizeof(said) / sizeof(said[0]))) {
-                said[saidCount++] = js[j];
+            if (triedCount < (int)(sizeof(tried) / sizeof(tried[0]))) {
+                tried[triedCount++] = js[j];
             }
-            fprintf(stderr, "bt3: controller not used (no gamepad mapping; on Android pair it in its Android/X-input mode): %s (%04x:%04x)\n",
-                    SDL_GetJoystickNameForID(js[j]) ? SDL_GetJoystickNameForID(js[j]) : "?", SDL_GetJoystickVendorForID(js[j]),
-                    SDL_GetJoystickProductForID(js[j]));
+            raw = SDL_OpenJoystick(js[j]);
+            if (raw != NULL) {
+                if (generic_mapping(raw, map, sizeof(map)) && SDL_AddGamepadMapping(map) >= 0) {
+                    fprintf(stderr, "bt4: auto-mapped USB/generic controller: %s (%04x:%04x)\n",
+                            SDL_GetJoystickName(raw) ? SDL_GetJoystickName(raw) : "?",
+                            SDL_GetJoystickVendor(raw), SDL_GetJoystickProduct(raw));
+                } else {
+                    fprintf(stderr, "bt4: controller not used (too few buttons/axes): %s (%04x:%04x)\n",
+                            SDL_GetJoystickName(raw) ? SDL_GetJoystickName(raw) : "?",
+                            SDL_GetJoystickVendor(raw), SDL_GetJoystickProduct(raw));
+                }
+                SDL_CloseJoystick(raw);
+            }
         }
         SDL_free(js);
     }
@@ -846,7 +937,20 @@ static void pads_refresh(void) {
         }
     }
     if (sIdCount > 0 && (sPadSlot[0] < 0 || sPadSlot[0] >= sIdCount)) {
-        sPadSlot[0] = 0;
+        int best = 0, bestScore = -1;
+        for (i = 0; i < sIdCount; i++) {
+            for (k = 0; k < MAX_PADS; k++) {
+                if (sOpen[k].pad != NULL && sOpen[k].id == sIds[i]) {
+                    int sc = pad_quality_score(sOpen[k].pad);
+                    if (sc > bestScore) {
+                        bestScore = sc;
+                        best = i;
+                    }
+                    break;
+                }
+            }
+        }
+        sPadSlot[0] = best;
     }
     if (calls < 400) {
         test_pad_axes();
@@ -1932,6 +2036,41 @@ int Port_PadRead(int socket, unsigned char *data) {
         }
         stick_bytes(sDeadzone[socket][0], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), &lx, &ly);
         stick_bytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
+    }
+    /* Smart Player-1 active-controller latch: if P1's default slot is idle, latch onto whichever connected pad
+       actually presses a button or moves a stick (skipping P2's slot if P2 is distinct). */
+    if (socket == 0 && !sSeatsActive && !gPortInputCapture && !gPortOverlayOpen && !sSwallow &&
+        btn == 0 && lx == 0x80 && ly == 0x80 && rx == 0x80 && ry == 0x80 && sIdCount > 1) {
+        int slot, k;
+        for (slot = 0; slot < sIdCount; slot++) {
+            SDL_Gamepad *alt = NULL;
+            if (slot == sPadSlot[0] || (sPadSlot[1] == slot && sIdCount > 2)) continue;
+            for (k = 0; k < MAX_PADS; k++) {
+                if (sOpen[k].pad != NULL && sOpen[k].id == sIds[slot]) { alt = sOpen[k].pad; break; }
+            }
+            if (alt == NULL) continue;
+            unsigned altBtn = 0;
+            unsigned char alx = 0x80, aly = 0x80, arx = 0x80, ary = 0x80;
+            for (a = 0; a < PORT_PAD_BUTTONS; a++) {
+                int src = sPadBtn[0][a];
+                if (src == PORT_PAD_LT ? trigger_pressed(alt, 0) :
+                    src == PORT_PAD_RT ? trigger_pressed(alt, 1) :
+                    src >= 0 && SDL_GetGamepadButton(alt, (SDL_GamepadButton)src)) {
+                    altBtn |= kActions[a].bit;
+                }
+            }
+            stick_bytes(sDeadzone[0][0], SDL_GetGamepadAxis(alt, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(alt, SDL_GAMEPAD_AXIS_LEFTY), &alx, &aly);
+            stick_bytes(sDeadzone[0][1], SDL_GetGamepadAxis(alt, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(alt, SDL_GAMEPAD_AXIS_RIGHTY), &arx, &ary);
+            if (altBtn != 0 || abs((int)alx - 0x80) > 48 || abs((int)aly - 0x80) > 48) {
+                sPadSlot[0] = slot;
+                if (sPadSlot[1] == slot) sPadSlot[1] = (slot == 0) ? 1 : 0;
+                btn = altBtn; lx = alx; ly = aly; rx = arx; ry = ary;
+                g = alt;
+                fprintf(stderr, "bt4: player 1 switched to active controller slot %d: %s\n",
+                        slot, SDL_GetGamepadName(alt) ? SDL_GetGamepadName(alt) : "?");
+                break;
+            }
+        }
     }
     if (sKeySwallow) {
         if (sKeySwallowUntil != 0 && SDL_GetTicks() >= sKeySwallowUntil) {

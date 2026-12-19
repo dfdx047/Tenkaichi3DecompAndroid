@@ -59,6 +59,7 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase);
 void PortCharSel_Draw(void);
 void PortCharSel_DrawItems(void);
 void PortCharSel_DrawEnd(void);
+void PortCharSel_Touch(void);
 s32 PortCharSel_NetSide(s32 fallback);
 /* How many forms a row of the list holds. It decides what the pad does, so it may depend only on what is the same on
    every machine of an online match: never on the window's shape or a setting. */

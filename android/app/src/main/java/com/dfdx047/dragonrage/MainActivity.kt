@@ -139,6 +139,12 @@ class MainActivity : ComponentActivity() {
     private var activeAxisKey = 0
     private var repeatRunnable: Runnable? = null
 
+    private val inputDevices = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = launcherController.refreshDevices()
+        override fun onInputDeviceRemoved(deviceId: Int) = launcherController.refreshDevices()
+        override fun onInputDeviceChanged(deviceId: Int) = launcherController.refreshDevices()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -208,11 +214,19 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         launcherController.refreshDevices()
+        runCatching {
+            (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager)
+                .registerInputDeviceListener(inputDevices, repeatHandler)
+        }
         launcherAudio.onForeground()
     }
 
     override fun onPause() {
         stopAxisRepeat()
+        runCatching {
+            (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager)
+                .unregisterInputDeviceListener(inputDevices)
+        }
         launcherAudio.onBackground()
         super.onPause()
     }
@@ -234,7 +248,7 @@ class MainActivity : ComponentActivity() {
         val ui = uiPrefs.state.value
         if (ui.inputMode == LauncherInputMode.TOUCH_ONLY) return super.dispatchGenericMotionEvent(ev)
 
-        val isJoy = (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+        val isJoy = (ev.source and InputDevice.SOURCE_CLASS_JOYSTICK) != 0 ||
             (ev.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         if (isJoy && ev.action == MotionEvent.ACTION_MOVE) {
             val dead = (ui.stickDeadzone / 100f).coerceIn(0.15f, 0.7f)
@@ -331,8 +345,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 2. Game launcher screens (BT3, BT4, BT2) full controller navigation
-        if (!onWelcomeScreen && fromGamepad) {
+        // 2. Game launcher screens (BT3, BT4, BT2) full controller / DeX / TV navigation
+        val isDeskKey = code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+        if (!onWelcomeScreen && (fromGamepad || isDeskKey)) {
             when {
                 // Shoulder tabs (L1 / R1)
                 ui.shoulderTabs && code == KeyEvent.KEYCODE_BUTTON_L1 -> {
@@ -362,7 +377,7 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
                 // Confirm -> Compose DPAD_CENTER
-                isConfirm -> {
+                isConfirm || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                         launcherAudio.playSfx(LauncherAudio.Sfx.CONFIRM)
                     }
@@ -374,7 +389,7 @@ class MainActivity : ComponentActivity() {
                     return super.dispatchKeyEvent(translated)
                 }
                 // Back -> Android Back dispatcher (closes dialogs, sub-screens, or returns to WelcomeScreen)
-                isBack -> {
+                isBack || code == KeyEvent.KEYCODE_ESCAPE -> {
                     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                         onBackPressedDispatcher.onBackPressed()
                     }
@@ -388,11 +403,12 @@ class MainActivity : ComponentActivity() {
 
     private fun isGamepadKey(event: KeyEvent): Boolean {
         val c = event.keyCode
-        if (KeyEvent.isGamepadButton(c)) return true
+        if (KeyEvent.isGamepadButton(c) || c in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16) return true
         val src = event.source
         val padSrc = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-            (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
-            (src and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
+            (src and InputDevice.SOURCE_CLASS_JOYSTICK) != 0 ||
+            (src and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
+            (src and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
         return padSrc && c in listOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,

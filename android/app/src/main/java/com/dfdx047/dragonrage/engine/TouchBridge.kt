@@ -13,10 +13,14 @@ object TouchBridge {
     /** Player-side team size in battle; 0 = no active battle, -1 = active state could not be read reliably. */
     @JvmStatic external fun nativePlayerTeamSize(): Int
 
-    /** A tap between the controls, in window pixels (the Tag Team menus press what is under it). */
+    /** A tap between the controls, in window pixels (native direct touch on BT3 and BT4 menus). */
     @JvmStatic external fun nativeTap(x: Int, y: Int)
 
+    /** A direct drag/scroll gesture inside a menu list/grid, anchored at (ox, oy) with delta (dx, dy) in window pixels. */
+    @JvmStatic external fun nativeScroll(ox: Int, oy: Int, dx: Int, dy: Int)
+
     private var tapMissing = false
+    private var scrollMissing = false
 
     private var loggedTeamQueryFailure = false
 
@@ -49,7 +53,16 @@ object TouchBridge {
         try {
             nativeTap(x, y)
         } catch (t: UnsatisfiedLinkError) {
-            tapMissing = true // (Budokai Tenkaichi 4's engine has no such line)
+            tapMissing = true
+        }
+    }
+
+    fun scroll(ox: Int, oy: Int, dx: Int, dy: Int) {
+        if (scrollMissing) return
+        try {
+            nativeScroll(ox, oy, dx, dy)
+        } catch (t: UnsatisfiedLinkError) {
+            scrollMissing = true
         }
     }
 

@@ -35,5 +35,6 @@ void PortStageSel_Frame(const SsView *v); /* once a frame while the choice is up
 void PortStageSel_Off(void);             /* the choice is not up (or the screen ends) */
 s32 PortStageSel_Shown(void);            /* this frame the screen is drawn instead of the game's */
 void PortStageSel_Draw(void);
+void PortStageSel_Touch(void);
 #endif
 #endif

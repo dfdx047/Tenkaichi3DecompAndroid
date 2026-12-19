@@ -113,16 +113,39 @@ def screenrecord(ser: str, out_name: str, seconds: int = 6):
 
 
 def install_apk(apk_path: str, targets=None):
+    import threading
     targets = targets or list(DEVS.keys())
     procs = []
+    stop_flag = threading.Event()
     for name in targets:
         ser = DEVS[name]
+        subprocess.run(["adb", "connect", ser], capture_output=True)
         wake(ser)
         p = subprocess.Popen(["adb", "-s", ser, "install", "-r", "-g", apk_path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         procs.append((name, p))
+
+    def poco_confirm():
+        ser = DEVS["poco"]
+        for _ in range(40):
+            if stop_flag.is_set():
+                return
+            for t, d, c, x, y in dump_nodes(ser):
+                if t in ("Instalar", "Install") and c:
+                    adb(ser, "shell", "input", "tap", str(x), str(y))
+                    print(f"[poco] auto-tapped '{t}' at ({x},{y})", flush=True)
+                    return
+            time.sleep(1.0)
+
+    t_poco = None
+    if "poco" in targets:
+        t_poco = threading.Thread(target=poco_confirm, daemon=True)
+        t_poco.start()
     for name, p in procs:
         out, err = p.communicate()
         print(f"[install {name}] rc={p.returncode} {out.strip()} {err.strip()}", flush=True)
+    stop_flag.set()
+    if t_poco:
+        t_poco.join(timeout=2)
 
 
 def check_log(ser: str, game: str = "bt3") -> str:

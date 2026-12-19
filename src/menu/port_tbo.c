@@ -5790,6 +5790,7 @@ static void Tb_WinTerm(void) {
 
 /* ---- touch: a finger on an option chooses it and presses it ---- */
 extern s32 Ps_Tap(f32 *x, f32 *y);
+extern s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy);
 extern u32 Ps_PromptTap(f32 x, f32 y);
 
 static void Tb_TouchRows(f32 x, f32 y, s32 *cur, s32 count, f32 y0, f32 step, f32 h) {
@@ -5835,12 +5836,31 @@ static void Tb_TouchKeys(f32 x, f32 y, s32 rows, char (*keys)[KEY_COLS + 1], con
 }
 
 static void Tb_Touch(void) {
-    f32 x, y;
+    static f32 sTbDragY;
+    f32 x, y, ox, oy, dx, dy;
     s32 i;
 
+    if (Ps_Scroll(&ox, &oy, &dx, &dy)) {
+        /* Direct vertical drag-scroll ONLY when finger drags inside the left menu list column. */
+        if (ox >= 8.0f && ox <= 310.0f && oy >= 72.0f && oy <= 400.0f &&
+            (sTb->mode == TB_HUB || sTb->mode == TB_FLAGS || sTb->mode == TB_RANKED ||
+             sTb->mode == TB_CREATE || sTb->mode == TB_PROFILE || sTb->mode == TB_ROOM)) {
+            sTbDragY += dy;
+            if (sTbDragY <= -24.0f) {
+                gPad[0].gameRepeat |= PADG_DOWN;
+                sTbDragY += 24.0f;
+            } else if (sTbDragY >= 24.0f) {
+                gPad[0].gameRepeat |= PADG_UP;
+                sTbDragY -= 24.0f;
+            }
+        } else {
+            sTbDragY = 0.0f;
+        }
+    }
     if (!Ps_Tap(&x, &y)) {
         return;
     }
+    sTbDragY = 0.0f;
     if (Tl_Touch(x, y)) { /* (the templates' pages) */
         return;
     }

@@ -4,6 +4,7 @@
 #include "menu/port_screen.h"
 #include "menu/port_stagesel.h"
 #include "menu/tbo_art.h"
+#include "sys/pad.h"
 
 #ifdef PORT
 typedef struct SsLoadSprite { s32 flags, x0, y0, x1, y1, u0, v0, u1, v1, tex, r, g, b, a; } SsLoadSprite;
@@ -82,6 +83,22 @@ static PORT_HOST s32 sStageNameOf[SS_MAX];
 static PORT_HOST char sSongName[SS_SONGS][SS_NAME];
 static PORT_HOST s32 sSongNameOf[SS_SONGS];
 static PORT_HOST f32 sKx, sKy, sL, sR, sTop;
+
+/* Direct native touchscreen hitboxes for Cinema Stage Select (in Ps_Tap page units). */
+typedef struct SsRect4 { f32 x0, y0, x1, y1; } SsRect4;
+static PORT_HOST SsRect4 sHitStrip, sHitFight, sHitBack, sHitMusicBtn;
+static PORT_HOST SsRect4 sHitCard[12];
+static PORT_HOST s32 sHitCardStep[12]; /* relative offset in sList (-4..+4) */
+static PORT_HOST s32 sHitCardCount;
+static PORT_HOST SsRect4 sHitSong[7], sHitMusicBox, sHitMusicPick, sHitMusicBack;
+static PORT_HOST s32 sHitSongIdx[7], sHitSongCount;
+static PORT_HOST s32 sSsGoalSteps; /* pending left/right stage steps from a card tap */
+static PORT_HOST s32 sSsGoalSong, sSsGoalSongActive;
+static PORT_HOST f32 sSsDragX, sSsDragY;
+
+static s32 Ss_Hit(const SsRect4 *r, f32 x, f32 y) {
+    return x >= r->x0 && x <= r->x1 && y >= r->y0 && y <= r->y1;
+}
 
 /* ------------------------------------------------------------------------------------------------ words */
 enum { W_ARENA, W_BACK, W_FIGHT, W_SWAP, W_MUSIC_SHORT, W_PICKMUSIC, W_PICK, W_PLAYING, W_BATTLE, W_P1, W_P2, W_CPU, W_FOE, W_TEAM1, W_TEAM2, W_COUNT };
@@ -1367,6 +1384,8 @@ static void Ss_Strip(f32 t, f32 intro, f32 out) {
     f32 y = 584.0f + (1.0f - Ss_Out((intro - 0.35f) / 0.65f)) * 200.0f + (1.0f - out) * 220.0f;
     s32 base = (s32)(sPos < 0.0f ? sPos - 1.0f : sPos), pass, k;
 
+    sHitCardCount = 0;
+    sHitStrip.x0 = sL; sHitStrip.y0 = FY(y - 68.0f); sHitStrip.x1 = sR; sHitStrip.y1 = FY(y + 68.0f);
     if (sListN <= 0 || out <= 0.0f) {
         return;
     }
@@ -1385,6 +1404,14 @@ static void Ss_Strip(f32 t, f32 intro, f32 out) {
             h = 84.0f + 30.0f * near;
             x = FC(800.0f + off * 172.0f + (off > 1.0f ? 1.0f : off < -1.0f ? -1.0f : off) * 30.0f * (1.0f - near));
             cy = y + 6.0f - 10.0f * near;
+            if (sHitCardCount < 12) {
+                sHitCard[sHitCardCount].x0 = x - w * 0.5f * KU;
+                sHitCard[sHitCardCount].y0 = FY(cy - h * 0.5f);
+                sHitCard[sHitCardCount].x1 = x + w * 0.5f * KU;
+                sHitCard[sHitCardCount].y1 = FY(cy + h * 0.5f);
+                sHitCardStep[sHitCardCount] = k - (s32)(sTarget >= 0.0f ? sTarget + 0.5f : sTarget - 0.5f);
+                sHitCardCount++;
+            }
             if (pass == 1) {
                 f32 g = 0.6f + 0.4f * Ss_Sin(t * 5.0f);
 
@@ -1430,13 +1457,20 @@ static void Ss_Footer(f32 t, f32 intro, f32 press, f32 out) {
     Ss_Button(0, FC(800.0f - w + 42.0f), FY(y), 40.0f);
     Ss_Text(FC(818.0f), FY(y), sOnMusicCol ? Ss_Word(W_SWAP) : Ss_Word(W_FIGHT), 31.0f * k * 1.25f, (w * 2.0f - 96.0f) * KU, 1, Ss_C(50, 20, 0, 255),
             Ss_C(40, 14, 0, 255), Ss_C(255, 232, 170, 255), 0, 0.0f);
+    sHitFight.x0 = FC(800.0f - w); sHitFight.y0 = FY(y - h - 6.0f);
+    sHitFight.x1 = FC(800.0f + w + 28.0f); sHitFight.y1 = FY(y + h + 6.0f);
     Ss_Button(2, FC(446.0f), FY(y), 36.0f);
     Ss_Say(FC(470.0f), FY(y), Ss_Word(W_BACK), 20.0f, 130.0f * KU, 0, 235, 238, 250, 255, 1.3f);
+    sHitBack.x0 = FC(416.0f); sHitBack.y0 = FY(y - 28.0f);
+    sHitBack.x1 = FC(610.0f); sHitBack.y1 = FY(y + 28.0f);
+    sHitMusicBtn.x0 = sHitMusicBtn.x1 = 0.0f;
     if (sV.noMusic) {
         return;
     }
     if (!sV.online) {
         Ss_Button(1, FC(1010.0f), FY(y), 36.0f);
+        sHitMusicBtn.x0 = FC(980.0f); sHitMusicBtn.y0 = FY(y - 30.0f);
+        sHitMusicBtn.x1 = FC(1320.0f); sHitMusicBtn.y1 = FY(y + 30.0f);
     }
     tx = sV.online ? 1000.0f : 1038.0f;
     Ss_Say(FC(tx), FY(y - 13.0f), Ss_Word(W_MUSIC_SHORT), 18.0f, 200.0f * KU, 0, 255, 185, 70, 255, 1.2f);
@@ -1468,9 +1502,19 @@ static void Ss_MusicScreen(f32 open, f32 t) {
     if (first < 0) {
         first = 0;
     }
+    sHitSongCount = 0;
+    sHitMusicBox.x0 = FC(444.0f); sHitMusicBox.y0 = FY(136.0f + dy);
+    sHitMusicBox.x1 = FC(1156.0f); sHitMusicBox.y1 = FY(604.0f + dy);
     for (k = first; k < n && k < first + 7; k++) {
         f32 y = 178.0f + (f32)(k - first) * 64.0f + dy, near = Ss_Clamp(1.0f - Ss_Abs((f32)k - cur));
         s32 on = near > 0.5f, playing = k == sV.bgmPlaying;
+
+        if (sHitSongCount < 7) {
+            sHitSong[sHitSongCount].x0 = FC(474.0f); sHitSong[sHitSongCount].y0 = FY(y - 30.0f);
+            sHitSong[sHitSongCount].x1 = FC(1130.0f); sHitSong[sHitSongCount].y1 = FY(y + 30.0f);
+            sHitSongIdx[sHitSongCount] = k;
+            sHitSongCount++;
+        }
 
         Ss_Slant(FC(480.0f), FC(1124.0f), FY(y - 28.0f), FY(y + 28.0f), 10.0f * KU, 10.0f * KU, Ss_C(255, 255, 255, 16), Ss_C(255, 255, 255, 10));
         if (near > 0.02f) {
@@ -1499,8 +1543,12 @@ static void Ss_MusicScreen(f32 open, f32 t) {
     }
     Ss_Button(0, FC(540.0f), FY(642.0f + dy), 38.0f);
     Ss_Say(FC(566.0f), FY(642.0f + dy), Ss_Word(W_PICK), 22.0f, 200.0f * KU, 0, 255, 255, 255, 255, 1.3f);
+    sHitMusicPick.x0 = FC(500.0f); sHitMusicPick.y0 = FY(614.0f + dy);
+    sHitMusicPick.x1 = FC(780.0f); sHitMusicPick.y1 = FY(672.0f + dy);
     Ss_Button(2, FC(960.0f), FY(642.0f + dy), 38.0f);
     Ss_Say(FC(986.0f), FY(642.0f + dy), Ss_Word(W_BACK), 22.0f, 150.0f * KU, 0, 255, 255, 255, 255, 1.3f);
+    sHitMusicBack.x0 = FC(920.0f); sHitMusicBack.y0 = FY(614.0f + dy);
+    sHitMusicBack.x1 = FC(1145.0f); sHitMusicBack.y1 = FY(672.0f + dy);
 }
 
 /* ------------------------------------------------------------------------------------------------ the screen */
@@ -1628,5 +1676,121 @@ void PortStageSel_Draw(void) {
     }
     Font_FlushAll();
     Port_GsMarker(GS_WHOLE_OFF);
+}
+
+/* Direct native touchscreen for BT3 Cinema Stage Select & Music Picker: tap any visible arena card, FIGHT HERE,
+   CHANGE MUSIC, Back, or song row directly; drag horizontally INSIDE the stage strip or vertically INSIDE the song list. */
+void PortStageSel_Touch(void) {
+    extern s32 Ps_Tap(f32 *x, f32 *y);
+    extern s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy);
+    f32 x, y, ox, oy, dx, dy;
+    s32 i;
+
+    if (!sUp || sLeaving) {
+        return;
+    }
+    if ((gPad[0].gamePressed | gPad[0].gameRepeat) & (PADG_UP | PADG_DOWN | PADG_LEFT | PADG_RIGHT | PADG_CROSS | PADG_TRIANGLE | PADG_SQUARE)) {
+        sSsGoalSteps = 0;
+        sSsGoalSongActive = 0;
+    }
+    if (Ps_Scroll(&ox, &oy, &dx, &dy)) {
+        if (sMusicOpen) {
+            if (Ss_Hit(&sHitMusicBox, ox, oy)) {
+                sSsGoalSongActive = 0;
+                sSsDragY += dy;
+                if (sSsDragY <= -24.0f) {
+                    gPad[0].gameRepeat |= PADG_DOWN;
+                    sSsDragY += 24.0f;
+                } else if (sSsDragY >= 24.0f) {
+                    gPad[0].gameRepeat |= PADG_UP;
+                    sSsDragY -= 24.0f;
+                }
+            } else {
+                sSsDragY = 0.0f;
+            }
+        } else if (Ss_Hit(&sHitStrip, ox, oy)) {
+            sSsGoalSteps = 0;
+            sSsDragX += dx;
+            if (sSsDragX <= -36.0f) {
+                gPad[0].gameRepeat |= PADG_RIGHT;
+                sSsDragX += 36.0f;
+            } else if (sSsDragX >= 36.0f) {
+                gPad[0].gameRepeat |= PADG_LEFT;
+                sSsDragX -= 36.0f;
+            }
+        } else {
+            sSsDragX = 0.0f;
+        }
+    }
+    if (Ps_Tap(&x, &y)) {
+        sSsDragX = sSsDragY = 0.0f;
+        if (sMusicOpen) {
+            if (Ss_Hit(&sHitMusicBack, x, y)) {
+                sSsGoalSongActive = 0;
+                gPad[0].gamePressed |= PADG_TRIANGLE;
+                return;
+            }
+            if (Ss_Hit(&sHitMusicPick, x, y)) {
+                sSsGoalSongActive = 0;
+                gPad[0].gamePressed |= PADG_CROSS;
+                return;
+            }
+            for (i = 0; i < sHitSongCount; i++) {
+                if (Ss_Hit(&sHitSong[i], x, y)) {
+                    if (sV.bgm == sHitSongIdx[i]) {
+                        gPad[0].gamePressed |= PADG_CROSS;
+                    } else {
+                        sSsGoalSong = sHitSongIdx[i];
+                        sSsGoalSongActive = 1;
+                    }
+                    return;
+                }
+            }
+            return;
+        }
+        if (Ss_Hit(&sHitFight, x, y)) {
+            sSsGoalSteps = 0;
+            gPad[0].gamePressed |= PADG_CROSS;
+            return;
+        }
+        if (Ss_Hit(&sHitBack, x, y)) {
+            sSsGoalSteps = 0;
+            gPad[0].gamePressed |= PADG_TRIANGLE;
+            return;
+        }
+        if (sHitMusicBtn.x1 > sHitMusicBtn.x0 && Ss_Hit(&sHitMusicBtn, x, y)) {
+            sSsGoalSteps = 0;
+            gPad[0].gamePressed |= PADG_SQUARE;
+            return;
+        }
+        /* Check from center card outward (pass 1 drew center last) */
+        for (i = sHitCardCount - 1; i >= 0; i--) {
+            if (Ss_Hit(&sHitCard[i], x, y)) {
+                if (sHitCardStep[i] == 0) {
+                    sSsGoalSteps = 0;
+                    gPad[0].gamePressed |= PADG_CROSS;
+                } else {
+                    sSsGoalSteps = sHitCardStep[i];
+                }
+                return;
+            }
+        }
+    }
+    if (sMusicOpen && sSsGoalSongActive) {
+        if (sV.bgm < sSsGoalSong) gPad[0].gameRepeat |= PADG_DOWN;
+        else if (sV.bgm > sSsGoalSong) gPad[0].gameRepeat |= PADG_UP;
+        else {
+            sSsGoalSongActive = 0;
+            gPad[0].gamePressed |= PADG_CROSS;
+        }
+    } else if (!sMusicOpen && sSsGoalSteps != 0) {
+        if (sSsGoalSteps > 0) {
+            gPad[0].gameRepeat |= PADG_RIGHT;
+            sSsGoalSteps--;
+        } else {
+            gPad[0].gameRepeat |= PADG_LEFT;
+            sSsGoalSteps++;
+        }
+    }
 }
 #endif

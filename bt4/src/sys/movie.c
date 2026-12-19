@@ -294,9 +294,18 @@ void Movie_Run(void) {
                 }
                 wait++;
             }
-        } else if (gPad[0].gamePressed & MOVIE_SKIP_BUTTON) {
-            Fade_Start(0, FADE_OUT, 0.5f);
-            skip = 1;
+        } else {
+#ifdef PORT
+            extern s32 Port_MenuTap(u32 out);
+            static s32 at[2];
+            if (Port_MenuTap((u32)at)) {
+                gPad[0].gamePressed |= MOVIE_SKIP_BUTTON;
+            }
+#endif
+            if (gPad[0].gamePressed & MOVIE_SKIP_BUTTON) {
+                Fade_Start(0, FADE_OUT, 0.5f);
+                skip = 1;
+            }
         }
         sceMpegGetPicture(mp, m->rgb, MOVIE_MB_COUNT);
         sceGsSyncPath(0, 0);

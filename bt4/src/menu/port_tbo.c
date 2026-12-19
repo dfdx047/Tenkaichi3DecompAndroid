@@ -5119,6 +5119,7 @@ static void Tb_WinTerm(void) {
 
 /* ---- touch: a finger on an option chooses it and presses it ---- */
 extern s32 Ps_Tap(f32 *x, f32 *y);
+extern s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy);
 
 /* The pages are the redesign's (tbo_look.inc): the places below are in its design units (2712 x 1220), as it draws. */
 static s32 Tb_TouchIn(f32 x, f32 y, f32 x0, f32 y0, f32 x1, f32 y1) {
@@ -5159,12 +5160,32 @@ static void Tb_TouchKeys(f32 x, f32 y, s32 rows, char (*keys)[KEY_COLS + 1], con
 }
 
 static void Tb_Touch(void) {
-    f32 x, y;
+    static f32 sTbDragY;
+    f32 x, y, ox, oy, dx, dy;
     s32 i;
 
+    if (Ps_Scroll(&ox, &oy, &dx, &dy)) {
+        /* Direct vertical drag-scroll ONLY when finger drags inside the menu list column. */
+        if (Tb_TouchIn(ox, oy, 40.0f, 180.0f, 1280.0f, 1100.0f) &&
+            (sTb->mode == TB_HUB || sTb->mode == TB_RANKED ||
+             sTb->mode == TB_CREATE || sTb->mode == TB_TAG || sTb->mode == TB_TAG_ROOM ||
+             sTb->mode == TB_LOBBY || sTb->mode == TB_PROFILE)) {
+            sTbDragY += dy;
+            if (sTbDragY <= -24.0f) {
+                gPad[0].gameRepeat |= PADG_DOWN;
+                sTbDragY += 24.0f;
+            } else if (sTbDragY >= 24.0f) {
+                gPad[0].gameRepeat |= PADG_UP;
+                sTbDragY -= 24.0f;
+            }
+        } else {
+            sTbDragY = 0.0f;
+        }
+    }
     if (!Ps_Tap(&x, &y)) {
         return;
     }
+    sTbDragY = 0.0f;
     sTdBody = 0;
     /* Global footer Back prompt tap (bottom-right corner) works across all inner screens */
     if (sTb->mode != TB_HUB && Tb_TouchIn(x, y, 2380.0f, 1110.0f, 2700.0f, 1218.0f)) {

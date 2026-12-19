@@ -813,6 +813,7 @@ void Ps_TextRaw(f32 x,f32 y,char *s,f32 scale,f32 width,s32 style){
 
 /* A tap on the screen, in the page's units (as everything here is laid out). 1 once per tap. */
 extern s32 Port_MenuTap(u32 out); /* port/src/gs/gs_input.c */
+extern s32 Port_MenuScroll(u32 out); /* port/src/gs/gs_input.c */
 
 s32 Ps_Tap(f32 *x, f32 *y) {
     static s32 at[2];
@@ -822,6 +823,20 @@ s32 Ps_Tap(f32 *x, f32 *y) {
     }
     *x = ((f32)at[0] - sPsPx) * 512.0f / sPsPw;
     *y = ((f32)at[1] - sPsPy) * 448.0f / sPsPh;
+    return 1;
+}
+
+/* Direct in-menu drag/scroll in the page's units (origin ox, oy and delta dx, dy). 1 once per scroll step. */
+s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy) {
+    static s32 sc[4];
+
+    if (!Port_MenuScroll((u32)sc)) {
+        return 0;
+    }
+    *ox = ((f32)sc[0] - sPsPx) * 512.0f / sPsPw;
+    *oy = ((f32)sc[1] - sPsPy) * 448.0f / sPsPh;
+    *dx = (f32)sc[2] * 512.0f / sPsPw;
+    *dy = (f32)sc[3] * 448.0f / sPsPh;
     return 1;
 }
 

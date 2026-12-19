@@ -1251,8 +1251,8 @@ void MainMenu_Input(s32 *result) {
         }
         else return;
     }
-    /* A tap (menu/tag_kit.h): a row is chosen and entered, a button at the foot pressed (the setup page takes its own) */
-    if(tagPage!=3) {
+    /* A tap (menu/tag_kit.h): only when inside a Tag Team mod page (tagPage == 0 is the stock Main Menu below). */
+    if(tagPage && tagPage!=3) {
         s32 kind,value;
         if(Tk_Tap(&kind,&value)) {
             if(kind==TK_LANG) { extern void Port_TagLangSet(int); Port_TagLangSet(value); Snd_PlaySe(1,1); return; }
@@ -1358,6 +1358,47 @@ void MainMenu_Input(s32 *result) {
         }
         gMainMenu->flags |= MAINMENU_STARTED;
     }
+#ifdef PORT
+    {   /* Direct native touchscreen on the stock Main Menu plates & in-list vertical drag scroll (no swipe-anywhere). */
+        extern s32 Port_MenuTap(u32 out);
+        extern s32 Port_MenuScroll(u32 out);
+        static s32 at[2], sc[4], dragY;
+        if (Port_MenuScroll((u32)sc)) {
+            if (sc[0] >= 14 && sc[0] <= 330 && sc[1] >= 54 && sc[1] <= 308) {
+                dragY += sc[3];
+                if (dragY <= -28) {
+                    gPad[0].gameRepeat |= 4;
+                    dragY += 28;
+                } else if (dragY >= 28) {
+                    gPad[0].gameRepeat |= 8;
+                    dragY -= 28;
+                }
+            } else {
+                dragY = 0;
+            }
+        }
+        if (Port_MenuTap((u32)at)) {
+            dragY = 0;
+            if (at[0] >= 14 && at[0] <= 330) {
+                if (at[1] >= 54 && at[1] < 92) {
+                    gPad[0].gameRepeat |= 8;
+                } else if (at[1] >= 92 && at[1] < 262) {
+                    s32 row = at[1] < 136 ? 0 : at[1] < 178 ? 1 : at[1] < 220 ? 2 : 3;
+                    if (row != gMainMenu->cursor) {
+                        MainMenu_PlateGoto(0, "fl_off_start");
+                        gMainMenu->cursor = row;
+                        MainMenu_PlateGoto(0, "fl_on_start");
+                    }
+                    gPad[0].gamePressed |= 0x200;
+                } else if (at[1] >= 262 && at[1] <= 308) {
+                    gPad[0].gameRepeat |= 4;
+                }
+            } else if (at[0] >= 360 && at[1] >= 388) {
+                gPad[0].gamePressed |= 0x400;
+            }
+        }
+    }
+#endif
 #ifdef PORT
     if ((gPad[0].gameRepeat & 8) || (gPad[0].repeat & PAD_LSTICK_UP)) {
 #else

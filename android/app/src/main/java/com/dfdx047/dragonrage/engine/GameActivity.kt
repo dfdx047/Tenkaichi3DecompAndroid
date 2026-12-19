@@ -293,7 +293,7 @@ open class GameActivity : SDLActivity() {
     private fun addTouchPad() {
         val layout = SDLActivity.getContentView() as? ViewGroup ?: return
         val view = createTouchSurface(this, store.load(), game = padGame)
-        view.tapWhenOff = game == com.dfdx047.dragonrage.data.Game.BT3
+        view.tapWhenOff = game == com.dfdx047.dragonrage.data.Game.BT3 || game == com.dfdx047.dragonrage.data.Game.BT4
         view.listener = object : TouchListener {
             override fun onPad(buttons: Int, lx: Int, ly: Int, rx: Int, ry: Int) = TouchBridge.setPad(buttons, lx, ly, rx, ry)
 
@@ -392,7 +392,10 @@ open class GameActivity : SDLActivity() {
         comboHeld = 0
         if (menu?.isShown != true && !overlayOpen) restoreSurfaceFocus()
         handler.post(watchMenu)
-        runCatching { (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(devices, handler) }
+        runCatching {
+            SDLControllerManager.pollInputDevices()
+            (getSystemService(INPUT_SERVICE) as InputManager).registerInputDeviceListener(devices, handler)
+        }
     }
 
 
@@ -482,11 +485,23 @@ open class GameActivity : SDLActivity() {
         if (v.config.mode == TouchMode.AUTO && !v.editing) v.hiddenForPad = true
     }
 
-    /** A controller that is there: not a virtual device (some phones send their own sensors' or the system's key
-     *  events as a "gamepad", which hid the on-screen controls again and again). */
-    private fun realDevice(d: InputDevice?): Boolean =
-        d != null && !d.isVirtual && (d.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
-            d.sources and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK)
+    /** A controller that is there: real USB/Bluetooth pads and OS controller-manager bridges (ignoring the system's
+     *  virtual keyboard id -1 and dummy Consumer Control / fingerprint endpoints). */
+    private fun realDevice(d: InputDevice?): Boolean {
+        if (d == null || d.id < 0) return false
+        val sources = d.sources
+        val hasPad = (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        val hasJoy = (sources and InputDevice.SOURCE_CLASS_JOYSTICK) != 0
+        if (!hasPad && !hasJoy) return false
+        val low = d.name?.lowercase().orEmpty()
+        if (low.contains("consumer control") || low.contains("avrcp") ||
+            low.contains("fingerprint") || low.contains("uinput-fpc") ||
+            low.contains("gpio-keys") || low.contains("pwrkey") || low.contains("headset")
+        ) {
+            return d.motionRanges.any { (it.source and InputDevice.SOURCE_CLASS_JOYSTICK) != 0 }
+        }
+        return true
+    }
 
     /** A real controller with sticks is connected (not only keys that call themselves a gamepad). */
     private fun stickPadConnected(): Boolean = InputDevice.getDeviceIds().any { id ->
@@ -494,22 +509,27 @@ open class GameActivity : SDLActivity() {
         realDevice(d) && d!!.getMotionRange(MotionEvent.AXIS_X) != null && d.getMotionRange(MotionEvent.AXIS_Y) != null
     }
 
-    /** A controller connected while the game runs hides the touch pad; the last one gone brings it back. */
+    /** A controller connected while the game runs hides the touch pad and refreshes SDL immediately;
+     *  the last one gone brings the touch pad back. */
     private val devices = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(id: Int) {
+            runCatching { SDLControllerManager.pollInputDevices() }
             if (stickPadConnected()) padUsed()
         }
 
         override fun onInputDeviceRemoved(id: Int) {
+            runCatching { SDLControllerManager.pollInputDevices() }
             if (!stickPadConnected()) pad?.hiddenForPad = false
         }
 
-        override fun onInputDeviceChanged(id: Int) {}
+        override fun onInputDeviceChanged(id: Int) {
+            runCatching { SDLControllerManager.pollInputDevices() }
+        }
     }
 
     private fun fromController(source: Int): Boolean =
-        source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
-            source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_CLASS_JOYSTICK) != 0
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.action == MotionEvent.ACTION_DOWN && isSideDrawerShown()) {
@@ -573,7 +593,7 @@ open class GameActivity : SDLActivity() {
                 restoreSurfaceFocus()
             }
             // Deliver joystick axes & analog triggers directly to SDL so no stray view or focus glitch can drop L2/R2/sticks.
-            if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            if ((ev.source and InputDevice.SOURCE_CLASS_JOYSTICK) != 0) {
                 if (SDLControllerManager.handleJoystickMotionEvent(ev)) return true
             }
         }
@@ -966,16 +986,20 @@ open class GameActivity : SDLActivity() {
                 }
             }
         }
-        val isPadKey = (KeyEvent.isGamepadButton(event.keyCode) || fromController(event.source)) && realDevice(event.device)
+        val isPadKey = (KeyEvent.isGamepadButton(event.keyCode) || fromController(event.source) ||
+            (event.keyCode in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16)) && realDevice(event.device)
         if (isPadKey) padUsed()
-        // When playing (no overlay drawer open), guarantee physical gamepad buttons (including L1/R1/L2/R2) reach SDL directly.
+        // When playing (no overlay drawer open), guarantee physical gamepad buttons (including D-Pad, L1/R1/L2/R2, BUTTON_1..16) reach SDL directly.
         if (isPadKey && !overlayUp && !mBrokenLibraries) {
             val surface = mSurface
             if (currentFocus !is android.widget.EditText) {
                 if (surface?.hasFocus() != true) {
                     restoreSurfaceFocus()
                 }
-                if (surface != null && KeyEvent.isGamepadButton(event.keyCode) && SDLControllerManager.isDeviceSDLJoystick(event.deviceId)) {
+                val isSdlPadKey = KeyEvent.isGamepadButton(event.keyCode) ||
+                    event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER ||
+                    event.keyCode in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16
+                if (surface != null && isSdlPadKey && SDLControllerManager.isDeviceSDLJoystick(event.deviceId)) {
                     if (SDLActivity.handleKeyEvent(surface, event.keyCode, event, null)) return true
                 }
             }

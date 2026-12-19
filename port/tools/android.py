@@ -683,6 +683,45 @@ def install():
             )
             if old_joy in txt:
                 txt = txt.replace(old_joy, new_joy, 1)
+            txt = txt.replace(
+                "    static void pollInputDevices() {\n        mJoystickHandler.pollInputDevices();\n    }",
+                "    static public void pollInputDevices() {\n        if (mJoystickHandler != null) {\n            mJoystickHandler.pollInputDevices();\n        }\n    }",
+            )
+            old_is_joy = (
+                "        return ((sources & InputDevice.SOURCE_CLASS_JOYSTICK) != 0 ||\n"
+                "                ((sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD) ||\n"
+                "                ((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)\n"
+                "        );"
+            )
+            new_is_joy = (
+                "        boolean hasJoy = (sources & InputDevice.SOURCE_CLASS_JOYSTICK) != 0;\n"
+                "        boolean hasPad = (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD;\n"
+                "        boolean hasDpad = (sources & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;\n"
+                "        if (!hasJoy && !hasPad && !hasDpad) return false;\n"
+                "        String name = device.getName();\n"
+                "        String low = name != null ? name.toLowerCase(java.util.Locale.US) : \"\";\n"
+                "        boolean looksDummy = low.contains(\"consumer control\") || low.contains(\"avrcp\") ||\n"
+                "                low.contains(\"fingerprint\") || low.contains(\"uinput-fpc\") ||\n"
+                "                low.contains(\"gpio-keys\") || low.contains(\"pwrkey\") ||\n"
+                "                low.contains(\"qpnp_pon\") || low.contains(\"headset\");\n"
+                "        if (looksDummy || (!hasJoy && !hasPad && hasDpad)) {\n"
+                "            boolean hasJoyAxis = false;\n"
+                "            for (InputDevice.MotionRange r : device.getMotionRanges()) {\n"
+                "                if ((r.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0) { hasJoyAxis = true; break; }\n"
+                "            }\n"
+                "            boolean[] keys = device.hasKeys(\n"
+                "                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,\n"
+                "                KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,\n"
+                "                KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_2\n"
+                "            );\n"
+                "            boolean hasFaceBtn = false;\n"
+                "            for (boolean b : keys) { if (b) { hasFaceBtn = true; break; } }\n"
+                "            if (!hasJoyAxis && !hasFaceBtn) return false;\n"
+                "        }\n"
+                "        return true;"
+            )
+            if old_is_joy in txt:
+                txt = txt.replace(old_is_joy, new_is_joy, 1)
             scm.write_text(txt, encoding="utf-8")
     print("installed into", jni.relative_to(ROOT))
     return True
