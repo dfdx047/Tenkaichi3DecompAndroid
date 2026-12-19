@@ -3532,7 +3532,9 @@ void PortCharSel_Touch(void) {
             for (c = 0; c < MCHR_COLS; c++) {
                 if (sHitCellValid[r][c] && Cs_Hit(&sHitCell[r][c], tx, ty)) {
                     s32 tr = sTopRowOf[0] + r;
-                    if (tr == sViews[0].row && c == sViews[0].col) {
+                    s32 curR = sViews[0].showCustom ? sViews[0].customRow : sViews[0].row;
+                    s32 curC = sViews[0].showCustom ? sViews[0].customCol : sViews[0].col;
+                    if (tr == curR && c == curC) {
                         sTouchGoalKind = 0;
                         gPad[0].gamePressed |= PADG_CROSS;
                     } else {
@@ -3540,7 +3542,7 @@ void PortCharSel_Touch(void) {
                         sTouchGoalRow = tr;
                         sTouchGoalCol = c;
                         sTouchAutoOk = 0;
-                        sTouchGoalFrames = 32;
+                        sTouchGoalFrames = 96;
                     }
                     return;
                 }
@@ -3554,10 +3556,12 @@ void PortCharSel_Touch(void) {
             return;
         }
         if (sTouchGoalKind == 1 && !itemOpen && !sViews[0].tabWant && !sViews[0].formActive) {
-            if (sViews[0].row < sTouchGoalRow) gPad[0].gameRepeat |= PADG_DOWN;
-            else if (sViews[0].row > sTouchGoalRow) gPad[0].gameRepeat |= PADG_UP;
-            else if (sViews[0].col < sTouchGoalCol) gPad[0].gameRepeat |= PADG_RIGHT;
-            else if (sViews[0].col > sTouchGoalCol) gPad[0].gameRepeat |= PADG_LEFT;
+            s32 curR = sViews[0].showCustom ? sViews[0].customRow : sViews[0].row;
+            s32 curC = sViews[0].showCustom ? sViews[0].customCol : sViews[0].col;
+            if (curR < sTouchGoalRow) { gPad[0].gamePressed |= PADG_DOWN; gPad[0].gameRepeat |= PADG_DOWN; }
+            else if (curR > sTouchGoalRow) { gPad[0].gamePressed |= PADG_UP; gPad[0].gameRepeat |= PADG_UP; }
+            else if (curC < sTouchGoalCol) { gPad[0].gamePressed |= PADG_RIGHT; gPad[0].gameRepeat |= PADG_RIGHT; }
+            else if (curC > sTouchGoalCol) { gPad[0].gamePressed |= PADG_LEFT; gPad[0].gameRepeat |= PADG_LEFT; }
             else sTouchGoalKind = 0;
         } else if (sTouchGoalKind == 2 && sViews[0].formActive) {
             CsCell *cell = &sViews[0].cells[sViews[0].col + sViews[0].row * MCHR_COLS];
@@ -3565,12 +3569,12 @@ void PortCharSel_Touch(void) {
             for (i = 0; i < cell->formCount; i++) {
                 if (cell->form[i] == sViews[0].chara) { cur = i; break; }
             }
-            if (cur < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_RIGHT;
-            else if (cur > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_LEFT;
+            if (cur < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_RIGHT; gPad[0].gameRepeat |= PADG_RIGHT; }
+            else if (cur > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_LEFT; gPad[0].gameRepeat |= PADG_LEFT; }
             else sTouchGoalKind = 0;
         } else if (sTouchGoalKind == 3 && sViews[0].tabWant && sViews[0].plateActive) {
-            if (sViews[0].plate < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_DOWN;
-            else if (sViews[0].plate > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_UP;
+            if (sViews[0].plate < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_DOWN; gPad[0].gameRepeat |= PADG_DOWN; }
+            else if (sViews[0].plate > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_UP; gPad[0].gameRepeat |= PADG_UP; }
             else {
                 sTouchGoalKind = 0;
                 if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;

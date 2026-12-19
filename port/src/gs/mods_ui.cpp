@@ -211,11 +211,15 @@ static void glow(ImDrawList *dl, ImVec2 c, float r, ImU32 inner, ImU32 mid) {
 
 static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
-// A portrait placed by its face (MODS_F_FACE): a grid over the window whose points fade with their distance from the
-// fade's middle, so that it is cut softly round (the PC's modern HUD did it this way).
-static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c, float k, float ox, float oy, float fx, float fy,
-                          float band, ImU32 tint) {
-    const float pw = c.f[2], ph = c.f[2] * 2.0f; // HUD units; the portrait is 1 x 2
+// A portrait placed by its face (MODS_F_FACE): normalizes scale by each fighter's measured head size (hs)
+// so small, standard and giant characters all align to the exact same face height & framing inside the HUD.
+static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c, float k, float ox, float oy,
+                          float hx, float hy, float hs, float fx, float fy, float band, ImU32 tint) {
+    float norm = hs > 24.0f ? (96.0f / hs) : 1.0f;
+    if (norm < 0.78f) norm = 0.78f;
+    if (norm > 1.28f) norm = 1.28f;
+    if (fy < 30.0f || fy > 380.0f) { fx = hx + hs * 0.5f; fy = hy + hs * 0.45f; }
+    const float pw = c.f[2] * norm, ph = pw * 2.0f; // HUD units; the portrait is 1 x 2
     bool flip = (c.flags & MODS_F_FLIP) != 0;
     float fu = fx / ART_W, fv = fy / ART_H;
     const float left = c.f[0] - (flip ? 1.0f - fu : fu) * pw, top = c.f[1] - fv * ph;
@@ -335,7 +339,7 @@ void ModsUi_Draw(void) {
                 break;
             }
             if (c.flags & MODS_F_FACE) {
-                portrait_face(dl, tex, c, k, ox, oy, fx, fy, (float)(c.i2 < 0 ? 0 : c.i2 > 2 ? 2 : c.i2), cc);
+                portrait_face(dl, tex, c, k, ox, oy, hx, hy, hs, fx, fy, (float)(c.i2 < 0 ? 0 : c.i2 > 2 ? 2 : c.i2), cc);
                 break;
             }
             float u0 = c.f[4], v0 = c.f[5], u1 = c.f[6], v1 = c.f[7];

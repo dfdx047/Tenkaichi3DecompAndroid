@@ -129,6 +129,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
 
     private val dp = resources.displayMetrics.density
     private val showChip = ShowControlsChip(this)
+    private val backChip = MenuBackChip(this)
     private val els = mutableListOf<El>()
 
     private fun baseSize(kind: CtlKind, size: Float): Pair<Float, Float> = when (kind) {
@@ -330,10 +331,15 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (suppressed && !editing) return false
         if (config.mode == TouchMode.OFF && !editing) {
-            // switched off: only the chip that switches it on again takes a touch, the rest goes to the game
+            // switched off: show-controls chip and visible Back chip work directly; the rest goes to menu touch
             if (ev.actionMasked == MotionEvent.ACTION_DOWN && showChip.hit(ev.x, ev.y)) {
                 config = config.copy(mode = TouchMode.AUTO)
                 listener?.onConfigChanged(config)
+                return true
+            }
+            if (tapWhenOff && ev.actionMasked == MotionEvent.ACTION_DOWN && backChip.hit(ev.x, ev.y)) {
+                listener?.onPad(Ps2.TRIANGLE, 128, 128, 128, 128)
+                postDelayed({ listener?.onPad(0, 128, 128, 128, 128) }, 90L)
                 return true
             }
             if (!tapWhenOff) return false
@@ -634,6 +640,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     override fun onDraw(canvas: Canvas) {
         if (!editing && !suppressed && config.mode == TouchMode.OFF) {
             showChip.draw(canvas)
+            if (tapWhenOff) backChip.draw(canvas)
             return
         }
         if (!editing && (suppressed || hiddenForPad || config.mode == TouchMode.OFF)) return

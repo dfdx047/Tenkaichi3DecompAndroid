@@ -1784,6 +1784,208 @@ static void show_target(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swa
     sLastShown = best;
 }
 
+/* --- ZeroFG v1.3 GPU optical-flow frame generation (Vulkan / SDL3 GPU) ------------------------------------ */
+static SDL_GPUGraphicsPipeline *sZfgPipe;
+static SDL_GPUTexture *sZfgTex[2];
+static Uint32 sZfgW, sZfgH;
+static int sZfgPipeState;     /* 0 uninitialized, 1 ready, -1 unavailable */
+static int sZfgIdx;
+static int sZfgPrevIdx, sZfgCurrIdx;
+static int sZfgReady;
+static float sZfgFirstPhase;
+
+static int zfg_make(void) {
+    SDL_GPUShader *fs;
+    SDL_GPUColorTargetDescription cd;
+    SDL_GPUGraphicsPipelineCreateInfo ci;
+    if (sZfgPipeState != 0) {
+        return sZfgPipeState > 0;
+    }
+    if (sDev == NULL || sWindow == NULL || sFxVs == NULL) {
+        return 0;
+    }
+    fs = shader(kZerofgFragSpv, sizeof(kZerofgFragSpv), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+    if (fs == NULL) {
+        sZfgPipeState = -1;
+        return 0;
+    }
+    SDL_zero(cd);
+    SDL_zero(ci);
+    cd.format = SDL_GetGPUSwapchainTextureFormat(sDev, sWindow);
+    ci.vertex_shader = sFxVs;
+    ci.fragment_shader = fs;
+    ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    ci.rasterizer_state.enable_depth_clip = sGpuLite;
+    ci.target_info.color_target_descriptions = &cd;
+    ci.target_info.num_color_targets = 1;
+    sZfgPipe = SDL_CreateGPUGraphicsPipeline(sDev, &ci);
+    SDL_ReleaseGPUShader(sDev, fs);
+    sZfgPipeState = sZfgPipe != NULL ? 1 : -1;
+    fprintf(stderr, "bt3: ZeroFG v1.3 GPU pipeline: %s\n", sZfgPipe != NULL ? "ready" : SDL_GetError());
+    return sZfgPipeState > 0;
+}
+
+static int zfg_ensure(Uint32 w, Uint32 h) {
+    if (w > 1024) { w = 1024; }
+    if (h > 896) { h = 896; }
+    if (w < 64) { w = 64; }
+    if (h < 64) { h = 64; }
+    if (sZfgTex[0] != NULL && sZfgTex[1] != NULL && sZfgW == w && sZfgH == h) {
+        return 1;
+    }
+    for (int i = 0; i < 2; i++) {
+        if (sZfgTex[i] != NULL) {
+            SDL_ReleaseGPUTexture(sDev, sZfgTex[i]);
+            sZfgTex[i] = NULL;
+        }
+    }
+    SDL_GPUTextureCreateInfo ci;
+    SDL_zero(ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ci.width = w;
+    ci.height = h;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    sZfgTex[0] = SDL_CreateGPUTexture(sDev, &ci);
+    sZfgTex[1] = SDL_CreateGPUTexture(sDev, &ci);
+    sZfgW = w;
+    sZfgH = h;
+    sZfgReady = 0;
+    sZfgIdx = 0;
+    return sZfgTex[0] != NULL && sZfgTex[1] != NULL;
+}
+
+static void zfg_capture(SDL_GPUCommandBuffer *cmd, int best) {
+    Uint32 inW = (Uint32)(512 * SCALE), inH = (Uint32)(448 * SCALE);
+    SDL_GPUBlitInfo bl;
+    if (!zfg_ensure(inW, inH)) {
+        return;
+    }
+    SDL_zero(bl);
+    bl.source.texture = sTgCol[best];
+    bl.source.w = inW;
+    bl.source.h = inH;
+    bl.destination.texture = sZfgTex[sZfgIdx];
+    bl.destination.w = sZfgW;
+    bl.destination.h = sZfgH;
+    bl.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    bl.filter = SDL_GPU_FILTER_LINEAR;
+    SDL_BlitGPUTexture(cmd, &bl);
+    sZfgPrevIdx = sZfgIdx ^ 1;
+    sZfgCurrIdx = sZfgIdx;
+    sZfgIdx ^= 1;
+    if (sZfgReady < 2) {
+        sZfgReady++;
+    }
+}
+
+static void zfg_present_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32 sw, Uint32 sh, float phase, int cut) {
+    extern int gsZeroFgProfile;
+    float want = (float)Port_PageAspectMilli() / 1000.0f;
+    Uint32 w = sw, h = sh, dx, dy;
+    SDL_GPUColorTargetInfo ct;
+    SDL_GPUTextureSamplerBinding tb[2];
+    SDL_GPUViewport vp;
+    SDL_GPURenderPass *pass;
+    struct { float p[4]; float invSize[4]; } uni;
+
+    if ((float)sw > (float)sh * want) {
+        w = (Uint32)((float)sh * want + 0.5f);
+    } else {
+        h = (Uint32)((float)sw / want + 0.5f);
+    }
+    dx = (sw - w) / 2;
+    dy = (sh - h) / 2;
+#ifdef __ANDROID__
+    if (sh > sw + sw / 5) {
+        dy = sh / 16;
+    }
+#endif
+    SDL_zero(ct);
+    ct.texture = swap;
+    ct.clear_color.a = 1.0f;
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(pass, sZfgPipe);
+    vp.x = (float)dx; vp.y = (float)dy; vp.w = (float)w; vp.h = (float)h; vp.min_depth = 0.0f; vp.max_depth = 1.0f;
+    SDL_SetGPUViewport(pass, &vp);
+    tb[0].texture = sZfgTex[sZfgPrevIdx];
+    tb[0].sampler = sSamplers[7];
+    tb[1].texture = sZfgTex[sZfgCurrIdx];
+    tb[1].sampler = sSamplers[7];
+    SDL_BindGPUFragmentSamplers(pass, 0, tb, 2);
+    uni.p[0] = phase;
+    uni.p[1] = (float)gsZeroFgProfile;
+    uni.p[2] = cut ? 1.0f : 0.0f;
+    uni.p[3] = 0.0f;
+    uni.invSize[0] = 1.0f / (float)sZfgW;
+    uni.invSize[1] = 1.0f / (float)sZfgH;
+    uni.invSize[2] = 0.0f;
+    uni.invSize[3] = 0.0f;
+    SDL_PushGPUFragmentUniformData(cmd, 0, &uni, sizeof(uni));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    gUiPresentX = (int)dx;
+    gUiPresentY = (int)dy;
+    gUiPresentW = (int)w;
+    gUiPresentH = (int)h;
+}
+
+int GsGpu_ZeroFgActive(void) {
+    extern int gsZeroFg;
+    extern int Port_NetActive(void);
+    return sDev != NULL && sWindow != NULL && gsZeroFg >= 2 && !Port_NetActive() && zfg_make();
+}
+
+void GsGpu_ZeroFgSetFirstPhase(float phase) {
+    sZfgFirstPhase = phase;
+}
+
+void GsGpu_ZeroFgReset(void) {
+    sZfgReady = 0;
+    sZfgFirstPhase = 0.0f;
+}
+
+static void gpu_lost_check(void);
+
+int GsGpu_ZeroFgShow(float phase, int cut) {
+    SDL_GPUCommandBuffer *cmd;
+    SDL_GPUTexture *swap = NULL;
+    Uint32 sw = 0, sh = 0;
+
+    if (sDev == NULL || sWindow == NULL || sLastShown < 0 || !window_ready()) {
+        return 0;
+    }
+    cmd = SDL_AcquireGPUCommandBuffer(sDev);
+    if (cmd == NULL) {
+        return 0;
+    }
+    present_apply();
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh)) {
+        gpu_lost_check();
+        SDL_SubmitGPUCommandBuffer(cmd);
+        return 0;
+    }
+    if (swap != NULL) {
+        if (phase >= 0.995f || sZfgReady < 2 || sZfgPipe == NULL) {
+            show_target(cmd, sLastShown, swap, sw, sh);
+        } else {
+            zfg_present_pass(cmd, swap, sw, sh, phase, cut);
+        }
+        Ui_Draw(cmd, swap);
+    }
+    if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+        gpu_lost_check();
+        return 0;
+    }
+    return 1;
+}
+
 static void gpu_lost_check(void); /* (below, with the frame's end) */
 
 /* While the game is paused (the settings window open, plat_stub.c): the last picture again, with the window on it,
@@ -3048,7 +3250,24 @@ static void vk_frame_end(void) {
 #else
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
 #endif
-        show_target(cmd, best, swap, sw, sh);
+        {
+            extern int gsZeroFg;
+            extern int Port_NetActive(void);
+            float zPhase = sZfgFirstPhase;
+            sZfgFirstPhase = 0.0f;
+            if (gsZeroFg >= 2 && !Port_NetActive() && zfg_make()) {
+                zfg_capture(cmd, best);
+                sLastShown = best;
+                if (zPhase > 0.005f && zPhase < 0.995f && sZfgReady >= 2) {
+                    zfg_present_pass(cmd, swap, sw, sh, zPhase, 0);
+                } else {
+                    show_target(cmd, best, swap, sw, sh);
+                }
+            } else {
+                sZfgReady = 0;
+                show_target(cmd, best, swap, sw, sh);
+            }
+        }
         if (ovlTarget >= 0 && ovlTarget == best) {
             overlay_replay(cmd, swap, sw, sh, ovlTarget);
         }

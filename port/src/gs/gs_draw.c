@@ -2232,7 +2232,8 @@ extern int gsInterp;
 extern int gsZeroFg;
 extern int Port_NetActive(void);
 static int interp_active(void) {
-    return gsInterp > 0 || (gsZeroFg >= 2 && !Port_NetActive());
+    /* Smooth Motion (3D geometry interpolation) is strictly decoupled from ZeroFG v1.3 GPU frame generation. */
+    return gsInterp > 0;
 }
 
 /* From the game (src/battle/eft_g.c, EftBound_DrawMesh / EftBound_DrawMeshCulled), each time it draws a wall mesh:
@@ -5772,11 +5773,15 @@ static void interp_present_log(char kind) {
 /* How many pictures a tick is shown as: 1 = the game's own (30 a second), 2 = one in-between picture (60), 4 = three
    (120), 8 = seven (240). The setting "interp" is 0..3. */
 static int interp_steps(void) {
-    if (gsZeroFg >= 2 && !Port_NetActive()) {
-        return gsZeroFg <= 4 ? gsZeroFg : 4;
-    }
     return gsInterp <= 0 ? 1 : gsInterp == 1 ? 2 : gsInterp == 2 ? 4 : 8;
 }
+
+extern int GsGpu_ZeroFgActive(void);
+extern void GsGpu_ZeroFgSetFirstPhase(float phase);
+extern void GsGpu_ZeroFgReset(void);
+extern int GsGpu_ZeroFgShow(float phase, int cut);
+static int sZfgNext, sZfgSteps;
+static uint64_t sZfgShownAt, sZfgTickNs, sZfgTookNs;
 
 static void interp_scale_changed(void) {
     sInterpNext = 0;
@@ -5784,6 +5789,8 @@ static void interp_scale_changed(void) {
     sInterpPrevCount = 0;
     sInterpPrevPrimCount = 0;
     sInterpPrevVertCount = 0;
+    sZfgNext = 0;
+    GsGpu_ZeroFgReset();
     memset(&sInterpSaved, 0, sizeof(sInterpSaved));
 }
 
@@ -5818,6 +5825,8 @@ void GsGpu_InterpReset(void) {
     sInterpCap = 8;
     sInterpCostNs = 0;
     sInterpLate = 0;
+    sZfgNext = 0;
+    GsGpu_ZeroFgReset();
 }
 
 static void interp_cost(uint64_t ns) {
@@ -5830,15 +5839,6 @@ static void interp_cost(uint64_t ns) {
        at 100% speed (a picture in 11.7 ms, 1.1.0). */
     uint64_t budget = gsOnRenderThread ? 33366700ull * 9 / 10 : 33366700ull * 7 / 10;
     unsigned lateLim = 30;
-    if (gsZeroFg >= 2) {
-        if (gsZeroFgProfile == 0) { /* Performance: tighter budget, faster step-down to hold 100% speed on Mali/entry GPUs */
-            budget = gsOnRenderThread ? 33366700ull * 70 / 100 : 33366700ull * 58 / 100;
-            lateLim = 12;
-        } else if (gsZeroFgProfile == 2) { /* Quality: generous budget to keep 2x/3x/4x through bursts & specials */
-            budget = gsOnRenderThread ? 33366700ull * 96 / 100 : 33366700ull * 84 / 100;
-            lateLim = 60;
-        }
-    }
 
     {   /* Not the first pictures of a run: they create the pipelines and load what the first screens need, and
            took long enough on any machine to switch the in-between pictures off for a moment and say so (seen in
@@ -5981,6 +5981,31 @@ void GsGpu_InterpHurry(int on) { /* (1 from the game's thread; 0 by the render t
                                     the list it is running, not one that comes after it) */
     __atomic_store_n(&sInterpHurry, on, __ATOMIC_RELEASE);
 }
+static uint64_t zfg_due(void) {
+    uint64_t stepNs = sZfgSteps > 0 ? (sZfgTickNs / (uint64_t)sZfgSteps) : 16683350ull;
+    uint64_t due = sZfgShownAt + (uint64_t)(sZfgNext - 1) * stepNs;
+    return due > sZfgTookNs ? due - sZfgTookNs : 0;
+}
+
+static void zfg_show_next(void) {
+    int step = sZfgNext;
+    uint64_t t0;
+    float phase;
+    if (step <= 0 || step > sZfgSteps) {
+        sZfgNext = 0;
+        return;
+    }
+    sZfgNext = (step >= sZfgSteps) ? 0 : step + 1;
+    phase = (step >= sZfgSteps) ? 1.0f : (float)step / (float)sZfgSteps;
+    t0 = gpu_now();
+    GsGpu_ZeroFgShow(phase, 0);
+    {
+        uint64_t took = gpu_now() - t0;
+        if (took > 4000000ull) { took = 4000000ull; }
+        sZfgTookNs = sZfgTookNs == 0 ? took : (sZfgTookNs * 3 + took) / 4;
+    }
+}
+
 void GsGpu_InterpRun(void) {
     extern void PortInput_Pump(void); /* gs_input.c: the window's events (the window is this thread's) */
     while (sInterpNext != 0 && sBackend != NULL) {
@@ -5998,12 +6023,48 @@ void GsGpu_InterpRun(void) {
             break;
         }
     }
+    while (sZfgNext != 0 && sBackend != NULL) {
+        uint64_t due = zfg_due(), now;
+        if (getenv("BT3_UNCAPPED") == NULL) {
+            while ((now = gpu_now()) < due && !__atomic_load_n(&sInterpHurry, __ATOMIC_ACQUIRE)) {
+                SDL_DelayPrecise(due - now < 1000000ull ? due - now : 1000000ull);
+                PortInput_Pump();
+            }
+        }
+        if (__atomic_load_n(&sInterpHurry, __ATOMIC_ACQUIRE)) {
+            sZfgNext = sZfgSteps;
+        }
+        zfg_show_next();
+    }
     __atomic_store_n(&sInterpHurry, 0, __ATOMIC_RELEASE);
 }
 
 void GsGpu_InterpPump(int ahead_ms, int all) {
-    if (sInterpNext == 0 || sBackend == NULL || (Gs_RenderThreaded() && !Gs_OnRenderThread())) {
+    if ((sInterpNext == 0 && sZfgNext == 0) || sBackend == NULL || (Gs_RenderThreaded() && !Gs_OnRenderThread())) {
         return; /* (with the render thread the pictures are its: GsGpu_InterpRun) */
+    }
+    if (sZfgNext != 0 && sInterpNext == 0) {
+        while (sZfgNext != 0) {
+            uint64_t due = zfg_due(), now = gpu_now();
+            if (all) {
+                sZfgNext = sZfgSteps;
+            } else if (getenv("BT3_UNCAPPED") == NULL) {
+                if (ahead_ms < 0) {
+                    extern int Port_VBlankUsLeft(void);
+                    uint64_t left = (uint64_t)Port_VBlankUsLeft() * 1000ull, wait = now < due ? due - now : 0;
+                    if (wait + sZfgTookNs + 500000ull > left) {
+                        return;
+                    }
+                } else if (now < due && due - now > (uint64_t)ahead_ms * 1000000ull) {
+                    return;
+                }
+                if (now < due) {
+                    SDL_DelayPrecise(due - now);
+                }
+            }
+            zfg_show_next();
+        }
+        return;
     }
     if (gsDrawCount != 0 || gsVertCount != 0 || gsVuUniCount != 0) {
         /* the game drew before the tick's pictures were shown: its new draws would be mixed into the kept list */
@@ -6322,9 +6383,33 @@ void GsGpu_FrameEnd(void) {
                     sInterpSaved.tdraws[i] = gsTargets[i].draws;
                 }
             }
-            t1 = gpu_now();
-            sBackend->frameEnd();
-            interp_cost(gpu_now() - t1);
+            {
+                int zfgSteps = 0;
+                if (!interp_active() && gsZeroFg >= 2 && !Port_NetActive() && !GS_NO_PICTURE && gsDrawCount != 0 &&
+                    (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) && GsGpu_ZeroFgActive()) {
+                    int blanksNow = (int)(sInterpTickNs / (Port_BlankNs() > 0 ? Port_BlankNs() : 16683350ull));
+                    if (blanksNow < 1) { blanksNow = 1; }
+                    if (blanksNow > 2) { blanksNow = 2; }
+                    zfgSteps = (gsZeroFg <= 4 ? gsZeroFg : 4) * blanksNow / 2;
+                }
+                if (zfgSteps > 1) {
+                    GsGpu_ZeroFgSetFirstPhase(1.0f / (float)zfgSteps);
+                } else {
+                    GsGpu_ZeroFgSetFirstPhase(0.0f);
+                }
+                t1 = gpu_now();
+                sBackend->frameEnd();
+                if (zfgSteps > 1) {
+                    sZfgShownAt = gpu_now();
+                    sZfgSteps = zfgSteps;
+                    sZfgNext = 2;
+                    sZfgTickNs = sInterpTickNs;
+                    if (sZfgTookNs == 0) { sZfgTookNs = 1000000ull; }
+                } else {
+                    sZfgNext = 0;
+                }
+                interp_cost(gpu_now() - t1);
+            }
             interp_present_log('S');
             /* A resize invalidates the list just saved for repeated pictures. */
             int resized = scale_apply();

@@ -464,10 +464,10 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
                 CompactDivider()
                 val curFg = v.get("zero_fg", 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 }
                 CompactChoice(
-                    title = "Frame Gen (ZeroFG)",
+                    title = "Frame Gen (ZeroFG 1.3)",
                     options = listOf(l.t("Off", "Off", "Off") to 0, "2x" to 2, "3x" to 3, "4x" to 4),
                     selected = curFg,
-                    subtitle = l.t("Vulkan frame generation · offline only.", "Geração de quadros Vulkan · só offline.", "Generación de cuadros Vulkan · solo offline."),
+                    subtitle = l.t("GPU optical-flow frame gen (v1.3) · offline only.", "Geração de quadros GPU (ZeroFG 1.3) · só offline.", "Generación GPU (ZeroFG 1.3) · solo offline."),
                 ) {
                     v.set("zero_fg", it)
                     if (it > 0) v.set("interp", 0)
@@ -476,11 +476,24 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
                 if (curFg >= 2) {
                     CompactDivider()
                     CompactChoice(
-                        title = l.t("ZeroFG Profile", "Perfil ZeroFG", "Perfil ZeroFG"),
+                        title = l.t("ZeroFG 1.3 Profile", "Perfil ZeroFG 1.3", "Perfil ZeroFG 1.3"),
                         options = listOf(l.t("Perf", "Desemp.", "Rend.") to 0, l.t("Balanced", "Equil.", "Equil.") to 1, l.t("Quality", "Qualid.", "Calidad") to 2),
                         selected = v.get("zero_fg_profile", 1).coerceIn(0, 2),
                     ) { v.set("zero_fg_profile", it) }
                 }
+            }
+
+            CompactDivider()
+            val curInterp = v.get("interp", 0).coerceIn(0, 3)
+            CompactChoice(
+                title = l.t("Smooth motion (3D interp)", "Movimento suave (Interp.)", "Movimiento suave (Interp.)"),
+                options = listOf(l.t("Off", "Off", "Off") to 0, "60" to 1, "120" to 2, "240" to 3),
+                selected = curInterp,
+                subtitle = l.t("3D geometry interpolation · works online too.", "Interpolação 3D clássica · funciona também online.", "Interpolación 3D clásica · funciona también online."),
+            ) {
+                v.set("interp", it)
+                if (it > 0) v.set("zero_fg", 0)
+                (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(it, 0)) }
             }
 
             CompactDivider()

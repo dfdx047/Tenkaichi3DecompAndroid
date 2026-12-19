@@ -196,11 +196,29 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
      * Imports stages (.unk), songs (.adx/.mp3/.wav/.flac), scripts (.lua), character mods (zip or character .unk),
      * or file-override zips. Ignores junk entries (__MACOSX, README, preview images) inside archives.
      */
-    suspend fun import(uri: Uri, preferCharacter: Boolean = false, onProgress: (String) -> Unit): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun import(
+        uri: Uri,
+        preferCharacter: Boolean = false,
+        convertAudioToAdx: Boolean = false,
+        onProgress: (String) -> Unit,
+    ): ImportResult = withContext(Dispatchers.IO) {
         val fileName = resolver.displayName(uri)
         val ext = fileName.substringAfterLast('.', "").lowercase()
 
-        // 1. Direct song files (.adx, .mp3, .wav, .flac)
+        // 1. Audio files: auto-convert non-native formats (.opus, .m4a, .aac, .ogg, .flac, .mp4, .webm...)
+        //    or any audio when the user explicitly used "Converter para ADX" into lightweight looping CRI ADX!
+        val needsConvert = ext in AudioConverter.CONVERTIBLE_EXTS || (convertAudioToAdx && ext in setOf("mp3", "wav"))
+        if (needsConvert) {
+            val baseName = fileName.substringBeforeLast('.').ifBlank { "musica" }
+            val dest = uniqueFile(dirOf(ExtraKind.SONG), "$baseName.adx")
+            onProgress("Convertendo $fileName para ADX…")
+            AudioConverter.convertUriToAdx(context, uri, dest) { pct ->
+                onProgress("Convertendo $fileName para ADX ($pct%)…")
+            }
+            return@withContext ImportResult.Extras(ExtraKind.SONG, 1)
+        }
+
+        // 1b. Direct native song files (.adx, .mp3, .wav)
         if (ext in ExtraKind.SONG.exts) {
             val dest = uniqueFile(dirOf(ExtraKind.SONG), safeName(fileName))
             resolver.openInputStream(uri)?.use { input -> dest.outputStream().use { input.copyTo(it) } }
@@ -296,16 +314,27 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
                 return@withContext ImportResult.Character(listCharacterMods().first { it.dir == dest })
             }
 
-            // B) Stage or Song archive (ignore README/preview files and merge maps.txt / songs.txt manifests!)
+            // B) Stage or Song archive (ignore README/preview files, auto-convert non-native audio -> ADX, merge manifests!)
             val stageFiles = payload.filter { it.extension.lowercase() in ExtraKind.STAGE.exts }
-            val songFiles = payload.filter { it.extension.lowercase() in ExtraKind.SONG.exts }
+            val songFiles = payload.filter { it.extension.lowercase() in AudioConverter.ALL_AUDIO_EXTS }
             if (songFiles.isNotEmpty() && !hasGameData && !hasLua && stageFiles.isEmpty()) {
                 val importedNames = readManifestFromTree(all, ExtraKind.SONG.manifest)
                 val destManifest = File(dirOf(ExtraKind.SONG), ExtraKind.SONG.manifest)
                 val merged = LinkedHashMap(readManifest(destManifest))
                 songFiles.forEach { f ->
-                    val out = uniqueFile(dirOf(ExtraKind.SONG), f.name)
-                    f.copyTo(out)
+                    val extLow = f.extension.lowercase()
+                    val conv = extLow in AudioConverter.CONVERTIBLE_EXTS || (convertAudioToAdx && extLow in setOf("mp3", "wav"))
+                    val out = if (conv) {
+                        val base = f.nameWithoutExtension.ifBlank { "musica" }
+                        uniqueFile(dirOf(ExtraKind.SONG), "$base.adx").also { dest ->
+                            onProgress("Convertendo ${f.name} para ADX…")
+                            AudioConverter.convertFileToAdx(f, dest) { pct ->
+                                onProgress("Convertendo ${f.name} para ADX ($pct%)…")
+                            }
+                        }
+                    } else {
+                        uniqueFile(dirOf(ExtraKind.SONG), f.name).also { f.copyTo(it) }
+                    }
                     importedNames[f.name]?.let { merged[out.name] = it }
                 }
                 if (merged.isNotEmpty()) writeManifest(destManifest, merged)
@@ -396,7 +425,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         return paths.scriptMods.listFiles { f -> f.isDirectory && File(f, "mod.lua").isFile }.orEmpty()
             .filterNot { it.name.startsWith("charmod_") }
             .map { d ->
-                val defOn = d.name == "modern_hud" || d.name == "modern_camera"
+                val defOn = d.name == "modern_hud" || d.name == "modern_camera" || d.name == "sparking_vfx"
                 val enabled = flags[d.name]?.let { it != "0" } ?: defOn
                 ScriptMod(d.name, scriptName(File(d, "mod.lua")) ?: d.name, enabled, d)
             }

@@ -87,22 +87,30 @@ void main() {
         vec2 gs = vUv * vec2(textureSize(src, 0)) / vec2(textureSize(src, 0).x / 1024.0); // (the pixel in GS pixels)
         float here = far_of(vUv);
         vec3 light = vec3(0.0);
+        float totalEnergy = 0.0;
         int n = int(p.q.w);
         for (int i = 0; i < 16; i++) {
             if (i >= n) break;
             vec4 a = p.L[i * 2], col = p.L[i * 2 + 1];
+            float str = clamp(col.w / 40.0, 0.25, 1.0);
+            totalEnergy += str * smoothstep(26.0, 95.0, a.z);
             vec2 d = (gs - a.xy) * vec2(p.h.w, 1.0);
-            float reach = a.z * 2.4 + 24.0;                        // (a pool round it, larger than the blast)
-            float fall = exp(-dot(d, d) / (reach * reach) * 2.2);
+            float reach = a.z * 2.6 + 26.0;                        // (a pool round it, larger than the blast)
+            float fall = exp(-dot(d, d) / (reach * reach) * 2.1);
             float there = 1.0 - a.w;                               // (its distance as far_of gives it)
             float dz = abs(here - there) / max(there, 0.002);
             float near = 1.0 - smoothstep(0.08, 0.45, dz);         // (the ground under it, not the far background)
-            light += col.rgb * fall * near * clamp(col.w / 40.0, 0.25, 1.0);
+            light += col.rgb * fall * near * str;
         }
         float self = max(c.r, max(c.g, c.b));
         light *= 1.0 - smoothstep(0.75, 0.95, self) * 0.8;          // (the blast itself is its own light)
-        if (here > 0.9999) light *= 0.0;                            // (not the sky)
-        c += (c * 1.7 + 0.05) * light * p.q.z;
+        if (here > 0.9999) {
+            // Cinematic Sparking! ZERO beam sky-darkening during huge Super/Ultimate beams.
+            float skyDim = clamp(totalEnergy * p.q.z * 0.24, 0.0, 0.52) * (1.0 - smoothstep(0.65, 0.92, self));
+            c *= mix(vec3(1.0), vec3(0.42, 0.54, 0.78), skyDim);
+            light *= 0.0;
+        }
+        c += (c * 1.9 + 0.06) * light * p.q.z;
     }
     if (p.q.y > 0.0) {
         // the stage's cast, not a flash's: weaker while the whole picture is bright (a beam filling the screen), and

@@ -437,7 +437,7 @@ static void Cs_Chip(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey) {
 
 /* reds: 0 all blue, 1 all red, 2 the rival's half red */
 /* Once: the sines the round things take, kept apart from the game's state. */
-enum { CS_SIDES = 32, CS_RAYS = 12, CS_RAYS2 = 20, CS_MARKS = 12 };
+enum { CS_SIDES = 12, CS_RAYS = 12, CS_RAYS2 = 20, CS_MARKS = 12 };
 static PORT_HOST f32 sRoundC[CS_SIDES + 1], sRoundS[CS_SIDES + 1];
 static PORT_HOST f32 sRayC[CS_RAYS][2], sRayS[CS_RAYS][2], sMarkC[CS_MARKS][2], sMarkS[CS_MARKS][2];
 static PORT_HOST f32 sRay2C[CS_RAYS2][2], sRay2S[CS_RAYS2][2]; /* the two players' blend: more, thinner rays */
@@ -1319,7 +1319,7 @@ static void Cs_DrawRebuild(void) {
                   Ps_Rgba(0xC8, 0xDC, 0xFF, 0x2C), Ps_Rgba(0xFF, 0xC8, 0xC8, 0x2C),
                   Ps_Rgba(0xC8, 0xDC, 0xFF, 0x0A), Ps_Rgba(0xFF, 0xC8, 0xC8, 0x0A));
 
-    /* 2. Dual 3D fighter models on the left (1P) and right (COM / 2P) */
+    /* 2. 3D fighter model (active side in 1P vs COM -> cuts 3D draws in half for locked 60 FPS; both in 2P split) */
     if (s3D) {
         for (i = 0; i < 2; i++) {
             f32 turn = gPad[(sSplit || Port_NetActive() || Port_NetSession()) ? i : 0].gameRight[0];
@@ -1334,11 +1334,20 @@ static void Cs_DrawRebuild(void) {
                        Ps_Rgba(0x00, 0x00, 0x00, 0x00));
         }
         if (Port_NetListShown()) {
-            ChrView_PortFrame(middle, sYawOf, sShownChara, sShownCostume, 1);
+            if (sSplit) {
+                ChrView_PortFrame(middle, sYawOf, sShownChara, sShownCostume, 1);
+            } else {
+                f32 oneMid[2] = { middle[act], 0.0f };
+                f32 oneYaw[2] = { sYawOf[act], 0.0f };
+                s32 oneChr[2] = { sShownChara[act], -1 };
+                s32 oneCos[2] = { sShownCostume[act], 0 };
+                ChrView_PortFrame(oneMid, oneYaw, oneChr, oneCos, 0);
+            }
         }
     }
     for (i = 0; i < 2; i++) {
-        if (!s3D || !ChrView_PortVisible(i)) {
+        s32 has3d = s3D && (sSplit ? ChrView_PortVisible(i) : (i == act && ChrView_PortVisible(0)));
+        if (!has3d) {
             if (sSplit || i == act) {
                 sV = sSplit ? sViews[i] : sViews[0];
                 Cs_Portrait(middle[i], 280.0f);
@@ -1381,8 +1390,6 @@ static void Cs_DrawRebuild(void) {
                 sHitCell[r][c].x0 = x0; sHitCell[r][c].y0 = y0;
                 sHitCell[r][c].x1 = x0 + cellW; sHitCell[r][c].y1 = y0 + cellH;
                 sHitCellValid[r][c] = 1;
-                Cs_Rect(x0 - 0.5f, y0 - 0.5f, x0 + cellW + 0.5f, y0 + cellH + 0.5f,
-                        Ps_Rgba(0x14, 0x1A, 0x2A, 0x70), Ps_Rgba(0x08, 0x0C, 0x18, 0x70));
                 Cs_Chip(cells[at].id, x0, y0, x0 + cellW, y0 + cellH, 0x80);
             }
         }
@@ -1901,7 +1908,9 @@ void PortCharSel_Touch(void) {
             for (c = 0; c < MCHR_COLS; c++) {
                 if (sHitCellValid[r][c] && Cs_Hit(&sHitCell[r][c], tx, ty)) {
                     s32 tr = sTopRowOf[0] + r;
-                    if (tr == sViews[0].row && c == sViews[0].col) {
+                    s32 curR = sViews[0].showCustom ? sViews[0].customRow : sViews[0].row;
+                    s32 curC = sViews[0].showCustom ? sViews[0].customCol : sViews[0].col;
+                    if (tr == curR && c == curC) {
                         sTouchGoalKind = 0;
                         gPad[0].gamePressed |= PADG_CROSS;
                     } else {
@@ -1909,7 +1918,7 @@ void PortCharSel_Touch(void) {
                         sTouchGoalRow = tr;
                         sTouchGoalCol = c;
                         sTouchAutoOk = 0;
-                        sTouchGoalFrames = 32;
+                        sTouchGoalFrames = 96;
                     }
                     return;
                 }
@@ -1923,13 +1932,19 @@ void PortCharSel_Touch(void) {
             return;
         }
         if (sTouchGoalKind == 1 && !itemOpen && !sViews[0].tabWant && !sViews[0].formActive) {
-            if (sViews[0].row < sTouchGoalRow) {
+            s32 curR = sViews[0].showCustom ? sViews[0].customRow : sViews[0].row;
+            s32 curC = sViews[0].showCustom ? sViews[0].customCol : sViews[0].col;
+            if (curR < sTouchGoalRow) {
+                gPad[0].gamePressed |= PADG_DOWN;
                 gPad[0].gameRepeat |= PADG_DOWN;
-            } else if (sViews[0].row > sTouchGoalRow) {
+            } else if (curR > sTouchGoalRow) {
+                gPad[0].gamePressed |= PADG_UP;
                 gPad[0].gameRepeat |= PADG_UP;
-            } else if (sViews[0].col < sTouchGoalCol) {
+            } else if (curC < sTouchGoalCol) {
+                gPad[0].gamePressed |= PADG_RIGHT;
                 gPad[0].gameRepeat |= PADG_RIGHT;
-            } else if (sViews[0].col > sTouchGoalCol) {
+            } else if (curC > sTouchGoalCol) {
+                gPad[0].gamePressed |= PADG_LEFT;
                 gPad[0].gameRepeat |= PADG_LEFT;
             } else {
                 sTouchGoalKind = 0;
@@ -1940,26 +1955,26 @@ void PortCharSel_Touch(void) {
             for (i = 0; i < cell->formCount; i++) {
                 if (cell->form[i] == sViews[0].chara) { cur = i; break; }
             }
-            if (cur < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_RIGHT;
-            else if (cur > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_LEFT;
+            if (cur < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_RIGHT; gPad[0].gameRepeat |= PADG_RIGHT; }
+            else if (cur > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_LEFT; gPad[0].gameRepeat |= PADG_LEFT; }
             else sTouchGoalKind = 0;
         } else if (sTouchGoalKind == 3 && sViews[0].tabWant && sViews[0].plateActive) {
-            if (sViews[0].plate < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_DOWN;
-            else if (sViews[0].plate > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_UP;
+            if (sViews[0].plate < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_DOWN; gPad[0].gameRepeat |= PADG_DOWN; }
+            else if (sViews[0].plate > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_UP; gPad[0].gameRepeat |= PADG_UP; }
             else {
                 sTouchGoalKind = 0;
                 if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;
             }
         } else if (sTouchGoalKind == 4 && sViews[0].tabWant && sViews[0].colorActive) {
-            if (sViews[0].color < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_RIGHT;
-            else if (sViews[0].color > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_LEFT;
+            if (sViews[0].color < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_RIGHT; gPad[0].gameRepeat |= PADG_RIGHT; }
+            else if (sViews[0].color > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_LEFT; gPad[0].gameRepeat |= PADG_LEFT; }
             else {
                 sTouchGoalKind = 0;
                 if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;
             }
         } else if (sTouchGoalKind == 5 && itemOpen) {
-            if (ip->cursor < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_DOWN;
-            else if (ip->cursor > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_UP;
+            if (ip->cursor < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_DOWN; gPad[0].gameRepeat |= PADG_DOWN; }
+            else if (ip->cursor > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_UP; gPad[0].gameRepeat |= PADG_UP; }
             else {
                 sTouchGoalKind = 0;
                 if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;

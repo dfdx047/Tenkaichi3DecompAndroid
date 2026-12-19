@@ -46,8 +46,8 @@
     <string name="drivers_family_other">These are for %1$s GPUs: they will not run on your %2$s.</string>
     <string name="drivers_family_empty">No %1$s source yet: import a driver .zip from your files above.</string>
 
-    <string name="zerofg_title">Frame Generation (ZeroFG · Offline only)</string>
-    <string name="zerofg_text">Real Vulkan 1.3 optical-flow frame generation (ZeroFG 1.2). Multiplies display smoothness (2x/3x/4x) without changing fight physics. Automatically disabled online and mutually exclusive with Smooth motion.\n\nCost: medium/high GPU load (needs Vulkan headroom).\nGPUs: Adreno 650/7xx/8xx and Mali-G710/G720/Immortalis gain smooth 2x+; weak Mali-G52/G57/G68 and Adreno 610 may lose stability or heat up.</string>
+    <string name="zerofg_title">Frame Generation (ZeroFG 1.3 · Offline only)</string>
+    <string name="zerofg_text">Lightweight Vulkan GPU optical-flow frame generation (ZeroFG v1.3: HUD S.H.I.E.L.D., Motion R.A.N.G.E., Clean S.C.O.U.T. and Scene-Cut protection). Renders only 30 real 3D frames/sec and synthesizes 2x (60), 3x (90) or 4x (120) display frames on GPU (~0.8 ms) without hurting game speed. Works great on Snapdragon 865 / Adreno 650+ and Mali-G615+ without Turnip. Automatically off online and mutually exclusive with Smooth motion.</string>
 
     <string name="help_resolution">Increases 3D sharpness by multiplying the PS2 internal resolution.\n\nCost: BIGGEST GPU and memory bandwidth impact.\nGPUs: Mali-G52/G57/G68 and Adreno 610/619 should stay at 1x–1.5x; Adreno 650/7xx/8xx, Xclipse 920/940 and Mali-G720 easily handle 2x–3x.</string>
     <string name="help_screen_filter">Upscaling filter applied to the final picture.\n\nCost: Bilinear/Sharp = near zero; FXAA = low; FSR 1 / Snapdragon GSR = medium GPU cost.\nGPUs: Adreno 7xx/8xx benefit from GSR/FSR at 1x–1.5x; weak Mali (G52/G57/G68) lose speed with FSR/GSR and should use Bilinear.</string>

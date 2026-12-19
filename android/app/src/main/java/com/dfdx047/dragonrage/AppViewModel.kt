@@ -885,15 +885,15 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     // ---- mods, characters, stages, songs, scripts
 
-    fun importMod(uris: List<Uri>, preferCharacter: Boolean = false) = work(str(R.string.busy_import_mods), R.string.fail_mod_title) {
+    fun importMod(uris: List<Uri>, preferCharacter: Boolean = false, convertAudioToAdx: Boolean = false) = work(str(R.string.busy_import_mods), R.string.fail_mod_title) {
         var mods0 = 0
         var chars0 = 0
         var stages0 = 0
         var songs0 = 0
         var scripts0 = 0
         for (uri in uris) {
-            diary.info("mods", "import (preferChar=$preferCharacter): ${ActivityLog.describe(resolver, uri)}")
-            when (val r = mods.import(uri, preferCharacter = preferCharacter) { setDetail(it) }) {
+            diary.info("mods", "import (preferChar=$preferCharacter, convAdx=$convertAudioToAdx): ${ActivityLog.describe(resolver, uri)}")
+            when (val r = mods.import(uri, preferCharacter = preferCharacter, convertAudioToAdx = convertAudioToAdx) { setDetail(it) }) {
                 is ImportResult.Mod -> mods0++
                 is ImportResult.Character -> chars0++
                 is ImportResult.Extras -> if (r.kind == ExtraKind.STAGE) stages0 += r.count else songs0 += r.count

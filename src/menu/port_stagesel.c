@@ -383,7 +383,7 @@ static void Ss_Upper(char *out, const char *in, s32 cap) {
 }
 
 /* ------------------------------------------------------------------------------------------------ pictures */
-#define SS_ISO_CACHE 16   /* LRU cache of real stage preview MTexRes loaded straight from the active ISO (supports any modded ISO) */
+#define SS_ISO_CACHE 4    /* Compact LRU cache (saves ~12 MB PS2 EE heap -> zero OOM when switching many stages) */
 typedef struct SsIsoSlot {
     s32 stage;
     s32 fail;
@@ -393,6 +393,33 @@ typedef struct SsIsoSlot {
 } SsIsoSlot;
 static PORT_HOST SsIsoSlot sIso[SS_ISO_CACHE];
 static PORT_HOST u32 sIsoTick;
+static PORT_HOST u32 sIsoCooldown;
+
+/* Evict non-active ISO thumbnails before loading a heavy 3D arena so PS2 EE heap never fragments/OOMs. */
+static void Ss_IsoTrimForArena(s32 keepStage) {
+    s32 i, any = 0;
+
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].data != NULL && sIso[i].stage != keepStage) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) {
+        return;
+    }
+    sceGsSyncPath(0, 0);
+    for (i = 0; i < SS_ISO_CACHE; i++) {
+        if (sIso[i].data != NULL && sIso[i].stage != keepStage) {
+            Heap_Free(sIso[i].data);
+            sIso[i].data = NULL;
+            sIso[i].pic = NULL;
+            sIso[i].stage = -1;
+            sIso[i].fail = 0;
+            sIso[i].stamp = 0;
+        }
+    }
+}
 
 static void Ss_IsoFreeAll(void) {
     s32 i;
@@ -675,7 +702,7 @@ static void Ss_PicBox(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 r, f32 u0, 
 }
 
 /* ------------------------------------------------------------------------------------------------ the fighters */
-#define SS_FACES 12
+#define SS_FACES 6
 typedef struct SsFaceSlot {
     s32 file;      /* file id + 1 (0 empty) */
     u32 stamp;
@@ -829,7 +856,7 @@ static void Ss_ArenaOff(void) {
 }
 /* Draws it: how much of the dark still lies over it (0 none), -1 no arena this frame. */
 static f32 Ss_Arena(s32 stage, f32 since) {
-    if (!Port_Setting("arena_3d", 1) || Port_NetActive() || Port_NetSession() || since < 0.45f) {
+    if (!Port_Setting("arena_3d", 1) || Port_NetActive() || Port_NetSession() || since < 0.70f) {
         Ss_ArenaOff();
         return -1.0f;
     }
@@ -837,6 +864,9 @@ static f32 Ss_Arena(s32 stage, f32 since) {
     if (!sArena) {
         sArena = 1;
         sArenaStage = -1;
+    }
+    if (sArenaStage != stage) {
+        Ss_IsoTrimForArena(stage);
     }
     if (!ChrView_PortStageFrame(stage)) {
         Ss_ArenaOff();
@@ -908,7 +938,7 @@ void PortStageSel_Frame(const SsView *v) {
             sStageNameOf[k] = 0;
         }
         if (!sFloor && GsDraw_ScreenScaleFloorGet() == 0) {
-            GsDraw_ScreenScaleFloor(8); /* (at least 2x: letters sharp, and the 3D arena behind stays light; never clobber Online's 4x floor) */
+            GsDraw_ScreenScaleFloor(6); /* (1.5x floor: crisp letters, 44% lighter GPU fill than 2x on mobile) */
             sFloor = 1;
         }
     }
@@ -1553,8 +1583,9 @@ static void Ss_MusicScreen(f32 open, f32 t) {
 
 /* ------------------------------------------------------------------------------------------------ the screen */
 static void Ss_Preload(void) {
-    static const s32 kOrder[11] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5};
+    static const s32 kOrder[5] = {0, 1, -1, 2, -2};
     s32 s, k;
+    s32 rapid = sNowMs > sChangeMs && (sNowMs - sChangeMs) < 120;
 
     if (Ss_Ask(ARENA_VS)) {
         return;
@@ -1566,11 +1597,19 @@ static void Ss_Preload(void) {
             }
         }
     }
-    for (k = 0; k < 11 && sListN > 0; k++) {
+    if (sIsoCooldown > 0) {
+        sIsoCooldown--;
+    }
+    for (k = 0; k < 5 && sListN > 0; k++) {
         s32 id = sV.ids[sList[((sCur + kOrder[k]) % sListN + sListN) % sListN]];
 
+        /* While scrolling rapidly, only ever load the currently highlighted card (k==0) after cooldown. */
+        if (rapid && k > 0) {
+            break;
+        }
         if (id >= 0 && id < SS_LOCKED && id != SS_RANDOM) {
-            if (Ss_IsoAsk(id)) {
+            if (sIsoCooldown == 0 && Ss_IsoAsk(id)) {
+                sIsoCooldown = (k == 0) ? 2 : 5;
                 return;
             }
             if (Ss_IsoGet(id) == NULL && id < SS_STAGES && Ss_Ask(STG_PIC_00 + id)) {

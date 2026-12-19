@@ -146,6 +146,19 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onSelect = { vm.setting(EngineSettings.ZERO_FG_PROFILE, it) },
             )
             Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            val curInterp = get(EngineSettings.INTERP, 0).coerceIn(0, 3)
+            Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(stringResource(R.string.off) to 0, "60 FPS" to 1, "120 FPS" to 2, "240 FPS" to 3),
+                selected = curInterp,
+                exact = true,
+                onSelect = {
+                    vm.setting(EngineSettings.INTERP, it)
+                    if (it > 0) vm.setting(EngineSettings.ZERO_FG, 0)
+                },
+            )
+            Hint(stringResource(R.string.help_interp), stringResource(R.string.fps60))
         }
 
         SectionCard(stringResource(R.string.camera_visual_title), Icons.Rounded.Videocam, accent = Dbz.SaiyanGold) {
