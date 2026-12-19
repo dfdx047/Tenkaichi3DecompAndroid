@@ -82,7 +82,16 @@ suspend fun unzip(
                 continue
             }
             out.parentFile?.mkdirs()
-            out.outputStream().use { os ->
+            // Crash-safe resume: skip if already extracted with exact matching size
+            if (e.size >= 0L && out.isFile && out.length() == e.size) {
+                written += e.size
+                onBytes(written)
+                files++
+                onEntry(name)
+                continue
+            }
+            val tmpOut = File(out.parentFile, out.name + ".part")
+            tmpOut.outputStream().use { os ->
                 while (true) {
                     val n = zip.read(buf)
                     if (n < 0) break
@@ -90,6 +99,10 @@ suspend fun unzip(
                     written += n
                     onBytes(written)
                 }
+            }
+            if (!tmpOut.renameTo(out)) {
+                tmpOut.copyTo(out, overwrite = true)
+                tmpOut.delete()
             }
             files++
             onEntry(name) // (the entry's own path in the zip, '/'-separated: its last part is the file's name)

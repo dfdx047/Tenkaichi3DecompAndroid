@@ -108,7 +108,7 @@
     <string name="tex_direct_bt4_title">BT4 HD Light v1.0 (Official NauTaro)</string>
     <string name="tex_direct_bt4_desc">48,739 HD textures (~2.54 GB in 2 parts · ~19.8 GB extracted). Download automatically or select both .zip.001 + .zip.002 parts together.</string>
     <string name="tex_direct_bt4_auto">Download &amp; Extract Automatically (Part 1 + 2)</string>
-    <string name="tex_extract_zip_btn">Extract .zip / .zip.001 + .002</string>
+    <string name="tex_extract_zip_btn">Extract .zip / .rar / .zip.001 + .002</string>
     <string name="err_split_zip_pick_all">Multi-part archive detected (.zip.001 / .zip.002). Long-press the first file in the picker to enable multi-select, then choose BOTH parts (.001 and .002) together so DragonRage extracts them automatically.</string>
     <string name="tex_bt4_split_guide">Important (2-part pack): BT4 HD textures come split into Part 1 (.zip.001) and Part 2 (.zip.002). When tapping \"Extract .zip\" (or \"+ Add\"), long-press the first file and select BOTH .001 and .002 together — selecting only Part 1 will not extract.</string>
     <string name="verify_iso_btn">Verify ISO</string>

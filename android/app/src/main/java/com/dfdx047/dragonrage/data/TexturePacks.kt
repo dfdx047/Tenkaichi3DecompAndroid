@@ -43,7 +43,7 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
     }.getOrElse { paths.root.usableSpace }
 
     fun list(): List<TexturePack> {
-        fun scan(dir: File, enabled: Boolean) = dir.listFiles { f -> f.isDirectory }.orEmpty().map { d ->
+        fun scan(dir: File, enabled: Boolean) = dir.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty().map { d ->
             var count = 0
             var bytes = 0L
             d.walkTopDown().filter { it.isFile }.forEach {
@@ -55,7 +55,38 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
         return (scan(paths.textures, true) + scan(paths.texturesOff, false)).sortedBy { it.name.lowercase() }
     }
 
-    /** Unpacks a single zip or a multi-part split zip (.zip.001, .zip.002, ...). */
+    /** Persistent resume directory for an in-progress extraction (survives exit/cancel without corrupting files). */
+    private fun resumeStagingDir(packName: String): File {
+        paths.textures.mkdirs()
+        return File(paths.textures, ".unpacking_${safeName(packName)}").apply { mkdirs() }
+    }
+
+    /** Returns names of any unfinished pack extractions sitting ready to resume. */
+    fun pendingResumes(): List<String> =
+        paths.textures.listFiles { f -> f.isDirectory && f.name.startsWith(".unpacking_") }
+            .orEmpty().map { it.name.removePrefix(".unpacking_") }
+
+    private fun readMagic(uri: Uri): ByteArray? = runCatching {
+        resolver.openInputStream(uri)?.use { ins ->
+            val buf = ByteArray(8)
+            val n = ins.read(buf)
+            if (n >= 4) buf.copyOf(n) else null
+        }
+    }.getOrNull()
+
+    private fun isZipMagic(m: ByteArray?) = m != null && m.size >= 2 && m[0] == 0x50.toByte() && m[1] == 0x4B.toByte()
+    private fun isRarMagic(m: ByteArray?) = m != null && m.size >= 4 &&
+        m[0] == 0x52.toByte() && m[1] == 0x61.toByte() && m[2] == 0x72.toByte() && m[3] == 0x21.toByte()
+
+    private fun formatNeonProgress(doneBytes: Long, totalBytes: Long, doneFiles: Long, totalFiles: Long, skipped: Long): String {
+        val pct = if (totalBytes > 0L) " (${((doneBytes * 100L) / totalBytes).coerceIn(0, 100)}%)" else ""
+        val tot = if (totalBytes > 0L) " / ${formatBytes(totalBytes)}" else ""
+        val filesPart = if (totalFiles > 0L) " · $doneFiles/$totalFiles arq." else if (doneFiles > 0L) " · $doneFiles arq." else ""
+        val resumePart = if (skipped > 0L) " · $skipped retomados" else ""
+        return "NEON: ${formatBytes(doneBytes)}$tot$pct$filesPart$resumePart"
+    }
+
+    /** Unpacks a single .zip/.rar or a multi-part split .zip.001 + .zip.002 using ARM64 NEON native extractor with crash-safe resume & validation. */
     suspend fun import(uri: Uri, onProgress: (String) -> Unit): TexturePack = importMany(listOf(uri), onProgress)
 
     suspend fun importMany(uris: List<Uri>, onProgress: (String) -> Unit): TexturePack = withContext(Dispatchers.IO) {
@@ -66,12 +97,38 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
             if (Regex("""\.(zip|7z|rar)\.\d+""", RegexOption.IGNORE_CASE).containsMatchIn(fileName)) {
                 throw SplitZipIncompleteException(context.getString(R.string.err_split_zip_pick_all))
             }
-            val isZip = resolver.openInputStream(uri)?.use { it.read() == 'P'.code && it.read() == 'K'.code }
-                ?: throw IllegalStateException(context.getString(R.string.err_open_file))
-            if (!isZip) throw IllegalArgumentException(context.getString(R.string.err_zip_only))
-            checkRoom(zipUnpackedSize { resolver.openFileDescriptor(uri, "r")?.let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).channel } })
+            val magic = readMagic(uri) ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+            val packName = cleanPackName(fileName)
+
+            // Native ARM64 NEON SMP RAR4 & RAR5 extraction (fixes BT3 MediaFire .rar directly!)
+            if (isRarMagic(magic)) {
+                return@withContext importNativeRarUri(packName, uri, onProgress)
+            }
+            if (!isZipMagic(magic)) throw IllegalArgumentException(context.getString(R.string.err_zip_only))
+
+            val staging = resumeStagingDir(packName)
+            val alreadyBytes = staging.sizeDeep()
+            val unpacked = zipUnpackedSize { resolver.openFileDescriptor(uri, "r")?.let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).channel } }
+            checkRoom(unpacked?.let { (it - alreadyBytes).coerceAtLeast(0L) })
+
+            if (NativeTexExtractor.available) {
+                val pfd = resolver.openFileDescriptor(uri, "r")
+                if (pfd != null) {
+                    val sz = pfd.statSize
+                    if (sz > 0L) {
+                        val nativePack = try {
+                            extractZipNativeAndFinalize(packName, intArrayOf(pfd.fd), longArrayOf(sz), staging, onProgress)
+                        } finally {
+                            runCatching { pfd.close() }
+                        }
+                        if (nativePack != null) return@withContext nativePack
+                    } else {
+                        runCatching { pfd.close() }
+                    }
+                }
+            }
             return@withContext importFrom(
-                cleanPackName(fileName),
+                packName,
                 { resolver.openInputStream(uri) ?: throw IllegalStateException(context.getString(R.string.err_open_file)) },
                 onProgress,
             )
@@ -84,32 +141,167 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
         if (Regex("""\.(zip|7z|rar)\.\d+""", RegexOption.IGNORE_CASE).containsMatchIn(firstName) && splitPartIndex(firstName) > 1) {
             throw SplitZipIncompleteException(context.getString(R.string.err_split_zip_pick_all))
         }
-        val isZip = resolver.openInputStream(firstUri)?.use { it.read() == 'P'.code && it.read() == 'K'.code }
-            ?: throw IllegalStateException(context.getString(R.string.err_open_file))
-        if (!isZip) throw IllegalArgumentException(context.getString(R.string.err_zip_only))
+        val magic = readMagic(firstUri) ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+        if (!isZipMagic(magic)) throw IllegalArgumentException(context.getString(R.string.err_zip_only))
 
-        // Estimate exact uncompressed size from the final part's ZIP Central Directory when available
+        val packName = cleanPackName(firstName)
+        val staging = resumeStagingDir(packName)
+        val alreadyBytes = staging.sizeDeep()
         val unpacked = splitZipUnpackedSizeUris(sorted.map { it.first })
-        checkRoom(unpacked)
+        checkRoom(unpacked?.let { (it - alreadyBytes).coerceAtLeast(0L) })
         Log.i("bt3", "texture split import: ${sorted.size} parts (${sorted.joinToString { it.second }}), unpacked=${unpacked?.let { formatBytes(it) } ?: "unknown"}")
 
+        if (NativeTexExtractor.available) {
+            val pfds = sorted.mapNotNull { resolver.openFileDescriptor(it.first, "r") }
+            if (pfds.size == sorted.size && pfds.all { it.statSize > 0L }) {
+                val nativePack = try {
+                    extractZipNativeAndFinalize(
+                        packName,
+                        pfds.map { it.fd }.toIntArray(),
+                        pfds.map { it.statSize }.toLongArray(),
+                        staging,
+                        onProgress,
+                    )
+                } finally {
+                    pfds.forEach { runCatching { it.close() } }
+                }
+                if (nativePack != null) return@withContext nativePack
+            } else {
+                pfds.forEach { runCatching { it.close() } }
+            }
+        }
+
         importFrom(
-            cleanPackName(firstName),
+            packName,
             { openSequentialUris(sorted.map { it.first }) },
             onProgress,
         )
     }
 
-    /** Unpacks already-downloaded split files (.zip.001, .zip.002, ...) directly into textures/. */
+    /** Unpacks already-downloaded split files (.zip.001, .zip.002, ...) directly into textures/ via ARM64 NEON multi-threaded extractor. */
     suspend fun importSplitFiles(rawName: String, partFiles: List<File>, onProgress: (String) -> Unit): TexturePack = withContext(Dispatchers.IO) {
         val sorted = partFiles.sortedWith(compareBy({ splitPartIndex(it.name) }, { it.name.lowercase() }))
+        val packName = cleanPackName(rawName)
+        val staging = resumeStagingDir(packName)
+        val alreadyBytes = staging.sizeDeep()
         val unpacked = splitZipUnpackedSizeFiles(sorted)
-        checkRoom(unpacked)
+        checkRoom(unpacked?.let { (it - alreadyBytes).coerceAtLeast(0L) })
+
+        if (NativeTexExtractor.available) {
+            val pfds = sorted.map { android.os.ParcelFileDescriptor.open(it, android.os.ParcelFileDescriptor.MODE_READ_ONLY) }
+            val nativePack = try {
+                extractZipNativeAndFinalize(
+                    packName,
+                    pfds.map { it.fd }.toIntArray(),
+                    sorted.map { it.length() }.toLongArray(),
+                    staging,
+                    onProgress,
+                )
+            } finally {
+                pfds.forEach { runCatching { it.close() } }
+            }
+            if (nativePack != null) return@withContext nativePack
+        }
+
         importFrom(
-            cleanPackName(rawName),
+            packName,
             { openSequentialFiles(sorted) },
             onProgress,
         )
+    }
+
+    /** Native ARM64 NEON multi-threaded ZIP / Split-ZIP extractor with crash-safe resume + final validation. Returns null only if compression needs Commons Compress fallback. */
+    private suspend fun extractZipNativeAndFinalize(
+        packName: String,
+        fds: IntArray,
+        sizes: LongArray,
+        staging: File,
+        onProgress: (String) -> Unit,
+    ): TexturePack? {
+        val ctx = kotlin.coroutines.coroutineContext
+        val cb = object : NativeTexExtractor.ProgressCallback {
+            override fun onProgress(doneBytes: Long, totalBytes: Long, doneFiles: Long, totalFiles: Long, skippedResumed: Long): Boolean {
+                onProgress(formatNeonProgress(doneBytes, totalBytes, doneFiles, totalFiles, skippedResumed))
+                return ctx[kotlinx.coroutines.Job]?.isActive != false
+            }
+        }
+        onProgress("Iniciando extração acelerada (ARM NEON)...")
+        val res = NativeTexExtractor.extractZipFds(fds, sizes, staging.absolutePath, cb)
+        return handleNativeResult(packName, staging, res, onProgress, allowFallback = true)
+    }
+
+    /** Native ARM64 NEON SMP RAR4/RAR5 extractor (fixes BT3 MediaFire .rar directly!) with crash-safe resume + final validation. */
+    private suspend fun importNativeRarUri(packName: String, uri: Uri, onProgress: (String) -> Unit): TexturePack {
+        if (!NativeTexExtractor.available) {
+            throw IllegalArgumentException(context.getString(R.string.err_zip_only))
+        }
+        val staging = resumeStagingDir(packName)
+        val pfd = resolver.openFileDescriptor(uri, "r")
+            ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+        val ctx = kotlin.coroutines.coroutineContext
+        val cb = object : NativeTexExtractor.ProgressCallback {
+            override fun onProgress(doneBytes: Long, totalBytes: Long, doneFiles: Long, totalFiles: Long, skippedResumed: Long): Boolean {
+                onProgress(formatNeonProgress(doneBytes, totalBytes, doneFiles, totalFiles, skippedResumed))
+                return ctx[kotlinx.coroutines.Job]?.isActive != false
+            }
+        }
+        onProgress("Extraindo RAR nativo (ARM NEON)...")
+        val res = try {
+            NativeTexExtractor.extractRarFd(pfd.fd, staging.absolutePath, cb)
+        } finally {
+            runCatching { pfd.close() }
+        }
+        return handleNativeResult(packName, staging, res, onProgress, allowFallback = false)
+            ?: throw IllegalArgumentException(context.getString(R.string.err_zip_method))
+    }
+
+    private fun handleNativeResult(
+        packName: String,
+        staging: File,
+        res: NativeTexExtractor.Result,
+        onProgress: (String) -> Unit,
+        allowFallback: Boolean,
+    ): TexturePack? {
+        when (res.status) {
+            -2 -> {
+                if (allowFallback) {
+                    Log.i("bt3", "native zip returned unsupported method (-2); falling back to Commons Compress")
+                    return null
+                }
+                throw IllegalArgumentException(context.getString(R.string.err_zip_method))
+            }
+            -3 -> throw IllegalArgumentException(context.getString(R.string.err_no_space_during, formatBytes(res.totalBytes)))
+            -4 -> throw kotlinx.coroutines.CancellationException("Extração pausada; progresso preservado para retomada.")
+            -5 -> throw IllegalStateException("Validação final detectou ${res.failedCount} arquivo(s) corrompido(s). Tente importar novamente para reparar automaticamente.")
+            0 -> {
+                if (res.totalFiles <= 0L) throw IllegalArgumentException(context.getString(R.string.err_zip_empty))
+                if (res.replacementTextures <= 0L) throw IllegalArgumentException(context.getString(R.string.err_no_textures))
+                onProgress("Validado 100%: ${res.verifiedOk} arquivos íntegros (${res.replacementTextures} texturas)!")
+                return finalizeVerifiedStaging(packName, staging)
+            }
+            else -> {
+                if (allowFallback) {
+                    Log.w("bt3", "native zip returned status ${res.status}; falling back to Commons Compress")
+                    return null
+                }
+                throw IllegalArgumentException("Não foi possível ler o arquivo .rar (código ${res.status}). Verifique se o download terminou completo.")
+            }
+        }
+    }
+
+    private fun finalizeVerifiedStaging(packName: String, staging: File): TexturePack {
+        // Clean any leftover .part temporary files before finalizing
+        staging.walkTopDown().filter { it.isFile && it.name.endsWith(".part") }.forEach { it.delete() }
+        paths.textures.mkdirs()
+        val dest = uniqueChild(paths.textures, safeName(packName))
+        if (!staging.renameTo(dest)) {
+            staging.copyRecursively(dest, overwrite = true)
+            staging.deleteRecursively()
+        }
+        val pack = list().firstOrNull { it.dir.canonicalPath == dest.canonicalPath }
+            ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+        Log.i("bt3", "texture import verified & ready: \"${pack.name}\", ${pack.textures} textures, ${formatBytes(pack.bytes)}")
+        return pack
     }
 
     private fun openSequentialUris(uris: List<Uri>): InputStream {
@@ -241,21 +433,29 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
         onProgress: (String) -> Unit,
     ): TexturePack = withContext(Dispatchers.IO) {
         val name = safeName(rawName)
-        val stagingRoot = File(paths.root, ".import").also { it.mkdirs() }
-        stagingRoot.listFiles().orEmpty().forEach {
-            Log.w("bt3", "texture import: removing what an unfinished import left: ${it.name}, ${formatBytes(it.sizeDeep())}")
-            it.deleteRecursively()
-        }
-        val staging = uniqueChild(stagingRoot, name)
-        staging.mkdirs()
-        Log.i("bt3", "texture import: \"$rawName\" into ${paths.textures}")
+        // Persistent resume staging directory inside textures/ (NEVER deleted if user exits mid-way!)
+        val staging = resumeStagingDir(name)
+        Log.i("bt3", "texture import (stream fallback): \"$rawName\" into ${staging.path}")
         var unpacked = 0L
+        var lastTick = 0L
         try {
             var found = 0
             val others = mutableListOf<String>()
             val firstNames = mutableListOf<String>()
             val files = try {
-                unzip(input, staging, onBytes = { unpacked = it; onProgress(context.getString(R.string.progress_extracting, formatBytes(it))) }, charset = charset) { rel ->
+                unzip(
+                    input,
+                    staging,
+                    onBytes = {
+                        unpacked = it
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - lastTick >= 200L) {
+                            lastTick = now
+                            onProgress(context.getString(R.string.progress_extracting, formatBytes(it)))
+                        }
+                    },
+                    charset = charset,
+                ) { rel ->
                     val file = rel.substringAfterLast('/').trim()
                     if (firstNames.size < 3) firstNames += rel
                     if (isReplacement(file)) found++ else if (others.size < 3 && (file.endsWith(".png", true) || file.endsWith(".dds", true))) others += file
@@ -275,21 +475,11 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
                 val msg = context.getString(R.string.err_no_textures)
                 throw IllegalArgumentException(if (others.isEmpty()) msg else msg + " " + context.getString(R.string.err_no_textures_seen, others.joinToString()))
             }
-            paths.textures.mkdirs()
-            val dest = uniqueChild(paths.textures, name)
-            if (!staging.renameTo(dest)) {
-                staging.copyRecursively(dest, overwrite = true)
-            }
-            val pack = list().firstOrNull { it.dir.canonicalPath == dest.canonicalPath }
-                ?: throw IllegalStateException(context.getString(R.string.err_open_file))
-            Log.i("bt3", "texture import: \"${pack.name}\" ready, ${pack.textures} textures, ${formatBytes(pack.bytes)}")
-            pack
+            finalizeVerifiedStaging(name, staging)
         } catch (e: Exception) {
             if (e !is kotlinx.coroutines.CancellationException) Log.w("bt3", "texture import failed: ${e.message}", e)
             if (e.isNoSpace()) throw IllegalArgumentException(context.getString(R.string.err_no_space_during, formatBytes(unpacked)), e)
             throw e
-        } finally {
-            staging.deleteRecursively()
         }
     }
 

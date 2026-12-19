@@ -338,16 +338,6 @@ private fun Bt2VideoTab(
 
         CompactDivider()
         CompactSwitch(
-            title = l.t("Show FPS", "Mostrar FPS", "Mostrar FPS"),
-            checked = v.showFrameRate,
-        ) {
-            saveV(v.copy(showFrameRate = it))
-            Bt2Bridge.reloadSettings()
-            activity.refreshPerfOverlay()
-        }
-
-        CompactDivider()
-        CompactSwitch(
             title = activity.getString(R.string.bt2_tex_hd),
             subtitle = l.t("PCSX2 HD textures in bt2/data/textures.", "Texturas HD em bt2/data/textures.", "Texturas HD en bt2/data/textures."),
             checked = v.hdTextures,
@@ -399,18 +389,16 @@ private fun Bt2PerformanceTab(
     saveV: (Bt2Settings.Values) -> Unit,
     saveR: (Bt2Renderer.Values) -> Unit,
 ) {
-    CompactGroup(l.t("Speed & Frame Generation", "Velocidade e Quadros", "Velocidad y Cuadros")) {
-        CompactSwitch(
-            title = l.t("Show FPS", "Mostrar FPS", "Mostrar FPS"),
-            checked = v.showFrameRate,
-        ) {
-            saveV(v.copy(showFrameRate = it))
+    CompactGroup(l.t("Performance Overlay", "Medidor de Desempenho", "Medidor de Rendimiento")) {
+        com.dfdx047.dragonrage.ui.components.OverlayPerfMeterSection(l) { cfg ->
+            saveV(v.copy(showFrameRate = cfg.enabled))
             Bt2Bridge.reloadSettings()
             activity.refreshPerfOverlay()
         }
+    }
 
+    CompactGroup(l.t("Speed & Frame Generation", "Velocidade e Quadros", "Velocidad y Cuadros")) {
         if (r.bt3) {
-            CompactDivider()
             CompactSwitch(
                 title = l.t("Precise depth", "Profundidade precisa", "Profundidad precisa"),
                 subtitle = l.t("Off is much faster on weaker GPUs.", "Desligado é bem mais leve em GPUs fracas.", "Apagado es más ligero en GPUs débiles."),

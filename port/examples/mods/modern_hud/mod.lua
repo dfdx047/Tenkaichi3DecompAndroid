@@ -940,16 +940,37 @@ local function draw_side_rebuild(hud, side, right, f, an, now)
     an.mp = an.mp + (rawMp - an.mp) * clamp01(dt * 14)
 
     local mp = f.powered_up and true or false
-    local fb = floor(now * 14)
+    local kiMax = (f.ki_max or 0) > 0 and f.ki_max or 100000
+    local kiDelta = rawKi - (an.prevRawKi or rawKi)
+    an.prevRawKi = rawKi
+    local isCharging = (f.charging == true) or (f.charge_held == true and kiDelta > 20) or (kiDelta > 240)
+    an.chargeVis = (an.chargeVis or 0) + ((isCharging and 1 or 0) - (an.chargeVis or 0)) * clamp01(dt * 12)
+    local cv = an.chargeVis or 0
+    -- Live Sparking! / MAX POWER build-up meter: tracks rawMp (0..1) while charging past full Ki!
+    local mpBuild = (not mp) and clamp01(rawMp) or 0
+    if not mp and isCharging and rawKi >= kiMax - 600 and mpBuild < 0.04 then
+        an.mpFake = min(0.95, (an.mpFake or 0) + dt * 0.55)
+        mpBuild = max(mpBuild, an.mpFake)
+    elseif mp or not isCharging or rawKi < kiMax - 1200 then
+        an.mpFake = 0
+    end
+    local mpCharging = (not mp) and (mpBuild > 0.01)
+
+    local fb = floor(now * 16)
     local hitT = now - (an.hitAt or -10)
     local shk = (hitT >= 0 and hitT < 0.20) and sin(hitT * 85) * (1 - hitT / 0.20) * 5.0 * U or 0
+    local hitFlash = (hitT >= 0 and hitT < 0.16) and (1 - hitT / 0.16) or 0
     local w = view(right, shk, 0)
 
-    -- 1. Clean Portrait (BT3 Rebuild style: crisp cutout on subtle dark backing + small dark Blast Stock circle)
+    -- 1. Clean Portrait (BT3 Rebuild style: crisp cutout on subtle dark backing + dynamic charge/Sparking aura)
     local px0, py0, px1, py1 = 12, 4, 130, 110
     if bt3.setting("portraits") ~= false then
-        hud.glow(v.X((px0 + px1) * 0.5), v.Y((py0 + py1) * 0.5), 78 * U,
-                 mp and rgba(55, 205, 255, 0.34) or rgba(12, 18, 30, 0.46), rgba(0, 0, 0, 0))
+        local glowCol = mp and rgba(255, 198, 48, 0.44 + 0.16 * sin(now * 14))
+            or mpCharging and rgba(80, 224, 255, 0.30 + 0.30 * mpBuild)
+            or (cv > 0.05) and rgba(65, 196, 255, 0.26 * cv)
+            or rgba(12, 18, 30, 0.46)
+        hud.glow(v.X((px0 + px1) * 0.5), v.Y((py0 + py1) * 0.5), (mp and 92 or (mpCharging and 86 or 78)) * U,
+                 glowCol, rgba(0, 0, 0, 0))
         local wx0, wx1 = v.X(px0), v.X(px1)
         hud.portrait(side, v.X(72), v.Y(64), 174 * U, 0, {
             face = true, flip = right, tint = rgba(255, 255, 255, 1),
@@ -986,66 +1007,127 @@ local function draw_side_rebuild(hud, side, right, f, an, now)
         end
     end
 
+    local hpRim = hitFlash > 0.05 and rgba(255, 110, 96, 0.98)
+        or mp and rgba(255, 214, 78, 0.98)
+        or mpCharging and rgba(110, 238, 255, 0.98)
+        or rgba(145, 166, 194, 0.94)
     slant_box(hud, w, rx0 - 3, ry0 - 3, rx1 + 3, ry1 + 3, rSl,
-              rgba(22, 30, 44, 0.96), rgba(10, 15, 24, 0.98),
-              mp and rgba(110, 232, 255, 0.96) or rgba(145, 166, 194, 0.94), 2.0)
+              rgba(22, 30, 44, 0.96), rgba(10, 15, 24, 0.98), hpRim, 2.1)
     if left > 1 then
         local under = kBar[left - 1]
         slant_box(hud, w, rx0, ry0, rx1, ry1, rSl - 1, col(under[1], 0.48, 0.95), col(under[1], 0.28, 0.95))
     end
     if trailFill > hpFill + 0.002 then
         slant_box(hud, w, rx0, ry0, rx0 + bw * trailFill, ry1, rSl - 1,
-                  rgba(240, 52, 42, 0.96), rgba(164, 18, 18, 0.96))
+                  rgba(246, 56, 44, 0.96), rgba(170, 18, 18, 0.96))
     end
     if hpFill > 0 then
         local c = kBar[max(1, left)]
         local fx1 = rx0 + bw * hpFill
-        slant_box(hud, w, rx0, ry0, fx1, ry1, rSl - 1, col(c[2], 1.04, 1), col(c[1], 0.96, 1))
+        slant_box(hud, w, rx0, ry0, fx1, ry1, rSl - 1, col(c[2], 1.06, 1), col(c[1], 0.98, 1))
         slant_box(hud, w, rx0 + 3, ry0 + 2, fx1 - 1, ry0 + 7.5, 4,
-                  rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.04))
+                  rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.04))
+        if hitFlash > 0.05 then
+            slant_box(hud, w, rx0, ry0, fx1, ry1, rSl - 1,
+                      rgba(255, 255, 255, 0.34 * hitFlash), rgba(255, 120, 90, 0.16 * hitFlash))
+        end
     end
 
-    -- 3. Dark metallic Ki housing underneath HP bar with 5 slanted bars
-    local kx0, ky0, ky1, kSl = 126, 54, 92, 12
+    -- 3. Dark metallic Ki housing underneath HP bar with TRUE 5 slanted bars (20,000 Ki each = 100,000 total)
+    local kx0, ky0, ky1, kSl = 126, 54, 96, 12
     local kiBars = 5
-    local segW, segGap = 24, 5
+    local segW, segGap = 28, 5
     local houseW = kiBars * segW + (kiBars - 1) * segGap + 18
+    local kiRim = mp and rgba(255, 206, 62, 1)
+        or mpCharging and mix(rgba(96, 232, 255, 1), rgba(255, 212, 72, 1), mpBuild)
+        or (cv > 0.05) and rgba(96, 224, 255, 0.96)
+        or rgba(126, 148, 178, 0.90)
     slant_box(hud, w, kx0 - 4, ky0 - 2, kx0 + houseW, ky1 + 3, kSl,
-              rgba(18, 28, 44, 0.95), rgba(8, 14, 24, 0.98),
-              mp and rgba(96, 228, 255, 0.96) or rgba(126, 148, 178, 0.90), 1.8)
-    local kiPerBar = 10000
+              rgba(18, 28, 44, 0.96), rgba(8, 14, 24, 0.98), kiRim, (mp or mpCharging or cv > 0.05) and 2.2 or 1.8)
+    local kiPerBar = 20000
+    local sweepX = ((now * 2.2) % 1.35) - 0.18
     for i = 0, kiBars - 1 do
         local sx0 = kx0 + 7 + i * (segW + segGap)
         local sx1 = sx0 + segW
         local fBar = clamp01((an.ki - i * kiPerBar) / kiPerBar)
         local tBar = clamp01((an.kiTrail - i * kiPerBar) / kiPerBar)
-        slant_box(hud, w, sx0, ky0 + 4, sx1, ky1 - 8, 7,
+        slant_box(hud, w, sx0, ky0 + 4, sx1, ky1 - 12, 7,
                   rgba(24, 34, 52, 0.92), rgba(14, 20, 32, 0.96), rgba(90, 110, 138, 0.55), 1.0)
         if tBar > fBar + 0.01 then
-            slant_box(hud, w, sx0 + 1, ky0 + 5, sx0 + 1 + (segW - 2) * tBar, ky1 - 9, 6,
-                      rgba(218, 52, 42, 0.85), rgba(148, 22, 22, 0.85))
+            slant_box(hud, w, sx0 + 1, ky0 + 5, sx0 + 1 + (segW - 2) * tBar, ky1 - 13, 6,
+                      rgba(224, 54, 42, 0.88), rgba(154, 22, 22, 0.88))
         end
         if mp then
-            local pw = 0.5 + 0.5 * sin(now * 16 - i * 0.6)
-            slant_box(hud, w, sx0 + 1, ky0 + 5, sx1 - 1, ky1 - 9, 6,
-                      mix(rgba(255, 224, 88, 1), rgba(120, 242, 255, 1), 0.4 + 0.4 * pw),
-                      rgba(34, 166, 252, 1))
+            local pw = 0.5 + 0.5 * sin(now * 18 - i * 0.7)
+            slant_box(hud, w, sx0 + 1, ky0 + 5, sx1 - 1, ky1 - 13, 6,
+                      mix(rgba(255, 244, 150, 1), rgba(255, 168, 30, 1), pw),
+                      mix(rgba(255, 118, 24, 1), rgba(40, 190, 255, 1), 0.35 + 0.35 * pw))
         elseif fBar > 0.01 then
             local fx1 = sx0 + 1 + (segW - 2) * fBar
             local isGold = (i >= 3)
-            slant_box(hud, w, sx0 + 1, ky0 + 5, fx1, ky1 - 9, 6,
-                      isGold and rgba(255, 232, 118, 1) or rgba(235, 246, 255, 1),
-                      isGold and rgba(242, 152, 26, 1) or rgba(140, 198, 248, 1))
+            local topC = isGold and rgba(255, 238, 128, 1) or rgba(190, 240, 255, 1)
+            local botC = isGold and rgba(242, 148, 22, 1) or rgba(46, 158, 248, 1)
+            if mpCharging then
+                local pulse = 0.5 + 0.5 * sin(now * 20 - i * 0.8)
+                topC = mix(topC, rgba(255, 252, 210, 1), 0.35 + 0.45 * mpBuild * pulse)
+                botC = mix(botC, rgba(255, 178, 36, 1), 0.25 + 0.55 * mpBuild)
+            end
+            slant_box(hud, w, sx0 + 1, ky0 + 5, fx1, ky1 - 13, 6, topC, botC)
+            -- Crisp specular highlight + charging energy sweep across filled bars!
+            slant_box(hud, w, sx0 + 2, ky0 + 6, fx1 - 1, ky0 + 10, 3,
+                      rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.04))
+            if cv > 0.05 then
+                local barCenter = (i + 0.5) / kiBars
+                local wave = max(0, 1.0 - abs(barCenter - sweepX) * 4.2) * cv
+                if wave > 0.05 then
+                    slant_box(hud, w, sx0 + 1, ky0 + 5, fx1, ky1 - 13, 6,
+                              rgba(255, 255, 255, 0.55 * wave), rgba(120, 236, 255, 0.25 * wave))
+                end
+            end
         end
     end
+
+    -- Dedicated MAX POWER / SPARKING! build-up & active gauge strip underneath the 5 Ki bars!
     local subW = houseW - 14
-    slant_box(hud, w, kx0 + 5, ky1 - 5, kx0 + 5 + subW, ky1 - 1, 3,
-              rgba(14, 20, 32, 0.95), rgba(10, 14, 24, 0.95))
-    local subFill = mp and an.mp or clamp01(an.ki / (kiPerBar * kiBars))
+    local subY0, subY1 = ky1 - 9, ky1 - 1
+    slant_box(hud, w, kx0 + 5, subY0, kx0 + 5 + subW, subY1, 4,
+              rgba(10, 16, 28, 0.96), rgba(6, 10, 18, 0.98),
+              (mp or mpCharging) and rgba(255, 216, 84, 0.92) or rgba(72, 92, 120, 0.55), 1.0)
+    local subFill = mp and an.mp or (mpCharging and mpBuild or clamp01(an.ki / (kiPerBar * kiBars)))
     if subFill > 0.01 then
-        slant_box(hud, w, kx0 + 5, ky1 - 5, kx0 + 5 + subW * subFill, ky1 - 1, 3,
-                  mp and rgba(96, 236, 255, 1) or rgba(248, 204, 52, 1),
-                  mp and rgba(30, 150, 255, 1) or rgba(224, 134, 18, 1))
+        local sfEnd = kx0 + 5 + subW * subFill
+        local stTop = mp and rgba(255, 246, 152, 1)
+            or mpCharging and mix(rgba(110, 242, 255, 1), rgba(255, 224, 88, 1), mpBuild)
+            or rgba(96, 212, 255, 0.95)
+        local stBot = mp and rgba(255, 118, 22, 1)
+            or mpCharging and mix(rgba(36, 164, 255, 1), rgba(255, 138, 20, 1), mpBuild)
+            or rgba(32, 124, 224, 0.95)
+        slant_box(hud, w, kx0 + 5, subY0, sfEnd, subY1, 4, stTop, stBot)
+        -- Bright moving spark flare at the charging tip when building Sparking! or charging Ki
+        if mp or mpCharging or cv > 0.1 then
+            hud.glow(w.X(sfEnd), w.Y((subY0 + subY1) * 0.5), (mp and 20 or (mpCharging and 18 or 12)) * U,
+                     rgba(255, 252, 220, 0.92),
+                     mp and rgba(255, 148, 24, 0.38) or rgba(72, 216, 255, 0.35))
+        end
+    end
+
+    -- Clear Sparking! / MAX POWER progress callout so player ALWAYS sees exact Sparking charge progress!
+    if mp then
+        local pulseA = 0.82 + 0.18 * sin(now * 16)
+        hud.text(w.X(kx0 + houseW + 10), w.Y(ky0 + 28), "MAX POWER!", rgba(255, 244, 152, pulseA), 18 * U,
+                 right and "right" or "left", {
+                     bottom = rgba(255, 128, 24, pulseA), outline = rgba(12, 10, 18, 0.98),
+                     outline_size = 18 * U * 0.11, lean = right and -0.14 or 0.14, baseline = true,
+                 })
+    elseif mpCharging then
+        local pct = floor(mpBuild * 100 + 0.5)
+        local pulseA = 0.78 + 0.22 * sin(now * 18)
+        hud.text(w.X(kx0 + houseW + 10), w.Y(ky0 + 28), "SPARKING! " .. tostring(pct) .. "%",
+                 mix(rgba(140, 242, 255, pulseA), rgba(255, 232, 110, pulseA), mpBuild), 16.5 * U,
+                 right and "right" or "left", {
+                     bottom = rgba(48, 178, 255, pulseA), outline = rgba(10, 14, 24, 0.96),
+                     outline_size = 16.5 * U * 0.11, lean = right and -0.14 or 0.14, baseline = true,
+                 })
     end
 
     -- 4. Small crisp dark Blast Stock circle with golden rim at bottom of portrait
@@ -1055,7 +1137,7 @@ local function draw_side_rebuild(hud, side, right, f, an, now)
     local part = (count >= most and most > 0) and 1 or clamp01(stock - count)
     local ocx, ocy = 48, 108
     hud.disc(v.X(ocx), v.Y(ocy), 20 * U, rgba(8, 12, 20, 0.98))
-    hud.circle(v.X(ocx), v.Y(ocy), 18.5 * U, mp and rgba(96, 236, 255, 1) or rgba(248, 194, 44, 0.98), 2.4 * U)
+    hud.circle(v.X(ocx), v.Y(ocy), 18.5 * U, mp and rgba(255, 206, 62, 1) or rgba(248, 194, 44, 0.98), 2.4 * U)
     if part > 0.02 then
         arc_path(hud, v, ocx, ocy, 21.5, -90, -90 + 360 * part, rgba(120, 234, 255, 0.96), 2.2)
     end
@@ -1063,12 +1145,25 @@ local function draw_side_rebuild(hud, side, right, f, an, now)
         bottom = rgba(255, 206, 72, 1), outline = rgba(6, 10, 18, 0.98), outline_size = 28 * U * 0.09, baseline = true,
     })
 
+    -- Electric lightning arcs along the Ki gauge during MAX POWER, Sparking charge, and active Ki charging!
     if mp then
-        jagged_lightning(hud, w, kx0, (ky0 + ky1) * 0.5, kx0 + houseW, (ky0 + ky1) * 0.5, 8, fb, 1,
-                         rgba(30, 200, 255, 0.42), rgba(120, 242, 255, 0.92), rgba(255, 255, 255, 1), 4.0, 1.8, 0.9, true)
+        jagged_lightning(hud, w, kx0, (ky0 + ky1) * 0.5, kx0 + houseW, (ky0 + ky1) * 0.5, 9, fb, 1,
+                         rgba(255, 148, 24, 0.48), rgba(255, 234, 118, 0.95), rgba(255, 255, 255, 1), 4.4, 2.0, 1.0, true)
+        jagged_lightning(hud, w, kx0 + 6, ky0 + 2, kx0 + houseW - 6, ky1 - 2, 7, fb + 3, 2,
+                         rgba(38, 208, 255, 0.36), rgba(140, 246, 255, 0.88), rgba(255, 255, 255, 0.95), 3.0, 1.4, 0.7, true)
+    elseif mpCharging then
+        local span = houseW * (0.35 + 0.65 * mpBuild)
+        jagged_lightning(hud, w, kx0, (ky0 + ky1) * 0.5, kx0 + span, (ky0 + ky1) * 0.5, 7, fb, 1,
+                         rgba(30, 200, 255, 0.38 * mpBuild), rgba(130, 244, 255, 0.90), rgba(255, 255, 255, 0.96), 3.6, 1.6, 0.85, true)
+    elseif cv > 0.25 then
+        local span = houseW * clamp01(an.ki / (kiPerBar * kiBars))
+        if span > 20 then
+            jagged_lightning(hud, w, kx0 + 4, (ky0 + ky1) * 0.5, kx0 + span, (ky0 + ky1) * 0.5, 5, fb, 1,
+                             rgba(36, 184, 255, 0.25 * cv), rgba(128, 236, 255, 0.70 * cv), rgba(255, 255, 255, 0.85 * cv), 2.6, 1.2, 0.65, true)
+        end
     end
 
-    draw_stats(hud, v, f, an, dt, 148, 104)
+    draw_stats(hud, v, f, an, dt, 148, 106)
     draw_combo(hud, v, f, an, now)
 end
 

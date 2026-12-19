@@ -114,8 +114,8 @@ fun HomeScreen(vm: AppViewModel) {
     ) {
         val bt4 = vm.game == Game.BT4
         Hero(bt4)
+        OnlineChip(vm)
         if (!bt4) {
-            OnlineChip(vm) // (online is the BT3 engine's: Dragon Net and the PC)
             OnlineModePicker(vm)
         }
 
@@ -412,7 +412,7 @@ private fun OnlineChip(vm: AppViewModel) {
     var open by remember { mutableStateOf(false) }
     val (color, title, text) = when (val st = state) {
         OnlineState.Checking -> Triple(MaterialTheme.colorScheme.outline, stringResource(R.string.online_checking), "")
-        OnlineState.Unreachable -> Triple(MaterialTheme.colorScheme.outline, stringResource(R.string.online_unreachable_title), stringResource(R.string.online_unreachable))
+        OnlineState.Unreachable -> Triple(MaterialTheme.colorScheme.error, stringResource(R.string.online_unreachable_title), stringResource(R.string.online_unreachable))
         OnlineState.Limited -> Triple(Dbz.GiOrange, stringResource(R.string.online_limited_title), stringResource(R.string.online_limited))
         is OnlineState.Outdated -> Triple(MaterialTheme.colorScheme.error, stringResource(R.string.online_outdated_title),
             stringResource(R.string.online_outdated, OnlineStatus.release(st.min), OnlineStatus.release(st.mine)))
@@ -438,9 +438,18 @@ private fun OnlineChip(vm: AppViewModel) {
         Box(Modifier.size(10.dp).alpha(blink).clip(CircleShape).background(color))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.online_banner_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
+            val statusTag = when (state) {
+                is OnlineState.Working -> "SERVIDOR ONLINE"
+                OnlineState.Unreachable -> "SERVIDOR OFFLINE"
+                OnlineState.Checking -> stringResource(R.string.online_banner_title).uppercase()
+                else -> stringResource(R.string.online_banner_title).uppercase()
+            }
+            Text(statusTag, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
             Text(
-                title + if (searching > 0) " · " + stringResource(R.string.online_searching_short, searching) else "",
+                when (state) {
+                    is OnlineState.Working -> "$title · $searching jogador(es) online"
+                    else -> title
+                },
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

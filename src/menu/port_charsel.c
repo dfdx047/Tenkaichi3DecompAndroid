@@ -1527,20 +1527,24 @@ static void Cs_DrawRebuild(void) {
 
         if (cv->tabWant) {
             s32 k;
-            f32 colY = by0 + 26.0f;
+            /* Place Costume + Customization panel centered over the inactive roster grid so BOTH 3D fighters and their outfits remain 100% visible! */
+            f32 tbx0 = 178.0f;
+            f32 tbx1 = 334.0f;
+            f32 tby0 = 112.0f;
+            f32 colY = tby0 + 26.0f;
             f32 cCount = (f32)(cv->colorCount > 0 ? (cv->colorCount < 4 ? cv->colorCount : 4) : 1);
-            f32 cw = (bx1 - bx0 - 16.0f) / cCount;
+            f32 cw = (tbx1 - tbx0 - 16.0f) / cCount;
 
             /* Rounded dark navy Select Color panel with glowing cyan double border */
-            Cs_Glass(bx0, by0, bx1, by0 + 62.0f, 7.0f,
+            Cs_Glass(tbx0, tby0, tbx1, tby0 + 62.0f, 7.0f,
                      Ps_Rgba(0x0E, 0x22, 0x4A, 0x7A), Ps_Rgba(0x08, 0x14, 0x2E, 0x7E),
                      Ps_Rgba(0x48, 0xBA, 0xFF, 0x80));
-            Cs_Text((bx0 + bx1) * 0.5f, by0 + 2.0f, (char *)Cs_Words(W_COSTUME), 0.62f, bx1 - bx0 - 10.0f, 1,
+            Cs_Text((tbx0 + tbx1) * 0.5f, tby0 + 2.0f, (char *)Cs_Words(W_COSTUME), 0.62f, tbx1 - tbx0 - 10.0f, 1,
                     Ps_Rgba(0xB8, 0xE4, 0xFF, 0x80), Ps_Rgba(0x50, 0xA8, 0xFF, 0x80));
 
             if (i == 0) sHitColorCount = cv->colorCount < 4 ? cv->colorCount : 4;
             for (k = 0; k < cv->colorCount && k < 4; k++) {
-                f32 cx0 = bx0 + 8.0f + k * cw;
+                f32 cx0 = tbx0 + 8.0f + k * cw;
                 f32 cx1 = cx0 + cw - 3.0f;
                 char digit[2] = { (char)('1' + k), 0 };
                 s32 lit = (k == cv->color);
@@ -1561,17 +1565,17 @@ static void Cs_DrawRebuild(void) {
             /* Customization pills underneath (golden-rimmed pills matching Battle-damaged / Custom) */
             if (i == 0) sHitPlateCount = cv->plateCount < 4 ? cv->plateCount : 4;
             for (k = 0; k < cv->plateCount && k < 4; k++) {
-                f32 py = by0 + 68.0f + k * 23.0f;
+                f32 py = tby0 + 68.0f + k * 23.0f;
                 s32 lit = (k == cv->plate);
                 if (i == 0) {
-                    sHitPlate[k].x0 = bx0 + 6.0f; sHitPlate[k].y0 = py;
-                    sHitPlate[k].x1 = bx1 - 6.0f; sHitPlate[k].y1 = py + 20.0f;
+                    sHitPlate[k].x0 = tbx0 + 6.0f; sHitPlate[k].y0 = py;
+                    sHitPlate[k].x1 = tbx1 - 6.0f; sHitPlate[k].y1 = py + 20.0f;
                 }
-                Cs_Glass(bx0 + 6.0f, py, bx1 - 6.0f, py + 20.0f, 6.0f,
+                Cs_Glass(tbx0 + 6.0f, py, tbx1 - 6.0f, py + 20.0f, 6.0f,
                          lit ? Ps_Rgba(0x52, 0x40, 0x14, 0x7A) : Ps_Rgba(0x16, 0x18, 0x26, 0x6E),
                          lit ? Ps_Rgba(0x34, 0x26, 0x0A, 0x7A) : Ps_Rgba(0x0C, 0x0E, 0x18, 0x6E),
                          lit ? Ps_Rgba(0xFF, 0xD8, 0x50, 0x80) : Ps_Rgba(0x98, 0x84, 0x48, 0x60));
-                Cs_Text((bx0 + bx1) * 0.5f, py - 2.0f, (char *)Cs_Words(W_NORMAL + k), 0.50f, bx1 - bx0 - 20.0f, 1,
+                Cs_Text((tbx0 + tbx1) * 0.5f, py - 2.0f, (char *)Cs_Words(W_NORMAL + k), 0.50f, tbx1 - tbx0 - 20.0f, 1,
                         lit ? Ps_Rgba(0xFF, 0xF2, 0xB8, 0x80) : Ps_Rgba(0xC8, 0xD4, 0xE8, 0x80),
                         lit ? Ps_Rgba(0xFF, 0xC8, 0x48, 0x80) : Ps_Rgba(0x90, 0xA0, 0xC0, 0x80));
             }

@@ -42,6 +42,7 @@ extern "C" int Port_SpecialMoveCameras(int change);
 #include "update_notes.h"
 
 static int sMeter = -1; // the meter (frame rate, connection): -1 not read yet
+static float sFps, sSpeed; // frames shown per second; the game's vertical blanks per second as a share of 60
 static bool meter_on(void);
 static int sGL; // 1: the OpenGL back end draws the window (ImGui's OpenGL3 backend, no SDL GPU device)
 static char sGpuName[256];
@@ -3671,7 +3672,6 @@ static bool meter_on(void) {
     }
     return sMeter != 0;
 }
-static float sFps, sSpeed; // frames shown per second; the game's vertical blanks per second as a share of 60
 
 static void meter_count(void) { // once per frame shown
     static Uint64 t0;
@@ -4058,7 +4058,11 @@ static bool frame_build(void) {
     bool nameOn = gUiNameReady != 0 && gUiNameIdx >= 0 && gUiNameIdx < PortStages_Count();
     bool songOn = gUiSongReady != 0 && gUiSongIdx >= 0 && gUiSongIdx < PortSongs_Count(); // (the same for an added song)
     bool overlay = nameOn || songOn;
+#if defined(__ANDROID__)
+    bool meter = false; // Android renders the unified customizable PerfOverlay across BT3/BT4/BT2
+#else
     bool meter = sReady && meter_on();
+#endif
     // the players' names under the gauges of an online fight
     bool names = sReady && Port_NetActive() && BtlChar_FindByObjId(0) != NULL && (Port_NetName(0)[0] != '\0' || Port_NetName(1)[0] != '\0');
     bool bars = sReady && bars_on();

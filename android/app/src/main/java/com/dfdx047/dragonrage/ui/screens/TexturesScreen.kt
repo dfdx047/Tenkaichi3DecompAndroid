@@ -234,7 +234,7 @@ fun TexturesScreen(vm: AppViewModel) {
                                     title = "Baixar Pack de Texturas HD (BT3)",
                                     neededBytes = BT3_NEED_BYTES,
                                     freeBytes = vm.freeSpaceBytes(),
-                                    note = "O link abrirá o MediaFire oficial do pack de texturas HD do BT3. Após baixar, se vier em .rar, converta/compacte em .zip e importe pelo botão \"Extrair .zip\" abaixo (~13–14 GB extraídos).",
+                                    note = "O link abrirá o MediaFire oficial do pack de texturas HD do BT3 (.rar ou .zip). Após baixar, importe diretamente pelo botão abaixo — o DragonRage extrai .rar e .zip nativamente com aceleração ARM NEON, retomada automática e validação final (~13–14 GB extraídos).",
                                     onConfirm = { runCatching { uriHandler.openUri(BT3_HD_PACK_URL) } },
                                 )
                             },

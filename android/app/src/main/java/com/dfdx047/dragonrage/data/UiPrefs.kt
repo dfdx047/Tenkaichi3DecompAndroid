@@ -2,6 +2,8 @@ package com.dfdx047.dragonrage.data
 
 import android.content.Context
 import com.dfdx047.dragonrage.ui.theme.ThemeMode
+import java.io.File
+import java.util.Properties
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,13 +41,59 @@ data class UiState(
 class UiPrefs private constructor(context: Context) {
     companion object {
         @Volatile private var one: UiPrefs? = null
+        private const val THEME_FILE = "ui_theme.properties"
+
         /** One for the whole app: the welcome screen and all games' pages see the same look & preferences. */
         fun get(context: Context): UiPrefs = one ?: synchronized(this) { one ?: UiPrefs(context.applicationContext).also { one = it } }
+
+        /**
+         * Reads the launcher's active theme & Material You flag from a multi-process-safe properties file so
+         * `:game` (BT3), `:bt4` (BT4), and `:game_bt2` (BT2) always match the launcher's current theme.
+         */
+        fun readSharedTheme(context: Context): Pair<ThemeMode, Boolean> {
+            val f = File(context.applicationContext.filesDir, THEME_FILE)
+            if (f.exists()) {
+                runCatching {
+                    val p = Properties()
+                    f.inputStream().use { p.load(it) }
+                    val mode = runCatching { ThemeMode.valueOf(p.getProperty("theme", ThemeMode.DARK.name)) }.getOrDefault(ThemeMode.DARK)
+                    val dyn = p.getProperty("dynamic", "false").toBoolean()
+                    return mode to dyn
+                }
+            }
+            val sp = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
+            val mode = runCatching { ThemeMode.valueOf(sp.getString("theme", ThemeMode.DARK.name) ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK)
+            return mode to sp.getBoolean("dynamic", false)
+        }
     }
 
-    private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("ui", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<UiState> = _state.asStateFlow()
+
+    init {
+        if (!File(appContext.filesDir, THEME_FILE).exists()) {
+            writeSharedTheme(_state.value.theme, _state.value.dynamicColor)
+        }
+    }
+
+    private fun writeSharedTheme(mode: ThemeMode, dynamicColor: Boolean) {
+        runCatching {
+            val dir = appContext.filesDir.also { it.mkdirs() }
+            val dst = File(dir, THEME_FILE)
+            val tmp = File(dir, "$THEME_FILE.tmp")
+            val p = Properties().apply {
+                setProperty("theme", mode.name)
+                setProperty("dynamic", dynamicColor.toString())
+            }
+            tmp.outputStream().use { p.store(it, "DragonRage shared theme") }
+            if (!tmp.renameTo(dst)) {
+                tmp.copyTo(dst, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
 
     private fun <T : Enum<T>> readEnum(key: String, default: T, parse: (String) -> T): T =
         runCatching { prefs.getString(key, null)?.let(parse) ?: default }.getOrDefault(default)
@@ -72,8 +120,15 @@ class UiPrefs private constructor(context: Context) {
         _state.value = _state.value.next()
     }
 
-    fun setTheme(mode: ThemeMode) = update({ putString("theme", mode.name) }) { copy(theme = mode) }
-    fun setDynamic(on: Boolean) = update({ putBoolean("dynamic", on) }) { copy(dynamicColor = on) }
+    fun setTheme(mode: ThemeMode) {
+        update({ putString("theme", mode.name) }) { copy(theme = mode) }
+        writeSharedTheme(mode, _state.value.dynamicColor)
+    }
+
+    fun setDynamic(on: Boolean) {
+        update({ putBoolean("dynamic", on) }) { copy(dynamicColor = on) }
+        writeSharedTheme(_state.value.theme, on)
+    }
     fun setInputMode(mode: LauncherInputMode) = update({ putString("input_mode", mode.name) }) { copy(inputMode = mode) }
     fun setButtonLayout(layout: LauncherButtonLayout) = update({ putString("button_layout", layout.name) }) { copy(buttonLayout = layout) }
     fun setIconStyle(style: LauncherIconStyle) = update({ putString("icon_style", style.name) }) { copy(iconStyle = style) }

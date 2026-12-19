@@ -383,7 +383,7 @@ static void Ss_Upper(char *out, const char *in, s32 cap) {
 }
 
 /* ------------------------------------------------------------------------------------------------ pictures */
-#define SS_ISO_CACHE 4    /* Compact LRU cache (saves ~12 MB PS2 EE heap -> zero OOM when switching many stages) */
+#define SS_ISO_CACHE 8    /* Covers all 5 preloaded carousel cards + neighbors -> zero eviction thrashing/flicker while staying compact */
 typedef struct SsIsoSlot {
     s32 stage;
     s32 fail;
@@ -458,7 +458,7 @@ static MTexRes *Ss_IsoGet(s32 stage) {
             }
         }
         if (n > 0) {
-            return sIso[ready[(s32)(sNowMs / 220) % n]].pic;
+            return sIso[ready[(s32)(sNowMs / 1600) % n]].pic;
         }
         return NULL;
     }
@@ -590,7 +590,7 @@ static s32 Ss_Pic(s32 stage) { /* fallback static stage picture id, -1: none */
         if (n <= 0) {
             return -1;
         }
-        return STG_PIC_00 + ready[(s32)(sNowMs / 220) % n];
+        return STG_PIC_00 + ready[(s32)(sNowMs / 1600) % n];
     }
     if (stage < 0 || stage >= SS_STAGES) {
         return -1;
@@ -602,15 +602,15 @@ static s32 Ss_HasPic(s32 stage) {
     return Ss_IsoGet(stage) != NULL || Ss_Pic(stage) >= 0;
 }
 static void Ss_DrawStageRect(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
+    /* Prefer stable pre-rendered stage thumbnail (stg_00..34) when available so cards never flicker/swap mid-scroll. */
+    s32 id = Ss_Pic(stage);
+    if (id >= 0) {
+        Ps_Sprite(id, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+        return;
+    }
     MTexRes *iso = Ss_IsoGet(stage);
-
     if (iso != NULL) {
         Ss_IsoDrawRect(iso, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
-    } else {
-        s32 id = Ss_Pic(stage);
-        if (id >= 0) {
-            Ps_Sprite(id, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
-        }
     }
 }
 static s32 Ss_Ask(s32 id) { /* request at most one uncached picture per frame to avoid multi-PNG CPU stalls */

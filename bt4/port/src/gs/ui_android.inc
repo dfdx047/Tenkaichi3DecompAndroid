@@ -1105,6 +1105,12 @@ int Ui_NmGen(void) {
 }
 
 int Ui_NmGet(const char *key, int def) {
+    if (strcmp(key, "perf_fps10") == 0) {
+        return (int)(sFps * 10.0f + 0.5f);
+    }
+    if (strcmp(key, "perf_spd") == 0) {
+        return (int)(sSpeed + 0.5f);
+    }
     int v = def;
     nm_lock();
     for (int i = 0; i < sNmSnapN; i++) {

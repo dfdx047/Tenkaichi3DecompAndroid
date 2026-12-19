@@ -61,6 +61,7 @@ open class GameActivity : SDLActivity() {
     private var pad: TouchSurface? = null
     private val handler = Handler(Looper.getMainLooper())
     private var menu: GameMenu? = null
+    private val perfOverlay by lazy { UnifiedPerfOverlay(this, padGame) { readPerfFpsSample() } }
     private var comboHeld = 0 // START (1) and SELECT (2) held on a controller
     private var touchHiddenByHotkey = false
     private var speedBeforeFast = 100 // what the fast-forward hotkey goes back to (onToggleFastHotkey)
@@ -438,9 +439,23 @@ open class GameActivity : SDLActivity() {
     /** The back key, before it goes to the engine: true when it was handled here (Bt2GameActivity's menu). */
     protected open fun onBackKey(event: KeyEvent): Boolean = false
 
+    /** Reads live FPS & speed percentage for [UnifiedPerfOverlay] (overridden by Bt2GameActivity for BT2). */
+    protected open fun readPerfFpsSample(): UnifiedPerfOverlay.FpsSample? {
+        val fps10 = MenuBridge.get("perf_fps10", 0)
+        val spd = MenuBridge.get("perf_spd", 0)
+        return if (fps10 > 0) UnifiedPerfOverlay.FpsSample(fps10 / 10.0, spd) else null
+    }
+
+    /** Refreshes the unified customizable performance/FPS overlay from global [com.dfdx047.dragonrage.data.PerfMeterPrefs]. */
+    open fun refreshPerfOverlay() {
+        val layout = SDLActivity.getContentView() as? ViewGroup ?: return
+        perfOverlay.refresh(layout)
+    }
+
     override fun onResume() {
         super.onResume()
         hideBars()
+        refreshPerfOverlay()
         runCatching { nativeSetOnlineBackground(false) }
         runCatching {
             val lock = wifiLock ?: run {
@@ -470,6 +485,7 @@ open class GameActivity : SDLActivity() {
 
 
     override fun onPause() {
+        perfOverlay.hide()
         stopDrawerAxisRepeat()
         runCatching { nativeSetOnlineBackground(true) }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
@@ -889,10 +905,13 @@ open class GameActivity : SDLActivity() {
         EngineSettings(paths.settings).snapshot()
     }.getOrDefault(emptyMap())
 
-    /** Toggles FPS overlay live from a physical controller hotkey. */
+    /** Toggles FPS overlay live from a physical controller hotkey (globally synced across BT3/BT4/BT2). */
     protected open fun onToggleFpsHotkey() {
-        val next = if (MenuBridge.get("meter", 0) != 0) 0 else 1
-        MenuBridge.set("meter", next)
+        val store = com.dfdx047.dragonrage.data.PerfMeterPrefs.get(this)
+        val next = !store.current().enabled
+        store.setEnabled(next)
+        if (usesGameMenu()) MenuBridge.set("meter", if (next) 1 else 0)
+        refreshPerfOverlay()
     }
 
     /** Toggles offline fast-forward live from a physical controller hotkey: from the speed the game runs at now to

@@ -168,14 +168,21 @@ internal fun attachOverlayComposeView(
         isFocusableInTouchMode = true
         setContent {
             val rawUi by uiPrefs.state.collectAsStateWithLifecycle()
+            val (sharedTheme, sharedDynamic) = remember { UiPrefs.readSharedTheme(activity) }
             // The in-game side drawer always runs in Automatic mode: touching switches to touch,
             // pressing any controller button or moving a stick switches immediately to controller navigation.
-            val drawerUi = remember(rawUi) { rawUi.copy(inputMode = LauncherInputMode.AUTO) }
+            val drawerUi = remember(rawUi, sharedTheme, sharedDynamic) {
+                rawUi.copy(
+                    theme = sharedTheme,
+                    dynamicColor = sharedDynamic,
+                    inputMode = LauncherInputMode.AUTO,
+                )
+            }
             CompositionLocalProvider(
                 LocalLauncherController provides controller,
                 LocalLauncherUi provides drawerUi,
             ) {
-                DragonRageTheme(mode = ThemeMode.DARK, game = game) {
+                DragonRageTheme(mode = sharedTheme, dynamicColor = sharedDynamic, game = game) {
                     content()
                 }
             }

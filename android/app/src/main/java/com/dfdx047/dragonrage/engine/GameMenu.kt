@@ -445,14 +445,14 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
     val gl = v.get("running_gl", 0) != 0
     val online = v.get("online", 0) != 0
 
-    CompactGroup(l.t("Speed & Frame Generation", "Velocidade e Quadros", "Velocidad y Cuadros")) {
-        CompactSwitch(
-            title = l.t("Show FPS", "Mostrar FPS", "Mostrar FPS"),
-            subtitle = l.t("Live FPS counter & online ping.", "Contador de FPS e ping no online.", "Contador de FPS y ping en línea."),
-            checked = v.get("meter", 0) != 0,
-        ) { v.set("meter", if (it) 1 else 0) }
+    CompactGroup(l.t("Performance Overlay", "Medidor de Desempenho", "Medidor de Rendimiento")) {
+        com.dfdx047.dragonrage.ui.components.OverlayPerfMeterSection(l) { cfg ->
+            v.set("meter", if (cfg.enabled) 1 else 0)
+            (activity as? GameActivity)?.refreshPerfOverlay()
+        }
+    }
 
-        CompactDivider()
+    CompactGroup(l.t("Speed & Frame Generation", "Velocidade e Quadros", "Velocidad y Cuadros")) {
         CompactSwitch(
             title = l.t("Precise depth", "Profundidade precisa", "Profundidad precisa"),
             subtitle = l.t("Off is much faster on weaker GPUs (rare flicker).", "Desligado dá muito mais FPS em GPUs fracas.", "Apagado da mucho más FPS en GPUs débiles."),

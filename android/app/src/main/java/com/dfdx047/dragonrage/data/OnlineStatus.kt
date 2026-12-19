@@ -33,6 +33,10 @@ object OnlineStatus {
     const val DRAGON_FRIENDLY_URL = "https://jeowmebvwxcqfbmcjqlf.supabase.co/functions/v1/bt3"
     const val DRAGON_URL = "https://mitigo-rooms.minetivacraft.workers.dev"
     const val DRAGON_URL_B = "https://dbt-nx-matchmaking.alexyt2021es.workers.dev"
+    const val BT4_CASUAL_URL = "https://bt4-casual.bt4casual-worker.workers.dev"
+    const val BT4_CROSSPLAY_URL = "https://bt4-crossplay.mellamannau22.workers.dev"
+    const val BT4_RANKED_URL = "https://bt4-online.rankedmatch.workers.dev"
+    private const val BT4_NET_VERSION = 140001
     const val MODE = "net_mode" // the engine's setting: 0 Dragon Net (Android + Switch), 1 against PC
 
     fun dragonUrl(paths: GamePaths): String = runCatching { File(paths.root, "dragonnet_url.txt").readText().trim() }.getOrNull()
@@ -112,35 +116,100 @@ object OnlineStatus {
         OnlineState.Working(mine, searching, latest)
     }
 
-    /** Dragon Net: try VPS -> A -> B (matching net_match.c), returning the first working server. */
+    /** Sums waiting/online players from any Dragon Net / BT4 / Crossplay /v1/queues JSON response. */
+    private fun parseQueuePlayers(json: String): Int {
+        var total = 0
+        runCatching {
+            val root = JSONObject(json)
+            val w = root.optJSONObject("waiting") ?: return@runCatching
+            // Crossplay format: {"waiting":{"S":{"android":N,"pc":M},"total":{"android":N,"pc":M}}}
+            val totObj = w.optJSONObject("total")
+            if (totObj != null) {
+                totObj.keys().forEach { k -> total += totObj.optInt(k, 0).coerceAtLeast(0) }
+                return@runCatching
+            }
+            w.keys().forEach { k ->
+                val sub = w.optJSONObject(k)
+                if (sub != null) {
+                    sub.keys().forEach { sk -> total += sub.optInt(sk, 0).coerceAtLeast(0) }
+                } else {
+                    total += w.optInt(k, 0).coerceAtLeast(0)
+                }
+            }
+        }
+        return total
+    }
+
+    /** Dragon Net (BT3): check all active workers and sum total waiting players across all queues. */
     private fun checkDragon(paths: GamePaths, mine: Int): OnlineState {
+        var anyWorking = false
+        var totalPlayers = 0
         var lastState: OnlineState = OnlineState.Unreachable
         for (url in dragonUrls(paths)) {
             val q = runCatching { post("$url/v1/queues", """{"v":${NET_VERSION * 1000 + DRNET_SIM},"rel":$mine}""") }.getOrElse { failed(url, it) }
             if (q == null) {
-                lastState = OnlineState.Unreachable
+                if (!anyWorking) lastState = OnlineState.Unreachable
                 continue
             }
             if (q.first == 409 && q.second.contains("version")) {
-                lastState = OnlineState.DragonVersion(mine)
+                if (!anyWorking) lastState = OnlineState.DragonVersion(mine)
                 continue
             }
             if (q.first == 429) {
-                lastState = OnlineState.Limited
+                if (!anyWorking) lastState = OnlineState.Limited
                 continue
             }
             if (q.first !in 200..299) {
-                lastState = unreachable(q.first, q.second)
+                if (!anyWorking) lastState = unreachable(q.first, q.second)
                 continue
             }
-            var searching = 0
-            runCatching {
-                val o = JSONObject(q.second).getJSONObject("waiting")
-                o.keys().forEach { k -> searching += o.optInt(k, 0).coerceAtLeast(0) }
-            }
-            return OnlineState.Working(mine, searching, 0, dragon = true)
+            anyWorking = true
+            totalPlayers += parseQueuePlayers(q.second)
         }
-        return lastState
+        return if (anyWorking) OnlineState.Working(mine, totalPlayers, 0, dragon = true) else lastState
+    }
+
+    /** BT4 Online: check Casual, Crossplay, and Ranked workers and sum all players across all modes & regions. */
+    suspend fun checkBt4(paths: GamePaths, mine: Int): OnlineState = withContext(Dispatchers.IO) {
+        lastFailure = null
+        val custom = runCatching { File(paths.root, "dragonnet_url.txt").readText().trim() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        val urls = listOfNotNull(custom, BT4_CASUAL_URL, BT4_CROSSPLAY_URL, BT4_RANKED_URL).distinct()
+        var anyWorking = false
+        var totalPlayers = 0
+        var lastState: OnlineState = OnlineState.Unreachable
+        for (url in urls) {
+            val q = runCatching { post("$url/v1/queues", """{"v":$BT4_NET_VERSION,"rel":$mine}""") }.getOrElse { failed(url, it) }
+            if (q == null) continue
+            if (q.first == 429) {
+                if (!anyWorking) lastState = OnlineState.Limited
+                continue
+            }
+            if (q.first !in 200..299) {
+                if (!anyWorking) lastState = unreachable(q.first, q.second)
+                continue
+            }
+            anyWorking = true
+            totalPlayers += parseQueuePlayers(q.second)
+        }
+        if (anyWorking) OnlineState.Working(mine, totalPlayers, 0, dragon = true) else lastState
+    }
+
+    /** Global Dragon Net reachability & total players summary (used on BT2 Home screen too). */
+    suspend fun checkGlobalSummary(mine: Int): Pair<Boolean, Int> = withContext(Dispatchers.IO) {
+        var ok = false
+        var total = 0
+        val bt3 = runCatching { post("$DRAGON_URL/v1/queues", """{"v":${NET_VERSION * 1000 + DRNET_SIM},"rel":$mine}""") }.getOrNull()
+        if (bt3 != null && bt3.first in 200..299) {
+            ok = true
+            total += parseQueuePlayers(bt3.second)
+        }
+        val bt4 = runCatching { post("$BT4_CASUAL_URL/v1/queues", """{"v":$BT4_NET_VERSION,"rel":$mine}""") }.getOrNull()
+        if (bt4 != null && bt4.first in 200..299) {
+            ok = true
+            total += parseQueuePlayers(bt4.second)
+        }
+        ok to total
     }
 
     fun release(n: Int): String = "0.${n / 100}.${n % 100}"

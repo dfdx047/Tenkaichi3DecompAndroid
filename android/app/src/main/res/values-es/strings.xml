@@ -107,7 +107,7 @@
     <string name="tex_direct_bt4_title">BT4 HD Light v1.0 (Oficial NauTaro)</string>
     <string name="tex_direct_bt4_desc">48.739 texturas HD (~2,54 GB en 2 partes · ~19,8 GB extraído). Descarga automáticamente o selecciona ambas partes (.zip.001 + .zip.002) juntas.</string>
     <string name="tex_direct_bt4_auto">Descargar y Extraer Automáticamente (Parte 1 + 2)</string>
-    <string name="tex_extract_zip_btn">Extraer .zip / .zip.001 + .002</string>
+    <string name="tex_extract_zip_btn">Extraer .zip / .rar / .zip.001 + .002</string>
     <string name="err_split_zip_pick_all">Archivo dividido en partes (.zip.001 / .zip.002). Mantén pulsado el primer archivo en el selector y marca AMBAS partes (.001 y .002) juntas — elegir solo la Parte 1 no funcionará.</string>
     <string name="tex_bt4_split_guide">Importante (pack en 2 partes): Las texturas HD de BT4 vienen divididas en Parte 1 (.zip.001) y Parte 2 (.zip.002). Al pulsar \"Extraer .zip\" (o \"+ Añadir\"), mantén pulsado el primer archivo y selecciona AMBOS (.001 y .002) juntos.</string>
     <string name="verify_iso_btn">Verificar ISO</string>

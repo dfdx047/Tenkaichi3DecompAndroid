@@ -171,7 +171,10 @@ fun Bt2GraphicsScreen(vm: Bt2ViewModel) {
 
             SwitchRow(stringResource(R.string.bt2_screen_fill), stringResource(R.string.bt2_screen_fill_text), s.screenFill) { on -> vm.update { it.copy(screenFill = on) } }
             SwitchRow(stringResource(R.string.bt2_patch_widescreen), null, s.widescreen) { on -> vm.update { it.copy(widescreen = on) } }
-            SwitchRow(stringResource(R.string.bt2_set_fps), stringResource(R.string.bt2_set_fps_text), s.showFrameRate) { on -> vm.update { it.copy(showFrameRate = on) } }
+        }
+
+        com.dfdx047.dragonrage.ui.components.LauncherPerfMeterCard { on ->
+            vm.update { it.copy(showFrameRate = on) }
         }
 
         SectionCard(stringResource(R.string.bt2_set_speed), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.tertiary) {

@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.dfdx047.dragonrage.data.PerfMeterPrefs.get(this).reload()
         launcherController.refreshDevices()
         runCatching {
             (getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager)

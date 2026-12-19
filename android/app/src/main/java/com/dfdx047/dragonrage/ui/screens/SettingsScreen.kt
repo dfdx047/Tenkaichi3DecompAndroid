@@ -229,9 +229,10 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onSelect = { vm.setting(EngineSettings.ORIENTATION, it) },
             )
             Hint(stringResource(R.string.help_orientation), stringResource(R.string.orientation))
-            ToggleRow(stringResource(R.string.show_fps), stringResource(R.string.show_fps_text), get(EngineSettings.METER, 0) != 0) {
-                vm.setting(EngineSettings.METER, if (it) 1 else 0)
-            }
+        }
+
+        com.dfdx047.dragonrage.ui.components.LauncherPerfMeterCard { on ->
+            vm.setting(EngineSettings.METER, if (on) 1 else 0)
         }
 
         SectionCard(stringResource(R.string.performance), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.secondary) {

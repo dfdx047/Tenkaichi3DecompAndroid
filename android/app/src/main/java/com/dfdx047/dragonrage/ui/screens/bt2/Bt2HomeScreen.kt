@@ -204,8 +204,20 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
  */
 @Composable
 private fun Bt2OnlineCard() {
-    // (1.1: a small line with a "?", like BT3's)
-    val color = Dbz.GiOrange
+    var status by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        status = runCatching {
+            com.dfdx047.dragonrage.data.OnlineStatus.checkGlobalSummary(com.dfdx047.dragonrage.BuildConfig.PORT_RELEASE)
+        }.getOrNull()
+    }
+    val (color, tag, line) = when (val st = status) {
+        null -> Triple(MaterialTheme.colorScheme.outline, "VERIFICANDO SERVIDOR...", stringResource(R.string.bt2_online_name))
+        else -> if (st.first) {
+            Triple(Dbz.ShenronGreen, "DRAGON NET ONLINE", "Servidor ativo · ${st.second} jogador(es) na rede · BT2 em breve")
+        } else {
+            Triple(MaterialTheme.colorScheme.error, "SERVIDOR OFFLINE", stringResource(R.string.bt2_online_name) + " · sem resposta")
+        }
+    }
     val shape = MaterialTheme.shapes.medium
     Row(
         Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.12f))
@@ -215,8 +227,8 @@ private fun Bt2OnlineCard() {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.bt2_online_banner_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
-            Text(stringResource(R.string.bt2_online_name) + " · " + stringResource(R.string.bt2_online_soon), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(tag, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+            Text(line, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         com.dfdx047.dragonrage.ui.components.HelpButton(stringResource(R.string.bt2_online_name), stringResource(R.string.bt2_online_text))
     }
