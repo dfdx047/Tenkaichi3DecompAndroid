@@ -1,14 +1,18 @@
 package com.dfdx047.dragonrage.data
 
 import android.util.Log
+import androidx.annotation.Keep
 
 /**
  * JNI bridge to libtexfast.so (ARM64 NEON + Hardware CRC32 multi-threaded ZIP / Split-ZIP & native SMP RAR4/RAR5 extractor).
  * Supports crash-safe resume (skips valid files), atomic .part->rename writes, and final integrity verification.
  */
+@Keep
 object NativeTexExtractor {
+    @Keep
     interface ProgressCallback {
         /** Return true to continue extraction, false to cancel cleanly (keeping extracted files intact for resume). */
+        @Keep
         fun onProgress(doneBytes: Long, totalBytes: Long, doneFiles: Long, totalFiles: Long, skippedResumed: Long): Boolean
     }
 

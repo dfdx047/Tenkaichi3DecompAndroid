@@ -48,11 +48,11 @@ static inline uint32_t fast_crc32_update(uint32_t crc, const uint8_t *data, size
     while (i + 8 <= len) {
         uint64_t v;
         memcpy(&v, data + i, 8);
-        c = __crc32cd(c, v);
+        c = __crc32d(c, v);
         i += 8;
     }
     while (i < len) {
-        c = __crc32cb(c, data[i++]);
+        c = __crc32b(c, data[i++]);
     }
     return ~c;
 #else
@@ -541,6 +541,11 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractZipFds(
     if (jcb != nullptr) {
         jclass cls = env->GetObjectClass(jcb);
         cb_mid = env->GetMethodID(cls, "onProgress", "(JJJJJ)Z");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            cb_mid = nullptr;
+        }
+        env->DeleteLocalRef(cls);
     }
 
     // Parallel ARM64 NEON worker pool (4..6 threads)
@@ -686,6 +691,11 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractRarPath(
     if (jcb != nullptr) {
         jclass cls = env->GetObjectClass(jcb);
         ctx.mid = env->GetMethodID(cls, "onProgress", "(JJJJJ)Z");
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            ctx.mid = nullptr;
+        }
+        env->DeleteLocalRef(cls);
     }
     RARSetCallback(hArc, rar_callback, (LPARAM)&ctx);
 
@@ -718,6 +728,14 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractRarPath(
             ctx.total_written += usize;
             if (is_repl) repl_count++;
             extracted_list.emplace_back(final_path, usize);
+            auto now = std::chrono::steady_clock::now();
+            if (ctx.cb && ctx.mid && std::chrono::duration_cast<std::chrono::milliseconds>(now - ctx.last_cb).count() >= 180) {
+                ctx.last_cb = now;
+                jboolean keep = ctx.env->CallBooleanMethod(ctx.cb, ctx.mid,
+                    (jlong)ctx.total_written, (jlong)0, (jlong)ctx.files_done, (jlong)0, (jlong)ctx.files_skipped);
+                if (ctx.env->ExceptionCheck()) { ctx.env->ExceptionClear(); cancelled = true; break; }
+                if (!keep) { cancelled = true; break; }
+            }
             continue;
         }
 
