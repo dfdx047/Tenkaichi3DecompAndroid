@@ -81,18 +81,23 @@ def link(objs, extra):
         # Keep the supplied game icon in every Windows build, including rebuilds.
         icon_dir = ROOT / "port/release"
         icon_obj = B / "game_icon.res.o"
-        icon_inputs = [icon_dir / "game_icon.rc", icon_dir / "icon_game.ico", icon_dir / "app.manifest"]
+        from windows_version import render
+        resource = B / "game-version.rc"
+        content = render('game')
+        if not resource.exists() or resource.read_text(encoding='utf-8') != content:
+            resource.write_text(content, encoding='utf-8')
+        icon_inputs = [icon_dir / "game_icon.rc", icon_dir / "icon_game.ico", icon_dir / "app.manifest", resource]
         if not all(p.is_file() for p in icon_inputs):
             raise RuntimeError("The BT4 Windows icon resources are missing")
         if not icon_obj.exists() or any(p.stat().st_mtime_ns > icon_obj.stat().st_mtime_ns for p in icon_inputs):
-            subprocess.run([PREFIX + "windres", "-O", "coff", "-i", "game_icon.rc", "-o", str(icon_obj)], cwd=icon_dir, check=True)
+            subprocess.run([PREFIX + "windres", "-O", "coff", "-i", str(resource), "-o", str(icon_obj)], cwd=icon_dir, check=True)
         objs = [*objs, str(icon_obj)]
         # Windows: the program at a fixed address below 4 GB (no relocation: the game's 4-byte pointers and the
         # 32-bit addresses in its data tables depend on it), the game's main() wrapped for a low stack (plat_mem.c),
         # the compiler's own libraries linked in, SDL3 as SDL3.dll next to the program.
         lib = [f"-L{sdl3() / 'lib'}"] if sdl3() else []
         cmd = [PREFIX + "gcc", "-w", "-o", str(EXE)] + extra + objs + lib + \
-              ["-lSDL3", "-lm", "-lwinmm", "-lws2_32", "-lwinhttp", "-ladvapi32", "-static-libgcc", "-Wl,-Bstatic", "-lstdc++", "-lwinpthread", "-Wl,-Bdynamic",
+              ["-lSDL3", "-lm", "-lwinmm", "-lws2_32", "-lwinhttp", "-ladvapi32", "-ld3dcompiler", "-ldxguid", "-static-libgcc", "-Wl,-Bstatic", "-lstdc++", "-lwinpthread", "-Wl,-Bdynamic",
                "-Wl,--image-base,0x20000000", "-Wl,--disable-dynamicbase", "-Wl,--disable-reloc-section", "-Wl,--disable-high-entropy-va", "-Wl,--wrap=main",
                "-Wl,--stack,0x1000000", "-mwindows"] + common
         argsfile = B / "link.rsp"
@@ -111,6 +116,9 @@ def main():
     r = link(objs, [])  # first pass: ask the linker what nobody provides (the host C library included)
     need = sorted(set(re.findall(r'^\s+"_(\w+)", referenced from', r.stderr, re.M) if MAC else  # (ld64; GNU ld)
                       re.findall(r"undefined reference to `(\w+)'", r.stderr)))
+    missing_softfloat = [name for name in need if name.startswith(("__float", "__fix", "__extend", "__trunc"))]
+    if missing_softfloat:
+        raise SystemExit("Missing software-float conversions: " + ", ".join(missing_softfloat))
     missing_menu = [name for name in need if name.startswith("Tb_")]
     if missing_menu:
         raise SystemExit("Incomplete online menu integration: " + ", ".join(missing_menu))
@@ -139,6 +147,8 @@ def main():
         if d.returncode:
             sys.exit(1)
     if r.returncode:
+        if MAC:
+            print(r.stderr.strip()[-12000:])
         sys.exit(1)
 
 main()

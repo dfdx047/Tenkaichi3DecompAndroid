@@ -98,6 +98,22 @@ static f32 SpecCamera_StageRay(const f32 *from,const f32 *to) {
 }
 static void SpecCamera_AvoidStage(Vec4 *eye,const Vec4 *previous) {
     f32 hit=SpecCamera_StageRay((const f32 *)previous,(const f32 *)eye);
+    /* Probe both sides of the moving eye, including near-plane corners.
+       Never touch the collision world's marks or battle RNG. */
+    f32 dx=eye->x-previous->x,dy=eye->y-previous->y,dz=eye->z-previous->z;
+    f32 length=sqrtf(dx*dx+dy*dy+dz*dz);
+    if(length<.00001f)return;
+    f32 flat=sqrtf(dx*dx+dz*dz);
+    f32 rx=flat>.00001f?dz/flat:1.f,rz=flat>.00001f?-dx/flat:0.f;
+    f32 ux=dy*rz/length,uy=(dz*rx-dx*rz)/length,uz=-dy*rx/length;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+        if(!i&&!j)continue;
+        f32 x=.85f*(rx*i+ux*j),y=.85f*uy*j,z=.85f*(rz*i+uz*j);
+        f32 a[4]={previous->x+x,previous->y+y,previous->z+z,1};
+        f32 b[4]={eye->x+x,eye->y+y,eye->z+z,1};
+        f32 t=SpecCamera_StageRay(a,b);
+        if(t<hit)hit=t;
+    }
     if(hit<1) {
         f32 dx=eye->x-previous->x,dy=eye->y-previous->y,dz=eye->z-previous->z;
         f32 length=sqrtf(dx*dx+dy*dy+dz*dz);

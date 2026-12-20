@@ -2,6 +2,9 @@
 #include "menu/menu_i.h"
 #include "menu/menu_j.h"
 #include "sys/pad.h"
+#ifdef PORT
+#include "plat_songs.h"
+#endif
 #include "sys/save.h"
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
@@ -1002,13 +1005,29 @@ void EntrySel_UpdateEnd(void) {
  * The entrant select (mode 34). Returns 1 when the entrants were chosen (they are then in gProgress->entrant[]),
  * 0 when the player backed out.
  */
+#ifdef PORT
+extern void RosterSoloStart(void),ModernTeamEnd(void);
+extern int ModernTeamBusy(void),RosterSoloShow(int*,int,int*,int,int,int,int);
+#endif
 s32 EntrySel_Run(s32 section) {
     s32 result = 1;
 
     EntrySel_Init(section);
+#ifdef PORT
+    {extern void Port_CacheFighterNames(void *,void *);
+      Port_CacheFighterNames(gEntrySel->nameText,gEntrySel->formText);}
+    RosterSoloStart();
+#endif
+#ifdef PORT
+    s32 track = PortSongs_SelectorTrack(NULL, 0);
+    Bgm_Play(PORT_BGM_FILE(track));
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
+#ifdef PORT
+        if(!ModernTeamBusy())
+#endif
         EntrySel_UpdateImage();
         Pad_Update();
         Snd_Update();
@@ -1017,6 +1036,11 @@ s32 EntrySel_Run(s32 section) {
             EntrySel_Update();
             EntrySel_UpdateEnd();
         }
+#ifdef PORT
+        if(!RosterSoloShow((int*)gEntrySel->grid,gEntrySel->gridCount,
+            (unsigned)(gEntrySel->sel->cur)<8?(int*)&ES_CUR:NULL,
+            gEntrySel->endStep?-1:gEntrySel->sel->step,gEntrySel->sel->image,gEntrySel->loadState,gEntrySel->sel->cur))
+#endif
         EntrySel_Draw();
         ColorFade_Draw();
         Gfx_EndFrame(1);
@@ -1086,6 +1110,9 @@ s32 EntrySel_Run(s32 section) {
             EntrySel_Input(&result);
         }
     }
+#ifdef PORT
+    ModernTeamEnd();
+#endif
     EntrySel_Term();
     Dma_ResetBuffers();
     return result;

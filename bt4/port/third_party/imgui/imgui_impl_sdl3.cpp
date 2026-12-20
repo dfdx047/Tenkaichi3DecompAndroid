@@ -749,9 +749,29 @@ void ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode mode, SDL_Gamepad*
     bd->GamepadMode = mode;
 }
 
+// BT4 settings only. Merge the stick and physical D-pad before queuing
+// events, so releasing one source cannot cancel the other.
+static bool bt4SettingsPad;
+static SDL_GamepadButton bt4Stick = SDL_GAMEPAD_BUTTON_INVALID;
+void Bt4SettingsPadMode(bool enabled) { bt4SettingsPad = enabled; }
+static void Bt4ReadStick(ImGui_ImplSDL3_Data *bd)
+{
+    SDL_GamepadButton next = SDL_GAMEPAD_BUTTON_INVALID;
+    if (bt4SettingsPad) for (auto *pad : bd->Gamepads) {
+        const int x=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX);
+        const int y=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
+        const bool vertical = SDL_abs(y) >= SDL_abs(x);
+        const int axis = vertical ? y : x;
+        const auto direction = vertical ? (axis<0 ? SDL_GAMEPAD_BUTTON_DPAD_UP : SDL_GAMEPAD_BUTTON_DPAD_DOWN)
+                                        : (axis<0 ? SDL_GAMEPAD_BUTTON_DPAD_LEFT : SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        if (SDL_abs(axis) >= (bt4Stick==direction ? 11000 : 18000)) { next=direction; break; }
+    }
+    bt4Stick=next;
+}
+
 static void ImGui_ImplSDL3_UpdateGamepadButton(ImGui_ImplSDL3_Data* bd, ImGuiIO& io, ImGuiKey key, SDL_GamepadButton button_no)
 {
-    bool merged_value = false;
+    bool merged_value = bt4Stick == button_no;
     for (SDL_Gamepad* gamepad : bd->Gamepads)
         merged_value |= SDL_GetGamepadButton(gamepad, button_no) != 0;
     io.AddKeyEvent(key, merged_value);
@@ -760,6 +780,12 @@ static void ImGui_ImplSDL3_UpdateGamepadButton(ImGui_ImplSDL3_Data* bd, ImGuiIO&
 static inline float Saturate(float v) { return v < 0.0f ? 0.0f : v  > 1.0f ? 1.0f : v; }
 static void ImGui_ImplSDL3_UpdateGamepadAnalog(ImGui_ImplSDL3_Data* bd, ImGuiIO& io, ImGuiKey key, SDL_GamepadAxis axis_no, float v0, float v1)
 {
+    if (bt4SettingsPad) {
+        // ImGui uses LStick for scrolling. Transfer that role to the right stick.
+        if (axis_no==SDL_GAMEPAD_AXIS_LEFTX) axis_no=SDL_GAMEPAD_AXIS_RIGHTX;
+        if (axis_no==SDL_GAMEPAD_AXIS_LEFTY) axis_no=SDL_GAMEPAD_AXIS_RIGHTY;
+        if (key==ImGuiKey_GamepadL2 || key==ImGuiKey_GamepadR2) v0=12500.f;
+    }
     float merged_value = 0.0f;
     for (SDL_Gamepad* gamepad : bd->Gamepads)
     {
@@ -797,6 +823,7 @@ static void ImGui_ImplSDL3_UpdateGamepads()
         return;
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 
+    Bt4ReadStick(bd);
     // Update gamepad inputs
     const int thumb_dead_zone = 8000;           // SDL_gamepad.h suggests using this value.
     ImGui_ImplSDL3_UpdateGamepadButton(bd, io, ImGuiKey_GamepadStart,       SDL_GAMEPAD_BUTTON_START);

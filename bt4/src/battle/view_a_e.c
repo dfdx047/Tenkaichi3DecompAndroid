@@ -543,10 +543,49 @@ s32 ChrGrid_IsSelectable(ChrGridCell *cells, s32 index) {
     s32 ok = 1;
 
     if ((cells[index].id >= CHRGRID_ID_LOCKED && cells[index].id < 0xA5)) {
-        ok = cells[index].id == CHRGRID_ID_CUSTOM;
+        ok = CHRGRID_MARK_OK(cells[index].id);
     }
     return ok;
 }
+
+#ifdef PORT
+/* The three grid types share the disc cell layout. Copy each cell so the menu
+   aliases do not depend on the compiler's struct aliasing rules. */
+s32 ChrGrid_Random(const void *grid, s32 count, s32 side, s32 (*eligible)(s32, s32), s32 *pickedCell) {
+    extern int Port_RosterRoll(int count), Port_NetSession(void), Port_TagNetwork(void);
+    const u8 *bytes = grid;
+    s32 candidates[256];
+    s32 source[256];
+    s32 total = 0;
+    s32 i, j;
+
+    for (i = 0; i < 256; ++i)
+        source[i] = -1;
+    for (i = 0; i < count; ++i) {
+        ChrGridCell cell;
+        memcpy(&cell, bytes + i * sizeof(cell), sizeof(cell));
+        if (cell.id < 0 || (cell.id >= CHRGRID_ID_RANDOM && cell.id <= CHRGRID_ID_EMPTY))
+            continue;
+        for (j = 0; j < CHRGRID_FORM_MAX && (j == 0 || j < cell.formCount); ++j) {
+            s32 id = cell.formCount > 0 ? cell.form[j] : cell.id;
+            if (id < 0 || id >= 256 || (id >= CHRGRID_ID_RANDOM && id <= CHRGRID_ID_EMPTY) ||
+                source[id] >= 0 || (eligible && !eligible(side, id)))
+                continue;
+            source[id] = i;
+            candidates[total++] = id;
+        }
+    }
+    if (total == 0)
+        return -1;
+    if (Port_NetSession() || Port_TagNetwork() || getenv("BT3_SEED"))
+        i = Rand_Range(total);
+    else
+        i = Port_RosterRoll(total);
+    i = candidates[i];
+    *pickedCell = source[i];
+    return i;
+}
+#endif
 
 /* Moves the cursor right in its row to the next selectable cell, wrapping. 0 if there is no other one. */
 s32 ChrGrid_MoveRight(ChrGridCell *cells, s32 *col, s32 row) {
@@ -567,7 +606,7 @@ s32 ChrGrid_MoveRight(ChrGridCell *cells, s32 *col, s32 row) {
         if ((id < CHRGRID_ID_LOCKED || (id >= 0xA5 && id < 250))) {
             break;
         }
-        if (id == CHRGRID_ID_CUSTOM) {
+        if (CHRGRID_MARK_OK(id)) {
             goto end;
         }
     }
@@ -594,7 +633,7 @@ s32 ChrGrid_MoveLeft(ChrGridCell *cells, s32 *col, s32 row) {
         if ((id < CHRGRID_ID_LOCKED || (id >= 0xA5 && id < 250))) {
             break;
         }
-        if (id == CHRGRID_ID_CUSTOM) {
+        if (CHRGRID_MARK_OK(id)) {
             goto end;
         }
     }
@@ -615,7 +654,7 @@ void ChrGrid_MoveDown(ChrGridCell *cells, s32 *col, s32 *row, s32 rows) {
         if ((id < CHRGRID_ID_LOCKED || (id >= 0xA5 && id < 250))) {
             return;
         }
-        if (id == CHRGRID_ID_CUSTOM) {
+        if (CHRGRID_MARK_OK(id)) {
             return;
         }
     } while (ChrGrid_MoveRight(cells, col, *row) == 0);
@@ -634,7 +673,7 @@ void ChrGrid_MoveUp(ChrGridCell *cells, s32 *col, s32 *row, s32 rows) {
         if ((id < CHRGRID_ID_LOCKED || (id >= 0xA5 && id < 250))) {
             return;
         }
-        if (id == CHRGRID_ID_CUSTOM) {
+        if (CHRGRID_MARK_OK(id)) {
             return;
         }
     } while (ChrGrid_MoveRight(cells, col, *row) == 0);
@@ -745,8 +784,10 @@ s32 StgGrid_MoveRightWrap(s32 *ids, s32 *col, s32 row) {
 
 /* Moves the stage cursor down (wrapping) to a row with an unlocked stage. */
 void StgGrid_MoveDown(s32 *ids, s32 *col, s32 *row, s32 rows) {
-    /* the first exit is a break and the second a return: only the first is moved to the loop's end */
-    for (;;) {
+    if(!ids||!col||!row||rows<1)return;
+    if((unsigned)*col>=STGGRID_COLS)*col=0;
+    if((unsigned)*row>=(unsigned)rows)*row=0;
+    for (int tries=0; tries<rows; ++tries) {
         (*row)++;
         if (*row > rows - 1) {
             *row = 0;
@@ -762,8 +803,10 @@ void StgGrid_MoveDown(s32 *ids, s32 *col, s32 *row, s32 rows) {
 
 /* Moves the stage cursor up (wrapping) to a row with an unlocked stage. */
 void StgGrid_MoveUp(s32 *ids, s32 *col, s32 *row, s32 rows) {
-    /* the first exit is a break and the second a return: only the first is moved to the loop's end */
-    for (;;) {
+    if(!ids||!col||!row||rows<1)return;
+    if((unsigned)*col>=STGGRID_COLS)*col=0;
+    if((unsigned)*row>=(unsigned)rows)*row=0;
+    for (int tries=0; tries<rows; ++tries) {
         (*row)--;
         if (*row < 0) {
             *row = rows - 1;

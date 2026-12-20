@@ -39,3 +39,5 @@ int main(void){
     /* Process exit retires the blocked test worker; it owns no external state. */
     return 0;
 }
+
+int Port_Setting(const char *key,int fallback){(void)key;return fallback;}

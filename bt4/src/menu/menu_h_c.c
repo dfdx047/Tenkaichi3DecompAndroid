@@ -64,6 +64,11 @@ s32 TrainMode_Main(void) {
     s32 result = 1;
     s32 r;
 
+#ifdef PORT
+    extern s32 Port_NetSession(void);
+    extern void Port_NetLeave(void);
+    if (Port_NetSession()) Port_NetLeave();
+#endif
     if (gMenuArc6 == NULL) {
         gMenuArc6 = File_LoadSync(gProgress->baseFile + 13, NULL, 0);
     }

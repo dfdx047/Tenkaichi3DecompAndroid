@@ -2,6 +2,10 @@ extern int TagBattle_Active(void);
 #include "common.h"
 #include "sys/file.h"
 #include "sys/heap.h"
+#ifdef PORT
+#include "menu/bt4_title_event.h"
+#include "plat_songs.h"
+#endif
 
 /* libc */
 extern void *memset(void *dst, s32 value, u32 size);
@@ -566,11 +570,23 @@ static s32 Bt4_IndexOf(s32 pt, s32 id) {
     }
     return id - FILE_PT1_FIRST_ID;
 }
+
+int PortSongs_NativeAvailable(int offset) {
+    extern int Port_FilePath(int, int, const char *, char *, int);
+    char path[512];
+    if (offset < 0 || offset > PORT_NATIVE_SONG_LAST || offset == 0x18 || offset == 0x19) return 0;
+    const s32 id = PORT_BGM_FILE(offset);
+    const s32 pt = Bt4_PartitionOf(id);
+    return Port_FilePath(pt, Bt4_IndexOf(pt,id), NULL, path, sizeof(path));
+}
 #endif
 
 /* Opens file `id`, translating the global id into (partition, index). */
 ADXF File_OpenById(s32 id) {
 #ifdef PORT
+    if (id >= 0x100000 && id < 0x110000) {
+        return ADXF_OpenAfs(2, id - FILE_PT2_FIRST_ID);
+    }
     if (gPortVariant != 0) {
         s32 pt = Bt4_PartitionOf(id);
         return ADXF_OpenAfs(pt, Bt4_IndexOf(pt, id));
@@ -583,6 +599,10 @@ ADXF File_OpenById(s32 id) {
 /* Starts streaming file `id` on an ADXT player, with the same id translation as File_OpenById. */
 void File_StartAdxById(ADXT_HN adxt, s32 id) {
 #ifdef PORT
+    if (id == BT4_TITLE_OST) {
+        ADXT_StartAfs(adxt, -1, id);
+        return;
+    }
     if (gPortVariant != 0) {
         s32 pt = Bt4_PartitionOf(id);
         ADXT_StartAfs(adxt, pt, Bt4_IndexOf(pt, id));

@@ -3,6 +3,24 @@
  * is linked without PIE and with its symbols) to the terminal and to bt3_crash.txt in the current directory, then
  * lets the default action happen. So a crash someone else hits can be diagnosed from one file.
  */
+#include <stdint.h>
+#include "bt4_build_identity.h"
+#include "zw_crash.h"
+
+/* An atomic checkpoint only contains numeric IDs, never pointers into a model
+ * that the exception handler would have to dereference. */
+static uint32_t sWarriorCheckpoint;
+static const char *const sWarriorPhase[] = {
+    "none", "build warrior", "build preview", "repaint preview", "shade selection", "toggle T-pose", "save warrior",
+    "open paint colour picker"
+};
+
+void Port_CrashWarrior(unsigned phase, int fighter, int detail) {
+    if (phase >= sizeof(sWarriorPhase) / sizeof(sWarriorPhase[0])) return;
+    __atomic_store_n(&sWarriorCheckpoint, (phase << 24) | (((unsigned)fighter & 0xfff) << 12) |
+                     ((unsigned)detail & 0xfff), __ATOMIC_RELAXED);
+}
+
 #ifdef _WIN32
 /* Windows: the exception code, the faulting address and the return addresses on the stack. The program is linked
    at a fixed address (0x20000000), so the numbers can be looked up in bt3.exe.map of the same build. */
@@ -21,6 +39,8 @@ extern const char *volatile gPortStage; /* plat_mem.c: how far the start got */
    does not like (the game runs on its own stack below 4 GB) is still reported. The handler only reports; what
    happens to the exception afterwards is unchanged. */
 static HANDLE sCrashOut[2];
+static wchar_t sReportPath[MAX_PATH + 32];
+static wchar_t sFallbackReport[MAX_PATH + 32];
 
 static void crash_put(const char *s) {
     DWORD n = 0, done, k;
@@ -95,7 +115,9 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *e) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     sCrashOut[0] = GetStdHandle(STD_ERROR_HANDLE);
-    sCrashOut[1] = CreateFileA("bt3_crash.txt", GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    sCrashOut[1] = CreateFileW(sReportPath, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (sCrashOut[1] == INVALID_HANDLE_VALUE && sFallbackReport[0])
+        sCrashOut[1] = CreateFileW(sFallbackReport, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     crash_put("bt3: crashed: exception ");
     crash_hex(code);
     crash_put(" at ");
@@ -107,7 +129,13 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *e) {
         crash_hex(e->ExceptionRecord->ExceptionInformation[1]);
     }
     crash_put("\r\nlast step reached: ");
-    crash_put(gPortStage);
+    crash_put(gPortStage ? gPortStage : "(startup)");
+    const uint32_t zw = __atomic_load_n(&sWarriorCheckpoint, __ATOMIC_RELAXED);
+    if (zw >> 24) {
+        crash_put("\r\nlast Z Warriors checkpoint: "); crash_put(sWarriorPhase[zw >> 24]);
+        crash_put(" fighter="); crash_hex((zw >> 12) & 0xfff);
+        crash_put(" detail="); crash_hex(zw & 0xfff);
+    }
 #ifdef __x86_64__
     crash_put("\r\nrsp "); crash_hex(e->ContextRecord->Rsp);
     crash_put(" rbp "); crash_hex(e->ContextRecord->Rbp);
@@ -145,6 +173,13 @@ static LONG WINAPI on_crash(EXCEPTION_POINTERS *e) {
 
 /* (priority 101: before the other start-up code of the port, which reads the game data and reserves memory) */
 __attribute__((constructor(101))) static void crash_init(void) {
+    DWORD length = GetModuleFileNameW(NULL, sReportPath, MAX_PATH);
+    if (length >= MAX_PATH) length = 0;
+    while (length && sReportPath[length - 1] != L'\\' && sReportPath[length - 1] != L'/') length--;
+    wcscpy(sReportPath + length, L"bt3_crash.txt");
+    length = GetTempPathW(MAX_PATH, sFallbackReport);
+    if (length && length < MAX_PATH) wcscpy(sFallbackReport + length, L"bt3_crash.txt");
+    else sFallbackReport[0] = L'\0';
     /* The program is a window program (no console window of its own). Started from a terminal, its messages go
        to that terminal; started by the setup with a pipe, the pipe is kept. */
     if (GetStdHandle(STD_OUTPUT_HANDLE) == NULL && AttachConsole(ATTACH_PARENT_PROCESS)) {
@@ -192,7 +227,7 @@ static void put(int fd, const char *s) {
     }
 }
 
-#ifdef __APPLE__
+#if defined(__APPLE__)
 /* macOS: the address that was reached, and the same as a game address (port_addr.h): a game address used without
    its conversion shows here as an address below 4 GB, which macOS never maps. */
 #include "port_addr.h"
@@ -218,6 +253,7 @@ static void on_crash(int sig) {
     const char *name = sig == SIGSEGV ? "SIGSEGV (bad memory access)" : sig == SIGFPE ? "SIGFPE (arithmetic)" :
                        sig == SIGILL ? "SIGILL (bad instruction)" : sig == SIGBUS ? "SIGBUS" : "SIGABRT";
 
+    const uint32_t zw = __atomic_load_n(&sWarriorCheckpoint, __ATOMIC_RELAXED);
     for (k = 0; k < 2; k++) {
         int out = k == 0 ? 2 : fd;
         if (out < 0) {
@@ -225,6 +261,18 @@ static void on_crash(int sig) {
         }
         put(out, "bt3: crashed: ");
         put(out, name);
+        put(out, "\nbuild: " BT4_BUILD_IDENTITY);
+        if (zw >> 24) {
+            char details[] = " fighter=000 detail=000";
+            for (unsigned i = 0; i < 3; i++) {
+                const char *hex = "0123456789abcdef";
+                details[9 + i] = hex[(zw >> (20 - 4 * i)) & 15];
+                details[20 + i] = hex[(zw >> (8 - 4 * i)) & 15];
+            }
+            put(out, "\nlast Z Warriors checkpoint: ");
+            put(out, sWarriorPhase[zw >> 24]);
+            put(out, details);
+        }
         if (Port_DataSummary()[0] != '\0') { /* (plat_verify.c: not the original disc's data) */
             put(out, "\n");
             put(out, Port_DataSummary());

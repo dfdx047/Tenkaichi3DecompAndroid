@@ -1,0 +1,30 @@
+name: Verify and tag R5 2.0
+on:
+  push:
+    branches: [release/r5-1.0]
+    paths: [.github/workflows/tag-r52.yml]
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify reviewed files and create new tag without force
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD:.github/workflows/release.yml)" = "8985395aeee491b91967b7e0741e33b68b249fc2"
+          test "$(git rev-parse HEAD:CHANGELOG.md)" = "4f313d1ba5e7e7a0d707dc6aea3b7190cd04c93f"
+          test "$(git rev-parse HEAD:port/include/bt4_version.h)" = "66f7fff6a2f9ec652ec993f39835bb04b82f46cc"
+          test "$(git rev-parse HEAD:port/release/BT4_VERSION.txt)" = "d53dc76fd95818254c5ecacce5ddd7b13d312481"
+          test "$(git rev-parse HEAD:port/src/gs/gs_draw.c)" = "a0a773a25988e83af35bb95ef89f5e906575d51b"
+          test "$(git rev-parse HEAD:port/src/gs/net_update.c)" = "44f4a1edc4be577d25326949c1173760a413ae05"
+          test "$(git rev-parse HEAD:port/src/gs/update_hotfix.h)" = "0f6f995cee2f5d47d7a1c4b2ee04dd749a09ebc0"
+          test "$(git rev-parse HEAD:port/src/gs/update_sign.c)" = "0f471121cc14db7b69a24bc57c03e8a1c26eeeca"
+          test "$(git rev-parse HEAD:port/tests/duel_pace/test_integration.py)" = "cab3ec9fda6cd7c0be2bf0cfcc250b2fb458bca6"
+          test "$(git rev-parse HEAD:port/tests/update/hotfix.py)" = "a04a6e1c446eb80ff129c9e9a5b92f0e8f543692"
+          test "$(git rev-parse HEAD:port/tools/hotfix.py)" = "933604501831166f44a2a3e0cdc2f94b3c5e0183"
+          test "$(git rev-parse HEAD:port/tools/release_draft.py)" = "e5244c0eee8488bbd6105f02bdc44efcd4bd54fb"
+          python3 port/tests/duel_pace/test_integration.py
+          git tag v0.1.40.0-R5.2
+          git push origin refs/tags/v0.1.40.0-R5.2

@@ -1,4 +1,9 @@
 #include "common.h"
+#include "battle/bt4_beam_parry.h"
+#ifdef BT4_TAG_TEAM_EXPANDED
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 extern s32 Bt4_HasRecoveryVariant(void *chr);
 #include "battle/btl_char_coll.h"
 
@@ -55,6 +60,12 @@ extern f32 BtlAnim_GetFrame(BtlCollChr *chr);
 extern f32 BtlAnim_GetLength(BtlCollChr *chr);
 extern f32 BtlAnim_GetStep(BtlCollChr *chr);
 static void Bt4_UpdateDamageTextures(BtlCollChr *chr) {
+#ifdef PORT
+    extern s32 BtlMember_GetActiveIndex(BtlCollChr *);
+    extern s32 BattleSide_GetMemberCostume(s32, s32), Port_SkinIsWarrior(s32);
+    const s32 costume = BattleSide_GetMemberCostume(chr->side, BtlMember_GetActiveIndex(chr));
+    if (costume >= 8 && Port_SkinIsWarrior((costume - 8) / 4)) return;
+#endif
     u8 *obj = (u8 *)BtlChar_GetObj(chr);
     extern BtlCollGauge *BtlMember_GetActiveGauge(BtlCollChr *chr);
     u32 *state = (u32 *)((u8 *)BtlMember_GetActiveGauge(chr) + 0x24);
@@ -66,6 +77,12 @@ static void Bt4_UpdateDamageTextures(BtlCollChr *chr) {
 }
 extern BtlCollGauge *BtlMember_GetActiveGauge(BtlCollChr *chr);  /* active member's gauge block */
 extern s32 BtlMember_Damage(BtlCollChr *chr, s32 damage, s32 flags); /* applies damage */
+#ifdef BT4_TAG_TEAM_EXPANDED
+extern s32 TagBattle_Boss(s32),TagBattle_CombatDamage(s32,s32,s32);
+#define TAG_DAMAGE(source,def,amount) TagBattle_CombatDamage(source,(def)->side,amount)
+#else
+#define TAG_DAMAGE(source,def,amount) (amount)
+#endif
 extern s32 BtlMember_AddKi(BtlCollChr *chr, s32 n);     /* gauge +0xC += n, returns the overflow */
 extern void BtlMember_AddBlast(BtlCollChr *chr, s32 n);    /* gauge +0x14 += n, clamped */
 extern void BtlMember_AddMaxPower(BtlCollChr *chr, s32 n);    /* gauge +0x1C += n, clamped to 30000 */
@@ -121,6 +138,7 @@ extern s32 BtlSuper_GetReactS800(BtlCollChr *chr, s32 slot);
 extern s32 BtlSuper_GetReactAltS800(BtlCollChr *chr, s32 slot);
 extern s32 BtlSuper_GetUnk14D(BtlCollChr *chr, s32 slot);
 extern s32 BtlSuper_GetGuardKind(BtlCollChr *chr, s32 slot);
+extern s32 BtlSuper_IsThrow(BtlCollChr *chr, s32 slot);
 extern s32 BtlSuper_GetHitSound(BtlCollChr *chr, s32 slot, s32 alt); /* hit sound kind */
 extern s32 BtlSuper_GetStepCount(BtlCollChr *chr, s32 slot);
 extern f32 BtlSuper_GetPush(BtlCollChr *chr, s32 slot);
@@ -424,7 +442,7 @@ s32 BtlColl_GuardBlast(BtlCollChr *chr, BtlCollHit *hit) {
         return 0;
     }
     BtlChar_SetFlag(chr, 0x66);
-    BtlMember_Damage(chr, dmg, 0xC);
+    BtlMember_Damage(chr,TAG_DAMAGE(hit->ownerId,chr,dmg),0xC);
     switch (BtlKiBlast_GetTypeOfHit(hit)) {
     case 2:
         BtlCharSnd_RequestAt(&hit->pos, 0, 0x42, 200.0f, 1500.0f);
@@ -476,7 +494,7 @@ s32 BtlColl_GuardStrike(BtlCollChr *chr, BtlCollHit *hit) {
         return 0;
     }
     BtlChar_SetFlag(chr, 0x66);
-    BtlMember_Damage(chr, dmg, 0xC);
+    BtlMember_Damage(chr,TAG_DAMAGE(hit->ownerId,chr,dmg),0xC);
     time = 0.2f;
     BtlColl_PlayHitSound(NULL, hit, BtlSkill_GetHitSound(atk, slot));
     BtlMove_SetImpulseDir(chr, &dir, BtlSkill_GetGuardPush(atk, slot));
@@ -552,7 +570,7 @@ s32 BtlColl_GuardRush(BtlCollChr *chr, BtlCollHit *hit) {
         BtlChar_SetFlag(chr, 0x67);
         break;
     }
-    BtlMember_Damage(chr, BtlSuper_GetDamage(atk, slot, 1, 0), 0xC);
+    BtlMember_Damage(chr,TAG_DAMAGE(atk->side,chr,BtlSuper_GetDamage(atk,slot,1,0)),0xC);
     BtlColl_PlayHitSound(NULL, hit, BtlSuper_GetHitSound(atk, slot, alt));
     if (alt) {
         BtlMove_SetImpulseDir(chr, &dir, BtlSuper_GetGuardPush(atk, slot));
@@ -662,6 +680,9 @@ s32 BtlColl_HitByBlast(BtlCollChr *chr, BtlCollHit *hit) {
             react = BtlKiBlast_GetReactOfHit(hit);
         }
     }
+#ifdef BT4_TAG_TEAM_EXPANDED
+    if(TagBattle_Boss(chr->side))react=BTL_REACT_NOFLINCH;
+#endif
     if (react == BTL_REACT_NOFLINCH) {
         BtlCollReact *g = &chr->react;
 
@@ -690,7 +711,7 @@ s32 BtlColl_HitByBlast(BtlCollChr *chr, BtlCollHit *hit) {
         dmg /= hit->atk->hits;
     }
     time = 0.1f;
-    BtlMember_Damage(chr, dmg, 0);
+    BtlMember_Damage(chr,TAG_DAMAGE(hit->ownerId,chr,dmg),0);
     Bt4_UpdateDamageTextures(chr);
     ChrCam_AddShake(chr, 3.0f, time);
     BtlChar_Vibrate(chr, 1.0f, time);
@@ -748,6 +769,9 @@ s32 BtlColl_HitByStrike(BtlCollChr *chr, BtlCollHit *hit) {
     if (chr->noFlinch > 0) {
         react = BTL_REACT_NOFLINCH;
     }
+#ifdef BT4_TAG_TEAM_EXPANDED
+    if(TagBattle_Boss(chr->side))react=BTL_REACT_NOFLINCH;
+#endif
     r->dirYaw = yaw;
     r->back = front;
     r->id = react;
@@ -788,7 +812,7 @@ s32 BtlColl_HitByStrike(BtlCollChr *chr, BtlCollHit *hit) {
         fl = 0x400000;
         break;
     }
-    BtlMember_Damage(chr, dmg, fl);
+    BtlMember_Damage(chr,TAG_DAMAGE(hit->ownerId,chr,dmg),fl);
     ChrCam_AddShake(chr, 3.0f, 0.2f);
     BtlChar_Vibrate(chr, 1.0f, 0.2f);
     switch (slot) {
@@ -843,7 +867,7 @@ void BtlColl_ApplyRushHit(BtlCollChr *chr, BtlCollChr *atk, BtlCollHit *hit, s32
         fl = 0x2000100;
         break;
     }
-    BtlMember_Damage(chr, dmg, fl);
+    BtlMember_Damage(chr,TAG_DAMAGE(hit->ownerId,chr,dmg),fl);
     Bt4_UpdateDamageTextures(chr);
     BtlCharApi_ShakeCamsNear(&hit->pos, 100.0f, 1500.0f, 5.0f, 0.3f);
     BtlCharApi_RumbleNear(&hit->pos, 100.0f, 1000.0f, 1.0f, 0.3f);
@@ -908,7 +932,7 @@ void BtlColl_ApplyRushNoFlinch(BtlCollChr *chr, BtlCollChr *atk, BtlCollHit *hit
         fl = 0x2000100;
         break;
     }
-    BtlMember_Damage(chr, dmg, fl);
+    BtlMember_Damage(chr,TAG_DAMAGE(hit->ownerId,chr,dmg),fl);
     n = BtlSuper_GetRecoilDamage(atk, slot);
     if (n > 0) {
         if (BtlMember_Damage(atk, n, 0x42B)) {
@@ -1065,6 +1089,12 @@ s32 BtlColl_HitByRush(BtlCollChr *chr, BtlCollHit *hit) {
     if (react == 1) {
         return 0;
     }
+#ifdef BT4_TAG_TEAM_EXPANDED
+    if(TagBattle_Boss(chr->side)){
+        if(react==0x1D||react==0x1E||BtlSuper_IsThrow(atk,slot))return 0;
+        react=BTL_REACT_NOFLINCH;
+    }
+#endif
     if (react == BTL_REACT_NOFLINCH) {
         BtlColl_ApplyRushNoFlinch(chr, atk, hit, yaw, front);
     } else if (react == 0x1D || react == 0x1E) {
@@ -1093,6 +1123,56 @@ s32 BtlColl_HitByRush(BtlCollChr *chr, BtlCollHit *hit) {
     }
     return 1;
 }
+
+#ifdef BT4_DEV_BEAM_PARRY
+s32 BtlColl_TryBeamParry(s32 objId, s32 actor, BtlCollHit *hit) {
+    extern s32 BtlInput_BeamParryDirection(BtlCollChr *);
+    extern void BtlInput_CommitBeamParry(BtlCollChr *);
+    extern s32 BtlInput_BeamParryPending(BtlCollChr *);
+    extern s32 BtlMember_HasBlast(BtlCollChr *, s32);
+    extern void BtlMember_SubBlast(BtlCollChr *, s32);
+    extern u32 *EftDet_BeamParryTaskTag(BtlCollHit *);
+    extern s32 BtlSeq_GetState(void);
+    BtlCollChr *chr;
+    u32 *tag;
+    s32 dir;
+    extern int Port_NetActive(void), TagBattle_Network(void);
+
+    if (Port_NetActive() || TagBattle_Network()) return 0;
+    if (!(hit->flags & BT4_HIT_BEAM_CAPSULE) || hit->type != BTL_HIT_TECH ||
+            hit->owner == NULL || (hit->owner->slot != 2 && hit->owner->slot != 3) ||
+            actor < 0 || actor >= BT4_BEAM_PARRY_ACTORS) {
+        return 0;
+    }
+    tag = EftDet_BeamParryTaskTag(hit);
+    if (tag == NULL) return 0;
+    if (*tag & BT4_BEAM_PARRY_ACTOR_MASK) return 1;
+
+    chr = BtlChar_FindByObjId(objId);
+    if (chr == NULL || BtlSeq_GetState() != 3 || BtlChar_IsFrozen(chr) ||
+            BtlChar_TestFlag(chr, 0xAA) || BtlChar_TestFlag(chr, 0x5A) ||
+            BtlChar_TestFlag(chr, 0x46) || !BtlChar_IsFree(chr) || BtlInput_BeamParryPending(chr) ||
+            (BtlAct_GetCurrent(chr) != 0x38 && !(BtlAnim_GetFlags(BtlAnim_GetId(chr)) & 0xB1))) {
+        return 0;
+    }
+    dir = BtlInput_BeamParryDirection(chr);
+    if (dir == 0 || !BtlMember_HasBlast(chr, BT4_BEAM_PARRY_COST)) return 0;
+
+    BtlInput_CommitBeamParry(chr);
+    BtlMember_SubBlast(chr, BT4_BEAM_PARRY_COST);
+    if (getenv("BT4_RENDER_TEST") && getenv("BT4_TEST_BEAM_DEFENSE")) {
+        extern unsigned gPortVBlanks;
+        const s32 after = BtlMember_GetActiveGauge(chr)->blast;
+        fprintf(stderr, "beam fixture: paid actor=%d vb=%u slot=%d blast=%d->%d dir=%d\n",
+                actor, gPortVBlanks, hit->owner->slot, after + BT4_BEAM_PARRY_COST, after, dir);
+    }
+    *tag |= (u32)(actor + 1) << BT4_BEAM_PARRY_TAG_SHIFT;
+    BtlChar_SetFlag(chr, 0x6B);
+    BtlCharSnd_PlayCommon(chr, 0x13);
+    BtlChar_PlayVoice(chr, 0xB);
+    return 1;
+}
+#endif
 
 /* Asks the fighter whether a hit about to land is avoided: invulnerability, or an automatic dodge. */
 s32 BtlColl_TryDodge(s32 objId, BtlCollHit *hit) {
@@ -1662,18 +1742,15 @@ void BtlColl_UpdateGround(BtlCollChr *chr) {
         if (pose->groundPos.y < -10.0f) {
             BtlChar_ClearFlag(chr, 0x17);
         }
-        if (obj->work->hitFlags & 0x20) {
-            if (!(obj->work->unk18060 & 0xC0)) {
-                BtlChar_SetHeldFlag(chr, 7);
-            }
-        }
-        if (obj->work->hitFlags & 0x40) {
+        s32 allowRingOut = 1;
+#ifdef PORT
+        extern int Port_RankedActive(void), Port_NetTournamentMatch(void);
+        allowRingOut = !Port_RankedActive() && !Port_NetTournamentMatch();
+#endif
+        if (allowRingOut &&
+            (((obj->work->hitFlags & 0x20) && !(obj->work->unk18060 & 0xC0)) ||
+             (obj->work->hitFlags & 0x40) || (landed && !(g->flags & 0xC0)))) {
             BtlChar_SetHeldFlag(chr, 7);
-        }
-        if (landed) {
-            if (!(g->flags & 0xC0)) {
-                BtlChar_SetHeldFlag(chr, 7);
-            }
         }
     }
     if (obj->work->hitFlags & 0x20) {

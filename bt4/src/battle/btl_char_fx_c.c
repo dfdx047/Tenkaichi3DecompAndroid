@@ -657,10 +657,15 @@ void BtlPartner_HandleEvents(FxObj *obj, FxChr *chr) {
     }
     BtlFxObj_HandleFlagEvents(obj);
     BtlFxObj_PlayEventSounds(obj);
+#ifdef PORT
+    /* BT4's streamed character voices no longer use the BT3 archive ranges. */
+    { extern s32 Voice_CharaFile(s32,s32);sound=Voice_CharaFile(0,0); }
+#else
     sound = 0xCC32;
     if (!(gSaveData->flags & 1)) {
         sound = 0x8D4E;
     }
+#endif
     kind = -1;
     mask = -1;
     on = -1;
@@ -773,7 +778,10 @@ void BtlPartner_UpdateEvents(FxChr *chr) {
 }
 
 /* Starts the partner animation that belongs to a fighter animation number (those from 0x19E up). */
-void BtlPartner_PlayAnim(FxChr *chr, s32 anim) {
+#ifdef PORT
+extern void BtlObjAnim_PlayTechniqueModel(FxObj *obj, s32 anim, s32 move);
+#endif
+void BtlPartner_PlayTechniqueAnim(FxChr *chr, s32 anim, s32 move) {
     FxPartner *p = &chr->partner;
     FxObj *obj;
 
@@ -784,7 +792,12 @@ void BtlPartner_PlayAnim(FxChr *chr, s32 anim) {
         return;
     }
     obj = BtlObj_Get(p->objId);
+#ifdef PORT
+    BtlObjAnim_PlayTechniqueModel(obj, anim - 0x19E, move);
+#else
+    (void)move;
     BtlObjAnim_PlayModel(obj, anim - 0x19E, 0);
+#endif
 #ifdef PORT
     if(getenv("BT4_VFX_TRACE"))printf("bt4-vfx partner obj=%d anim=%d head=%p flags=%x\n",p->objId,anim-0x19E,obj->anim.head,obj->flags);
 #endif
@@ -805,6 +818,19 @@ void BtlPartner_PlayAnim(FxChr *chr, s32 anim) {
     }
     obj->anim.unk130 = 1;
 }
+
+void BtlPartner_PlayAnim(FxChr *chr, s32 anim) {
+    BtlPartner_PlayTechniqueAnim(chr, anim, -1);
+}
+
+#ifdef PORT
+s32 BtlPartner_TechniqueModelVisible(FxChr *chr) {
+    FxPartner *p = &chr->partner;
+    if (!p->active) return 0;
+    FxObj *obj = BtlObj_Get(p->objId);
+    return (obj->flags & 2) && obj->anim.head != NULL && obj->anim.head->unk2 != 0;
+}
+#endif
 
 /* Advances the partner animation by its step; 1 when it has reached its end (or there is no partner). */
 s32 BtlPartner_StepAnim(FxChr *chr) {

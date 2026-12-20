@@ -291,6 +291,12 @@ typedef struct ViewProgress {
 #define CHRGRID_COLS 7
 #define CHRGRID_ID_LOCKED 0xA2   /* a locked character: the cursor skips it */
 #define CHRGRID_ID_CUSTOM 0xA3   /* the saved custom characters: selectable like a character */
+#ifdef PORT
+#define CHRGRID_ID_ZW 0x100      /* PC-only cell, past BT4's character IDs */
+#define CHRGRID_MARK_OK(id) ((id) == CHRGRID_ID_CUSTOM || (id) == CHRGRID_ID_ZW)
+#else
+#define CHRGRID_MARK_OK(id) ((id) == CHRGRID_ID_CUSTOM)
+#endif
 #define CHRGRID_ID_EMPTY 0xA4    /* filler: the cursor skips it */
 #define CHRGRID_ID_RANDOM 0xA1   /* the "random" cell (first marker id: ids >= 0xA1 are not characters) */
 #define CHRGRID_FORM_MAX 7

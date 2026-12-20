@@ -846,8 +846,8 @@ void step_tables(const std::string &root) {
     say("@ok Native table matches the selected disc profile");
 }
 
-void step_test(const std::string &root) {
-    std::string exe = root + kGame, saves = root + "gamedata/.selftest";
+void step_test(const std::string &root, const std::string &testSaves = "") {
+    std::string exe = root + kGame, saves = testSaves.empty() ? root + "gamedata/.selftest" : testSaves;
     size_t oldCrashSize=0;
     char *oldCrash=(char *)SDL_LoadFile((root+"bt3_crash.txt").c_str(),&oldCrashSize);
     std::string previousCrash=oldCrash?std::string(oldCrash,oldCrashSize):"";
@@ -1018,6 +1018,8 @@ void step_eu(const std::string &root, const std::string &path) {
 
 #include "private_packages.inc"
 #include "language_install.inc"
+#include "../include/bt4_version.h"
+#include "compact_install.inc"
 
 std::string download_optional(const std::string &root,bool portuguese){
     const std::string folder=root+"tbo/setup/cache/";
@@ -1071,7 +1073,8 @@ bool installed_language(const std::string &root,bool english){
 }
 void work(std::string root, std::string path, std::string eu, std::string texturePack, std::string ptbrPack) {
     try {
-        sStep=0;sSteps=(path.empty()?0:4)+((sInstallMask==3||!ptbrPack.empty())?2:0)+(!texturePack.empty()?1:0)+(!ptbrPack.empty()?1:0);
+        const bool useCompact=path.empty()&&!Native_Installed(root)&&sInstallMask<=1&&ptbrPack.empty();
+        sStep=0;sSteps=(useCompact?2:path.empty()?0:4)+((sInstallMask==3||!ptbrPack.empty())?2:0)+(!texturePack.empty()?1:0)+(!ptbrPack.empty()?1:0);
         if(!path.empty()){
             Iso iso;step_disc(iso,path);check_cancel();
             if(sInstallMask==0)sInstallMask=sEnglish?2:1;
@@ -1080,7 +1083,8 @@ void work(std::string root, std::string path, std::string eu, std::string textur
             select_data_root(root);step_data(iso,root);check_cancel();step_tables(root);check_cancel();step_test(root);
             const char *profile=sEnglish?"BT4 B14 Rev2 ENG; SLUS_219.78; native profile 7\n":"BT4 B14 Rev2 LATINO; SLUS_219.78; native profile 7\n";
             if(!SDL_SaveFile((sDataRoot+".installed-bt4-b14rev2").c_str(),profile,strlen(profile)))throw Stop{"INSTALL_STATE_FAILED"};
-        }else if(!Native_Installed(root))throw Stop{"ISO_REQUIRED"};
+        }else if(useCompact){sInstallMask=1;compact_install(root);}
+        else if(!Native_Installed(root))throw Stop{"ISO_REQUIRED"};
         bool base=base_english(root);
         if(sInstallMask==3||!ptbrPack.empty()){
             const bool targetEnglish=sInstallMask==3?!base:true;

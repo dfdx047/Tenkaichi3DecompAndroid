@@ -199,6 +199,8 @@ static void reset_rows() {
         if(!sIso[0] && !sEuOnly)titles.clear();
         titles.push_back("English language");titles.push_back("English self-test");
     }
+    if(sRelease&&!sIso[0]&&!sEuOnly&&!Native_Installed(sRoot)&&sInstallMask==1&&!sInstallPtbrPack)
+        titles={"Game data","Self-test"};
     if(sRelease&&(sInstallMask==3||sInstallPtbrPack)){titles.push_back("Language package");titles.push_back("Self-test");}
     if(sRelease&&sInstallTexturePack)titles.push_back("Texture pack");
     if(sRelease&&sInstallPtbrPack)titles.push_back("Portuguese (Brazil) language pack");
@@ -650,7 +652,9 @@ static void page_pick() {
     bool existing=Native_Installed(sRoot);
     bool languageReady=sInstallPtbrPack?portugueseSourceReady:sInstallMask==3||sIso[0]||
         (sInstallMask==2?Native_EnglishInstalled(sRoot):Native_SpanishInstalled(sRoot));
-    bool ok=(file_exists(sIso)||(sIso[0]==0&&existing))&&languageReady;
+    const bool compactBase=sRelease&&!existing&&!sIso[0]&&sInstallMask==1&&!sInstallPtbrPack;
+    bool ok=compactBase||((file_exists(sIso)||(sIso[0]==0&&existing))&&languageReady);
+    if(compactBase)ImGui::TextWrapped("%s",L("La instalación descarga y verifica los datos base automáticamente.","Setup downloads and verifies the base game data automatically.","A instalação baixa e verifica os dados base automaticamente."));
     if(existing&&sIso[0]==0)ImGui::TextColored(kDim,"%s",L("Se usará la instalación actual.","Your existing installation will be used.","Sua instalação atual será utilizada."));
     else if(sIso[0]&&!file_exists(sIso))ImGui::TextColored(kRed,"%s",L("No se encuentra ese archivo.","That file could not be found.","O arquivo não foi encontrado."));
     ImGui::EndChild();

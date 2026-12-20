@@ -384,10 +384,12 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
         STG_FRUSTUM_PLANES(896.0f / 3.0f);
     }
 #ifdef PORT
-    fr->plane[0].z *= Port_WideFactor() * Port_CamCull(); /* the side planes of a 16:9 view: a third more half width */
-    fr->plane[1].z *= Port_WideFactor() * Port_CamCull();
-    fr->plane[2].z *= Port_CamCull(); /* (and a camera mod's wider view, in both directions) */
-    fr->plane[3].z *= Port_CamCull();
+    extern int gArenaViewer,Port_PageAspectMilli(void);
+    float wide=gArenaViewer?1.12f*Port_PageAspectMilli()/1333.33333f:Port_WideFactor()*Port_CamCull();
+    fr->plane[0].z *= wide; /* the side planes of a 16:9 view: a third more half width */
+    fr->plane[1].z *= wide;
+    fr->plane[2].z *= gArenaViewer?1.12f:Port_CamCull(); /* (and a camera mod's wider view, in both directions) */
+    fr->plane[3].z *= gArenaViewer?1.12f:Port_CamCull();
 #endif
     for (i = 0; i < 4; i++) {
         Vec3_Normalize(&fr->plane[i], &fr->plane[i]);
@@ -403,8 +405,8 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
         left = k * -256.0f * 1.1666667f;
     }
 #ifdef PORT
-    right *= Port_WideFactor() * Port_CamCull();
-    left *= Port_WideFactor() * Port_CamCull();
+    right *= wide;
+    left *= wide;
     top *= Port_CamCull();
     bottom *= Port_CamCull();
 #endif

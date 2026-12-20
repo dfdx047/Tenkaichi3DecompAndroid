@@ -1,7 +1,9 @@
 /* Full disc profiles. Selection precedes game data loading; no live data swap. */
 #include "game_profile.h"
+#include "../../include/bt4_goku_costumes.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
+#include "port_asset_bank.h"
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -14,7 +16,30 @@
 extern void Port_SettingText(const char *,const char *,char *,int);
 extern void Port_SettingTextSave(const char *,const char *);
 extern void Port_SettingsWrite(void);
+extern int Port_Setting(const char *,int);
+
+const char *Port_GameBasePath(void) {
+    return SDL_GetBasePath();
+}
+
+void Port_GokuCostumePath(const char *relative, char *path, unsigned capacity) {
+#ifdef __ANDROID__
+    /* (Android: SDL's base is inside the APK, which fopen cannot read; the engine's files are copied beside BT3_EXE,
+       GameActivity installDataList) */
+    const char *exe = getenv("BT3_EXE"), *slash = exe ? strrchr(exe, '/') : NULL;
+    snprintf(path, capacity, "%.*s%s", slash ? (int)(slash - exe + 1) : 0, slash ? exe : "", relative);
+#else
+    const char *base = Port_GameBasePath();
+    snprintf(path, capacity, "%s%s", base ? base : "", relative);
+#endif
+}
+
 static int sEnglish,sLanguage,sExternal,sSkip,sReady[3];
+static char sSharedData[1600];
+
+const char *Port_GameSharedData(void) {
+    return sSharedData[0] ? sSharedData : NULL;
+}
 static int sMenuActive,sMenuChoice,sMenuAlpha;
 void Port_GameProfileMenuSet(int active,int choice,int alpha){
     sMenuActive=active!=0;sMenuChoice=choice;sMenuAlpha=alpha<0?0:alpha>128?128:alpha;
@@ -31,8 +56,8 @@ static void music_prepare(void){
     FILE *f;const char *base=SDL_GetBasePath();STARTUPINFOW si;PROCESS_INFORMATION pi;
     if(getenv("BT4_RENDER_TEST")||getenv("BT3_NOSOUND")||getenv("BT4_MUSIC_NO_CACHE"))return;
     snprintf(complete,sizeof(complete),"tbo/music/v1/.complete-%s",sEnglish?"en":"es");
-    f=fopen(complete,"rb");if(f){fclose(f);return;}
-    snprintf(tool,sizeof(tool),"%stbo/tools/BT4-Music.exe",base?base:"");f=fopen(tool,"rb");if(!f)return;fclose(f);
+    f=Port_BankFopen(complete, "rb");if(f){fclose(f);return;}
+    snprintf(tool,sizeof(tool),"%stbo/tools/BT4-Music.exe",base?base:"");f=Port_BankFopen(tool, "rb");if(!f)return;fclose(f);
     _mkdir("tbo");_mkdir("tbo/music");_mkdir("tbo/music/v1");
     snprintf(command,sizeof(command),"\"%s\" --library \"%s\" \"tbo/music/v1\" %s",tool,sRoots[sEnglish],sEnglish?"en":"es");
     if(!MultiByteToWideChar(CP_UTF8,0,tool,-1,wideTool,1800)||!MultiByteToWideChar(CP_UTF8,0,command,-1,wideCommand,4000))return;
@@ -54,13 +79,13 @@ static void profile_env_set(const char *name,const char *value){
 static int readable(const char *root,const char *relative){
     char path[1800];FILE *f;
     if(SDL_snprintf(path,sizeof(path),"%s/%s",root,relative)>=(int)sizeof(path))return 0;
-    f=fopen(path,"rb");if(!f)return 0;fclose(f);return 1;
+    f=Port_BankFopen(path, "rb");if(!f)return 0;fclose(f);return 1;
 }
 static int base_language(const char *root){
     char path[1800],line[160]={0};FILE *f;
-    SDL_snprintf(path,sizeof(path),"%s/.bt4-language",root);f=fopen(path,"rb");
+    SDL_snprintf(path,sizeof(path),"%s/.bt4-language",root);f=Port_BankFopen(path, "rb");
     if(f){fgets(line,sizeof(line),f);fclose(f);return !strncmp(line,"en",2);}
-    SDL_snprintf(path,sizeof(path),"%s/.installed-bt4-b14rev2",root);f=fopen(path,"rb");
+    SDL_snprintf(path,sizeof(path),"%s/.installed-bt4-b14rev2",root);f=Port_BankFopen(path, "rb");
     if(f){fgets(line,sizeof(line),f);fclose(f);}
     return strstr(line,"ENG")!=NULL;
 }
@@ -70,7 +95,9 @@ void Port_GameProfileInit(void){
     /* Language data can live elsewhere. Custom content stays by the program. */
     if(base&&!getenv("BT4_CONTENT_ROOT"))profile_env_set("BT4_CONTENT_ROOT",base);
     profile_env_set("BT4_PROFILE_SKIP_ONCE",NULL);
-    SDL_snprintf(root,sizeof(root),"%s",sExternal?override:"gamedata");
+    if (sExternal) SDL_snprintf(root, sizeof(root), "%s", override);
+    else SDL_snprintf(root, sizeof(root), "%sgamedata", base ? base : "");
+    SDL_strlcpy(sSharedData, root, sizeof(sSharedData));
     installed=base_language(root);
     for(i=0;i<2;i++){
         if(i==installed)SDL_snprintf(sRoots[i],sizeof(sRoots[i]),"%s",root);
@@ -79,7 +106,7 @@ void Port_GameProfileInit(void){
             (i==installed||readable(sRoots[i],".installed-bt4-b14rev2"));
     }
     {char file[1800];FILE *f;int mask=3;
-     SDL_snprintf(file,sizeof(file),"%stbo/languages.ini",base?base:"");f=fopen(file,"rb");
+     SDL_snprintf(file,sizeof(file),"%stbo/languages.ini",base?base:"");f=Port_BankFopen(file, "rb");
      if(f){if(fscanf(f,"%d",&mask)!=1||mask<1||mask>7)mask=3;fclose(f);}
      SDL_snprintf(sPortuguese,sizeof(sPortuguese),"%sPTBR",base?base:"");
      sReady[2]=(mask&4)&&sReady[1]&&readable(sPortuguese,"game-text/translations/labels/pt-BR.json");
@@ -92,13 +119,21 @@ void Port_GameProfileInit(void){
     sLanguage=!strcmp(saved,"pt-BR")?2:!strcmp(saved,"en");
     {char pending[1800],value[16]={0};FILE *f;
      SDL_snprintf(pending,sizeof(pending),"%stbo/setup/selected-game-language",base?base:"");
-     f=fopen(pending,"rb");if(f){fgets(value,sizeof(value),f);fclose(f);
+     f=Port_BankFopen(pending, "rb");if(f){fgets(value,sizeof(value),f);fclose(f);
        if(!strcmp(value,"pt-BR")&&sReady[2]){sLanguage=2;Port_SettingTextSave("game_language","pt-BR");Port_SettingsWrite();remove(pending);}}}
     if(sExternal)sLanguage=installed;
     if(!sReady[sLanguage])sLanguage=sReady[installed]?installed:!installed;
     sEnglish=sLanguage!=0;
     if(sLanguage!=2&&!sReady[sEnglish])sEnglish=sReady[installed]?installed:!installed;
     profile_env_set("BT3_DATA",sRoots[sEnglish]);
+    if (!sExternal && sReady[sEnglish] && !getenv("BT3_BACKGROUND_TEST")) {
+        char legacy[1800];
+        for (i = 0; i < 2; ++i) {
+            if (sReady[i]) Port_BankStartMigration(sRoots[i]);
+        }
+        if (base && SDL_snprintf(legacy, sizeof(legacy), "%sbt3-assets", base) < sizeof(legacy))
+            Port_BankStartMigration(legacy);
+    }
     if(sLanguage==2){
         char path[2048];
         profile_env_set("BT4_PTBR_ROOT",sPortuguese);
@@ -110,6 +145,21 @@ void Port_GameProfileInit(void){
     music_prepare();
 }
 int Port_GameProfileEnglish(void){return sEnglish;}
+int Port_GameProfileAnimeMusicPath(int partition,int file,char *path,int size){
+    const char *root=sRoots[0];
+    unsigned char mark[2];
+    FILE *stream;
+    int valid;
+    /* BGM IDs start at 0x816, in archive 1 whose indices are global ID - 1. */
+    if(sLanguage!=1||!sReady[0]||partition!=1||file<0x815||file>=0x8ff||
+       !Port_Setting("anime_music",0))return 0;
+    if(SDL_snprintf(path,(size_t)size,"%s/pzs4us1/%05d.bin",root,file)>=size)return 0;
+    stream=Port_BankFopen(path, "rb");
+    if(!stream)return 0;
+    valid=fread(mark,1,sizeof(mark),stream)==sizeof(mark)&&mark[0]==0x80&&mark[1]==0;
+    fclose(stream);
+    return valid;
+}
 int Port_GameProfileLanguage(void){return sLanguage;}
 int Port_GameProfilePortuguese(void){return sLanguage==2;}
 int Port_GameProfileAvailable(int language){return language>=0&&language<3?sReady[language]:0;}

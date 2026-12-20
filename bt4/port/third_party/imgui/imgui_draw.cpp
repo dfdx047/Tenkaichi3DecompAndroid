@@ -5436,10 +5436,12 @@ ImFontBaked* ImFont::GetFontBaked(float size, float density)
 
     // Round font size
     // - ImGui::PushFont() will already round, but other paths calling GetFontBaked() directly also needs it (e.g. ImFontAtlasBuildPreloadAllGlyphRanges)
-    size = ImGui::GetRoundedFontSize(size);
+    size = size >= 1.0f && size <= IMGUI_FONT_SIZE_MAX ? ImGui::GetRoundedFontSize(size) : 1.0f;
 
     if (density < 0.0f)
         density = CurrentRasterizerDensity;
+    if (!(density > 0.0f && density <= FLT_MAX))
+        density = 1.0f;
     if (baked && baked->Size == size && baked->RasterizerDensity == density)
         return baked;
 

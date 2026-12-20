@@ -247,10 +247,20 @@ void Movie_Close(void) {
 }
 
 /* Plays the opening movie from start to end (or until it is skipped). */
+#ifdef PORT
+static s32 opening60;
+extern int Port_NewOpening(void);
+#endif
 void Movie_PlayOpening(void) {
+#ifdef PORT
+    opening60=Port_NewOpening();
+#endif
     Movie_Open("zs4usop.pss", "zs4usop.adx");
     Movie_Run();
     Movie_Close();
+#ifdef PORT
+    opening60=0;
+#endif
 }
 
 /* Plays the ending movie. */
@@ -304,14 +314,24 @@ void Movie_Run(void) {
         sceGsSyncPath(0, 0);
         Dma_Flush();
         do {
-            if (!(Timer_GetFrames(0) < MOVIE_FRAME_FIELDS)) {
+            if (!(Timer_GetFrames(0) <
+#ifdef PORT
+                (opening60 ? 0.8f : MOVIE_FRAME_FIELDS)
+#else
+                MOVIE_FRAME_FIELDS
+#endif
+            )) {
                 break;
             }
             if (ADXF_GetStat(m->adxf) != ADXF_STAT_READING && func_00277A70(m->adxt) == 0) {
                 Movie_ReadAhead(gMovieTagIdle);
             }
         } while (Movie_FindBuf(0) != NULL);
+#ifdef PORT
+        Gfx_EndFrame(opening60 ? 1 : 2);
+#else
         Gfx_EndFrame(2);
+#endif
     }
     Adx_Stop(ADX_CH_BGM);
     Fade_Start(0, FADE_OUT, 0.0f);

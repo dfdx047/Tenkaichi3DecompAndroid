@@ -4,6 +4,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      signpath_test:
+        description: Test SignPath onboarding without publishing or replacing any release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -16,8 +21,12 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
     outputs:
       title: ${{ steps.version.outputs.title }}
+      canonical: ${{ steps.version.outputs.canonical }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,10 +35,12 @@ jobs:
         id: version
         env:
           RELEASE_TAG: ${{ github.ref_name }}
+          WINDOWS_SIGNING_MODE: ${{ vars.BT4_WINDOWS_SIGNING }}
         run: |
           python3 - <<'PY'
           import os, pathlib, re
-          source = pathlib.Path('port/include/bt4_version.h').read_text()
+          assert os.environ['WINDOWS_SIGNING_MODE'] in ('', 'signpath'), 'Unsupported Windows signing configuration'
+          source = pathlib.Path('port/include/bt4_version.h').read_text(encoding='utf-8')
           def value(name):
               return re.search(r'^#define ' + name + r' "([^"]+)"$', source, re.M)[1]
           canonical = value('BT4_CANONICAL_VERSION')
@@ -40,18 +51,34 @@ jobs:
           revision_patch = int(patch_match[1]) if patch_match else 0
           upstream = value('BT4_UPSTREAM_VERSION')
           suffix = str(revision) + ('.' + str(revision_patch) if revision_patch else '')
-          assert canonical == upstream + '-R' + suffix, 'Canonical revision is inconsistent'
+          project_match = re.search(r'^#define BT4_PROJECT_VERSION "([^"]+)"$', source, re.M)
+          if project_match:
+              project = project_match[1]
+              assert re.fullmatch(r'\d+\.\d+(?:\.\d+){0,2}', project), 'Invalid BT4 project version'
+              expected = project + ('-R' + suffix if revision else '')
+              assert canonical == expected, 'BT4 project release identity is inconsistent'
+              if revision == 0:
+                  assert revision_patch == 0, 'Invalid base project release'
+          else:
+              assert canonical == upstream + '-R' + suffix, 'Canonical revision is inconsistent'
           assert value('BT4_DISPLAY_VERSION') == release_title, 'Display version and release title disagree'
           tag = os.environ['RELEASE_TAG'].removeprefix('v')
           assert tag == canonical or (revision == 2 and revision_patch == 0 and tag == bridge), 'Tag and BT4 revision disagree'
           title = release_title
-          marker = pathlib.Path('port/release/BT4_VERSION.txt').read_text().splitlines()[0]
+          marker = pathlib.Path('port/release/BT4_VERSION.txt').read_text(encoding='utf-8').splitlines()[0]
           assert marker.endswith(title), 'Package marker and BT4 version disagree'
-          notes = pathlib.Path('CHANGELOG.md').read_text().split('\n# ', 1)[0]
-          for locale in ('en', 'es', 'pt'):
+          series = re.search(r'^#define BT4_RELEASE_SERIES "([^"]+)"$', source, re.M)
+          if series:
+              assert re.fullmatch(r'\d+(?:\.\d+)+ R\d+', series[1]), 'Invalid release title series'
+              title = series[1] + ' ' + release_title
+          elif project_match:
+              title = project_match[1] + ' ' + release_title
+          notes = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8').split('\n# ', 1)[0]
+          for locale in (('en',) if canonical == '0.1.40.0' else ('en', 'es', 'pt')):
               assert '<!-- bt4-update:' + locale + '\n' in notes, 'Missing localized updater notes: ' + locale
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('title=BT4decomp ' + title + '\n')
+              output.write('canonical=' + canonical + '\n')
           PY
 
       - uses: docker/setup-buildx-action@v3
@@ -86,25 +113,241 @@ jobs:
       platform: all
     secrets: inherit
 
-  prepare-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, native]
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
+  windows-authenticode-test:
+    if: github.event_name == 'workflow_dispatch' && inputs.signpath_test && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: DBZ-BT4-Tag-Team-Decomp-windows-x64
+          path: windows-package
+      - name: Stage an isolated onboarding test
+        shell: pwsh
+        env:
+          API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          ORGANIZATION: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          TEST_SIGNER: ${{ vars.BT4_WINDOWS_TEST_SIGNER_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($key in 'API_TOKEN','ORGANIZATION','PROJECT','TEST_SIGNER') {
+            if (![Environment]::GetEnvironmentVariable($key)) { throw "Missing test signing configuration: $key" }
+          }
+          python port/tools/windows_authenticode.py stage windows-package/BT4decomp-windows-x64.zip signing-test-input
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        id: unsigned-test
+        with:
+          name: BT4-Windows-Authenticode-TEST-input
+          path: signing-test-input
+          if-no-files-found: error
+          retention-days: 7
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        id: signpath-test
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: test-signing
+          artifact-configuration-slug: bt4-windows
+          github-artifact-id: ${{ steps.unsigned-test.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signing-test-output
+          parameters: |
+            version: "onboarding-${{ github.sha }}"
+      - name: Check the test signer and unchanged executable payloads
+        shell: pwsh
+        env:
+          TEST_SIGNER_SHA1: ${{ vars.BT4_WINDOWS_TEST_SIGNER_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:TEST_SIGNER_SHA1 -notmatch '^[A-Fa-f0-9]{40}$') { throw 'Configure the test certificate thumbprint.' }
+          $report = foreach ($name in 'BT4decomp.exe', 'BT4decomp-setup.exe') {
+            $file = Join-Path signing-test-output $name
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -in 'HashMismatch','NotSigned' -or $signature.SignatureType -ne 'Authenticode' -or $signature.SignerCertificate.Thumbprint -ne $env:TEST_SIGNER_SHA1 -or !$signature.TimeStamperCertificate) {
+              throw "Invalid onboarding signature on $name."
+            }
+            # Windows may report NotTrusted or UnknownError for the self-signed
+            # test root. Check the CMS signature without installing that root.
+            # Production below still requires Windows Status=Valid.
+            $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $file))
+            $optional = [BitConverter]::ToInt32($bytes,60) + 24
+            if ([BitConverter]::ToUInt16($bytes,$optional) -ne 0x20b) { throw 'Expected a PE32+ test artifact.' }
+            $directory = $optional + 112 + 32
+            $certOffset = [BitConverter]::ToInt32($bytes,$directory)
+            $certSize = [BitConverter]::ToInt32($bytes,$directory+4)
+            if ($certOffset -lt 0 -or $certSize -lt 8 -or [long]$certOffset+$certSize -gt $bytes.Length) { throw 'Invalid certificate bounds.' }
+            $certLength = [BitConverter]::ToInt32($bytes,$certOffset)
+            if ($certLength -lt 8 -or $certLength -gt $certSize) { throw 'Invalid certificate length.' }
+            $cms = [System.Security.Cryptography.Pkcs.SignedCms]::new()
+            $cms.Decode([byte[]]$bytes[($certOffset+8)..($certOffset+$certLength-1)])
+            $cms.CheckSignature($true)
+            [ordered]@{file=$name; sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash; status=$signature.Status.ToString(); signer=$signature.SignerCertificate.Thumbprint; cmsSignatureVerified=$true; testOnly=$true}
+          }
+          # The helper compares code/resources/data against the unsigned build.
+          # This isolated test ZIP is never uploaded to a GitHub release.
+          python port/tools/windows_authenticode.py replace windows-package/BT4decomp-windows-x64.zip signing-test-output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report | ConvertTo-Json | Set-Content signing-test-output/signature-report.json -Encoding utf8
+          'TEST CERTIFICATE ONLY. DO NOT DISTRIBUTE OR INSTALL AS A TRUSTED ROOT.' | Set-Content signing-test-output/TEST-ONLY.txt -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TEST-ONLY-BT4-SignPath-onboarding
+          path: signing-test-output
+          if-no-files-found: error
+          retention-days: 7
+      - name: Report the onboarding request
+        shell: pwsh
+        env:
+          REQUEST_URL: ${{ steps.signpath-test.outputs.signing-request-web-url }}
+        run: |
+          "Test certificate only; no release was modified. SignPath request: $env:REQUEST_URL" >> $env:GITHUB_STEP_SUMMARY
+
+  windows-authenticode:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.BT4_WINDOWS_SIGNING == 'signpath'
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DBZ-BT4-Tag-Team-Decomp-windows-x64
+          path: windows-package
+      - name: Stage the game and setup executables
+        shell: pwsh
+        env:
+          API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          ORGANIZATION: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          SIGNER: ${{ vars.BT4_WINDOWS_SIGNER_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($key in 'API_TOKEN','ORGANIZATION','PROJECT','POLICY','SIGNER') {
+            if (![Environment]::GetEnvironmentVariable($key)) { throw "Missing signing configuration: $key" }
+          }
+          python port/tools/windows_authenticode.py stage windows-package/BT4decomp-windows-x64.zip signing-input
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        id: unsigned
+        with:
+          name: BT4-Windows-Authenticode-input
+          path: signing-input
+          if-no-files-found: error
+      - uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: bt4-windows
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signing-output
+          parameters: |
+            version: ${{ toJSON(needs.build.outputs.canonical) }}
+      - name: Verify publisher and timestamp before repackaging
+        shell: pwsh
+        env:
+          SIGNER_SHA1: ${{ vars.BT4_WINDOWS_SIGNER_THUMBPRINT }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:SIGNER_SHA1 -notmatch '^[A-Fa-f0-9]{40}$') { throw 'Configure the trusted signer certificate thumbprint.' }
+          foreach ($name in 'BT4decomp.exe', 'BT4decomp-setup.exe') {
+            $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path signing-output $name)
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:SIGNER_SHA1 -or !$signature.TimeStamperCertificate) {
+              throw "Missing valid, timestamped Authenticode signature from the configured publisher on $name."
+            }
+          }
+          python port/tools/windows_authenticode.py replace windows-package/BT4decomp-windows-x64.zip signing-output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BT4decomp-windows-x64-authenticode
+          path: windows-package/BT4decomp-windows-x64.zip
+          if-no-files-found: error
+
+  prepare-release:
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.build.result == 'success' && needs.native.result == 'success' &&
+      (vars.BT4_WINDOWS_SIGNING != 'signpath' || needs.windows-authenticode.result == 'success') }}
+    needs: [build, native, windows-authenticode]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ vars.BT4_WINDOWS_SIGNING == 'signpath' && 'BT4decomp-windows-x64-authenticode' || 'DBZ-BT4-Tag-Team-Decomp-windows-x64' }}
+          github-token: ${{ github.token }}
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
           name: BT4decomp-linux-x64
+          github-token: ${{ github.token }}
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
           name: BT4decomp-macos-arm64
+          github-token: ${{ github.token }}
           path: release-assets
+      - name: Bundle the verified BT3 appearances for automatic installation
+        if: github.ref_name == 'v0.1.40.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_ID: ${{ vars.BT4_RELEASE_STAGING_ID }}
+        run: |
+          [[ "$STAGING_ID" =~ ^[0-9]+$ ]]
+          export STAGING_JSON="$RUNNER_TEMP/staging.json"
+          bank_asset=
+          for attempt in $(seq 1 24); do
+            gh api "repos/$GITHUB_REPOSITORY/releases/$STAGING_ID" > "$STAGING_JSON"
+            if bank_asset=$(python3 port/tools/verify_staged_release.py "$STAGING_JSON" 2>"$RUNNER_TEMP/staging-check.log"); then
+              break
+            fi
+            echo "Waiting for the verified game data assets ($attempt/24)."
+            sleep 30
+          done
+          if [ -z "$bank_asset" ]; then
+            cat "$RUNNER_TEMP/staging-check.log" >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --location \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/octet-stream' \
+            --output "$RUNNER_TEMP/bt3-bank.b4p" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$bank_asset"
+          python3 port/tools/bundle_bt3_bank.py release-assets "$RUNNER_TEMP/bt3-bank.b4p"
+      - name: Integrate verified R5 resources
+        if: startsWith(github.ref_name, 'v0.1.40.0-R5.')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and .name=="BT4 R5 1.0 media staging (internal, do not publish)") | .assets[] | select(.name=="BT4-R5-1.0-media.zip" and .state=="uploaded") | .id')
+          [[ "$asset" =~ ^[0-9]+$ ]]
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/r5-media.zip"
+          python3 port/tools/bundle_r5_media.py "$RUNNER_TEMP/r5-media.zip" release-assets/BT4decomp-{windows-x64,linux-x64,macos-arm64}.zip
+      - name: Build small packages against the latest complete release
+        if: contains(needs.build.outputs.title, '(Hotfix)')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 port/tools/hotfix.py
       - name: Sign and verify every automatic update package
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -116,20 +359,55 @@ jobs:
           for platform in windows-x64 linux-x64 macos-arm64; do
             archive="release-assets/BT4decomp-${platform}.zip"
             test -s "$archive"
-            python3 port/tools/update_key.py sign "$archive"
-            python3 port/tools/update_key.py verify "$archive"
+            inputs=("$archive")
+            if [[ -f "$archive.plan" ]]; then inputs+=("$archive.plan" "$archive.hotfix.zip"); fi
+            for input in "${inputs[@]}"; do
+              python3 port/tools/update_key.py sign "$input"
+              python3 port/tools/update_key.py verify "$input"
+            done
           done
+      - name: Retain the signed packages for draft recovery
+        uses: actions/upload-artifact@v4
+        with:
+          name: BT4decomp-signed-release-packages
+          path: |
+            release-assets/BT4decomp-*.zip
+            release-assets/BT4decomp-*.zip.sig
+            release-assets/BT4decomp-*.zip.plan*
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
       - name: Prepare the complete signed draft
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TITLE: ${{ needs.build.outputs.title }}
+          STAGING_ID: ${{ vars.BT4_RELEASE_STAGING_ID }}
         run: |
           python3 - <<'PY'
           import os, pathlib
-          section = pathlib.Path('CHANGELOG.md').read_text().split('\n# ', 1)[0]
+          section = pathlib.Path('CHANGELOG.md').read_text(encoding='utf-8').split('\n# ', 1)[0]
           heading, body = section.split('\n', 1)
-          assert 'BT4decomp ' + heading.removeprefix('# ') == os.environ['RELEASE_TITLE'], 'Changelog and release title disagree'
-          pathlib.Path('release-assets/notes.md').write_text(body.strip() + '\n')
+          changelog_title = heading.removeprefix('# ')
+          if not changelog_title.startswith('BT4decomp '):
+              changelog_title = 'BT4decomp ' + changelog_title
+          assert changelog_title == os.environ['RELEASE_TITLE'], 'Changelog and release title disagree'
+          tag = os.environ['GITHUB_REF_NAME']
+          base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases"
+          downloads = "\n".join(
+              f"- [{label}]({base}/download/{tag}/BT4decomp-{platform}.zip)"
+              for label, platform in (("Windows x64", "windows-x64"), ("Linux x64", "linux-x64"),
+                                      ("macOS Apple Silicon", "macos-arm64")))
+          requirement = f"**Required base for this update:** [BT4decomp 0.1.40.0 R4 1.0]({base}/tag/v0.1.40.0)."
+          if tag.startswith("v0.1.40.0-R5."):
+              requirement = f"**Required base for this update:** [BT4decomp 0.1.40.0 R4 6.0]({base}/tag/v0.1.40.0-R4.7)."
+          if tag == "v0.1.40.0-R4.4":
+              requirement = f"**Required base for this update:** [BT4decomp 0.1.40.0 R4 2.0]({base}/tag/v0.1.40.0-R4.2)."
+          resources = f"## Optional downloads\n\n- [Texture packs]({base}/tag/bt4-hd-textures-v1.0-light)\n- [Language packs]({base}/tag/bt4-language-packs-b14rev2-v1)"
+          pathlib.Path('release-assets/notes.md').write_text(
+              f"## Download\n\n{downloads}\n\n{requirement}\n\n{body.strip()}\n\n{resources}\n", encoding='utf-8')
           PY
-          python3 port/tools/release_draft.py --assets release-assets             --notes release-assets/notes.md --title "$RELEASE_TITLE"             --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+          draft=()
+          if [ "$GITHUB_REF_NAME" = v0.1.40.0 ]; then draft=(--draft-id "$STAGING_ID"); fi
+          python3 port/tools/release_draft.py --assets release-assets --notes release-assets/notes.md \
+            --title "$RELEASE_TITLE" --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" "${draft[@]}"
           echo "Signed packages are ready in a draft. Publish explicitly after gameplay validation." >> "$GITHUB_STEP_SUMMARY"

@@ -142,6 +142,7 @@ typedef struct ItemSetStats {
 } ItemSetStats; /* size 0x14 */
 
 s32 ChrTbl_WrapCostume(s32 chara, s32 *costume);
+s32 ChrTbl_WrapCostumeForSide(s32 side, s32 chara, s32 *costume);
 s32 ChrTbl_GetCost(s32 chara);
 s32 ChrTbl_GetLevel(s32 chara, s32 slot, s32 fromRec);
 s32 ChrTbl_GetExp(s32 chara, s32 slot);

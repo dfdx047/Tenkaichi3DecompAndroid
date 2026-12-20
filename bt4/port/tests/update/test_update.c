@@ -38,7 +38,19 @@ int main(void) {
         {"0.1.39.2-R7", "v0.1.39.2-R7.1", -1}, {"0.1.39.2-R7.1", "v0.1.39.2-R7", 1},
         {"0.1.39.2-R7.1", "v0.1.39.2-R7.1", 0}, {"0.1.39.2-R7.1", "v0.1.39.2-R8", -1},
         {"0.1.39.2-R6.1.1", "v0.1.39.2-R6.2", -2}, {"0.1.39.2-R6.", "v0.1.39.2-R6", -2},
+        {"0.1.39.5-R5.4", "v0.1.39.5-R5.5", -1}, {"0.1.39.5-R5.5", "v0.1.39.5-R6", -1},
+        {"0.1.39.5-R5.8", "v0.1.39.6", -1}, {"0.1.39.6", "v0.1.39.5-R5.8", 1},
+        {"0.1.39.6", "v0.1.39.6", 0}, {"0.1.39.6", "v0.1.39.6-R1", -1},
+        {"0.1.39.6", "v0.1.39.6-R1.1", -1}, {"0.1.39.6-R1.1", "v0.1.39.6", 1},
+        {"0.1.39.6-R1.1", "v0.1.39.6-R1.3", -1}, {"0.1.39.6-R1.2", "v0.1.39.6-R1.3", -1},
+        {"0.1.39.6-R1.5", "v0.1.40.0", -1}, {"0.1.39.6-R3.7", "v0.1.40.0", -1},
     };
+    char display[64];
+    UpdateVer_Display("v0.1.40.0-R5.1",display,sizeof display);
+    check(!strcmp(display,"0.1.40.0 R5 1.0"),"R5 display");
+    check(UpdateVer_Compare("0.1.40.0-R4.7","v0.1.40.0-R5.1")==-1,"upgrade R4 6.0 to R5 1.0");
+    check(UpdateVer_Compare("0.1.40.0-R5.1","v0.1.40.0-R5.1")==0,"already installed");
+    check(UpdateVer_Compare("0.1.40.0-R5.2","v0.1.40.0-R5.1")==1,"no downgrade");
     for (size_t i = 0; i < sizeof(cmp) / sizeof(cmp[0]); i++) {
         char what[96];
         snprintf(what, sizeof(what), "compare %s %s = %d", cmp[i].a, cmp[i].b, cmp[i].want);
@@ -46,6 +58,24 @@ int main(void) {
     }
     { char shown[80];UpdateVer_Display("v0.1.39.2-R7.1",shown,sizeof(shown));
       check(!strcmp(shown,"0.1.39.2 R7 Hotfix"),"R7 Hotfix release display"); }
+    { char shown[80];UpdateVer_Display("v0.1.39.6-R1.1",shown,sizeof(shown));
+      check(!strcmp(shown,"0.1.39.6 R1 1.0"),"Previous R1 hotfix display");
+      UpdateVer_Display("v0.1.39.6-R1.2",shown,sizeof(shown));
+      check(!strcmp(shown,"0.1.39.6 R1 1.1"),"Intermediate R1 hotfix display");
+      UpdateVer_Display("v0.1.39.6-R1.3",shown,sizeof(shown));
+      check(!strcmp(shown,"0.1.39.6 R1 1.2"),"R1 1.2 public update display"); }
+    {
+        char shown[80];
+        UpdateVer_Display("v0.1.39.6-R1.9", shown, sizeof(shown));
+        check(!strcmp(shown, "0.1.39.6 R1 1.7"), "Public release after internal build 8");
+        UpdateVer_Display("v0.1.39.6-R1.10", shown, sizeof(shown));
+        check(!strcmp(shown, "0.1.39.6 R1 1.8"), "Last release before skipped internal builds");
+        UpdateVer_Display("v0.1.39.6-R1.17", shown, sizeof(shown));
+        check(!strcmp(shown, "0.1.39.6 R1 1.9"), "Roster balance public release");
+        UpdateVer_Display("v0.1.39.6-R1.18", shown, sizeof(shown));
+        check(!strcmp(shown, "0.1.39.6 R1 1.10"), "Cell hotfix public release");
+        check(UpdateVer_Compare("v0.1.39.6-R1.17", "v0.1.39.6-R1.18") < 0, "Published tags remain ordered");
+    }
     /* SHA-256 (FIPS 180-4 examples) */
     {
         char hex[65];

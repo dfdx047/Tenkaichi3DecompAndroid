@@ -69,6 +69,12 @@ extern Vec4 D_002C3440; /* 128, 128, 128, 128 */
 #define OBJ_FRAME_REG(fbmsk) GS_SET_FRAME((gGfx.frame & 1) ? GFX_FBP_A : GFX_FBP_B, GFX_FBW, 0, fbmsk)
 #define OBJ_SPRITE_TAG 0x2400000000000001 /* REGLIST, one loop of two registers */
 
+#ifdef PORT
+static s32 ObjDraw_UsesPackedWarriorTextures(const TexFile *file) {
+    return file != NULL && file->entOfs == 8 && ((const u32 *)file)[7] == 0x5A575458u;
+}
+#endif
+
 /* Skins and projects the vertices of the model's seam section for the current view. */
 void ObjSeam_Transform(ObjDrawObj *obj, ObjDrawView *view) {
     ObjSeamWork work;
@@ -280,9 +286,17 @@ void ObjDraw_UploadTextures(ObjDrawObj *obj) {
     file = obj->mdl.tex;
     first = obj->mdl.model->texFirst;
     count = obj->mdl.model->texCount;
+#ifdef PORT
+    const s32 packed = ObjDraw_UsesPackedWarriorTextures(file);
+#endif
     for (; i < file->count; i++) {
+        s32 useFace = i == obj->mdl.model->faceTex;
+#ifdef PORT
+        /* Stock hurt expressions carry the donor's original GS layout. */
+        useFace = useFace && !packed;
+#endif
         e = &file->ent[i];
-        if (i >= first && i < first + count && i != obj->mdl.model->faceTex) {
+        if (i >= first && i < first + count && !useFace) {
             tbp = e->tbpOfs + mdl->model->tbp;
             cbp = e->cbpOfs + mdl->model->cbp;
             pkt[8] = 0;
@@ -293,7 +307,7 @@ void ObjDraw_UploadTextures(ObjDrawObj *obj) {
             pkt[9] = (((u64)cbp << 32) | ((u64)e->clutBlt << 48)) >> 32;
             Dma_AddData(pkt, 0x30);
             Dma_AddRef(e->clut, e->clutSize);
-        } else if (i >= first && i < first + count && i == obj->mdl.model->faceTex) {
+        } else if (i >= first && i < first + count && useFace) {
             face = BtlObj_GetFaceTexture(obj);
             tbp = e->tbpOfs + mdl->model->tbp;
             cbp = e->cbpOfs + mdl->model->cbp;
@@ -319,10 +333,14 @@ void ObjDraw_UploadTextures(ObjDrawObj *obj) {
             }
         }
     }
-    if (OBJ_FLAG_BITS(&obj->state)->colorStage || OBJ_FLAG_BITS(&obj->state)->colorA) {
-        for (j = 0; j < obj->mdl.model->clutCount; j++) {
-            TexFile_UploadRange(obj->mdl.tex, mdl->model->clutFirst, mdl->model->clutCount, mdl->model->clutTbp, -1);
-        }
+    s32 ownRamps = OBJ_FLAG_BITS(&obj->state)->colorStage || OBJ_FLAG_BITS(&obj->state)->colorA;
+#ifdef PORT
+    /* Repacked models only have ramps for their own material layout. */
+    if (packed)
+        ownRamps = 1;
+#endif
+    if (ownRamps) {
+        TexFile_UploadRange(file, mdl->model->clutFirst, mdl->model->clutCount, mdl->model->clutTbp, -1);
     } else if (obj->state.flags & 0x80000) {
         for (j = 0; j < obj->mdl.model->clutCount; j++) {
             BtlObjLight_FindRes1(mdl->model->clutTbp + j * 4);
@@ -334,9 +352,7 @@ void ObjDraw_UploadTextures(ObjDrawObj *obj) {
             TexFile_UploadOne(BtlObjLight_Get()->res, 2, mdl->model->clutTbp + j * 4, -1);
         }
     } else if (obj->state.flags & 0x400000) {
-        for (j = 0; j < obj->mdl.model->clutCount; j++) {
-            TexFile_UploadRange(obj->mdl.tex, mdl->model->clutFirst, mdl->model->clutCount, mdl->model->clutTbp, -1);
-        }
+        TexFile_UploadRange(file, mdl->model->clutFirst, mdl->model->clutCount, mdl->model->clutTbp, -1);
     }
 }
 
@@ -531,6 +547,11 @@ void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u
     }
     part = obj->mdl.parts;
     mdl = &obj->mdl;
+#ifdef PORT
+    const s32 stockFace = !ObjDraw_UsesPackedWarriorTextures(mdl->tex);
+#else
+    const s32 stockFace = 1;
+#endif
     k = 128.0f;
     while (1) {
         if (part->enabled) {
@@ -541,9 +562,8 @@ void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u
                         headNode = node;
                         headPart = part;
                     } else {
-                        ObjDrawPkt *pkt = Vu1Pkt_CallProg0((part->node == 0x30 && BtlObj_GetSubState(obj) != -1)
-                                                               ? mdl->chains[BtlObj_GetSubState(obj)]
-                                                               : part->chain);
+                        s32 faceState = stockFace && part->node == 0x30 ? BtlObj_GetSubState(obj) : -1;
+                        ObjDrawPkt *pkt = Vu1Pkt_CallProg0(faceState >= 0 ? mdl->chains[faceState] : part->chain);
 
                         Mtx_Copy(&pkt->mtxB, &node->mtxB);
                         Mtx_Copy(&pkt->mtxA, &node->mtxA);
@@ -750,6 +770,9 @@ void BtlObjDraw_DrawModel(ObjDrawObj *obj) {
     ObjDraw_UploadTextures(obj);
     BtlObjDraw_SetEnv();
     ObjGs_AddTexEnv();
+#ifdef PORT
+    if (!ObjDraw_UsesPackedWarriorTextures(obj->mdl.tex))
+#endif
     ObjDraw_AddClutPass(obj, state, view, (view->flags >> 21) & 1);
     BtlObjDraw_SetEnv();
     ObjGs_AddTexEnv();
@@ -766,6 +789,11 @@ void BtlObjDraw_DrawModelFade(ObjDrawObj *obj) {
     ObjDrawView *view = obj->state.view;
     ObjDrawPkt *pkt;
     u64 tex0;
+
+#ifdef PORT
+    /* The stock fade overlay can write over the space reserved for kept textures. */
+    if (ObjDraw_UsesPackedWarriorTextures(mdl->tex)) return;
+#endif
 
     TexFile_UploadOne(mdl->tex, obj->mdl.model->fadeTex, mdl->model->fadeTbp, mdl->model->fadeCbp);
     Dma_AddTexFlush();

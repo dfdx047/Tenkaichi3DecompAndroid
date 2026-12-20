@@ -20,8 +20,9 @@ static int tag_backlog(void){
 static void tag_update_catchup(void){
     int backlog=tag_backlog(),old=Port_TagCatchup(),active=old;
     if(backlog>=6)active=1;else if(backlog<=2)active=0;
+    if(active==old)return;
     SDL_SetAtomicInt(&tag_catchup,active);
-    if(active!=old&&getenv("BT4_RENDER_TEST"))
+    if(getenv("BT4_RENDER_TEST"))
         fprintf(stderr,"tag catchup: active=%d backlog=%d next=%u latest=%u\n",active,backlog,received.next,tag_received_latest);
 }
 static unsigned tag_sync_words[TT_MAX_PLAYERS][TT_SYNC_WORDS];

@@ -149,3 +149,15 @@ uint32_t __floatunsisf(uint32_t v) {
 
     return (v & SIGN) ? RefVu0_AddBits(f, 0x4F800000u) : f;
 }
+
+/* A wide integer can be produced by clang even for an RGB calculation.
+ * Build the significand directly, using the same truncation as cvt.s.w. */
+uint32_t __floatundisf(uint64_t v) {
+    int bit;
+    uint64_t significand;
+
+    if (v == 0) return 0;
+    bit = 63 - __builtin_clzll(v);
+    significand = bit > 23 ? v >> (bit - 23) : v << (23 - bit);
+    return ((uint32_t)(bit + 127) << 23) | ((uint32_t)significand & 0x7FFFFFu);
+}

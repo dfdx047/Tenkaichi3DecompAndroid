@@ -131,6 +131,20 @@ void StgModel_DrawAnims(void) {
 }
 
 /* Culls one cell of the tree and its children. vis: 0 = the parent is wholly inside (no more tests), 1 = test. */
+#ifdef PORT
+/* Only static small scenery parts in the visibility tree. Always-visible
+   geometry, animated nodes, characters, hitboxes and collision stay intact. */
+extern int Port_Setting(const char *,int);
+static f32 detailLimit;
+static Vec4 detailEye;
+static int FarDetail(const StgMPart *p){
+    f32 x,y,z,max;
+    if(detailLimit<=0 || p->node || !(p->radius>0 && p->radius<9.f))return 0;
+    max=detailLimit+p->radius;
+    x=p->x-detailEye.x;y=p->y-detailEye.y;z=p->z-detailEye.z;
+    return x*x+y*y+z*z>max*max;
+}
+#endif
 void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr) {
     u8 *tbl = gBtlStage->vis;
     f32 half = (size + size) / (f32)(1 << cell->depth);
@@ -153,6 +167,9 @@ void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr)
             if (part == NULL) {
                 continue;
             }
+#ifdef PORT
+            if(FarDetail(part))continue;
+#endif
             if (!(u16)(part->flags & 1)) {
                 continue;
             }
@@ -168,6 +185,9 @@ void StgModel_CullCell(StgMCell *cell, f32 size, s32 vis, struct StgFrustum *fr)
             if (part == NULL) {
                 continue;
             }
+#ifdef PORT
+            if(FarDetail(part))continue;
+#endif
             if (!(u16)(part->flags & 1)) {
                 continue;
             }
@@ -210,6 +230,14 @@ void StgModel_Cull(void *view) {
     if (gBtlStage->flags & 1) {
         return;
     }
+#ifdef PORT
+    {
+        int range=Port_Setting("stage_detail",0);
+        if(!range)range=Port_Setting("performance_mode",0)?1:3;
+        detailLimit=range==1?45.f:range==2?95.f:0.f;
+        if(detailLimit)detailEye=*(Vec4 *)((u8*)view+0x220);
+    }
+#endif
     StgFrustum_Build(view, &fr);
     StgModel_CullCell(root, gBtlStage->size, 1, (struct StgFrustum *)&fr);
     if (list->count != 0) {

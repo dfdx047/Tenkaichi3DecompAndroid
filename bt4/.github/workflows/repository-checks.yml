@@ -29,6 +29,8 @@ jobs:
           python-version: '3.12'
       - name: Test portable layout checker without game data
         run: python -m unittest discover -s tools/review/tests -v
+      - name: Test Authenticode repackaging integrity
+        run: python port/tests/test_windows_authenticode.py
       - name: Test DDS formats and large texture archive offsets
         if: runner.os == 'Linux'
         run: python port/tests/texture_pack/run.py
@@ -38,5 +40,16 @@ jobs:
       - name: Test health tiers and native palette cache identities
         if: runner.os == 'Linux'
         run: python port/tests/palette/run.py
+      - name: Test online session recovery and account preservation
+        if: runner.os == 'Linux'
+        run: python port/tests/test_cloudflare_session_recovery.py
+      - name: Test HTTPS fallback and confirmed surrender ownership
+        if: runner.os == 'Linux'
+        run: |
+          python port/tests/test_cloudflare_transport_fallback.py
+          python -m unittest discover -s port/tests -p test_ranked_quit_owner.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Test authenticated Tag Team negotiation and recovery
-        run: node --test cloudflare/tests/tag_link.test.mjs cloudflare/tests/voice_hibernation.test.mjs
+        run: node --test cloudflare/tests/*.test.mjs

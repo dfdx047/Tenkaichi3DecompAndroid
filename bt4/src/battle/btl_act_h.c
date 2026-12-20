@@ -104,7 +104,12 @@ s32 BtlAct_GrabDash(BtlActHChr *chr, s32 phase) {
             switch (BtlAct_GetCurrent(chr)) {
             case 0xB4:
             case 0xB5:
+#ifdef PORT
+                extern s32 PortWarrior_GrabSlam(void *obj, s32 original);
+                if (PortWarrior_GrabSlam(BtlChar_GetObj(chr), (BtlParam_GetFlags(chr) & 0x200) != 0)) {
+#else
                 if (BtlParam_GetFlags(chr) & 0x200) {
+#endif
                     BtlAct_Request(chr, 0xBB);
                 } else {
                     BtlAct_Request(chr, 0xB7);

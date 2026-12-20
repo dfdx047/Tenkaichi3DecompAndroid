@@ -281,6 +281,22 @@ void HudTeam_ClearFaceTexMark(s32 side) {
     }
 }
 
+#ifdef PORT
+static void HudTeam_DrawReservePortrait(HudSprite *spr, HudRes *res) {
+    if (!res->tex || res->texCount < 1) return;
+    const s32 screen = HUD_SCR(gHudTeam->side);
+    /* Standby sheets store the full portrait in slot zero. The second
+       entry may be a narrow crop. Mirror the same face on the other side. */
+    const s32 tex = 0;
+    res->tex[tex].mark = 0;
+    HudSprite_InitTex(spr, res, tex, 0);
+    HudSprite_SetRect(spr, -10, 10, -10, 10);
+    HudSprite_SetMirror(spr, screen != 0);
+    HudSprite_DrawAt(spr, res, 0, 0x2C00, 0x2CD0);
+    res->tex[tex].mark = 0;
+}
+#endif
+
 /* Face A: the frame, then texture 0 of the stand-by member's face sheet (uploaded to blocks 0x2C00 / 0x2CD0).
    Declared with a return type and no return statement: the last call is a plain `jal`, not a tail call. */
 s32 HudTeam_DrawFaceA(void) {
@@ -291,11 +307,15 @@ s32 HudTeam_DrawFaceA(void) {
         gHudTeam->faceRes[gHudTeam->side] =
             BattleSide_GetMember(gHudTeam->side, gHudTeam->target.cur[gHudTeam->side])->faceRes;
         if (gHudTeam->faceRes[gHudTeam->side] != NULL) {
+#ifdef PORT
+            HudTeam_DrawReservePortrait(&gHudTeam->sprites[8], gHudTeam->faceRes[gHudTeam->side]);
+#else
             HudTeam_ClearFaceTexMark(gHudTeam->side);
             spr = &gHudTeam->sprites[8];
             HudSprite_InitTex(spr, gHudTeam->faceRes[gHudTeam->side], 0, 0);
             HudSprite_Move(spr, -10, -11);
             HudSprite_DrawAt(spr, gHudTeam->faceRes[gHudTeam->side], 0, 0x2C00, 0x2CD0);
+#endif
         }
     }
 }
@@ -309,11 +329,15 @@ s32 HudTeam_DrawFaceB(void) {
         gHudTeam->faceRes[gHudTeam->side] =
             BattleSide_GetMember(gHudTeam->side, gHudTeam->target.prev[gHudTeam->side])->faceRes;
         if (gHudTeam->faceRes[gHudTeam->side] != NULL) {
+#ifdef PORT
+            HudTeam_DrawReservePortrait(&gHudTeam->sprites[9], gHudTeam->faceRes[gHudTeam->side]);
+#else
             HudTeam_ClearFaceTexMark(gHudTeam->side);
             spr = &gHudTeam->sprites[9];
             HudSprite_InitTex(spr, gHudTeam->faceRes[gHudTeam->side], 0, 0);
             HudSprite_Move(spr, -10, -11);
             HudSprite_DrawAt(spr, gHudTeam->faceRes[gHudTeam->side], 0, 0x2C00, 0x2CD0);
+#endif
         }
     }
 }

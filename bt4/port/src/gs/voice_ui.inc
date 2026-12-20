@@ -51,7 +51,15 @@ static void voice_settings_draw(){
         ImGui::TextWrapped("%s",f1_text("Proximity voice reaches both teams. Volume fades smoothly with distance; players outside its reach are silent."));
         if(s.connected){
             ImGui::TextUnformatted(f1_text("Proximity voice: all players, both teams"));
-            for(int i=0;i<s.count;++i){const auto &p=s.peers[i];ImGui::PushID((int)p.id);bool mute=p.muted!=0;if(ImGui::Checkbox(f1_text("Mute"),&mute))PortVoice_Mute(p.id,mute);ImGui::SameLine();ImGui::TextUnformatted(p.name);ImGui::PopID();}
+            for(int i=0;i<s.count;++i){
+                const auto &p=s.peers[i];
+                ImGui::PushID((int)p.id);
+                bool mute=PortChat_PlayerMuted(p.name)!=0;
+                if(ImGui::Checkbox(f1_text("Mute"),&mute))PortChat_PlayerMute(p.name,mute);
+                ImGui::SameLine();
+                ImGui::TextUnformatted(p.name);
+                ImGui::PopID();
+            }
         }
     }
     if(dirty)PortVoice_OptionsSet(&o);

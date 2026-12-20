@@ -1,7 +1,13 @@
 #include "common.h"
+#include "battle/bt4_balance.h"
 #include "battle/view_a.h"
 #include "battle/view_b.h"
 #include "menu/port_screen.h"
+#ifdef PORT
+#include "bt4_goku_costumes.h"
+#include "bt4_damage.h"
+#include "menu/tbo_art.h"
+#endif
 #include <stdio.h>
 
 /*
@@ -282,7 +288,7 @@ extern int PortTbo_TextInfo(int id, int what);
 typedef struct Bt4CostumeCaption {
     const void *key;
     unsigned stamp;
-    s32 number, total;
+    s32 number, total, player, damage;
     char name[128];
 } Bt4CostumeCaption;
 /* The caller's storage is an active TextBox, not spare callback memory.
@@ -340,7 +346,7 @@ static void Bt4Costume_DrawCaption(void *arg, TextBoxClipProp *prop) {
     Bt4CostumeCaption *caption = arg;
     s32 alpha = (s32)(128.0f * prop->mul[3]) + prop->add[3];
     f32 cx = prop->x + 24.0f;
-    char number[16], name[128], counter[32];
+    char number[16], name[128], counter[32], summary[168];
     if (alpha <= 0) return;
     if (alpha > 128) alpha = 128;
     sprintf(number, "%02d", caption->number);
@@ -353,10 +359,35 @@ static void Bt4Costume_DrawCaption(void *arg, TextBoxClipProp *prop) {
     }
     Bt4Costume_Line(number, cx, prop->y + 18, 18, 42,
                     Ps_Rgba(255,255,235,255), Ps_Rgba(105,231,240,255), alpha);
-    Bt4Costume_Line(name, cx, prop->y + 43, 10, 184,
+    sprintf(summary,"%s   |   %s",name,counter);
+    Bt4Costume_Line(summary,cx,prop->y+38,9.5f,198,
                     Ps_Rgba(255,255,243,255), Ps_Rgba(225,249,248,255), alpha);
-    Bt4Costume_Line(counter, cx, prop->y + 61, 9.0f, 150,
-                    Ps_Rgba(248,255,255,255), Ps_Rgba(248,255,255,255), alpha);
+    {
+        extern int Port_GameProfileLanguage(void),PortInput_XboxGlyphs(int);
+        int lang=Port_GameProfileLanguage(),on=caption->damage;
+        char *title=lang==1?"Damaged clothes":lang==2?"Roupas danificadas":"Ropas da\303\261adas";
+        char *value=lang==1?(on?"Yes":"No"):lang==2?(on?"Sim":"N\303\243o"):(on?"S\303\255":"No");
+        int icon=PortInput_XboxGlyphs(caption->player)?TBO_BTN_XBOX_X:TBO_BTN_SQUARE;
+        float center=cx,scale=1.f,mid=prop->y+57.f;
+        u32 tint=Ps_Tint(Ps_Rgba(19,63,86,255));
+        extern int Port_MenusWide(void),Port_MenuPartNow(void),Port_PageAspectMilli(void);
+        if(Port_MenusWide()){
+            int part=Port_MenuPartNow(),aspect=Port_PageAspectMilli();
+            float pivot=part==2||part==5?0.f:part==3||part==6?512.f:256.f;
+            if(aspect>1333)scale=1333.333333f/aspect;
+            center=pivot+(cx-pivot)*scale;
+        }
+        /* Keep the curved ends at their native aspect. Only stretch the centre. */
+        Ps_SpriteScreen(TBO_KIT_STEEL,center-92*scale,mid-12,center-81*scale,mid+12,0,0,.131f,1,tint,alpha);
+        Ps_SpriteScreen(TBO_KIT_STEEL,center-81*scale,mid-12,center+81*scale,mid+12,.131f,0,.869f,1,tint,alpha);
+        Ps_SpriteScreen(TBO_KIT_STEEL,center+81*scale,mid-12,center+92*scale,mid+12,.869f,0,1,1,tint,alpha);
+        Ps_SpriteScreen(icon,center-79.43f*scale,mid-11,center-60.57f*scale,mid+11,0,0,1,1,0xA0A0A0,alpha);
+        Bt4Costume_Line(title,cx-2,mid+4.5f,9.5f,106,
+            Ps_Rgba(255,255,255,255),Ps_Rgba(195,248,255,255),alpha);
+        Bt4Costume_Line(value,cx+68,mid+4.5f,9.5f,24,
+            on?Ps_Rgba(255,255,209,255):Ps_Rgba(255,255,255,255),
+            on?Ps_Rgba(255,201,51,255):Ps_Rgba(125,239,250,255),alpha);
+    }
     Gfx_AddDefaultEnv();
 }
 
@@ -368,8 +399,8 @@ void Bt4Costume_FixArrows(Flash *flash) {
     Flash_ClipSetFlags(flash, &ref, 4, 1);
 }
 
-void Bt4Costume_AttachCaption(Flash *flash, FlashRef *ref, s32 number, s32 total,
-                              const u16 *name, void *storage) {
+void Bt4Costume_AttachCaption(Flash *flash, FlashRef *ref, s32 chara, s32 number, s32 total,
+                              const u16 *name, void *storage, s32 player, s32 damage) {
     Bt4CostumeCaption *caption = NULL;
     s32 i,pick=0;
     for(i=0;i<16;++i){
@@ -377,9 +408,15 @@ void Bt4Costume_AttachCaption(Flash *flash, FlashRef *ref, s32 number, s32 total
         if(sCostumeCaptions[i].stamp<sCostumeCaptions[pick].stamp)pick=i;
     }
     if(!caption)caption=&sCostumeCaptions[pick];
-    caption->key=storage;caption->stamp=++sCostumeCaptionStamp;
-    caption->number=number;caption->total=total;
-    {
+    caption->player=player;caption->damage=damage;caption->key=storage;caption->stamp=++sCostumeCaptionStamp;
+    caption->number=number<0?total:number;caption->total=total;
+    if (Bt4_DamageBase(chara,number-1)>=0 || (number<0 && Bt4_DamageSlot(chara)==-2)) {
+        strcpy(caption->name,"Da\303\261ado");
+    } else if (chara == BT4_VIDEL && number - 1 == BT4_VIDEL_EXCLUSIVE_SLOT) {
+        strcpy(caption->name,"Gran Saiyamana");
+    } else if (Bt4Costume_IsGohanSaiyaman(chara, number - 1)) {
+        strcpy(caption->name,"Traje negro de Saiyaman");
+    } else {
         const u32 *row=*(const u32 **)((const u8 *)storage+4);
         u32 offset=(u32)name-(u32)row;
         /* A costume name is a short line in the current character's table.
@@ -392,7 +429,9 @@ void Bt4Costume_AttachCaption(Flash *flash, FlashRef *ref, s32 number, s32 total
             }
             name=NULL;
         }
-        Bt4Costume_Utf8(caption->name,name);
+        /* The third native Ginyu model is his appearance in Tagoma's body. */
+        if (chara == BT4_GINYU && number == BT4_GINYU_TAGOMA_OUTFIT + 1) strcpy(caption->name, "Tagoma");
+        else Bt4Costume_Utf8(caption->name,name);
     }
     Flash_ClipSetFlags(flash, ref, 0x800, 1);
     Flash_ClipSetCallbackC(flash, ref, Bt4Costume_DrawCaption, caption);

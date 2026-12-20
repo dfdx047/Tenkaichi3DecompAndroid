@@ -36,6 +36,7 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "spatial_audio.h"
+#include "port_asset_bank.h"
 #include "../port_addr.h"
 
 #define SPU_SIZE 0x200000
@@ -100,6 +101,37 @@ void Port_SeBind(int handle,int actor){
 static Voice sVoices[VOICES];
 static SDL_AudioStream *sStream;
 static int sMono, sTried;
+static SDL_AtomicInt sTagCueRequest;
+static int stream_ready(void);
+
+/* Two short radar pulses, synthesized into the normal sound-effects mix. */
+void Port_SeTagCue(int direction){
+    if(getenv("BT4_RENDER_TEST"))fprintf(stderr,"tag radar cue: direction=%d\n",direction);
+    if(stream_ready())SDL_SetAtomicInt(&sTagCueRequest,direction<0?1:direction>0?3:2);
+}
+
+static void mix_tag_cue(float *acc,int frames){
+    static int cursor=4320,pan;
+    int request=SDL_SetAtomicInt(&sTagCueRequest,0),i;
+    float gain;
+    if(request){
+        cursor=0;pan=request-2;
+        if(getenv("BT4_RENDER_TEST"))fprintf(stderr,"tag radar cue: mixed at %d Hz, pan=%d\n",OUT_RATE,pan);
+    }
+    if(cursor>=4320)return;
+    gain=22000.0f*SE_GAIN(1);
+    for(i=0;i<frames&&cursor<4320;++i,++cursor){
+        int part=cursor>=2112, sample=cursor-(part?2112:0);
+        float t,env,s,frequency;
+        if(sample>=1488)continue;
+        t=(float)sample/1488.0f;
+        env=t<0.10f?t*10.0f:(1.0f-t)*(1.0f-t);
+        frequency=part?1620.0f:1040.0f;
+        s=sinf(6.2831853f*sample*(frequency+220.0f*t)/OUT_RATE)*env*gain*(part?.70f:1.0f);
+        acc[i*2]+=s*(1.0f-pan*.22f);
+        acc[i*2+1]+=s*(1.0f+pan*.22f);
+    }
+}
 
 extern SDL_AudioDeviceID Port_AudioDevice(void); /* snd_adx.c */
 
@@ -198,6 +230,7 @@ static void SDLCALL mix(void *user, SDL_AudioStream *stream, int additional, int
     while (frames > 0) {
         n = frames > 512 ? 512 : frames;
         memset(acc, 0, sizeof(float) * (size_t)n * 2);
+        mix_tag_cue(acc,n);
         for (k = 0; k < VOICES; k++) {
             Voice *v = &sVoices[k];
             if (!v->on || sBanks[v->bank].paused) {
@@ -464,16 +497,19 @@ static void stop(int mask, int id, int handle) {
    sequences). So the bank the game sets is recognised by the start of its header table and this copy plays the
    same numbers from the other set's bank (file 0xBDA + fighter), read here from the disc's files. */
 extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size); /* plat_file.c */
-#define VOICE_BANKS 161
-#define VOICE_BANK_DEFAULT (0xC7B - 1) /* file numbers of partition 1 (id - 1) */
-#define VOICE_BANK_OTHER (0xBDA - 1)
+#include "gs_voice_files.h"
+extern int gPortVariant;
+#define VOICE_BANKS (gPortVariant?250:161)
+#define VOICE_BANK_DEFAULT PortVoice_Bank(0,0,gPortVariant!=0)
+#define VOICE_BANK_OTHER PortVoice_Bank(0,1,gPortVariant!=0)
 
 static uint8_t *bank_file(int flid, long *size) {
     char path[512];
     uint8_t *b = NULL;
     FILE *fp;
 
-    if (!Port_FilePath(1, flid, NULL, path, sizeof(path)) || (fp = fopen(path, "rb")) == NULL) {
+    const int part=gPortVariant?0:1,index=flid-(gPortVariant?0x10CC0:1);
+    if (!Port_FilePath(part, index, NULL, path, sizeof(path)) || (fp = Port_BankFopen(path, "rb")) == NULL) {
         return NULL;
     }
     fseek(fp, 0, SEEK_END);
@@ -549,7 +585,7 @@ int Port_SeActorLoop(int actor,int id){
 /* Bank slot `slot` was just set by the game: if it is a fighter's default voice bank and this player chose the other
    voice set, the slot plays that set's bank. */
 static void voice_own_bank(int slot) {
-    extern int Port_NetVoiceAlt(void); /* net.c */
+    extern int Port_PlayJapanese(void), Port_NetVoiceAlt(void);
     /* each default bank's header table, whole: the first 64 bytes alone are the same for two fighters' banks (3 and
        122: Goku (End) and Turles Great Ape), and the first of them was taken for both until 0.1.38 */
     static struct { uint8_t *hd; uint32_t size; } *sig;
@@ -562,7 +598,7 @@ static void voice_own_bank(int slot) {
 
     free(sOwnTables[slot]);
     sOwnTables[slot] = NULL;
-    if (!Port_NetVoiceAlt() || bk->hd == NULL) {
+    if (bk->hd == NULL || !(gPortVariant ? Port_PlayJapanese() : Port_NetVoiceAlt())) {
         return;
     }
     if (!tried) {

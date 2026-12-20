@@ -1,5 +1,10 @@
 #include "common.h"
 #include "battle/view_b.h"
+#ifdef PORT
+#include "battle/bt4_balance.h"
+#include "bt4_goku_costumes.h"
+#include "bt4_damage.h"
+#endif
 #include "sys/common.h"
 #include "sys/save.h"
 
@@ -21,10 +26,34 @@ s32 ChrTbl_WrapCostume(s32 chara, s32 *costume) {
     ChrTblFile *file = CHRTBL_FILE;
     ChrTblEntry *table = (ChrTblEntry *)CHRTBL_SECTION(file, charaOffset);
 
-    if (costume != NULL && !(*costume < table[chara].costumes)) {
+    s32 count = table[chara].costumes;
+#ifdef PORT
+    if (Bt4Costume_IsGohanSaiyaman(chara, count) && Port_GohanSaiyamanReady()) {
+        count++;
+    }
+    if (Bt4_GokuOutfitLabelChara(chara) != chara) {
+        count = BT4_GOKU_OUTFIT_COUNT;
+    }
+    /* Tagoma's models are present in the game data but omitted from Ginyu's
+     * selection count. Expose that slot without changing the file indices. */
+    if (chara == BT4_GINYU && count <= BT4_GINYU_TAGOMA_OUTFIT) {
+        count = BT4_GINYU_TAGOMA_OUTFIT + 1;
+    }
+    /* Damage is a variant, never a color. */
+#endif
+    if (costume != NULL && !(*costume < count)) {
         *costume = 0;
     }
-    return table[chara].costumes;
+    return count;
+}
+
+s32 ChrTbl_WrapCostumeForSide(s32 side, s32 chara, s32 *costume) {
+    s32 count = ChrTbl_WrapCostume(chara, NULL);
+#ifdef PORT
+    if (Bt4Costume_Grant(chara,count) && Bt4Costume_Allowed(side,chara,count)) ++count;
+#endif
+    if (costume && (*costume < 0 || *costume >= count)) *costume = 0;
+    return count;
 }
 
 /* The character's cost. */

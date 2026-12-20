@@ -1,6 +1,8 @@
 /* Opt-in regression checks run by the headless harness after a real battle has loaded. */
 #include "common.h"
 #include "battle/btl_input.h"
+#include "battle/btl_act_g.h"
+#include "battle/bt4_private_balance.h"
 #include <stdio.h>
 extern u8 *BtlChar_Get(s32 side);
 extern u8 *BtlChar_GetObj(void *chr);
@@ -161,4 +163,55 @@ s32 Bt4_RunRulesRegression(void) {
     {extern s32 Bt4_TestEffectUploadQueue(void);s32 bad=Bt4_TestEffectUploadQueue();check("effect_queue_200_and_reuse",bad==0,bad);}
     printf("bt4-rule: RESULT checks=%d failures=%d\n",checks,failures);
     return failures;
+}
+
+/* Samples the actual runtime values selected by the loaded battle. */
+s32 Bt4_RunBalanceAudit(void) {
+    extern s32 Bt4Balance_UsesOnlineRules(void), Battle_GetMode(void);
+    extern s32 BtlParam_GetKiRegenRate(void *), BtlParam_GetKiRegenLimit(void *);
+    extern f32 BtlMoveParam_GetSpeed(void *, s32);
+    extern s32 BtlSkill_GetFrames(void *, s32);
+    extern s32 BtlParam_GetBlastGainRate(void *), BtlParam_GetRateA(void *);
+    extern s32 BtlParam_GetCount80(void *), BtlParam_GetUnk82(void *);
+    extern s32 BtlParam_GetUnk8A(void *, u32), BtlSuper_GetKiCost(void *, s32);
+    extern s32 BtlSuper_GetBaseDamage(void *, s32, s32);
+    extern u32 BtlParam_GetFlags2(void *), BtlSuper_GetFlags(void *, s32);
+    extern s32 BtlKiBlast_ScaleDamageByAbility(void *, s32, s32);
+    void *chr = BtlChar_Get(0);
+    s32 *gauge = BtlMember_GetActiveGauge(chr);
+    const s32 fighter = *(s32 *)BtlMember_GetActive(chr);
+    printf("balance audit: mode=%d enabled=%d fighter=%d hp=%d maxBlast=%d startKi=%d"
+           " passive=%d regen=%d blast=%d charge=%d normal=%d rise=%d"
+           " step=%d pursuit=%d costOne=%d costTwo=%d damageOne=%d damageTwo=%d"
+           " unblockable=%d kiBlast=%d charged=%d", Battle_GetMode(), Bt4Balance_UsesOnlineRules(),
+           *(s32 *)BtlMember_GetActive(chr), gauge[1], gauge[6], gauge[3],
+           BtlParam_GetKiRegenLimit(chr), BtlParam_GetKiRegenRate(chr), BtlParam_GetBlastGainRate(chr),
+           BtlParam_GetRateA(chr), BtlParam_GetCount80(chr), BtlParam_GetUnk82(chr),
+           BtlParam_GetUnk8A(chr, 0), !!(BtlParam_GetFlags2(chr) & 0x2000),
+           BtlSuper_GetKiCost(chr, 2), BtlSuper_GetKiCost(chr, 3),
+           BtlSuper_GetBaseDamage(chr, 2, 1), BtlSuper_GetBaseDamage(chr, 3, 1),
+           !!(BtlSuper_GetFlags(chr, 4) & 1), BtlKiBlast_ScaleDamageByAbility(chr, 1000, 0),
+           BtlKiBlast_ScaleDamageByAbility(chr, 1000, 3));
+    printf(" ascending=%d limit=%d", BtlKiBlast_ScaleDamageByAbility(chr, 1000, 8),
+           Bt4Balance_Rule(fighter)->risingShotLimit);
+    printf(" move=%.2f skillFrames=%d", BtlMoveParam_GetSpeed(chr, 0), BtlSkill_GetFrames(chr, 0));
+    if(fighter==120){
+        extern s32 BtlAct_Throw(void *,s32);
+        *(s32 *)((u8 *)chr+0x948)=0xB7;
+        BtlAct_Throw(chr,0);
+        printf(" throw=%d",((ActGChr *)chr)->queue.total);
+    }
+    if(fighter==35||fighter==44||fighter==69||fighter==142||fighter==184||fighter==203){
+        const s32 first=(fighter==35||fighter==142)?0x37:(fighter==44||fighter==184)?0x71:0x90;
+        const s32 count=first==0x37?10:first==0x71?6:3;
+        u8 **motions=(u8 **)(BtlChar_GetObj(chr)+0xC0);
+        printf(" motion=");
+        for(s32 i=first;i<first+count;++i){
+            u32 hash=2166136261u;
+            if(motions[i])for(s32 j=0;j<128;++j) hash=(hash^motions[i][j])*16777619u;
+            printf("%s%08x",i==first?"":",",hash);
+        }
+    }
+    putchar('\n');
+    return 0;
 }

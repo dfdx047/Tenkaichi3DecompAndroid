@@ -20,8 +20,9 @@ void PortSpectator_EndBattle(void);
 void PortSpectator_SetInputActive(int active);
 int PortSpectator_ConsumesInput(void);
 unsigned PortSpectator_FilterButtons(unsigned buttons);
+/* Battle uses software floats. Pass tan_y and aspect by address across the host ABI. */
 int PortSpectator_Camera(const float *native_eye,const float *native_rot,const float *targets,int count,
-                         float tan_y,float aspect,float *eye,float *rotation,float *zoom);
+                         const float projection[2],float *eye,float *rotation,float *zoom);
 void PortSpectator_ResolveEye(const float *eye);
 #ifdef __cplusplus
 }

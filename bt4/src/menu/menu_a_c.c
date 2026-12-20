@@ -4,8 +4,82 @@
 #ifdef PORT
 #include <stdio.h>
 #include <stdlib.h>
+#include "menu/bt4_title_event.h"
+#include "menu/port_screen.h"
+#include "menu/tbo_art.h"
+#include "menu/tbo_sizes.h"
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
+extern int Port_PageAspectMilli(void);
+extern int Port_MenusWide(void);
+extern int Port_NetFixedStart(void);
+extern int Adx_PlayTitleVoice(s32 asset);
+extern s32 Voice_IsStopped(s32 voice);
+extern void Bgm_SetVolume(s32 volume);
+extern void Flash_ClipSetOffset(MFlash *flash, MFlashRef *ref, s32 x, s32 y);
+extern void Flash_ClipSetScale(MFlash *flash, MFlashRef *ref, f32 x, f32 y);
+
+static s32 sTitleEvent, sTitleLayered, sTitleMusicVolume;
+
+int Port_TitleEventLogo(const void *flash) {
+    return sTitleLayered && gTitle != NULL && flash == &gTitle->flash[0];
+}
+
+static void Title_EventScene(f32 aspect) {
+    static const struct {
+        s32 image;
+        f32 center, top, height;
+    } cast[] = {
+        {TBO_FUKKATSU_BEERUS, 0.13f, 25, 544},
+        {TBO_FUKKATSU_VEGETA, 0.88f, 47, 555},
+        {TBO_FUKKATSU_FRIEZA, 0.27f, 89, 400},
+        {TBO_FUKKATSU_GOKU, 0.73f, 87, 765},
+    };
+    const f32 background = (f32)sTboSize[TBO_FUKKATSU_TITLE][0] / sTboSize[TBO_FUKKATSU_TITLE][1];
+    f32 u = aspect < background ? aspect / background : 1.0f;
+    f32 v = aspect > background ? background / aspect : 1.0f;
+    f32 top = (1.0f - v) * 0.74f;
+    f32 span = aspect > 2.40f ? 2.40f / aspect : 1.0f;
+    f32 compact = aspect < 1.60f ? aspect / 1.60f : 1.0f;
+    s32 i;
+
+    Ps_SpriteScreen(TBO_FUKKATSU_TITLE, 0, 0, 512, 448,
+                    (1-u)*0.5f, top, (1+u)*0.5f, top+v, PS_PLAIN, 0x80);
+    for (i = 0; i < (s32)(sizeof(cast) / sizeof(cast[0])); ++i) {
+        s32 image = cast[i].image;
+        f32 height = cast[i].height * compact;
+        f32 ratio = (f32)sTboSize[image][0] / sTboSize[image][1];
+        f32 width = height * ratio * 512.0f / (448.0f * aspect);
+        f32 x = 256.0f + (cast[i].center - 0.5f) * span * 512.0f - width * 0.5f;
+        f32 y = cast[i].top + (1.0f - compact) * 48.0f;
+        Ps_SpriteScreen(image, x, y, x + width, y + height, 0, 0, 1, 1, PS_PLAIN, 0x80);
+    }
+}
+
+static void Title_EventDraw(void) {
+    const f32 picture = 16.0f / 9.0f;
+    f32 aspect = Port_PageAspectMilli() / 1000.0f;
+    if (sTitleLayered) {
+        Title_EventScene(aspect);
+        return;
+    }
+    f32 height = aspect < picture ? 448.0f * aspect / picture : 448.0f;
+    f32 visible = aspect > picture ? picture / aspect : 1.0f;
+    f32 top = (448.0f - height) * 0.5f;
+    Ps_SpriteScreen(TBO_FUKKATSU_TITLE, 0, top, 512, top + height,
+                    0, (1 - visible) * 0.5f, 1, (1 + visible) * 0.5f, PS_PLAIN, 0x80);
+}
+
+static int Title_EventVoice(s32 asset) {
+    return sTitleEvent && Adx_PlayTitleVoice(asset);
+}
+
+static void Title_EventMix(void) {
+    s32 target = Voice_IsStopped(0) ? 0x40 : 0x30;
+    if (sTitleMusicVolume == target) return;
+    sTitleMusicVolume += target < sTitleMusicVolume - 1 ? -2 : target < sTitleMusicVolume ? -1 : 1;
+    Bgm_SetVolume(sTitleMusicVolume);
+}
 #endif
 
 /* The screen's work (overlay .data, 0x3B0EB8). */
@@ -102,6 +176,14 @@ void Title_Init(s32 section) {
     gTitle->tex[1] = MTEX(res, 1);
     gTitle->tex[2] = MTEX(res, 2);
     Flash_Create(&gTitle->flash[0], MPACK_AT(gTitle->res, 11), gTitle->tex);
+#ifdef PORT
+    if (sTitleEvent) {
+        s32 texture;
+        /* The title movie uses these slots for its Dragon Balls and fighter sprites.
+           Slot 23 is the original logo. The input plates use their own slots. */
+        for (texture = 10; texture <= 22; ++texture) gTitle->tex[texture] = NULL;
+    }
+#endif
     Flash_Play(&gTitle->flash[0], 1);
     Dialog_Init(MPACK_AT(gTitle->res, 12), NULL, 0);
     McFlow_Init(1);
@@ -141,16 +223,28 @@ void Title_Draw(void) {
     char name[64];
     s32 i;
     MFlash *flash;
+#ifdef PORT
+    f32 plateScale = sTitleLayered && !Port_MenusWide() ? 4000.0f / (3 * Port_PageAspectMilli()) : 1.0f;
+    s32 plateOffset = (s32)((1.0f - plateScale) * 256.0f + 0.5f);
+#endif
 
 #ifdef PORT
     Port_MenuPage(1); /* widescreen menus: this screen's page (PORT_MENU_SCREEN in port/src/gs_marker.c), its backdrop filling the width */
     Port_MenuFill(1);
-    Sprite_DrawPicture(gTitle->bg, 0, 0, 0x80);
+    if (sTitleEvent) Title_EventDraw();
+    else Sprite_DrawPicture(gTitle->bg, 0, 0, 0x80);
     Port_MenuFill(0);
 #else
     Sprite_DrawPicture(gTitle->bg, 0, 0, 0x80);
 #endif
     flash = &gTitle->flash[0];
+#ifdef PORT
+    if (sTitleLayered) {
+        Flash_FindLabel(flash, NULL, "mc_press_start_plate", &ref);
+        Flash_ClipSetOffset(flash, &ref, plateOffset, 38);
+        Flash_ClipSetScale(flash, &ref, plateScale, 1.0f);
+    }
+#endif
     for (i = 0; i < 2; i++) {
         uv.y0 = 0;
         uv.y1 = 0x100;
@@ -158,6 +252,9 @@ void Title_Draw(void) {
         uv.x1 = 0x200;
         sprintf(name, "mc_kumo_%d", i + 1);
         Flash_FindLabel(flash, NULL, name, &ref);
+#ifdef PORT
+        if (sTitleEvent) Flash_ClipSetAlpha(flash, &ref, 0.0f);
+#endif
         FlashAnim_Scroll(flash, &ref, &uv, &gTitle->cloud[i], NULL, i ? -1.0666667f : -0.71111111f, 0.0f);
     }
     for (i = 0; i < 2; i++) {
@@ -167,6 +264,12 @@ void Title_Draw(void) {
         uv.x1 = 0x200;
         sprintf(name, "mc_menu_plate_%d", i + 1);
         Flash_FindLabel(flash, NULL, name, &ref);
+#ifdef PORT
+        if (sTitleLayered && gTitle->state == 2) {
+            Flash_ClipSetOffset(flash, &ref, plateOffset, 0);
+            Flash_ClipSetScale(flash, &ref, plateScale, 1.0f);
+        }
+#endif
         Flash_ClipSetColor(flash, &ref, i < gTitle->itemCount ? 1.0f : 0.5f);
         Flash_FindLabel(flash, name, "mc_menu_text_off", &ref);
         Flash_ClipSetUv(flash, &ref, &uv);
@@ -230,10 +333,14 @@ void Title_Input(s32 *result) {
     if (gPortOverlayOpen) {
         return;
     }
-    if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_VIDEO_TEST")){
+    if(getenv("BT4_RENDER_TEST")&&(getenv("BT4_TAG_VIDEO_TEST")||getenv("BT4_MAINMENU_ZW_TEST"))){
         static s32 state=-1,tick;
         if(state!=gTitle->state){state=gTitle->state;tick=0;}
         if(++tick==1)fprintf(stderr,"tag video: title state=%d\n",state);
+        if (sTitleLayered && getenv("BT4_TAG_UI_SHOT_PREFIX") && tick == 64 && (state == 1 || state == 2)) {
+            extern void Port_TagUiCapture(int index);
+            Port_TagUiCapture(state);
+        }
         if(state<2 && tick>=120 && tick%60==0)gPad[0].gamePressed=PADG_START;
         if(state==2 && tick>=90 && tick%30==0){
             if(gTitle->itemCount>1 && gTitle->cursor==0)gPad[0].gameRepeat=PADG_DOWN;
@@ -256,10 +363,12 @@ void Title_Input(s32 *result) {
         Title_ClipGoto(0, 1, "fl_on_start");
         gTitle->state = 1;
         gTitle->flags |= TITLE_STARTED;
-        if (Rand_Range(7) != 0) {
-            Voice_PlayWithSubtitle(NULL, TITLE_VOICE_BASE, gTitle->voice);
-        } else {
-            Voice_PlayWithSubtitle(NULL, TITLE_VOICE_BASE, 0x40);
+        s32 line = Rand_Range(7) != 0 ? gTitle->voice : 0x40;
+#ifdef PORT
+        if (!Title_EventVoice(BT4_TITLE_GREETING) && !sTitleEvent)
+#endif
+        {
+            Voice_PlayWithSubtitle(NULL, TITLE_VOICE_BASE, line);
         }
     }
     switch (gTitle->state) {
@@ -270,6 +379,10 @@ void Title_Input(s32 *result) {
             Title_ClipGoto(0, 1, "fl_ok");
             Title_ClipGoto(0, 2, "fl_on_start");
             gTitle->state = 2;
+#ifdef PORT
+            if (sTitleEvent) Title_EventVoice(BT4_TITLE_CONFIRM);
+            else
+#endif
             Voice_PlayWithSubtitle(NULL, TITLE_VOICE_BASE, gTitle->voice + 6);
             Snd_PlaySe(2, 0x38);
         } else {
@@ -330,7 +443,6 @@ void Title_Input(s32 *result) {
 
 #ifdef PORT
 extern int Port_Setting(const char *name, int def);
-extern int Port_NetFixedStart(void); /* port/src/gs/net.c */
 #endif
 
 /* The title screen's own frame loops. Returns 0 to go on to the main menu, 1 when the attract demo was set up
@@ -338,6 +450,12 @@ extern int Port_NetFixedStart(void); /* port/src/gs/net.c */
 s32 Title_Run(s32 section) {
     s32 result = 1;
     s32 wait = 0;
+#ifdef PORT
+    char eventPath[512];
+
+    sTitleEvent = 0;
+    sTitleLayered = 0;
+#endif
 
     Title_Init(section);
     ColorFade_StartIn(0, 0, 0, 0x14);
@@ -383,6 +501,10 @@ s32 Title_Run(s32 section) {
             }
         }
     }
+#ifdef PORT
+    if (sTitleEvent && Port_TitleEventPath(BT4_TITLE_OST, 0, eventPath, sizeof(eventPath))) Bgm_Play(BT4_TITLE_OST);
+    sTitleMusicVolume = 0x40;
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     for (;;) {
         Gfx_BeginFrame();
@@ -416,11 +538,17 @@ s32 Title_Run(s32 section) {
         } else if (gTitle->mcState == 0) {
             Title_Input(&result);
         }
+#ifdef PORT
+        if (sTitleEvent) Title_EventMix();
+#endif
     }
     if (result == 0) {
         gProgress->flags |= MPROG_SAVE_LOADED;
     }
     sceGsSyncPath(0, 0);
+#ifdef PORT
+    sTitleEvent = 0;
+#endif
     Title_Term();
     Dma_ResetBuffers();
     return result;

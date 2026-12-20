@@ -3,6 +3,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "port_asset_bank.h"
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -212,7 +213,7 @@ static void ut_walk(UtWriter *w, UtBuf b, const char *path, int depth) {
     }
 }
 static uint8_t *ut_read(const char *path, size_t *size) {
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = Port_BankFopen(path, "rb");
     long n;
     uint8_t *data;
     if (fp == NULL) return NULL;
@@ -229,7 +230,7 @@ static uint8_t *ut_read(const char *path, size_t *size) {
 static int ut_stale(const char *path) {
     char head[512];
     size_t n;
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = Port_BankFopen(path, "rb");
     if (fp == NULL) return 0;
     n = fread(head, 1, sizeof(head) - 1, fp);
     fclose(fp);
@@ -360,7 +361,7 @@ static int ut_collect(const char *data, int bank, UtWriter *w) {
 static int ut_eu_wanted(const char *path) {
     char head[512];
     size_t n;
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = Port_BankFopen(path, "rb");
     if (fp == NULL) return 1;
     n = fread(head, 1, sizeof(head) - 1, fp);
     fclose(fp);

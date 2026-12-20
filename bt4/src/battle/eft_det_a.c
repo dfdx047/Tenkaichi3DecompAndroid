@@ -1,9 +1,26 @@
 extern int TagBattle_Team(int),TagBattle_TeamIndex(int),TagBattle_TeamCount(int);
 extern int TagBattle_Active(void);
 #include "common.h"
+#include "battle/bt4_beam_parry.h"
 extern s32 TagBattle_Count(void);
 extern s32 TagBattle_Target(s32 actor);
 #include "battle/eft_det_a.h"
+#include "battle/eft_ae.h"
+
+#ifdef BT4_TAG_TEAM_EXPANDED
+static u32 sTagHitTargets[sizeof(((EftDetList *)0)->rec) / sizeof(EftDetRec)];
+
+/* Prefer the lock only if that fighter was actually hit. */
+s32 EftDet_TagHitTarget(s32 index, s32 preferred) {
+    u32 targets = sTagHitTargets[index];
+    if (preferred >= 0 && preferred < 32 && (targets & (1u << preferred))) return preferred;
+    return targets ? __builtin_ctz(targets) : -1;
+}
+
+static void EftDet_RecordTagHit(s32 index, s32 target) {
+    if (TagBattle_Active() && target >= 0 && target < 32) sTagHitTargets[index] |= 1u << target;
+}
+#endif
 
 /*
  * 0x1AE2A8..0x1B16F0: effect texture tail, volley aim, fighter-against-fighter volumes, the hit detection over
@@ -76,6 +93,10 @@ extern void BtlCharApi_GetNodePos(s32 objId, s32 node, EftDetVec *out);
 extern s32 BtlCharApi_IsSightBlocked(s32 objId);
 extern s32 BtlCharApi_IsLockedOn(s32 objId);
 extern void BtlCharApi_SetHeldFlagAA(s32 objId);
+#ifdef PORT
+extern void EftTechEvt_RequestStop(s32 objId);
+extern s32 TagClash_BeginBeam(s32 objA, s32 objB);
+#endif
 extern void BtlCharApi_ShakeCamsNear(EftDetVec *pos, f32 near, f32 far, f32 arg3, f32 arg4);
 extern void BtlCharApi_RumbleNear(EftDetVec *pos, f32 near, f32 far, f32 power, f32 time);
 extern s32 BtlSeq_GetState(void);
@@ -117,6 +138,9 @@ extern s32 EftHit_NotifyBlastTask(u32 idx, void *tri);
 /* The fighter's answer to a record that touches it (btl_char_coll_b.c). */
 extern s32 BtlColl_TryDodge(s32 objId, EftDetRec *hit);
 extern s32 BtlColl_TryDeflect(s32 objId, EftDetRec *hit);
+#ifdef BT4_DEV_BEAM_PARRY
+extern s32 BtlColl_TryBeamParry(s32 objId, s32 actor, EftDetRec *hit);
+#endif
 extern s32 BtlColl_TryReflect(s32 objId, EftDetRec *hit);
 extern s32 BtlColl_TryAbsorb(s32 objId, EftDetRec *hit);
 extern s32 BtlColl_TryGuard(s32 objId, EftDetRec *hit);
@@ -783,6 +807,9 @@ void EftDet_PrepareAll(void) {
 
 /* The hit detection of one frame; nothing while the battle is paused. */
 void EftDet_Update(void) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+    memset(sTagHitTargets, 0, sizeof(sTagHitTargets));
+#endif
     if (Battle_GetWork()->flags & 0x100) {
         return;
     }
@@ -896,6 +923,9 @@ void EftDet_HitFighter(EftDetRec *rec, s32 target, s32 idx) {
             EftHit_SetTaskFlag(idx, 2, rec->shape.contact);
         }
     } else if (BtlColl_Hit(target, rec)) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+        EftDet_RecordTagHit(idx, target);
+#endif
         if (EftHit_RearmImpact(rec)) {
             EftHit_SetTaskFlag(idx, 1, rec->shape.contact);
         }
@@ -935,6 +965,9 @@ s32 EftDet_HitFighterMulti(EftDetRec *rec, s32 target, s32 idx) {
             EftHit_SetTaskFlag(idx, 2, rec->shape.contact);
         }
     } else if (BtlColl_Hit(target, rec)) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+        EftDet_RecordTagHit(idx, target);
+#endif
         EftHit_IncHitCount(rec);
         EftHit_SetCountA(rec, 0);
         if (!EftHit_HasDefFlag20(rec)) {
@@ -951,7 +984,20 @@ s32 EftDet_HitFighterMulti(EftDetRec *rec, s32 target, s32 idx) {
  * (found by EftDet_StagePass, which ran before) is dropped. Then the fighter answers, first yes wins: dodge
  * (nothing reported), deflect (0x40), reflect (0x80), absorb (0x20), then guard (2) or hit (1).
  * (The mix of `rec->` and `list->rec[i].` is what reproduces the original's two induction pointers.) */
+#ifdef BT4_DEV_BEAM_PARRY
+u32 *EftDet_BeamParryTaskTag(EftDetRec *rec) {
+    BtlTask *task = rec->task;
+    return task != NULL ? &task->tag : NULL;
+}
+#endif
+#ifdef BT4_TAG_TEAM_EXPANDED
+#include "tag_team_projectile_hits.inc"
+#endif
 void EftDet_FighterPass(void) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+    extern s32 TagBattle_DevCombatActive(void);
+    if(TagBattle_DevCombatActive()){EftDet_TagFighterPass();return;}
+#endif
     s32 (*test[7])(EftDetObj *, EftDetShape *) = {
         EftDet_SpheresVsFighter, EftDet_CapsuleVsFighter, EftDet_NoneVsFighter, EftDet_NoneVsFighter,
         EftDet_NoneVsFighter,    EftDet_NoneVsFighter,    EftDet_NoneVsFighter,
@@ -985,6 +1031,17 @@ void EftDet_FighterPass(void) {
                 if (ok) {
                     list->rec[i].shape.hitFlags |= EFT_DET_HIT_FIGHTER;
                     EftHit_MarkLastHit(rec);
+#ifdef BT4_DEV_BEAM_PARRY
+                    if (getenv("BT4_RENDER_TEST") && getenv("BT4_TEST_BEAM_DEFENSE")) {
+                        fprintf(stderr, "beam fixture: contact type=%d shape=%d flags=%x\n", rec->type, rec->shape.type, rec->flags);
+                    }
+                    if (BtlColl_TryBeamParry(BattleSide_GetObjId(target), target, rec)) {
+                        if (getenv("BT4_RENDER_TEST") && getenv("BT4_TEST_BEAM_DEFENSE")) {
+                            fprintf(stderr, "beam fixture: contact parried\n");
+                        }
+                        continue;
+                    }
+#endif
                     if (BtlColl_TryDodge(target, rec)) {
                         continue;
                     }
@@ -1159,6 +1216,9 @@ void EftDet_ClashPass(void) {
             for (j = i; j < list->count; j++) {
                 s32 hit = 0;
                 s32 result;
+#ifdef PORT
+                if (TagBattle_Active() && !EftHit_CanHit(&list->rec[i], 2)) break;
+#endif
 
                 if (list->rec[i].objId != list->rec[j].objId &&
                     (!TagBattle_Active() || !TagBattle_Allied(list->rec[i].objId,list->rec[j].objId))) {
@@ -1181,6 +1241,9 @@ void EftDet_ClashPass(void) {
                                 hit = 1;
                             }
                         }
+#ifdef PORT
+                        if (!hit) continue;
+#endif
                         result = EftHit_Clash(&list->rec[i], &list->rec[j]);
                         if (hit) {
                             list->rec[i].shape.hitFlags |= EFT_DET_HIT_CLASH;
@@ -1191,6 +1254,24 @@ void EftDet_ClashPass(void) {
                                 EftHit_SetTaskFlag(j, 8, list->rec[j].shape.hitPos);
                             }
                             if (result & 4) {
+#ifdef PORT
+                                if (BtlSeq_GetState() >= 4 || (TagBattle_Active() &&
+                                    !TagClash_BeginBeam(list->rec[i].objId, list->rec[j].objId)) ||
+                                    (!TagBattle_Active() && BtlCharApi_IsSightBlocked(list->rec[i].objId))) {
+                                    EftHit_SetTaskFlag(i, 8, list->rec[i].shape.hitPos);
+                                    EftHit_SetTaskFlag(j, 8, list->rec[j].shape.hitPos);
+                                } else if (!EftStruggle_IsActive()) {
+                                    s32 a = list->rec[i].objId, b = list->rec[j].objId;
+                                    EftTechEvt_RequestStop(a);
+                                    EftTechEvt_RequestStop(b);
+                                    BtlCharApi_SetHeldFlagAA(a);
+                                    BtlCharApi_SetHeldFlagAA(b);
+                                    EftHit_SetTaskFlag(i, 0x100, list->rec[i].shape.hitPos);
+                                    EftHit_SetTaskFlag(j, 0x100, list->rec[j].shape.hitPos);
+                                    EftStruggle_Start(&list->rec[i].shape.hitPos, &list->rec[i], &list->rec[j]);
+                                    break;
+                                }
+#else
                                 if (BtlCharApi_IsSightBlocked(list->rec[i].objId)) {
                                     EftHit_SetTaskFlag(i, 8, list->rec[i].shape.hitPos);
                                     EftHit_SetTaskFlag(j, 8, list->rec[j].shape.hitPos);
@@ -1206,6 +1287,7 @@ void EftDet_ClashPass(void) {
                                         EftStruggle_Start(&list->rec[i].shape.hitPos, &list->rec[i], &list->rec[j]);
                                     }
                                 }
+#endif
                             }
                         }
                     }
@@ -1259,7 +1341,12 @@ s32 EftDet_StageCb(EftDetNode *node, EftDetStageCtx *ctx) {
  * When the walk touched an unbroken stage object, the one with the lowest index takes damage (1 from a ki blast,
  * 999999 from a technique); if that breaks it, it is destroyed and the record goes on as if nothing was hit
  * (returns 0 although hitPos / contact / tri were written). */
+#ifdef PORT
+extern s32 BtlStage_DestroyObjByAttack(s32 owner, s32 idx, EftDetVec *hitPos);
+static s32 EftDet_TestStageAttack(EftDetShape *shape, s32 isBlast, s32 objectsOnly, s32 owner) {
+#else
 s32 EftDet_TestStage(EftDetShape *shape, s32 isBlast, s32 objectsOnly) {
+#endif
     EftDetStageCtx ctx;
     EftDetResult result;
     EftDetBox box;
@@ -1315,7 +1402,11 @@ s32 EftDet_TestStage(EftDetShape *shape, s32 isBlast, s32 objectsOnly) {
         idx = StgCol_FirstBit(result.objMask);
         if (idx >= 0) {
             if (BtlStage_DamageObj(idx, isBlast == 1 ? 1 : 999999)) {
+#ifdef PORT
+                BtlStage_DestroyObjByAttack(owner, idx, &ctx.unk50);
+#else
                 BtlStage_DestroyObj(-1, idx, &ctx.unk50);
+#endif
                 return 0;
             }
         }
@@ -1333,6 +1424,12 @@ s32 EftDet_TestStage(EftDetShape *shape, s32 isBlast, s32 objectsOnly) {
     }
     return 1;
 }
+
+#ifdef PORT
+s32 EftDet_TestStage(EftDetShape *shape, s32 isBlast, s32 objectsOnly) {
+    return EftDet_TestStageAttack(shape, isBlast, objectsOnly, -1);
+}
+#endif
 
 /* Record against stage. A rush-type technique (class 0 kind 4, or another class and kind 9) only meets unbroken
  * stage objects. A record that is stopped by the hit reports task flag 4 with the contact point, hands the
@@ -1359,7 +1456,11 @@ void EftDet_StagePass(void) {
                     objectsOnly = def->kind == 9;
                 }
             }
+#ifdef PORT
+            if (EftDet_TestStageAttack(&rec->shape, rec->type == 0, objectsOnly, rec->objId)) {
+#else
             if (EftDet_TestStage(&rec->shape, rec->type == 0, objectsOnly)) {
+#endif
                 if (EftHit_IsStoppedByHit(rec)) {
                     EftHit_SetTaskFlag(i, 4, list->rec[i].shape.contact);
                     EftHit_NotifyBlastTask(i, &rec->shape.tri);
@@ -1458,9 +1559,81 @@ void StgGround_Probe(s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY) {
     *(u64 *)&ctx = 0;
     ctx.out = out;
     ctx.minY = minY;
-    z = BtlStage_GetZone(BtlStage_FindZoneNear(zone, &center));
+#ifdef PORT
+    extern s32 Battle_GetStage(void);
+    extern s32 BtlStage_NearSpawn(const EftDetVec *, f32);
+    const s32 ruins = out != NULL && Battle_GetStage() == 76;
+    const s32 ruinsSpawn = ruins && BtlStage_NearSpawn(&center, 105.0f);
+    if (ruins) {
+        /* Recover contact when the feet are already a little below the floor.
+         * The top of the query box must reach that same plane. */
+        ctx.minY -= 4.0f;
+        if (b.min[1] > ctx.minY) b.min[1] = ctx.minY;
+    }
+#endif
+    zone = BtlStage_FindZoneNear(zone, &center);
+    z = BtlStage_GetZone(zone);
     StgCol_SetModeAll();
     StgCol_QueryZone(&gStgGroundResult, z, &b, &ctx, StgGround_Cb);
+#ifdef PORT
+    {
+        extern s32 BtlStage_NextGroundZone(const EftDetVec *, s32);
+        /* Narrow cracks in the ruins' flat spawn floor: require solid static
+         * ground of the same height on both sides of the missing sample. */
+        if (ruins && out->y > minY + 1.0f) {
+            static const s32 axis[] = {0, 2};
+            static const f32 distance[] = {3.0f, 8.0f, 16.0f};
+            s32 a;
+            /* A seam may belong to the adjoining collision zone even when the
+             * broad phase picks this zone. Prefer its real triangles. */
+            if (!gStgGroundResult.hit) {
+                s32 neighbor = -1;
+                while ((neighbor = BtlStage_NextGroundZone(&center, neighbor)) >= 0) {
+                    EftDetResult result;
+                    if (neighbor != zone && StgCol_QueryZone(&result, BtlStage_GetZone(neighbor),
+                                                             &b, &ctx, StgGround_Cb)) {
+                        gStgGroundResult = result;
+                    }
+                }
+                if (gStgGroundResult.hit) return;
+            }
+            if (!ruinsSpawn) return; /* retain actual crater profiles beyond the spawn seams */
+            for (a = 0; a < 6; ++a) {
+                StgGroundOut edge[2];
+                EftDetResult result[2];
+                s32 side;
+                for (side = 0; side < 2; ++side) {
+                    const f32 delta = (side == 0 ? -1.0f : 1.0f) * distance[a / 2];
+                    EftDetBox shifted = b;
+                    EftDetVec sample = center;
+                    const s32 dim = axis[a % 2];
+                    StgGroundCtx ray = ctx;
+                    ray.minY = minY - 3.0f;
+                    shifted.min[dim] += delta;
+                    shifted.max[dim] += delta;
+                    if (dim == 0) sample.x += delta; else sample.z += delta;
+                    edge[side] = *out;
+                    edge[side].y = D_002FEAFC[0];
+                    edge[side].x = sample.x;
+                    edge[side].z = sample.z;
+                    ray.out = &edge[side];
+                    StgCol_QueryZone(&result[side], BtlStage_GetZone(BtlStage_FindZoneNear(zone, &sample)),
+                                     &shifted, &ray, StgGround_Cb);
+                }
+                if (result[0].ground && result[1].ground && !result[0].rec && !result[1].rec &&
+                    __builtin_fabsf(edge[0].y - edge[1].y) <= 0.4f &&
+                    (edge[0].y < out->y - 1.0f || !gStgGroundResult.hit) &&
+                    (edge[0].y <= minY + 12.0f || !gStgGroundResult.hit)) {
+                    out->y = (edge[0].y + edge[1].y) * 0.5f;
+                    out->flags = edge[0].flags;
+                    out->nrm = edge[0].nrm;
+                    gStgGroundResult = result[0];
+                    break;
+                }
+            }
+        }
+    }
+#endif
 }
 
 /* Per-frame ground query of a fighter object: probes below the body sphere's height at the object's position and

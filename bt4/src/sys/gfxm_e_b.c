@@ -148,12 +148,22 @@ void BtlObjMdl_InitAlphaSlots(void *res, ObjMdl *mdl, s32 row) {
             s32 alpha = e->unk28[5];
             s32 slot = e->unk28[4];
 
+#ifdef PORT
+            if ((u32)slot >= sizeof(model->alpha)) {
+                continue;
+            }
+#endif
             if (alpha > 0x80) {
                 alpha = 0x7F;
             }
             if (skip == i) {
                 alpha = 0;
-            } else {
+            }
+#ifdef PORT
+            else if (e->clut != NULL) {
+#else
+            else {
+#endif
                 u8 *p = (u8 *)e->clut;
 
                 for (j = 15; j >= 0; j--) {
@@ -181,8 +191,24 @@ void BtlObjMdl_BindFiles(ObjMdlObj *obj) {
         mdl->model->tbp2 = 0x3D40;
         mdl->model->unk68 = 0x3E40;
         mdl->model->alphaRow = BtlObjVis_AllocFreeBit();
+#ifdef PORT
+        {
+            u32 base = 0x7FFFFFFF;
+            /* Repacked meshes and uploads share explicit offsets from zero. */
+            const u32 *textureHeader = (const u32 *)mdl->texFile;
+            if (textureHeader != NULL && textureHeader[1] >= 8 &&
+                textureHeader[7] == 0x5A575458u) {
+                base = 0;
+                const u32 rampBlocks = textureHeader[6];
+                if (rampBlocks > 0x40 && rampBlocks <= 0x80 && textureHeader[3] <= 0x140 - rampBlocks)
+                    mdl->model->cbp2 = 0x3D40 - rampBlocks;
+            }
+            MdlTex_RebaseChain(0, mdl->meshes, mdl->model->tbp, mdl->model->cbp, 0x3D40, mdl->model->cbp2, base, base);
+        }
+#else
         MdlTex_RebaseChain(0, mdl->meshes, mdl->model->tbp, mdl->model->cbp, 0x3D40, mdl->model->cbp2, 0x7FFFFFFF,
                            0x7FFFFFFF);
+#endif
         for (i = 0; i < 8; i++) {
             if (obj->mdl.extra[i] != NULL) {
                 MdlTex_RebaseChain(1, obj->mdl.extra[i], mdl->model->tbp, mdl->model->cbp, 0x3D40, mdl->model->cbp2,

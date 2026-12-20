@@ -1,5 +1,6 @@
 extern int TagBattle_Active(void);
 #include "common.h"
+#include "battle/emotes.h"
 extern s32 TagBattle_IsActorLoading(s32 actor);
 #include "battle/btl_input.h"
 #include "battle/tag_team_native.h"
@@ -384,7 +385,16 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
     prevButtons = chr->input.rec.buttons;
     prevCommands = chr->input.rec.commands;
     stick[1] = stick[0] = BTL_STICK_CENTER;
-    if (chr->injectOn) {
+    extern s32 Training_ControlledActor(void);
+    extern void Training_FilterInput(s32,u32 *,u8 *);
+    s32 trainingActor=Training_ControlledActor();
+    if(trainingActor==1&&chr->player==1){
+        buttons=BtlInput_RemapButtons(gPad[0].held,in->mask);
+        stick[0]=BtlInput_StickToByte(gPad[0].left[0]);
+        stick[1]=BtlInput_StickToByte(gPad[0].left[1]);
+        buttons=BtlInput_MergeStick(chr,buttons,stick);
+        commands=BtlInput_BuildCommands(chr,buttons,prevButtons);
+    }else if (chr->injectOn) {
         f32 x = chr->injectStickX;
         f32 y = chr->injectStickY;
 
@@ -422,6 +432,28 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         buttons = BtlInput_AddDoubleTaps(chr, buttons, prevButtons, in->padStatus);
         commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
     }
+    if(trainingActor>=0){
+        Training_FilterInput(chr->player,&buttons,stick);
+        buttons=BtlInput_MergeStick(chr,buttons,stick);
+        commands=BtlInput_BuildCommands(chr,buttons,prevButtons);
+    }
+#ifdef BT4_TAG_TEAM_EXPANDED
+    extern char *getenv(const char *name);
+    extern int atoi(const char *text);
+    if (getenv("BT4_RENDER_TEST") && getenv("BT4_TEST_BEAM_DEFENSE") &&
+            chr->player == (getenv("BT4_TEST_TARGET") ? atoi(getenv("BT4_TEST_TARGET")) : 1) &&
+            !TagBattle_Network()) {
+        extern s32 *BtlSeq_GetClock(void);
+        const s32 tick = BtlSeq_GetClock()[0];
+        if (tick >= 158) {
+            buttons = BTLB_GUARD | BTLB_ANY_FACE;
+            stick[0] = getenv("BT4_TEST_BEAM_STILL") ? 0x7F : (tick / 4) % 2 ? 0 : 254;
+            stick[1] = 0x7F;
+            buttons = BtlInput_MergeStick(chr, buttons, stick);
+            commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+        }
+    }
+#endif
     active = 0;
     if (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3)) {
         if (!BtlChar_TestFlag(chr, 0x136)) {
@@ -432,14 +464,30 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         if (BattleReplay_IsActive()) {
             BtlReplay_Play(chr, &buttons, stick);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
-        } else {
-            BtlReplay_Record(chr, buttons, commands, stick);
         }
     } else {
         buttons = 0;
         stick[1] = stick[0] = BTL_STICK_CENTER;
         commands = 0;
     }
+#ifdef PORT
+    {
+        extern s32 BattleSide_GetObjId(s32);
+        extern s32 BtlAct_GetCurrent(BtlInputChr *);
+        extern s32 BtlSeq_GetState(void);
+        const s32 live = active && !chr->injectOn && !BattleReplay_IsActive() && BtlSeq_GetState() == 3;
+        const s32 tag = TagBattle_Network();
+        const s32 selected = live ? BtlEmote_Decode(tag ? TagBattle_NetPad(chr->player) :
+                                                  BtlChar_GetPad(chr)->data, tag) : 0;
+        const s32 idle = live && BtlAct_GetCurrent(chr) == 0x0B;
+        if (BtlEmote_Input(BattleSide_GetObjId(chr->player), buttons, idle, selected)) {
+            /* The emote chord replaces only the manual taunt when an emote is equipped. */
+            buttons &= ~(BTLB_GUARD | BTLB_CIRCLE | BTLB_ANY_FACE);
+            commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+        }
+    }
+#endif
+    if (active && !BattleReplay_IsActive()) BtlReplay_Record(chr, buttons, commands, stick);
     chr->input.rec.tag[0] = 'O';
     chr->input.rec.tag[1] = 'P';
     chr->input.rec.tag[2] = 'R';
@@ -548,6 +596,11 @@ void BtlInput_BuildMaskTable(BtlInputChr *chr) {
 
 /* Sets up the fighter's input: builds the mask table. */
 void BtlInput_Init(BtlInputChr *chr) {
+#ifdef BT4_DEV_BEAM_PARRY
+    chr->input.beamParryWindow = 0;
+    chr->input.beamParryStep = 0;
+    chr->input.beamParryPending = 0;
+#endif
     BtlInput_BuildMaskTable(chr);
 }
 
@@ -559,17 +612,58 @@ void BtlInput_Sample(BtlInputChr *chr) {
     s32 targetDirection=TagBattle_Network()?((TagBattle_NetPad(chr->player)[6]>>1)&7):
         (pad->data[17]&0x80)?pad->data[17]&7:0;
     if(TagBattle_Active() && !chr->injectOn){
-        extern s32 TagBattle_TargetDirection(s32 actor,s32 direction);
-        if(targetDirection)TagBattle_TargetDirection(chr->player,targetDirection);
+        extern s32 TagBattle_TargetDirection(s32 actor,s32 direction),TagBattle_Target(s32 actor);
+        extern s32 TagBattle_LocalActor(void);
+        extern void Port_SeTagCue(s32);
+        s32 previous=TagBattle_Target(chr->player);
+#ifdef BT4_TAG_TEAM_EXPANDED
+        extern s32 TagBattle_DevCombatActive(void);
+        extern s32 TagBattle_Focus(s32);
+        const s32 cameraControls=TagBattle_DevCombatActive()&&BattleSide_GetControl(chr->player)==BTL_CONTROL_PAD;
+        const s32 previousFocus=cameraControls?TagBattle_Focus(chr->player):-1;
+        if(cameraControls){
+            u32 buttons;
+            if(TagBattle_Network())memcpy(&buttons,TagBattle_NetPad(chr->player),4);
+            else buttons=BtlInput_RemapButtons(pad->held,in->mask);
+            u32 held=pad->held;
+            if(TagBattle_Network()){
+                const Pad *command=TagBattle_CommandPad(chr->player);
+                held=command->held;
+            }
+            /* L3 + R3 belongs to cooperative actions, including when R3 was held first. */
+            if(held&PAD_R3)targetPressed&=~PAD_L3;
+            /* The native Z Counter opens on Up + Rush. Keep both the L3
+             * action and remapped directional targeting out of that chord. */
+            if((buttons&(BTLB_UP|BTLB_RUSH))==(BTLB_UP|BTLB_RUSH)){
+                targetDirection=0;
+                targetPressed&=~PAD_L3;
+            }
+        }
+#endif
         extern char *getenv(const char *name);
         static s32 tested;
         if(!tested && getenv("BT4_TAG_TARGET_TEST") && BtlChar_TestFlag(chr,3) && BtlChar_FrameMod(240)==0){targetPressed|=PAD_L3;tested=1;}
         if(getenv("BT4_RENDER_TEST") && getenv("BT4_TAG_HUD_SWEEP") && BtlChar_TestFlag(chr,3) && BtlChar_FrameMod(30)==0)targetPressed|=PAD_L3;
-        if(targetPressed & PAD_L3){
+#ifdef BT4_TAG_TEAM_EXPANDED
+        if(cameraControls){
+            extern void TagBattle_CycleCameraTarget(s32);
+            if(targetPressed&PAD_L3)TagBattle_CycleCameraTarget(chr->player);
+            else if(targetDirection)TagBattle_NavigateCamera(chr->player,targetDirection);
+        }else
+#endif
+        if(targetDirection)TagBattle_TargetDirection(chr->player,targetDirection);
+        else if(targetPressed & PAD_L3){
             extern s32 TagBattle_Target(s32 actor);
             TagBattle_CycleTarget(chr->player);
             if(getenv("BT4_TAG_TARGET_TEST"))fprintf(stderr,"tag target: actor %d now targets %d through L3 input\n",chr->player,TagBattle_Target(chr->player));
         }
+        if((previous!=TagBattle_Target(chr->player)
+#ifdef BT4_TAG_TEAM_EXPANDED
+           ||(cameraControls&&previousFocus!=TagBattle_Focus(chr->player))
+#endif
+           )&&
+           (!TagBattle_Network()||chr->player==TagBattle_LocalActor()))
+            Port_SeTagCue(Battle_IsSplitScreen()?(chr->player==1?1:-1):0);
     }
 
     in->padStatus = pad->status;
@@ -621,6 +715,59 @@ void BtlInput_Sample(BtlInputChr *chr) {
  * cmdPressed's 8 / 13; with four references no statement order can make it win (the `nor` is pinned at the
  * third instruction and the store cannot come earlier), with six it is 12 / 18. The float values and the four
  * results go through locals because the loads and the stores are in different orders. */
+#ifdef BT4_DEV_BEAM_PARRY
+static void BtlInput_UpdateBeamParry(BtlInputChr *chr, u32 commands) {
+    BtlCharInput *in = &chr->input;
+    s32 dir = in->stickRaw[0] <= -0.55f ? -1 : in->stickRaw[0] >= 0.55f ? 1 : 0;
+    s32 step = in->beamParryStep;
+
+    if (in->beamParryPending) --in->beamParryPending;
+    if (!(commands & BTLC_GUARD_H) || chr->injectOn || TagBattle_IsActorLoading(chr->player)) {
+        in->beamParryStep = 0;
+        in->beamParryWindow = 0;
+        return;
+    }
+    if (in->beamParryWindow && --in->beamParryWindow == 0) {
+        step = in->beamParryStep = 0;
+    }
+    if (dir != 0 && step == 0) {
+        in->beamParryStep = dir;
+        in->beamParryWindow = 22;
+    } else if (dir * step < 0) {
+        const s32 count = step < 0 ? -step : step;
+        in->beamParryStep = dir * (count < 3 ? count + 1 : 3);
+        if (in->beamParryStep == 3 || in->beamParryStep == -3) {
+            in->beamParryWindow = 12;
+        }
+    }
+}
+
+/* A hit consumes the gesture. The side-step uses its normal movement and
+ * effects, with protection supplied only against the beam that was parried. */
+s32 BtlInput_BeamParryDirection(BtlInputChr *chr) {
+    BtlCharInput *in = &chr->input;
+    if (!in->beamParryWindow || !(in->cmdHeld & BTLC_GUARD_H)) return 0;
+    if (in->beamParryStep == -3) return -1;
+    return in->beamParryStep == 3;
+}
+
+void BtlInput_CommitBeamParry(BtlInputChr *chr) {
+    chr->input.beamParryStep = 0;
+    chr->input.beamParryWindow = 0;
+    chr->input.beamParryPending = 4;
+}
+
+s32 BtlInput_BeamParryPending(BtlInputChr *chr) {
+    return chr->input.beamParryPending != 0;
+}
+
+s32 BtlInput_TakeBeamParry(BtlInputChr *chr) {
+    s32 paid = chr->input.beamParryPending != 0;
+    chr->input.beamParryPending = 0;
+    return paid;
+}
+#endif
+
 void BtlInput_Update(BtlInputChr *chr) {
     u8 stick[2];
     u32 buttons;
@@ -661,6 +808,9 @@ void BtlInput_Update(BtlInputChr *chr) {
     in->cmdHeld = commands;
     in->stickRaw[0] = BtlInput_ByteToStick(stick[0]);
     in->stickRaw[1] = BtlInput_ByteToStick(stick[1]);
+#ifdef BT4_DEV_BEAM_PARRY
+    BtlInput_UpdateBeamParry(chr, commands);
+#endif
     if (TagBattle_IsActorLoading(chr->player)) {
         in->stick[0] = in->stickRaw[0];
         in->stick[1] = in->stickRaw[1];

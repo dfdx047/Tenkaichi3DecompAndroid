@@ -71,6 +71,14 @@ local sides = { {}, {} }
 
 local function reset(c) c.have = false end
 
+-- Clear temporal state on online camera callbacks; offline keeps the original reset path.
+local function reset_online(c)
+    reset(c)
+    c.gamePos, c.gameYaw, c.target = nil, nil, nil
+    c.hp, c.foeHp = nil, nil
+    c.shake, c.shakeAmp, c.push, c.pushAmp, c.roll = 0, 0, 0, 0, 0
+end
+
 local function hp_of(game, side)
     local f = game.fighters and game.fighters[side]
     return f and f.hp or -1
@@ -105,10 +113,12 @@ return {
     on_camera = function(cam, game)
         local c = sides[cam.side]
         if cam.cut then
-            reset(c)
+            if game.online then reset_online(c) else reset(c) end
             return
         end
         local lag, tilt, react = bt3.setting("lag"), bt3.setting("tilt"), bt3.setting("react")
+        local onlineMotion = game.online and 0.15 or 1
+        local onlineReaction = game.online and 0.25 or 1
         local dist_set, height_set = bt3.setting("distance"), bt3.setting("height")
         local pos, rot, target = v3(cam.pos), v3(cam.rot), v3(cam.target)
         -- Follow translation immediately. Smoothing absolute world positions made
@@ -157,14 +167,14 @@ return {
         if c.have then
             local j = { want[1] - c.gamePos[1], want[2] - c.gamePos[2], want[3] - c.gamePos[3] }
             if sqrt(j[1] * j[1] + j[2] * j[2] + j[3] * j[3]) > dist * 0.9 + 1 or abs(wrap(rot[2] - c.gameYaw)) > 0.9 then
-                c.have = false
+                if game.online then reset_online(c) else reset(c) end
             end
         end
         do
             local yawRate = c.have and wrap(rot[2] - c.gameYaw) or 0
             c.gamePos = { want[1], want[2], want[3] }
             c.gameYaw = rot[2]
-            local roll = clamp(-yawRate * 1.6, -0.07, 0.07) * (tilt / 50)
+            local roll = clamp(-yawRate * 1.6, -0.07, 0.07) * (tilt / 50) * onlineMotion
             c.roll = (c.roll or 0) + (roll - (c.roll or 0)) * 0.12
         end
         if not c.have then
@@ -184,11 +194,11 @@ return {
         -- the shown pose: the followed one, pushed in toward the target and shaken by a hit, tilted
         local push, s = 0, 0
         if (c.push or 0) > 0 then
-            push = c.pushAmp * c.push * c.push * 0.08 * (react / 60)
+            push = c.pushAmp * c.push * c.push * 0.08 * (react / 60) * onlineReaction
             c.push = math.max(0, c.push - 1 / 8)
         end
         if (c.shake or 0) > 0 then
-            s = c.shakeAmp * c.shake * (react / 60)
+            s = c.shakeAmp * c.shake * (react / 60) * onlineReaction
             c.shake = math.max(0, c.shake - 1 / 9)
         end
         local out, orot = {}, { c.rot[1], c.rot[2], c.rot[3] }

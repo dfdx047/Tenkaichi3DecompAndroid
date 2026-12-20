@@ -18,7 +18,7 @@ Contents:  BT4decomp, BT4decomp.dat   the game without the data tables of the or
            translations/port/     text added by the PC port
            tbo/ui/         the pictures of the Tenkaichi Budokai Online screens (port/tbo/ui), their credits in licenses/
            README.txt, licenses/
-The user needs nothing but their disc image. Nothing from the disc is in the zip."""
+ Setup can download compact base game data on supported releases or use a disc image."""
 import hashlib, json, os, pathlib, re, shutil, subprocess, sys, zipfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -35,7 +35,8 @@ BT4decomp together in the installation folder.
 
 1. Start  BT4decomp-setup
 2. Choose the setup language and the game language or languages.
-3. Select your own Spanish LATINO or English BT4 B14 Rev2 ISO (SLUS-21978).
+3. For the default Spanish profile, Setup can download and verify the compact game data automatically.
+   To install from a disc image, select your own Spanish LATINO or English BT4 B14 Rev2 ISO (SLUS-21978).
 4. Complete setup, then start  BT4decomp  itself.
 
 A single-language installation starts in that language. A bilingual installation
@@ -56,7 +57,7 @@ Installation is deferred to the main menu outside an active online session.
 Existing game data, saves, settings and custom content are preserved. Launchers
 that predate automatic updates need one manual installation of an updater build.
 
-This package contains no ISO or extracted game data. Setup reads the player's ISO.
+The native ZIP and the automatically managed base game data are distributed separately.
 The exact BT4 build identity is recorded in BT4_VERSION.txt.
 
 Source and releases: https://github.com/NauTaro/DBZ-BT4-Tag-Team-Decomp
@@ -117,7 +118,8 @@ again after adding or changing one. Your choices are kept in bt3_mods.txt. A mod
 
 The ones that come with the game: modern_hud (a HUD in the style of later games), modern_camera (inertia, tilt, hit
 reactions, distance, height and zoom), modern_look (anime shading, rim light, colours, ambient shadows), skill_list
-(your moves and their buttons while you hold charge), and two small examples to start from (example_hud,
+(your moves and their buttons while you hold charge), split_screen (two local cameras in online or offline
+battles, with a target or teammate view), and two small examples to start from (example_hud,
 example_camera).
 
 How to write one: docs/port/mods.md in the source repository.
@@ -169,6 +171,12 @@ def take_translations(out):
     bindings = ROOT / "port/translations/labels/pt-BR-native.tsv"
     if bindings.is_file():
         shutil.copy2(bindings, target / "labels" / bindings.name)
+    shutil.copy2(ROOT / "port/translations/zwarriors.tsv", target / "zwarriors.tsv")
+
+
+def take_workshop_config(out):
+    config = ROOT / "port/workshop/bt4-workshop-supabase.ini"
+    shutil.copy2(config, out / config.name)
 
 def take_fonts(out, lic):
     """The fonts the settings offer, and their licences next to them and in licenses/. Only what is in the
@@ -197,6 +205,8 @@ def take_tbo_art(out, lic):
     (out / "tbo/ui").mkdir(parents=True, exist_ok=True)
     for p in sorted(src.glob("*.png")):
         shutil.copy2(p, out / "tbo/ui" / p.name)
+    for name in ("tag_ui_intro.pss", "tag_ui_loop.pss"):
+        shutil.copy2(src / name, out / "tbo/ui" / name)
     shutil.copy2(src / "CREDITS.md", lic / "tbo-ui-credits.txt")
 
 def bundle_sdl_dependencies(dll, out, lic, prefix):
@@ -246,6 +256,61 @@ def take_windows_runtime(out):
     shutil.copy2(manifest, out / "tbo/setup/runtime-manifest.json")
 
 
+def take_jiren_voice(out):
+    target = out / "tbo" / "audio" / "jiren"
+    target.mkdir(parents=True, exist_ok=True)
+    for language in ("english", "japanese", "spanish"):
+        name = language + ".adx"
+        shutil.copy2(ROOT / "port" / "assets" / "jiren-voice" / name, target / name)
+
+
+def take_goku_costumes(out):
+    source = ROOT / "port" / "assets" / "goku-costumes"
+    target = out / "tbo" / "goku-costumes"
+    target.mkdir(parents=True, exist_ok=True)
+    header = (ROOT / "port/include/bt4_goku_costumes.h").read_text(encoding="utf-8")
+    count = int(next(line.split()[-1] for line in header.splitlines()
+                     if line.startswith("#define BT4_GOKU_COSTUME_FILE_COUNT ")))
+    capacity = int(next(line.split()[-1] for line in header.splitlines()
+                        if line.startswith("#define BT4_WARDROBE_MODEL_CAPACITY ")), 0)
+    for index in range(count):
+        filename = f"{index:02d}.bin"
+        model = source / filename
+        padded_size = (model.stat().st_size + 2047) // 2048 * 2048
+        if padded_size > capacity:
+            raise ValueError(f"{model} requires {padded_size} bytes, model buffer holds {capacity}")
+        shutil.copy2(model, target / filename)
+
+
+def take_emote_audio(out):
+    target = out / "tbo" / "emote-audio"
+    target.mkdir(parents=True, exist_ok=True)
+    source = ROOT / "port" / "assets" / "emote-audio"
+    for clip in source.glob("[0-9][0-9].mp3"):
+        shutil.copy2(clip, target / clip.name)
+    shutil.copy2(source / "celebrate-me.wav", target / "celebrate-me.wav")
+
+
+def take_title_event(out):
+    if not (out / "tbo/ui/fukkatsu_title.png").is_file():
+        return
+    for actor in ("beerus", "vegeta", "frieza", "goku"):
+        artwork = out / f"tbo/ui/fukkatsu_{actor}.png"
+        if not artwork.is_file():
+            raise FileNotFoundError(f"Missing title event artwork: {artwork}")
+    source = ROOT / "port/tbo/audio/fukkatsu"
+    tracks = ["ost.mp3"] + [f"{language}-{cue}.wav"
+                            for language in ("english", "spanish", "japanese")
+                            for cue in ("greeting", "confirm")]
+    for track in tracks:
+        if not (source / track).is_file():
+            raise FileNotFoundError(f"Missing title event audio: {source / track}")
+    dest = out / "tbo/audio/fukkatsu"
+    dest.mkdir(parents=True, exist_ok=True)
+    for track in tracks:
+        shutil.copy2(source / track, dest / track)
+
+
 def main_win():
     """BT3_CC=win64: bt3.exe (cross-built or built in MSYS2), BT4decomp-setup.exe (port/setup/build.sh win), SDL3.dll."""
     import toolchain
@@ -264,7 +329,9 @@ def main_win():
     take_program(exe, out)
     take_lang(out)
     take_translations(out)
+    take_workshop_config(out)
     shutil.copy2(ROOT / "port/release/BT4_VERSION.txt", out / "BT4_VERSION.txt")
+    shutil.copy2(ROOT / "recomplauncher.json", out / "recomplauncher.json")
     shutil.copy2(setup, out / "BT4decomp-setup.exe")
     shutil.copy2(dll, out / "SDL3.dll")
     (out / "README.txt").write_text(WIN_README.replace("\n", "\r\n"))
@@ -284,6 +351,10 @@ def main_win():
 
     take_fonts(out, lic)
     take_tbo_art(out, lic)
+    take_jiren_voice(out)
+    take_title_event(out)
+    take_goku_costumes(out)
+    take_emote_audio(out)
     (out / "textures").mkdir()
     (out / "textures/README.txt").write_text(TEXTURES_NOTE.replace("\n", "\r\n"))
     for kind, note in (("stages", STAGES_NOTE), ("songs", SONGS_NOTE), ("mods", MODS_NOTE)):
@@ -317,6 +388,7 @@ def main():
     take_program(exe, OUT)
     take_lang(OUT)
     take_translations(OUT)
+    take_workshop_config(OUT)
     shutil.copy2(ROOT / "port/release/BT4_VERSION.txt", OUT / "BT4_VERSION.txt")
     shutil.copy2(setup, OUT / "BT4decomp-setup")
     (OUT / "lib").mkdir()
@@ -339,6 +411,7 @@ def main():
 
     take_fonts(OUT, lic)
     take_tbo_art(OUT, lic)
+    take_emote_audio(OUT)
     (OUT / "textures").mkdir()
     (OUT / "textures/README.txt").write_text(TEXTURES_NOTE)
     for kind, note in (("stages", STAGES_NOTE), ("songs", SONGS_NOTE), ("mods", MODS_NOTE)):

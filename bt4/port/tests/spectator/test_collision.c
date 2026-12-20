@@ -29,6 +29,10 @@ int main(void) {
     assert(fabsf(SpecCamera_StageRay(from,to)-.5f)<.001f);
     assert(fabsf(SpecCamera_StageRay(to,from)-.5f)<.001f);
     SpecCamera_AvoidStage(&eye,&previous);assert(eye.z<0);
+    Vec4 edgeFrom={.85f,0,-3,1},edgeEye={.85f,0,3,1};
+    assert(SpecCamera_StageRay((float*)&edgeFrom,(float*)&edgeEye)==1);
+    SpecCamera_AvoidStage(&edgeEye,&edgeFrom);assert(edgeEye.z<0);
+    puts("PASS: camera corner stopped at triangle when center ray missed");
     assert(!memcmp(saved,storage,sizeof(saved)) && zone->mark==0 && battle.flags==0);
     poly->flags=0x08000000;assert(SpecCamera_StageRay(from,to)==1);poly->flags=0;
     zone->mesh=0;zone->recCount=1;zone->recs=record;record->mesh=mesh;stage.objectCount=1;stage.objects=&object;
