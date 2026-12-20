@@ -25,26 +25,38 @@ sealed interface UpdateState {
  */
 object AppUpdates {
     suspend fun check(currentName: String, currentCode: Int): UpdateInfo? {
-        val releases = JSONArray(Net.getText("https://api.github.com/repos/$REPO/releases?per_page=30"))
         val dev = currentName.contains("-dev")
         var best: UpdateInfo? = null
         var bestV: List<Int>? = null
-        for (i in 0 until releases.length()) {
-            val r = releases.getJSONObject(i)
-            if (r.optBoolean("draft")) continue
-            val tag = r.optString("tag_name")
-            val (apkUrl, size) = apkAsset(r) ?: continue
-            if (dev) {
-                if (tag != "android-nightly") continue
-                val run = Regex("""dev\.(\d+)""").find(r.optString("body"))?.groupValues?.get(1)?.toIntOrNull() ?: return null
-                return if (run > currentCode) UpdateInfo("0.0.0-dev.$run", "", apkUrl, size, true) else null
+        val apiReleases = runCatching {
+            JSONArray(Net.getText("https://api.github.com/repos/$REPO/releases?per_page=30"))
+        }.getOrNull()
+        if (apiReleases != null) {
+            for (i in 0 until apiReleases.length()) {
+                val r = apiReleases.getJSONObject(i)
+                if (r.optBoolean("draft")) continue
+                val tag = r.optString("tag_name")
+                val (apkUrl, size) = apkAsset(r) ?: continue
+                if (dev) {
+                    if (tag != "android-nightly") continue
+                    val run = Regex("""dev\.(\d+)""").find(r.optString("body"))?.groupValues?.get(1)?.toIntOrNull() ?: return null
+                    return if (run > currentCode) UpdateInfo("0.0.0-dev.$run", "", apkUrl, size, true) else null
+                }
+                if (!tag.startsWith("android-v") || r.optBoolean("prerelease")) continue
+                val v = parse(tag.removePrefix("android-v")) ?: continue
+                if (bestV == null || compare(v, bestV) > 0) {
+                    bestV = v
+                    best = UpdateInfo(tag.removePrefix("android-v"), r.optString("body").trim().take(8000), apkUrl, size, false)
+                }
             }
-            if (!tag.startsWith("android-v") || r.optBoolean("prerelease")) continue
-            val v = parse(tag.removePrefix("android-v")) ?: continue
-            if (bestV == null || compare(v, bestV) > 0) {
-                bestV = v
-                best = UpdateInfo(tag.removePrefix("android-v"), r.optString("body").trim().take(8000), apkUrl, size, false)
-            }
+        } else if (!dev) {
+            // Rate-limit safe fallback when api.github.com returns HTTP 403/429 (common on mobile CGNAT IPs):
+            // resolve github.com/<repo>/releases/latest redirect and scrape expanded_assets for the APK URL.
+            val fallback = checkViaWebFallback() ?: return null
+            best = fallback
+            bestV = parse(fallback.version) ?: return null
+        } else {
+            return null
         }
         val mine = parse(currentName) ?: listOf(0)
         // (and its code, which follows the name as in build.gradle.kts, above the one installed: an older build
@@ -60,6 +72,17 @@ object AppUpdates {
         if (file.isNotBlank()) return found.copy(notes = file)
         return found
     }
+
+    private suspend fun checkViaWebFallback(): UpdateInfo? = runCatching {
+        val html = Net.getText("https://github.com/$REPO/releases/latest")
+        val tagMatch = Regex("""/$REPO/releases/tag/(android-v[0-9]+(?:\.[0-9]+)*)""").find(html) ?: return@runCatching null
+        val tag = tagMatch.groupValues[1]
+        val version = tag.removePrefix("android-v")
+        val assetsHtml = Net.getText("https://github.com/$REPO/releases/expanded_assets/$tag")
+        val apkMatch = Regex("""href="(/${Regex.escape(REPO)}/releases/download/${Regex.escape(tag)}/[^"]+\.apk)"""").find(assetsHtml)
+            ?: return@runCatching null
+        UpdateInfo(version, "", "https://github.com${apkMatch.groupValues[1]}", -1L, false)
+    }.getOrNull()
 
     private fun apkAsset(r: JSONObject): Pair<String, Long>? {
         val assets = r.optJSONArray("assets") ?: return null

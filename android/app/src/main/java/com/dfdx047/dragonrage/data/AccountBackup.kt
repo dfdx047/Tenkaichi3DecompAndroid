@@ -30,6 +30,7 @@ import javax.crypto.spec.SecretKeySpec
 object AccountBackup {
     private const val BT4_ACCOUNT = "bt4_profile_account.txt"
     private const val BT3_ACCOUNT = "dragonnet-device.txt"
+    private const val BT3_COMMUNITY_ACCOUNT = "bt3-community-private.txt"
     private const val NAMES_FILE = "account_names.json"
     private const val PBKDF2_ITERS = 120_000
 
@@ -71,6 +72,7 @@ object AccountBackup {
             val internalDir = context.filesDir
             mirrorPair(File(internalDir, BT4_ACCOUNT), File(base, "bt4/$BT4_ACCOUNT"))
             mirrorPair(File(internalDir, BT3_ACCOUNT), File(base, "gamedata/$BT3_ACCOUNT"))
+            mirrorPair(File(internalDir, BT3_COMMUNITY_ACCOUNT), File(base, "gamedata/$BT3_COMMUNITY_ACCOUNT"))
 
             val namesFile = File(internalDir, NAMES_FILE)
             val bt3NameFile = File(base, "online_name.txt")
@@ -116,8 +118,10 @@ object AccountBackup {
             put("exported_at", System.currentTimeMillis())
             val bt4 = readTrimmed(File(internalDir, BT4_ACCOUNT))
             val bt3 = readTrimmed(File(internalDir, BT3_ACCOUNT))
+            val bt3Community = readTrimmed(File(internalDir, BT3_COMMUNITY_ACCOUNT))
             if (bt4.isNotEmpty()) put("bt4_account", bt4)
             if (bt3.isNotEmpty()) put("bt3_account", bt3)
+            if (bt3Community.isNotEmpty()) put("bt3_community_account", bt3Community)
             val bt3Name = readTrimmed(File(base, "online_name.txt"))
             val bt4Name = readTrimmed(File(base, "bt4/online_name.txt"))
             val bt2Name = readTrimmed(File(base, "bt2/user/online_name"))
@@ -125,7 +129,7 @@ object AccountBackup {
             if (bt4Name.isNotEmpty()) put("bt4_name", bt4Name)
             if (bt2Name.isNotEmpty()) put("bt2_name", bt2Name)
         }
-        if (inner.optString("bt4_account").isEmpty() && inner.optString("bt3_account").isEmpty()) {
+        if (inner.optString("bt4_account").isEmpty() && inner.optString("bt3_account").isEmpty() && inner.optString("bt3_community_account").isEmpty()) {
             throw IllegalStateException("No online account found to export yet")
         }
         val plain = inner.toString().toByteArray(Charsets.UTF_8)
@@ -207,6 +211,12 @@ object AccountBackup {
         if (bt3.isNotEmpty()) {
             writeAtomic(File(internalDir, BT3_ACCOUNT), bt3 + "\n")
             writeAtomic(File(base, "gamedata/$BT3_ACCOUNT"), bt3 + "\n")
+            restored++
+        }
+        val bt3Community = inner.optString("bt3_community_account", "").trim()
+        if (bt3Community.isNotEmpty()) {
+            writeAtomic(File(internalDir, BT3_COMMUNITY_ACCOUNT), bt3Community + "\n")
+            writeAtomic(File(base, "gamedata/$BT3_COMMUNITY_ACCOUNT"), bt3Community + "\n")
             restored++
         }
         val bt3Name = inner.optString("bt3_name", "").trim()

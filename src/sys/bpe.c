@@ -18,12 +18,24 @@ void *Bpe_Decode(void *src, void *dst, s32 *rawSize) {
     s32 hi;
     void *buf;
 
+    if (src == NULL) {
+        if (rawSize != NULL) {
+            *rawSize = 0;
+        }
+        return dst;
+    }
     size = *(s32 *)src;
     src = (s32 *)src + 1;
     packSize = *(s32 *)src;
     src = (s32 *)src + 1;
     if (rawSize != NULL) {
         *rawSize = size;
+    }
+    if (size <= 0 || size > 64 * 1024 * 1024 || packSize < 0 || packSize > 64 * 1024 * 1024) {
+        if (rawSize != NULL) {
+            *rawSize = 0;
+        }
+        return dst;
     }
     if (dst != NULL) {
         buf = dst;

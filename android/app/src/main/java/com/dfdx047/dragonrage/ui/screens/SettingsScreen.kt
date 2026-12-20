@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
@@ -18,8 +19,10 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -74,8 +77,10 @@ import kotlin.math.roundToInt
 @Composable
 fun GraphicsScreen(vm: AppViewModel) {
     val s by vm.engineSettings.collectAsStateWithLifecycle()
+    val gpu by vm.gpuName.collectAsStateWithLifecycle()
     fun get(k: String, d: Int) = s[k] ?: d
     val bt3 = vm.game == Game.BT3
+    val activePreset = GpuProfiles.activePreset(gpu, s)
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -102,7 +107,9 @@ fun GraphicsScreen(vm: AppViewModel) {
                     lt("Balanced", "Equilibrado", "Equilibrado") to 2,
                     lt("Quality", "Qualidade", "Calidad") to 3,
                 ),
-                selected = -1,
+                selected = activePreset,
+                exact = true,
+                showCheck = true,
                 onSelect = { idx ->
                     val preset = when (idx) {
                         1 -> GpuProfiles.Preset.ULTRA_LITE
@@ -113,6 +120,69 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.applyGraphicsPreset(preset)
                 },
             )
+        }
+
+        SectionCard(stringResource(R.string.zerofg_title), Icons.Rounded.Speed, accent = Dbz.KiBlue) {
+            val curFg = get(EngineSettings.ZERO_FG, 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 }
+            Text(stringResource(R.string.zerofg_mult_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(stringResource(R.string.off) to 0, "2x (60)" to 2, "3x (90)" to 3, "4x (120)" to 4),
+                selected = curFg,
+                exact = true,
+                onSelect = {
+                    vm.setting(EngineSettings.ZERO_FG, it)
+                    if (it > 0) vm.setting(EngineSettings.INTERP, 0)
+                },
+            )
+            Text(stringResource(R.string.zerofg_profile_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.zerofg_prof_perf) to 0,
+                    stringResource(R.string.zerofg_prof_bal) to 1,
+                    stringResource(R.string.zerofg_prof_qual) to 2,
+                ),
+                selected = get(EngineSettings.ZERO_FG_PROFILE, 1).coerceIn(0, 2),
+                exact = true,
+                onSelect = { vm.setting(EngineSettings.ZERO_FG_PROFILE, it) },
+            )
+            Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            val curInterp = get(EngineSettings.INTERP, 0).coerceIn(0, 3)
+            Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(stringResource(R.string.off) to 0, "60 FPS" to 1, "120 FPS" to 2, "240 FPS" to 3),
+                selected = curInterp,
+                exact = true,
+                onSelect = {
+                    vm.setting(EngineSettings.INTERP, it)
+                    if (it > 0) vm.setting(EngineSettings.ZERO_FG, 0)
+                },
+            )
+            Hint(stringResource(R.string.help_interp), stringResource(R.string.fps60))
+        }
+
+        SectionCard(stringResource(R.string.camera_visual_title), Icons.Rounded.Videocam, accent = Dbz.SaiyanGold) {
+            Text(stringResource(R.string.camera_style_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.camera_original) to 0,
+                    stringResource(R.string.camera_sz) to 1,
+                ),
+                selected = get(EngineSettings.CAMERA_STYLE, 0).coerceIn(0, 1),
+                exact = true,
+                onSelect = { vm.setting(EngineSettings.CAMERA_STYLE, it) },
+            )
+            Hint(stringResource(R.string.camera_style_hint), stringResource(R.string.camera_style_title))
+            if (bt3) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ToggleRow(
+                    stringResource(R.string.stage_select_new),
+                    stringResource(R.string.stage_select_new_text),
+                    get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
+                ) {
+                    vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
+                }
+            }
         }
 
         SectionCard(stringResource(R.string.video), Icons.Rounded.Tv) {
@@ -159,13 +229,13 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onSelect = { vm.setting(EngineSettings.ORIENTATION, it) },
             )
             Hint(stringResource(R.string.help_orientation), stringResource(R.string.orientation))
-            ToggleRow(stringResource(R.string.show_fps), stringResource(R.string.show_fps_text), get(EngineSettings.METER, 0) != 0) {
-                vm.setting(EngineSettings.METER, if (it) 1 else 0)
-            }
+        }
+
+        com.dfdx047.dragonrage.ui.components.LauncherPerfMeterCard { on ->
+            vm.setting(EngineSettings.METER, if (on) 1 else 0)
         }
 
         SectionCard(stringResource(R.string.performance), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.secondary) {
-            val gpu by vm.gpuName.collectAsStateWithLifecycle()
             val choice = get(EngineSettings.RENDERER, Renderer.AUTO).coerceIn(0, 2)
             Text(stringResource(R.string.renderer), style = MaterialTheme.typography.titleSmall)
             ChipRow(
@@ -193,20 +263,9 @@ fun GraphicsScreen(vm: AppViewModel) {
             ToggleRow(stringResource(R.string.lite), stringResource(R.string.help_lite), get(EngineSettings.LITE, 0) != 0) {
                 vm.setLite(it)
             }
-            Text(stringResource(R.string.fps60), style = MaterialTheme.typography.titleSmall)
-            ChipRow(
-                options = listOf(stringResource(R.string.off) to 0, "60" to 1, "120" to 2, "240" to 3),
-                selected = get(EngineSettings.INTERP, 0).coerceIn(0, 3),
-                onSelect = { vm.setting(EngineSettings.INTERP, it) },
-            )
-            Hint(stringResource(R.string.help_interp), stringResource(R.string.fps60))
-            Text(stringResource(R.string.zerofg_title), style = MaterialTheme.typography.titleSmall)
-            ChipRow(
-                options = listOf(stringResource(R.string.off) to 0, "2x" to 2, "3x" to 3, "4x" to 4),
-                selected = get(EngineSettings.ZERO_FG, 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 },
-                onSelect = { vm.setting(EngineSettings.ZERO_FG, it) },
-            )
-            Hint(stringResource(R.string.zerofg_text), stringResource(R.string.zerofg_title))
+            ToggleRow(stringResource(R.string.frame_skip), stringResource(R.string.frame_skip_text), get(EngineSettings.FRAME_SKIP, 1) != 0) {
+                vm.setting(EngineSettings.FRAME_SKIP, if (it) 1 else 0)
+            }
             ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.help_frag_depth), get(EngineSettings.FRAG_DEPTH, 1) != 0) {
                 vm.setting(EngineSettings.FRAG_DEPTH, if (it) 1 else 0)
             }
@@ -239,6 +298,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 Triple(4, R.string.fx_depth, R.string.fx_depth_text),
                 Triple(8, R.string.fx_glow, R.string.fx_glow_text),
                 Triple(16, R.string.fx_blur, R.string.fx_blur_text),
+                Triple(32, R.string.fx_motion, R.string.fx_motion_text),
             ).forEach { (bit, title, sub) ->
                 ToggleRow(stringResource(title), stringResource(sub), fxOff and bit == 0) { on ->
                     vm.setting(EngineSettings.FX_OFF, if (on) fxOff and bit.inv() else fxOff or bit)
@@ -246,24 +306,6 @@ fun GraphicsScreen(vm: AppViewModel) {
             }
             val glow = get(EngineSettings.GLOW, EngineSettings.GLOW_DEFAULT)
             StepSlider(stringResource(R.string.glow_strength), { "${it * 10}%" }, glow / 10, 0..20) { vm.setting(EngineSettings.GLOW, it * 10) }
-        }
-
-        if (bt3 || vm.game == com.dfdx047.dragonrage.data.Game.BT4) { // (the new select: BT3 and the Tag Team; BT4's own, select_classic in its bt4/ settings)
-            SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
-                val bt4 = vm.game == com.dfdx047.dragonrage.data.Game.BT4
-                SelectStylePicker(get(EngineSettings.SELECT_CLASSIC, 0) != 0, { vm.setting(EngineSettings.SELECT_CLASSIC, if (it) 1 else 0) }, bt4 = bt4)
-                Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
-                if (!bt4) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    ToggleRow(
-                        stringResource(R.string.stage_select_new),
-                        stringResource(R.string.stage_select_new_text),
-                        get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
-                    ) {
-                        vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
-                    }
-                }
-            }
         }
     }
 }
@@ -358,6 +400,14 @@ private fun AboutCard(vm: AppViewModel) {
                 Text(stringResource(R.string.check_updates))
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = vm::reopenOnboarding) {
+                Text(stringResource(R.string.onboarding_reopen_btn))
+            }
+            OutlinedButton(onClick = vm::testUpdateNotification) {
+                Text(stringResource(R.string.notif_update_test_btn))
+            }
+        }
         var licences by remember { mutableStateOf<List<String>?>(null) }
         val context = LocalContext.current
         TextButton(onClick = {
@@ -426,19 +476,35 @@ internal fun StepSlider(label: String, format: (Int) -> String, value: Int, rang
 }
 
 @Composable
-internal fun ChipRow(options: List<Pair<String, Int>>, selected: Int, onSelect: (Int) -> Unit) {
-    // the nearest option counts as selected (an aspect written by the engine may be in between)
-    val best = options.minByOrNull { kotlin.math.abs(it.second - selected) }?.second
+internal fun ChipRow(
+    options: List<Pair<String, Int>>,
+    selected: Int,
+    exact: Boolean = false,
+    showCheck: Boolean = false,
+    onSelect: (Int) -> Unit,
+) {
+    // Unless exact=true, the nearest option counts as selected (an aspect written by the engine may be in between).
+    val best = if (exact) selected else options.minByOrNull { kotlin.math.abs(it.second - selected) }?.second
     val ctx = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         options.forEach { (label, v) ->
+            val isSelected = v == best
             FilterChip(
-                selected = v == best,
+                selected = isSelected,
                 onClick = {
                     LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
                     onSelect(v)
                 },
                 label = { Text(label) },
+                leadingIcon = if (showCheck && isSelected) {
+                    { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                } else null,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = scheme.primary,
+                    selectedLabelColor = scheme.onPrimary,
+                    selectedLeadingIconColor = scheme.onPrimary,
+                ),
                 modifier = Modifier.gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
             )
         }

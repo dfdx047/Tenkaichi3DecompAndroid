@@ -100,12 +100,35 @@ return {
 
     on_camera = function(cam, game)
         local c = sides[cam.side]
+        local camStyle = (bt3.app_setting and bt3.app_setting("camera_style", 0)) or 0
+        if camStyle == 0 then
+            -- Original PS2 camera (unless user explicitly customized sliders inside the mod menu)
+            local d0, h0, z0 = bt3.setting("distance") or 0, bt3.setting("height") or 0, bt3.setting("zoom") or 100
+            if d0 == 0 and h0 == 0 and z0 == 100 then
+                reset(c)
+                return
+            end
+        end
         if cam.cut then
             reset(c)
             return
         end
-        local lag, tilt, react = bt3.setting("lag"), bt3.setting("tilt"), bt3.setting("react")
-        local dist_set, height_set = bt3.setting("distance"), bt3.setting("height")
+        local lag, tilt, react
+        local dist_set, height_set, zoom_set
+        if camStyle == 1 then
+            -- Sparking! ZERO wider battle camera: pulled back (+36%), slightly elevated (+14%), wider FOV (88%),
+            -- smooth dynamic inertia, stable lock-on re-aim, ground/stage anti-clipping, and full special/ultimate cut preservation.
+            lag = 30
+            tilt = 40
+            react = 55
+            dist_set = 36
+            height_set = 14
+            zoom_set = 88
+        else
+            lag, tilt, react = bt3.setting("lag"), bt3.setting("tilt"), bt3.setting("react")
+            dist_set, height_set = bt3.setting("distance"), bt3.setting("height")
+            zoom_set = bt3.setting("zoom") or 100
+        end
         local pos, rot, target = v3(cam.pos), v3(cam.rot), v3(cam.target)
         c.clock = (c.clock or 0) + 1
 
@@ -132,8 +155,16 @@ return {
             local before = view_dir(pos, rot, target)
             local wrot = { rot[1], rot[2], rot[3] }
             local scale = 1 + dist_set / 100
+            if camStyle == 1 and dist > 0.001 then
+                -- Cap extra pull-back so ultra-far lock-on angles never clip outside stage walls
+                local maxScale = (dist + 140.0) / dist
+                if scale > maxScale then scale = maxScale end
+            end
             for i = 1, 3 do want[i] = target[i] + d[i] * scale end
-            want[2] = want[2] - dist * (height_set / 100) * 0.6
+            want[2] = want[2] - dist * (height_set / 100) * 0.55
+            -- Ground/stage floor protection (+Y is down in BT3/BT4): never dip below the original camera's floor height
+            local floorY = math.min(pos[2], target[2]) + 1.2
+            if want[2] > floorY then want[2] = floorY end
             if dist_set ~= 0 or height_set ~= 0 then reaim(want, wrot, target, before[2]) end
             rot[1] = wrot[1]
         end
@@ -188,6 +219,6 @@ return {
         end
         cam.pos.x, cam.pos.y, cam.pos.z = out[1], out[2], out[3]
         cam.rot.x, cam.rot.y, cam.rot.z = orot[1], orot[2], orot[3]
-        cam.zoom = bt3.setting("zoom") / 100
+        cam.zoom = zoom_set / 100
     end,
 }

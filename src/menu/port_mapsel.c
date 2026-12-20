@@ -74,7 +74,7 @@ void PortMapSel_Begin(s32 allow) {
     extern int Port_Setting(const char *name, int def);
     const char *env = getenv("BT3_SELECT_CLASSIC");
 
-    sOn = allow && !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
+    sOn = allow && (env != NULL ? atoi(env) : Port_Setting("select_classic", 0)) != 1;
     sMapPhase = 0;
 }
 

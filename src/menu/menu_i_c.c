@@ -92,6 +92,15 @@ void Logo_Show(u32 *pack, s32 section, s32 frames, s32 fade, s32 skip, s32 inBla
                 LOGO_FADE_OUT(outBlack, fade);
             }
         }
+#ifdef PORT
+        {
+            extern s32 Port_MenuTap(u32 out);
+            static s32 at[2];
+            if (Port_MenuTap((u32)at)) {
+                gPad[0].gamePressed |= PADG_START;
+            }
+        }
+#endif
         switch (skip) {
         case LOGO_SKIP_ANY:
             if (gPad[0].gamePressed & (PADG_START | PADG_CROSS)) {

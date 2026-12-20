@@ -1,3 +1,88 @@
+# Dragon Rage 1.2.0
+
+**Grande atualização de qualidade de vida, desempenho e recursos — para os três jogos nativos (Budokai Tenkaichi 3, 4 e 2) no Android arm64.**
+Instala por cima da 1.1.x, 1.0.x, 0.9.0 e 0.8.x sem desinstalar: todos os saves, ajustes, controles, mods e jogos importados continuam intactos.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/rebuild_hud_perf_bt3.jpg" alt="HUD BT3 Rebuild e novo Medidor de Desempenho Unificado Arrastável no Dragon Rage 1.2.0" width="96%">
+</p>
+
+Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
+- **Budokai Tenkaichi 3**: disco americano, `SLUS-21678`.
+- **Budokai Tenkaichi 4**: mod da Team BT4, **Beta 14 Rev2**, em **inglês ou espanhol** (`SLUS-219.78`).
+- **Budokai Tenkaichi 2**: disco americano, `SLUS-21441`.
+
+---
+
+## Extrator Nativo ARM64 NEON para Texturas HD (`.rar`, `.zip`, `.zip.001 + .002`) & Botão Apagar Tudo
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/textures_neon_progress.jpg" alt="Extrator nativo ARM64 NEON com retomada automática no BT4" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/textures_bt4_delete_all.jpg" alt="Aba Texturas com espaço disponível e botão Apagar todas as texturas" width="49%">
+</p>
+
+- **Novo extrator nativo em C++ (`libtexfast.so`) com ARM64 NEON + CRC32 IEEE 802.3 em hardware + multi-thread**: acelera drasticamente a extração de pacotes pesados de texturas HD no celular (mais de **300 MB/s** na descompressão no Snapdragon 865).
+- **Suporte nativo direto a `.rar` (RAR4 e RAR5) e Split-ZIP (`.zip.001 + .zip.002`)**: o pack oficial de texturas HD do **BT3 (`.rar`, 18.704 texturas)** e o pack em 2 partes do **BT4 (`BT4-HD-Light-v1.0.zip.001 + .002`, 48.739 texturas)** agora são importados diretamente pelo app sem precisar extrair fora.
+- **Retomada automática à prova de falhas + validação final de integridade**: gravação atômica (`.part → rename`) para nunca corromper arquivos se você sair no meio. Ao reimportar, pula instantaneamente os arquivos já íntegros (tamanho + cabeçalho `DDS`/`PNG`), extrai/repara apenas o que faltou e valida tudo antes de concluir.
+- **Novo botão "Apagar todas as texturas"** no topo da aba **Texturas** (BT3 e BT4), exibindo o espaço total ocupado e removendo com 1 confirmação todos os packs instalados, extrações incompletas e cache temporário.
+- **Layout reorganizado**: **Armazenamento disponível** no topo → chave **Usar packs de texturas** logo abaixo → download direto + guia claro explicando como selecionar as duas partes (`.001` + `.002`) no BT4 (removidos botões confusos antigos de URL manual).
+
+## Medidor de Desempenho / FPS Unificado, Personalizável, Arrastável & Tematizado (BT3, BT4 e BT2)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/perf_overlay_bt4_synced.jpg" alt="Medidor de Desempenho no tema Azul SSB / Violeta do BT4" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/perf_drawer_bt4.jpg" alt="Toggles individuais do Medidor de Desempenho no menu in-game do BT4" width="49%">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/perf_settings_bt2.jpg" alt="Personalização global do Medidor de Desempenho na launcher do BT2" width="66%">
+</p>
+
+- **Totalmente personalizável** com chaves individuais para ligar ou desligar cada métrica: **FPS e velocidade (%)**, **Uso da CPU (%)**, **Temperatura da CPU (°C)**, **Uso da GPU (%)**, **Temperatura da GPU (°C)**, **Nível da bateria (%)** e **Temperatura da bateria (°C)**.
+- **Arrastável para qualquer lado da tela** durante o jogo (com botão de **Resetar posição** na launcher e no menu in-game).
+- **Sincronização global em tempo real entre os 3 jogos (BT3, BT4 e BT2) e a Launcher**: alterar qualquer métrica ou mover a posição no menu in-game atualiza automaticamente a configuração global da launcher e dos outros dois jogos.
+- **Segue o tema da Launcher automaticamente**: adapta cores e contraste tanto para o **tema padrão de cada jogo** (Laranja/Ouro no BT3, Ciano SSB/Violeta no BT4, Verde Scouter no BT2 — claro ou escuro) quanto para o **Material You** dinâmico (Android 12+).
+
+## Status Real do Servidor Online + Jogadores Online (BT3, BT4 e BT2) & CrossPlay
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/online_status_bt3.jpg" alt="Status online ao vivo na tela inicial do BT3" width="32%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/online_status_bt4.jpg" alt="Status online ao vivo e jogadores online no BT4" width="32%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/online_status_bt2.jpg" alt="Status online global ao vivo na tela inicial do BT2" width="32%">
+</p>
+
+- **Indicador visual ao vivo na tela inicial dos 3 jogos** (**`SERVIDOR ONLINE`** em verde / **`SERVIDOR OFFLINE`** em vermelho) exibindo o **total global de jogadores online** nas filas/salas.
+- **CrossPlay PC ↔ Android** no BT3 e BT4 com tradução completa PT-BR/ES, prevenção de crash de rollback/desync na seleção 3D contra o PC e **failover imediato** no Dragon Net.
+- **Novas telas Online**: **Tenkaichi Budokai Online (TBO)** renovado no BT3 (fundo Ninho do Tempo) e **BT4 Online** redesenhado (Planeta Vegeta + animação contínua do Bardock + Perfil clean traduzido em PT-BR/ES).
+
+## Novas Barras de Vida, Seleção de Personagens Rebuild & Seleção de Mapas Cinema
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/hud_selector_launcher.jpg" alt="Seletor visual de estilo de barra de vida e seleção de personagens na launcher" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/rebuild_charsel_costume.jpg" alt="Seleção de personagens Rebuild com painel de Trajes sem cobrir o lutador 3D" width="49%">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/stagesel_cinema.jpg" alt="Seleção de Mapas Cinema estável a 60 FPS sem flicker" width="66%">
+</p>
+
+- **Seletor visual de HUD na Launcher**: escolha livremente entre **Original (PS2)**, **Sparking! ZERO** (barras inclinadas com retratos alinhados) e **BT3 Rebuild** (timer hexagonal metálico, escala de Ki corrigida, efeitos de carga e indicador de progresso **SPARKING! / MAX POWER!**).
+- **Seleção de Personagens Rebuild corrigida e otimizada (BT3 e BT4)**: ícones em alta resolução, 60 FPS estáveis sem crashes ao alternar personagens e **painel de Trajes / Customização reposicionado** para nunca cobrir o personagem 3D enquanto você escolhe a roupa.
+- **Seleção de Mapas Cinema / Arena 3D corrigida**: cache de miniaturas ampliado (`4 → 8` slots) eliminando completamente travamentos ao rolar e ícones piscando/trocando sozinhos.
+- **Câmera Sparking! ZERO**, **ZeroFG v1.3** (com perfis **Desempenho / Equilibrado / Qualidade**) e **Movimento Suave (Interpolação 3D 60/120/240 FPS)** mantidos juntos como opções independentes no BT3, BT4 e BT2.
+
+## Sistema de Mods Completo no BT3 & BT4 + Scripts Oficiais (`lua_scripts/`) + Conversor de Música
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/mods_bt4_scripts.jpg" alt="Nova aba Mods independente no BT4 com guia de Scripts Lua e botão direto para o GitHub" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2/drivers_top_fallback.jpg" alt="Nova aba Drivers com driver ativo no topo e alerta real de fallback" width="49%">
+</p>
+
+- **Aba Mods agora disponível também no BT4** (logo abaixo de Texturas), totalmente independente do BT3, com suporte a **Personagens, Estágios, Músicas, Scripts Lua e Arquivos**.
+- **Pasta oficial [`lua_scripts/`](https://github.com/dfdx047/Tenkaichi3DecompAndroid/tree/main/lua_scripts) no GitHub + botão de download direto** na aba **Scripts** + guias explicativos em todas as telas de Mods (adaptados para horizontal e vertical) + carregamento nativo de PNG em scripts no Android.
+- **Conversor de músicas embutido (`.mp3`, `.wav`, `.m4a`, `.opus`, `.flac` → CRI ADX)** para instalar trilhas personalizadas direto pelo celular sem som de bipe.
+
+## Drivers, Toque Nativo nos Menus, RetroAchievements & Onboarding
+- **Aba Drivers melhorada**: **Driver ativo** e **Drivers baixados** movidos para o topo, **instalação automática ao terminar o download** (sem precisar apertar *Usar* depois) e **alerta automático de Fallback** avisando na hora se o driver escolhido não assumiu a GPU.
+- **Toque nativo direto nos menus** (BT3 e BT4) com botão **Voltar** no canto superior direito (visível somente nos menus, sem tampar a legenda do controle).
+- **RetroAchievements** (aba **Conquistas** + banner dourado in-game com efeito sonoro), **Onboarding interativo** com detecção Snapdragon vs Mali e notificação Android de atualizações.
+- **Verificador de ISO** e correções de estabilidade/desempenho de GPU (VRAM, stencil, Vulkan fallback e correção de regressão em aparelhos intermediários/entrada como Mi A3 e Snapdragon 865).
+
+---
+
 # Dragon Rage 1.1.0
 
 **Maior atualização do Dragon Rage até hoje — para os três jogos nativos (Budokai Tenkaichi 3, 4 e 2) no Android arm64.**
@@ -22,7 +107,7 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
   - **7 efeitos sonoros característicos de Dragon Ball**: bip digital do **Scouter** ao navegar, trava do Scouter + impacto de **Ki** ao confirmar, **Z-Vanish (teleporte)** ao voltar, **Z-Dash** ao trocar de aba, **faísca elétrica Super Saiyajin** nos botões, brilho místico da **Esfera do Dragão** e **ignição de Aura / Ki** ao iniciar o jogo.
   - Volume e mudo independentes para música e efeitos, pausando automaticamente ao abrir um jogo ou ir para segundo plano.
 - **Suporte total e completo a controles físicos em toda a launcher** (todas as telas, abas, diálogos e submenus de BT3, BT4 e BT2):
-  - **D-Pad e Analógico Esquerdo** (com zona morta ajustável e repetição suave), **L1/R1** para trocar abas, **START** para abrir o jogo direto, **SELECT** para trocar de jogo, opção **Padrão (A/✕)** ou **Nintendo (B)** e barra minimalista de dicas de botões (Auto / PlayStation / Xbox / Nintendo).
+  - **D-Pad e Analógico Esquerdo** (com zona morta ajustável e repetição suave), **L1/R1** para trocar abas, **START** para abrir o jogo direto, **SELECT** para trocar de jogo, opção **Padrão (A/✕)** ou **Nintendo (B)** e **cápsula flutuante translúcida** de dicas de botões (Auto / PlayStation / Xbox / Nintendo) integrada ao visual da launcher sem cortar os cards.
   - Modos **Automático**, **Só Toque** ou **Só Controle** configuráveis em Controles, Ajustes ou no atalho rápido no topo da tela inicial.
 
 <p align="center">
@@ -36,7 +121,8 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
   <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.1/ingame_drawer_bt3_perf.jpg" alt="Novo menu lateral compacto do BT3 (Desempenho e ZeroFG)" width="49%">
 </p>
 
-- **Menu lateral minimalista e translúcido** com o tema de cada jogo (**laranja BT3, azul BT4 e verde Scouter BT2**), ocupando apenas uma faixa lateral sem tampar a luta inteira.
+- **Menu lateral minimalista e translúcido** com o tema de cada jogo (**laranja BT3, azul BT4 e verde Scouter BT2**), ocupando apenas uma faixa lateral sem tampar a luta inteira — agora com **controle total por controle físico e toque em modo automático** (tocar alterna na hora para toque; apertar botão ou mover o analógico ativa o foco, `L1/R1` troca abas, `◀/▶` ajusta sliders e `B/○` volta/fecha).
+- **Perfis gráficos rápidos com marcação visual (`✓`) e sincronização real** (**Auto / Ultra Leve / Equilibrado / Qualidade**) na launcher e no menu lateral in-game dos 3 jogos — ao escolher um perfil, o card fica destacado na cor do jogo e atualiza na hora resolução, renderizador e efeitos abaixo (incluindo **Desfoque de movimento** no BT3 e BT4).
 - **`START + SELECT` corrigido**: agora abre e fecha sempre o novo menu lateral compacto nos 3 jogos (o gatilho do menu ImGui antigo foi removido no Android).
 - Expandido com todas as configurações da launcher, legendas explicativas e selo **`Reiniciar`** (PT/EN/ES) nas opções que só valem ao reabrir o jogo.
 - **ZeroFG (geração de quadros 2x / 3x / 4x offline)** implementado e controlável ao vivo pelo menu in-game nos **3 jogos (BT3, BT4 e BT2)**, com troca automática de taxa de atualização (Hz) e desligamento automático no online.
@@ -49,24 +135,27 @@ Você precisa da sua própria imagem de disco (`.iso`) de cada jogo:
 </p>
 
 - Remapeamento completo de controle físico para **Player 1 e Player 2** (e P3/P4 no Tag Team do BT3/BT4) em **BT3, BT4 e BT2**, com nomes exatos das ações de PS2 adaptados para as diferenças do BT2, presets **PS2/Xbox** e **Nintendo**, zona morta independente, vibração e aplicação **em tempo real** sem reiniciar.
+- **Vistoria profunda e correções de controle físico + Analógico Esquerdo (BT3, BT4 e BT2)**: entrega direta de eventos de controles combinados (como Xbox / Odin 3), restauração imediata de foco da superfície de jogo e liberação de `START/SELECT`/hotkeys ao abrir ou fechar menus laterais, proteção anti-travamento de input (`600 ms`), reset automático dos assentos ao sair do **Tag Team** e navegação completa por **D-Pad e Analógico Esquerdo** no Menu Principal, Tag Team, Seleção de Personagens (1v1 e Equipes), Seleção de Mapas Scouter, Seleção de Música e Dragon Net Online.
+- **Correção definitiva de `L1, R1, L2 e R2` no online e gameplay (BT3, BT4 e BT2)**: limiar dos gatilhos `L2/R2` calibrado ao padrão XInput (`~12%`), leitura combinada de eixo analógico + botão digital `L2/R2` no Android nos 3 motores (eliminando toques rápidos perdidos em controles como Odin 3 / Xbox / Bluetooth), entrega direta de botões e gatilhos físicos ao SDL sem roubo de foco, correção da máscara `SOURCE_JOYSTICK` + reconexão instantânea (*hotplug*) no `SDLControllerManager`, liberação limpa de `L1/R1` no menu lateral e restauração de foco após o diálogo de sala do BT2 Online.
 - **Multiplayer local 2P nativo no BT2**: use 2 controles Bluetooth/USB ou ative **Segundo controle** para jogar P1 no toque + P2 no controle físico.
 - **Hotkeys determinísticas**: atalhos opcionais de botão único para **Menu Lateral**, **Contador de FPS**, **Acelerar Jogo (offline)**, **Ocultar/Mostrar Toque** e **Sair Rápido (2 toques)**.
 
 ## BT3 — Z Warriors, Seleção de Mapas Scouter, Tag Team & Mods
 - **Z Warriors (Editor de Guerreiros + Z Warriors Online)**: crie, customize, pinte e batalhe online com guerreiros criados, com nova tela de nome animada com o **Shin** (toque direto, botão `Aa` e teclado do celular), navegação por controle/toque sem repetição acidental e salvamento corrigido para mods com modelo cortado (como **Granola Mod**).
-- **Nova Seleção de Mapas Scouter** (no **1 contra 1** e na **Luta em Equipe**): abertura animada, mapa em movimento, coluna giratória, rastreador que trava no alvo e lista de músicas no Quadrado (substituindo o antigo `PortMapSel`).
-- **Novo Menu do Tag Team + 2 contra 2 na Partida Rápida**: agora sempre disponível direto no menu principal do BT3, com arena animada, Goku em filme, placas inclinadas, música *CAUTION!* e fila 2v2 no Dragon Net.
-- **Dragon Net renovado**: animações novas da tela do **Raditz** (cascata, brilho, contagem e entrada), nova página de perfil (Quadrado abre o ranking completo), pareamento por proximidade (perto primeiro) e timeout de 30s para rival pareado que não responde.
+- **Nova Seleção de Mapas Scouter** (no **1 contra 1** e na **Luta em Equipe**): abertura animada com **visor do Scouter e 35 cards em HD**, mapa em movimento, coluna giratória, rastreador que trava no alvo, navegação por D-Pad/Analógico Esquerdo e lista de músicas no Quadrado (substituindo o antigo `PortMapSel`).
+- **Novo Menu do Tag Team + 2 contra 2 na Partida Rápida**: agora sempre disponível direto no menu principal do BT3, com arena animada, Goku em filme, placas inclinadas, música *CAUTION!*, suporte completo a controles físicos em todas as telas do Tag Team e fila 2v2 no Dragon Net.
+- **Novo servidor Dragon Net (VPS dedicada + failover automático `VPS → A → B`)**: Partida Rápida, Salas por Código (com busca automática entre servidores), Lobbies e Espectador agora passam primeiro pela nova VPS (`dragonnetandroid.duckdns.org`), com fallback automático para os servidores A e B — refletido também no indicador de status da launcher.
+- **Novo servidor Ranqueada & Amistoso (`v6001`)**: identidade única assinada, **Ranqueada 3v3 / Melhor de 3 (BO3)**, tela de seleção com **31 bandeiras de países**, **Top 10 Mundial** com acesso direto pelo hub e layout corrigido (tabela + *"Sua posição"* separados da caixa de legenda inferior sem sobreposição), animações novas do **Raditz**, legendas descritivas completas nas **3 línguas (PT/EN/ES)** em todos os itens do Dragon Net Online (incluindo *Criar sala* e *Entrar com código* em português) e página de perfil renovada (`○` abre **Bandeira** e `□` abre o **Ranking Completo**, sem conflito de botões).
 - **Gerenciador de Mods 2 + Mods em Lua** (`Mods → Scripts`) com exemplos prontos (`modern_camera`, `modern_hud`, `modern_look`, `skill_list`), seguros no online, além de **Modo Foto/Captura**.
 
 ## BT4 — Nova Seleção 3D & Online Renovado
 - **Seleção de Personagens renovada**: novo visual em resolução nítida da tela com retratos grandes do disco, fumaça na entrada da luta, equipe agrupada em profundidade no *Ver equipe* e câmera mais próxima.
-- **BT4 Online atualizado**: novas telas do **Trunks**, radar na Partida Rápida, medalha compacta no canto superior direito (fechável com X), perfil com **10 conquistas**, últimas 10 lutas e lutadores mais usados, correção do bug de desconexão na revanche e ranqueada dessincronizada encerrando sem perda de pontos.
+- **BT4 Online atualizado + VPS dedicada para amistosos**: seletor de VPS com **failover automático após 3 falhas** nas partidas amistosas (mantendo a Ranqueada D20 dedicada), novas telas do **Trunks**, radar na Partida Rápida, medalha compacta no canto superior direito (fechável com X), perfil com **10 conquistas**, últimas 10 lutas e lutadores mais usados, correção do bug de desconexão na revanche e ranqueada dessincronizada encerrando sem perda de pontos.
 
 ## BT2 — Motor `BT2-Recomp` (`f04a804`), 21 Patches `paraLLEl-GS` & BT2 Online
 - **Motor atualizado com o `BT2-Recomp` do Oric (`f04a804`)** (mantendo FPU/VU0 estáveis) + **21 patches do `paraLLEl-GS`** + shaders nativos, iniciando direto da ISO com filmes em IDCT fiel ao PCSX2.
-- **BT2 Online corrigido**: a partida agora abre direto na **tela de Duelo sincronizada** nos dois aparelhos juntos (sem travar esperando no menu), com visão individual de cada jogador.
-- **8 novas opções integradas ao menu lateral compacto do BT2**: volume separado de **Vozes**, **Segundo controle**, **Choque de poderes por botões** (Quadrado e X), **Carregamento rápido**, **Começo rápido**, **Imagem mais cedo** (menor latência), **Contorno HD** e **Desfoque de distância leve**.
+- **BT2 Online no novo servidor Amistoso (`v6001`) + início sincronizado**: matchmaking unificado no novo servidor compartilhado com long-polling e a partida agora abre direto na **tela de Duelo sincronizada** nos dois aparelhos juntos (sem travar esperando no menu), com visão individual de cada jogador.
+- **8 novas opções integradas ao visual minimalista da launcher e ao menu lateral compacto do BT2** (sem menus sobrepostos nem cards duplicados): volume separado de **Vozes**, **Segundo controle** e **Choque de poderes por botões** (Quadrado e X, integrados ao card de controle físico), **Carregamento rápido**, **Começo rápido**, **Imagem mais cedo** (menor latência), **Contorno HD** e **Desfoque de distância leve**.
 
 ## Desempenho & Otimização para Aparelhos Fracos (30 FPS Estáveis)
 - **Perfil automático por nível de GPU na primeira abertura** + presets rápidos em 1 toque (**Auto / Ultra Leve / Equilibrado / Qualidade**) nos 3 jogos.

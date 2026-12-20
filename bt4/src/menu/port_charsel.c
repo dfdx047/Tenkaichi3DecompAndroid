@@ -92,10 +92,15 @@ extern void Sprite_DrawList(void *res, s32 x, s32 y, CsSprite *list);
 #define GS_CHIP_OFF 0x65
 
 #define CS_VIS_ROWS 6
+#define CS_RB_VIS_ROWS 8
+#define CS_MAX_VIS_ROWS 8
 #define CS_WAIT 10 /* frames the cursor rests on a fighter before its model is read */
 
 /* Host variables: what one machine shows (its own side, its timers) is not part of the game's state. */
-static PORT_HOST s32 sOn;       /* the new screen is in use */
+static PORT_HOST s32 sOn;       /* the new screen (or BT3 Rebuild) is in use */
+static PORT_HOST s32 sRebuild;  /* 1: faithful BT3 Rebuild character select (select_classic == 2) */
+static PORT_HOST s32 sRbChara[2], sRbCostume[2], sRbRow[2], sRbCol[2], sRbHas[2];
+static PORT_HOST char sRbName[2][128], sRbForm[2][128];
 static PORT_HOST s32 s3D;       /* with the viewer */
 static PORT_HOST s32 sTick;
 static PORT_HOST s32 sSplit;    /* two people choosing: the screen in two halves */
@@ -142,6 +147,37 @@ static PORT_HOST f32 sFormOf[2]; /* the list of forms: 0 closed, 1 open */
 static PORT_HOST s32 sFormCell[2]; /* the roster's cell that list is of */
 static PORT_HOST f32 sAlpha = 1.0f;
 static PORT_HOST f32 sShift;  /* what is drawn now is this far to the right */
+
+/* Direct native touchscreen hitboxes for BT4 character select (in 512 x 448 screen units, recorded each frame). */
+typedef struct CsRect4 { f32 x0, y0, x1, y1; } CsRect4;
+static PORT_HOST CsRect4 sHitGrid;
+static PORT_HOST CsRect4 sHitCell[CS_MAX_VIS_ROWS][MCHR_COLS];
+static PORT_HOST s32 sHitCellValid[CS_MAX_VIS_ROWS][MCHR_COLS];
+static PORT_HOST s32 sHitVisRows = CS_VIS_ROWS;
+static PORT_HOST CsRect4 sHitForm[7];
+static PORT_HOST s32 sHitFormCount;
+static PORT_HOST CsRect4 sHitPlate[4];
+static PORT_HOST s32 sHitPlateCount;
+static PORT_HOST CsRect4 sHitColor[12];
+static PORT_HOST s32 sHitColorCount;
+static PORT_HOST CsRect4 sHitItem[8];
+static PORT_HOST s32 sHitItemCount;
+static PORT_HOST CsRect4 sHitFootOk, sHitFootBack, sHitFootView, sHitEnd;
+static PORT_HOST s32 sHitFootViewValid, sHitEndValid;
+static PORT_HOST s32 sTouchGoalKind; /* 0 none, 1 grid, 2 form, 3 plate, 4 color, 5 item */
+static PORT_HOST s32 sTouchGoalRow, sTouchGoalCol, sTouchGoalIdx, sTouchAutoOk;
+static PORT_HOST f32 sTouchDragY;
+static PORT_HOST s32 sTouchGoalFrames;
+
+static s32 Cs_Hit(const CsRect4 *r, f32 x, f32 y) {
+    return x >= r->x0 && x <= r->x1 && y >= r->y0 && y <= r->y1;
+}
+static void Cs_Rec(CsRect4 *r, f32 x0, f32 y0, f32 x1, f32 y1, f32 k, f32 ox) {
+    r->x0 = x0 * k + ox;
+    r->y0 = y0 * k;
+    r->x1 = x1 * k + ox;
+    r->y1 = y1 * k;
+}
 static PORT_HOST s32 sWide;   /* BT4's new select: one screen, wide (roster left, fighter large, its name low right) */
 static PORT_HOST f32 sPopOf[2];    /* the chip under the cursor growing in (0..1), each half's */
 static PORT_HOST s32 sPopAtOf[2];
@@ -1177,7 +1213,11 @@ void PortCharSel_Begin(s32 allow) {
         ChrView_PortEnd();
         Port_MenuScene3D(0);
     }
-    sOn = allow && !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
+    {
+        s32 mode = env != NULL ? atoi(env) : Port_Setting("select_classic", 0);
+        sOn = allow && mode != 1;
+        sRebuild = sOn && mode == 2;
+    }
     Cs_Sharp(sOn);
     s3D = sOn && Port_WorldCan();
     sTick = 0;
@@ -1188,6 +1228,7 @@ void PortCharSel_Begin(s32 allow) {
     sCineFx = -1;
     sCineLead = -1;
     sCineBlank = 0;
+    sHitVisRows = sRebuild ? CS_RB_VIS_ROWS : CS_VIS_ROWS;
     for (i = 0; i < 2; i++) {
         sTopRowOf[i] = 0;
         sWantChara[i] = sWantCostume[i] = sShownChara[i] = sShownCostume[i] = -1;
@@ -1197,6 +1238,13 @@ void PortCharSel_Begin(s32 allow) {
         sItemOf[i] = 0.0f;
         sFormOf[i] = 0.0f;
         sFormCell[i] = -1;
+        sRbChara[i] = (i == 1) ? 0 : -1;
+        sRbCostume[i] = 0;
+        sRbRow[i] = 0;
+        sRbCol[i] = 0;
+        sRbHas[i] = 0;
+        sRbName[i][0] = 0;
+        sRbForm[i][0] = 0;
     }
 }
 
@@ -1215,6 +1263,7 @@ void PortCharSel_End(void) {
     }
     s3D = 0;
     sOn = 0;
+    sRebuild = 0;
     sSplit = 0;
     Cs_Sharp(0);
 }
@@ -1228,6 +1277,7 @@ void PortCharSel_Abandon(void) {
     }
     s3D = 0;
     sOn = 0;
+    sRebuild = 0;
     sSplit = 0;
     sInScene = 0;
     Cs_Sharp(0);
@@ -1401,24 +1451,47 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
         sViews[0].chara = sViews[0].cells[sDemoAt].id;
     }
     for (i = 0; i < (sSplit ? 2 : 1); i++) {
-        if (sViews[i].chara != sWantChara[i] || sViews[i].color != sWantCostume[i]) {
-            sWantChara[i] = sViews[i].chara;
-            sWantCostume[i] = sViews[i].color;
-            sRest[i] = 0;
-        } else if (sRest[i] < CS_WAIT) {
-            sRest[i]++;
+        s32 slot = (sRebuild && !sSplit) ? (sViews[0].side == 1 ? 1 : 0) : i;
+        if (sViews[i].chara != sWantChara[slot] || sViews[i].color != sWantCostume[slot]) {
+            sWantChara[slot] = sViews[i].chara;
+            sWantCostume[slot] = sViews[i].color;
+            sRest[slot] = 0;
+        } else if (sRest[slot] < CS_WAIT) {
+            sRest[slot]++;
         }
-        if (sRest[i] >= CS_WAIT) {
-            s32 chara = sWantChara[i];
+        if (sRest[slot] >= CS_WAIT) {
+            s32 chara = sWantChara[slot];
             /* (the cursor keeps the last fighter's costume: a number this one may not have, whose file is empty) */
-            s32 costume = sWantCostume[i];
+            s32 costume = sWantCostume[slot];
             if (Cs_IsFighter(chara)) {
                 ChrTbl_WrapCostume(chara, &costume);
             } else {
                 chara = -1;
             }
-            sShownChara[i] = chara;
-            sShownCostume[i] = costume;
+            sShownChara[slot] = chara;
+            sShownCostume[slot] = costume;
+        }
+        if (sRebuild) {
+            sRbChara[slot] = sViews[i].chara;
+            sRbCostume[slot] = sViews[i].color;
+            sRbRow[slot] = sViews[i].row;
+            sRbCol[slot] = sViews[i].col;
+            sRbHas[slot] = 1;
+            if (Cs_IsFighter(sViews[i].chara)) {
+                Cs_Line(sRbName[slot], sizeof(sRbName[slot]), (u32 *)sViews[i].nameText, sViews[i].chara);
+                Cs_Line(sRbForm[slot], sizeof(sRbForm[slot]), (u32 *)sViews[i].formText, sViews[i].chara);
+            } else if (sViews[i].chara == MCHR_RANDOM) {
+                Ps_Copy(sRbName[slot], Cs_Words(W_RANDOM), sizeof(sRbName[slot]));
+                sRbForm[slot][0] = 0;
+            }
+            if (!sSplit && slot == 0 && !sRbHas[1]) {
+                sRbChara[1] = 0;
+                sRbCostume[1] = 0;
+                sShownChara[1] = 0;
+                sShownCostume[1] = 0;
+                Cs_Line(sRbName[1], sizeof(sRbName[1]), (u32 *)sViews[0].nameText, 0);
+                Cs_Line(sRbForm[1], sizeof(sRbForm[1]), (u32 *)sViews[0].formText, 0);
+            }
         }
     }
 }
@@ -1993,6 +2066,9 @@ static void Cw_Grid(void) {
         Ps_ScreenQuad(x0, lb - 1.0f, x1, rb - 1.0f, x0, lb, x1, rb, l, l, l, l);
         Ps_ScreenQuad(x0, lt, x0 + tx, lt, x0, lb, x0 + tx, lb, l, l, l, l);
         Ps_ScreenQuad(x1 - tx, rt, x1, rt, x1 - tx, rb, x1, rb, l, l, l, l);
+        if (sNow == 0 && !sSplit) {
+            Cs_Rec(&sHitGrid, x0, lt < rt ? lt : rt, x1, lb > rb ? lb : rb, sUiK, 0.0f);
+        }
     }
     /* the cells' backs, light as the picture's; the one under the cursor afterwards */
     for (r = 0; r < CW_ROWS; r++) {
@@ -2002,8 +2078,15 @@ static void Cw_Grid(void) {
             f32 x0 = colX[c];
             f32 y0 = rowY[r][c];
 
+            if (sNow == 0 && !sSplit && r < CS_VIS_ROWS) {
+                sHitCellValid[r][c] = 0;
+            }
             if (i >= count || cells[i].id == MCHR_EMPTY) {
                 continue;
+            }
+            if (sNow == 0 && !sSplit && r < CS_VIS_ROWS) {
+                Cs_Rec(&sHitCell[r][c], x0, y0, x0 + cw * k, y0 + CW_CELL * k, sUiK, 0.0f);
+                sHitCellValid[r][c] = 1;
             }
             if (c == col && r + top == row) {
                 lit = 1;
@@ -2087,6 +2170,17 @@ static void Cw_Foot(void) {
     for (i = 0; i < n; i++) {
         w[i] = Cw_X(110.0f) + Cw_SayW((char *)Cs_Words(kWord[i]), 46.0f);
         all += w[i] + Cw_X(30.0f);
+    }
+    if (!sSplit) {
+        f32 bx = x + Cw_X(16.0f);
+        Cs_Rec(&sHitFootOk, bx, mid - h, bx + w[0], mid + h, sUiK, 0.0f);
+        bx += w[0] + Cw_X(30.0f);
+        Cs_Rec(&sHitFootBack, bx, mid - h, bx + w[1], mid + h, sUiK, 0.0f);
+        if (n >= 3) {
+            bx += w[1] + Cw_X(30.0f);
+            Cs_Rec(&sHitFootView, bx, mid - h, bx + w[2], mid + h, sUiK, 0.0f);
+            sHitFootViewValid = 1;
+        }
     }
     Cw_Glass(x, mid - h, x + all, mid + h, 0.0f);
     x += Cw_X(24.0f);
@@ -2308,6 +2402,10 @@ static void Cw_Details(void) {
             }
             p = p > 1.0f ? 1.0f : p * p * (3.0f - 2.0f * p);
             a = x0 + Cw_X(40.0f) + (f32)i * (cw + Cw_X(26.0f)) * p;
+            if (sNow == 0 && !sSplit && i < 7) {
+                Cs_Rec(&sHitForm[i], a, top - up, a + cw, top + ch - up, sUiK, 512.0f * (1.0f - sUiK));
+                sHitFormCount = n;
+            }
             sAlpha = 1.0f;
             Cw_Face(cell->form[i], a + Cw_X(5.0f), top + Cw_Y(5.0f) - up, a + cw - Cw_X(5.0f), top + ch - Cw_Y(5.0f) - up, 0x80, p * e);
         }
@@ -2375,6 +2473,7 @@ static void Cw_Details(void) {
         sAlpha = e;
         Cw_Panel(x0, y, x1, y + Cw_Y(90.0f + (f32)sets * step + 170.0f), W_CUSTOM, NULL);
         ry = y + Cw_Y(90.0f);
+        if (sNow == 0 && !sSplit) sHitPlateCount = sets;
         for (i = 0; i < sets; i++) {
             s32 lit = i == sV.plate;
             f32 r0 = ry;
@@ -2382,6 +2481,9 @@ static void Cw_Details(void) {
             f32 mid = (r0 + r1) * 0.5f;
             char num[4];
 
+            if (sNow == 0 && !sSplit) {
+                Cs_Rec(&sHitPlate[i], a, r0, b, r1, sUiK, 512.0f * (1.0f - sUiK));
+            }
             Cw_Row(a, r0, b, r1, lit);
             num[0] = '0';
             num[1] = (char)('1' + i);
@@ -2400,10 +2502,15 @@ static void Cw_Details(void) {
             f32 w = (b - a - Cw_X(16.0f)) / (f32)colors;
 
             Cw_Slant(a, ry, b, ry + h, Ps_Rgba(0x6E, 0x34, 0x98, 0x70));
+            if (sNow == 0 && !sSplit) sHitColorCount = colors;
             for (i = 0; i < colors; i++) {
                 f32 s0 = a + Cw_X(8.0f) + w * (f32)i;
                 s32 lit = i == sV.color;
                 char digit[4];
+
+                if (sNow == 0 && !sSplit) {
+                    Cs_Rec(&sHitColor[i], s0, ry, s0 + w, ry + h, sUiK, 512.0f * (1.0f - sUiK));
+                }
 
                 if (lit) {
                     Cw_Slant(s0, ry + Cw_Y(6.0f), s0 + w, ry + h - Cw_Y(6.0f), Ps_Rgba(0xF0, 0xA8, 0x28, 0x80));
@@ -2447,21 +2554,13 @@ static void Cw_Items(s32 side) {
     sAlpha = e;
     Cs_Rect(0.0f, 0.0f, 512.0f, 448.0f, Ps_Rgba(0x04, 0x04, 0x0A, 0x2D), Ps_Rgba(0x04, 0x04, 0x0A, 0x2D));
     sShift = (1.0f - e) * (x1 - x0 + Cw_X(80.0f));
-    Cw_Panel(x0, y, x1, y + Cw_Y(110.0f + (f32)ITEMPANEL_ROWS * step + 10.0f), W_ITEMS, NULL);
-    Ps_Copy(head, Cs_Words(W_NORMAL + (p->set >= 0 && p->set <= 3 ? p->set : 0)), sizeof(head));
-    Cw_Say(x0 + Cw_X(60.0f) + Cw_SayW((char *)Cs_Words(W_ITEMS), 46.0f) + Cw_X(40.0f), y + Cw_Y(38.0f + CW_LA(40.0f)), head, 40.0f, 0.0f, 0,
-           Ps_Rgba(0xC8, 0xCE, 0xE0, 0x80), Ps_Rgba(0xC8, 0xCE, 0xE0, 0x80));
-    {
-        /* the slots used, in a pill on the right */
-        f32 p0 = x1 - Cw_X(200.0f);
-        f32 p1 = x1 - Cw_X(34.0f);
-
-        snprintf(line, sizeof(line), "%d / %d", (int)p->used, (int)p->limit);
-        Cw_Box(p0, y + Cw_Y(28.0f), p1, y + Cw_Y(86.0f), Cw_Y(29.0f), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D), Ps_Rgba(0xDC, 0xE1, 0xF0, 0x0D));
-        Cw_Line(p0, y + Cw_Y(28.0f), p1, y + Cw_Y(86.0f), Cw_Y(29.0f), Cw_Y(3.0f), Ps_Rgba(0xF0, 0xF4, 0xFF, 0x80));
-        Cw_Say((p0 + p1) * 0.5f, y + Cw_Y(57.0f), line, 38.0f, p1 - p0, 1, CW_FORM_TEXT, CW_FORM_TEXT);
-    }
+    /* Fix overlap (#360): Cw_Head places "Items/Itens" on the right with the star; pass set name + slot count
+       into Cw_Head's left slot so nothing ever collides over "Itens". */
+    snprintf(head, sizeof(head), "%s  (%d / %d)",
+             Cs_Words(W_NORMAL + (p->set >= 0 && p->set <= 3 ? p->set : 0)), (int)p->used, (int)p->limit);
+    Cw_Panel(x0, y, x1, y + Cw_Y(110.0f + (f32)ITEMPANEL_ROWS * step + 10.0f), W_ITEMS, head);
     y += Cw_Y(110.0f);
+    if (side == sViews[0].side && !sSplit) sHitItemCount = ITEMPANEL_ROWS < 8 ? ITEMPANEL_ROWS : 8;
     for (i = 0; i < ITEMPANEL_ROWS; i++) {
         s32 id = p->item.id[i];
         s32 lit = p->cursor == i;
@@ -2471,6 +2570,10 @@ static void Cw_Items(s32 side) {
         f32 r1 = y + Cw_Y(step - 18.0f);
         f32 mid = (r0 + r1) * 0.5f;
         f32 keep = sAlpha;
+
+        if (side == sViews[0].side && !sSplit && i < 8) {
+            Cs_Rec(&sHitItem[i], a, r0, b, r1, sUiK, 512.0f * (1.0f - sUiK));
+        }
 
         line[0] = 0;
         if (i == ITEMPANEL_BACK) {
@@ -2726,12 +2829,22 @@ static void Cw_Draw(void) {
     sV = sViews[0];
     sRed = 0;
     if (line) {
-        Cw_UiLeft();
+        sHitFormCount = 0;
+    sHitPlateCount = 0;
+    sHitColorCount = 0;
+    sHitItemCount = 0;
+    sHitFootViewValid = 0;
+    Cw_UiLeft();
         Cw_Line2D();
         Cw_UiOff();
         Font_FlushAll();
         return;
     }
+    sHitFormCount = 0;
+    sHitPlateCount = 0;
+    sHitColorCount = 0;
+    sHitItemCount = 0;
+    sHitFootViewValid = 0;
     Cw_UiLeft();
     Cw_Strip();
     Cw_Grid();
@@ -2883,6 +2996,264 @@ static void Cs_Place(s32 side) {
     }
 }
 
+/* Faithful BT3 Rebuild character select option for BT4 (select_classic == 2). */
+static void Cs_DrawRebuildBt4(void) {
+    f32 middle[2] = { 82.0f, 430.0f };
+    s32 act = sSplit ? 0 : (sViews[0].side == 1 ? 1 : 0);
+    s32 visRows = CS_RB_VIS_ROWS;
+    f32 cellH = sNarrow ? 34.0f : 38.0f;
+    f32 gap = 2.0f;
+    f32 cellW = Cs_UnitsAcross(cellH) * 48.0f / 41.0f;
+    f32 gapW = Cs_UnitsAcross(gap);
+    f32 gridW = (cellW + gapW) * MCHR_COLS + gapW;
+    f32 gridX = 256.0f - gridW * 0.5f;
+    f32 gridY = 62.0f;
+    f32 gridH = (cellH + gap) * visRows;
+    s32 i, r, c;
+
+    sHitVisRows = visRows;
+    sHitFormCount = 0;
+    sHitPlateCount = 0;
+    sHitColorCount = 0;
+    sHitItemCount = 0;
+    sHitEndValid = 0;
+    sHitFootViewValid = 0;
+
+    ChrView_PortStyle(0, Port_SelectEntrance(), 0.0f);
+    ChrView_PortSplitZoom(0.8f);
+
+    /* 1. Split dark navy / crimson backdrop */
+    Ps_ScreenQuad(0.0f, 0.0f, 256.0f, 0.0f, 0.0f, 448.0f, 256.0f, 448.0f,
+                  Ps_Rgba(0x0A, 0x14, 0x34, 0x80), Ps_Rgba(0x16, 0x26, 0x52, 0x80),
+                  Ps_Rgba(0x06, 0x0C, 0x22, 0x80), Ps_Rgba(0x12, 0x1C, 0x42, 0x80));
+    Ps_ScreenQuad(256.0f, 0.0f, 512.0f, 0.0f, 256.0f, 448.0f, 512.0f, 448.0f,
+                  Ps_Rgba(0x36, 0x10, 0x1A, 0x80), Ps_Rgba(0x4E, 0x14, 0x20, 0x80),
+                  Ps_Rgba(0x22, 0x08, 0x0E, 0x80), Ps_Rgba(0x30, 0x0C, 0x14, 0x80));
+    Cs_Ellipse(middle[0], 250.0f, 110.0f, 165.0f, Ps_Rgba(0x30, 0x70, 0xFF, 0x24), Ps_Rgba(0x30, 0x70, 0xFF, 0x00));
+    Cs_Ellipse(middle[1], 250.0f, 110.0f, 165.0f, Ps_Rgba(0xFF, 0x38, 0x30, 0x24), Ps_Rgba(0xFF, 0x38, 0x30, 0x00));
+    Ps_ScreenQuad(255.0f, 0.0f, 257.0f, 0.0f, 255.0f, 448.0f, 257.0f, 448.0f,
+                  Ps_Rgba(0xC8, 0xDC, 0xFF, 0x2C), Ps_Rgba(0xFF, 0xC8, 0xC8, 0x2C),
+                  Ps_Rgba(0xC8, 0xDC, 0xFF, 0x0A), Ps_Rgba(0xFF, 0xC8, 0xC8, 0x0A));
+
+    /* 2. Dual 3D fighter models on left & right */
+    if (s3D) {
+        for (i = 0; i < 2; i++) {
+            f32 turn = gPad[(sSplit || Port_NetActive() || Port_NetSession()) ? i : 0].gameRight[0];
+            if ((sSplit || i == act) && (turn > 0.1f || turn < -0.1f)) {
+                sYawOf[i] += turn * 0.06f;
+                if (sYawOf[i] > 3.14159265f) sYawOf[i] -= 6.2831853f;
+                else if (sYawOf[i] < -3.14159265f) sYawOf[i] += 6.2831853f;
+            }
+            Cs_Ellipse(middle[i], 376.0f, 52.0f, 12.0f,
+                       i == 0 ? Ps_Rgba(0x38, 0x98, 0xFF, 0x38) : Ps_Rgba(0xFF, 0x48, 0x38, 0x38),
+                       Ps_Rgba(0x00, 0x00, 0x00, 0x00));
+        }
+        if (Port_NetListShown()) {
+            ChrView_PortFrame(middle, sYawOf, sShownChara, sShownCostume, 1);
+        }
+    }
+
+    /* 3. Centered 7x8 Portrait Grid */
+    {
+        CsView *av = &sViews[0];
+        s32 custom = av->showCustom;
+        CsCell *cells = custom ? av->custom : av->cells;
+        s32 count = custom ? av->customCount : av->cellCount;
+        s32 rows = (count + MCHR_COLS - 1) / MCHR_COLS;
+        s32 col = custom ? av->customCol : av->col;
+        s32 row = custom ? av->customRow : av->row;
+
+        if (row < sTopRowOf[0]) sTopRowOf[0] = row;
+        if (row >= sTopRowOf[0] + visRows) sTopRowOf[0] = row - visRows + 1;
+        if (sTopRowOf[0] > rows - visRows) sTopRowOf[0] = rows - visRows;
+        if (sTopRowOf[0] < 0) sTopRowOf[0] = 0;
+
+        Cs_Rect(gridX - gapW * 2.0f, gridY - gap - 2.0f, gridX + gridW + gapW * 4.0f, gridY + gridH + gap + 2.0f,
+                Ps_Rgba(0x04, 0x08, 0x16, 0x52), Ps_Rgba(0x04, 0x08, 0x16, 0x64));
+        sHitGrid.x0 = gridX - gapW * 2.0f; sHitGrid.y0 = gridY - gap - 2.0f;
+        sHitGrid.x1 = gridX + gridW + gapW * 4.0f; sHitGrid.y1 = gridY + gridH + gap + 2.0f;
+
+        sV = *av;
+        Port_GsMarker(GS_CHIP_ON);
+        for (r = 0; r < visRows; r++) {
+            for (c = 0; c < MCHR_COLS; c++) {
+                s32 at = c + (r + sTopRowOf[0]) * MCHR_COLS;
+                f32 x0 = gridX + gapW + c * (cellW + gapW);
+                f32 y0 = gridY + r * (cellH + gap);
+
+                sHitCellValid[r][c] = 0;
+                if (at >= count || cells[at].id == MCHR_EMPTY) continue;
+                sHitCell[r][c].x0 = x0; sHitCell[r][c].y0 = y0;
+                sHitCell[r][c].x1 = x0 + cellW; sHitCell[r][c].y1 = y0 + cellH;
+                sHitCellValid[r][c] = 1;
+                Cs_Rect(x0 - 0.5f, y0 - 0.5f, x0 + cellW + 0.5f, y0 + cellH + 0.5f,
+                        Ps_Rgba(0x14, 0x1A, 0x2A, 0x70), Ps_Rgba(0x08, 0x0C, 0x18, 0x70));
+                Cs_Chip(cells[at].id, x0, y0, x0 + cellW, y0 + cellH, 0x80);
+            }
+        }
+        Port_GsMarker(GS_CHIP_OFF);
+
+        for (i = 0; i < 2; i++) {
+            s32 whoIdx = (i == 0) ? (1 - act) : act;
+            s32 cr = sSplit ? sViews[whoIdx].row : (whoIdx == act ? row : (sRbHas[whoIdx] ? sRbRow[whoIdx] : 0));
+            s32 cc = sSplit ? sViews[whoIdx].col : (whoIdx == act ? col : (sRbHas[whoIdx] ? sRbCol[whoIdx] : 0));
+            if (cr >= sTopRowOf[0] && cr < sTopRowOf[0] + visRows && (sSplit || whoIdx == act || sRbHas[whoIdx])) {
+                f32 x0 = gridX + gapW + cc * (cellW + gapW);
+                f32 y0 = gridY + (cr - sTopRowOf[0]) * (cellH + gap);
+                u32 rim = (whoIdx == 0) ? Ps_Rgba(0x70, 0xD8, 0xFF, 0x80) : Ps_Rgba(0xFF, 0x58, 0x48, 0x80);
+                char *tag = (whoIdx == 0) ? "1P" : (av->players == 1 ? "2P" : "COM");
+
+                Cs_Frame(x0 - 1.5f, y0 - 1.5f, x0 + cellW + 1.5f, y0 + cellH + 1.5f, 2.5f, Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80));
+                Cs_Frame(x0 - 0.5f, y0 - 0.5f, x0 + cellW + 0.5f, y0 + cellH + 0.5f, 1.5f, rim);
+                Cs_Rect(x0, y0, x0 + Cs_UnitsAcross(21.0f), y0 + 12.0f,
+                        whoIdx == 0 ? Ps_Rgba(0x10, 0x48, 0xB8, 0x7A) : Ps_Rgba(0xA8, 0x18, 0x18, 0x7A),
+                        whoIdx == 0 ? Ps_Rgba(0x08, 0x28, 0x78, 0x7A) : Ps_Rgba(0x68, 0x0C, 0x0C, 0x7A));
+                Cs_Text(x0 + Cs_UnitsAcross(2.0f), y0 - 2.0f, tag, 0.38f, Cs_UnitsAcross(20.0f), 0,
+                        Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80), Ps_Rgba(0xE8, 0xF4, 0xFF, 0x80));
+            }
+        }
+
+        if (rows > visRows) {
+            f32 sx = gridX + gridW + gapW * 1.5f;
+            f32 sw = Cs_UnitsAcross(3.0f);
+            Cs_Rect(sx, gridY, sx + sw, gridY + gridH, Ps_Rgba(0x18, 0x14, 0x10, 0x50), Ps_Rgba(0x18, 0x14, 0x10, 0x50));
+            Cs_Rect(sx, gridY + gridH * sTopRowOf[0] / rows, sx + sw, gridY + gridH * (sTopRowOf[0] + visRows) / rows,
+                    Ps_Rgba(0xFF, 0xA8, 0x38, 0x80), Ps_Rgba(0xE8, 0x78, 0x18, 0x80));
+        }
+    }
+
+    /* 4. Top Team Slots + Select Color / Customization + Forms popup */
+    for (i = 0; i < (sSplit ? 2 : 1); i++) {
+        CsView *cv = &sViews[i];
+        s32 side = sSplit ? i : act;
+        f32 bx0 = (side == 0) ? 10.0f : (502.0f - 146.0f);
+        f32 bx1 = bx0 + 146.0f;
+        f32 by0 = cv->isTeam ? 62.0f : 12.0f;
+
+        if (cv->isTeam) {
+            f32 tall = 28.0f, tw = Cs_UnitsAcross(tall) * 48.0f / 41.0f, g = Cs_UnitsAcross(2.0f);
+            f32 totalW = CS_TEAM_MAX * tw + (CS_TEAM_MAX - 1) * g;
+            f32 tx0 = (side == 0) ? 10.0f : (502.0f - totalW);
+            s32 k;
+            sV = *cv;
+            Port_GsMarker(GS_CHIP_ON);
+            for (k = 0; k < CS_TEAM_MAX; k++) {
+                f32 a = tx0 + k * (tw + g);
+                Cs_Rect(a, 12.0f, a + tw, 12.0f + tall, Ps_Rgba(0x08, 0x14, 0x2C, 0x6C), Ps_Rgba(0x04, 0x0A, 0x1C, 0x6C));
+                if (Cs_IsFighter(cv->teamChara[k])) Cs_Chip(cv->teamChara[k], a, 12.0f, a + tw, 12.0f + tall, 0x80);
+                if (k == cv->cur) Cs_Frame(a - 1.0f, 11.0f, a + tw + 1.0f, 13.0f + tall, 2.0f, Ps_Rgba(0xFF, 0xD8, 0x30, 0x80));
+            }
+            Port_GsMarker(GS_CHIP_OFF);
+            if (i == 0) {
+                sHitEnd.x0 = tx0; sHitEnd.y0 = 15.0f + tall; sHitEnd.x1 = tx0 + totalW; sHitEnd.y1 = 31.0f + tall;
+                sHitEndValid = 1;
+            }
+            Cs_Choice(tx0, tx0 + totalW, 15.0f + tall, 16.0f, (char *)Cs_Words(W_END), cv->cur >= CS_TEAM_MAX, cv->teamActive, 0.46f);
+        }
+
+        if (!cv->showCustom && cv->col >= 0 && cv->row >= 0) {
+            s32 at = cv->col + cv->row * MCHR_COLS;
+            if (at < cv->cellCount && cv->cells[at].formCount > 0 && cv->formActive) {
+                CsCell *cell = &cv->cells[at];
+                s32 n = cell->formCount < 7 ? cell->formCount : 7;
+                f32 fh = 32.0f, fw = Cs_UnitsAcross(fh) * 48.0f / 41.0f, fg = Cs_UnitsAcross(3.0f);
+                s32 per = n > 4 ? 4 : n, frows = (n + per - 1) / per, k;
+                f32 pw = per * (fw + fg) + fg, px0 = (side == 0) ? 10.0f : (502.0f - pw);
+                sV = *cv;
+                Cs_Glass(px0 - 3.0f, by0 - 3.0f, px0 + pw + 3.0f, by0 + 22.0f + frows * (fh + 3.0f) + 4.0f, 6.0f,
+                         Ps_Rgba(0x0E, 0x20, 0x46, 0x76), Ps_Rgba(0x06, 0x10, 0x26, 0x7A), Ps_Rgba(0x48, 0xB8, 0xFF, 0x80));
+                Cs_Text(px0 + 4.0f, by0, (char *)Cs_Words(W_FORMS), 0.52f, pw - 8.0f, 0,
+                        Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
+                Port_GsMarker(GS_CHIP_ON);
+                for (k = 0; k < n; k++) {
+                    f32 cx = px0 + fg + (k % per) * (fw + fg), cy = by0 + 20.0f + (k / per) * (fh + 3.0f);
+                    if (i == 0 && k < 7) {
+                        sHitForm[k].x0 = cx; sHitForm[k].y0 = cy; sHitForm[k].x1 = cx + fw; sHitForm[k].y1 = cy + fh;
+                        sHitFormCount = n;
+                    }
+                    Cs_Chip(cell->form[k], cx, cy, cx + fw, cy + fh, cell->form[k] == cv->chara ? 0x80 : 0x50);
+                    if (cell->form[k] == cv->chara) Cs_Frame(cx - 1.0f, cy - 1.0f, cx + fw + 1.0f, cy + fh + 1.0f, 2.0f, Ps_Rgba(0xFF, 0xD8, 0x30, 0x80));
+                }
+                Port_GsMarker(GS_CHIP_OFF);
+            }
+        }
+
+        if (cv->tabWant) {
+            s32 k;
+            /* Place Costume + Customization panel centered over the inactive roster grid so BOTH 3D fighters and their outfits remain 100% visible! */
+            f32 tbx0 = 178.0f;
+            f32 tbx1 = 334.0f;
+            f32 tby0 = 112.0f;
+            f32 colY = tby0 + 26.0f;
+            f32 cCount = (f32)(cv->colorCount > 0 ? (cv->colorCount < 4 ? cv->colorCount : 4) : 1);
+            f32 cw = (tbx1 - tbx0 - 16.0f) / cCount;
+            Cs_Glass(tbx0, tby0, tbx1, tby0 + 62.0f, 7.0f,
+                     Ps_Rgba(0x0E, 0x22, 0x4A, 0x7A), Ps_Rgba(0x08, 0x14, 0x2E, 0x7E),
+                     Ps_Rgba(0x48, 0xBA, 0xFF, 0x80));
+            Cs_Text((tbx0 + tbx1) * 0.5f, tby0 + 2.0f, (char *)Cs_Words(W_COSTUME), 0.62f, tbx1 - tbx0 - 10.0f, 1,
+                    Ps_Rgba(0xB8, 0xE4, 0xFF, 0x80), Ps_Rgba(0x50, 0xA8, 0xFF, 0x80));
+            if (i == 0) sHitColorCount = cv->colorCount < 4 ? cv->colorCount : 4;
+            for (k = 0; k < cv->colorCount && k < 4; k++) {
+                f32 cx0 = tbx0 + 8.0f + k * cw, cx1 = cx0 + cw - 3.0f;
+                char digit[2] = { (char)('1' + k), 0 };
+                s32 lit = (k == cv->color);
+                if (i == 0) { sHitColor[k].x0 = cx0; sHitColor[k].y0 = colY; sHitColor[k].x1 = cx1; sHitColor[k].y1 = colY + 28.0f; }
+                if (lit) Cs_Glass(cx0, colY, cx1, colY + 26.0f, 8.0f, Ps_Rgba(0x40, 0xC8, 0xE8, 0x7C), Ps_Rgba(0x1C, 0x78, 0xB8, 0x7C), Ps_Rgba(0xB0, 0xF0, 0xFF, 0x80));
+                Cs_Text((cx0 + cx1) * 0.5f, colY + 1.0f, digit, 0.78f, cw, 1,
+                        lit ? Ps_Rgba(0xFF, 0xC0, 0x48, 0x80) : Ps_Rgba(0xE0, 0xD8, 0xF8, 0x80),
+                        lit ? Ps_Rgba(0xFF, 0x78, 0x20, 0x80) : Ps_Rgba(0x98, 0x84, 0xD0, 0x80));
+            }
+            if (i == 0) sHitPlateCount = cv->plateCount < 4 ? cv->plateCount : 4;
+            for (k = 0; k < cv->plateCount && k < 4; k++) {
+                f32 py = tby0 + 68.0f + k * 23.0f;
+                s32 lit = (k == cv->plate);
+                if (i == 0) { sHitPlate[k].x0 = tbx0 + 6.0f; sHitPlate[k].y0 = py; sHitPlate[k].x1 = tbx1 - 6.0f; sHitPlate[k].y1 = py + 20.0f; }
+                Cs_Glass(tbx0 + 6.0f, py, tbx1 - 6.0f, py + 20.0f, 6.0f,
+                         lit ? Ps_Rgba(0x52, 0x40, 0x14, 0x7A) : Ps_Rgba(0x16, 0x18, 0x26, 0x6E),
+                         lit ? Ps_Rgba(0x34, 0x26, 0x0A, 0x7A) : Ps_Rgba(0x0C, 0x0E, 0x18, 0x6E),
+                         lit ? Ps_Rgba(0xFF, 0xD8, 0x50, 0x80) : Ps_Rgba(0x98, 0x84, 0x48, 0x60));
+                Cs_Text((tbx0 + tbx1) * 0.5f, py - 2.0f, (char *)Cs_Words(W_NORMAL + k), 0.50f, tbx1 - tbx0 - 20.0f, 1,
+                        lit ? Ps_Rgba(0xFF, 0xF2, 0xB8, 0x80) : Ps_Rgba(0xC8, 0xD4, 0xE8, 0x80),
+                        lit ? Ps_Rgba(0xFF, 0xC8, 0x48, 0x80) : Ps_Rgba(0x90, 0xA0, 0xC0, 0x80));
+            }
+        }
+    }
+
+    /* 5. Bottom Gradient Fighter Name + Transformation Banners */
+    for (i = 0; i < 2; i++) {
+        f32 x0 = (i == 0) ? 10.0f : 352.0f, x1 = (i == 0) ? 160.0f : 502.0f;
+        f32 y0 = 356.0f, y1 = 408.0f;
+        char *who = (i == 0) ? (char *)Cs_Words(W_P1) : (sViews[0].players == 1 ? (char *)Cs_Words(W_P2) : "COM");
+        const char *nm = sRbName[i][0] ? sRbName[i] : "";
+        const char *fm = sRbForm[i][0] ? sRbForm[i] : "";
+        Cs_Text(i == 0 ? x0 + 6.0f : x1 - 6.0f, y0 - 21.0f, who, 0.56f, x1 - x0 - 12.0f, i == 0 ? 0 : 2,
+                Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80), i == 0 ? Ps_Rgba(0xB8, 0xE0, 0xFF, 0x80) : Ps_Rgba(0xFF, 0xB8, 0xB0, 0x80));
+        if (i == 0) {
+            Ps_ScreenQuad(x0, y0, x1, y0, x0, y1, x1, y1,
+                          Ps_Rgba(0x2A, 0x62, 0xDC, 0x74), Ps_Rgba(0x2A, 0x62, 0xDC, 0x06),
+                          Ps_Rgba(0x16, 0x42, 0xB8, 0x7A), Ps_Rgba(0x16, 0x42, 0xB8, 0x06));
+            Ps_ScreenQuad(x0, y0, x1, y0, x0, y0 + 2.0f, x1, y0 + 2.0f,
+                          Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x08),
+                          Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x08));
+        } else {
+            Ps_ScreenQuad(x0, y0, x1, y0, x0, y1, x1, y1,
+                          Ps_Rgba(0xD8, 0x36, 0x2C, 0x06), Ps_Rgba(0xD8, 0x36, 0x2C, 0x74),
+                          Ps_Rgba(0xA8, 0x20, 0x1A, 0x06), Ps_Rgba(0xA8, 0x20, 0x1A, 0x7A));
+            Ps_ScreenQuad(x0, y0, x1, y0, x0, y0 + 2.0f, x1, y0 + 2.0f,
+                          Ps_Rgba(0xFF, 0xFF, 0xFF, 0x08), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80),
+                          Ps_Rgba(0xFF, 0xFF, 0xFF, 0x08), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80));
+        }
+        if (nm[0]) Cs_Text(i == 0 ? x0 + 6.0f : x1 - 6.0f, y0 + 4.0f, (char *)nm, 0.64f, x1 - x0 - 12.0f, i == 0 ? 0 : 2, Ps_Rgba(0xFF, 0xFF, 0xFF, 0x80), Ps_Rgba(0xE8, 0xF0, 0xFF, 0x80));
+        if (fm[0]) Cs_Text(i == 0 ? x0 + 6.0f : x1 - 6.0f, y0 + 26.0f, (char *)fm, 0.54f, x1 - x0 - 12.0f, i == 0 ? 0 : 2, Ps_Rgba(0xFF, 0xEC, 0x70, 0x80), Ps_Rgba(0xFF, 0xB8, 0x28, 0x80));
+    }
+
+    sRed = 0;
+    sNow = 0;
+    sV = sViews[0];
+    Cs_Foot(10.0f);
+    Font_FlushAll();
+}
+
 /* In the screen's Draw's place. */
 void PortCharSel_Draw(void) {
     f32 middle[2];
@@ -2896,6 +3267,11 @@ void PortCharSel_Draw(void) {
     /* (Always drawn, also on a blank run again: the game's own picture is off, and the list of the last such blank is
        shown. Left out it was a black picture at every rollback. The renderer discards the others.) */
     Ps_PageSet();
+    if (sRebuild) {
+        Cs_DrawRebuildBt4();
+        return;
+    }
+    sHitVisRows = CS_VIS_ROWS;
     sWide = !sNarrow && gPortVariant != 0; /* (the two halves too: Cw_DrawSplit) */
     if (sDemo > 0) {
         sViews[0].chara = sShownChara[0]; /* (testing: what the grid and the name show follow the fighters shown) */
@@ -3034,6 +3410,197 @@ void PortCharSel_DrawItems(void) {
 void PortCharSel_DrawEnd(void) {
     Port_GsMarker(GS_NATIVE_OFF);
     Port_GsMarker(GS_WHOLE_OFF);
+}
+
+/* Direct native touchscreen for BT4 character select: tap roster cells, forms, customization, costumes, items,
+   or footer pills directly; drag vertically INSIDE the roster grid to scroll rows (never swipe-anywhere). */
+void PortCharSel_Touch(void) {
+    extern s32 Port_MenuTap(u32 out);
+    extern s32 Port_MenuScroll(u32 out);
+    static s32 at[2], sc[4];
+    s32 r, c, i;
+    ItemPanel *ip;
+    s32 itemOpen;
+
+    if (!sOn || sSplit || sCine >= 0) {
+        return;
+    }
+    if ((gPad[0].gamePressed | gPad[0].gameRepeat) & (PADG_UP | PADG_DOWN | PADG_LEFT | PADG_RIGHT | PADG_CROSS | PADG_TRIANGLE | PADG_START)) {
+        sTouchGoalKind = 0;
+    }
+    ip = gItemPanel[sViews[0].side];
+    itemOpen = ip != NULL && (ip->flags & ITEMPANEL_SHOWN) && !(ip->flags & ITEMPANEL_CLOSING);
+
+    if (Port_MenuScroll((u32)sc)) {
+        f32 ox = (f32)sc[0], oy = (f32)sc[1], dy = (f32)sc[3];
+        if (!itemOpen && !sViews[0].tabWant && !sViews[0].formActive && Cs_Hit(&sHitGrid, ox, oy)) {
+            sTouchGoalKind = 0;
+            sTouchDragY += dy;
+            if (sTouchDragY <= -28.0f) {
+                gPad[0].gameRepeat |= PADG_DOWN;
+                sTouchDragY += 28.0f;
+            } else if (sTouchDragY >= 28.0f) {
+                gPad[0].gameRepeat |= PADG_UP;
+                sTouchDragY -= 28.0f;
+            }
+        } else {
+            sTouchDragY = 0.0f;
+        }
+    }
+
+    if (Port_MenuTap((u32)at)) {
+        f32 tx = (f32)at[0], ty = (f32)at[1];
+        sTouchDragY = 0.0f;
+        if (Cs_Hit(&sHitFootBack, tx, ty)) {
+            sTouchGoalKind = 0;
+            gPad[0].gamePressed |= PADG_TRIANGLE;
+            return;
+        }
+        if (Cs_Hit(&sHitFootOk, tx, ty)) {
+            sTouchGoalKind = 0;
+            gPad[0].gamePressed |= PADG_CROSS;
+            return;
+        }
+        if (sHitFootViewValid && Cs_Hit(&sHitFootView, tx, ty)) {
+            sTouchGoalKind = 0;
+            gPad[0].gamePressed |= PADG_SQUARE;
+            return;
+        }
+        if (itemOpen) {
+            for (i = 0; i < sHitItemCount; i++) {
+                if (Cs_Hit(&sHitItem[i], tx, ty)) {
+                    if (ip->cursor == i) {
+                        gPad[0].gamePressed |= PADG_CROSS;
+                    } else {
+                        sTouchGoalKind = 5;
+                        sTouchGoalIdx = i;
+                        sTouchAutoOk = 1;
+                        sTouchGoalFrames = 24;
+                    }
+                    return;
+                }
+            }
+            return;
+        }
+        if (sViews[0].tabWant) {
+            if (sViews[0].plateActive) {
+                for (i = 0; i < sHitPlateCount; i++) {
+                    if (Cs_Hit(&sHitPlate[i], tx, ty)) {
+                        if (sViews[0].plate == i) {
+                            gPad[0].gamePressed |= PADG_CROSS;
+                        } else {
+                            sTouchGoalKind = 3;
+                            sTouchGoalIdx = i;
+                            sTouchAutoOk = 1;
+                            sTouchGoalFrames = 16;
+                        }
+                        return;
+                    }
+                }
+            }
+            if (sViews[0].colorActive) {
+                for (i = 0; i < sHitColorCount; i++) {
+                    if (Cs_Hit(&sHitColor[i], tx, ty)) {
+                        if (sViews[0].color == i) {
+                            gPad[0].gamePressed |= PADG_CROSS;
+                        } else {
+                            sTouchGoalKind = 4;
+                            sTouchGoalIdx = i;
+                            sTouchAutoOk = 1;
+                            sTouchGoalFrames = 16;
+                        }
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+        if (sViews[0].formActive) {
+            for (i = 0; i < sHitFormCount; i++) {
+                if (Cs_Hit(&sHitForm[i], tx, ty)) {
+                    CsCell *cell = &sViews[0].cells[sViews[0].col + sViews[0].row * MCHR_COLS];
+                    if (i < cell->formCount && cell->form[i] == sViews[0].chara) {
+                        gPad[0].gamePressed |= PADG_CROSS;
+                    } else {
+                        sTouchGoalKind = 2;
+                        sTouchGoalIdx = i;
+                        sTouchAutoOk = 0;
+                        sTouchGoalFrames = 18;
+                    }
+                    return;
+                }
+            }
+            return;
+        }
+        for (r = 0; r < sHitVisRows; r++) {
+            for (c = 0; c < MCHR_COLS; c++) {
+                if (sHitCellValid[r][c] && Cs_Hit(&sHitCell[r][c], tx, ty)) {
+                    s32 tr = sTopRowOf[0] + r;
+                    s32 curR = sViews[0].showCustom ? sViews[0].customRow : sViews[0].row;
+                    s32 curC = sViews[0].showCustom ? sViews[0].customCol : sViews[0].col;
+                    if (tr == curR && c == curC) {
+                        sTouchGoalKind = 0;
+                        gPad[0].gamePressed |= PADG_CROSS;
+                    } else {
+                        sTouchGoalKind = 1;
+                        sTouchGoalRow = tr;
+                        sTouchGoalCol = c;
+                        sTouchAutoOk = 0;
+                        sTouchGoalFrames = 96;
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    if (sTouchGoalKind != 0) {
+        if (--sTouchGoalFrames <= 0) {
+            sTouchGoalKind = 0;
+            return;
+        }
+        if (sTouchGoalKind == 1 && !itemOpen && !sViews[0].tabWant && !sViews[0].formActive) {
+            s32 curR = sViews[0].showCustom ? sViews[0].customRow : sViews[0].row;
+            s32 curC = sViews[0].showCustom ? sViews[0].customCol : sViews[0].col;
+            if (curR < sTouchGoalRow) { gPad[0].gamePressed |= PADG_DOWN; gPad[0].gameRepeat |= PADG_DOWN; }
+            else if (curR > sTouchGoalRow) { gPad[0].gamePressed |= PADG_UP; gPad[0].gameRepeat |= PADG_UP; }
+            else if (curC < sTouchGoalCol) { gPad[0].gamePressed |= PADG_RIGHT; gPad[0].gameRepeat |= PADG_RIGHT; }
+            else if (curC > sTouchGoalCol) { gPad[0].gamePressed |= PADG_LEFT; gPad[0].gameRepeat |= PADG_LEFT; }
+            else sTouchGoalKind = 0;
+        } else if (sTouchGoalKind == 2 && sViews[0].formActive) {
+            CsCell *cell = &sViews[0].cells[sViews[0].col + sViews[0].row * MCHR_COLS];
+            s32 cur = 0;
+            for (i = 0; i < cell->formCount; i++) {
+                if (cell->form[i] == sViews[0].chara) { cur = i; break; }
+            }
+            if (cur < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_RIGHT; gPad[0].gameRepeat |= PADG_RIGHT; }
+            else if (cur > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_LEFT; gPad[0].gameRepeat |= PADG_LEFT; }
+            else sTouchGoalKind = 0;
+        } else if (sTouchGoalKind == 3 && sViews[0].tabWant && sViews[0].plateActive) {
+            if (sViews[0].plate < sTouchGoalIdx) { gPad[0].gamePressed |= PADG_DOWN; gPad[0].gameRepeat |= PADG_DOWN; }
+            else if (sViews[0].plate > sTouchGoalIdx) { gPad[0].gamePressed |= PADG_UP; gPad[0].gameRepeat |= PADG_UP; }
+            else {
+                sTouchGoalKind = 0;
+                if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;
+            }
+        } else if (sTouchGoalKind == 4 && sViews[0].tabWant && sViews[0].colorActive) {
+            if (sViews[0].color < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_RIGHT;
+            else if (sViews[0].color > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_LEFT;
+            else {
+                sTouchGoalKind = 0;
+                if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;
+            }
+        } else if (sTouchGoalKind == 5 && itemOpen) {
+            if (ip->cursor < sTouchGoalIdx) gPad[0].gameRepeat |= PADG_DOWN;
+            else if (ip->cursor > sTouchGoalIdx) gPad[0].gameRepeat |= PADG_UP;
+            else {
+                sTouchGoalKind = 0;
+                if (sTouchAutoOk) gPad[0].gamePressed |= PADG_CROSS;
+            }
+        } else {
+            sTouchGoalKind = 0;
+        }
+    }
 }
 #endif
 

@@ -814,11 +814,14 @@ static VkVoidFn device_hook(const char *name, VkVoidFn f) {
 }
 
 static VkVoidFn device_proc(void *device, const char *name) {
+    if (sDeviceGdpa == NULL) {
+        return NULL;
+    }
     return device_hook(name, sDeviceGdpa(device, name));
 }
 
 __attribute__((visibility("default"))) VkVoidFn vkGetInstanceProcAddr(void *instance, const char *name) {
-    VkVoidFn f = sDriverGipa != NULL ? sDriverGipa(instance, name) : NULL;
+    VkVoidFn f = (sDriverGipa != NULL && name != NULL) ? sDriverGipa(instance, name) : NULL;
     if ((sAreaOn || sCacheOn) && f != NULL) {
         if (strcmp(name, "vkGetDeviceProcAddr") == 0) {
             sDeviceGdpa = (VkVoidFn(*)(void *, const char *))f;
@@ -842,7 +845,9 @@ static void vk_layer(const char *libdir) {
     void *h;
     const char *e = getenv("BT3_VK_PIPELINE_CACHE");
     sAreaOn = getenv("BT3_VK_AREA") != NULL && atoi(getenv("BT3_VK_AREA")) != 0;
-    sCacheOn = e != NULL ? atoi(e) != 0 : 1;
+    /* Custom Vulkan drivers (Turnip/Qualcomm) already keep their own on-disk shader/pipeline cache;
+       hooking vkCreateDevice/vkCreateGraphicsPipelines on top of them caused NULL call crashes on Android 17 Adreno 825. */
+    sCacheOn = sDriverGipa != NULL ? 0 : (e != NULL ? atoi(e) != 0 : 1);
     if (sCacheOn) {
         snprintf(sCachePath, sizeof(sCachePath), "vk_pipelines.%s.bin", engine_library()); /* (in the game folder) */
     } else {
@@ -1232,7 +1237,7 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeSetP
     }
 }
 
-/* A tap between the controls, in window pixels: the Tag Team menus press what is under it (gs_input.c). */
+/* A tap between the controls, in window pixels: direct native touch on BT3 & BT4 menus (gs_input.c). */
 JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeTap(JNIEnv *env, jclass cls, jint x, jint y) {
     static void (*fn)(int, int);
     (void)env;
@@ -1242,6 +1247,19 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeTap(
     }
     if (fn != NULL) {
         fn(x, y);
+    }
+}
+
+/* Direct in-menu drag/scroll anchored at (ox, oy) with delta (dx, dy) in window pixels (gs_input.c). */
+JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeScroll(JNIEnv *env, jclass cls, jint ox, jint oy, jint dx, jint dy) {
+    static void (*fn)(int, int, int, int);
+    (void)env;
+    (void)cls;
+    if (fn == NULL && sEngine != NULL) {
+        fn = (void (*)(int, int, int, int))dlsym(sEngine, "Port_TouchScroll");
+    }
+    if (fn != NULL) {
+        fn(ox, oy, dx, dy);
     }
 }
 

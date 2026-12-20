@@ -9,22 +9,32 @@
 // Included by ui.cpp after ui_android.inc (its T(), fs(), the colours, ainput() and touch_scroll()).
 
 #include "net_dragon.h"
+extern "C" {
+#include "gs_internal.h"
+}
+#undef getenv
 
 namespace dn {
 
-enum Screen { HOME, CREATE, CREATE_WAIT, JOIN, JOIN_WAIT, QUICK, QUICK_WAIT, RANKED, RANKED_WAIT, BOARD, CHAT, REMATCH, WATCH_WAIT };
+enum Screen { HOME, FRIENDLY_MENU, TAG_MENU, RANKED_MENU, PROFILE, CREATE, CREATE_WAIT, JOIN, JOIN_WAIT, QUICK, QUICK_WAIT, RANKED_WAIT, BOARD, CHAT, REMATCH, WATCH_WAIT, SERIES };
 
 static Screen sScreen = HOME;
 static int sRow, sHomeRow;
 static float sEnter;        // the screen's entrance (0..1): the cards slide in as on the Switch
 static Uint64 sEnterAt;
-static char sName[17] = "Player";
-static bool sNameRead, sEditName, sEditCode, sEditChat;
+static char sName[33] = "Player";
+static char sFlag[3] = "UN";
+static bool sNameRead, sEditCode, sEditChat;
 static char sCode[8], sChatLine[161];
-static int sBattle, sQueue2, sRankMode;      // create: battle type 0..4; quick: queue 0..4; ranked: 0 single, 1 team
+static int sBattle, sQueue2, sRankMode = 0;  // ranked menu: solo (no mode selector)
+static int sCountryIndex, sProfileSynced;
+static bool sTagMenu;
+static bool sRankedNameError;
+static const char *const kCountries[][2] = {{"UN","Sin especificar"},{"AR","Argentina"},{"BO","Bolivia"},{"BR","Brasil"},{"CA","Canadá"},{"CL","Chile"},{"CO","Colombia"},{"CR","Costa Rica"},{"CU","Cuba"},{"DO","República Dominicana"},{"EC","Ecuador"},{"SV","El Salvador"},{"ES","España"},{"US","Estados Unidos"},{"GT","Guatemala"},{"HN","Honduras"},{"MX","México"},{"NI","Nicaragua"},{"PA","Panamá"},{"PY","Paraguay"},{"PE","Perú"},{"PT","Portugal"},{"PR","Puerto Rico"},{"UY","Uruguay"},{"VE","Venezuela"},{"JP","Japón"},{"KR","Corea del Sur"},{"FR","Francia"},{"DE","Alemania"},{"IT","Italia"},{"GB","Reino Unido"}};
 static int sLobbyLast;                       // the lobby's last state worth telling (errors)
 static Uint64 sSearchSince, sFoundAt;
 static bool sRankedLobby;                    // the lobby was started for a ranked match
+static char sRankedLobbyMatch[33], sRankedLobbyCode[8];
 static float sK = 1.0f;                      // FontSizeBase per pixel of text
 // The PC's Quick Match regions (src/menu/port_tbo.c): what the matchmaking service is told, and their names here.
 static const char *const kRegionArea[9] = {"auto", "NA", "SA", "EU", "ME", "AF", "AS", "OC", "any"};
@@ -105,11 +115,12 @@ static bool header(const char *title, bool back) {
     font_px(u * 0.62f);
     const float bw = u * 6.4f, bh = u * 1.05f, bx = o.x + s.x * 0.62f - bw, by = y0 + u * 0.15f;
     ImGui::SetCursorScreenPos(ImVec2(bx, by));
-    if (ImGui::InvisibleButton("##name", ImVec2(bw, bh))) { sEditName = !sEditName; }
+    ImGui::InvisibleButton("##name", ImVec2(bw, bh));
     dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), col(0.08f, 0.04f, 0.16f, 0.9f), bh * 0.25f);
     dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), col(0.60f, 0.45f, 1.0f), bh * 0.25f, 0, 2.0f);
-    ImVec2 ts = ImGui::CalcTextSize(sName);
-    dl->AddText(ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f), ImGui::GetColorU32(kGoldT), sName);
+    char badge[44]; SDL_snprintf(badge,sizeof(badge),"%.2s  %.32s",sFlag,sName);
+    ImVec2 ts = ImGui::CalcTextSize(badge);
+    dl->AddText(ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f), ImGui::GetColorU32(kGoldT), badge);
     ImGui::PopFont();
     return goBack;
 }
@@ -148,7 +159,8 @@ static int home_plates(const char *const *names, const bool *enabled, int n) {
         const float x = o.x + u * (2.6f - 0.35f * (float)i) - slide, y = o.y + u * 3.4f + (float)i * (h + gap), w = u * 13.0f;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##plate", ImVec2(w, h)) && enabled[i]) { clicked = i; }
+        const bool active = enabled == NULL || enabled[i];
+        if (ImGui::InvisibleButton("##plate", ImVec2(w, h)) && active) { clicked = i; }
         ImGui::PopID();
         const bool on = sHomeRow == i;
         if (on) { // the chosen one: a gold band from the left edge
@@ -156,13 +168,20 @@ static int home_plates(const char *const *names, const bool *enabled, int n) {
                                         col(0.95f, 0.75f, 0.15f, 0.0f), col(1.0f, 0.88f, 0.35f));
         }
         ImVec2 q[4] = {ImVec2(x + h * 0.35f, y), ImVec2(x + w, y), ImVec2(x + w - h * 0.35f, y + h), ImVec2(x, y + h)};
-        ImU32 top = enabled[i] ? (on ? col(0.98f, 0.92f, 0.55f) : col(0.40f, 0.95f, 1.0f)) : col(0.35f, 0.40f, 0.48f);
-        ImU32 bot = enabled[i] ? (on ? col(0.92f, 0.70f, 0.12f) : col(0.05f, 0.55f, 0.75f)) : col(0.20f, 0.22f, 0.28f);
+        ImU32 top = active ? (on ? col(0.98f, 0.92f, 0.55f) : col(0.40f, 0.95f, 1.0f)) : col(0.35f, 0.40f, 0.48f);
+        ImU32 bot = active ? (on ? col(0.92f, 0.70f, 0.12f) : col(0.05f, 0.55f, 0.75f)) : col(0.20f, 0.22f, 0.28f);
         dl->AddQuadFilled(q[0], q[1], ImVec2(q[1].x - h * 0.17f, y + h * 0.5f), ImVec2(x + h * 0.17f, y + h * 0.5f), top);
         dl->AddQuadFilled(ImVec2(x + h * 0.17f, y + h * 0.5f), ImVec2(q[1].x - h * 0.17f, y + h * 0.5f), q[2], q[3], bot);
         dl->AddQuad(q[0], q[1], q[2], q[3], col(1.0f, 1.0f, 1.0f, 0.55f), 2.0f);
         ImVec2 ts = ImGui::CalcTextSize(names[i]);
-        outlined(dl, ImVec2(x + (w - ts.x) * 0.5f, y + (h - ts.y) * 0.5f), enabled[i] ? col(1, 1, 1) : col(0.7f, 0.7f, 0.75f), names[i]);
+        outlined(dl, ImVec2(x + (w - ts.x) * 0.5f, y + (h - ts.y) * 0.5f), active ? col(1, 1, 1) : col(0.7f, 0.7f, 0.75f), names[i]);
+        if (!active) {
+            const float lx = x + w - u * 1.05f, ly = y + h * 0.5f;
+            ImU32 lock = col(0.72f, 0.72f, 0.78f);
+            dl->AddCircle(ImVec2(lx, ly - u * 0.05f), u * 0.20f, lock, 12, u * 0.07f);
+            dl->AddRectFilled(ImVec2(lx - u * 0.30f, ly), ImVec2(lx + u * 0.30f, ly + u * 0.34f), lock, u * 0.05f);
+            dl->AddRectFilled(ImVec2(lx - u * 0.08f, ly + u * 0.11f), ImVec2(lx + u * 0.08f, ly + u * 0.23f), col(0.25f, 0.25f, 0.30f));
+        }
     }
     ImGui::PopFont();
     return clicked;
@@ -313,27 +332,17 @@ static const char *ranked_msg(int m) {
     case DRMSG_REGISTER_FAILED: return T("The Ranked profile could not be made.", "Não foi possível criar o perfil ranqueado.", "No se pudo registrar el perfil Ranked.");
     case DRMSG_PROFILE_FAILED: return T("The ranking could not be updated.", "Não foi possível atualizar a classificação.", "No se pudo actualizar la clasificación.");
     case DRMSG_ROOM_FAILED: return T("The ranked room could not be published.", "Não foi possível publicar a sala ranqueada.", "No se pudo publicar la sala Ranked.");
-    case DRMSG_FINISH_FIRST: return T("Your last ranked match is still being confirmed.", "Sua última partida ranqueada ainda está sendo confirmada.",
-                                      "Tu última partida Ranked aún se está confirmando.");
-    case DRMSG_VERSION: return T("The Dragon Net service does not take this version yet.", "O serviço Dragon Net ainda não aceita esta versão.",
-                                 "El servicio Dragon Net aún no acepta esta versión.");
+    case DRMSG_VERSION: return T("Incompatible version (409).", "Versão incompatível (409).", "Versión incompatible (409).");
     case DRMSG_UPDATED: return T("Profile updated.", "Perfil atualizado.", "Perfil actualizado.");
     case DRMSG_BUSY: return T("Too many requests: wait a moment.", "Muitos pedidos: espere um pouco.", "Demasiadas solicitudes: espera un momento.");
     case DRMSG_LIMIT: return limit_text();
     case DRMSG_BACKGROUND_TIMEOUT: return T("Ranked search canceled after 3 minutes in the background.", "Busca Ranked cancelada após 3 minutos em segundo plano.", "Búsqueda Ranked cancelada tras 3 minutos en segundo plano.");
+    case DRMSG_NO_CONNECTION: return T("No connection to the Ranked service.", "Sem conexão com o serviço Ranked.", "Sin conexión con el servicio Ranked.");
+    case DRMSG_NO_RIVAL: return T("No rival found in 3 minutes.", "Nenhum rival encontrado em 3 minutos.", "No se encontró rival en 3 minutos.");
+    case DRMSG_CANCELLED: return T("Search canceled.", "Busca cancelada.", "Búsqueda cancelada.");
+    case DRMSG_HOST_NO_ROOM: return T("The host did not publish the room.", "O anfitrião não publicou a sala", "El anfitrión no publicó la sala.");
     default: return "";
     }
-}
-
-static const char *rank_tier(const char *server) {
-    // the service names the tiers in Spanish (Bronce .. Maestro): worded for the player
-    if (strcmp(server, "Bronce") == 0) { return T("Bronze", "Bronze", "Bronce"); }
-    if (strcmp(server, "Plata") == 0) { return T("Silver", "Prata", "Plata"); }
-    if (strcmp(server, "Oro") == 0) { return T("Gold", "Ouro", "Oro"); }
-    if (strcmp(server, "Platino") == 0) { return T("Platinum", "Platina", "Platino"); }
-    if (strcmp(server, "Diamante") == 0) { return T("Diamond", "Diamante", "Diamante"); }
-    if (strcmp(server, "Maestro") == 0) { return T("Master", "Mestre", "Maestro"); }
-    return server;
 }
 
 static const char *lobby_error(int last) {
@@ -400,85 +409,114 @@ static void leave_window(void) {
 // ---- the screens
 
 static void screen_home(bool &close) {
-    const bool dragon = DrNet_Mode() == 0;
-    const char *names[5] = {T("Create room", "Criar sala", "Crear sala"), T("Join room", "Entrar em sala", "Entrar a sala"),
-                            T("Quick match", "Partida rápida", "Partida rápida"), T("Ranked", "Classificatória", "Clasificatoria"),
-                            T("General chat", "Chat geral", "Chat general")};
-    const bool enabled[5] = {true, true, true, dragon, dragon && DRNET_CHAT != 0}; // (the chat: off for now, net_dragon.h)
+    const char *tagTeamSetting = Port_GetEnv("BT3_TAG_TEAM");
+    const bool tagEnabled = tagTeamSetting != NULL && strcmp(tagTeamSetting, "1") == 0;
+    const bool enabled[5] = {true, tagEnabled, true, true, true};
+    const char *labels[5] = {T("Friendly battle", "Combate amistoso", "Combate amistoso"),
+        T("Tag Team battle", "Combate Tag Team", "Combate Tag Team"),
+        T("Ranked battle", "Combate classificatorio", "Combate clasificatorio"),
+        T("Ranking", "Classificação", "Clasificación"), T("Options", "Opções", "Opciones")};
     if (header("Dragon Net Battle", true)) { close = true; }
-    int m = padMove();
-    if (m != 0) { do { sHomeRow = (sHomeRow + m + 5) % 5; } while (!enabled[sHomeRow]); }
-    int clicked = home_plates(names, enabled, 5);
-    if (clicked >= 0) { sHomeRow = clicked; }
-    if (padA() || clicked >= 0) {
-        static const Screen to[5] = {CREATE, JOIN, QUICK, RANKED, CHAT};
-        goto_screen(to[sHomeRow]);
-        if (sHomeRow == 3) { DrRanked_Open(sName); }
-        if (sHomeRow == 4) { DrChat_Open(sName); sEditChat = false; }
+    int move = padMove();
+    if (move) { do { sHomeRow = (sHomeRow + move + 5) % 5; } while (!enabled[sHomeRow]); }
+    int click = home_plates(labels, enabled, 5);
+    if (click >= 0) { sHomeRow = click; }
+    if ((padA() && enabled[sHomeRow]) || click >= 0) {
+        static const Screen dest[5] = {FRIENDLY_MENU, TAG_MENU, RANKED_MENU, BOARD, PROFILE};
+        goto_screen(dest[sHomeRow]);
+        if (sHomeRow == 1) { sTagMenu = true; }
+        if (sHomeRow == 3 && DrNet_Mode() == 0) { Bt3Profile_Board(); }
+        if (sHomeRow == 4) { sProfileSynced = 0; Bt3Profile_Open(); }
     }
     if (padB()) { close = true; }
-    // the opponents: Dragon Net (Android + Switch) or PC
-    {
-        ImDrawList *dl = ImGui::GetWindowDrawList();
-        const ImVec2 o = ImGui::GetWindowPos();
-        const float u = U(), y = o.y + u * 3.4f + 5.0f * u * 1.6f + u * 0.4f, x = o.x + u * 1.6f;
-        font_px(u * 0.66f);
-        const char *lab = T("Play against:", "Jogar contra:", "Jugar contra:");
-        dl->AddText(ImVec2(x, y + u * 0.18f), ImGui::GetColorU32(kSub), lab);
-        float cx = x + ImGui::CalcTextSize(lab).x + u * 0.5f;
-        const char *opt[2] = {T("Android + Switch", "Android + Switch", "Android + Switch"), "PC"};
-        for (int i = 0; i < 2; i++) {
-            ImVec2 ts = ImGui::CalcTextSize(opt[i]);
-            ImVec2 a(cx, y), b(cx + ts.x + u * 0.9f, y + u * 0.95f);
-            ImGui::SetCursorScreenPos(a);
-            ImGui::PushID(100 + i);
-            if (ImGui::InvisibleButton("##mode", ImVec2(b.x - a.x, b.y - a.y)) && DrNet_Mode() != i) {
-                DrNet_SetMode(i);
-                DrNet_PresenceActive(i == 0);
-                Port_LobbyHelloAsk();
-                if (i == 1 && sHomeRow >= 3) { sHomeRow = 0; }
-            }
-            ImGui::PopID();
-            const bool on = DrNet_Mode() == i;
-            dl->AddRectFilled(a, b, on ? col(0.80f, 0.58f, 0.10f) : col(0.10f, 0.06f, 0.20f, 0.9f), u * 0.45f);
-            dl->AddRect(a, b, on ? col(1.0f, 0.86f, 0.35f) : col(0.48f, 0.34f, 0.85f), u * 0.45f, 0, 2.0f);
-            dl->AddText(ImVec2(a.x + u * 0.45f, a.y + (u * 0.95f - ts.y) * 0.5f), on ? col(1, 1, 1) : ImGui::GetColorU32(kSub), opt[i]);
-            cx = b.x + u * 0.35f;
-        }
-        ImGui::PopFont();
-        if (pad(ImGuiKey_GamepadFaceUp)) { // Y switches the opponents
-            int i = 1 - DrNet_Mode();
-            DrNet_SetMode(i);
-            DrNet_PresenceActive(i == 0);
-            Port_LobbyHelloAsk();
-            if (i == 1 && sHomeRow >= 3) { sHomeRow = 0; }
-        }
-    }
-    // the players online, or the PC's release check
-    static char line[160];
-    if (dragon) {
-        int n = DrNet_Online();
-        if (n >= 0) { SDL_snprintf(line, sizeof(line), T("Online: %d players (approx.)", "Online: %d jogadores (aprox.)", "En línea: %d jugadores (aprox.)"), n); }
-        else if (n == -1) { SDL_strlcpy(line, T("Online: checking...", "Online: consultando...", "En línea: consultando..."), sizeof(line)); }
-        else { SDL_strlcpy(line, T("Online: not available", "Online: indisponível", "En línea: no disponible"), sizeof(line)); }
-    } else {
-        int min = 0, latest = 0, mine = Port_LobbyRelease(&min, &latest);
-        if (min > mine) {
-            SDL_snprintf(line, sizeof(line), T("Against PC: the PC service asks for release 0.%d.%d (this is 0.%d.%d). Update Dragon Rage.",
-                                               "Contra PC: o serviço do PC pede a versão 0.%d.%d (esta é 0.%d.%d). Atualize o Dragon Rage.",
-                                               "Contra PC: el servicio del PC pide la versión 0.%d.%d (esta es 0.%d.%d). Actualiza Dragon Rage."),
-                         min / 100, min % 100, mine / 100, mine % 100);
+    footer(T("Choose a mode.", "Escolha um modo.", "Elige un modo."), "", controls_hint());
+}
+
+static void screen_friendly_menu(bool tagTeam) {
+    const char *labels[3]={T("Quick match","Partida rápida","Partida rápida"),T("Create room","Crear sala","Crear sala"),T("Join with code","Unirse con código","Unirse con código")};
+    const char *title = tagTeam ? T("Tag Team battle","Combate Tag Team","Combate Tag Team") : T("Friendly battle","Combate amistoso","Combate amistoso");
+    if(header(title,true)||padB()){goto_screen(HOME,tagTeam?1:0);sTagMenu=false;return;}
+    int move=padMove();if(move)sRow=(sRow+move+3)%3; sHomeRow=sRow;
+    int click=home_plates(labels,NULL,3);if(click>=0)sRow=click;
+    if(padA()||click>=0){sTagMenu=tagTeam;if(tagTeam)DrNet_SetMode(1);DrNet_PresenceActive(0);Port_LobbyHelloAsk();static const Screen dest[3]={QUICK,CREATE,JOIN};goto_screen(dest[sRow]);}
+}
+
+static void screen_ranked_menu(void) {
+    const char *labels[1]={T("Search for a rival","Buscar rival","Buscar rival")};
+    if(header(T("Ranked battle","Combate classificatorio","Combate clasificatorio"),true)||padB()){goto_screen(HOME,2);return;}
+    sHomeRow = 0;
+    int click = home_plates(labels,NULL,1);
+    if (click >= 0) { sRow = click; }
+    if (click >= 0 || padA()) {
+        if (sName[0] == '\0') {
+            sRankedNameError = true;
         } else {
-            SDL_strlcpy(line, T("Against PC: rooms and quick match on the PC port's service.", "Contra PC: salas e partida rápida no serviço do port de PC.",
-                                "Contra PC: salas y partida rápida en el servicio del port de PC."), sizeof(line));
+            sRankedNameError = false;
+            sRankedLobby = false;
+            sRankedLobbyMatch[0] = sRankedLobbyCode[0] = '\0';
+            DrRanked_ResetForNewSearch();
+            DrRanked_Search(sName, sRankMode);
+            sSearchSince = SDL_GetTicks();
+            sFoundAt = 0;
+            sLobbyLast = 0;
+            goto_screen(RANKED_WAIT);
+            return;
         }
     }
-    footer(line, T("Use your ORIGINAL copy, legally obtained.", "Use sua cópia ORIGINAL, obtida legalmente.", "Usa tu copia ORIGINAL obtenida legalmente."),
-           controls_hint());
+    footer(sRankedNameError
+               ? T("Enter a username in Options before searching.", "Escreva um nome em Opções antes de buscar.", "Escribe un nombre en Opciones antes de buscar.")
+               : T("Ranked search.", "Busca classificatória.", "Búsqueda clasificatoria."),
+           "", controls_hint());
+}
+
+static void screen_profile(void) {
+    Bt3Profile p; Bt3Profile_Poll(&p);
+    if (header(T("Options","Opções","Opciones"),true)||padB()){goto_screen(HOME,4);return;}
+    const float u=U();
+    card_start(u*3.5f,u*6.4f,T("PLAYER PROFILE","PERFIL DO JOGADOR","PERFIL DEL JUGADOR"));
+    ImDrawList *dl=ImGui::GetWindowDrawList(); font_px(u*.7f);
+    dl->AddText(ImVec2(sCardMin.x+u*.6f,sCardMin.y+u*.55f),ImGui::GetColorU32(kText),T("Username","Nome de usuário","Nombre de usuario"));
+    ImGui::SetCursorScreenPos(ImVec2(sCardMin.x+u*5.8f,sCardMin.y+u*.35f)); ImGui::PushItemWidth(u*11.0f);
+    ImGui::InputText("##profile_name",sName,sizeof(sName)); ImGui::PopItemWidth();
+    dl->AddText(ImVec2(sCardMin.x+u*.6f,sCardMin.y+u*1.9f),ImGui::GetColorU32(kText),T("Flag","Bandeira","Bandera"));
+    ImGui::SetCursorScreenPos(ImVec2(sCardMin.x+u*5.8f,sCardMin.y+u*1.65f)); ImGui::PushItemWidth(u*11.0f);
+    char preview[64]; SDL_snprintf(preview,sizeof(preview),"%s — %s",kCountries[sCountryIndex][0],kCountries[sCountryIndex][1]);
+    if(ImGui::BeginCombo("##profile_country",preview)) {
+        for(int i=0;i<(int)(sizeof(kCountries)/sizeof(kCountries[0]));i++) {
+            char label[64]; SDL_snprintf(label,sizeof(label),"%s — %s",kCountries[i][0],kCountries[i][1]);
+            if(ImGui::Selectable(label,sCountryIndex==i))sCountryIndex=i;
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopItemWidth(); ImGui::PopFont();
+    ImGui::SetCursorScreenPos(ImVec2(sCardMin.x+u*5.8f,sCardMin.y+u*3.1f));
+    if(ImGui::Button(T("Save profile","Guardar perfil","Guardar perfil"),ImVec2(u*6.0f,u*1.0f))) {
+        if(sName[0]=='\0')SDL_strlcpy(sName,"Player",sizeof(sName));
+        SDL_strlcpy(sFlag,kCountries[sCountryIndex][0],sizeof(sFlag));
+        Bt3Profile_Save(sName,sFlag);
+        Port_SettingTextSave("net_name",sName); Port_SettingTextSave("net_flag",sFlag); Port_SettingsWrite(); Port_NetNameSet(sName);
+    }
+    if(p.state==2) {
+        char stats[112]; SDL_snprintf(stats,sizeof(stats),"Elo %d  ·  %s  ·  %dW / %dL  ·  #%d",p.rating,p.rank,p.wins,p.losses,p.position);
+        font_px(u*.58f); dl->AddText(ImVec2(sCardMin.x+u*.6f,sCardMin.y+u*4.45f),ImGui::GetColorU32(kGoldT),stats); ImGui::PopFont();
+    }
+    if(p.state==2 && !sProfileSynced) {
+        if(p.username[0]) SDL_strlcpy(sName,p.username,sizeof(sName));
+        if(p.flag[0]) SDL_strlcpy(sFlag,p.flag,sizeof(sFlag));
+        for(int i=0;i<(int)(sizeof(kCountries)/sizeof(kCountries[0]));i++)if(SDL_strcmp(sFlag,kCountries[i][0])==0)sCountryIndex=i;
+        Port_SettingTextSave("net_name",sName); Port_SettingTextSave("net_flag",sFlag); Port_SettingsWrite(); Port_NetNameSet(sName); sProfileSynced=1;
+    }
+    char diagnostic[96];
+    const char *status;
+    if (p.state < 0 && (p.http_status || p.error_field[0])) {
+        SDL_snprintf(diagnostic,sizeof(diagnostic),"http=%d error=%s",p.http_status,p.error_field);
+        status=diagnostic;
+    } else status=p.error==3?T("Incompatible version (409).","Versão incompatível (409).","Versión incompatible (409)."):p.error==2?T("Server error.","Erro do servidor.","Error del servidor."):p.state<0?T("No connection.","Sem conexão.","Sin conexión."):p.state==1?T("Loading profile…","Carregando perfil…","Cargando perfil…"):T("Your name and flag are shown on your public profile.","Seu nome e bandeira aparecem no perfil público.","Tu nombre y bandera aparecen en el perfil público.");
+    footer(status,"",controls_hint());
 }
 
 static void screen_create(void) {
-    if (header(T("Create room", "Criar sala", "Crear sala"), true) || padB()) { goto_screen(HOME); return; }
+    if (header(T("Create room", "Criar sala", "Crear sala"), true) || padB()) { goto_screen(sTagMenu ? TAG_MENU : FRIENDLY_MENU); return; }
     const float u = U();
     card_start(u * 4.2f, u * 6.7f, T("PREPARE YOUR FIGHT", "PREPARE SEU COMBATE", "PREPARA TU COMBATE"));
     int m = padMove();
@@ -512,7 +550,7 @@ static void screen_create(void) {
             set_open(false);
             DrNet_PresenceActive(0);
             DrChat_Close();
-            goto_screen(HOME, 0);
+            goto_screen(sTagMenu ? TAG_MENU : FRIENDLY_MENU, 1);
             return;
         }
         sLobbyLast = -3;
@@ -563,17 +601,18 @@ static void code_field(float y) {
     ImGui::PushItemWidth(sCardMax.x - sCardMin.x - u * 7.0f);
     font_px(u * 0.8f);
     if (!ImGui::IsAnyItemActive()) { ImGui::SetKeyboardFocusHere(); }
-    if (ImGui::InputText("##code", sCode, 7, ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_CharsNoBlank | ImGuiInputTextFlags_EnterReturnsTrue)) {
+    if (ImGui::InputText("##code", sCode, 5, ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue)) {
         sEditCode = false;
         sRow = 1;
     }
+    { char digits[5]; int n=0; for(int i=0;sCode[i]&&n<4;i++)if(sCode[i]>='0'&&sCode[i]<='9')digits[n++]=sCode[i]; digits[n]='\0'; SDL_strlcpy(sCode,digits,sizeof(sCode)); }
     if (ImGui::IsItemDeactivated()) { sEditCode = false; }
     ImGui::PopFont();
     ImGui::PopItemWidth();
 }
 
 static void screen_join(void) {
-    if (header(T("Join room", "Entrar em sala", "Entrar a sala"), true) || (!sEditCode && padB())) { goto_screen(HOME, 1); sHomeRow = 1; return; }
+    if (header(T("Join room", "Entrar em sala", "Unirse con código"), true) || (!sEditCode && padB())) { goto_screen(sTagMenu ? TAG_MENU : FRIENDLY_MENU, 2); return; }
     const float u = U();
     card_start(u * 4.2f, u * 5.15f, T("INVITATION BY CODE", "CONVITE POR CÓDIGO", "INVITACIÓN POR CÓDIGO"));
     if (!sEditCode) {
@@ -598,8 +637,8 @@ static void screen_join(void) {
         if (ImGui::InvisibleButton("##paste", ImVec2(b.x - a.x, b.y - a.y)) || pad(ImGuiKey_GamepadFaceUp)) {
             char *clip = SDL_GetClipboardText();
             size_t n = 0;
-            for (const char *c = clip; c != NULL && *c != '\0' && n < 6; c++) {
-                if ((*c >= '0' && *c <= '9') || (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z')) { sCode[n++] = (char)(*c >= 'a' ? *c - 32 : *c); }
+            for (const char *c = clip; c != NULL && *c != '\0' && n < 4; c++) {
+                if (*c >= '0' && *c <= '9') { sCode[n++] = *c; }
             }
             sCode[n] = '\0';
             SDL_free(clip);
@@ -610,17 +649,17 @@ static void screen_join(void) {
         ImGui::PopFont();
     }
     const char *err = lobby_error(sLobbyLast);
-    footer(err[0] ? err : T("Enter a code of 6 letters or numbers.", "Digite um código de 6 letras ou números.", "Introduce un código de 6 letras o números."),
-           T("Use the 6 characters the host sent you.", "Use os 6 caracteres que o anfitrião te mandou.", "Usa los 6 caracteres que te envió el anfitrión."),
+    footer(err[0] ? err : T("Enter the 4-digit room code.", "Escribe el código de sala de 4 dígitos.", "Escribe el código de sala de 4 dígitos."),
+           T("Use the 4 digits shared by the host.", "Usa los 4 dígitos que te compartió quien creó la sala.", "Usa los 4 dígitos que te compartió quien creó la sala."),
            controls_hint());
-    if (go && strlen(sCode) == 6) {
+    if (go && strlen(sCode) == 4) {
         sLobbyLast = 0;
         Port_NetNameSet(sName);
         Port_NetOptions(-1, -1); // (the host's choices)
         Port_LobbyStartCode(0, sCode);
         goto_screen(JOIN_WAIT);
     }
-    if (watch && strlen(sCode) == 6) {
+    if (watch && strlen(sCode) == 4) {
         sLobbyLast = 0;
         Port_NetNameSet(sName);
         Port_SettingTextSave("net_name", sName);
@@ -663,7 +702,7 @@ static void screen_join_wait(void) {
 }
 
 static void screen_quick(void) {
-    if (header(T("Quick match", "Partida rápida", "Partida rápida"), true) || padB()) { goto_screen(HOME, 2); return; }
+    if (header(T("Quick match", "Partida rápida", "Partida rápida"), true) || padB()) { goto_screen(sTagMenu ? TAG_MENU : FRIENDLY_MENU, 0); return; }
     static Uint64 asked;
     if (asked == 0 || SDL_GetTicks() - asked > 30000) { asked = SDL_GetTicks() + 1; Port_LobbyQueuesAsk(); }
     const float u = U();
@@ -699,6 +738,7 @@ static void screen_quick(void) {
         sLobbyLast = 0;
         rules_set(sQueue2);
         Port_SettingSave("net_queue", sQueue2);
+        Port_NetNameSet(sName);
         Port_LobbyQuickArea(kRegionArea[region]);
         Port_LobbyStartQuick(sQueue2);
         sSearchSince = SDL_GetTicks();
@@ -726,90 +766,57 @@ static void screen_quick_wait(void) {
     footer(T("You can cancel and go back to the menu.", "Você pode cancelar e voltar ao menu.", "Puedes cancelar y volver al menú."), "", T("B: cancel", "B: cancelar", "B: cancelar"));
 }
 
-static void profile_card(const DrRanked &r, float y) {
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    const float u = U();
-    card_start(y, u * 2.2f, NULL);
-    dl->AddRectFilled(ImVec2(sCardMin.x + u * 0.5f, sCardMin.y + u * 0.35f), ImVec2(sCardMin.x + u * 0.58f, sCardMin.y + u * 1.85f), col(1.0f, 0.84f, 0.30f));
-    font_px(u * 0.8f);
-    if (!r.profile) {
-        dl->AddText(ImVec2(sCardMin.x + u * 0.9f, sCardMin.y + u * 0.6f), col(1, 1, 1), T("Loading profile...", "Carregando perfil...", "Cargando perfil..."));
-        ImGui::PopFont();
-        return;
-    }
-    char t[64];
-    dl->AddText(ImVec2(sCardMin.x + u * 0.9f, sCardMin.y + u * 0.3f), ImGui::GetColorU32(kGoldT), rank_tier(r.rank));
-    SDL_snprintf(t, sizeof(t), "%d Elo", r.rating);
-    dl->AddText(ImVec2(sCardMin.x + (sCardMax.x - sCardMin.x) * 0.62f, sCardMin.y + u * 0.3f), col(1, 1, 1), t);
-    ImGui::PopFont();
-    font_px(u * 0.66f);
-    SDL_snprintf(t, sizeof(t), T("%d W / %d L", "%d V / %d D", "%d V / %d D"), r.wins, r.losses);
-    dl->AddText(ImVec2(sCardMin.x + u * 0.9f, sCardMin.y + u * 1.25f), ImGui::GetColorU32(kText), t);
-    SDL_snprintf(t, sizeof(t), T("Position %d", "Posição %d", "Puesto %d"), r.position);
-    dl->AddText(ImVec2(sCardMin.x + (sCardMax.x - sCardMin.x) * 0.62f, sCardMin.y + u * 1.25f), ImGui::GetColorU32(kText), t);
-    ImGui::PopFont();
-}
-
-static void screen_ranked(void) {
-    DrRanked r;
-    DrRanked_Poll(&r);
-    if (header(T("Ranked", "Classificatória", "Clasificatoria"), true) || padB()) { goto_screen(HOME, 3); return; }
-    const float u = U();
-    profile_card(r, u * 3.3f);
-    {
-        ImDrawList *dl = ImGui::GetWindowDrawList();
-        font_px(u * 0.62f);
-        dl->AddText(ImVec2(ImGui::GetWindowPos().x + u * 1.6f, ImGui::GetWindowPos().y + u * 5.75f), ImGui::GetColorU32(kGoldT), rules_line());
-        ImGui::PopFont();
-    }
-    {
-        char diagnostic[512];
-        font_px(u * 0.46f);
-        SDL_snprintf(diagnostic, sizeof(diagnostic), "Server: %.220s | Last register/profile: %.220s", DrRanked_DebugEndpoint(), DrRanked_DebugResult());
-        ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetWindowPos().x + u * 1.6f, ImGui::GetWindowPos().y + u * 6.08f), ImGui::GetColorU32(kText), diagnostic);
-        ImGui::PopFont();
-    }
-    card_start(u * 6.5f, u * 6.6f, NULL);
-    int m = padMove();
-    if (m != 0) { sRow = (sRow + m + 4) % 4; }
-    int ch = 0;
-    card_row(0, u * 0.35f, T("Battle", "Combate", "Combate"), sRankMode ? T("Team", "Equipe", "Equipos") : T("Single", "Individual", "Individual"), &ch);
-    if (sRow == 0) { ch += padSide(); }
-    if (sRow == 0 && padA()) { ch = 1; }
-    if (ch != 0) { sRankMode = 1 - sRankMode; }
-    bool search = card_row(1, u * 1.9f, T("Search for a rival", "Buscar rival", "Buscar rival"), "") || (sRow == 1 && padA());
-    bool board = card_row(2, u * 3.45f, T("Ranking", "Classificação", "Clasificación"), "") || (sRow == 2 && padA());
-    bool update = card_row(3, u * 5.0f, T("Update profile", "Atualizar perfil", "Actualizar perfil"), "") || (sRow == 3 && padA());
-    const char *msg = ranked_msg(r.msg);
-    footer(msg[0] && r.state < 0 ? msg : T("Points change when both results agree.", "Os pontos mudam quando os dois resultados batem.",
-                                           "Los puntos cambian al confirmar ambos resultados."), "", controls_hint());
-    if (search) {
-        DrRanked_Search(sName, sRankMode);
-        sFoundAt = 0;
-        sLobbyLast = 0;
-        goto_screen(RANKED_WAIT);
-    }
-    if (board) { DrRanked_Board(); goto_screen(BOARD); }
-    if (update) { DrRanked_Open(sName); }
-}
-
 static void screen_ranked_wait(void) {
     DrRanked r;
     DrRanked_Poll(&r);
     int st = sRankedLobby ? lobby_step() : 0;
     if (!sOpen) { return; }
-    if (header(T("Searching for a rival", "Buscando rival", "Buscando rival"), true) || padB() || (r.state == 0 && !r.searching) || st < 0) {
-        if (sRankedLobby && st >= 0) { Port_LobbyCancel(); }
+    bool back = header(T("Searching for a rival", "Buscando rival", "Buscando rival"), true) || padB();
+    if (r.match[0] && !sRankedLobbyMatch[0]) SDL_strlcpy(sRankedLobbyMatch, r.match, sizeof(sRankedLobbyMatch));
+    if (r.match[0] && sRankedLobbyMatch[0] && SDL_strcmp(r.match, sRankedLobbyMatch) != 0) {
+        if (sRankedLobby) Port_LobbyCancel();
         sRankedLobby = false;
-        DrRanked_Cancel();
-        goto_screen(RANKED, 1);
+        sRankedLobbyCode[0] = '\0';
+        sFoundAt = SDL_GetTicks();
+        SDL_strlcpy(sRankedLobbyMatch, r.match, sizeof(sRankedLobbyMatch));
+    }
+    if (back && r.searching) {
+        sRankedLobby = false;
+        sRankedLobbyCode[0] = sRankedLobbyMatch[0] = '\0';
+        sFoundAt=0;
+        DrRanked_AbortBeforeStart();
+        Port_UiNotice(T("Search canceled.", "Busca cancelada.", "Búsqueda cancelada."));
+        goto_screen(RANKED_MENU, 0);
         return;
+    }
+    if (st < 0 && r.state == 3) {
+        sRankedLobby=false;sRankedLobbyCode[0]=sRankedLobbyMatch[0]='\0';sFoundAt=0;
+        DrRanked_AbortBeforeStart();
+        const char *why=lobby_error(st);
+        Port_UiNotice(why[0]?why:T("The rival did not connect.","O adversário não conectou","El rival no se conectó."));
+        goto_screen(RANKED_MENU,0);return;
+    }
+    if (back || (r.state == 0 && !r.searching) || st < 0) {
+        if (r.state == 3 || sRankedLobby) DrRanked_AbortBeforeStart();
+        sRankedLobby = false;
+        sRankedLobbyCode[0] = sRankedLobbyMatch[0] = '\0';
+        sFoundAt=0;
+        goto_screen(RANKED_MENU, 0);
+        return;
+    }
+    if (r.state == 3 && sFoundAt == 0) sFoundAt=SDL_GetTicks();
+    if (r.state == 3 && sFoundAt != 0 && SDL_GetTicks()-sFoundAt >= 30000) {
+        sRankedLobby=false;sRankedLobbyCode[0]=sRankedLobbyMatch[0]='\0';sFoundAt=0;
+        DrRanked_AbortBeforeStart();
+        Port_UiNotice(T("The rival did not connect.","O adversário não conectou","El rival no se conectó."));
+        goto_screen(RANKED_MENU,0);return;
     }
     // paired: the host opens the room and tells the service its code; the other joins it once the code is there
     if (r.state == 3 && !sRankedLobby) {
         if (sFoundAt == 0) { sFoundAt = SDL_GetTicks(); }
+        rules_set(1); // team3-bo3-v1: a team battle...
+        Port_NetRulesSet(1, 1, 4); // ...of up to three (the DP row 1 marks it, as DBT-NX does)
         if (r.role == 1) {
-            rules_set(r.mode ? 1 : 0);
             Port_LobbyStartCode(1, "");
             sRankedLobby = true;
         } else if (r.role == 2 && strlen(r.code) == 6) {
@@ -817,45 +824,131 @@ static void screen_ranked_wait(void) {
             Port_NetOptions(-1, -1);
             Port_LobbyStartCode(0, r.code);
             sRankedLobby = true;
+            SDL_strlcpy(sRankedLobbyCode, r.code, sizeof(sRankedLobbyCode));
         }
+    } else if (r.state == 3 && r.role == 2 && sRankedLobby && strlen(r.code) == 6 &&
+               SDL_strcmp(r.code, sRankedLobbyCode) != 0) {
+        /* The server changed the room code before connect/ready: tear down the old lobby socket and join the current code. */
+        Port_LobbyCancel();
+        sRankedLobby = false;
+        sRankedLobbyCode[0] = '\0';
+        Port_NetNameSet(sName);
+        Port_NetOptions(-1, -1);
+        Port_LobbyStartCode(0, r.code);
+        sRankedLobby = true;
+        SDL_strlcpy(sRankedLobbyCode, r.code, sizeof(sRankedLobbyCode));
+    }
+    if (r.state == 3) {
+        char diag[256];
+        const char *code = r.code;
+        const char *match = r.match;
+        SDL_snprintf(diag, sizeof(diag), "role=%d lobby=%d lobby_error=%s match=%.4s code=%.6s",
+                     r.role, st,
+                     sRankedLobby && Port_LobbyError()[0] ? Port_LobbyError() : "", match, code);
+        fprintf(stderr, "bt3: ranked diagnostic: %s\n", diag);
+        if (r.role == 2 && !sRankedLobby && strlen(r.code) != 6) {
+            SDL_snprintf(diag, sizeof(diag), "aguardando code · tentativas=%d", r.code_poll_count);
+            fprintf(stderr, "bt3: ranked diagnostic: %s\n", diag);
+        }
+        SDL_strlcat(diag, "\n", sizeof(diag));
+        for (int route = 0; route < 4; ++route) {
+            char line[96];
+            static const char *names[] = {"queue", "match", "room", "lifecycle"};
+            SDL_snprintf(line, sizeof(line), "%s http=%d error=%s\n", names[route], r.route_http[route], r.route_error[route]);
+            SDL_strlcat(diag, line, sizeof(diag));
+            fprintf(stderr, "bt3: ranked diagnostic: %s", line);
+        }
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        font_px(U() * 0.34f);
+        const float line_h = U() * 0.38f;
+        float y = sCardMin.y + U() * 3.55f;
+        SDL_snprintf(diag, sizeof(diag), "role=%d lobby=%d lobby_error=%s match=%.4s code=%.6s",
+                     r.role, st,
+                     sRankedLobby && Port_LobbyError()[0] ? Port_LobbyError() : "", match, code);
+        dl->AddText(ImVec2(sCardMin.x + U(), y), ImGui::GetColorU32(kText), diag); y += line_h;
+        if (r.role == 2 && !sRankedLobby && strlen(r.code) != 6) {
+            SDL_snprintf(diag, sizeof(diag), "aguardando code · tentativas=%d", r.code_poll_count);
+            dl->AddText(ImVec2(sCardMin.x + U(), y), ImGui::GetColorU32(kText), diag); y += line_h;
+        }
+        if (r.queue_match[0]) {
+            SDL_snprintf(diag,sizeof(diag),"queue id=%s; mesmo match=%s",r.queue_match,r.queue_same_previous?"sim":"não");
+            dl->AddText(ImVec2(sCardMin.x + U(), y),ImGui::GetColorU32(kText),diag); y += line_h;
+        }
+        SDL_snprintf(diag,sizeof(diag),"code servidor=%.6s; em uso=%.6s; mudou=%d; mesmo match=%s",
+                     r.server_code, sRankedLobbyCode, r.code_change_count, r.queue_same_previous?"sim":"não");
+        dl->AddText(ImVec2(sCardMin.x + U(), y),ImGui::GetColorU32(kText),diag); y += line_h;
+        for (int route = 0; route < 4; ++route) {
+            char line[96];
+            static const char *names[] = {"queue", "match", "room", "lifecycle"};
+            SDL_snprintf(line, sizeof(line), "%s http=%d error=%s", names[route], r.route_http[route], r.route_error[route]);
+            dl->AddText(ImVec2(sCardMin.x + U(), y), ImGui::GetColorU32(kText), line); y += line_h;
+        }
+        ImGui::PopFont();
     }
     if (sRankedLobby && r.role == 1 && Port_LobbyCode()[0] != '\0') { DrRanked_SetRoom(Port_LobbyCode()); }
     char big[64];
     SDL_strlcpy(big, r.state == 3 && r.peer[0] ? r.peer : (r.mode ? T("Team", "Equipe", "Equipos") : T("Single", "Individual", "Individual")), sizeof(big));
-    wait_card(U() * 4.6f, r.state == 3 ? T("RIVAL FOUND", "RIVAL ENCONTRADO", "RIVAL ENCONTRADO") : T("SEARCH UNDER WAY", "BUSCA EM ANDAMENTO", "BÚSQUEDA EN CURSO"),
-              big, ranked_msg(r.msg), col(1.0f, 0.86f, 0.30f));
-    footer(T("Points change when both results agree.", "Os pontos mudam quando os dois resultados batem.", "Los puntos cambian al confirmar ambos resultados."),
+    char elapsed[48];
+    Uint64 seconds = sSearchSince != 0 ? (SDL_GetTicks() - sSearchSince) / 1000 : 0;
+    SDL_snprintf(elapsed, sizeof(elapsed), T("Elapsed: %02u:%02u", "Tempo: %02u:%02u", "Tiempo: %02u:%02u"),
+                 (unsigned)(seconds / 60), (unsigned)(seconds % 60));
+    const char *note = r.msg == DRMSG_SEARCHING || r.msg == DRMSG_NO_ANSWER
+                           ? T("Waiting for a rival...", "Aguardando um rival...", "Esperando rival...")
+                           : ranked_msg(r.msg);
+    char detail[128];
+    if(r.queue_match[0]) SDL_snprintf(detail,sizeof(detail),"%s · id %.4s · mesmo match=%s",elapsed,r.queue_match,r.queue_same_previous?"sim":"não");
+    else SDL_snprintf(detail,sizeof(detail),"%s  ·  %s",elapsed,note);
+    const char *label = r.state < 0 ? T("SEARCH ENDED", "BUSCA ENCERRADA", "BÚSQUEDA FINALIZADA")
+                                    : r.state == 3 ? T("RIVAL FOUND", "RIVAL ENCONTRADO", "RIVAL ENCONTRADO")
+                                                   : T("SEARCH UNDER WAY", "BUSCA EM ANDAMENTO", "BÚSQUEDA EN CURSO");
+    wait_card(U() * (r.state == 3 ? 7.2f : 4.6f), label,
+              big, detail, col(1.0f, 0.86f, 0.30f));
+    ImGui::SetCursorScreenPos(ImVec2(sCardMin.x + U(), sCardMax.y - U() * 1.05f));
+    if (ImGui::Button(r.searching ? T("Cancel search", "Cancelar busca", "Cancelar búsqueda") : T("Back", "Voltar", "Volver"), ImVec2(U() * 7.0f, U() * 0.8f))) {
+        if (r.searching) {
+            sRankedLobby = false;
+            sRankedLobbyCode[0] = sRankedLobbyMatch[0] = '\0';
+            DrRanked_ResetForNewSearch();
+            Port_UiNotice(T("Search canceled.", "Busca cancelada.", "Búsqueda cancelada."));
+        }
+        goto_screen(RANKED_MENU, 0);
+    }
+    char diagnostic[96];
+    const char *status = (r.http_status || r.error_field[0])
+                             ? (SDL_snprintf(diagnostic,sizeof(diagnostic),"http=%d error=%s",r.http_status,r.error_field), diagnostic)
+                             : r.msg == DRMSG_VERSION ? ranked_msg(r.msg) : T("Ranked search. You can cancel at any time.", "Busca ranqueada. Você pode cancelar quando quiser.", "Búsqueda Ranked. Puedes cancelar cuando quieras.");
+    footer(status,
            "", T("B: cancel", "B: cancelar", "B: cancelar"));
 }
 
 static void screen_board(void) {
-    DrRanked r;
-    DrRanked_Poll(&r);
-    if (header(T("Ranking", "Classificação", "Clasificación"), true) || padB()) { goto_screen(RANKED, 2); return; }
-    const float u = U();
-    card_start(u * 4.2f, u * 9.8f, T("BEST FIGHTERS", "MELHORES LUTADORES", "MEJORES LUCHADORES"));
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    font_px(u * 0.72f);
-    for (int i = 0; i < 9; i++) {
-        float y = sCardMin.y + u * 0.35f + (float)i * u * 1.03f;
-        dl->AddRectFilled(ImVec2(sCardMin.x + u * 0.4f, y), ImVec2(sCardMax.x - u * 0.4f, y + u * 0.9f), col(0.12f, 0.07f, 0.24f, i % 2 ? 0.7f : 0.95f), u * 0.1f);
-        if (r.board == 2 && i < r.boardCount) {
-            char t[48];
-            SDL_snprintf(t, sizeof(t), "%d.  %s", i + 1, r.boardName[i]);
-            dl->AddText(ImVec2(sCardMin.x + u * 0.8f, y + u * 0.08f), i == 0 ? ImGui::GetColorU32(kGoldT) : col(1, 1, 1), t);
-            SDL_snprintf(t, sizeof(t), "%d", r.boardRating[i]);
-            dl->AddText(ImVec2(sCardMin.x + (sCardMax.x - sCardMin.x) * 0.62f, y + u * 0.08f), col(1, 1, 1), t);
+    Bt3Profile p; Bt3Profile_Poll(&p);
+    if(header(T("Ranking","Clasificación","Clasificación"),true)||padB()){goto_screen(HOME,3);return;}
+    const float u=U();
+    if(DrNet_Mode()!=0) { footer(T("Coming soon.","Em breve.","Próximamente."),"",controls_hint()); return; }
+    card_start(u*3.8f,u*10.2f,T("WORLD TOP 10","TOP 10 MUNDIAL","TOP 10 MUNDIAL"));
+    ImDrawList *dl=ImGui::GetWindowDrawList(); font_px(u*.65f);
+    for(int i=0;i<10;i++) {
+        float y=sCardMin.y+u*.2f+(float)i*u*.86f;
+        dl->AddRectFilled(ImVec2(sCardMin.x+u*.25f,y),ImVec2(sCardMax.x-u*.25f,y+u*.76f),col(.12f,.07f,.24f,i%2?.72f:.95f),u*.1f);
+        if(i<p.board_count) {
+            char pos[12],elo[48]; SDL_snprintf(pos,sizeof(pos),"%d",p.board_position[i]?p.board_position[i]:i+1); SDL_snprintf(elo,sizeof(elo),"%d  %s",p.board_rating[i],p.board_rank[i]);
+            dl->AddText(ImVec2(sCardMin.x+u*.55f,y+u*.1f),ImGui::GetColorU32(kGoldT),pos);
+            char flagname[40]; SDL_snprintf(flagname,sizeof(flagname),"%.2s  %.32s",p.board_flag[i],p.board_name[i]);
+            dl->AddText(ImVec2(sCardMin.x+u*2.0f,y+u*.1f),ImGui::GetColorU32(kText),flagname);
+            dl->AddText(ImVec2(sCardMax.x-u*4.3f,y+u*.1f),ImGui::GetColorU32(kText),elo);
         }
     }
     ImGui::PopFont();
+    font_px(u*.66f);
+    char positionText[80]; if(p.position) SDL_snprintf(positionText,sizeof(positionText),T("Your position: %d","Sua posição: %d","Tu posición: %d"),p.position); else SDL_strlcpy(positionText,T("Your position: Unranked","Sua posição: Sem classificação","Tu posición: Sin clasificar"),sizeof(positionText));
+    dl->AddText(ImVec2(sCardMin.x+u*.6f,sCardMax.y-u*.15f),ImGui::GetColorU32(kGoldT),positionText); ImGui::PopFont();
     ImGui::SetCursorScreenPos(sCardMin);
-    if (ImGui::InvisibleButton("##refresh", ImVec2(sCardMax.x - sCardMin.x, sCardMax.y - sCardMin.y)) || padA()) { DrRanked_Board(); }
-    footer(r.board == 1 ? T("Updating the ranking...", "Atualizando a classificação...", "Actualizando clasificación...")
-                        : r.board < 0 ? T("The ranking did not answer: tap to try again.", "A classificação não respondeu: toque para tentar de novo.",
-                                          "La clasificación no respondió: toca para reintentar.")
-                                      : T("The table shows the community's Elo points.", "A tabela mostra os pontos Elo da comunidade.",
-                                          "La tabla muestra los puntos Elo de la comunidad."),
-           "", T("Tap or A: update   B: back", "Toque ou A: atualizar   B: voltar", "Toca o A: actualizar   B: volver"));
+    if(ImGui::InvisibleButton("##worldrefresh",ImVec2(sCardMax.x-sCardMin.x,sCardMax.y-sCardMin.y))||padA())Bt3Profile_Board();
+    footer(p.error==3?T("Incompatible version (409).","Versão incompatível (409).","Versión incompatible (409)."):p.error==2?T("Server error.","Erro do servidor.","Error del servidor."):p.board_state<0?T("No connection.","Sem conexão.","Sin conexión."):
+        p.board_state==1?T("Loading ranking…","Carregando classificação…","Cargando clasificación…"):
+        p.board_count?T("Worldwide top 10.","Top 10 mundial.","Top 10 mundial."):
+        T("No ranked players yet.","Sem classificados","Sin clasificados"),"",T("A: update   B: back","A: atualizar   B: voltar","A: actualizar   B: volver"));
 }
 
 // ---- Rematch (flow:2): after the result of a ranked match. While it is open the game waits in MainMenu_Run
@@ -977,6 +1070,108 @@ static void screen_rematch(void) {
     footer(T("A: choose", "A: escolher", "A: elegir"), "", T("B: back", "B: voltar", "B: volver"));
 }
 
+// ---- A ranked series, between two fights (DrRanked_SeriesHold, net_dragon.c): the game stands still at the result
+// menu while this screen is open; the choice goes to the service, which fixes one decision for both players (nobody
+// choosing in 20 s is "continue"). When the series is over: its result, until A (or 15 s).
+static int sSeriesShown;     // the gap (gPortSeriesRequest) this screen was opened for: 0 none
+static Uint64 sSeriesSince, sSeriesOverAt;
+static int sSeriesPicked;
+
+static void series_open(void) {
+    sSeriesShown = gPortSeriesRequest;
+    sSeriesSince = SDL_GetTicks();
+    sSeriesOverAt = 0;
+    sSeriesPicked = 0;
+    goto_screen(SERIES, 0);
+}
+
+// One player's line of the series' table: name and flag, Elo before -> after with the change, rank, wins / losses.
+static void series_card(float y, const DrRankedPlayerResult &c, const char *tag, bool mine) {
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const float u = U();
+    char line[160];
+    const int change = c.after - c.before;
+    card_start(y, u * 2.7f, NULL);
+    dl->AddRectFilled(sCardMin, sCardMax, mine ? col(0.16f, 0.24f, 0.14f, 0.85f) : col(0.14f, 0.11f, 0.19f, 0.85f), u * 0.25f);
+    font_px(u * 0.55f);
+    dl->AddText(ImVec2(sCardMin.x + u * 0.5f, sCardMin.y + u * 0.2f), col(0.78f, 0.73f, 0.81f), tag);
+    ImGui::PopFont();
+    font_px(u * 0.72f);
+    SDL_snprintf(line, sizeof(line), "%s  [%s]", c.name[0] ? c.name : "?", c.flag[0] ? c.flag : "--");
+    dl->AddText(ImVec2(sCardMin.x + u * 0.5f, sCardMin.y + u * 0.75f), col(1, 1, 1), line);
+    ImGui::PopFont();
+    font_px(u * 0.62f);
+    SDL_snprintf(line, sizeof(line), "%d -> %d Elo (%+d)   %s   %d%s / %d%s", c.before, c.after, change, c.rank, c.wins,
+                 T("W", "V", "V"), c.losses, T("L", "D", "D"));
+    dl->AddText(ImVec2(sCardMin.x + u * 0.5f, sCardMin.y + u * 1.65f), change >= 0 ? col(0.42f, 0.93f, 0.60f) : col(0.93f, 0.42f, 0.42f), line);
+    ImGui::PopFont();
+}
+
+static void screen_series(void) {
+    const float u = U();
+    const Uint64 now = SDL_GetTicks();
+    DrRankedSeries s;
+    char big[64], note[160];
+    if (!gPortSeriesRequest) { // the game has its decision: the window closes, the battle goes on
+        sSeriesShown = 0;
+        goto_screen(HOME, 0); // (the next time the window opens, it opens at its start)
+        gPortNetWindowClose = 1;
+        return;
+    }
+    DrRanked_SeriesPoll(&s);
+    header(T("Ranked: best of 3", "Ranqueada: melhor de 3", "Clasificatoria: al mejor de 3"), false);
+    if (s.decision == DR_SERIES_OVER) {
+        // The series' result, as DBT-NX (Switch) shows it: the score, the total change, and both players' Elo
+        // (before -> after), rank and record, the winner on top. A (or a touch) after 2 s, or 15 s, goes on.
+        const bool won = s.my_wins > s.their_wins, lost = s.my_wins < s.their_wins;
+        const bool scored = s.me.before || s.me.after || s.rival.before || s.rival.after;
+        if (!sSeriesOverAt) { sSeriesOverAt = now ? now : 1; }
+        SDL_snprintf(big, sizeof(big), "%s  %d-%d", won ? T("VICTORY", "VITÓRIA", "VICTORIA") : lost ? T("DEFEAT", "DERROTA", "DERROTA")
+                     : scored ? T("DRAW", "EMPATE", "EMPATE") : T("NO RESULT", "SEM RESULTADO", "SIN RESULTADO"), s.my_wins, s.their_wins);
+        if (scored) {
+            SDL_snprintf(note, sizeof(note), "%s %+d Elo", T("Total", "Total", "Total"), s.me.after - s.me.before);
+        } else {
+            SDL_snprintf(note, sizeof(note), "%s", T("Series without a confirmed result: no points.", "Série sem resultado confirmado: sem pontos.",
+                                                     "Serie sin resultado confirmado: sin puntos."));
+        }
+        wait_card(u * 3.3f, T("Ranked: series result", "Ranqueada: resultado da série", "Clasificatoria: resultado de la serie"), big, note,
+                  won ? col(0.42f, 0.86f, 0.55f) : lost ? col(0.95f, 0.42f, 0.42f) : col(1.0f, 0.86f, 0.30f));
+        if (scored) {
+            const bool meFirst = !lost;
+            const DrRankedPlayerResult &top = meFirst ? s.me : s.rival, &bottom = meFirst ? s.rival : s.me;
+            const char *winTag = won || lost ? T("Winner", "Vencedor", "Victoria") : T("You", "Você", "Tú");
+            const char *loseTag = won || lost ? T("Loser", "Perdedor", "Derrota") : T("Rival", "Rival", "Rival");
+            series_card(u * 9.2f, top, winTag, meFirst);
+            series_card(u * 12.1f, bottom, loseTag, !meFirst);
+        }
+        const bool ready = now - sSeriesOverAt >= 2000;
+        if (ready && (padA() || padB() || ImGui::IsMouseReleased(0))) { gPortSeriesLeave = 1; }
+        footer(ready ? T("A: continue", "A: continuar", "A: continuar") : "", "", "");
+        return;
+    }
+    const int left = s.answered ? s.remaining : (int)(20 - (now - sSeriesSince) / 1000);
+    if (s.answered) {
+        SDL_snprintf(big, sizeof(big), "%s %d - %d %s", T("You", "Você", "Tú"), s.my_wins, s.their_wins, T("Rival", "Rival", "Rival"));
+    } else {
+        SDL_snprintf(big, sizeof(big), "%s", T("CONFIRMING", "CONFIRMANDO", "CONFIRMANDO"));
+    }
+    SDL_snprintf(note, sizeof(note), "%s  %s %d s", sSeriesPicked ? T("Waiting for the rival's choice...", "Esperando a escolha do rival...",
+                 "Esperando la elección del rival...") : T("Choose before the time runs out.", "Escolha antes do tempo acabar.",
+                 "Elige antes de que acabe el tiempo."), T("Time:", "Tempo:", "Tiempo:"), left < 0 ? 0 : left);
+    wait_card(u * 3.3f, T("Fight over", "Luta terminada", "Pelea terminada"), big, note, col(1.0f, 0.86f, 0.30f));
+    if (!sSeriesPicked) {
+        card_start(u * 9.2f, u * 4.9f, NULL);
+        int m = padMove();
+        if (m != 0) { sRow = (sRow + m + 3) % 3; }
+        int pick = 0;
+        if (card_row(0, u * 0.35f, T("Continue", "Continuar", "Continuar"), "") || (sRow == 0 && padA())) { pick = 1; }
+        else if (card_row(1, u * 1.9f, T("Change team", "Trocar equipe", "Cambiar equipo"), "") || (sRow == 1 && padA())) { pick = 2; }
+        else if (card_row(2, u * 3.45f, T("Surrender", "Desistir", "Rendirse"), "") || (sRow == 2 && padA())) { pick = 3; }
+        if (pick) { sSeriesPicked = pick; gPortSeriesPick = pick; }
+    }
+    footer(T("A: choose", "A: escolher", "A: elegir"), "", T("No choice = Continue", "Sem escolha = Continuar", "Sin elección = Continuar"));
+}
+
 static void screen_chat(void) {
     DrChat c;
     DrChat_Poll(&c);
@@ -1053,13 +1248,15 @@ static void window(void) {
     if (!sNameRead) {
         sNameRead = true;
         Port_SettingText("net_name", "Player", sName, sizeof(sName));
+        Port_SettingText("net_flag", "UN", sFlag, sizeof(sFlag));
+        for(int i=0;i<(int)(sizeof(kCountries)/sizeof(kCountries[0]));i++)if(SDL_strcmp(sFlag,kCountries[i][0])==0)sCountryIndex=i;
         sBattle = Port_Setting("net_battle", 0);
         sQueue2 = Port_Setting("net_queue", 0);
         if (sBattle < 0 || sBattle > 4) { sBattle = 0; }
         if (sQueue2 < 0 || sQueue2 > 4) { sQueue2 = 0; }
         sEnterAt = SDL_GetTicks();
     }
-    DrNet_PresenceActive(DrNet_Mode() == 0); // the players online: counted while this is open, against Android + Switch
+    DrNet_PresenceActive(0);
     ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -1077,37 +1274,24 @@ static void window(void) {
     background(ImGui::GetWindowDrawList(), ImGui::GetWindowPos(), ImGui::GetWindowSize());
     sEnter = SDL_GetTicks() - sEnterAt > 260 ? 1.0f : (float)(SDL_GetTicks() - sEnterAt) / 260.0f;
     sEnter = 1.0f - (1.0f - sEnter) * (1.0f - sEnter);
-    if (sEditName) { // the name: an input under the badge (the phone's keyboard opens)
-        const float u = U();
-        ImGui::SetCursorScreenPos(ImVec2(io.DisplaySize.x * 0.62f - u * 6.4f, u * 2.3f));
-        ImGui::PushItemWidth(u * 6.4f);
-        font_px(u * 0.7f);
-        if (!ImGui::IsAnyItemActive()) { ImGui::SetKeyboardFocusHere(); }
-        if (ImGui::InputText("##nameedit", sName, sizeof(sName), ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivated()) {
-            if (sName[0] == '\0') { SDL_strlcpy(sName, "Player", sizeof(sName)); }
-            Port_SettingTextSave("net_name", sName);
-            Port_SettingsWrite();
-            Port_NetNameSet(sName);
-            sEditName = false;
-        }
-        ImGui::PopFont();
-        ImGui::PopItemWidth();
-    }
-    if (pad(ImGuiKey_GamepadStart)) { sEditName = !sEditName; }
     switch (sScreen) {
     case HOME: screen_home(close); break;
+    case FRIENDLY_MENU: screen_friendly_menu(false); break;
+    case TAG_MENU: screen_friendly_menu(true); break;
+    case RANKED_MENU: screen_ranked_menu(); break;
+    case PROFILE: screen_profile(); break;
     case CREATE: screen_create(); break;
     case CREATE_WAIT: screen_create_wait(); break;
     case JOIN: screen_join(); break;
     case JOIN_WAIT: screen_join_wait(); break;
     case QUICK: screen_quick(); break;
     case QUICK_WAIT: screen_quick_wait(); break;
-    case RANKED: screen_ranked(); break;
     case RANKED_WAIT: screen_ranked_wait(); break;
     case BOARD: screen_board(); break;
     case CHAT: screen_chat(); break;
     case REMATCH: screen_rematch(); break;
     case WATCH_WAIT: screen_watch_wait(); break;
+    case SERIES: screen_series(); break;
     }
     ImGui::End();
     if (close) {

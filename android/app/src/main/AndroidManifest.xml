@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- installing an update that was downloaded in the app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- OS notification when a newer DragonRage version is released (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"

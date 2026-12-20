@@ -97,6 +97,14 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
 
     override var tapWhenOff = false
 
+    override var inMenus = true
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
+
     /** The game's own menu is open: the controller is not drawn and touches go to the game (the menu). */
     override var suppressed = false
         set(v) {
@@ -129,6 +137,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
 
     private val dp = resources.displayMetrics.density
     private val showChip = ShowControlsChip(this)
+    private val backChip = MenuBackChip(this)
     private val els = mutableListOf<El>()
 
     private fun baseSize(kind: CtlKind, size: Float): Pair<Float, Float> = when (kind) {
@@ -183,16 +192,42 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     // ---- state
 
     private class Track(var el: El?, val downX: Float, val downY: Float, var originX: Float, var originY: Float, var moved: Boolean = false,
-                        val downAt: Long = SystemClock.uptimeMillis(), var floated: Boolean = false)
+                        val downAt: Long = SystemClock.uptimeMillis(), var floated: Boolean = false,
+                        var scrollX: Float = downX, var scrollY: Float = downY, var scrolled: Boolean = false)
 
     private val windowAt = IntArray(2)
 
-    /** With the controls switched off no finger presses a button: a short, still touch is only a tap on the picture. */
+    private fun emitMenuScroll(t: Track, x: Float, y: Float) {
+        val thresh = 14f * resources.displayMetrics.density
+        if (!t.scrolled) {
+            if (hypot(x - t.downX, y - t.downY) < thresh) return
+            t.scrolled = true
+        }
+        val dx = x - t.scrollX
+        val dy = y - t.scrollY
+        if (abs(dx) >= 4f || abs(dy) >= 4f) {
+            t.scrollX = x
+            t.scrollY = y
+            getLocationInWindow(windowAt)
+            TouchBridge.scroll(
+                (t.downX + windowAt[0]).toInt(),
+                (t.downY + windowAt[1]).toInt(),
+                dx.toInt(),
+                dy.toInt(),
+            )
+        }
+    }
+
+    /** With the controls switched off no finger presses a button: taps press options under the finger,
+     *  and dragging directly inside a menu list/grid scrolls it natively. */
     private fun hiddenTouch(ev: MotionEvent) {
         val i = ev.actionIndex
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
                 tracks[ev.getPointerId(i)] = Track(null, ev.getX(i), ev.getY(i), ev.getX(i), ev.getY(i))
+            MotionEvent.ACTION_MOVE -> for (p in 0 until ev.pointerCount) {
+                tracks[ev.getPointerId(p)]?.let { emitMenuScroll(it, ev.getX(p), ev.getY(p)) }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
                 tracks.remove(ev.getPointerId(i))?.let { tapEnded(it, ev.getX(i), ev.getY(i)) }
             MotionEvent.ACTION_CANCEL -> tracks.clear()
@@ -200,9 +235,9 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     }
 
     /** A short touch that stayed put and was not on a control (or only woke the floating stick) is a tap on the
-     *  game's picture: the Tag Team menus press what is under it (TouchBridge.tap, in window pixels). */
+     *  game's picture: native BT3 & BT4 menus press what is under it (TouchBridge.tap, in window pixels). */
     private fun tapEnded(t: Track, x: Float, y: Float) {
-        if (t.el != null && !t.floated) return
+        if ((t.el != null && !t.floated) || t.scrolled) return
         if (SystemClock.uptimeMillis() - t.downAt > 450) return
         if (hypot(x - t.downX, y - t.downY) > 18f * resources.displayMetrics.density) return
         getLocationInWindow(windowAt)
@@ -304,10 +339,15 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (suppressed && !editing) return false
         if (config.mode == TouchMode.OFF && !editing) {
-            // switched off: only the chip that switches it on again takes a touch, the rest goes to the game
+            // switched off: show-controls chip and visible Back chip work directly; the rest goes to menu touch
             if (ev.actionMasked == MotionEvent.ACTION_DOWN && showChip.hit(ev.x, ev.y)) {
                 config = config.copy(mode = TouchMode.AUTO)
                 listener?.onConfigChanged(config)
+                return true
+            }
+            if (tapWhenOff && inMenus && ev.actionMasked == MotionEvent.ACTION_DOWN && backChip.hit(ev.x, ev.y)) {
+                listener?.onPad(Ps2.TRIANGLE, 128, 128, 128, 128)
+                postDelayed({ listener?.onPad(0, 128, 128, 128, 128) }, 90L)
                 return true
             }
             if (!tapWhenOff) return false
@@ -395,11 +435,15 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
         val t = tracks[id] ?: return
         val e = t.el
         if (e == null) {
-            // a finger that landed between buttons and slides onto one presses it
-            val n = find(x, y, 1.0f, setOf(CtlKind.BUTTON))
-            if (n != null) {
-                t.el = n; pressedEls += n; buzz(); recompute()
+            // a finger that landed on open menu space: scroll inside menu lists or slide onto a button
+            if (!t.scrolled) {
+                val n = find(x, y, 1.0f, setOf(CtlKind.BUTTON))
+                if (n != null) {
+                    t.el = n; pressedEls += n; buzz(); recompute()
+                    return
+                }
             }
+            emitMenuScroll(t, x, y)
             return
         }
         when (e.kind) {
@@ -604,6 +648,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
     override fun onDraw(canvas: Canvas) {
         if (!editing && !suppressed && config.mode == TouchMode.OFF) {
             showChip.draw(canvas)
+            if (tapWhenOff && inMenus) backChip.draw(canvas)
             return
         }
         if (!editing && (suppressed || hiddenForPad || config.mode == TouchMode.OFF)) return

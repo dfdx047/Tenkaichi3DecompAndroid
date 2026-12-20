@@ -1,5 +1,8 @@
 *.iso
 *.rvz
+/.env
+/.env.*
+!/.env.example
 /disc/
 /wii/
 /tools/
@@ -59,6 +62,10 @@ android/.kotlin/
 apply_dragonrage_patch*.py
 /lab-apk/
 /APK/
+/isos/
+/discord/
+/dumps/
+/pc-port/
 /previews-animacoes/
 /.wrangler/
 .wrangler/
@@ -68,6 +75,14 @@ port/matchmaking-node/node_modules/
 # chave de teste (fica só no PC) e relatórios de auditoria
 android/app/dragonrage-test.jks
 bt4/docs/AUDITORIA*
+
+# pastas locais de validação, testes de mods e objetos intermediários de build
+/verify_final/
+/mods-teste/
+/bt4/android/
+/third_party/unrar_build_arm64/
+/scripts/validate_*.py
+/scripts/build_test_mods.py
 
 # the stage select's pictures: made from the disc (previas-mapas-scouter/arte_jogo.py), never committed
 port/tbo/ui/stg_*.png

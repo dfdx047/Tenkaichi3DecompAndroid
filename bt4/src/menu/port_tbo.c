@@ -254,6 +254,7 @@ extern void Port_NetOptions(int rollback, int delay);
 extern int Port_OnlinePresence(int active);
 extern void Port_TagModeOptions(int,int);
 extern int Port_TagFreeForAll(void),Port_TagQueueWaiting(int);
+extern int Port_TagLocalSquads(int teams,int size),Port_TagSquad(int seat); /* (gs/tag_team_net.c: a Local Room's Free for All in teams) */
 extern void Port_NetRulesSet(int type, int dp, int time);
 extern const char *Port_NetNameGet(void);
 extern void Port_NetNameSave(const char *name);
@@ -416,6 +417,7 @@ typedef struct TboScreen {
     s32 tagCur, tagSize, tagJoin, tagTestSent, tagCPU, tagDifficulty, tagAttacks,tagDelay;
     s32 tagChatTyping,tagChatLen,tagMoving;char tagChat[160];
     s32 tagLocal; /* (Dragon Rage: the room being set up is the local one, "Local Room") */
+    s32 tagTeams,tagTeamSize; /* (the Local Room's Free for All: how many teams, of how many fighters; 1: each alone) */
     s32 frames;
     s32 mode;
     s32 modeT;
@@ -1188,6 +1190,13 @@ static s32 sTagHomeEntry, sTagOfflineMode = 1;
 void PortTbo_TagEntry(s32 entry) { sTagHomeEntry = entry; }
 void PortTbo_TagOfflineMode(s32 mode) { sTagOfflineMode = mode >= 1 && mode <= 4 ? mode : 1; }
 static void Tb_TagHomeLeave(void) { sTb->leaving = 1; ColorFade_StartOut(0, 0, 0, 0x14); }
+/* A Local Room's Free for All can be fought in teams (Port_TagLocalSquads): its options "Teams" and "Team Size" take
+   the places of Custom Teams' "Team 1" and "Team 2". Up to ten fighters; at least three teams of one, or two teams.
+   Online rooms keep their Free for All of six fighters alone (the room's wire format has no teams for it). */
+static s32 Tb_TagSquads(void){return sTb->tagLocal&&sTb->tagPreset==2;}
+static s32 Tb_TagTeamsMin(void){return sTb->tagTeamSize>1?2:3;}
+static s32 Tb_TagTeamsMax(void){return 10/sTb->tagTeamSize;}
+
 static void Tb_TagUpdate(s32 live){
     Pad *pad=&gPad[0];s32 dir;
     if(!sTb->tagSetup){
@@ -1204,7 +1213,7 @@ static void Tb_TagUpdate(s32 live){
         static const s32 shown[8]={0,1,2,3,4,5,7,6};
         s32 item[8],n=0,k,idx=0;
         for(k=0;k<8;++k){
-            if(sTb->tagPreset!=3&&(shown[k]==1||shown[k]==2))continue;
+            if(sTb->tagPreset!=3&&!Tb_TagSquads()&&(shown[k]==1||shown[k]==2))continue;
             if(shown[k]==sTb->tagCur)idx=n;
             item[n++]=shown[k];
         }
@@ -1212,11 +1221,18 @@ static void Tb_TagUpdate(s32 live){
         sTb->tagCur=item[idx];
     }
     dir=Ps_Side();
-    if(sTb->tagPreset!=3&&(sTb->tagCur==1||sTb->tagCur==2))sTb->tagCur=(pad->gameRepeat&PADG_UP)?0:3;
+    if(sTb->tagPreset!=3&&!Tb_TagSquads()&&(sTb->tagCur==1||sTb->tagCur==2))sTb->tagCur=(pad->gameRepeat&PADG_UP)?0:3;
     if(dir){
         if(sTb->tagCur==0){sTb->tagPreset=Ps_Wrap(sTb->tagPreset+dir,0,3);sTb->tagFreeForAll=sTb->tagPreset==2;if(sTb->tagPreset<3)sTb->tagLeft=sTb->tagRight=sTb->tagPreset==0?2:sTb->tagPreset==1?5:3;}
         if(sTb->tagCur==1&&sTb->tagPreset==3)sTb->tagLeft=Ps_Wrap(sTb->tagLeft+dir,1,10-sTb->tagRight);
         if(sTb->tagCur==2&&sTb->tagPreset==3)sTb->tagRight=Ps_Wrap(sTb->tagRight+dir,1,10-sTb->tagLeft);
+        if(sTb->tagCur==1&&Tb_TagSquads())sTb->tagTeams=Ps_Wrap(sTb->tagTeams+dir,Tb_TagTeamsMin(),Tb_TagTeamsMax());
+        if(sTb->tagCur==2&&Tb_TagSquads()){
+            sTb->tagTeamSize=Ps_Wrap(sTb->tagTeamSize+dir,1,5);
+            /* (the number of teams kept where it can be, else the nearest the ten fighters allow) */
+            if(sTb->tagTeams>Tb_TagTeamsMax())sTb->tagTeams=Tb_TagTeamsMax();
+            if(sTb->tagTeams<Tb_TagTeamsMin())sTb->tagTeams=Tb_TagTeamsMin();
+        }
         if(sTb->tagCur==3)sTb->time=Ps_Wrap(sTb->time+dir,0,4);
         if(sTb->tagCur==4)sTb->tagCPU=!sTb->tagCPU;
         if(sTb->tagCur==5)sTb->tagDifficulty=Ps_Wrap(sTb->tagDifficulty+dir,0,4);
@@ -1224,7 +1240,7 @@ static void Tb_TagUpdate(s32 live){
     }
     if(pad->gamePressed&PADG_TRIANGLE){if(sTagHomeEntry&&sTagHomeEntry!=2&&sTb->tagLocal){Tb_TagHomeLeave();return;}sTb->tagSetup=0;sTb->tagCur=sTb->tagLocal?3:1;return;}
     if(!(pad->gamePressed&PADG_CROSS))return;
-    if(sTb->tagCur<6){++sTb->tagCur;if(sTb->tagPreset!=3&&sTb->tagCur==1)sTb->tagCur=3;return;}
+    if(sTb->tagCur<6){++sTb->tagCur;if(sTb->tagPreset!=3&&!Tb_TagSquads()&&sTb->tagCur==1)sTb->tagCur=3;return;}
     if(sTb->tagCur==7){sTb->tagJoin=1;sTb->code[0]=0;sTb->codeLen=sTb->keyCol=sTb->keyRow=0;Tb_SetMode(TB_JOIN);return;}
     {unsigned long long content=0;s32 offline=(getenv("BT4_RENDER_TEST")&&!getenv("BT4_TAG_ONLINE_TEST"))||sTb->tagLocal;
         if(!offline&&(!Tb_Vanilla(0)||Port_TagDataFingerprint(&content)!=1))return;
@@ -1233,7 +1249,9 @@ static void Tb_TagUpdate(s32 live){
         Port_TagModeOptions(sTb->tagFreeForAll,0);sTb->tagQuick=0;sTb->tagQuickStarted=0;
         if(!offline)Port_TagInitialTeams(sTb->tagLeft,sTb->tagRight);
         Port_TagOpen(sTb->tagFreeForAll?3:offline?2:5,sTb->time,0,Port_NetNameGet(),content);
-        if(offline){Port_TagTeams(sTb->tagLeft,sTb->tagRight);if(sTb->tagCPU){s32 i;for(i=1;i<Port_TagSlots();++i)Port_TagSlot(i,1,sTb->tagDifficulty);}}
+        if(offline){
+            if(!Tb_TagSquads()||!Port_TagLocalSquads(sTb->tagTeams,sTb->tagTeamSize))Port_TagTeams(sTb->tagLeft,sTb->tagRight);
+            if(sTb->tagCPU){s32 i;for(i=1;i<Port_TagSlots();++i)Port_TagSlot(i,1,sTb->tagDifficulty);}}
     }
     if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_TEST_EMPTY")){s32 i=atoi(getenv("BT4_TAG_TEST_EMPTY"));Port_TagSlot(i,0,sTb->tagDifficulty);}
     Port_SettingSave("tag_team_delay",0);Port_SettingSave("tag_team_left",sTb->tagLeft);Port_SettingSave("tag_team_right",sTb->tagRight);
@@ -4515,6 +4533,8 @@ static char *Tb_Help(void) {
             "Create a room and share its code. You can start with empty slots if both teams have a fighter.",
             "Join your friends with a six-character room code. Everyone must use the same BT4 build.",
             "Find players for Free for All, 2 vs 2 or 5 vs 5."};
+        if(Tb_TagSquads()&&sTb->tagCur==1)return "Set how many teams fight each other in the Free for All. Up to ten fighters in total.";
+        if(Tb_TagSquads()&&sTb->tagCur==2)return "Set how many fighters each team has. With one, every fighter fights alone.";
         return help[sTb->tagCur>=0&&sTb->tagCur<9?sTb->tagCur:0];}
     case TB_TAG_ROOM:
         if(sTb->tagQuick&&Port_TagPhase()<2)return "Waiting for four players to join the 2 vs 2 battle.";
@@ -5164,6 +5184,7 @@ static void Tb_WinTerm(void) {
 
 /* ---- touch: a finger on an option chooses it and presses it ---- */
 extern s32 Ps_Tap(f32 *x, f32 *y);
+extern s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy);
 
 /* The pages are the redesign's (tbo_look.inc): the places below are in its design units (2712 x 1220), as it draws. */
 static s32 Tb_TouchIn(f32 x, f32 y, f32 x0, f32 y0, f32 x1, f32 y1) {
@@ -5204,12 +5225,32 @@ static void Tb_TouchKeys(f32 x, f32 y, s32 rows, char (*keys)[KEY_COLS + 1], con
 }
 
 static void Tb_Touch(void) {
-    f32 x, y;
+    static f32 sTbDragY;
+    f32 x, y, ox, oy, dx, dy;
     s32 i;
 
+    if (Ps_Scroll(&ox, &oy, &dx, &dy)) {
+        /* Direct vertical drag-scroll ONLY when finger drags inside the menu list column. */
+        if (Tb_TouchIn(ox, oy, 40.0f, 180.0f, 1280.0f, 1100.0f) &&
+            (sTb->mode == TB_HUB || sTb->mode == TB_RANKED ||
+             sTb->mode == TB_CREATE || sTb->mode == TB_TAG || sTb->mode == TB_TAG_ROOM ||
+             sTb->mode == TB_LOBBY || sTb->mode == TB_PROFILE)) {
+            sTbDragY += dy;
+            if (sTbDragY <= -24.0f) {
+                gPad[0].gameRepeat |= PADG_DOWN;
+                sTbDragY += 24.0f;
+            } else if (sTbDragY >= 24.0f) {
+                gPad[0].gameRepeat |= PADG_UP;
+                sTbDragY -= 24.0f;
+            }
+        } else {
+            sTbDragY = 0.0f;
+        }
+    }
     if (!Ps_Tap(&x, &y)) {
         return;
     }
+    sTbDragY = 0.0f;
     sTdBody = 0;
     /* Global footer Back prompt tap (bottom-right corner) works across all inner screens */
     if (sTb->mode != TB_HUB && Tb_TouchIn(x, y, 2380.0f, 1110.0f, 2700.0f, 1218.0f)) {
@@ -5442,6 +5483,7 @@ s32 PortTbo_Run(void) {
     sTb->hubY = Tb_HubRowY(HUB_CREATE);
     Tb_LoadChoices();
     sTb->tagDelay=0;sTb->tagPreset=(sTb->tagLeft==2&&sTb->tagRight==2)?0:(sTb->tagLeft==5&&sTb->tagRight==5)?1:3;
+    sTb->tagTeams=6;sTb->tagTeamSize=1; /* (the Local Room's Free for All starts as the classic one: six fighters alone) */
     if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_FFA_TEST")){sTb->tagFreeForAll=1;sTb->tagPreset=2;sTb->tagSetup=1;sTb->tagLeft=sTb->tagRight=3;}
     if (getenv("BT4_TAG_PREVIEW") != NULL) { sTb->hubCur = HUB_TAG; sTb->hubY = Tb_HubRowY(HUB_TAG); }
     if (Port_TagCapacity() > 0) Tb_SetMode(TB_TAG_ROOM);
@@ -5514,6 +5556,13 @@ s32 PortTbo_Run(void) {
     if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_VIDEO_TEST")){
         sTb->hubCur=HUB_TAG;sTb->hubY=Tb_HubRowY(HUB_TAG);sTb->tagLeft=sTb->tagRight=2;sTb->tagCPU=1;sTb->tagDifficulty=3;sTb->tagCur=6;
         if(getenv("BT4_TAG_LONG_VIDEO")){sTb->tagLeft=getenv("BT4_TAG_TEST_LEFT")?atoi(getenv("BT4_TAG_TEST_LEFT")):5;sTb->tagRight=getenv("BT4_TAG_TEST_RIGHT")?atoi(getenv("BT4_TAG_TEST_RIGHT")):5;sTb->tagAttacks=1;}
+    }
+    /* Render test of a Local Room's Free for All in teams: BT4_TAG_SQUADS_TEST=<teams>, BT4_TAG_SQUAD_SIZE_TEST=<size>
+       (5 and 2: five teams of two; 6 and 1: the classic one). (Numbers only: the strings go straight to atoi.) */
+    if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_SQUADS_TEST")){
+        sTb->tagLocal=sTb->tagFreeForAll=1;sTb->tagPreset=2;sTb->tagLeft=sTb->tagRight=3;
+        sTb->tagTeams=atoi(getenv("BT4_TAG_SQUADS_TEST"));
+        sTb->tagTeamSize=getenv("BT4_TAG_SQUAD_SIZE_TEST")?atoi(getenv("BT4_TAG_SQUAD_SIZE_TEST")):1;
     }
     if(!returnedTest&&getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_JOIN_UI_TEST")){sTb->tagJoin=1;sTb->tagSetup=1;sTb->tagCur=7;Tb_SetMode(TB_TAG);}
     if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TOURNAMENT_PREVIEW")){

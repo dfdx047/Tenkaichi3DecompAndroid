@@ -2,8 +2,10 @@
 #include "menu/menu_e.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+#include <stdio.h>
 
 #ifdef PORT
+extern void *memset(void *dst, s32 c, u32 n);
 /*
  * PC only: "Tenkaichi Budokai Online", the main menu's item 11 (menu_a.c). The port's screen mode (port_screen.c)
  * runs this screen. Its own look for online play, after the mockups of online_design: every picture, piece,
@@ -284,6 +286,7 @@ extern void Port_SettingsWrite(void);
 #include "../../port/src/gs/net_lobby.h" /* the lobby (Port_LobbyView, Port_LobbyDo ...): plain C, its view has no pointers */
 #include "../../port/src/gs/tag_link.h" /* the quick 2 vs 2 (TagQuick_*) */
 #include "../../port/src/gs/net_dragon.h" /* Dragon Net: against whom (DrNet_Mode), Ranked (DrRanked_*), players online */
+#include "../../port/src/gs/net_bt3.h" /* community profile and world leaderboard, serviced off-thread */
 
 /* the screens */
 #define TB_HUB 0
@@ -305,7 +308,9 @@ extern void Port_SettingsWrite(void);
 #define TB_Q22L 16 /* 2 vs 2: the line (four places, two teams) until the room is found */
 #define TB_CROSS 17 /* CrossPlay: Android against the PC, on the PC port's service (net_match.c Match_SetCrossPlay) */
 #define TB_ROOM 18  /* Create Room: a room of two with a code, for one friend (Lobby is the room of up to eight) */
-#define TB_MODES 19
+#define TB_SUBMENU 19 /* legacy submenu: Friendly / Tag / Ranked */
+#define TB_FLAGS 20 /* choose the flag shown to rivals */
+#define TB_MODES 21
 #define TB_FIGHTERS 161
 #define TB_TOURNAMENT_STAGE 4 /* the World Tournament Stage, at noon */
 
@@ -325,14 +330,17 @@ extern void Port_SettingsWrite(void);
 #define HUB_2V2 11  /* a quick 2 vs 2 of drawn pairs (the Tag Team's rooms, tag_link.c) */
 #define HUB_ROOM 12 /* Create Room: two players, a code (TB_ROOM) */
 #define HUB_CROSS 13 /* CrossPlay: against PC players only (TB_CROSS) */
-#define HUB_ITEMS 14
+#define HUB_FRIENDLY 14 /* legacy submenu item */
+#define HUB_TAG 15      /* legacy submenu item */
+#define HUB_ITEMS 16
 
 /* Ranked's rows */
-#define RK_BATTLE 0
-#define RK_SEARCH 1
-#define RK_BOARD 2
-#define RK_UPDATE 3
-#define RK_COUNT 4
+/* (Ranked is always a DP battle of 20, best of 3: no battle row to choose single or team any more) */
+#define RK_BATTLE -1
+#define RK_SEARCH 0
+#define RK_BOARD 1
+#define RK_UPDATE 2
+#define RK_COUNT 3
 
 /* New Lobby's rows (the rules are the lobby page's: its owner sets them there) */
 #define CR_OPEN 0 /* Open Lobby: a code from the matchmaking service, for Join */
@@ -366,6 +374,11 @@ typedef struct TboScreen {
     s32 oldTold;        /* the hosts said that this release is below the service's minimum */
     char sayLine[256];
     s32 hubCur;         /* the item under the cursor (HUB_*) */
+    s32 hubAction;      /* the choice inside the selected tab */
+    s32 subCur;         /* selected row in the active tab's page */
+    s32 subTab;         /* tab whose page is open */
+    s32 flagTop;        /* first visible row in the flag picker */
+    s32 tagAvailable;   /* re-read from the launcher switch when the hub opens */
     f32 hubY;           /* where the hub's cursor plate is drawn: it glides */
     s32 lang;           /* the screens' language: 0 English, 1 Portuguese, 2 Spanish (setting tbo_lang) */
     /* the rules a new lobby begins with: the last ones its owner set on a lobby's page (kept in the settings) */
@@ -392,6 +405,7 @@ typedef struct TboScreen {
     s32 launchIn;       /* ... in this many frames (the page says so first: the session holds the last picture shown) */
     s32 ended;          /* Port_NetSessionsEnded when it started: a change says the match has been played */
     s32 waitBack;       /* the screen a cancelled search goes back to */
+    s32 rkLobbyFrom;    /* frames when the current ranked lobby attempt began */
     /* Quick Match */
     s32 queue;          /* 0 one on one, 1 teams */
     s32 region;         /* where to look: 0 Auto (the nearest first), 1..7 only that region, 8 Anywhere (QK_REGIONS) */
@@ -434,6 +448,18 @@ typedef struct TboScreen {
 } TboScreen;
 
 static TboScreen *sTb;
+static DrRanked sTbRk; /* (what Ranked says this frame) */
+static char sTbRkJoinCode[8], sTbRkOpenedCode[8], sTbRkLobbyMatch[33], sTbRkCurrentMatch[33];
+static int sTbRkHostReopened, sTbRkLobbyStartFailed;
+static void Tb_RankedResetLocal(void);
+static void Tb_RankedResetForNewSearch(void);
+static void Tb_RankedExit(const char *reason);
+static void Tb_RankedExitForSearch(const char *fallback);
+static Bt3Profile sTbCommunity;
+static s32 sTbCommunityBoard;
+static s32 sTbCommunityFlag;
+static const char sTbFlags[][3] = {"", "PE", "MX", "AR", "CL", "CO", "VE", "EC", "BO", "PY", "UY", "ES", "US", "BR", "CR", "PA", "GT", "HN", "SV", "NI", "CU", "DO", "PR", "CA", "GB", "FR", "DE", "IT", "PT", "JP", "IQ", "PH"};
+static const char sTbLegacyFlags[][3] = {"BR", "AR", "CL", "MX", "US", "JP", "ES", "PT", "PE"};
 /* 2 vs 2: what the quick search says this frame, the page's cursor, the frames since a room was found, and the room taken when the screens close */
 static TagQuickState sQ2;
 static s32 sQ2Cur, sQ2Found, sQ2Frames;
@@ -491,19 +517,69 @@ static char sTbBgCode[CODE_LEN + 1];
 /* A format with a number in it ("%d FRAME") in the chosen language, for sprintf (the translation file's line keeps
    its %d slots, or it is not used: port/src/gs/menu_translation.c). */
 static char *Tb_Fmt(char *format) {
-    static char buf[4][160];
+    static char buf[16][160];
     static s32 k;
     extern int Port_TrLine(const char *original, char *out, int size);
 
-    k = (k + 1) & 3;
+    k = (k + 1) & 15;
     return Port_TrLine(format, buf[k], 160) ? buf[k] : format;
 }
 
-static char *sTbHubName[HUB_ITEMS] = {"Quick Match", "Ranked Match", "Lobby", "Join Room", "Friends", "Tournament", "Replays", "Leaderboard", "Profile",
-                                     "Language", "Play Against", "2 vs 2", "Create Room", "CrossPlay"};
-static const s32 sTbHubReady[HUB_ITEMS] = {1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1};
-/* What the hub lists, top to bottom: the language and against whom, then what can be played. Friends, Tournament,
-   Replays and Leaderboard need more of the matchmaking service than it has: not listed until they do. */
+static char *Tb_Tri(char *en, char *pt, char *es) {
+    if (sTb->lang == 1) return pt;
+    if (sTb->lang == 2) return es;
+    return en;
+}
+
+static const char *Tb_FlagName(s32 flag) {
+    switch (flag) {
+    case 0: return "No flag";
+    case 1: return "Peru";
+    case 2: return "Mexico";
+    case 3: return "Argentina";
+    case 4: return "Chile";
+    case 5: return "Colombia";
+    case 6: return "Venezuela";
+    case 7: return "Ecuador";
+    case 8: return "Bolivia";
+    case 9: return "Paraguay";
+    case 10: return "Uruguay";
+    case 11: return "Spain";
+    case 12: return "United States";
+    case 13: return "Brazil";
+    case 14: return "Costa Rica";
+    case 15: return "Panama";
+    case 16: return "Guatemala";
+    case 17: return "Honduras";
+    case 18: return "El Salvador";
+    case 19: return "Nicaragua";
+    case 20: return "Cuba";
+    case 21: return "Dominican Republic";
+    case 22: return "Puerto Rico";
+    case 23: return "Canada";
+    case 24: return "United Kingdom";
+    case 25: return "France";
+    case 26: return "Germany";
+    case 27: return "Italy";
+    case 28: return "Portugal";
+    case 29: return "Japan";
+    case 30: return "Iraq";
+    default: return "Philippines";
+    }
+}
+
+static s32 Tb_FlagLegacyIndex(s32 flag) {
+    s32 i;
+    for (i = 0; i < (s32)(sizeof(sTbLegacyFlags) / sizeof(sTbLegacyFlags[0])); i++) {
+        if (sTbFlags[flag][0] == sTbLegacyFlags[i][0] && sTbFlags[flag][1] == sTbLegacyFlags[i][1]) return i;
+    }
+    return 0;
+}
+
+static char sTbHubName[HUB_ITEMS][40] = {"Quick Match", "Ranked Match", "Lobby", "Join Room", "Friends", "Tournament", "Replays", "Leaderboard", "Profile",
+                                         "Language", "Play Against", "2 vs 2", "Create Room", "CrossPlay", "Friendly Match", "Tag Team Match"};
+static const s32 sTbHubReady[HUB_ITEMS] = {1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+/* What the hub lists, top to bottom: the language, then what can be played (Regulus approved templates + CrossPlay + Create Room). */
 static const s32 sTbHubOrder[] = {HUB_LANG, HUB_QUICK, HUB_RANKED, HUB_ROOM, HUB_JOIN, HUB_LOBBY, HUB_CROSS, HUB_PROFILE}; /* (2 vs 2: a mode of Quick Match) */
 #define HUB_SMALL 1 /* the row above the list (the language): small, changed with left / right */
 #define HUB_ROWS ((s32)(sizeof(sTbHubOrder) / sizeof(sTbHubOrder[0])))
@@ -518,9 +594,9 @@ static s32 Tb_HubRow(s32 item) {
     return HUB_SMALL;
 }
 /* the languages of the language row, in their own words (not translated) */
-static char *sTbLangName[3] = {"ENGLISH", "PORTUGU\xC3\x8AS", "ESPA\xC3\x91OL"}; /* (UTF-8 in escapes: the build reads the file as ASCII) */
-static char *sTbLangCode[3] = {"en", "pt", "es"};
-static char *sTbHubSay[HUB_ITEMS] = {
+static char sTbLangName[3][16] = {"ENGLISH", "PORTUGU\xC3\x8AS", "ESPA\xC3\x91OL"}; /* (UTF-8 in escapes: the build reads the file as ASCII) */
+static char sTbLangCode[3][3] = {"en", "pt", "es"};
+static char sTbHubSay[HUB_ITEMS][80] = {
     "Fight whoever is searching right now! No time limit, and you can train while you wait.",
     "Matches worth ranking points against Android and Switch players. Climb the ladder!",
     "A lobby for your friends: up to eight, your rules, rematches, spectators and tournaments!",
@@ -528,16 +604,33 @@ static char *sTbHubSay[HUB_ITEMS] = {
     "Your rivals, who is online, and invites. That one is coming soon!",
     "The Tenkaichi Budokai itself: brackets of 4 to 16 players. That one is coming soon!",
     "Your last matches, saved to watch again. That one is coming soon!",
-    "The strongest in the world, among your friends, and with each fighter. Coming soon!",
+    "Top 10 mundial. Tu posicion aparecera aqui.",
     "The name your rivals see.",
     "Choose the language of these screens. Left and right change it.",
     "Choose who you play against: Android and Switch, or the PC.",
     "Pairs are drawn: you and a partner against two rivals, 2 vs 2 as in the Tag Team.",
     "A room with a code for one friend: give it to them, they type it on Join Room.",
     "Android and PC together: quick match only against PC players, rooms open to everyone.",
+    "Friendly 1v1 or Team Battle: quick match, create a lobby, or join with a code.",
+    "2v2 Tag Team online: enable the Tag Team mod in the launcher first.",
 };
 /* against whom, as the row writes it (not translated: names) */
 static char *sTbVsName[2] = {"ANDROID + SWITCH", "PC"};
+static const char *Tb_Locked(void) {
+    return sTb->lang == 1 ? "Bloqueado" : sTb->lang == 2 ? "Bloqueado" : "Locked";
+}
+static const char *Tb_Soon(void) {
+    return sTb->lang == 1 ? "Em breve" : sTb->lang == 2 ? "Pr\xC3\xB3ximamente" : "Coming soon";
+}
+static const char *Tb_HubLabel(s32 item) {
+    switch (item) {
+    case HUB_FRIENDLY: return sTb->lang == 0 ? "Friendly Match" : "Combate amistoso";
+    case HUB_TAG:      return sTb->lang == 0 ? "Tag Team Match" : "Combate Tag Team";
+    case HUB_RANKED:   return sTb->lang == 1 ? "Combate classificat\xC3\xB3rio" : sTb->lang == 2 ? "Combate clasificatorio" : "Ranked Match";
+    case HUB_LEADERBOARD: return sTb->lang == 0 ? "World Ranking" : "Top mundial";
+    default: return sTbHubName[item];
+    }
+}
 static void Tb_LobbyOpen(void);
 static void Tb_LobbyCreate(s32 byCode);
 /* Quick Match's Region: what the player chooses, and what the matchmaking service is told (port/matchmaking/worker.js:
@@ -545,9 +638,9 @@ static void Tb_LobbyCreate(s32 byCode);
    after 40; Anywhere whoever waits longest). */
 #define QK_REGIONS 9
 #define QK_REGION_WIDEN 40 /* a region's search takes everyone after this many seconds (the service's REGION_WIDEN_SECONDS) */
-static char *sTbRegionName[QK_REGIONS] = {"AUTO", "NORTH AMERICA", "SOUTH AMERICA", "EUROPE", "MIDDLE EAST", "AFRICA", "ASIA", "OCEANIA", "ANYWHERE"};
-static char *sTbRegionArea[QK_REGIONS] = {"auto", "NA", "SA", "EU", "ME", "AF", "AS", "OC", "any"};
-static char *sTbTime[5] = {"60 SECONDS", "90 SECONDS", "180 SECONDS", "240 SECONDS", "NO LIMIT"};
+static char sTbRegionName[QK_REGIONS][20] = {"AUTO", "NORTH AMERICA", "SOUTH AMERICA", "EUROPE", "MIDDLE EAST", "AFRICA", "ASIA", "OCEANIA", "ANYWHERE"};
+static char sTbRegionArea[QK_REGIONS][5] = {"auto", "NA", "SA", "EU", "ME", "AF", "AS", "OC", "any"};
+static char sTbTime[5][16] = {"60 SECONDS", "90 SECONDS", "180 SECONDS", "240 SECONDS", "NO LIMIT"};
 static char sTbKeys[KEY_ROWS][KEY_COLS + 1] = {"ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ0", "123456789"};
 
 /* ---------------------------------------------------------------------------------------------- small things */
@@ -583,6 +676,11 @@ static void Tb_Say(const char *line) {
 }
 
 static void Tb_SetMode(s32 mode) {
+    if (mode == TB_HUB) {
+        extern s32 Port_TagAvailable(void);
+        sTb->tagAvailable = Port_TagAvailable();
+        sTb->subTab = -1; /* a hub visit forgets the submenu we came from */
+    }
     sTb->typing = mode == TB_JOIN || mode == TB_NAME || mode == TB_ADDR; /* the keyboard types on a keypad (elsewhere I is triangle ...) */
     Port_TextMode(sTb->typing);
     if (sTb->mode != mode) { /* (the page that is up again, as when the rival comes on the search: it does not come in anew) */
@@ -590,6 +688,16 @@ static void Tb_SetMode(s32 mode) {
         sTbAnimT = 0;
     }
     sTb->mode = mode;
+}
+
+static void Tb_ReturnToMenu(void) {
+    s32 tab = sTb->subTab;
+
+    if (tab == HUB_FRIENDLY || tab == HUB_TAG || tab == HUB_RANKED) {
+        Tb_SetMode(TB_SUBMENU);
+    } else {
+        Tb_SetMode(TB_HUB);
+    }
 }
 
 static void Tb_SaveChoices(void) {
@@ -615,6 +723,20 @@ static void Tb_LoadChoices(void) {
 
     Tb_LangSet(lang >= 0 ? lang : Port_Setting("dr_lang", 0));
     sTb->battle = Port_Setting("tbo_battle", 0);
+    sTbCommunityFlag = Port_Setting("tbo_flag_index", -1);
+    if (sTbCommunityFlag < 0 || sTbCommunityFlag >= 32) {
+        s32 legacy = Port_Setting("bt3_flag", -1);
+        s32 i;
+        sTbCommunityFlag = 0;
+        if (legacy >= 0 && legacy < 9) {
+            for (i = 0; i < 32; i++) {
+                if (sTbFlags[i][0] == sTbLegacyFlags[legacy][0] && sTbFlags[i][1] == sTbLegacyFlags[legacy][1]) {
+                    sTbCommunityFlag = i;
+                    break;
+                }
+            }
+        }
+    }
     sTb->rkMode = Port_Setting("tbo_rank_mode", 0) != 0;
     sTb->time = Port_Setting("tbo_time", 3);
     sTb->delay = Port_Setting("net_delay2", -1);
@@ -841,6 +963,8 @@ static s32 Tb_SearchNews(void) {
         return 1;
     }
     if (state <= 0 && !sTb->found) {
+        int ranked = sTb->rkLobby;
+        int oldRoom = sTbRk.room_kept_old || sTbRk.server_code_burned;
         if (state == -3) {
             Tb_Say(Port_LobbyError()); /* (in the box: the network's reasons are long; whole lines of the catalog, sTbNetLines) */
             Tb_Note("THE CONNECTION WAS REFUSED");
@@ -851,10 +975,15 @@ static s32 Tb_SearchNews(void) {
         } else if (state < 0) {
             Tb_Note("THE SEARCH COULD NOT BE STARTED");
         }
-        Port_LobbyCancel();
-        if (sTb->rkLobby) {
-            sTb->rkLobby = 0;
-            DrRanked_Cancel();
+        if (ranked) {
+            Tb_RankedExitForSearch(sTbRkLobbyStartFailed ? "lobby local não abriu" :
+                                   state == -3 ? "lobby recusado" :
+                                   state == -4 ? "lobby sem conexão" :
+                                   state == -2 ? "versão incompatível" : "lobby abortado");
+            Tb_RankedResetForNewSearch();
+            if (oldRoom) Tb_Note("O servidor ainda devolve a sala antiga");
+        } else {
+            Port_LobbyCancel();
         }
         Tb_SetMode(sTb->waitBack == TB_WAIT || sTb->waitBack == TB_SPAR ? TB_HUB : sTb->waitBack);
         return 1;
@@ -1204,7 +1333,7 @@ static void Tb_QuickUpdate(s32 live) {
         }
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(TB_HUB);
+        Tb_ReturnToMenu();
     }
 }
 
@@ -1250,7 +1379,7 @@ static void Tb_Q22Update(s32 live) {
         }
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(TB_HUB);
+        Tb_ReturnToMenu();
     }
 }
 
@@ -1270,7 +1399,9 @@ static void Tb_Q22LUpdate(s32 live) {
     if (sQ2.phase == 2) {
         sQ2Found++;
         Ps_Prompt(2, "");
-        if (sQ2Found > 150) { /* (two and a half seconds on the four names) */
+        if (sQ2Found > 150 && !sTb->leaving) { /* (two and a half seconds on the four names; the fade started once:
+                                                   ColorFade_StartOut begins it again from nothing, and called each frame it
+                                                   never ended, so both players stayed on "opening the room") */
             sQ2Take = sQ2;
             sQ2Taken = 1;
             sTb->leaving = 1;
@@ -1303,7 +1434,91 @@ s32 PortTbo_QuickTake(void) {
 /* Ranked is Dragon Net's (port/src/gs/net_dragon.c): an Elo profile per player, a search that pairs two of a level,
    then a room of the two (the first opens it and tells the service its code, the other joins with it), and the
    result, counted when both sides report the same one. These pages are its face; the work is net_dragon.c's. */
-static DrRanked sTbRk; /* (what Ranked says this frame) */
+static void Tb_RankedResetLocal(void) {
+    memset(&sTbRk, 0, sizeof(sTbRk));
+    sTbRkJoinCode[0] = sTbRkOpenedCode[0] = sTbRkLobbyMatch[0] = sTbRkCurrentMatch[0] = '\0';
+    sTbRkHostReopened = sTbRkLobbyStartFailed = 0;
+    if (sTb != NULL) {
+        sTb->rkLobby = 0;
+        sTb->rkLobbyFrom = 0;
+        sTb->found = 0;
+    }
+}
+
+static void Tb_RankedResetForNewSearch(void) {
+    DrRanked_ResetForNewSearch();
+    Tb_RankedResetLocal();
+}
+
+static void Tb_RankedExit(const char *reason) {
+    char local[8] = "";
+    char event[384];
+    if (sTbRkJoinCode[0]) Ps_Copy(local, sTbRkJoinCode, sizeof(local));
+    else if (sTbRkOpenedCode[0]) Ps_Copy(local, sTbRkOpenedCode, sizeof(local));
+    else if (sTbRk.code[0]) Ps_Copy(local, sTbRk.code, sizeof(local));
+    sprintf(sTb->sayLine,
+            "Busca encerrada: %.42s; match=%.8s local=%.6s pub=%.6s@%.8s resp=%.6s q=%d/p=%d/r=%d",
+            reason, sTbRk.match, local, sTbRk.room_published_code, sTbRk.room_published_match,
+            sTbRk.room_response_code, sTbRk.route_http[0], sTbRk.route_http[1], sTbRk.route_http[2]);
+    sTb->say = 600;
+    sprintf(event, "ranked/search-exit reason=%.42s match=%s local=%s opened=%s published=%s@%s room_response=%s http=%d/%d/%d",
+            reason, sTbRk.match, local, sTbRkOpenedCode, sTbRk.room_published_code,
+            sTbRk.room_published_match, sTbRk.room_response_code,
+            sTbRk.route_http[0], sTbRk.route_http[1], sTbRk.route_http[2]);
+    DrRanked_DebugLog(event);
+}
+
+static void Tb_RankedExitForSearch(const char *fallback) {
+    char reason[64];
+    int http = 0;
+    if (sTbRk.room_kept_old || sTbRk.server_code_burned) {
+        Tb_RankedExit("o servidor ainda devolve a sala antiga");
+        return;
+    }
+    if (sTbRk.cancel_unconfirmed) {
+        Tb_RankedExit("cancel sem confirmação do servidor");
+        return;
+    }
+    if (sTbRk.cancel_pending) {
+        Tb_RankedExit("cancelamento pendente no servidor");
+        return;
+    }
+    if (sTbRk.msg == DRMSG_FINISH_FIRST) {
+        Tb_RankedExit("resultado ranked anterior pendente");
+        return;
+    }
+    if (sTbRk.msg == DRMSG_VERSION) {
+        Tb_RankedExit("versão incompatível com o servidor");
+        return;
+    }
+    if (sTbRk.msg == DRMSG_LIMIT) {
+        Tb_RankedExit("limite temporário do servidor");
+        return;
+    }
+    if (sTbRk.msg == DRMSG_NO_RIVAL) {
+        Tb_RankedExit("busca encerrada sem rival");
+        return;
+    }
+    if (sTbRk.msg == DRMSG_BACKGROUND_TIMEOUT) {
+        Tb_RankedExit("tempo de busca em segundo plano esgotado");
+        return;
+    }
+    if (sTbRk.msg == DRMSG_ENDED_NO_POINTS) {
+        Tb_RankedExit("servidor encerrou a busca sem resultado");
+        return;
+    }
+    if (sTbRk.route_http[2] && sTbRk.route_http[2] != 200) http = sTbRk.route_http[2];
+    else if (sTbRk.route_http[1] && sTbRk.route_http[1] != 200) http = sTbRk.route_http[1];
+    else if (sTbRk.route_http[0] && sTbRk.route_http[0] != 200) http = sTbRk.route_http[0];
+    if (http) {
+        sprintf(reason, "erro de rede http=%d", http);
+        Tb_RankedExit(reason);
+    } else if (sTbRk.msg == DRMSG_NO_CONNECTION || sTbRk.msg == DRMSG_NO_ANSWER) {
+        Tb_RankedExit("erro de rede sem resposta");
+    } else {
+        Tb_RankedExit(fallback);
+    }
+}
 
 /* A message of Ranked (DRMSG_), in English: the screens' line, translated as the others. "" none. */
 static char *Tb_RkMsg(s32 m) {
@@ -1378,9 +1593,8 @@ static void Tb_RankedUpdate(s32 live) {
                 break;
             }
             Snd_PlaySe(1, 1);
-            DrRanked_Search(Port_NetNameGet(), sTb->rkMode);
-            sTb->rkLobby = 0;
-            sTb->found = 0;
+            Tb_RankedResetForNewSearch();
+            DrRanked_Search(Port_NetNameGet(), 0); /* (teams of 3: the one ranked queue) */
             sTb->waitFrom = sTb->frames;
             Tb_SetMode(TB_RKWAIT);
             break;
@@ -1396,7 +1610,7 @@ static void Tb_RankedUpdate(s32 live) {
         }
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(TB_HUB);
+        Tb_ReturnToMenu();
     }
 }
 
@@ -1405,33 +1619,94 @@ static void Tb_RankedUpdate(s32 live) {
 static void Tb_RankedWaitUpdate(s32 live) {
     Pad *pad = &gPad[0];
 
+    if (sTbRk.match[0] && sTbRkCurrentMatch[0] && strcmp(sTbRk.match, sTbRkCurrentMatch) != 0) {
+        if (sTb->rkLobby) Port_LobbyCancel();
+        sTb->rkLobby = 0;
+        sTb->rkLobbyFrom = 0;
+        sTbRkJoinCode[0] = sTbRkOpenedCode[0] = sTbRkLobbyMatch[0] = '\0';
+        sTbRkLobbyStartFailed = 0;
+    }
+    if (sTbRk.match[0]) Ps_Copy(sTbRkCurrentMatch, sTbRk.match, sizeof(sTbRkCurrentMatch));
+
+    if (sTbRk.state == 3 && sTb->rkLobbyFrom == 0) sTb->rkLobbyFrom = sTb->frames;
+    if (sTbRk.state == 3 && !sTb->found && sTb->rkLobbyFrom != 0 && sTb->frames - sTb->rkLobbyFrom >= 30 * 60) {
+        int oldRoom = sTbRk.room_kept_old || sTbRk.server_code_burned;
+        Tb_RankedExitForSearch(sTbRkLobbyStartFailed ? "lobby local não abriu" : "o adversário não conectou");
+        Tb_RankedResetForNewSearch();
+        Tb_Note(oldRoom ? "O servidor ainda devolve a sala antiga" : "O adversário não conectou");
+        Tb_SetMode(TB_RANKED);
+        return;
+    }
+
     if (!sTb->found) {
         Ps_Prompt(4, "Cancel");
     }
+    if (sTb->rkLobby && sTbRk.role == 2 &&
+        (sTbRk.server_code_burned || (sTbRk.code[0] && Ps_Len(sTbRk.code) == CODE_LEN &&
+                                      sTbRkJoinCode[0] && strcmp(sTbRk.code, sTbRkJoinCode) != 0))) {
+        if (sTbRkJoinCode[0]) DrRanked_BurnLobbyCode(sTbRk.match, sTbRkJoinCode);
+        Port_LobbyCancel();
+        sTb->rkLobby = 0;
+        sTbRkJoinCode[0] = '\0';
+    }
     if (sTb->rkLobby) {
-        if (sTbRk.role == 1 && Port_LobbyCode()[0] != 0) {
-            DrRanked_SetRoom(Port_LobbyCode());
+        if (sTbRk.role == 1 && sTbRkLobbyMatch[0] && strcmp(sTbRkLobbyMatch, sTbRk.match) == 0 && Port_LobbyCode()[0] != 0) {
+            const char *opened = Port_LobbyCode();
+            if (strcmp(opened, sTbRkOpenedCode) != 0) {
+                char event[128];
+                Ps_Copy(sTbRkOpenedCode, opened, sizeof(sTbRkOpenedCode));
+                DrRanked_RecordLobbyCode(sTbRkLobbyMatch, opened, 1);
+                DrRanked_SetRoomForMatch(sTbRkLobbyMatch, opened);
+                sprintf(event, "ranked/lobby host-code match=%.32s code=%.6s", sTbRkLobbyMatch, opened);
+                DrRanked_DebugLog(event);
+            }
         }
         if (Tb_SearchNews()) {
             return;
         }
     } else if (sTbRk.state == 3) { /* paired */
         if (sTbRk.role == 1) {
+            if (sTbRkOpenedCode[0]) {
+                sTbRkHostReopened = 1;
+                fprintf(stderr, "bt3: ranked host reabriu lobby match=%s previous_code=%s\n", sTbRk.match, sTbRkOpenedCode);
+            }
+            Ps_Copy(sTbRkLobbyMatch, sTbRk.match, sizeof(sTbRkLobbyMatch));
             Port_NetNameSet(Port_NetNameGet());
             Port_NetOptions(Port_RollCan() ? 8 : 0, -2); /* rollback when the build has it, the delay from the line */
             Port_NetSpeedSet(Port_NetSpeedStandard());
-            Port_NetRulesSet(sTbRk.mode ? 1 : 0, 0, 4); /* no time limit */
+            Port_NetRulesSet(1, 1, 4); /* team3-bo3-v1: a team battle of three (DP row 1: the mark), no time limit */
             Port_SettingsWrite();
+            {
+                char event[96];
+                sprintf(event, "ranked/lobby host-open match=%.32s", sTbRk.match);
+                DrRanked_DebugLog(event);
+            }
             if (Port_LobbyStartCode(1, "") >= 0) {
+                sTbRkLobbyStartFailed = 0;
                 sTb->rkLobby = 1;
                 sTb->host = 1;
+                sTb->rkLobbyFrom = sTb->frames;
+            } else {
+                sTbRkLobbyStartFailed = 1;
             }
         } else if (sTbRk.role == 2 && Ps_Len(sTbRk.code) == CODE_LEN) {
+            Ps_Copy(sTbRkLobbyMatch, sTbRk.match, sizeof(sTbRkLobbyMatch));
             Port_NetNameSet(Port_NetNameGet());
             Port_NetOptions(-1, -1); /* joining: the host's choices arrive with its answer */
+            {
+                char event[128];
+                sprintf(event, "ranked/lobby guest-join match=%.32s code=%.6s", sTbRk.match, sTbRk.code);
+                DrRanked_DebugLog(event);
+            }
             if (Port_LobbyStartCode(0, sTbRk.code) >= 0) {
+                sTbRkLobbyStartFailed = 0;
                 sTb->rkLobby = 1;
                 sTb->host = 0;
+                sTb->rkLobbyFrom = sTb->frames;
+                Ps_Copy(sTbRkJoinCode, sTbRk.code, sizeof(sTbRkJoinCode));
+                DrRanked_RecordLobbyCode(sTbRk.match, sTbRk.code, 0);
+            } else {
+                sTbRkLobbyStartFailed = 1;
             }
         }
         if (sTb->rkLobby) {
@@ -1439,6 +1714,10 @@ static void Tb_RankedWaitUpdate(s32 live) {
             sTb->ended = Port_NetSessionsEnded();
         }
     } else if (sTb->modeT > 30 && (sTbRk.state < 0 || (sTbRk.state == 0 && !sTbRk.searching))) { /* the search ended */
+        int oldRoom = sTbRk.room_kept_old || sTbRk.server_code_burned;
+        Tb_RankedExitForSearch("busca encerrada pelo servidor");
+        Tb_RankedResetForNewSearch();
+        if (oldRoom) Tb_Note("O servidor ainda devolve a sala antiga");
         Tb_SetMode(TB_RANKED);
         return;
     }
@@ -1447,12 +1726,9 @@ static void Tb_RankedWaitUpdate(s32 live) {
     }
     if (pad->gamePressed & (PADG_CIRCLE | PADG_TRIANGLE)) {
         Snd_PlaySe(1, 2);
-        if (sTb->rkLobby) {
-            Port_LobbyCancel();
-        }
-        sTb->rkLobby = 0;
-        DrRanked_Cancel();
-        Tb_SetMode(TB_RANKED);
+        Tb_RankedExit("cancelamento pendente no servidor");
+        Tb_RankedResetForNewSearch();
+        Tb_ReturnToMenu();
     }
 }
 
@@ -1466,10 +1742,15 @@ static void Tb_BoardUpdate(s32 live) {
     }
     if (pad->gamePressed & PADG_CROSS) {
         Snd_PlaySe(1, 1);
-        DrRanked_Board();
+        if (sTbCommunityBoard) Bt3Profile_Board(); else DrRanked_Board();
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
-        Tb_SetMode(sBoardFromProfile ? TB_PROFILE : TB_RANKED);
+        if (sTbCommunityBoard) {
+            sTbCommunityBoard = 0;
+            Tb_ReturnToMenu();
+        } else {
+            Tb_SetMode(sBoardFromProfile ? TB_PROFILE : TB_RANKED);
+        }
         sBoardFromProfile = 0;
     }
 }
@@ -1496,6 +1777,7 @@ static void Tb_HubUpdate(s32 live) {
     Tb_CrossOff(); /* (CrossPlay's service is its page's alone) */
     if (Ps_Move(&row, HUB_ROWS)) {
         sTb->hubCur = sTbHubOrder[row];
+        if (sTb->hubCur >= 0 && sTb->hubCur < HUB_ITEMS) sTb->hubAction = 0;
         small = sTb->hubCur == HUB_LANG;
     }
     side = small ? Tb_Side() : 0;
@@ -1512,11 +1794,31 @@ static void Tb_HubUpdate(s32 live) {
         }
     } else if (pad->gamePressed & PADG_CROSS) {
         switch (sTb->hubCur) {
+        case HUB_FRIENDLY:
+        case HUB_TAG:
+            if (sTb->hubCur == HUB_TAG && !sTb->tagAvailable) {
+                Snd_PlaySe(1, 2);
+                Tb_Note(sTb->lang == 1 ? "Ative o mod Tag Team no launcher" : sTb->lang == 2 ? "Activa el mod Tag Team en el launcher" : "Enable the Tag Team mod in the launcher");
+            } else {
+                sTb->subTab = sTb->hubCur;
+                sTb->subCur = 0;
+                Snd_PlaySe(1, 1);
+                Tb_SetMode(TB_SUBMENU);
+            }
+            break;
         case HUB_RANKED:
             Snd_PlaySe(1, 1);
             DrRanked_Open(Port_NetNameGet());
             sTb->rkCur = RK_SEARCH;
             Tb_SetMode(TB_RANKED);
+            break;
+        case HUB_LEADERBOARD:
+            sTb->subTab = -1;
+            sTbCommunityBoard = 1;
+            Snd_PlaySe(1, 1);
+            Bt3Profile_Save(Port_NetNameGet(), sTbFlags[sTbCommunityFlag]);
+            Bt3Profile_Board();
+            Tb_SetMode(TB_BOARD);
             break;
         case HUB_QUICK:
             Snd_PlaySe(1, 1);
@@ -1577,6 +1879,66 @@ static void Tb_HubUpdate(s32 live) {
     }
 }
 
+static void Tb_SubmenuUpdate(s32 live) {
+    Pad *pad = &gPad[0];
+    s32 count = sTb->subTab == HUB_FRIENDLY || sTb->subTab == HUB_TAG ? 3 : 1;
+    Ps_Prompt(0, Tb_Tri("Select", "Selecionar", "Elegir")); Ps_Prompt(2, "Back");
+    if (!live) return;
+    Ps_Move(&sTb->subCur, count);
+    if (pad->gamePressed & PADG_TRIANGLE) {
+        Snd_PlaySe(1, 2); Tb_SetMode(TB_HUB); return;
+    }
+    if (!(pad->gamePressed & PADG_CROSS)) return;
+    Snd_PlaySe(1, 1);
+    if (sTb->subTab == HUB_FRIENDLY || sTb->subTab == HUB_TAG) {
+        if (sTb->subTab == HUB_TAG) sTb->battle = 1;
+        if (sTb->subCur == 0) {
+            sTb->queue = sTb->subTab == HUB_TAG ? 1 : 0;
+            sTb->qkCur = 2; sTb->asked = sTb->frames - 100000;
+            Tb_SetMode(TB_QUICK);
+        } else if (sTb->subCur == 1) {
+            Tb_LobbyCreate(1);
+        } else {
+            sTb->code[0] = 0; sTb->codeLen = 0;
+            sTb->keyCol = 0; sTb->keyRow = 0;
+            Tb_SetMode(TB_JOIN);
+        }
+    } else if (sTb->subTab == HUB_RANKED) {
+        sTb->rkCur = RK_SEARCH;
+        sTb->rkLobby = 0;
+        sTb->found = 0;
+        sTb->waitFrom = sTb->frames;
+        Tb_SetMode(TB_RANKED);
+    } else if (sTb->subTab == HUB_LEADERBOARD) {
+        sTbCommunityBoard = 1;
+        Bt3Profile_Save(Port_NetNameGet(), sTbFlags[sTbCommunityFlag]);
+        Bt3Profile_Board();
+        Tb_SetMode(TB_BOARD);
+    }
+}
+
+static void Tb_FlagUpdate(s32 live) {
+    Pad *pad = &gPad[0];
+    Ps_Prompt(0, Tb_Tri("Select", "Selecionar", "Elegir")); Ps_Prompt(2, "Back");
+    if (!live) return;
+    if (Ps_Move(&sTb->subCur, 32)) Snd_PlaySe(1, 0);
+    if (sTb->subCur < sTb->flagTop) sTb->flagTop = sTb->subCur;
+    if (sTb->subCur >= sTb->flagTop + 7) sTb->flagTop = sTb->subCur - 6;
+    if (pad->gamePressed & PADG_TRIANGLE) {
+        Snd_PlaySe(1, 2);
+        Tb_SetMode(TB_PROFILE);
+        return;
+    }
+    if (!(pad->gamePressed & PADG_CROSS)) return;
+    Snd_PlaySe(1, 1);
+    sTbCommunityFlag = sTb->subCur;
+    Port_SettingSave("tbo_flag_index", sTbCommunityFlag);
+    Port_SettingSave("bt3_flag", Tb_FlagLegacyIndex(sTbCommunityFlag));
+    Port_SettingsWrite();
+    Bt3Profile_Save(Port_NetNameGet(), sTbFlags[sTbCommunityFlag]);
+    Tb_SetMode(TB_PROFILE);
+}
+
 /* ---------------------------------------------------------------------------------------------- New Lobby */
 /* Two ways to open a lobby: Open Lobby (a code from the matchmaking service, for the others' Join) and Host by
    Address (on this PC's port, for their Join by Address). Its rules are set on its page; it begins with the last
@@ -1605,7 +1967,7 @@ static void Tb_CreateUpdate(s32 live) {
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
         Tb_SaveChoices();
-        Tb_SetMode(TB_HUB);
+        Tb_ReturnToMenu();
     }
 }
 
@@ -1937,22 +2299,25 @@ static void Tb_AddrUpdate(s32 live) {
 
 /* ---------------------------------------------------------------------------------------------- Profile */
 static void Tb_ProfileUpdate(s32 live) {
+    static char sFlagPrompt[32];
     Pad *pad = &gPad[0];
 
+    Ps_Copy(sFlagPrompt, Tb_Fmt("Flag"), sizeof(sFlagPrompt));
     Ps_Prompt(0, "Type Name");
-    Ps_Prompt(2, "Back");
+    Ps_Prompt(4, sFlagPrompt);
     if (DrNet_Mode() == 0) { /* the card's numbers are Ranked's (Android + Switch) */
         DrRanked_Poll(&sTbRk);
         Ps_Prompt(1, "Full Ranking");
-        if (live && (pad->gamePressed & PADG_SQUARE)) {
-            Snd_PlaySe(1, 1);
-            DrRanked_Board();
-            sBoardFromProfile = 1;
-            Tb_SetMode(TB_BOARD);
-            return;
-        }
     }
+    Ps_Prompt(2, "Back");
     if (!live) {
+        return;
+    }
+    if (DrNet_Mode() == 0 && (pad->gamePressed & PADG_SQUARE)) {
+        Snd_PlaySe(1, 1);
+        DrRanked_Board();
+        sBoardFromProfile = 1;
+        Tb_SetMode(TB_BOARD);
         return;
     }
     Ps_Move(&sTb->prCur, PR_COUNT);
@@ -1963,6 +2328,11 @@ static void Tb_ProfileUpdate(s32 live) {
         Tb_SetMode(TB_NAME);
         sTb->keyRow = 0;
         sTb->keyCol = 0;
+    } else if (pad->gamePressed & PADG_CIRCLE) {
+        Snd_PlaySe(1, 1);
+        sTb->subCur = sTbCommunityFlag;
+        sTb->flagTop = sTbCommunityFlag > 6 ? sTbCommunityFlag - 6 : 0;
+        Tb_SetMode(TB_FLAGS);
     } else if (pad->gamePressed & PADG_TRIANGLE) {
         Snd_PlaySe(1, 2);
         Tb_SaveChoices();
@@ -2085,6 +2455,7 @@ static void Tb_Backdrop(void) {
 #define TB_TALK_TOP 320.0f    /* the talk box (Tb_DrawTalk): its top edge, */
 #define TB_TALK_BOTTOM 408.0f /* its bottom (the buttons under it, at 425), */
 #define TB_TALK_WIDE 400.0f   /* its width, from the list's left */
+#define TB_ABOVE_TALK (TB_TALK_TOP - 4.0f) /* where a window beside it ends */
 #define TB_RADITZ_X 420.0f    /* his middle, at the least */
 #define TB_RADITZ_RIGHT 157.0f /* his middle, this far from the window's right edge (the approved previews, 04/12: the
                                   fighter of tbo/ui/raditz.mpg down to the knees, the whole height of the screen) */
@@ -2192,6 +2563,14 @@ static void Tb_DrawHub(void) {
             Ps_Button(3, left + 266.0f, sTb->hubY + h * 0.5f, 18.0f);
         }
     }
+    if (sTb->hubCur == HUB_TAG && !sTb->tagAvailable) {
+        /* A small closed shackle and body, drawn with the existing TBO primitives. */
+        f32 y = sTb->hubY;
+        Ps_Rect(left + 275.0f, y + 8.0f, left + 291.0f, y + 22.0f,
+                Ps_Rgba(0xB8, 0xA8, 0x80, 0x80), Ps_Rgba(0xB8, 0xA8, 0x80, 0x80));
+        Ps_Rect(left + 279.0f, y + 2.0f, left + 287.0f, y + 12.0f,
+                Ps_Rgba(0xB8, 0xA8, 0x80, 0x80), Ps_Rgba(0xB8, 0xA8, 0x80, 0x80));
+    }
 }
 
 static void Tb_DrawHubText(void) {
@@ -2251,9 +2630,67 @@ static void Tb_DrawRows(s32 count, s32 cur, f32 y0) {
     Tb_DrawRowsAt(count, cur, y0, TB_ROW);
 }
 
+static const char *Tb_SubmenuLabel(s32 tab, s32 row) {
+    static const char labels[3][3][3][24] = {
+        {{"Quick Match", "Partida rápida", "Partida rápida"}, {"Create Room", "Criar sala", "Crear sala"}, {"Join with Code", "Entrar com código", "Unirse con código"}},
+        {{"Find Rival", "Buscar rival", "Buscar rival"}, {"", "", ""}, {"", "", ""}},
+        {{"Username", "Nome de usuário", "Nombre de usuario"}, {"Flag", "Bandeira", "Bandera"}, {"", "", ""}}
+    };
+    s32 group = tab == HUB_FRIENDLY || tab == HUB_TAG ? 0 : tab == HUB_RANKED ? 1 : 2;
+    return labels[group][row][sTb->lang];
+}
+
+static void Tb_DrawSubmenu(void) {
+    s32 count = sTb->subTab == HUB_FRIENDLY || sTb->subTab == HUB_TAG ? 3 : 1;
+    f32 y0 = count == 1 ? 156.0f : count == 2 ? 132.0f : 108.0f;
+    Tb_DrawRows(count, sTb->subCur, y0);
+    if (sTb->subTab == HUB_TAG && !sTb->tagAvailable) {
+        Ps_Align(2);
+        Ps_Text(278.0f, Ps_TextTop(y0 + TB_ROW_H * 0.5f, 0.64f), (char *)Tb_Locked(), 0.64f, 96.0f, 4);
+        Ps_Align(0);
+    }
+}
+
 static void Tb_DrawCreate(void) {
     Tb_Hosts(TBO_HOSTS_ARMS_CROSSED, 408.0f, 350.0f, 250.0f);
     Tb_DrawRowsAt(CR_COUNT, sTb->crCur, CR_Y, CR_STEP);
+}
+
+static void Tb_DrawSubmenuText(void) {
+    s32 count = sTb->subTab == HUB_FRIENDLY || sTb->subTab == HUB_TAG ? 3 : 1;
+    f32 y0 = count == 1 ? 156.0f : count == 2 ? 132.0f : 108.0f;
+    s32 i;
+    Ps_Align(1);
+    Ps_Text(157.0f, Ps_TextTop(y0 - 20.0f, 0.64f), (char *)Tb_HubLabel(sTb->subTab), 0.64f, 280.0f, 2);
+    Ps_Align(0);
+    for (i = 0; i < count; i++) {
+        f32 y = y0 + (f32)i * TB_ROW + TB_ROW_H * 0.5f;
+        Ps_Text(34.0f, Ps_TextTop(y, 0.9f), (char *)Tb_SubmenuLabel(sTb->subTab, i), 0.9f, 236.0f, i == sTb->subCur ? 1 : 0);
+    }
+}
+
+static void Tb_DrawFlags(void) {
+    s32 i;
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 82.0f, 306.0f, 300.0f, 0x80);
+    for (i = 0; i < 7; i++) {
+        s32 flag = sTb->flagTop + i;
+        f32 y = 106.0f + (f32)i * 26.0f;
+        char line[64];
+        if (flag >= 32) break;
+        sprintf(line, "%s  %s%s", sTbFlags[flag][0] ? sTbFlags[flag] : "--", Tb_Fmt((char *)Tb_FlagName(flag)), flag == sTbCommunityFlag ? "  *" : "");
+        Ps_Text(28.0f, Ps_TextTop(y, 0.68f), line, 0.68f, 258.0f, flag == sTb->subCur ? 1 : flag == sTbCommunityFlag ? 5 : 0);
+    }
+    {
+        char pos[24];
+        sprintf(pos, "%d / 32", (int)sTb->subCur + 1);
+        Ps_Text(296.0f, Ps_TextTop(294.0f, 0.48f), pos, 0.48f, 60.0f, 3);
+    }
+}
+
+static void Tb_DrawFlagsText(void) {
+    Ps_Align(1);
+    Ps_Text(157.0f, Ps_TextTop(68.0f, 0.64f), Tb_Fmt("Choose a flag"), 0.64f, 280.0f, 2);
+    Ps_Align(0);
 }
 
 static char *sTbCreateLabel[CR_COUNT] = {"Open Lobby", "Host by Address"};
@@ -2299,7 +2736,7 @@ static void Tb_DrawRanked(void) {
 
 static void Tb_DrawRankedText(void) {
     static char line[64];
-    static char *label[RK_COUNT] = {"Battle", "Search for a Rival", "Ranking", "Update Profile"};
+    static char *label[RK_COUNT] = {"Search for a Rival", "Ranking", "Update Profile"};
     s32 i;
 
     if (!sTbRk.profile) {
@@ -2341,7 +2778,7 @@ static void Tb_DrawRankedWaitText(void) {
     s32 secs = (sTb->frames - sTb->waitFrom) / 60;
 
     Ps_Text(22.0f, 94.0f, "RANKED", 0.56f, 0.0f, 0);
-    Ps_Text(22.0f, 116.0f, sTb->rkMode ? "TEAM" : "SINGLE", 0.8f, 150.0f, 2);
+    Ps_Text(22.0f, 116.0f, "3 VS 3", 0.8f, 150.0f, 2);
     if (sTbRk.state == 3 && sTbRk.peer[0] != 0) {
         Ps_Text(22.0f, 150.0f, "RIVAL", 0.56f, 0.0f, 0);
         Ps_Text(22.0f, 170.0f, sTbRk.peer, 0.8f, 150.0f, 3);
@@ -2350,39 +2787,61 @@ static void Tb_DrawRankedWaitText(void) {
     Ps_Text(22.0f, 214.0f, line, 0.8f, 150.0f, 0);
 }
 
-/* Ranked's table: the nine best, their points. */
-#define TB_BOARD_Y 66.0f
-#define TB_BOARD_ROW 27.0f
+/* Ranked's table: the top 10 (community) or 9 (ranked) best, sized cleanly above the bottom legend box (TB_TALK_TOP = 320). */
+#define TB_BOARD_Y 56.0f
+#define TB_BOARD_ROW 22.0f
 static void Tb_DrawBoard(void) {
     s32 i;
+    f32 panelBottom = sTbCommunityBoard ? 310.0f : TB_BOARD_Y + TB_BOARD_ROW * 9.0f + 8.0f;
 
     Tb_RaditzBust(0.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, TB_BOARD_Y - 8.0f, 306.0f, TB_BOARD_Y + TB_BOARD_ROW * 9.0f + 6.0f, 0x80);
-    for (i = 0; i < 9; i++) {
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, TB_BOARD_Y - 6.0f, 306.0f, panelBottom, 0x80);
+    for (i = 0; i < (sTbCommunityBoard ? 10 : 9); i++) {
         f32 y = TB_BOARD_Y + TB_BOARD_ROW * (f32)i;
 
-        Ps_Pill(TBO_KIT_BAR, 18.0f, y, 296.0f, y + TB_BOARD_ROW - 3.0f, i % 2 ? 0x60 : 0x80);
+        Ps_Pill(TBO_KIT_BAR, 18.0f, y, 296.0f, y + TB_BOARD_ROW - 2.5f, i % 2 ? 0x60 : 0x80);
     }
 }
 
 static void Tb_DrawBoardText(void) {
-    static char line[48];
+    static char line[96];
     s32 i;
 
-    if (sTbRk.board != 2) {
-        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.5f, 0.7f), sTbRk.board == 1 ? "Updating the ranking..." : "The ranking did not answer: X tries again.",
-                0.7f, 260.0f, 0);
+    if (sTbCommunityBoard && sTbCommunity.board_state != 2) {
+        if (sTbCommunity.board_http_status || sTbCommunity.board_error_field[0]) sprintf(line, "http=%d error=%s", sTbCommunity.board_http_status, sTbCommunity.board_error_field);
+        else if (sTbCommunity.http_status || sTbCommunity.error_field[0]) sprintf(line, "http=%d error=%s", sTbCommunity.http_status, sTbCommunity.error_field);
+        else Ps_Copy(line, sTbCommunity.board_state == 1 ? "Updating the ranking..." : "The ranking did not answer: X tries again.", sizeof(line));
+        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.0f, 0.62f), line, 0.62f, 260.0f, 0);
+        return;
+    }
+    if (!sTbCommunityBoard && sTbRk.board != 2) {
+        Ps_Text(30.0f, Ps_TextTop(TB_BOARD_Y + TB_BOARD_ROW * 0.5f - 1.0f, 0.62f), sTbRk.board == 1 ? "Updating the ranking..." : "The ranking did not answer: X tries again.",
+                0.62f, 260.0f, 0);
+        return;
+    }
+    if (sTbCommunityBoard) {
+        for (i = 0; i < 10 && i < sTbCommunity.board_count; i++) {
+            f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + (TB_BOARD_ROW - 2.5f) * 0.5f;
+            sprintf(line, "%d.", sTbCommunity.board_position[i] ? sTbCommunity.board_position[i] : i + 1);
+            Ps_Text(24.0f, Ps_TextTop(mid, 0.58f), line, 0.58f, 28.0f, i == 0 ? 2 : 0);
+            Ps_Text(52.0f, Ps_TextTop(mid, 0.54f), sTbCommunity.board_flag[i], 0.54f, 32.0f, i == 0 ? 2 : 0);
+            Ps_Text(84.0f, Ps_TextTop(mid, 0.58f), sTbCommunity.board_name[i], 0.58f, 114.0f, i == 0 ? 2 : 0);
+            sprintf(line, Tb_Fmt("%d %dW/%dL"), sTbCommunity.board_rating[i], sTbCommunity.board_wins[i], sTbCommunity.board_losses[i]);
+            Ps_Align(2); Ps_Text(290.0f, Ps_TextTop(mid, 0.52f), line, 0.52f, 94.0f, 3); Ps_Align(0);
+        }
+        sprintf(line, Tb_Fmt("Your position: %d  %dW / %dL"), sTbCommunity.position, sTbCommunity.wins, sTbCommunity.losses);
+        Ps_Text(24.0f, Ps_TextTop(294.0f, 0.56f), line, 0.56f, 270.0f, 2);
         return;
     }
     for (i = 0; i < 9 && i < sTbRk.boardCount; i++) {
-        f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + TB_BOARD_ROW * 0.5f - 1.5f;
+        f32 mid = TB_BOARD_Y + TB_BOARD_ROW * (f32)i + (TB_BOARD_ROW - 2.5f) * 0.5f;
 
         sprintf(line, "%d.", i + 1);
-        Ps_Text(30.0f, Ps_TextTop(mid, 0.7f), line, 0.7f, 30.0f, i == 0 ? 2 : 0);
-        Ps_Text(62.0f, Ps_TextTop(mid, 0.7f), sTbRk.boardName[i], 0.7f, 150.0f, i == 0 ? 2 : 0);
+        Ps_Text(28.0f, Ps_TextTop(mid, 0.60f), line, 0.60f, 30.0f, i == 0 ? 2 : 0);
+        Ps_Text(60.0f, Ps_TextTop(mid, 0.60f), sTbRk.boardName[i], 0.60f, 150.0f, i == 0 ? 2 : 0);
         sprintf(line, "%d", sTbRk.boardRating[i]);
         Ps_Align(2);
-        Ps_Text(284.0f, Ps_TextTop(mid, 0.7f), line, 0.7f, 70.0f, 3);
+        Ps_Text(284.0f, Ps_TextTop(mid, 0.60f), line, 0.60f, 70.0f, 3);
         Ps_Align(0);
     }
 }
@@ -2396,7 +2855,7 @@ static void Tb_DrawJoin(void) {
 
         Ps_Pill(c == sTb->codeLen ? TBO_KIT_SEL : TBO_KIT_BAR, x, 68.0f, x + 44.0f, 104.0f, 0x80);
     }
-    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 112.0f, 352.0f, 324.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 112.0f, 352.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawJoinText(void) {
@@ -2411,14 +2870,14 @@ static void Tb_DrawJoinText(void) {
         Ps_Text(x, Ps_TextTop(86.0f, 1.0f), one, 1.0f, 0.0f, c < sTb->codeLen ? 3 : 0); /* (what is typed: a value) */
     }
     Ps_Align(0);
-    Tb_Keypad(24.0f, 122.0f, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 32.0f);
+    Tb_Keypad(24.0f, 122.0f, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 31.0f);
 }
 
 /* Join by Address: the line typed, the hint under it, the keypad. */
 static void Tb_DrawAddr(void) {
     Tb_Hosts(TBO_HOSTS_PUZZLED, 432.0f, 350.0f, 200.0f);
     Ps_Pill(TBO_KIT_BAR, 24.0f, 66.0f, 342.0f, 98.0f, 0x80);
-    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 110.0f, 352.0f, 324.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 14.0f, 110.0f, 352.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawAddrText(void) {
@@ -2443,7 +2902,7 @@ static void Tb_DrawWait(void) {
     }
     Tb_Radar(264.0f, 188.0f, 80.0f);
     Ps_Panel(TBO_KIT_WINDOW, 10.0f, 84.0f, 180.0f, 246.0f, 0x80);
-    Ps_Panel(TBO_KIT_WINDOW, 176.0f, 292.0f, 348.0f, 328.0f, 0x80); /* the search's clock (a window, not a bar to choose) */
+    Ps_Panel(TBO_KIT_WINDOW, 176.0f, 280.0f, 348.0f, TB_ABOVE_TALK, 0x80); /* the search's clock (a window, not a bar to choose) */
 }
 
 /* A name in capitals, as these pages write theirs (the letters A to Z only: a translation's others stay). */
@@ -2530,10 +2989,10 @@ static void Tb_DrawWaitText(void) {
     }
     Ps_Align(1);
     if (sTb->found) {
-        Ps_Text(262.0f, 302.0f, "YOUR RIVAL IS HERE!", 0.56f, 164.0f, 5);
+        Ps_Text(262.0f, 290.0f, "YOUR RIVAL IS HERE!", 0.56f, 164.0f, 5);
     } else {
         sprintf(line, Tb_Fmt("SEARCHING...  %d:%02d"), (int)(secs / 60), (int)(secs % 60));
-        Ps_Text(262.0f, 302.0f, line, 0.52f, 164.0f, 0);
+        Ps_Text(262.0f, 290.0f, line, 0.52f, 164.0f, 0);
     }
     Ps_Align(0);
 }
@@ -2593,7 +3052,7 @@ static void Tb_DrawName(void) {
 static void Tb_DrawSpar(void) {
     Tb_Hosts(TBO_HOSTS_CHEER, 406.0f, 350.0f, 200.0f);
     Tb_DrawRows(3, sTb->spCur, 96.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 326.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 230.0f, 306.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawSparText(void) {
@@ -2610,11 +3069,11 @@ static void Tb_DrawSparText(void) {
     Ps_Text(266.0f, Ps_TextTop(SP_MID(1), TB_ROW_VALUE), Tb_Fighter(sTb->spFoe), TB_ROW_VALUE, 160.0f, sTb->spCur == 1 ? 1 : 3);
     Ps_Align(0);
 #undef SP_MID
-    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), sTb->host == 2 ? "QUICK MATCH SEARCH" : "JOINING A LOBBY", 0.62f, 276.0f, 2);
+    Ps_Text(22.0f, Ps_TextTop(246.0f, 0.62f), sTb->host == 2 ? "QUICK MATCH SEARCH" : "JOINING A LOBBY", 0.62f, 276.0f, 2);
     sprintf(line, Tb_Fmt("SEARCHING  %d:%02d"), (int)(secs / 60), (int)(secs % 60));
-    Ps_Text(22.0f, Ps_TextTop(274.0f, 0.66f), line, 0.66f, 276.0f, 5);
-    Ps_Text(22.0f, Ps_TextTop(298.0f, 0.5f), "THE MATCH STARTS THE MOMENT", 0.5f, 276.0f, 0);
-    Ps_Text(22.0f, Ps_TextTop(314.0f, 0.5f), "YOUR RIVAL ARRIVES", 0.5f, 276.0f, 0);
+    Ps_Text(22.0f, Ps_TextTop(267.0f, 0.66f), line, 0.66f, 276.0f, 5);
+    Ps_Text(22.0f, Ps_TextTop(288.0f, 0.5f), "THE MATCH STARTS THE MOMENT", 0.5f, 276.0f, 0);
+    Ps_Text(22.0f, Ps_TextTop(302.0f, 0.5f), "YOUR RIVAL ARRIVES", 0.5f, 276.0f, 0);
 }
 
 /* ---- CrossPlay: the two machines face to face (a card each, VS between), then its rows ---- */
@@ -2724,7 +3183,7 @@ static void Tb_DrawRoomText(void) {
 static void Tb_DrawQuick(void) {
     Tb_Hosts(TBO_HOSTS_MIC_WAVE, 404.0f, 350.0f, 240.0f);
     Tb_DrawRows(3, sTb->qkCur, 96.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 330.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 230.0f, 306.0f, TB_ABOVE_TALK, 0x80);
 }
 
 static void Tb_DrawQuickText(void) {
@@ -2743,28 +3202,28 @@ static void Tb_DrawQuickText(void) {
     Ps_Text(266.0f, QK_VAL(1), sTbRegionName[sTb->region], TB_ROW_VALUE, 150.0f, sTb->qkCur == 1 ? 1 : 3);
     Ps_Align(0);
     Ps_Text(36.0f, QK_ROW(2), "Search", TB_ROW_LABEL, 100.0f, sTb->qkCur == 2 ? 1 : 0);
-    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), "WAITING RIGHT NOW", 0.62f, 0.0f, 2);
+    Ps_Text(22.0f, Ps_TextTop(246.0f, 0.62f), "WAITING RIGHT NOW", 0.62f, 0.0f, 2);
     for (q = 0; q < 2; q++) {
         s32 n = Port_LobbyQueueWaiting(q);
 
-        Ps_Text(36.0f, Ps_TextTop(269.0f + 16.0f * (f32)q, 0.62f), q ? "Teams" : "One on One", 0.62f, 130.0f, !sQk2v2 && q == sTb->queue ? 1 : 0);
+        Ps_Text(36.0f, Ps_TextTop(262.0f + 15.0f * (f32)q, 0.62f), q ? "Teams" : "One on One", 0.62f, 130.0f, !sQk2v2 && q == sTb->queue ? 1 : 0);
         if (n < 0) {
             sprintf(line, "...");
         } else {
             sprintf(line, Tb_Fmt("%d WAITING"), (int)n);
         }
         Ps_Align(2);
-        Ps_Text(290.0f, Ps_TextTop(269.0f + 16.0f * (f32)q, 0.56f), line, 0.56f, 120.0f, n > 0 ? 5 : 3);
+        Ps_Text(290.0f, Ps_TextTop(262.0f + 15.0f * (f32)q, 0.56f), line, 0.56f, 120.0f, n > 0 ? 5 : 3);
         Ps_Align(0);
     }
-    Ps_Text(36.0f, Ps_TextTop(301.0f, 0.62f), "2 VS 2", 0.62f, 130.0f, sQk2v2 ? 1 : 0);
+    Ps_Text(36.0f, Ps_TextTop(292.0f, 0.62f), "2 VS 2", 0.62f, 130.0f, sQk2v2 ? 1 : 0);
     Ps_Align(2);
-    Ps_Text(290.0f, Ps_TextTop(301.0f, 0.56f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f))), Tb_Fmt("NEW"),
+    Ps_Text(290.0f, Ps_TextTop(292.0f, 0.56f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f))), Tb_Fmt("NEW"),
             0.56f * (1.0f + 0.07f * sinf((f32)sTb->frames * 0.083f)), 120.0f, 5);
     Ps_Align(0);
     /* (the queues count everyone; what the region choice means instead of the rules, which the hosts' line says) */
     sprintf(line, Tb_Fmt("PLAYERS THERE FIRST, EVERYONE AFTER %d S"), (int)QK_REGION_WIDEN);
-    Ps_Text(22.0f, Ps_TextTop(318.0f, 0.46f), sTb->region == 0 ? "RIVALS NEAR YOU FIRST, THEN ANYWHERE" : sTb->region == QK_REGIONS - 1 ? "THE NEXT RIVAL, WHEREVER: THE FASTEST" : line,
+    Ps_Text(22.0f, Ps_TextTop(306.0f, 0.46f), sTb->region == 0 ? "RIVALS NEAR YOU FIRST, THEN ANYWHERE" : sTb->region == QK_REGIONS - 1 ? "THE NEXT RIVAL, WHEREVER: THE FASTEST" : line,
             0.5f, 276.0f, 3);
 #undef QK_ROW
 #undef QK_VAL
@@ -2774,7 +3233,7 @@ static void Tb_DrawQuickText(void) {
 static void Tb_DrawQ22(void) {
     Tb_Hosts(TBO_HOSTS_MIC_WAVE, 404.0f, 350.0f, 240.0f);
     Tb_DrawRows(3, sQ2Cur, 96.0f);
-    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 232.0f, 306.0f, 330.0f, 0x80);
+    Ps_Panel(TBO_KIT_WINDOW, 8.0f, 230.0f, 306.0f, TB_ABOVE_TALK, 0x80);
 }
 
 #define Q2_TEAM_X0 18.0f
@@ -2833,10 +3292,10 @@ static void Tb_DrawQ22Text(void) {
     Ps_Text(266.0f, QK_VAL(1), sTbRegionName[0], TB_ROW_VALUE, 150.0f, sQ2Cur == 1 ? 1 : 3);
     Ps_Align(0);
     Ps_Text(36.0f, QK_ROW(2), "Search", TB_ROW_LABEL, 100.0f, sQ2Cur == 2 ? 1 : 0);
-    Ps_Text(22.0f, Ps_TextTop(250.0f, 0.62f), "HOW IT WORKS", 0.62f, 0.0f, 2);
-    Ps_Text(36.0f, Ps_TextTop(272.0f, 0.62f), "FOUR PLAYERS FORM THE LINE", 0.62f, 262.0f, 0);
-    Ps_Text(36.0f, Ps_TextTop(292.0f, 0.62f), "PARTNER AND RIVALS ARE DRAWN", 0.62f, 262.0f, 0);
-    Ps_Text(36.0f, Ps_TextTop(312.0f, 0.5f), "THEN THE TAG TEAM ROOM OPENS", 0.5f, 262.0f, 3);
+    Ps_Text(22.0f, Ps_TextTop(246.0f, 0.62f), "HOW IT WORKS", 0.62f, 0.0f, 2);
+    Ps_Text(36.0f, Ps_TextTop(265.0f, 0.62f), "FOUR PLAYERS FORM THE LINE", 0.62f, 262.0f, 0);
+    Ps_Text(36.0f, Ps_TextTop(284.0f, 0.62f), "PARTNER AND RIVALS ARE DRAWN", 0.62f, 262.0f, 0);
+    Ps_Text(36.0f, Ps_TextTop(303.0f, 0.5f), "THEN THE TAG TEAM ROOM OPENS", 0.5f, 262.0f, 3);
     (void)line;
 #undef QK_ROW
 #undef QK_VAL
@@ -2933,12 +3392,12 @@ static s32 Tb_PfWinPct(void) {
 }
 static void Tb_DrawProfile(void) {
     Tb_RaditzBust(0.0f);
-    Tb_PfPanel(30.0f, 150.0f, 1000.0f, 372.0f);
-    Ps_Pill(TBO_KIT_SEL, PF_X(46.0f), PF_Y(218.0f), PF_X(984.0f), PF_Y(292.0f), 0x80);
-    Tb_PfPanel(30.0f, 390.0f, 420.0f, 650.0f);
-    Tb_PfPanel(438.0f, 390.0f, 1000.0f, 650.0f);
-    Tb_PfBar(478.0f, 960.0f, 590.0f, Tb_PfWinPct());
-    Tb_PfPanel(30.0f, 668.0f, 1000.0f, 880.0f);
+    Tb_PfPanel(30.0f, 140.0f, 1000.0f, 354.0f);
+    Ps_Pill(TBO_KIT_SEL, PF_X(46.0f), PF_Y(204.0f), PF_X(984.0f), PF_Y(276.0f), 0x80);
+    Tb_PfPanel(30.0f, 370.0f, 420.0f, 616.0f);
+    Tb_PfPanel(438.0f, 370.0f, 1000.0f, 616.0f);
+    Tb_PfBar(478.0f, 960.0f, 558.0f, Tb_PfWinPct());
+    Tb_PfPanel(30.0f, 632.0f, 1000.0f, 822.0f);
 }
 static void Tb_PfText(f32 x, f32 y, char *s, f32 scale, f32 width, s32 style, s32 align) {
     Ps_Align(align);
@@ -2952,13 +3411,18 @@ static void Tb_DrawProfileText(void) {
     s32 known = Tb_PfKnown(), i;
 
     Ps_Copy(name, Port_NetNameGet(), 32);
-    Tb_PfText(70.0f, 190.0f, "PLAYER CARD", 0.7f, 0.0f, 2, 0);
-    Tb_PfText(124.0f, 256.0f, "Name", 0.96f, 100.0f, 1, 0);
-    Tb_PfText(915.0f, 256.0f, name, 0.72f, 140.0f, 1, 2);
+    Tb_PfText(70.0f, 178.0f, "PLAYER CARD", 0.7f, 0.0f, 2, 0);
+    if (sTbCommunityFlag > 0 && sTbCommunityFlag < 32 && sTbFlags[sTbCommunityFlag][0] != 0) {
+        static char flg[48];
+        sprintf(flg, "%s  %s", sTbFlags[sTbCommunityFlag], Tb_Fmt((char *)Tb_FlagName(sTbCommunityFlag)));
+        Tb_PfText(960.0f, 178.0f, flg, 0.56f, 120.0f, 3, 2);
+    }
+    Tb_PfText(124.0f, 240.0f, "Name", 0.96f, 100.0f, 1, 0);
+    Tb_PfText(915.0f, 240.0f, name, 0.72f, 140.0f, 1, 2);
     if (known) {
-        Tb_PfText(80.0f, 336.0f, Tb_RkTier(sTbRk.rank), 0.86f, 150.0f, 3, 0);
+        Tb_PfText(80.0f, 318.0f, Tb_RkTier(sTbRk.rank), 0.86f, 150.0f, 3, 0);
         sprintf(pos, Tb_Fmt("Position %d"), (int)sTbRk.position);
-        Tb_PfText(960.0f, 336.0f, pos, 0.72f, 130.0f, 0, 2);
+        Tb_PfText(960.0f, 318.0f, pos, 0.72f, 130.0f, 0, 2);
         sprintf(rating, "%d", (int)sTbRk.rating);
         sprintf(wins, "%d", (int)sTbRk.wins);
         sprintf(losses, "%d", (int)sTbRk.losses);
@@ -2966,32 +3430,32 @@ static void Tb_DrawProfileText(void) {
         sprintf(all, Tb_Fmt("%d MATCHES"), (int)(sTbRk.wins + sTbRk.losses + sTbRk.draws));
         sprintf(pct, Tb_Fmt("%d%% WINS"), (int)Tb_PfWinPct());
     } else {
-        Tb_PfText(80.0f, 336.0f, DrNet_Mode() != 0 ? "ONLY AGAINST ANDROID + SWITCH" : "LOADING...", 0.6f, 220.0f, 3, 0);
+        Tb_PfText(80.0f, 318.0f, DrNet_Mode() != 0 ? "ONLY AGAINST ANDROID + SWITCH" : "LOADING...", 0.6f, 220.0f, 3, 0);
         Ps_Copy(rating, kDash, 4), Ps_Copy(wins, kDash, 4), Ps_Copy(losses, kDash, 4), Ps_Copy(draws, kDash, 4);
         all[0] = pct[0] = 0;
     }
-    Tb_PfText(225.0f, 430.0f, "RATING", 0.66f, 0.0f, 2, 1);
-    Tb_PfText(225.0f, 518.0f, rating, 2.2f, 90.0f, 0, 1);
+    Tb_PfText(225.0f, 408.0f, "RATING", 0.66f, 0.0f, 2, 1);
+    Tb_PfText(225.0f, 492.0f, rating, 2.2f, 90.0f, 0, 1);
     if (all[0] != 0) {
-        Tb_PfText(225.0f, 606.0f, all, 0.62f, 90.0f, 3, 1);
+        Tb_PfText(225.0f, 574.0f, all, 0.62f, 90.0f, 3, 1);
     }
-    Tb_PfText(478.0f, 430.0f, "RECORD", 0.66f, 0.0f, 2, 0);
-    Tb_PfText(525.0f, 495.0f, wins, 1.5f, 44.0f, 5, 1);
-    Tb_PfText(715.0f, 495.0f, losses, 1.5f, 44.0f, 2, 1);
-    Tb_PfText(905.0f, 495.0f, draws, 1.5f, 44.0f, 3, 1);
-    Tb_PfText(525.0f, 545.0f, "WINS", 0.5f, 46.0f, 0, 1);
-    Tb_PfText(715.0f, 545.0f, "LOSSES", 0.5f, 46.0f, 0, 1);
-    Tb_PfText(905.0f, 545.0f, "DRAWS", 0.5f, 46.0f, 0, 1);
+    Tb_PfText(478.0f, 408.0f, "RECORD", 0.66f, 0.0f, 2, 0);
+    Tb_PfText(525.0f, 468.0f, wins, 1.5f, 44.0f, 5, 1);
+    Tb_PfText(715.0f, 468.0f, losses, 1.5f, 44.0f, 2, 1);
+    Tb_PfText(905.0f, 468.0f, draws, 1.5f, 44.0f, 3, 1);
+    Tb_PfText(525.0f, 516.0f, "WINS", 0.5f, 46.0f, 0, 1);
+    Tb_PfText(715.0f, 516.0f, "LOSSES", 0.5f, 46.0f, 0, 1);
+    Tb_PfText(905.0f, 516.0f, "DRAWS", 0.5f, 46.0f, 0, 1);
     if (pct[0] != 0) {
-        Tb_PfText(719.0f, 624.0f, pct, 0.56f, 130.0f, 3, 1);
+        Tb_PfText(719.0f, 592.0f, pct, 0.56f, 130.0f, 3, 1);
     }
-    Tb_PfText(70.0f, 706.0f, "TOP FIGHTERS", 0.66f, 0.0f, 2, 0);
+    Tb_PfText(70.0f, 668.0f, "TOP FIGHTERS", 0.66f, 0.0f, 2, 0);
     if (DrNet_Mode() != 0 || sTbRk.board != 2) {
-        Tb_PfText(70.0f, 778.0f, DrNet_Mode() != 0 ? "ONLY AGAINST ANDROID + SWITCH" : sTbRk.board == 1 ? "Updating the ranking..." : "-", 0.62f, 220.0f, 0, 0);
+        Tb_PfText(70.0f, 738.0f, DrNet_Mode() != 0 ? "ONLY AGAINST ANDROID + SWITCH" : sTbRk.board == 1 ? "Updating the ranking..." : "-", 0.62f, 220.0f, 0, 0);
         return;
     }
     for (i = 0; i < 3 && i < sTbRk.boardCount; i++) {
-        f32 y = 752.0f + 44.0f * (f32)i;
+        f32 y = 710.0f + 38.0f * (f32)i;
 
         Ps_Copy(bn[i], sTbRk.boardName[i], 24);
         sprintf(br[i], "%d", (int)sTbRk.boardRating[i]);
@@ -4696,6 +5160,68 @@ static void Tb_BracketFocus(char *focus) {
 
 /* What the hosts say in the box at the foot of the screen (two lines at most). */
 static char *Tb_Help(void) {
+    static char rankedDiagnostic[700];
+    static char loggedHub[700];
+    char finishDiag[384], requestDiag[384];
+    extern void DrNet_FinishDiagCopy(char *out, size_t size);
+    extern void DrRanked_DiagnosticCopy(char *out, size_t size);
+    DrNet_FinishDiagCopy(finishDiag, sizeof(finishDiag));
+    DrRanked_DiagnosticCopy(requestDiag, sizeof(requestDiag));
+    /* Keep full ranked/postfight diagnostics in stderr logs without replacing the player's help text. */
+    if (finishDiag[0] || requestDiag[0]) {
+        Ps_Copy(rankedDiagnostic, requestDiag, sizeof(rankedDiagnostic));
+        if (finishDiag[0]) {
+            if (rankedDiagnostic[0]) Ps_Cat(rankedDiagnostic, " | ", sizeof(rankedDiagnostic));
+            Ps_Cat(rankedDiagnostic, finishDiag, sizeof(rankedDiagnostic));
+        }
+        if (strcmp(loggedHub, rankedDiagnostic) != 0) {
+            fprintf(stderr, "bt3: ranked state: %s\n", rankedDiagnostic);
+            Ps_Copy(loggedHub, rankedDiagnostic, sizeof(loggedHub));
+        }
+    }
+    if (sTb->mode == TB_RKWAIT) {
+        static char rankedLines[700];
+        static char logged[700];
+        int lobby = Port_LobbyPoll();
+        int n;
+        n = sprintf(rankedLines, "r=%d m=%.4s igual=%s q=%d poll=%d room=%d lobby=%d ",
+                    sTbRk.role, sTbRk.match, sTbRk.queue_same_previous ? "sim" : "nao",
+                    sTbRk.route_http[0], sTbRk.route_http[1], sTbRk.route_http[2], lobby);
+        n += sprintf(rankedLines + n, "join=%.6s srv=%.6s abriu=%.6s ",
+                     sTbRkJoinCode, sTbRk.server_code, sTbRkOpenedCode);
+        n += sprintf(rankedLines + n, "pub=%.6s@%.4s resp=%.6s muda=%d%s%s",
+                     sTbRk.room_published_code, sTbRk.room_published_match,
+                     sTbRk.room_response_code, sTbRk.code_change_count,
+                     sTbRk.room_kept_old ? " servidor manteve a sala antiga" : "",
+                     sTbRkHostReopened && !sTbRk.room_kept_old ? " host reabriu lobby" : "");
+        if (strcmp(logged, rankedLines) != 0) {
+            fprintf(stderr, "bt3: ranked diagnostic: %s\n", rankedLines);
+            Ps_Copy(logged, rankedLines, sizeof(logged));
+        }
+        if (Tb_RkMsg(sTbRk.msg)[0] != 0) {
+            return Tb_RkMsg(sTbRk.msg);
+        }
+        return Tb_Tri("Searching for a rival of your level...",
+                      "Buscando um rival do seu nível...",
+                      "Buscando un rival de tu nivel...");
+    }
+    if (sTb->say > 0 && (sTb->mode == TB_HUB || sTb->mode == TB_RANKED)) {
+        return sTb->sayLine;
+    }
+    if (sTb->mode == TB_RANKED && (sTbRk.http_status >= 400 || sTbRk.error_field[0])) {
+        sprintf(rankedDiagnostic, "http=%d error=%s", sTbRk.http_status, sTbRk.error_field);
+        return rankedDiagnostic;
+    }
+    if (sTb->mode == TB_BOARD && sTbCommunityBoard) {
+        if (sTbCommunity.board_http_status >= 400 || sTbCommunity.board_error_field[0]) {
+            sprintf(rankedDiagnostic, "http=%d error=%s", sTbCommunity.board_http_status, sTbCommunity.board_error_field);
+            return rankedDiagnostic;
+        }
+        if (sTbCommunity.http_status >= 400 || sTbCommunity.error_field[0]) {
+            sprintf(rankedDiagnostic, "http=%d error=%s", sTbCommunity.http_status, sTbCommunity.error_field);
+            return rankedDiagnostic;
+        }
+    }
     if (sTb->say > 0) { /* (why a search failed: Tb_Say) */
         return sTb->sayLine;
     }
@@ -4712,6 +5238,12 @@ static char *Tb_Help(void) {
                              : "Type the code of a CrossPlay room, made on a PC or on an Android.";
     case TB_ROOM:
         return sRmCur == 0 ? "One on one or teams of up to five." : sRmCur == 1 ? "How long a round lasts." : "Your room gets a code: give it to your friend, they type it on Join Room.";
+    case TB_SUBMENU:
+        return Tb_Tri("Choose an option to continue.", "Escolha uma opção para continuar.", "Elige una opción para continuar.");
+    case TB_FLAGS:
+        return Tb_Tri("Choose the country flag shown beside your name in rankings and online matches.",
+                      "Escolha a bandeira exibida ao lado do seu nome no ranking e nas partidas online.",
+                      "Elige la bandera mostrada junto a tu nombre en el ranking y partidas en línea.");
     case TB_CREATE:
         return sTb->crCur == CR_ADDR ? "No code: the others type your address and this port on Join by Address. Left / right, L1 / R1 change it."
                                      : "Your lobby gets a code: give it to your friends, they type it on Join. Set the rules on its page!";
@@ -4722,7 +5254,9 @@ static char *Tb_Help(void) {
     case TB_WAIT:
         return sTb->found ? "Here we go! The match is starting!" : "Looking for a worthy challenger... Warm up in Training meanwhile!";
     case TB_BLOCK:
-        return "Sorry! Quick match is for the game straight off the disc. Modded? Play your friends in a lobby!";
+        if (sTb->lang == 1) return "Busca rápida exige os dados originais do disco. Com modificações, jogue com amigos numa sala.";
+        if (sTb->lang == 2) return "La búsqueda rápida exige los datos originales del disco. Con modificaciones, juega con amigos en una sala.";
+        return "Quick match requires the original disc data. With modifications, play friends in a lobby.";
     case TB_SPAR:
         return "Warm up at the tournament while we search! Pick yourself and a sparring partner.";
     case TB_QUICK:
@@ -4753,7 +5287,9 @@ static char *Tb_Help(void) {
         }
         return "Searching for a rival of your level...";
     case TB_BOARD:
-        return "The table shows the community's Elo points. X updates it.";
+        return Tb_Tri("Top 10 world fighters by Elo points. Press X to refresh.",
+                      "Top 10 mundial dos melhores guerreiros por pontos Elo. Aperte X para atualizar.",
+                      "Top 10 mundial de los mejores guerreros por puntos Elo. Pulsa X para actualizar.");
     case TB_LOBBY:
         if (sTbLv.state == 1) {
             return !sTbLv.owner ? "Knocking at the lobby's door..." : sTbLv.port > 0 ? "Opening your lobby! The others join it with your address." : "Opening your lobby! The others join it with its code.";
@@ -4781,7 +5317,7 @@ static char *Tb_Help(void) {
 /* Each page's title (by TB_ mode), as its heading shows it and the screen reader says it. */
 static char *sTbTitle[TB_MODES] = {"Tenkaichi Budokai Online", "New Lobby", "Join", "Searching", "Profile", "Profile", "Quick Match",
                                    "Train While Waiting", "Dragon Net Online", "Lobby", "Tournament", "Join by Address", "Ranked", "Searching",
-                                   "Ranking", "2 vs 2", "2 vs 2 Lobby", "CrossPlay", "Create Room"};
+                                   "Ranking", "2 vs 2", "2 vs 2 Lobby", "CrossPlay", "Create Room", "Online", "Flag"};
 
 #include "port_tbo_look.inc" /* the screens as their approved templates: header, box, prompts and the main pages */
 
@@ -4928,7 +5464,7 @@ static void Tb_Speak(void) {
         Tb_LobbyFocus(focus, now);
         break;
     case TB_RANKED: {
-        static char *label[RK_COUNT] = {"Battle", "Search for a Rival", "Ranking", "Update Profile"};
+        static char *label[RK_COUNT] = {"Search for a Rival", "Ranking", "Update Profile"};
 
         Ps_Copy(focus, label[sTb->rkCur], 160);
         if (sTb->rkCur == RK_BATTLE) {
@@ -5043,6 +5579,12 @@ static void Tb_Draw(void) {
     case TB_HUB:
         Tb_DrawHub();
         break;
+    case TB_SUBMENU:
+        Tb_DrawSubmenu();
+        break;
+    case TB_FLAGS:
+        Tb_DrawFlags();
+        break;
     case TB_CREATE:
         Tb_DrawCreate();
         break;
@@ -5127,6 +5669,12 @@ static void Tb_DrawText(void) {
         break;
     case TB_HUB:
         Tb_DrawHubText();
+        break;
+    case TB_SUBMENU:
+        Tb_DrawSubmenuText();
+        break;
+    case TB_FLAGS:
+        Tb_DrawFlagsText();
         break;
     case TB_CREATE:
         Tb_DrawCreateText();
@@ -5242,6 +5790,8 @@ static void Tb_WinTerm(void) {
 
 /* ---- touch: a finger on an option chooses it and presses it ---- */
 extern s32 Ps_Tap(f32 *x, f32 *y);
+extern s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy);
+extern u32 Ps_PromptTap(f32 x, f32 y);
 
 static void Tb_TouchRows(f32 x, f32 y, s32 *cur, s32 count, f32 y0, f32 step, f32 h) {
     s32 i;
@@ -5286,14 +5836,40 @@ static void Tb_TouchKeys(f32 x, f32 y, s32 rows, char (*keys)[KEY_COLS + 1], con
 }
 
 static void Tb_Touch(void) {
-    f32 x, y;
+    static f32 sTbDragY;
+    f32 x, y, ox, oy, dx, dy;
     s32 i;
 
+    if (Ps_Scroll(&ox, &oy, &dx, &dy)) {
+        /* Direct vertical drag-scroll ONLY when finger drags inside the left menu list column. */
+        if (ox >= 8.0f && ox <= 310.0f && oy >= 72.0f && oy <= 400.0f &&
+            (sTb->mode == TB_HUB || sTb->mode == TB_FLAGS || sTb->mode == TB_RANKED ||
+             sTb->mode == TB_CREATE || sTb->mode == TB_PROFILE || sTb->mode == TB_ROOM)) {
+            sTbDragY += dy;
+            if (sTbDragY <= -24.0f) {
+                gPad[0].gameRepeat |= PADG_DOWN;
+                sTbDragY += 24.0f;
+            } else if (sTbDragY >= 24.0f) {
+                gPad[0].gameRepeat |= PADG_UP;
+                sTbDragY -= 24.0f;
+            }
+        } else {
+            sTbDragY = 0.0f;
+        }
+    }
     if (!Ps_Tap(&x, &y)) {
         return;
     }
+    sTbDragY = 0.0f;
     if (Tl_Touch(x, y)) { /* (the templates' pages) */
         return;
+    }
+    {
+        u32 btn = Ps_PromptTap(x, y);
+        if (btn != 0) {
+            gPad[0].gamePressed |= btn;
+            return;
+        }
     }
     switch (sTb->mode) {
     case TB_HUB:
@@ -5325,10 +5901,21 @@ static void Tb_Touch(void) {
         Tb_TouchRows(x, y, &sTb->qkCur, 3, 96.0f, 42.0f, TB_ROW_H);
         break;
     case TB_PROFILE:
-        Tb_TouchRows(x, y, &sTb->prCur, PR_COUNT, 110.0f, 42.0f, TB_ROW_H);
+        Tb_TouchRows(x, y, &sTb->prCur, PR_COUNT, 102.0f, 42.0f, TB_ROW_H);
+        break;
+    case TB_FLAGS:
+        for (i = 0; i < 7; i++) {
+            s32 flag = sTb->flagTop + i;
+            f32 cy = 106.0f + (f32)i * 26.0f;
+            if (flag < 32 && x >= 8.0f && x <= 306.0f && y >= cy - 13.0f && y < cy + 13.0f) {
+                sTb->subCur = flag;
+                gPad[0].gamePressed |= PADG_CROSS;
+                break;
+            }
+        }
         break;
     case TB_JOIN:
-        Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 24.0f, 122.0f, 32.0f);
+        Tb_TouchKeys(x, y, KEY_ROWS, sTbKeys, sTbJoinBtn, 4, 24.0f, 122.0f, 31.0f);
         break;
     case TB_ADDR:
         Tb_TouchKeys(x, y, ADDR_ROWS, sTbAddrKeys, sTbAddrBtn, 3, 24.0f, 122.0f, 31.0f);
@@ -5347,9 +5934,12 @@ s32 PortTbo_Run(void) {
 
     sTb = Heap_Alloc(sizeof(TboScreen), 0x20, 0, 2);
     memset(sTb, 0, sizeof(TboScreen));
-    sTb->hubCur = HUB_LOBBY;
-    sTb->hubY = Tb_HubRowY(Tb_HubRow(HUB_LOBBY));
+    sTb->hubCur = HUB_FRIENDLY;
+    sTb->subTab = -1;
+    sTb->tagAvailable = 0;
+    sTb->hubY = Tb_HubRowY(Tb_HubRow(HUB_FRIENDLY));
     Tb_LoadChoices();
+    { extern s32 Port_TagAvailable(void); sTb->tagAvailable = Port_TagAvailable(); }
     Port_NetNameGet();
     Port_LobbyHelloAsk(); /* (once per opening, as Dragon Net Battle's window did: is this release still let in; the
                              service's clock for the signed requests) */
@@ -5411,9 +6001,16 @@ s32 PortTbo_Run(void) {
         if (sTb->mode >= TB_RANKED || sTb->rkLobby) {
             DrRanked_Poll(&sTbRk);
         }
+        Bt3Profile_Poll(&sTbCommunity);
         switch (sTb->mode) {
         case TB_HUB:
             Tb_HubUpdate(live);
+            break;
+        case TB_SUBMENU:
+            Tb_SubmenuUpdate(live);
+            break;
+        case TB_FLAGS:
+            Tb_FlagUpdate(live);
             break;
         case TB_RANKED:
             Tb_RankedUpdate(live);
@@ -5504,11 +6101,11 @@ s32 PortTbo_Run(void) {
     Port_EscQuit(1);
     Port_TextMode(0);
     Tb_WinTerm();
-    if (!sTb->train && (sTb->mode == TB_WAIT || sTb->mode == TB_SPAR || sTb->mode == TB_RKWAIT)) {
+    if (!sTb->train && (sTb->mode == TB_WAIT || sTb->mode == TB_SPAR)) {
         Port_LobbyCancel();
     }
-    if (sTb->mode == TB_RKWAIT || (sTb->rkLobby && !sTb->found)) {
-        DrRanked_Cancel();
+    if (!sTb->train && (sTb->mode == TB_RKWAIT || (sTb->rkLobby && !sTb->found))) {
+        Tb_RankedResetForNewSearch();
     }
     if (sTb->mode == TB_Q22L && !sQ2Taken) { /* (the screens close on a line: the search is given up) */
         TagQuick_Cancel();

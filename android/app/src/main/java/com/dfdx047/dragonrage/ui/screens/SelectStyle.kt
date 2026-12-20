@@ -58,18 +58,43 @@ import kotlinx.coroutines.delay
  * not BT2.
  */
 
-/** The two cards side by side; [classic] is the one marked. */
+/** The three character select cards side by side: 0 New (DragonRage), 1 Classic, 2 BT3 Rebuild. */
 @Composable
-fun SelectStylePicker(classic: Boolean, onPick: (classic: Boolean) -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null, bt4: Boolean = false) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+fun SelectStylePicker(style: Int, onPick: (style: Int) -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null, bt4: Boolean = false) {
+    val cur = style.coerceIn(0, 2)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SelectStyleCard(
             title = stringResource(R.string.select_new), text = stringResource(if (bt4) R.string.select_new_text_bt4 else R.string.select_new_text),
-            chosen = !classic, onClick = { onPick(false) }, modifier = Modifier.weight(1f).let { if (focus != null) it.focusRequester(focus) else it },
+            chosen = cur == 0, onClick = { onPick(0) }, modifier = Modifier.weight(1f).let { if (focus != null) it.focusRequester(focus) else it },
         ) { if (bt4) drawNewSelectBt4() else drawNewSelect() }
         SelectStyleCard(
-            title = stringResource(R.string.select_classic), text = stringResource(R.string.select_classic_text), chosen = classic,
-            onClick = { onPick(true) }, modifier = Modifier.weight(1f),
+            title = stringResource(R.string.select_rebuild), text = stringResource(R.string.select_rebuild_text),
+            chosen = cur == 2, onClick = { onPick(2) }, modifier = Modifier.weight(1f),
+        ) { drawRebuildSelect() }
+        SelectStyleCard(
+            title = stringResource(R.string.select_classic), text = stringResource(R.string.select_classic_text),
+            chosen = cur == 1, onClick = { onPick(1) }, modifier = Modifier.weight(1f),
         ) { drawClassicSelect() }
+    }
+}
+
+/** The three battle Health Bar style cards: 0 Original PS2, 1 Sparking! ZERO, 2 BT3 Rebuild. */
+@Composable
+fun HudStylePicker(style: Int, onPick: (style: Int) -> Unit, modifier: Modifier = Modifier) {
+    val cur = style.coerceIn(0, 2)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SelectStyleCard(
+            title = stringResource(R.string.hud_style_original), text = stringResource(R.string.hud_style_original_text),
+            chosen = cur == 0, onClick = { onPick(0) }, modifier = Modifier.weight(1f),
+        ) { drawHudOriginal() }
+        SelectStyleCard(
+            title = stringResource(R.string.hud_style_sz), text = stringResource(R.string.hud_style_sz_text),
+            chosen = cur == 1, onClick = { onPick(1) }, modifier = Modifier.weight(1f),
+        ) { drawHudSparkingZero() }
+        SelectStyleCard(
+            title = stringResource(R.string.hud_style_rebuild), text = stringResource(R.string.hud_style_rebuild_text),
+            chosen = cur == 2, onClick = { onPick(2) }, modifier = Modifier.weight(1f),
+        ) { drawHudRebuild() }
     }
 }
 
@@ -213,6 +238,116 @@ private fun DrawScope.drawClassicSelect() {
     }
 }
 
+/** BT3 Rebuild: split deep navy/crimson backdrop, centered 7-col portrait grid with orange scrollbar,
+ *  3D fighters on left & right, top Select Color box and bottom name+form gradient banners. */
+private fun DrawScope.drawRebuildSelect() {
+    val w = size.width
+    val h = size.height
+    drawRect(Brush.horizontalGradient(listOf(Color(0xFF0A1434), Color(0xFF162856), Color(0xFF3E121C), Color(0xFF521622))))
+    drawRect(Color.White.copy(alpha = 0.25f), Offset(w * 0.497f, 0f), Size(w * 0.006f, h))
+    // 3D fighters on left and right
+    drawFighter(Offset(w * 0.16f, h * 0.86f), h * 0.56f, Color(0xFFD8EAFF))
+    drawFighter(Offset(w * 0.84f, h * 0.86f), h * 0.56f, Color(0xFFFFD8D0))
+    // Top-left Select Color box
+    drawRoundRect(Color(0xFF0E224A), Offset(w * 0.03f, h * 0.05f), Size(w * 0.24f, h * 0.18f), CornerRadius(h * 0.04f))
+    drawRoundRect(Color(0xFF48BAFF), Offset(w * 0.03f, h * 0.05f), Size(w * 0.24f, h * 0.18f), CornerRadius(h * 0.04f),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
+    // Centered portrait grid + orange scrollbar
+    val cols = 5
+    val rows = 6
+    val cell = h * 0.105f
+    val gap = cell * 0.18f
+    val gw = cols * cell + (cols - 1) * gap
+    val gx = (w - gw) * 0.5f
+    val gy = h * 0.13f
+    for (r in 0 until rows) for (c in 0 until cols) {
+        val col = when {
+            r == 0 && c == 0 -> Color(0xFF60C8FF)
+            r == 1 && c == 3 -> Color(0xFFFF5848)
+            else -> Color(0xFF8AA0C8).copy(alpha = 0.58f)
+        }
+        drawRoundRect(col, Offset(gx + c * (cell + gap), gy + r * (cell + gap)), Size(cell, cell), CornerRadius(cell * 0.15f))
+    }
+    drawRect(Color(0xFFF59828), Offset(gx + gw + gap * 1.2f, gy), Size(w * 0.012f, rows * (cell + gap) * 0.65f))
+    // Bottom name+form gradient banners
+    drawRect(Brush.horizontalGradient(listOf(Color(0xFF2866E0), Color.Transparent), startX = w * 0.02f, endX = w * 0.30f),
+        Offset(w * 0.02f, h * 0.78f), Size(w * 0.28f, h * 0.13f))
+    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFD6362C)), startX = w * 0.70f, endX = w * 0.98f),
+        Offset(w * 0.70f, h * 0.78f), Size(w * 0.28f, h * 0.13f))
+}
+
+/** Original PS2 HUD preview. */
+private fun DrawScope.drawHudOriginal() {
+    val w = size.width; val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF1A3A6E), Color(0xFF3E7BC4), Color(0xFF4B8E4A))))
+    // Classic chunky bars + center timer
+    drawCircle(Color(0xFF1C2434), h * 0.14f, Offset(w * 0.12f, h * 0.34f))
+    drawCircle(Dbz.SaiyanGold, h * 0.14f, Offset(w * 0.12f, h * 0.34f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+    drawRoundRect(Color(0xFF46E046), Offset(w * 0.22f, h * 0.24f), Size(w * 0.22f, h * 0.10f), CornerRadius(2f))
+    drawRoundRect(Color(0xFFF6C62A), Offset(w * 0.22f, h * 0.38f), Size(w * 0.16f, h * 0.07f), CornerRadius(2f))
+    drawCircle(Color(0xFF1C2434), h * 0.14f, Offset(w * 0.88f, h * 0.34f))
+    drawCircle(Dbz.SaiyanGold, h * 0.14f, Offset(w * 0.88f, h * 0.34f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+    drawRoundRect(Color(0xFF46E046), Offset(w * 0.56f, h * 0.24f), Size(w * 0.22f, h * 0.10f), CornerRadius(2f))
+    drawRoundRect(Color(0xFFF6C62A), Offset(w * 0.62f, h * 0.38f), Size(w * 0.16f, h * 0.07f), CornerRadius(2f))
+    drawRoundRect(Color(0xFF182030), Offset(w * 0.45f, h * 0.20f), Size(w * 0.10f, h * 0.16f), CornerRadius(4f))
+}
+
+/** Sparking! ZERO / Aura Saiyajin V3 HUD preview. */
+private fun DrawScope.drawHudSparkingZero() {
+    val w = size.width; val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF0C1830), Color(0xFF1C3C6C), Color(0xFF18362C))))
+    for (side in 0..1) {
+        val left = side == 0
+        val px = if (left) w * 0.04f else w * 0.80f
+        drawRoundRect(Color(0xFF121C30), Offset(px, h * 0.18f), Size(w * 0.16f, h * 0.36f), CornerRadius(h * 0.04f))
+        drawRoundRect(Dbz.SaiyanGold, Offset(px, h * 0.18f), Size(w * 0.16f, h * 0.36f), CornerRadius(h * 0.04f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(1.8f))
+        val bx = if (left) w * 0.22f else w * 0.55f
+        drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF34D654), Color(0xFF98FF78))),
+            Offset(bx, h * 0.22f), Size(w * 0.23f, h * 0.11f), CornerRadius(h * 0.02f))
+        drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFFF8B824), Color(0xFF32C8FF))),
+            Offset(if (left) bx else bx + w * 0.04f, h * 0.38f), Size(w * 0.19f, h * 0.08f), CornerRadius(h * 0.02f))
+        drawCircle(Dbz.SaiyanGold, h * 0.09f, Offset(if (left) w * 0.19f else w * 0.81f, h * 0.50f))
+    }
+    drawRoundRect(Color(0xFF101828), Offset(w * 0.455f, h * 0.16f), Size(w * 0.09f, h * 0.18f), CornerRadius(4f))
+    drawRoundRect(Dbz.SaiyanGold, Offset(w * 0.455f, h * 0.16f), Size(w * 0.09f, h * 0.18f), CornerRadius(4f),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f))
+}
+
+/** BT3 Rebuild HUD preview: metallic hex timer with yellow bar, slim HP bar with extra-bar pips above, 5 slanted Ki bars. */
+private fun DrawScope.drawHudRebuild() {
+    val w = size.width; val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF10243C), Color(0xFF225078), Color(0xFF38744C))))
+    for (side in 0..1) {
+        val left = side == 0
+        val px = if (left) w * 0.04f else w * 0.84f
+        drawRoundRect(Color(0xFF182436), Offset(px, h * 0.16f), Size(w * 0.12f, h * 0.34f), CornerRadius(3f))
+        drawCircle(Color(0xFF0A101C), h * 0.08f, Offset(if (left) px + w * 0.04f else px + w * 0.08f, h * 0.52f))
+        drawCircle(Dbz.SaiyanGold, h * 0.08f, Offset(if (left) px + w * 0.04f else px + w * 0.08f, h * 0.52f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f))
+        val bx = if (left) w * 0.18f else w * 0.56f
+        // Extra HP pips above bar
+        for (p in 0..2) {
+            drawRect(Color(0xFF56E856), Offset(bx + p * w * 0.032f, h * 0.16f), Size(w * 0.024f, h * 0.045f))
+        }
+        // Slim HP bar + metallic border
+        drawRect(Color(0xFF4CE64A), Offset(bx, h * 0.24f), Size(w * 0.26f, h * 0.08f))
+        drawRect(Color(0xFF94A8C4), Offset(bx, h * 0.24f), Size(w * 0.26f, h * 0.08f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
+        // 5 slanted metallic Ki blocks
+        val kx = if (left) bx else bx + w * 0.10f
+        for (k in 0..4) {
+            drawRect(if (k < 3) Color(0xFFDCE8F8) else Color(0xFFF6C83A),
+                Offset(kx + k * w * 0.031f, h * 0.36f), Size(w * 0.024f, h * 0.12f))
+        }
+    }
+    // Metallic hex timer + yellow underline
+    drawRoundRect(Color(0xFF121C2C), Offset(w * 0.45f, h * 0.17f), Size(w * 0.10f, h * 0.17f), CornerRadius(5f))
+    drawRoundRect(Color(0xFF96A8C4), Offset(w * 0.45f, h * 0.17f), Size(w * 0.10f, h * 0.17f), CornerRadius(5f),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(1.3f))
+    drawRect(Color(0xFFF6C62A), Offset(w * 0.468f, h * 0.31f), Size(w * 0.064f, h * 0.022f))
+}
+
 /** A fighter's outline standing on [feet], [tall] high: head, body and legs. */
 private fun DrawScope.drawFighter(feet: Offset, tall: Float, color: Color) {
     val head = tall * 0.10f
@@ -243,10 +378,10 @@ fun SelectStyleDialog(vm: AppViewModel) {
     val tagLite by vm.tagLiteOffer.collectAsStateWithLifecycle()
     if (!ask || gpuOffer != null || tagLite) return
     val now by vm.engineSettings.collectAsStateWithLifecycle()
-    var classic by remember { mutableStateOf((now[com.dfdx047.dragonrage.data.EngineSettings.SELECT_CLASSIC] ?: 0) != 0) }
+    var style by remember { mutableStateOf((now[com.dfdx047.dragonrage.data.EngineSettings.SELECT_CLASSIC] ?: 0).coerceIn(0, 2)) }
     val first = remember { FocusRequester() }
     AlertDialog(
-        onDismissRequest = { vm.answerSelectStyle(classic) },
+        onDismissRequest = { vm.answerSelectStyle(style) },
         icon = { Icon(Icons.Rounded.People, null, tint = Dbz.SaiyanGold) },
         title = { Text(stringResource(R.string.select_style_ask), textAlign = TextAlign.Center) },
         text = {
@@ -254,10 +389,10 @@ fun SelectStyleDialog(vm: AppViewModel) {
                 // (focus on the first card, again when a gamepad key leaves touch mode, as TagLiteDialog does)
                 val mode = LocalInputModeManager.current.inputMode
                 LaunchedEffect(mode) { delay(80); runCatching { first.requestFocus() } }
-                SelectStylePicker(classic, { classic = it }, focus = first)
+                SelectStylePicker(style, { style = it }, focus = first)
                 Text(stringResource(R.string.select_style_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        confirmButton = { Button(onClick = { vm.answerSelectStyle(classic) }) { Text(stringResource(R.string.select_style_ok)) } },
+        confirmButton = { Button(onClick = { vm.answerSelectStyle(style) }) { Text(stringResource(R.string.select_style_ok)) } },
     )
 }

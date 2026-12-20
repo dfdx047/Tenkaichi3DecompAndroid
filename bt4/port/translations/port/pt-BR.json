@@ -4855,6 +4855,18 @@
       "original": "Tag Team HUD",
       "text": "Interface Tag Team"
     },
+    "tbo/bt4/564": {
+      "original": "Team Size",
+      "text": "Tamanho da equipe"
+    },
+    "tbo/bt4/565": {
+      "original": "Set how many teams fight each other in the Free for All. Up to ten fighters in total.",
+      "text": "Escolha quantas equipes lutam entre si no Todos contra todos. Até dez lutadores no total."
+    },
+    "tbo/bt4/566": {
+      "original": "Set how many fighters each team has. With one, every fighter fights alone.",
+      "text": "Escolha quantos lutadores cada equipe tem. Com um, cada lutador luta sozinho."
+    },
     "tbo/r1-1/000": {
       "original": "Auto: rivals near you first. A region: players there first, everyone after 40 s. Anywhere: the fastest.",
       "text": "Automático prioriza adversários próximos. Uma região prioriza seus jogadores por 40 s. Qualquer região busca a conexão mais rápida."

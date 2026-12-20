@@ -329,7 +329,7 @@ static char *Tl_Say(void) {
 
 /* ---- the hub (the template's draw_menu): the language's row, the seven plates, the cursor ---- */
 static char *sTlHubCaps[HUB_ITEMS] = {"QUICK MATCH", "RANKED MATCH", "LOBBY", "JOIN ROOM", "FRIENDS", "TOURNAMENT", "REPLAYS", "LEADERBOARD",
-                                      "PROFILE", "LANGUAGE", "PLAY AGAINST", "2 VS 2", "CREATE ROOM", "CROSSPLAY"};
+                                      "PROFILE", "LANGUAGE", "PLAY AGAINST", "2 VS 2", "CREATE ROOM", "CROSSPLAY", "FRIENDLY MATCH", "TAG TEAM MATCH"};
 #define TL_LANG_Y 202.0f
 #define TL_BAR_Y(i) (262.0f + 64.0f * (f32)(i)) /* plate i of the list (0 the first under the language) */
 

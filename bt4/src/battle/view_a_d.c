@@ -1438,19 +1438,30 @@ void ChrView_PortFrame(f32 *screenX, f32 *yaw, s32 *chara, s32 *costume, s32 spl
         line = 0;
     }
     for (side = 0; side < sides; side++) {
+        static CHRVIEW_HOST s32 sDebChara[2] = {-2, -2}, sDebCostume[2] = {-2, -2};
+        static CHRVIEW_HOST u32 sDebUs[2] = {0, 0};
+        u32 nowUs = Port_LoadTimeUs();
+
         gChrView = sPortView[side];
-        /* a new fighter: read beside the frames, on screen three frames after it is there (its first poses have to be
-           worked out). (With a team in a row the one fighter stays as it was, hidden, for when the team is left.) */
+        if (chara[side] != sDebChara[side] || costume[side] != sDebCostume[side]) {
+            sDebChara[side] = chara[side];
+            sDebCostume[side] = costume[side];
+            sDebUs[side] = nowUs;
+        }
+        /* a new fighter: 150ms settle debounce when scrolling rapidly across roster -> smooth 60 FPS & zero heap churn. */
         if (sPortReading[side] != NULL) {
             ChrView_PortReadStep(side, chara[side], costume[side]);
         } else if (!line && sPortNew[side] == NULL && (chara[side] != sPortChara[side] || costume[side] != sPortCostume[side])) {
-            s32 ok = chara[side] >= 0 && chara[side] < CHRVIEW_CHARA_COUNT && ChrView_PortLoad(side, chara[side], costume[side]);
+            s32 settled = (gChrView->cur == NULL) || ((u32)(nowUs - sDebUs[side]) >= 150000u);
+            if (settled) {
+                s32 ok = chara[side] >= 0 && chara[side] < CHRVIEW_CHARA_COUNT && ChrView_PortLoad(side, chara[side], costume[side]);
 
-            if (!ok) {
-                ChrView_PortNone();
+                if (!ok) {
+                    ChrView_PortNone();
+                }
+                sPortChara[side] = chara[side];
+                sPortCostume[side] = costume[side];
             }
-            sPortChara[side] = chara[side];
-            sPortCostume[side] = costume[side];
         }
         ChrView_PortShowNew(side, split);
         if (!line) {

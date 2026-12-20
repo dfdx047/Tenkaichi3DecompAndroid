@@ -67,32 +67,14 @@ internal fun Bt2Page(title: String, subtitle: String?, content: @Composable Colu
     }
 }
 
-/** Green "NOVO" mark on a setting that the in-game menu already had and the launcher did not. */
-@Composable
-internal fun NovoMark() {
-    Text(
-        "NOVO",
-        color = Color(0xFF5DD68C),
-        fontWeight = FontWeight.Bold,
-        style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
-            .background(Color(0xFF5DD68C).copy(alpha = 0.18f))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
-    )
-}
-
 /** A setting with its explanation and a switch. */
 @Composable
-internal fun SwitchRow(title: String, text: String?, checked: Boolean, novo: Boolean = false, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     // a short caption; the whole text, when longer, behind the "?"
     val short = text?.let { com.dfdx047.dragonrage.ui.components.shortCaption(it) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                if (novo) NovoMark()
-            }
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             if (short != null) Text(short, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (text != null && short != text.trim()) com.dfdx047.dragonrage.ui.components.HelpButton(title, text)

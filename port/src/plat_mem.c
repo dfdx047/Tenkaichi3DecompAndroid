@@ -614,7 +614,12 @@ PORT_HOST static uint8_t *sLowHigh = NULL;
 #ifdef _WIN32
 PORT_HOST static uint8_t *sLowCommitted = NULL; /* how far the region's pages are committed (never given back) */
 #endif
-static struct { uint64_t size; void *head; } sLowList[LOW_SIZES];
+/* The freed blocks, a list for each size (their first word: the next one). One more entry at the end, never a size
+   of its own: LOW_ODD, the freed blocks of no listed size (joined, or the rest of a split, Port_LowAlloc; or freed
+   with the table of sizes full), each with its size in its second word; its size field counts the blocks freed since
+   they were last joined. Game state, saved with the rest (Port_StateExtra). */
+static struct { uint64_t size; void *head; } sLowList[LOW_SIZES + 1];
+#define LOW_ODD (sLowList[LOW_SIZES])
 static int sLowSizes;
 static volatile int sLowLock;
 #endif
@@ -918,6 +923,90 @@ void Port_WorldLowLock(int on) {
 #endif
 }
 
+#if PORT_LOW_REGION
+/* ---- When the region is full (Port_LowAlloc). Freed blocks are kept by size and reused by a request of that exact
+   size, so after a long session the region was all small freed blocks of many sizes: a TECNO KL4 (1.1.0) stopped
+   with 120 MB freed, in 84 sizes, and no block of the 8.5 MB a stage asked for. Before giving up, the freed blocks
+   that lie next to each other are joined, the ones at the top of what was handed out go back to it, and a block
+   larger than the request is split (its rest stays free). Only on that path: until the region is full nothing
+   changes, so neither do the addresses of a session. ---- */
+enum { LOW_RUNS_MAX = 32768 };
+static struct LowRun { uint8_t *at; uint64_t size; } sLowRuns[LOW_RUNS_MAX]; /* (scratch of low_coalesce only) */
+
+static int low_run_cmp(const void *a, const void *b) {
+    const uint8_t *x = ((const struct LowRun *)a)->at, *y = ((const struct LowRun *)b)->at;
+    return x < y ? -1 : x > y;
+}
+
+/* A freed block into the list of its size, or the odd ones' (LOW_ODD) when no list has its size: no size is ever
+   added here, so neither joined blocks nor the rests of splits fill the table of sizes. With sLowLock held. */
+static void low_list_push(uint8_t *at, uint64_t size) {
+    int i;
+    for (i = 0; i < sLowSizes && sLowList[i].size != size; i++) {
+    }
+    if (i < sLowSizes) {
+        *(void **)at = sLowList[i].head;
+        sLowList[i].head = at;
+    } else {
+        ((void **)at)[0] = LOW_ODD.head;
+        ((uint64_t *)at)[1] = size;
+        LOW_ODD.head = at;
+    }
+}
+
+/* Joins neighbouring freed blocks and gives the top ones back to the end of what is handed out. 1 if anything was
+   joined or given back. Only when blocks were freed since the last time (counted in LOW_ODD.size, game state: the
+   same choice after a restored state). With sLowLock held. */
+static int low_coalesce(void) {
+    int n = 0, i, k, joined = 0;
+    void *q;
+    if (LOW_ODD.size == 0) {
+        return 0;
+    }
+    for (i = 0; i <= sLowSizes; i++) {
+        int list = i < sLowSizes ? i : LOW_SIZES;
+        for (q = sLowList[list].head; q != NULL; q = *(void **)q) {
+            if (n == LOW_RUNS_MAX) {
+                return 0; /* (too many to sort here: as before) */
+            }
+            sLowRuns[n].at = q;
+            sLowRuns[n].size = list == LOW_SIZES ? ((uint64_t *)q)[1] : sLowList[list].size;
+            n++;
+        }
+    }
+    LOW_ODD.size = 0;
+    if (n == 0) {
+        return 0;
+    }
+    qsort(sLowRuns, (size_t)n, sizeof(sLowRuns[0]), low_run_cmp);
+    for (i = 0, k = 0; i < n; i++) {
+        if (k > 0 && sLowRuns[k - 1].at + sLowRuns[k - 1].size == sLowRuns[i].at) {
+            sLowRuns[k - 1].size += sLowRuns[i].size;
+            joined++;
+        } else {
+            sLowRuns[k++] = sLowRuns[i];
+        }
+    }
+    n = k;
+    while (n > 0 && sLowRuns[n - 1].at + sLowRuns[n - 1].size == sLowNext) {
+        sLowNext = sLowRuns[n - 1].at;
+        n--;
+        joined++;
+    }
+    if (!joined) {
+        return 0; /* (the lists as they were) */
+    }
+    for (i = 0; i < sLowSizes; i++) {
+        sLowList[i].head = NULL;
+    }
+    LOW_ODD.head = NULL;
+    for (i = n - 1; i >= 0; i--) { /* (the lowest address first in each list) */
+        low_list_push(sLowRuns[i].at, sLowRuns[i].size);
+    }
+    return joined;
+}
+#endif
+
 void *Port_LowAlloc(size_t size) {
 #if PORT_LOW_REGION
     {
@@ -956,6 +1045,8 @@ void *Port_LowAlloc(size_t size) {
     if (sLowArena == NULL) {
         low_region_take();
     }
+    int coalesced = 0;
+again:
     for (i = 0; i < sLowSizes; i++) {
         if (sLowList[i].size == total && sLowList[i].head != NULL) {
             p = sLowList[i].head;
@@ -965,11 +1056,28 @@ void *Port_LowAlloc(size_t size) {
         }
     }
     if (p == NULL) {
-        if ((size_t)(sLowArena + LOW_ARENA_SIZE - sLowNext) < total) {
+        static size_t limit; /* BT3_LOW_LIMIT_MB=<n> (testing): the region ends after n MB, to reach "full" quickly */
+        if (limit == 0) {
+            const char *e = getenv("BT3_LOW_LIMIT_MB");
+            limit = e != NULL && atoi(e) > 0 && (size_t)atoi(e) << 20 < LOW_ARENA_SIZE ? (size_t)atoi(e) << 20 : LOW_ARENA_SIZE;
+        }
+        if ((size_t)(sLowArena + limit - sLowNext) < total || sLowNext > sLowArena + limit) {
             /* The region is full, and freed blocks are only reused by a request of their exact size: before giving
                up, the smallest freed block that holds this one, whole (a game closed by the memory it had freed). */
             uint64_t freeBytes = 0, best = 0;
             int at = -1;
+            if (!coalesced) {
+                static unsigned times;
+                coalesced = 1;
+                if (low_coalesce()) {
+                    times++;
+                    if (times <= 20) {
+                        fprintf(stderr, "bt3: memory: the region was full; freed blocks next to each other were joined (%u)\n", times);
+                    }
+                    goto again;
+                }
+            }
+            void **oddAt = NULL; /* (the link that points at the best odd block, when that is the one) */
             for (i = 0; i < sLowSizes; i++) {
                 void *q;
                 for (q = sLowList[i].head; q != NULL; q = *(void **)q) {
@@ -980,17 +1088,42 @@ void *Port_LowAlloc(size_t size) {
                     best = sLowList[i].size;
                 }
             }
+            {
+                void **link;
+                for (link = &LOW_ODD.head; *link != NULL; link = (void **)*link) {
+                    uint64_t has = ((uint64_t *)*link)[1];
+                    freeBytes += has;
+                    if (has >= total && (at < 0 || has < best)) {
+                        at = LOW_SIZES;
+                        best = has;
+                        oddAt = link;
+                    }
+                }
+            }
             if (at >= 0) {
-                fprintf(stderr, "bt3: memory: the region is full; %zu bytes come from a freed block of %llu\n", size, (unsigned long long)best);
-                p = sLowList[at].head;
-                sLowList[at].head = *(void **)p;
+                static unsigned told;
+                if (++told <= 20 || told % 1000 == 0) {
+                    fprintf(stderr, "bt3: memory: the region is full; %zu bytes come from a freed block of %llu (%u)\n", size, (unsigned long long)best, told);
+                }
+                if (at == LOW_SIZES) {
+                    p = *oddAt;
+                    *oddAt = *(void **)p;
+                } else {
+                    p = sLowList[at].head;
+                    sLowList[at].head = *(void **)p;
+                }
+                if (best >= total + 4096) { /* (split: the rest stays free) */
+                    low_list_push((uint8_t *)p + total, best - total);
+                    best = total;
+                }
                 memset(p, 0, (size_t)best);
                 p[0] = best;
                 __sync_lock_release(&sLowLock);
                 return p + 8;
             }
             fprintf(stderr, "bt3: no memory below 4 GB for %zu bytes (%llu bytes freed, in %d sizes, none large enough)\n", size, (unsigned long long)freeBytes, sLowSizes);
-            exit(2);
+            fflush(stderr);
+            _Exit(2); /* (not exit: the other threads still run, and the C++ objects' ends raced them, 1.1.0) */
         }
         p = (uint64_t *)sLowNext;
         sLowNext += total;
@@ -1056,10 +1189,15 @@ void Port_LowFree(void *addr) {
             sLowList[sLowSizes].head = NULL;
             sLowSizes++;
         }
-        if (i < sLowSizes) { /* (with the table of sizes full the block is simply not reused) */
+        if (i < sLowSizes) {
             *(void **)p = sLowList[i].head;
             sLowList[i].head = p;
+        } else { /* (the table of sizes full: with the odd ones; it was simply not reused) */
+            ((void **)p)[0] = LOW_ODD.head;
+            p[1] = total;
+            LOW_ODD.head = p;
         }
+        LOW_ODD.size++;
         __sync_lock_release(&sLowLock);
     }
 #else

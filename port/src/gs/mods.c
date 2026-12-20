@@ -957,9 +957,30 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "hit_seq", s->hitSeq);
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
+        set_int(L, "action", s->action);
+        set_int(L, "anim", s->anim);
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
+        if (g->hasView) {
+            const float *m = g->w2s;
+            float cx = f->pos[0], cy = f->pos[1] - 0.9f, cz = f->pos[2];
+            float px = cx * m[0] + cy * m[4] + cz * m[8]  + m[12];
+            float py = cx * m[1] + cy * m[5] + cz * m[9]  + m[13];
+            float pw = cx * m[3] + cy * m[7] + cz * m[11] + m[15];
+            if (pw > 0.01f) {
+                float nx = (px / pw - 1792.0f) / 512.0f;
+                float ny = (py / pw - 1824.0f) / 448.0f;
+                set_num(L, "sx", (double)nx);
+                set_num(L, "sy", (double)ny);
+                set_num(L, "sw", (double)pw);
+                set_bool(L, "on_screen", nx >= -0.25f && nx <= 1.25f && ny >= -0.25f && ny <= 1.25f);
+            } else {
+                set_bool(L, "on_screen", 0);
+            }
+        } else {
+            set_bool(L, "on_screen", 0);
+        }
         {   /* the moves: 1, 2 the skills (Blast 1), 3, 4 the techniques (Blast 2), 5 the ultimate; buttons with the
                charge button held (src/battle/btl_input.c, inputs 113, 114, 108..110) */
             static const char *const kind[FP_MOVES] = {"skill", "skill", "special", "special", "ultimate"};
@@ -1205,6 +1226,14 @@ static void settings_save(void) {
     fclose(fp);
 }
 
+static int l_app_setting(lua_State *L) {
+    extern int Port_Setting(const char *name, int def);
+    const char *key = luaL_checkstring(L, 1);
+    int def = (int)luaL_optinteger(L, 2, 0);
+    lua_pushinteger(L, Port_Setting(key, def));
+    return 1;
+}
+
 static void open_libs(lua_State *L, int i) {
     static const char *const drop[] = {"dofile", "loadfile", "load", NULL};
     int k;
@@ -1239,6 +1268,8 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_setting, 1);
     lua_setfield(L, -2, "setting");
+    lua_pushcfunction(L, l_app_setting);
+    lua_setfield(L, -2, "app_setting");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -1277,7 +1308,7 @@ static int load_one(const char *folder) {
     memset(in, 0, sizeof(*in));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
-    in->enabled = strcmp(folder, "modern_hud") == 0 ? 1 : 0; /* modern_hud active by default across all modes; still toggleable in Mods */
+    in->enabled = (strcmp(folder, "modern_hud") == 0 || strcmp(folder, "modern_camera") == 0) ? 1 : 0; /* bundled modern_hud & modern_camera active by default */
     snprintf(path, sizeof(path), "%s/%s/mod.lua", Mods_Folder(), folder);
     text = read_file(path, &size);
     if (text == NULL) {

@@ -34,6 +34,7 @@ typedef struct FpSide {
     int poweredUp;
     int comboHits, comboDamage, comboTimer; /* the combo this side is landing on the other */
     int action;       /* the active fighter's action (0x37: charging ki) */
+    int anim;         /* the active fighter's animation id (BtlAnim_GetId) */
     int chargeHeld;   /* the charge button (BTLB_CHARGE) is held */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
     int switchGauge;  /* 0..100000, native team switching gauge */

@@ -18,6 +18,8 @@ typedef struct ModsFighter {
 typedef struct ModsGame {
     int battle;    /* a battle's fighters are there */
     int split;     /* split-screen layout */
+    int hasView;   /* gBtlCamView->world2screen copied below */
+    float w2s[16]; /* View.world2screen (column-major 4x4 -> GS screen coords) */
     ModsFighter f[2];
 } ModsGame;
 

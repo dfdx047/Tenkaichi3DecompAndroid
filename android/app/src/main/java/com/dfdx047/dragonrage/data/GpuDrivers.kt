@@ -86,3 +86,68 @@ class GpuDrivers(context: Context, private val resolver: ContentResolver) {
         )
     }
 }
+
+/** Result of inspecting the game's last run log to verify whether the selected custom Vulkan driver actually loaded or fell back to the system driver. */
+data class DriverRunStatus(
+    val ok: Boolean,
+    val fallback: Boolean,
+    val activeVulkanDriver: String,
+    val detail: String,
+)
+
+object DriverLogCheck {
+    private val CUSTOM_HINT = Regex("""turnip|mesa|freedreno|purple|panvk|radv|malisx2|kimchi|steven|banner|armsx2""", RegexOption.IGNORE_CASE)
+
+    fun inspect(logFile: File, selected: GpuDriver?): DriverRunStatus? {
+        if (selected == null || !logFile.isFile) return null
+        val lines = runCatching { logFile.useLines { it.take(140).toList() } }.getOrNull().orEmpty()
+        if (lines.isEmpty()) return null
+
+        val loadFailed = lines.firstOrNull {
+            it.contains("could not be loaded: the system's driver is used", ignoreCase = true) ||
+                it.contains("has no vkGetInstanceProcAddr: the system's driver is used", ignoreCase = true)
+        }
+        val customLoadedLine = lines.firstOrNull { it.startsWith("custom GPU driver:") }
+        // Only judge the last run if it actually attempted the currently selected driver (or failed loading one)
+        val matchesSelected = (customLoadedLine != null && (customLoadedLine.contains(selected.id, ignoreCase = true) || customLoadedLine.contains(selected.library, ignoreCase = true))) ||
+            (loadFailed != null && (loadFailed.contains(selected.id, ignoreCase = true) || loadFailed.contains(selected.library, ignoreCase = true)))
+        if (!matchesSelected) return null
+
+        val gpuLine = lines.firstOrNull { it.startsWith("bt3: GPU:") }
+        val actualDriver = gpuLine?.substringAfter("driver ", "")?.trim()?.substringBefore("\n").orEmpty()
+
+        if (loadFailed != null) {
+            return DriverRunStatus(
+                ok = false,
+                fallback = true,
+                activeVulkanDriver = actualDriver.ifEmpty { "Driver padrão do sistema" },
+                detail = "O driver selecionado (${selected.name}) não pôde ser carregado na última execução e o jogo usou o driver padrão do sistema.",
+            )
+        }
+
+        val expectedOpenSource = CUSTOM_HINT.containsMatchIn(selected.name) || CUSTOM_HINT.containsMatchIn(selected.id) || CUSTOM_HINT.containsMatchIn(selected.library)
+        val fellBackToStock = expectedOpenSource && actualDriver.isNotEmpty() && (
+            (actualDriver.contains("Qualcomm Technologies", ignoreCase = true) && !actualDriver.contains("turnip", ignoreCase = true) && !actualDriver.contains("mesa", ignoreCase = true)) ||
+                (actualDriver.contains("ARM", ignoreCase = true) && actualDriver.contains("Mali", ignoreCase = true) && !actualDriver.contains("PanVK", ignoreCase = true) && !actualDriver.contains("Mesa", ignoreCase = true))
+            )
+
+        if (fellBackToStock) {
+            return DriverRunStatus(
+                ok = false,
+                fallback = true,
+                activeVulkanDriver = actualDriver,
+                detail = "Fallback detectado na última execução! O driver \"${selected.name}\" não conseguiu assumir a GPU e o jogo caiu para o driver padrão do sistema ($actualDriver). Experimente outra versão ou volte para o Padrão do sistema.",
+            )
+        }
+
+        if (actualDriver.isNotEmpty()) {
+            return DriverRunStatus(
+                ok = true,
+                fallback = false,
+                activeVulkanDriver = actualDriver,
+                detail = "Confirmado na última execução: $actualDriver",
+            )
+        }
+        return null
+    }
+}

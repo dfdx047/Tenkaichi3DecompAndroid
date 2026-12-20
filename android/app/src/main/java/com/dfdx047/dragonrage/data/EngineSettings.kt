@@ -90,14 +90,17 @@ class EngineSettings(private val file: File) {
         const val UNLOCK_ALL = "dr_unlock_all"    // 1: run Save_UnlockAll once on the next start, then 0
         const val FPS60 = "dr_fps60"              // reserved for the 60 fps mode
         const val TAG_FLAT = "tag_flat"           // cheat: no toon layer on any fighter in Tag Team (more speed, flatter look)
-        const val SELECT_CLASSIC = "select_classic" // the character select: 0 the new one (default), 1 the game's own
+        const val SELECT_CLASSIC = "select_classic" // the character select: 0 the new one (default), 1 classic PS2, 2 BT3 Rebuild
+        const val HUD_STYLE = "hud_style"         // battle health bar style: 0 Original PS2, 1 Sparking! ZERO (default), 2 BT3 Rebuild
         const val STAGE_SELECT_CLASSIC = "stage_select_classic" // the BT3 stage select: 0 the new one (default), 1 the game's original
         const val SELECT_ASKED = "dr_select_asked" // 1: the character select's look was chosen (SelectStyleDialog), not asked again
         const val TAG_LITE = "tag_lite"           // the Tag Team's light graphics (only in that mode; also in the in-game menu)
         const val ADPF = "adpf"                   // the system's performance hints (Android 13+): 1 on (default), 0 off
         const val SUSTAINED = "dr_sustained"      // Android's sustained performance mode for the game's window: 1 on
         const val INTERP = "interp"               // smooth motion: 0 off, 1 60, 2 120, 3 240 pictures a second (the engine's)
-        const val ZERO_FG = "zero_fg"             // ZeroFG 1.2 Vulkan frame generation (offline only): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
+        const val ZERO_FG = "zero_fg"             // ZeroFG 2.0 Vulkan frame generation (offline only): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
+        const val ZERO_FG_PROFILE = "zero_fg_profile" // ZeroFG profile: 0 Performance, 1 Balanced (default), 2 Quality
+        const val CAMERA_STYLE = "camera_style"   // Battle camera: 0 Original PS2, 1 Sparking! ZERO (wider)
         const val PRESENT = "present"             // present mode: 0 automatic, 1 vsync (FIFO), 2 mailbox, 3 immediate
         const val GPU_API = "gpu_api"             // the engine's renderer: 0 Vulkan, 1 OpenGL ES 3.2 (written from RENDERER)
         const val RENDERER = "dr_renderer"        // the player's choice: 0 automatic (OpenGL ES for Mali), 1 Vulkan, 2 OpenGL ES
@@ -111,12 +114,13 @@ class EngineSettings(private val file: File) {
         const val GLARE = "glare"                 // the sky's glare: 0..200 %, the glow's until set
         const val TAG_LITE_ASKED = "dr_tag_lite_asked" // 1: the light graphics offer (weak GPUs) was answered, not asked again
         const val GPU_TIER = "dr_gpu_tier"        // the GPU's tier the launcher's optimisations were made for (GpuProfiles)
+        const val GPU_PRESET = "dr_gpu_preset"    // active graphics preset: 0 auto, 1 ultra light, 2 balanced, 3 quality, -1 custom
         const val TOUCH = "dr_touch"              // on-screen controls: 0 off, 1 automatic, 2 always
         const val TOUCH_OPACITY = "dr_touch_alpha" // 10..100 %
         // Deterministic physical controller hotkeys (-1 = unbound, GamepadMap code)
         const val HK_MENU = "pad_overlay"         // open/close side menu (besides START+SELECT & Back)
         const val HK_FPS = "hk_fps"               // toggle FPS meter live
-        const val HK_FAST = "hk_fast"             // toggle 150% / 100% speed (offline only)
+        const val HK_FAST = "hk_fast"             // toggle 150% / the speed before it (offline only; GameActivity)
         const val HK_TOUCH = "hk_touch"           // toggle on-screen touch pad visibility
         const val HK_QUIT = "hk_quit"             // double-press to exit to launcher
 

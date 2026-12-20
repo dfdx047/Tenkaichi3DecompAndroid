@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -66,7 +67,9 @@ import com.dfdx047.dragonrage.ui.theme.TitleStyle
 @Composable
 fun Bt2HomeScreen(vm: Bt2ViewModel) {
     val install by vm.install.collectAsStateWithLifecycle()
-    val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.installFromIso(uri) }
+    val bt2Settings by vm.settings.collectAsStateWithLifecycle()
+    val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.checkAndInstallIso(uri) }
+    val isoWarning by vm.isoWarning.collectAsStateWithLifecycle()
     val engineReplaced by vm.engineReplaced.collectAsStateWithLifecycle()
     var confirmRemove by remember { mutableStateOf(false) }
     val installed = install is InstallState.Installed
@@ -111,6 +114,11 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
         }
         if (installed) {
             com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.bt2_back_hint), stringResource(R.string.bt2_play))
+        }
+
+        SectionCard(stringResource(R.string.hud_style_title), Icons.Rounded.Favorite, accent = Dbz.SaiyanGold) {
+            com.dfdx047.dragonrage.ui.screens.HudStylePicker(bt2Settings.hudStyle, { style -> vm.update { it.copy(hudStyle = style) } })
+            com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.hud_style_hint), stringResource(R.string.hud_style_title))
         }
 
         SectionCard(stringResource(R.string.game_data), Icons.Rounded.Album) {
@@ -169,6 +177,25 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+
+    isoWarning?.let { w ->
+        AlertDialog(
+            onDismissRequest = vm::dismissIsoWarning,
+            icon = { androidx.compose.material3.Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold) },
+            title = { Text(w.title) },
+            text = { Text(w.detail) },
+            confirmButton = {
+                if (w.canContinue) {
+                    androidx.compose.material3.Button(onClick = vm::confirmIsoWarning) { Text(stringResource(R.string.iso_continue_anyway)) }
+                } else {
+                    TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.close)) }
+                }
+            },
+            dismissButton = if (w.canContinue) {
+                { TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.cancel)) } }
+            } else null,
+        )
+    }
 }
 
 /**
@@ -177,8 +204,20 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
  */
 @Composable
 private fun Bt2OnlineCard() {
-    // (1.1: a small line with a "?", like BT3's)
-    val color = Dbz.GiOrange
+    var status by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        status = runCatching {
+            com.dfdx047.dragonrage.data.OnlineStatus.checkGlobalSummary(com.dfdx047.dragonrage.BuildConfig.PORT_RELEASE)
+        }.getOrNull()
+    }
+    val (color, tag, line) = when (val st = status) {
+        null -> Triple(MaterialTheme.colorScheme.outline, "VERIFICANDO SERVIDOR...", stringResource(R.string.bt2_online_name))
+        else -> if (st.first) {
+            Triple(Dbz.ShenronGreen, "DRAGON NET ONLINE", "Servidor ativo · ${st.second} jogador(es) na rede · BT2 em breve")
+        } else {
+            Triple(MaterialTheme.colorScheme.error, "SERVIDOR OFFLINE", stringResource(R.string.bt2_online_name) + " · sem resposta")
+        }
+    }
     val shape = MaterialTheme.shapes.medium
     Row(
         Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.12f))
@@ -188,8 +227,8 @@ private fun Bt2OnlineCard() {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.bt2_online_banner_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
-            Text(stringResource(R.string.bt2_online_name) + " · " + stringResource(R.string.bt2_online_soon), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(tag, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
+            Text(line, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         com.dfdx047.dragonrage.ui.components.HelpButton(stringResource(R.string.bt2_online_name), stringResource(R.string.bt2_online_text))
     }

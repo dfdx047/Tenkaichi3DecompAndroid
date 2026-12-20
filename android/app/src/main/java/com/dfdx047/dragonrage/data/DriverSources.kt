@@ -82,6 +82,7 @@ interface DriverHost {
     val gpuDriver: kotlinx.coroutines.flow.StateFlow<String?>
     val gpuName: kotlinx.coroutines.flow.StateFlow<String>
     val driverLists: kotlinx.coroutines.flow.StateFlow<Map<DriverSource, com.dfdx047.dragonrage.AppViewModel.DriverList>>
+    val driverRunStatus: kotlinx.coroutines.flow.StateFlow<DriverRunStatus?>
     fun importDriver(uri: android.net.Uri): Any
     fun selectDriver(id: String?): Any
     fun deleteDriver(d: GpuDriver): Any

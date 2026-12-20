@@ -684,11 +684,237 @@ local function draw_tag_ally(hud,f,y,base,right,floating)
     U=oldU
 end
 
+-- ------------------------------------------------------------------------------------------------- BT3 Rebuild HUD (style == 2)
+-- Faithful recreation of the BT3 Rebuild HUD:
+--   - Central metallic dark-slate hexagon timer with crisp white digits and thin yellow underline;
+--   - Clean portrait frame + small dark Blast Stock circle with golden rim at the bottom-inner corner;
+--   - Long slim slanted HP bar with metallic border and extra-bar chevron/trapezoid pips ABOVE the bar;
+--   - Dark metallic Ki housing underneath with 5 slanted silver-white/cyan Ki bars and thin charge bar.
+local function draw_timer_rebuild(hud, timer, now)
+    if not timer then return end
+    local cx, w, h, cut, top = W / 2, 118 * U, 48 * U, 14 * U, 10 * U
+    local x0, x1, y0, y1, ym = cx - w / 2, cx + w / 2, top, top + h, top + h * 0.5
+    local hex = {
+        { x0 + cut, y0 }, { x1 - cut, y0 }, { x1, ym },
+        { x1 - cut, y1 }, { x0 + cut, y1 }, { x0, ym },
+    }
+    -- Fill upper & lower trapezoid halves of hexagon
+    plate(hud, hex[1], hex[2], hex[3], hex[6],
+          rgba(22, 32, 48, 0.96), rgba(22, 32, 48, 0.96), rgba(12, 18, 30, 0.98), rgba(12, 18, 30, 0.98))
+    plate(hud, hex[6], hex[3], hex[4], hex[5],
+          rgba(12, 18, 30, 0.98), rgba(12, 18, 30, 0.98), rgba(8, 12, 22, 0.98), rgba(8, 12, 22, 0.98))
+    hud.path(hex, rgba(145, 166, 196, 0.96), 2.2 * U, true)
+    -- Thin yellow accent bar at bottom of timer box
+    hud.line(x0 + cut + 8 * U, y1 - 5 * U, x1 - cut - 8 * U, y1 - 5 * U, rgba(246, 198, 42, 0.98), 3.0 * U)
+    if timer.clock and timer.value < 0 then
+        local pts, r = {}, 24 * U
+        for i = 0, 48 do
+            local t = 2 * pi * i / 48
+            local dd = 1 + sin(t) * sin(t)
+            local x, y = r * cos(t) / dd, r * sin(t) * cos(t) / dd * 1.15
+            pts[#pts + 1] = { cx + x, top + h * 0.44 + y }
+        end
+        hud.path(pts, rgba(8, 12, 20, 0.96), 7 * U, true)
+        hud.path(pts, rgba(245, 250, 255, 1), 3.4 * U, true)
+        return
+    end
+    local t = timer.value > 999 and 999 or timer.value < 0 and 0 or timer.value
+    local low = timer.clock and t < 10
+    local pulse = low and (0.76 + 0.24 * sin(now * 9)) or 1
+    hud.text(cx, top + h * 0.72, tostring(t),
+             low and rgba(255, 120, 96, pulse) or rgba(248, 252, 255, 1), 36 * U, "center", {
+        bottom = low and rgba(240, 56, 42, pulse) or rgba(212, 224, 240, 1),
+        outline = rgba(6, 10, 18, 0.98), outline_size = 36 * U * 0.08, lean = 0.04, baseline = true,
+    })
+end
+
+local function draw_side_rebuild(hud, side, right, f, an, now)
+    local v = view(right)
+    local hpMax = (f.hp_max or 0) > 0 and f.hp_max or 10000
+    local hp = min(max(f.hp or 0, 0), hpMax)
+    local bars = min(max((hpMax + 9999) // 10000, 1), 7)
+    local left = hp > 0 and min((hp + 9999) // 10000, 7) or 0
+    local rawKi = max(f.ki or 0, 0)
+    local rawBlast = max(f.blast or 0, 0)
+    local rawMp = clamp01((f.max_power or 0) / 30000)
+
+    local dt = an.frameAt and (now - an.frameAt) or 0
+    if dt < 0 then dt = 0 elseif dt > 0.1 then dt = 0.1 end
+    an.frameAt = now
+
+    local key = ((f.active or 0) << 16) | ((f.chara or 0) + 1)
+    if key ~= an.key then
+        an.key, an.trail, an.lastHp, an.ki, an.blast = key, hp, hp, rawKi, rawBlast
+        an.kiTrail, an.lastKi = rawKi, rawKi
+        an.mp = rawMp
+    end
+    if hp < an.lastHp then an.hitAt = now end
+    an.lastHp = hp
+    if hp < an.trail - 0.5 then
+        if now - (an.hitAt or 0) > 0.45 then
+            an.trail = max(an.trail - max(2500, (an.trail - hp) * 3) * dt, hp)
+        end
+    else
+        an.trail = hp
+    end
+    an.ki = an.ki + (rawKi - an.ki) * clamp01(dt * 14)
+    if rawKi < an.lastKi then an.kiAt = now end
+    an.lastKi = rawKi
+    if rawKi < an.kiTrail - 0.5 then
+        if now - (an.kiAt or 0) > 0.9 then
+            an.kiTrail = max(an.kiTrail - max(15000, (an.kiTrail - rawKi) * 3) * dt, rawKi)
+        end
+    else
+        an.kiTrail = rawKi
+    end
+    an.blast = an.blast + (rawBlast - an.blast) * clamp01(dt * 10)
+    an.mp = an.mp + (rawMp - an.mp) * clamp01(dt * 14)
+
+    local mp = f.powered_up and true or false
+    local fb = floor(now * 14)
+    local hitT = now - (an.hitAt or -10)
+    local shk = (hitT >= 0 and hitT < 0.20) and sin(hitT * 85) * (1 - hitT / 0.20) * 5.0 * U or 0
+    local w = view(right, shk, 0)
+
+    -- 1. Clean Portrait (BT3 Rebuild style: crisp cutout on subtle dark backing + small dark Blast Stock circle)
+    local px0, py0, px1, py1 = 18, 6, 124, 102
+    if bt3.setting("portraits") ~= false then
+        hud.glow(v.X((px0 + px1) * 0.5), v.Y((py0 + py1) * 0.5), 76 * U,
+                 mp and rgba(55, 205, 255, 0.34) or rgba(12, 18, 30, 0.52), rgba(0, 0, 0, 0))
+        local wx0, wx1 = v.X(px0), v.X(px1)
+        hud.portrait(side, v.X(72), v.Y(64), 166 * U, 0, {
+            face = true, flip = right, tint = rgba(255, 255, 255, 1),
+            window = { x0 = min(wx0, wx1), y0 = v.Y(py0 - 8), x1 = max(wx0, wx1), y1 = v.Y(py1) },
+            fade = { x = v.X(72), y = v.Y(56), r0 = 38 * U, r1 = 82 * U },
+        })
+    end
+
+    -- 2. Long slim slanted Health Bar + metallic rim + extra-bar pips ABOVE the bar
+    local rx0, rx1, ry0, ry1, rSl = 132, 534, 28, 48, 14
+    local bw = rx1 - rx0
+    local function fill_of(amount)
+        if left <= 0 or amount <= 0 then return 0 end
+        local base = (left - 1) * 10000
+        local topBar = min(hpMax - base, 10000)
+        return topBar > 0 and clamp01((amount - base) / topBar) or 0
+    end
+    local hpFill = fill_of(hp)
+    if hp > 0 and hpFill < 0.015 then hpFill = 0.015 end
+    local trailFill = fill_of(an.trail)
+
+    -- Extra-bar pips ABOVE the health bar (BT3 Rebuild signature)
+    local extras = max(0, bars - 1)
+    if extras > 0 then
+        local pipW, pipGap = 15, 4
+        for i = 1, extras do
+            local bx0 = rx0 + rSl + (i - 1) * (pipW + pipGap)
+            local bx1 = bx0 + pipW
+            local lit = i < left
+            local lc = kBar[min(i + 1, #kBar)]
+            slant_box(hud, w, bx0, 12, bx1, 22, 5,
+                      lit and col(lc[2], 1.0, 0.98) or rgba(20, 26, 36, 0.85),
+                      lit and col(lc[1], 0.95, 0.98) or rgba(10, 14, 22, 0.90),
+                      rgba(140, 160, 188, 0.85), 1.2)
+        end
+    end
+
+    -- Metallic outer housing
+    slant_box(hud, w, rx0 - 3, ry0 - 3, rx1 + 3, ry1 + 3, rSl,
+              rgba(22, 30, 44, 0.96), rgba(10, 15, 24, 0.98),
+              mp and rgba(110, 232, 255, 0.96) or rgba(145, 166, 194, 0.94), 2.0)
+    -- Next-layer underlay
+    if left > 1 then
+        local under = kBar[left - 1]
+        slant_box(hud, w, rx0, ry0, rx1, ry1, rSl - 1, col(under[1], 0.48, 0.95), col(under[1], 0.28, 0.95))
+    end
+    -- Damage red trail
+    if trailFill > hpFill + 0.002 then
+        slant_box(hud, w, rx0, ry0, rx0 + bw * trailFill, ry1, rSl - 1,
+                  rgba(240, 52, 42, 0.96), rgba(164, 18, 18, 0.96))
+    end
+    -- Active HP fill (BT3 Rebuild bright emerald/gold/orange/red)
+    if hpFill > 0 then
+        local c = kBar[max(1, left)]
+        local fx1 = rx0 + bw * hpFill
+        slant_box(hud, w, rx0, ry0, fx1, ry1, rSl - 1, col(c[2], 1.04, 1), col(c[1], 0.96, 1))
+        -- Clean horizontal specular highlight across top third
+        slant_box(hud, w, rx0 + 3, ry0 + 2, fx1 - 1, ry0 + 7.5, 4,
+                  rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.04))
+    end
+
+    -- 3. Dark metallic Ki housing underneath HP bar with 5 slanted bars (BT3 Rebuild signature)
+    local kx0, ky0, ky1, kSl = 126, 54, 92, 12
+    local kiBars = 5
+    local segW, segGap = 24, 5
+    local houseW = kiBars * segW + (kiBars - 1) * segGap + 18
+    slant_box(hud, w, kx0 - 4, ky0 - 2, kx0 + houseW, ky1 + 3, kSl,
+              rgba(18, 28, 44, 0.95), rgba(8, 14, 24, 0.98),
+              mp and rgba(96, 228, 255, 0.96) or rgba(126, 148, 178, 0.90), 1.8)
+    local kiPerBar = 10000
+    for i = 0, kiBars - 1 do
+        local sx0 = kx0 + 7 + i * (segW + segGap)
+        local sx1 = sx0 + segW
+        local fBar = clamp01((an.ki - i * kiPerBar) / kiPerBar)
+        local tBar = clamp01((an.kiTrail - i * kiPerBar) / kiPerBar)
+        slant_box(hud, w, sx0, ky0 + 4, sx1, ky1 - 8, 7,
+                  rgba(24, 34, 52, 0.92), rgba(14, 20, 32, 0.96), rgba(90, 110, 138, 0.55), 1.0)
+        if tBar > fBar + 0.01 then
+            slant_box(hud, w, sx0 + 1, ky0 + 5, sx0 + 1 + (segW - 2) * tBar, ky1 - 9, 6,
+                      rgba(218, 52, 42, 0.85), rgba(148, 22, 22, 0.85))
+        end
+        if mp then
+            local pw = 0.5 + 0.5 * sin(now * 16 - i * 0.6)
+            slant_box(hud, w, sx0 + 1, ky0 + 5, sx1 - 1, ky1 - 9, 6,
+                      mix(rgba(255, 224, 88, 1), rgba(120, 242, 255, 1), 0.4 + 0.4 * pw),
+                      rgba(34, 166, 252, 1))
+        elseif fBar > 0.01 then
+            local fx1 = sx0 + 1 + (segW - 2) * fBar
+            local isGold = (i >= 3)
+            slant_box(hud, w, sx0 + 1, ky0 + 5, fx1, ky1 - 9, 6,
+                      isGold and rgba(255, 232, 118, 1) or rgba(235, 246, 255, 1),
+                      isGold and rgba(242, 152, 26, 1) or rgba(140, 198, 248, 1))
+        end
+    end
+    -- Slim bottom Ki / Max Power charge strip inside housing
+    local subW = houseW - 14
+    slant_box(hud, w, kx0 + 5, ky1 - 5, kx0 + 5 + subW, ky1 - 1, 3,
+              rgba(14, 20, 32, 0.95), rgba(10, 14, 24, 0.95))
+    local subFill = mp and an.mp or clamp01(an.ki / (kiPerBar * kiBars))
+    if subFill > 0.01 then
+        slant_box(hud, w, kx0 + 5, ky1 - 5, kx0 + 5 + subW * subFill, ky1 - 1, 3,
+                  mp and rgba(96, 236, 255, 1) or rgba(248, 204, 52, 1),
+                  mp and rgba(30, 150, 255, 1) or rgba(224, 134, 18, 1))
+    end
+
+    -- 4. Small crisp dark Blast Stock circle with golden rim at bottom of portrait (BT3 Rebuild signature)
+    local stock = max(0, an.blast / 100000)
+    local count = min(max(floor(stock + 0.001), 0), 99)
+    local most = min(max((f.blast_max or 0) // 100000, 1), 7)
+    local part = (count >= most and most > 0) and 1 or clamp01(stock - count)
+    local ocx, ocy = 48, 102
+    hud.disc(v.X(ocx), v.Y(ocy), 20 * U, rgba(8, 12, 20, 0.98))
+    hud.circle(v.X(ocx), v.Y(ocy), 18.5 * U, mp and rgba(96, 236, 255, 1) or rgba(248, 194, 44, 0.98), 2.4 * U)
+    if part > 0.02 then
+        arc_path(hud, v, ocx, ocy, 21.5, -90, -90 + 360 * part, rgba(120, 234, 255, 0.96), 2.2)
+    end
+    hud.text(v.X(ocx), v.Y(ocy + 10), tostring(count), rgba(255, 250, 224, 1), 28 * U, "center", {
+        bottom = rgba(255, 206, 72, 1), outline = rgba(6, 10, 18, 0.98), outline_size = 28 * U * 0.09, baseline = true,
+    })
+
+    if mp then
+        jagged_lightning(hud, w, kx0, (ky0 + ky1) * 0.5, kx0 + houseW, (ky0 + ky1) * 0.5, 8, fb, 1,
+                         rgba(30, 200, 255, 0.42), rgba(120, 242, 255, 0.92), rgba(255, 255, 255, 1), 4.0, 1.8, 0.9, true)
+    end
+
+    draw_stats(hud, v, f, an, dt)
+    draw_combo(hud, v, f, an, now)
+end
+
 return {
-    name = "Modern HUD (Aura Saiyajin V3)",
-    version = "3.0",
+    name = "Modern HUD (Sparking! ZERO / BT3 Rebuild)",
+    version = "3.1",
     author = "Dragon Rage",
-    description = "Template 3 V3 Epico: retrato real em moldura Anime Ink, barra de vida continua (sem cortes), Ki dourado/azul e Full Power com raios ramificados, starburst, anel giratorio e faiscas em toda a barra.",
+    description = "Suporta os 3 estilos do seletor da aba Inicio: Original (PS2), Sparking! ZERO (Aura Saiyajin V3) e BT3 Rebuild.",
     settings = {
         { id = "opacity", label = "Opacity", type = "slider", min = 30, max = 100, step = 5, default = 100 },
         { id = "timer", label = "Draw the timer", type = "toggle", default = true,
@@ -696,10 +922,16 @@ return {
         { id = "combo", label = "Draw the combo counter", type = "toggle", default = true,
           tip = "Off: the game's own counter and messages stay." },
         { id = "portraits", label = "Show portraits", type = "toggle", default = true,
-          tip = "The fighters' real portraits inside the Anime Ink frame." },
+          tip = "The fighters' real portraits inside the HUD." },
     },
 
     on_hud = function(hud, game)
+        -- Style selector from Launcher Home / In-game menu: 0 = Original PS2, 1 = Sparking! ZERO, 2 = BT3 Rebuild
+        local style = (bt3.app_setting and bt3.app_setting("hud_style", 1)) or 1
+        if style == 0 then
+            wasOn = false
+            return
+        end
         local now = game.time or 0
         local on = game.battle and game.hud_shown
         if on and not wasOn then
@@ -735,10 +967,17 @@ return {
                 if not drawCombo then
                     f = setmetatable({ hud_hits = 0, hud_damage = -1, hit_seq = anim[side].hitSeq, message_seq = anim[side].msgSeq }, { __index = f })
                 end
-                draw_side(hud, side, place == 1, f, anim[side], now)
+                if style == 2 then
+                    draw_side_rebuild(hud, side, place == 1, f, anim[side], now)
+                else
+                    draw_side(hud, side, place == 1, f, anim[side], now)
+                end
                 draw_movable(hud,"team",side,draw_reserves,side,place==1,f)
             end
         end
-        if drawTimer then draw_timer(hud, game.timer, now) end
+        if drawTimer then
+            if style == 2 then draw_timer_rebuild(hud, game.timer, now)
+            else draw_timer(hud, game.timer, now) end
+        end
     end,
 }

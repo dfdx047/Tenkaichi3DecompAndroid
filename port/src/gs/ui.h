@@ -64,7 +64,7 @@ void PortInput_Reload(void);
 /* The automatic set-up: the PS2 controller's layout on the wireless controller (else the first): its slot, -1 none */
 int PortInput_AutoConfigure(int player, char *name, int size);
 #define PORT_DEADZONE_MAX 90   /* percent */
-#define PORT_TRIGGER_AT 12000  /* of 32767: from here a trigger counts as pressed */
+#define PORT_TRIGGER_AT 3855   /* of 32767 (~12%, XInput 30/255): from here a trigger counts as pressed */
 int *PortInput_Deadzone(int player);  /* [2] left, right stick: -1 = the game's own (per axis), 0..PORT_DEADZONE_MAX = a round one, percent */
 int *PortInput_Vibration(int player); /* [2] on (0 / 1), strength (0..100 percent) */
 void PortInput_VibrationTest(int player); /* half a second of both motors */

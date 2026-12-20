@@ -22,6 +22,7 @@
 extern "C" uint8_t *Port_BankLoad(const char *path, long *size);
 
 extern "C" int Port_HudSwap(void);                         // gs/net.c: the HUD's sides are swapped on this copy
+extern "C" FILE *Port_OpenSpan(const char *path, long *size); // plat_file.c: supports packed AFS "<archive>#<off>+<len>"
 SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp (takes pix)
 void Ui_TextureFree(SDL_GPUTexture *tex);
 
@@ -150,13 +151,10 @@ static int csm1(int i) {
 
 // The portrait file at path as RGBA (256 x 512 x 4 bytes, the PS2's alpha doubled). 1 = read.
 static int portrait_rgba(const char *path, uint8_t *rgba, uint32_t *signature = NULL) {
-    FILE *fp = fopen(path, "rb");
     long len = 0;
-    uint8_t *pk;
+    uint8_t *pk = NULL;
+    FILE *fp = Port_OpenSpan(path, &len);
     if (fp != NULL) {
-        fseek(fp, 0, SEEK_END);
-        len = ftell(fp);
-        fseek(fp, 0, SEEK_SET);
         pk = len > 0 ? (uint8_t *)malloc((size_t)len) : NULL;
         if (pk != NULL && fread(pk, 1, (size_t)len, fp) != (size_t)len) {
             free(pk);

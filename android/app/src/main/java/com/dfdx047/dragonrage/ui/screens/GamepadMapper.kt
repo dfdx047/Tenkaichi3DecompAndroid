@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.AppViewModel
 import com.dfdx047.dragonrage.Bt2ViewModel
 import com.dfdx047.dragonrage.R
@@ -239,6 +240,7 @@ fun PhysicalGamepadSection(vm: AppViewModel, engine: Map<String, Int>) {
 fun Bt2PhysicalGamepadSection(vm: Bt2ViewModel) {
     val store = remember(vm.paths) { Bt2Gamepad(vm.paths) }
     var map by remember { mutableStateOf(store.loadMap()) }
+    val s by vm.settings.collectAsStateWithLifecycle()
     PhysicalGamepadCard(
         bt2 = true,
         maxPlayers = 2,
@@ -246,6 +248,19 @@ fun Bt2PhysicalGamepadSection(vm: Bt2ViewModel) {
         set = { k, v ->
             store.set(k, v)
             map = map + (k to v)
+        },
+        extraContent = {
+            HorizontalDivider()
+            ToggleRow(
+                stringResource(R.string.bt2_second_controller),
+                stringResource(R.string.bt2_second_controller_text),
+                s.secondController,
+            ) { on -> vm.update { it.copy(secondController = on) } }
+            ToggleRow(
+                stringResource(R.string.bt2_struggle_buttons),
+                stringResource(R.string.bt2_struggle_buttons_text),
+                s.struggleButtons,
+            ) { on -> vm.update { it.copy(struggleButtons = on) } }
         },
     )
 }
@@ -256,6 +271,7 @@ private fun PhysicalGamepadCard(
     maxPlayers: Int,
     get: (String, Int) -> Int,
     set: (String, Int) -> Unit,
+    extraContent: (@Composable () -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var pads by remember { mutableStateOf(GamepadMap.connectedPads()) }
@@ -289,6 +305,8 @@ private fun PhysicalGamepadCard(
         if (expanded) {
             PhysicalGamepadBody(bt2 = bt2, maxPlayers = maxPlayers, get = get, set = set)
         }
+
+        extraContent?.invoke()
     }
 }
 

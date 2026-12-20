@@ -1,5 +1,9 @@
 #include "common.h"
 #include "menu/menu_i.h"
+#ifdef PORT
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 
 BootCard *gBootCard = NULL; /* 0x3B5908 */
 
@@ -22,6 +26,13 @@ void BootCard_Init(s32 section) {
     memset(gBootCard, 0, 0x14);
     gBootCard->pack = (u32 *)MPACK_AT(gMenuArc0, section);
     gBootCard->res = Sprite_Unpack(gBootCard->pack, NULL, NULL);
+#ifdef PORT
+    if (gBootCard->res == NULL) { /* (its pack empty: a damaged PZS3US1.AFS; it crashed reading address 4, moto g05, 1.1.0) */
+        fprintf(stderr, "bt3: stopped: the memory card screen cannot be read from the game data. Install the ISO again, from a good copy of the disc.\n");
+        fflush(stderr);
+        _Exit(2);
+    }
+#endif
     Dialog_Init(MPACK_AT(gBootCard->res, 1), NULL, 0);
     McFlow_Init(1);
     McFlow_SetDoneCb(0, BootCard_OnFlowDone, NULL);

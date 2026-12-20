@@ -68,7 +68,7 @@ class Bt2GameActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val where = GamePaths(this, Game.BT2)
         image = runCatching { GameDataInstaller(this, where, contentResolver).openBt2Image() }.getOrNull()
-        ActivityLog.init(where)
+        ActivityLog.init(where) // (BT2's own log, bt2/user/activity.log, not BT3's diary in the same folder)
         ActivityLog.info("bt2", if (image != null) "disc image opened in place" else "no image to open: the copy of an older install, if any")
         super.onCreate(savedInstanceState)
         runCatching {
@@ -111,7 +111,6 @@ class Bt2GameActivity : GameActivity() {
         super.onResume()
         lowEndPreset()
         applyOutputScale(Bt2Settings(paths).load().outputScale)
-        refreshPerfOverlay()
         (SDLActivity.getContentView() as? ViewGroup)?.let { online.start(it) }
         holdWifi()
         // The whole screen for the game: the status and navigation bars come back with a swipe.
@@ -126,12 +125,17 @@ class Bt2GameActivity : GameActivity() {
     }.getOrDefault(emptyMap())
 
     override fun onToggleFpsHotkey() {
+        val perfStore = com.dfdx047.dragonrage.data.PerfMeterPrefs.get(this)
+        val next = !perfStore.current().enabled
+        perfStore.setEnabled(next)
         val store = Bt2Settings(paths)
         val cur = store.load()
-        store.save(cur.copy(showFrameRate = !cur.showFrameRate))
+        store.save(cur.copy(showFrameRate = next))
         Bt2Bridge.reloadSettings()
         refreshPerfOverlay()
     }
+
+    override fun isSideDrawerShown(): Boolean = menu.isShown
 
     override fun onPadMenu() = showMenu()
 
@@ -161,7 +165,6 @@ class Bt2GameActivity : GameActivity() {
     }
 
     override fun onPause() {
-        perf.hide()
         online.pause()
         wifiLock?.let { runCatching { if (it.isHeld) it.release() } }
         super.onPause()
@@ -204,12 +207,26 @@ class Bt2GameActivity : GameActivity() {
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 400)
     }
 
-    /** The performance panel (Bt2PerfOverlay) as the setting has it: the BT2 tab's or the in-game menu's switch. */
-    private val perf by lazy { Bt2PerfOverlay(this) }
+    private var lastBt2AtMs = 0L
+    private var lastBt2Pictures = 0L
+    private var lastBt2Fields = 0L
 
-    fun refreshPerfOverlay() {
-        val layout = SDLActivity.getContentView() as? ViewGroup ?: return
-        if (Bt2Settings(paths).load().showFrameRate) perf.show(layout) else perf.hide()
+    override fun readPerfFpsSample(): UnifiedPerfOverlay.FpsSample? {
+        val stats = runCatching { Bt2Bridge.nativeStats() }.getOrNull() ?: return null
+        val now = android.os.SystemClock.elapsedRealtime()
+        val pics = stats[0]
+        val fields = stats[1]
+        val prevAt = lastBt2AtMs
+        val prevPics = lastBt2Pictures
+        val prevFields = lastBt2Fields
+        lastBt2AtMs = now
+        lastBt2Pictures = pics
+        lastBt2Fields = fields
+        if (prevAt == 0L || now <= prevAt) return null
+        val sec = (now - prevAt) / 1000.0
+        val fps = (pics - prevPics) / sec
+        val speed = ((fields - prevFields) / sec / (60000.0 / 1001.0) * 100.0).toInt().coerceAtLeast(0)
+        return UnifiedPerfOverlay.FpsSample(fps, speed)
     }
 
     /** BT2's compact in-game drawer (Bt2Menu), styled in BT2's scouter-green theme. */

@@ -32,6 +32,7 @@
 
 extern int gPortResim; /* gs/state.c: blanks being run again */
 extern int gsSkipFrame; /* gs_draw.c: a presentation frame deliberately discarded */
+extern void GAME_PTR gBtlCamView;
 extern void GAME_PTR BtlChar_FindByObjId(int objId);
 extern void GAME_PTR BtlChar_FindBySide(int side);
 extern int BtlChar_TestFlag(void GAME_PTR chr, unsigned n);
@@ -175,6 +176,10 @@ void PortMods_GameTick(void) {
         }
         sGame.battle = sGame.f[0].found && sGame.f[1].found;
         sGame.split = sGame.battle && (Battle_IsSplitScreen() || Mods_SplitScreen());
+        if (sGame.battle && gBtlCamView != NULL) {
+            rdf(sGame.w2s, (uint8_t GAME_PTR)gBtlCamView, 0x140, 16);
+            sGame.hasView = 1;
+        }
     } else { memset(sNatural,0,sizeof(sNatural)); memset(sPausedCamera,0,sizeof(sPausedCamera)); }
     Mods_Tick();
 }

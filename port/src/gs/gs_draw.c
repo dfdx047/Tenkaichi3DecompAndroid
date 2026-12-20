@@ -224,11 +224,7 @@ int gsGlarePercent = GLOW_DEFAULT;
    whole (gfxm_a.c GfxPost_DrawGlow: its passes on the work pages and the pass that adds it back, which then adds
    nothing). [glow] is the chain's tint: the sky's glare passes its level as a grey with alpha 0 (see sGlowIsGlare). */
 int Port_GlowSkip(unsigned glow) {
-    static int lite = -1;
-    if (lite < 0) {
-        lite = Port_Setting("dr_lite", 0) != 0;
-    }
-    return lite && ((glow >> 24) == 0 ? gsGlarePercent : gsGlowPercent) == 0;
+    return ((glow >> 24) == 0 ? gsGlarePercent : gsGlowPercent) == 0;
 }
 int gsSharpBlur = 1; /* the setting "Sharp stage blur" (sharp_blur): see draw_state */
 static int sGlowIsGlare; /* the glow chain under way is the sky's glare (gfxm_a.c GfxPost_DrawGlow: see below) */
@@ -1393,25 +1389,82 @@ static void tex_decode(const TexDecode *d) {
    the texture and takes the decoded pixels (freed after it has uploaded them). */
 /* Scale2x: edges of a low-resolution picture continued along their slope instead of doubled into steps. dst holds
    (2 * w) x (2 * h). */
-static void chip_scale2x(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *dst) {
-    uint32_t x, y;
+/* Smooth Catmull-Rom 4x bicubic + anime edge-sharpening upscaler for 64x64 character select portrait chips
+   (replaces nearest-neighbor Scale2x which left BT3's 48x41 shaded anime faces blocky/pixelated). */
+static float chip_catmull(float t) {
+    float a = t < 0.0f ? -t : t;
+    if (a < 1.0f) return (1.5f * a - 2.5f) * a * a + 1.0f;
+    if (a < 2.0f) return ((-0.5f * a + 2.5f) * a - 4.0f) * a + 2.0f;
+    return 0.0f;
+}
 
-    for (y = 0; y < h; y++) {
-        for (x = 0; x < w; x++) {
-            uint32_t e = src[y * w + x];
-            uint32_t b = src[(y ? y - 1 : y) * w + x], hh = src[(y + 1 < h ? y + 1 : y) * w + x];
-            uint32_t d = src[y * w + (x ? x - 1 : x)], f = src[y * w + (x + 1 < w ? x + 1 : x)];
-            uint32_t *o = dst + (size_t)y * 2 * (w * 2) + x * 2;
+static void chip_upscale4x(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *dst) {
+    uint32_t dw = w * 4u, dh = h * 4u, ox, oy;
+    uint32_t *tmp = malloc((size_t)dw * dh * 4u);
+    uint32_t *out = tmp != NULL ? tmp : dst;
 
-            if (b != hh && d != f) {
-                o[0] = d == b ? d : e;
-                o[1] = b == f ? f : e;
-                o[w * 2] = d == hh ? d : e;
-                o[w * 2 + 1] = hh == f ? f : e;
-            } else {
-                o[0] = o[1] = o[w * 2] = o[w * 2 + 1] = e;
+    for (oy = 0; oy < dh; oy++) {
+        float sy = ((float)oy + 0.5f) * 0.25f - 0.5f;
+        int iy = (int)floorf(sy);
+        float fy = sy - (float)iy;
+        float wy[4];
+        int ky;
+        for (ky = 0; ky < 4; ky++) wy[ky] = chip_catmull((float)(ky - 1) - fy);
+        for (ox = 0; ox < dw; ox++) {
+            float sx = ((float)ox + 0.5f) * 0.25f - 0.5f;
+            int ix = (int)floorf(sx);
+            float fx = sx - (float)ix;
+            float wx[4], acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            int kx;
+            for (kx = 0; kx < 4; kx++) wx[kx] = chip_catmull((float)(kx - 1) - fx);
+            for (ky = 0; ky < 4; ky++) {
+                int py = iy + ky - 1;
+                if (py < 0) py = 0;
+                if (py >= (int)h) py = (int)h - 1;
+                for (kx = 0; kx < 4; kx++) {
+                    int px = ix + kx - 1;
+                    float wt = wx[kx] * wy[ky];
+                    uint32_t c;
+                    if (px < 0) px = 0;
+                    if (px >= (int)w) px = (int)w - 1;
+                    c = src[(uint32_t)py * w + (uint32_t)px];
+                    acc[0] += (float)(c & 0xFFu) * wt;
+                    acc[1] += (float)((c >> 8) & 0xFFu) * wt;
+                    acc[2] += (float)((c >> 16) & 0xFFu) * wt;
+                    acc[3] += (float)((c >> 24) & 0xFFu) * wt;
+                }
+            }
+            {
+                int r = (int)(acc[0] + 0.5f), g = (int)(acc[1] + 0.5f), b = (int)(acc[2] + 0.5f), a = (int)(acc[3] + 0.5f);
+                if (r < 0) r = 0; else if (r > 255) r = 255;
+                if (g < 0) g = 0; else if (g > 255) g = 255;
+                if (b < 0) b = 0; else if (b > 255) b = 255;
+                if (a < 0) a = 0; else if (a > 255) a = 255;
+                out[oy * dw + ox] = (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
             }
         }
+    }
+    if (tmp != NULL) {
+        /* Crisp anime unsharp mask (enhances cel-shaded lines cleanly without ringing). */
+        for (oy = 0; oy < dh; oy++) {
+            uint32_t ym = oy > 0 ? oy - 1 : 0, yp = oy + 1 < dh ? oy + 1 : dh - 1;
+            for (ox = 0; ox < dw; ox++) {
+                uint32_t xm = ox > 0 ? ox - 1 : 0, xp = ox + 1 < dw ? ox + 1 : dw - 1;
+                uint32_t c = tmp[oy * dw + ox];
+                uint32_t c0 = tmp[ym * dw + ox], c1 = tmp[yp * dw + ox], c2 = tmp[oy * dw + xm], c3 = tmp[oy * dw + xp];
+                int k;
+                uint32_t packed = (c & 0xFF000000u);
+                for (k = 0; k < 24; k += 8) {
+                    int v = (int)((c >> k) & 0xFFu);
+                    int avg = ((int)((c0 >> k) & 0xFFu) + (int)((c1 >> k) & 0xFFu) + (int)((c2 >> k) & 0xFFu) + (int)((c3 >> k) & 0xFFu)) >> 2;
+                    int s = v + ((v - avg) * 3) / 5;
+                    if (s < 0) s = 0; else if (s > 255) s = 255;
+                    packed |= ((uint32_t)s << k);
+                }
+                dst[oy * dw + ox] = packed;
+            }
+        }
+        free(tmp);
     }
 }
 
@@ -1620,18 +1673,14 @@ static GsTex texture_get(int ctx) {
         }
     }
     if (!replaced && !menuText && px != NULL && gsChipUp && tw == 64 && th == 64) {
-        uint32_t *two = malloc(128u * 128u * 4u), *four = malloc(256u * 256u * 4u);
+        uint32_t *four = malloc(256u * 256u * 4u);
 
-        if (two != NULL && four != NULL) {
-            chip_scale2x(px, 64, 64, two);
-            chip_scale2x(two, 128, 128, four);
+        if (four != NULL) {
+            chip_upscale4x(px, 64, 64, four);
             free(px);
             px = four;
-            four = NULL;
             rw = rh = 256;
         }
-        free(two);
-        free(four);
     }
     if (toonSharp > 0 && !replaced && !menuText && px != NULL && rw == tw && rh == th) { /* (not a chip enlarged above) */
         uint32_t sw = 0, sh = 0;
@@ -2232,7 +2281,8 @@ extern int gsInterp;
 extern int gsZeroFg;
 extern int Port_NetActive(void);
 static int interp_active(void) {
-    return gsInterp > 0 || (gsZeroFg >= 2 && !Port_NetActive());
+    /* Smooth Motion (3D geometry interpolation) is strictly decoupled from ZeroFG v1.3 GPU frame generation. */
+    return gsInterp > 0;
 }
 
 /* From the game (src/battle/eft_g.c, EftBound_DrawMesh / EftBound_DrawMeshCulled), each time it draws a wall mesh:
@@ -2423,7 +2473,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         /* The setting "2D filtering" (sSmooth2d): the game's own 2D art is sampled at every output pixel too, inside
            the piece's rectangle of its sheet (gs.frag has the rule for it, another than the replacement's). Off,
            a GS pixel of 2D art is one block of output pixels, as on the console. */
-        if ((sSmooth2d && d.tex != gsWhite) ||
+        if (((sSmooth2d || gsChipUp) && d.tex != gsWhite) ||
             (sLast != NULL && sLast->tex == d.tex && sLast->replaced && !(getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0))) {
             packed2d = 1; /* its rectangle is worked out below, from the vertices */
         } else {
@@ -3596,6 +3646,7 @@ int GsGpu_Init(void) {
  * picture is shown at all. */
 int gsInterp = -1;
 int gsZeroFg = -1;
+int gsZeroFgProfile = 1; /* 0 Performance, 1 Balanced, 2 Quality */
 static uint32_t sInterpBlkView[MAX_VU_UNIFORMS], sInterpPrevBlkView[MAX_VU_UNIFORMS]; /* the view each block is drawn in (a number made of its draws' scissor rectangle) */
 static float sInterpPrevRep[MAX_VU_UNIFORMS][3];
 static uint8_t sInterpFollow[MAX_VU_UNIFORMS]; /* the block is scenery that goes with the camera (the far backdrop) */
@@ -5771,11 +5822,15 @@ static void interp_present_log(char kind) {
 /* How many pictures a tick is shown as: 1 = the game's own (30 a second), 2 = one in-between picture (60), 4 = three
    (120), 8 = seven (240). The setting "interp" is 0..3. */
 static int interp_steps(void) {
-    if (gsZeroFg >= 2 && !Port_NetActive()) {
-        return gsZeroFg <= 4 ? gsZeroFg : 4;
-    }
     return gsInterp <= 0 ? 1 : gsInterp == 1 ? 2 : gsInterp == 2 ? 4 : 8;
 }
+
+extern int GsGpu_ZeroFgActive(void);
+extern void GsGpu_ZeroFgSetFirstPhase(float phase);
+extern void GsGpu_ZeroFgReset(void);
+extern int GsGpu_ZeroFgShow(float phase, int cut);
+static int sZfgNext, sZfgSteps;
+static uint64_t sZfgShownAt, sZfgTickNs, sZfgTookNs;
 
 static void interp_scale_changed(void) {
     sInterpNext = 0;
@@ -5783,6 +5838,8 @@ static void interp_scale_changed(void) {
     sInterpPrevCount = 0;
     sInterpPrevPrimCount = 0;
     sInterpPrevVertCount = 0;
+    sZfgNext = 0;
+    GsGpu_ZeroFgReset();
     memset(&sInterpSaved, 0, sizeof(sInterpSaved));
 }
 
@@ -5809,10 +5866,28 @@ static void interp_counts_restore(void) {
    takes, smoothed; sInterpCap: the most pictures a 33 ms tick may have now (8, 4, 2 or 1). */
 static uint64_t sInterpCostNs;
 static int sInterpCap = 8;
+static unsigned sInterpLate; /* ticks in a row the game itself was more than a blank behind with in-between pictures */
+
+/* The player chose smooth motion or ZeroFG again (ui_android.inc): measured from the full count, not from a cap a
+   heavy scene left. */
+void GsGpu_InterpReset(void) {
+    sInterpCap = 8;
+    sInterpCostNs = 0;
+    sInterpLate = 0;
+    sZfgNext = 0;
+    GsGpu_ZeroFgReset();
+}
 
 static void interp_cost(uint64_t ns) {
-    static int said;
+    extern int Port_PaceBehindUs(void);         /* plat_stub.c */
+    extern unsigned long long Port_BlankNs(void);
+    static int told;
     int was = sInterpCap;
+    /* What the pictures of a tick may take. With the render thread they have nearly all of it, as the game computes
+       the next tick beside them; 70% was the one-thread budget and cut a Galaxy S22 to 30 pictures a second for ~50 s
+       at 100% speed (a picture in 11.7 ms, 1.1.0). */
+    uint64_t budget = gsOnRenderThread ? 33366700ull * 94 / 100 : 33366700ull * 7 / 10;
+    unsigned lateLim = gsOnRenderThread ? 45 : 30;
 
     {   /* Not the first pictures of a run: they create the pipelines and load what the first screens need, and
            took long enough on any machine to switch the in-between pictures off for a moment and say so (seen in
@@ -5830,18 +5905,28 @@ static void interp_cost(uint64_t ns) {
     if (getenv("BT3_INTERP_NOCAP") != NULL) {
         return;
     }
-    /* down when the pictures take more than 70% of the tick (the rest is the game's own work), up again when one
-       step more would take less than half of it */
-    while (sInterpCap > 1 && sInterpCostNs * (uint64_t)sInterpCap > 33366700ull * 7 / 10) {
+    /* down when the pictures take more than the budget, or when the game itself stays more than a blank behind
+       its grid for ~half a second with in-between pictures (they are what slows it: a Poco F7 fought at 78-88% with
+       two pictures a tick and at 94-97% with one, 1.1.0; frame skipping, when on, catches up first and this does not
+       come); up again when one step more would take less than 70% of the budget and the game is on time */
+    while (sInterpCap > 1 && sInterpCostNs * (uint64_t)sInterpCap > budget) {
         sInterpCap /= 2;
     }
-    if (sInterpCap == was && sInterpCap < 8 && sInterpCostNs * (uint64_t)sInterpCap * 2 < 33366700ull / 2) {
+    sInterpLate = sInterpCap > 1 && Port_PaceBehindUs() > (int)(Port_BlankNs() / 1000ull) ? sInterpLate + 1 : 0;
+    if (sInterpLate >= lateLim) {
+        sInterpCap /= 2;
+        sInterpLate = 0;
+    }
+    if (sInterpCap == was && sInterpCap < 8 && sInterpLate == 0 && sInterpCostNs * (uint64_t)sInterpCap * 2 < budget * 7 / 10) {
         sInterpCap *= 2;
     }
-    if (sInterpCap < was && sInterpCap < interp_steps() && !said) {
-        said = 1;
-        fprintf(stderr, "bt3: smooth motion: this machine shows a picture in %.1f ms; fewer in-between pictures are shown while that lasts\n",
-                (double)sInterpCostNs / 1000000.0);
+    /* every change that matters to what is shown (a cap above the steps asked for changes nothing): the swinging
+       players report; at most 40 lines a run */
+    if (sInterpCap != was && (sInterpCap < interp_steps() || was < interp_steps()) && told < 40) {
+        told++;
+        fprintf(stderr, "bt3: smooth motion: at most %d pictures a tick now (a picture in %.1f ms, the game %s)%s\n", sInterpCap,
+                (double)sInterpCostNs / 1000000.0, sInterpCap > was ? "on time" : "behind or the pictures too slow",
+                told == 40 ? "; no more of these lines" : "");
     }
 }
 
@@ -5945,6 +6030,31 @@ void GsGpu_InterpHurry(int on) { /* (1 from the game's thread; 0 by the render t
                                     the list it is running, not one that comes after it) */
     __atomic_store_n(&sInterpHurry, on, __ATOMIC_RELEASE);
 }
+static uint64_t zfg_due(void) {
+    uint64_t stepNs = sZfgSteps > 0 ? (sZfgTickNs / (uint64_t)sZfgSteps) : 16683350ull;
+    uint64_t due = sZfgShownAt + (uint64_t)(sZfgNext - 1) * stepNs;
+    return due > sZfgTookNs ? due - sZfgTookNs : 0;
+}
+
+static void zfg_show_next(void) {
+    int step = sZfgNext;
+    uint64_t t0;
+    float phase;
+    if (step <= 0 || step > sZfgSteps) {
+        sZfgNext = 0;
+        return;
+    }
+    sZfgNext = (step >= sZfgSteps) ? 0 : step + 1;
+    phase = (step >= sZfgSteps) ? 1.0f : (float)step / (float)sZfgSteps;
+    t0 = gpu_now();
+    GsGpu_ZeroFgShow(phase, 0);
+    {
+        uint64_t took = gpu_now() - t0;
+        if (took > 4000000ull) { took = 4000000ull; }
+        sZfgTookNs = sZfgTookNs == 0 ? took : (sZfgTookNs * 3 + took) / 4;
+    }
+}
+
 void GsGpu_InterpRun(void) {
     extern void PortInput_Pump(void); /* gs_input.c: the window's events (the window is this thread's) */
     while (sInterpNext != 0 && sBackend != NULL) {
@@ -5962,12 +6072,48 @@ void GsGpu_InterpRun(void) {
             break;
         }
     }
+    while (sZfgNext != 0 && sBackend != NULL) {
+        uint64_t due = zfg_due(), now;
+        if (getenv("BT3_UNCAPPED") == NULL) {
+            while ((now = gpu_now()) < due && !__atomic_load_n(&sInterpHurry, __ATOMIC_ACQUIRE)) {
+                SDL_DelayPrecise(due - now < 1000000ull ? due - now : 1000000ull);
+                PortInput_Pump();
+            }
+        }
+        if (__atomic_load_n(&sInterpHurry, __ATOMIC_ACQUIRE)) {
+            sZfgNext = sZfgSteps;
+        }
+        zfg_show_next();
+    }
     __atomic_store_n(&sInterpHurry, 0, __ATOMIC_RELEASE);
 }
 
 void GsGpu_InterpPump(int ahead_ms, int all) {
-    if (sInterpNext == 0 || sBackend == NULL || (Gs_RenderThreaded() && !Gs_OnRenderThread())) {
+    if ((sInterpNext == 0 && sZfgNext == 0) || sBackend == NULL || (Gs_RenderThreaded() && !Gs_OnRenderThread())) {
         return; /* (with the render thread the pictures are its: GsGpu_InterpRun) */
+    }
+    if (sZfgNext != 0 && sInterpNext == 0) {
+        while (sZfgNext != 0) {
+            uint64_t due = zfg_due(), now = gpu_now();
+            if (all) {
+                sZfgNext = sZfgSteps;
+            } else if (getenv("BT3_UNCAPPED") == NULL) {
+                if (ahead_ms < 0) {
+                    extern int Port_VBlankUsLeft(void);
+                    uint64_t left = (uint64_t)Port_VBlankUsLeft() * 1000ull, wait = now < due ? due - now : 0;
+                    if (wait + sZfgTookNs + 500000ull > left) {
+                        return;
+                    }
+                } else if (now < due && due - now > (uint64_t)ahead_ms * 1000000ull) {
+                    return;
+                }
+                if (now < due) {
+                    SDL_DelayPrecise(due - now);
+                }
+            }
+            zfg_show_next();
+        }
+        return;
     }
     if (gsDrawCount != 0 || gsVertCount != 0 || gsVuUniCount != 0) {
         /* the game drew before the tick's pictures were shown: its new draws would be mixed into the kept list */
@@ -6038,6 +6184,28 @@ void GsDraw_FrameSkipSet(int on) {
     Port_SettingSave("frame_skip", sSkipOn);
 }
 
+/* The game's own pace (100%), beside plat_stub.c's grid, which runs at the speed chosen: when its coming vertical
+ * blank is due at that pace. Above 100% offline, ticks are left out only to keep up with this one, never to reach
+ * the faster grid: a moto g31 at "Game speed" 150% (its menus too) left out up to four ticks in five for it, a
+ * slideshow (1.1.0); there the game now goes as fast as it shows its pictures. Never more than a blank ahead (time
+ * to spare in an easy scene is no credit for a heavy one after it); a tenth of a second behind (a loading, a pause)
+ * starts it again from now, as the grid does. */
+static uint64_t sOwnNext;
+static unsigned sOwnBlanks;
+
+static int own_pace_behind_us(void) {
+    extern unsigned gPortLiveBlanks; /* plat_stub.c: the blanks the game went through (not re-runs) */
+    const uint64_t blank = 16683350ull; /* (plat_stub.c BLANK_NS at 1000) */
+    uint64_t t = gpu_now();
+
+    sOwnNext += (uint64_t)(gPortLiveBlanks - sOwnBlanks) * blank;
+    sOwnBlanks = gPortLiveBlanks;
+    if (sOwnNext > t + blank || (t > sOwnNext && t - sOwnNext >= 100000000ull)) {
+        sOwnNext = t + blank;
+    }
+    return t > sOwnNext ? (int)((t - sOwnNext) / 1000ull) : 0;
+}
+
 /* Frame skipping in a match of two (online). The match runs at one pace on both copies and each blank needs both
    players' input, so a copy that needs longer than a blank to SHOW its picture (a weak graphics chip) holds the other
    player's game back too, however good that one's phone and line are. Leaving pictures out is the cure the game has
@@ -6081,12 +6249,20 @@ unsigned GsDraw_OnlineSkipped(void) {
 
 static void skip_decide(void) {
     extern int Port_PaceBehindUs(void);        /* plat_stub.c */
+    extern int Port_SpeedMilli(void);          /* plat_stub.c: online the match's, else the player's "Game speed" */
+    extern int Port_NetSession(void);          /* net.c */
     extern volatile int gPortNetWindowClose;   /* (any picture the settings or online window waits for is shown) */
     extern int gPortOverlayOpen;
-    int behind = Port_PaceBehindUs();
+    int behind = Port_PaceBehindUs(), late = (int)(Port_BlankNs() / 1000ull), own = own_pace_behind_us();
     int online = online_skip();
-    int skip = (GsDraw_FrameSkip() || online) && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
-               behind > (int)(Port_BlankNs() / 1000ull) && sSkipRun < 4;
+    int skip;
+
+    if (Port_SpeedMilli() > 1000 && !Port_NetSession() && !Port_NetActive()) { /* (online: the match's pace, as before) */
+        behind = own;
+        late = 16683;
+    }
+    skip = (GsDraw_FrameSkip() || online) && getenv("BT3_UNCAPPED") == NULL && getenv("BT3_SHOT") == NULL && !gPortOverlayOpen &&
+           behind > late && sSkipRun < 4;
 
     if (getenv("BT3_SKIP_FORCE") != NULL) { /* testing: every other tick is left out, whatever the clock says */
         skip = sSkipRun == 0;
@@ -6147,6 +6323,8 @@ void GsGpu_FrameEnd(void) {
             gsInterp = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
             gsZeroFg = Port_Setting("zero_fg", 0);
             if (gsZeroFg != 2 && gsZeroFg != 3 && gsZeroFg != 4) gsZeroFg = 0;
+            gsZeroFgProfile = Port_Setting("zero_fg_profile", 1);
+            if (gsZeroFgProfile < 0 || gsZeroFgProfile > 2) gsZeroFgProfile = 1;
             if (gsZeroFg >= 2) gsInterp = 0;
         }
         if (interp_active() && sInterpPrev == NULL) {
@@ -6254,9 +6432,42 @@ void GsGpu_FrameEnd(void) {
                     sInterpSaved.tdraws[i] = gsTargets[i].draws;
                 }
             }
-            t1 = gpu_now();
-            sBackend->frameEnd();
-            interp_cost(gpu_now() - t1);
+            {
+                extern int Port_PaceBehindUs(void);
+                int zfgSteps = 0;
+                if (!interp_active() && gsZeroFg >= 2 && !Port_NetActive() && !GS_NO_PICTURE && gsDrawCount != 0 &&
+                    (gsPendingScale4 == 0 || gsPendingScale4 == gsScale4) && GsGpu_ZeroFgActive()) {
+                    int blanksNow = (int)(sInterpTickNs / (Port_BlankNs() > 0 ? Port_BlankNs() : 16683350ull));
+                    if (blanksNow < 1) { blanksNow = 1; }
+                    if (blanksNow > 2) { blanksNow = 2; }
+                    zfgSteps = (gsZeroFg <= 4 ? gsZeroFg : 4) * blanksNow / 2;
+                    /* Only gate ZeroFG on real per-frame GPU duration (not accumulated Port_PaceBehindUs which stays stale after a single dip). */
+                }
+                if (zfgSteps > 1) {
+                    GsGpu_ZeroFgSetFirstPhase(1.0f / (float)zfgSteps);
+                } else {
+                    GsGpu_ZeroFgSetFirstPhase(0.0f);
+                }
+                t1 = gpu_now();
+                sBackend->frameEnd();
+                {
+                    uint64_t nowEnd = gpu_now();
+                    uint64_t frameDur = nowEnd - t1;
+                    if (zfgSteps > 1 && frameDur < 33000000ull) {
+                        uint64_t stepNs = sInterpTickNs / (uint64_t)zfgSteps;
+                        uint64_t lead = frameDur / 2;
+                        if (lead > stepNs * 4 / 10) { lead = stepNs * 4 / 10; }
+                        sZfgShownAt = nowEnd > lead ? nowEnd - lead : nowEnd;
+                        sZfgSteps = zfgSteps;
+                        sZfgNext = 2;
+                        sZfgTickNs = sInterpTickNs;
+                        if (sZfgTookNs == 0) { sZfgTookNs = 800000ull; }
+                    } else {
+                        sZfgNext = 0;
+                    }
+                    interp_cost(frameDur);
+                }
+            }
             interp_present_log('S');
             /* A resize invalidates the list just saved for repeated pictures. */
             int resized = scale_apply();

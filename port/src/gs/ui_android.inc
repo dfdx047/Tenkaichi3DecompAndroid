@@ -3,6 +3,8 @@
 // sliders, in the launcher's colours (night blue, orange, gold). Only what an Android player can use is here: no
 // full screen, display, V-sync or keyboard bindings. Its text is in English, Portuguese or Spanish: the launcher's
 // language (setting "dr_lang", written by the app), else the system's.
+
+extern "C" void GsGpu_InterpReset(void); /* gs_draw.c: smooth motion counts its cost again from the full count */
 #include <sys/system_properties.h>
 #include <math.h>
 #include "mods.h" // (the script mods: page_mods)
@@ -168,14 +170,14 @@ static void save_setting(const char *name, int value) {
 static void page_video(PortVideo &v) {
     card_begin("res", T("Picture", "Imagem", "Imagen"));
     {
-        static const int q[] = {4, 5, 6, 7, 8, 10, 12, 16, 20, 24};
-        static const char *const names[] = {"1x", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x", "4x", "5x", "6x"};
+        static const int q[] = {2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24}; /* (0.5x and 0.75x: weak GPUs, as the launcher) */
+        static const char *const names[] = {"0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x", "2x", "2.5x", "3x", "4x", "5x", "6x"};
         char desc[200];
         snprintf(desc, sizeof(desc), T("%d x %d. 1x is the PlayStation 2's own. Higher is sharper and heavier for the GPU.",
                                        "%d x %d. 1x é a do PlayStation 2. Mais alta fica mais nítida e pesa mais na GPU.",
                                        "%d x %d. 1x es la del PlayStation 2. Más alta se ve más nítida y pesa más en la GPU."),
                  128 * v.scale4, 112 * v.scale4);
-        achoice(T("Internal resolution", "Resolução interna", "Resolución interna"), desc, &v.scale4, names, q, 10);
+        achoice(T("Internal resolution", "Resolução interna", "Resolución interna"), desc, &v.scale4, names, q, 12);
     }
     {
         static const int vals[] = {0, 1333, 1600, 1778, 2222, 2389};
@@ -1021,6 +1023,8 @@ static void nm_snapshot(void) {
     nm_put("frag_depth", gGsFragDepth);
     nm_put("interp", gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp);
     nm_put("zero_fg", Port_NetActive() ? 0 : Port_Setting("zero_fg", 0));
+    nm_put("zero_fg_profile", Port_Setting("zero_fg_profile", 1));
+    nm_put("camera_style", Port_Setting("camera_style", 0));
     nm_put("present", sGL ? 0 : GsGpu_PresentGet());
     nm_put("meter", meter_on() ? 1 : 0);
     nm_put("fx_off", v.fxOff);
@@ -1050,8 +1054,10 @@ static void nm_snapshot(void) {
     nm_put("adpf", Port_Setting("adpf", 1) != 0);
     nm_put("dr_sustained", Port_Setting("dr_sustained", 0) != 0);
     nm_put("dr_tag_team", Port_Setting("dr_tag_team", 0) != 0);
-    nm_put("select_classic", Port_Setting("select_classic", 0) != 0);
+    nm_put("select_classic", Port_Setting("select_classic", 0));
+    nm_put("hud_style", Port_Setting("hud_style", 1));
     nm_put("dr_orient", Port_Setting("dr_orient", 0));
+    nm_put("dr_gpu_preset", Port_Setting("dr_gpu_preset", -1));
     nm_put("glare", Port_Setting("glare", v.glow));
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0);
@@ -1101,7 +1107,7 @@ static void nm_apply(const char *key, int value) {
     else if (strcmp(key, "filter") == 0) { v.filter = value; }
     else if (strcmp(key, "smooth_2d") == 0) { v.smooth2d = value; }
     else if (strcmp(key, "texture_pack") == 0) { v.texPack = value; }
-    else if (strcmp(key, "frame_skip") == 0) { v.frameSkip = 0; save_setting("frame_skip", 0); }
+    else if (strcmp(key, "frame_skip") == 0) { v.frameSkip = value != 0; } /* (GsGpu_SetSettings saves it: GsDraw_FrameSkipSet) */
     else if (strcmp(key, "fx_off") == 0) { v.fxOff = value; }
     else if (strcmp(key, "tag_lite") == 0) { v.tagLite = value; }
     else if (strcmp(key, "glow") == 0) { v.glow = value; }
@@ -1125,6 +1131,7 @@ static void nm_apply(const char *key, int value) {
         gsInterp = value < 0 ? 0 : value > 3 ? 3 : value;
         save_setting("interp", gsInterp);
         if (gsInterp > 0) { gsZeroFg = 0; save_setting("zero_fg", 0); }
+        { GsGpu_InterpReset(); } /* (from the full count again, gs_draw.c) */
     } else if (strcmp(key, "zero_fg") == 0) {
         extern int gsZeroFg;
         int zfg = (value == 2 || value == 3 || value == 4) ? value : 0;
@@ -1135,6 +1142,7 @@ static void nm_apply(const char *key, int value) {
             gsInterp = 0;
             save_setting("interp", 0);
         }
+        { GsGpu_InterpReset(); }
     } else if (strcmp(key, "present") == 0) {
         if (!sGL) {
             GsGpu_PresentSet(value);
@@ -1163,10 +1171,19 @@ static void nm_apply(const char *key, int value) {
     } else if (strcmp(key, "game_speed") == 0) {
         Port_GameSpeedSet(value < 50 ? 50 : value > 200 ? 200 : value);
         Port_AudioRefresh();
+    } else if (strcmp(key, "zero_fg_profile") == 0) {
+        extern int gsZeroFgProfile;
+        int p = value < 0 ? 0 : value > 2 ? 2 : value;
+        gsZeroFgProfile = p;
+        GsGpu_InterpReset();
+        save_setting("zero_fg_profile", p);
+    } else if (strcmp(key, "camera_style") == 0) {
+        save_setting("camera_style", value != 0 ? 1 : 0);
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "dr_tag_team") == 0 || strcmp(key, "select_classic") == 0 ||
-               strcmp(key, "dr_orient") == 0 || strcmp(key, "glare") == 0) {
+               strcmp(key, "hud_style") == 0 ||
+               strcmp(key, "dr_orient") == 0 || strcmp(key, "dr_gpu_preset") == 0 || strcmp(key, "glare") == 0) {
         save_setting(key, value);
     } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
                strncmp(key, "vibration_p", 11) == 0 || strcmp(key, "pad_overlay") == 0 ||
@@ -1264,6 +1281,12 @@ int Ui_NmGen(void) {
 }
 
 int Ui_NmGet(const char *key, int def) {
+    if (strcmp(key, "perf_fps10") == 0) {
+        return (int)(sFps * 10.0f + 0.5f);
+    }
+    if (strcmp(key, "perf_spd") == 0) {
+        return (int)(sSpeed + 0.5f);
+    }
     int v = def;
     nm_lock();
     for (int i = 0; i < sNmSnapN; i++) {

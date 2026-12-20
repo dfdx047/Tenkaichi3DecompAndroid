@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Warning
@@ -32,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -97,8 +100,12 @@ fun HomeScreen(vm: AppViewModel) {
     val stages by vm.stages.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val pickIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.installFromIso(uri)
+        if (uri != null) vm.checkAndInstallIso(uri)
     }
+    val verifyIso = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.verifyIsoOnly(uri)
+    }
+    val isoWarning by vm.isoWarning.collectAsStateWithLifecycle()
     var confirmRemove by remember { mutableStateOf(false) }
 
     Column(
@@ -107,8 +114,8 @@ fun HomeScreen(vm: AppViewModel) {
     ) {
         val bt4 = vm.game == Game.BT4
         Hero(bt4)
+        OnlineChip(vm)
         if (!bt4) {
-            OnlineChip(vm) // (online is the BT3 engine's: Dragon Net and the PC)
             OnlineModePicker(vm)
         }
 
@@ -140,7 +147,10 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
-        if (!bt4) TagTeamCard(vm)
+        if (bt4) TagTeamHint(stringResource(R.string.tag_team_where_bt4)) else TagTeamCard(vm)
+
+        // Phase 3: Health Bar Style (Original / Sparking! ZERO / BT3 Rebuild) & Character Select Style (incl. BT3 Rebuild) directly on Home!
+        HomeStyleCards(vm, bt4)
 
         SectionCard(stringResource(R.string.game_data), Icons.Rounded.Album) {
             when (val s = install) {
@@ -165,6 +175,13 @@ fun HomeScreen(vm: AppViewModel) {
                         Spacer(Modifier.size(8.dp))
                         Text(stringResource(if (bt4) R.string.bt4dec_data_ok else if (s.modified) R.string.game_data_ok_mod else R.string.game_data_ok, s.files, formatBytes(s.bytes)), style = MaterialTheme.typography.bodyMedium)
                     }
+                    if (s.damaged.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Hint(stringResource(R.string.game_data_damaged, s.damaged.joinToString(", ")), stringResource(R.string.game_data))
+                        }
+                    }
                     if (s.modified) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold, modifier = Modifier.size(18.dp))
@@ -172,7 +189,10 @@ fun HomeScreen(vm: AppViewModel) {
                             Hint(stringResource(R.string.game_data_modified), stringResource(R.string.game_data))
                         }
                     }
-                    TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.remove_game_data)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { verifyIso.launch(arrayOf("*/*")) }) { Text(stringResource(R.string.verify_iso_btn)) }
+                        TextButton(onClick = { confirmRemove = true }) { Text(stringResource(R.string.remove_game_data)) }
+                    }
                 }
                 is InstallState.Failed -> {
                     Row(verticalAlignment = Alignment.Top) {
@@ -229,6 +249,42 @@ fun HomeScreen(vm: AppViewModel) {
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+
+    isoWarning?.let { w ->
+        AlertDialog(
+            onDismissRequest = vm::dismissIsoWarning,
+            icon = { Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold) },
+            title = { Text(w.title) },
+            text = { Text(w.detail) },
+            confirmButton = {
+                if (w.canContinue) {
+                    Button(onClick = vm::confirmIsoWarning) { Text(stringResource(R.string.iso_continue_anyway)) }
+                } else {
+                    TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.close)) }
+                }
+            },
+            dismissButton = if (w.canContinue) {
+                { TextButton(onClick = vm::dismissIsoWarning) { Text(stringResource(R.string.cancel)) } }
+            } else null,
+        )
+    }
+}
+
+@Composable
+private fun HomeStyleCards(vm: AppViewModel, bt4: Boolean) {
+    val s by vm.engineSettings.collectAsStateWithLifecycle()
+    val hudStyle = (s[EngineSettings.HUD_STYLE] ?: 1).coerceIn(0, 2)
+    val selectStyle = (s[EngineSettings.SELECT_CLASSIC] ?: 0).coerceIn(0, 2)
+
+    SectionCard(stringResource(R.string.hud_style_title), Icons.Rounded.Favorite, accent = Dbz.SaiyanGold) {
+        HudStylePicker(hudStyle, { vm.setting(EngineSettings.HUD_STYLE, it) })
+        Hint(stringResource(R.string.hud_style_hint), stringResource(R.string.hud_style_title))
+    }
+
+    SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = MaterialTheme.colorScheme.primary) {
+        SelectStylePicker(selectStyle, { vm.setting(EngineSettings.SELECT_CLASSIC, it) }, bt4 = bt4)
+        Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
+    }
 }
 
 /**
@@ -239,9 +295,33 @@ fun HomeScreen(vm: AppViewModel) {
 private fun TagTeamCard(vm: AppViewModel) {
     val s by vm.engineSettings.collectAsStateWithLifecycle()
     SectionCard(stringResource(R.string.tag_team_card), Icons.Rounded.Groups, accent = MaterialTheme.colorScheme.secondary) {
+        TagTeamHint(stringResource(R.string.tag_team_where_bt3), framed = false)
         ToggleRow(stringResource(R.string.tag_lite), stringResource(R.string.tag_lite_text), (s[EngineSettings.TAG_LITE] ?: 0) != 0) {
             vm.setting(EngineSettings.TAG_LITE, if (it) 1 else 0)
         }
+    }
+}
+
+/** Where the Tag Team modes are (1.1.0 moved BT3's from SELECT's capsule at the foot of the menu to a row of the main
+ *  menu's list, and BT4's live inside its online hub: players asked where they had gone). Small, but always there. */
+@Composable
+private fun TagTeamHint(text: String, framed: Boolean = true) {
+    val row = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Groups, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (framed) {
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { row() } }
+    } else {
+        row()
     }
 }
 
@@ -332,7 +412,7 @@ private fun OnlineChip(vm: AppViewModel) {
     var open by remember { mutableStateOf(false) }
     val (color, title, text) = when (val st = state) {
         OnlineState.Checking -> Triple(MaterialTheme.colorScheme.outline, stringResource(R.string.online_checking), "")
-        OnlineState.Unreachable -> Triple(MaterialTheme.colorScheme.outline, stringResource(R.string.online_unreachable_title), stringResource(R.string.online_unreachable))
+        OnlineState.Unreachable -> Triple(MaterialTheme.colorScheme.error, stringResource(R.string.online_unreachable_title), stringResource(R.string.online_unreachable))
         OnlineState.Limited -> Triple(Dbz.GiOrange, stringResource(R.string.online_limited_title), stringResource(R.string.online_limited))
         is OnlineState.Outdated -> Triple(MaterialTheme.colorScheme.error, stringResource(R.string.online_outdated_title),
             stringResource(R.string.online_outdated, OnlineStatus.release(st.min), OnlineStatus.release(st.mine)))
@@ -358,9 +438,18 @@ private fun OnlineChip(vm: AppViewModel) {
         Box(Modifier.size(10.dp).alpha(blink).clip(CircleShape).background(color))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.online_banner_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = color)
+            val statusTag = when (state) {
+                is OnlineState.Working -> "SERVIDOR ONLINE"
+                OnlineState.Unreachable -> "SERVIDOR OFFLINE"
+                OnlineState.Checking -> stringResource(R.string.online_banner_title).uppercase()
+                else -> stringResource(R.string.online_banner_title).uppercase()
+            }
+            Text(statusTag, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
             Text(
-                title + if (searching > 0) " · " + stringResource(R.string.online_searching_short, searching) else "",
+                when (state) {
+                    is OnlineState.Working -> "$title · $searching jogador(es) online"
+                    else -> title
+                },
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

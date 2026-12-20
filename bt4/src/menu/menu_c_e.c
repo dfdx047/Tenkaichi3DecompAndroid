@@ -2082,6 +2082,14 @@ void CharSel_Input(s32 *running) {
     }
 #endif
     if (gCharSel->flags & CHARSEL_STAGE_PHASE) {
+#ifdef PORT
+        if (!Port_NetActive() && !Port_NetSession()) {
+            if (gPad[0].repeat & PAD_LSTICK_UP) gPad[0].gameRepeat |= PADG_UP;
+            if (gPad[0].repeat & PAD_LSTICK_DOWN) gPad[0].gameRepeat |= PADG_DOWN;
+            if (gPad[0].repeat & PAD_LSTICK_LEFT) gPad[0].gameRepeat |= PADG_LEFT;
+            if (gPad[0].repeat & PAD_LSTICK_RIGHT) gPad[0].gameRepeat |= PADG_RIGHT;
+        }
+#endif
         switch (gCharSel->stage->state) {
         case CHARSEL_ST_STAGE:
             if (gPad[0].gameRepeat & 1) {
@@ -2258,6 +2266,9 @@ void CharSel_Input(s32 *running) {
     const s32 rankedPicks = CharSel_RankedPicks(count);
     const s32 rankedClock = Port_NetSession() && Port_NetRankedSelectTimer();
     if (rankedClock && sRankedSelectFrames > 0) --sRankedSelectFrames;
+    if (PortCharSel_Shown(0)) {
+        PortCharSel_Touch();
+    }
 #endif
     for (i = 0; i < count; i++) {
 #ifdef PORT

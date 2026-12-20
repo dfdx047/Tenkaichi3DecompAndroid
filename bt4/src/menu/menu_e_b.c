@@ -1939,6 +1939,9 @@ f32 TeamSel_Input(s32 *result) {
         Snd_PlaySe(1, 2);
         return;
     }
+    if (!(gTeamSel->flags & TEAMSEL_STAGE) && PortCharSel_Shown(0)) {
+        PortCharSel_Touch();
+    }
 #endif
 #ifdef PORT
     /* Private regression: normal row navigation, confirm, cancel, reselect.
@@ -1983,6 +1986,14 @@ f32 TeamSel_Input(s32 *result) {
 #endif
 
     if (gTeamSel->flags & TEAMSEL_STAGE) {
+#ifdef PORT
+        if (!Port_NetActive() && !Port_NetSession()) {
+            if (gPad[0].repeat & PAD_LSTICK_UP) gPad[0].gameRepeat |= PADG_UP;
+            if (gPad[0].repeat & PAD_LSTICK_DOWN) gPad[0].gameRepeat |= PADG_DOWN;
+            if (gPad[0].repeat & PAD_LSTICK_LEFT) gPad[0].gameRepeat |= PADG_LEFT;
+            if (gPad[0].repeat & PAD_LSTICK_RIGHT) gPad[0].gameRepeat |= PADG_RIGHT;
+        }
+#endif
         switch (gTeamSel->stage->state) {
         case TEAMSEL_STAGE_GRID:
             if (gPad[0].gameRepeat & 1) {

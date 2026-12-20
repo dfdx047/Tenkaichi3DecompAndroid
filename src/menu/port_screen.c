@@ -114,9 +114,9 @@ s32 Ps_Move(s32 *cur, s32 count) {
     Pad *pad = &gPad[0];
     s32 was = *cur;
 
-    if (pad->gameRepeat & (PADG_DOWN | PADG_DOWN2)) {
+    if ((pad->gameRepeat & (PADG_DOWN | PADG_DOWN2)) || (pad->repeat & PAD_LSTICK_DOWN)) {
         *cur = (*cur + 1) % count;
-    } else if (pad->gameRepeat & (PADG_UP | PADG_UP2)) {
+    } else if ((pad->gameRepeat & (PADG_UP | PADG_UP2)) || (pad->repeat & PAD_LSTICK_UP)) {
         *cur = (*cur + count - 1) % count;
     }
     if (*cur != was) {
@@ -128,10 +128,10 @@ s32 Ps_Move(s32 *cur, s32 count) {
 s32 Ps_Side(void) {
     Pad *pad = &gPad[0];
 
-    if (pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2)) {
+    if ((pad->gameRepeat & (PADG_RIGHT | PADG_RIGHT2)) || (pad->repeat & PAD_LSTICK_RIGHT)) {
         return 1;
     }
-    if (pad->gameRepeat & (PADG_LEFT | PADG_LEFT2)) {
+    if ((pad->gameRepeat & (PADG_LEFT | PADG_LEFT2)) || (pad->repeat & PAD_LSTICK_LEFT)) {
         return -1;
     }
     return 0;
@@ -820,6 +820,7 @@ s32 PortScreen_Main(void) {
 
 /* A tap on the screen, in the page's units (as everything here is laid out). 1 once per tap. */
 extern s32 Port_MenuTap(u32 out); /* port/src/gs/gs_input.c */
+extern s32 Port_MenuScroll(u32 out); /* port/src/gs/gs_input.c */
 
 s32 Ps_Tap(f32 *x, f32 *y) {
     static s32 at[2];
@@ -829,6 +830,20 @@ s32 Ps_Tap(f32 *x, f32 *y) {
     }
     *x = ((f32)at[0] - sPsPx) * 512.0f / sPsPw;
     *y = ((f32)at[1] - sPsPy) * 448.0f / sPsPh;
+    return 1;
+}
+
+/* Direct in-menu drag/scroll in the page's units (origin ox, oy and delta dx, dy). 1 once per scroll step. */
+s32 Ps_Scroll(f32 *ox, f32 *oy, f32 *dx, f32 *dy) {
+    static s32 sc[4];
+
+    if (!Port_MenuScroll((u32)sc)) {
+        return 0;
+    }
+    *ox = ((f32)sc[0] - sPsPx) * 512.0f / sPsPw;
+    *oy = ((f32)sc[1] - sPsPy) * 448.0f / sPsPh;
+    *dx = (f32)sc[2] * 512.0f / sPsPw;
+    *dy = (f32)sc[3] * 448.0f / sPsPh;
     return 1;
 }
 

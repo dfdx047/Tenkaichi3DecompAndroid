@@ -32,7 +32,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine("game data: " + (runCatching { paths.installedMarker.readText().replace('\n', ' ') }.getOrNull() ?: "not installed"))
         appendLine()
         appendLine("===== app_activity.txt (what the app did: installs, packs, mods, drivers, updates, errors) =====")
-        val activity = ActivityLog.tail(1500)
+        val activity = ActivityLog.tail(paths, 1500) // (this game's own diary, not the last tab opened)
         if (activity.isEmpty()) appendLine("(empty)") else activity.forEach { appendLine(it) }
         appendLine()
         appendLine("===== the game folder =====")
@@ -41,14 +41,32 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
                 if (f.isDirectory) {
                     val all = f.walkTopDown().filter { it.isFile }.toList()
                     appendLine("${f.name}/  ${all.size} files, ${all.sumOf { it.length() } / (1024 * 1024)} MB")
-                    if (f.name == "textures" || f.name == "textures_off" || f.name == "modlib") {
+                    if (f.name == "textures" || f.name == "textures_off" || f.name == "modlib" || f.name == "mods") {
                         f.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.forEach { appendLine("    ${it.name}/") }
+                    }
+                    if (f.name == "stages" || f.name == "songs") { // an added stage or song can be what crashed
+                        f.listFiles()?.filter { it.isFile }?.sortedBy { it.name.lowercase() }?.forEach { s ->
+                            val problem = if (f.name == "stages" && s.extension.equals("unk", true)) Mods.stageProblem(s) else null
+                            appendLine("    ${s.name}  ${s.length()} bytes" + when (problem) {
+                                StageProblem.WII -> "  (left out by the game: a Wii/big-endian stage)"
+                                StageProblem.BAD -> "  (left out by the game: not a stage file it can read)"
+                                null -> ""
+                            })
+                        }
                     }
                 } else {
                     appendLine("${f.name}  ${f.length()} bytes")
                 }
             }
         }.onFailure { appendLine("(could not be listed: ${it.message})") }
+        runCatching { // the files the mods switched on put in place of the disc's (Mods.apply)
+            val used = paths.mods.walkTopDown().filter { it.isFile }.map { it.relativeTo(paths.mods).path }.sorted().toList()
+            if (used.isNotEmpty()) {
+                appendLine("--- mod files in use (gamedata/mods)")
+                used.take(200).forEach { appendLine("    $it") }
+                if (used.size > 200) appendLine("    (${used.size - 200} more)")
+            }
+        }.onFailure { appendLine("(mod files could not be listed: ${it.message})") }
         for (name in listOf("bt3_settings.txt", "bt3_env.txt", "match_url.txt", "dragonnet_url.txt")) {
             val f = File(paths.root, name)
             if (f.exists()) {

@@ -45,8 +45,8 @@
     <string name="drivers_family_other">Estes são para GPUs %1$s: não funcionam na sua %2$s.</string>
     <string name="drivers_family_empty">Ainda não há fonte de %1$s: importe um .zip de driver dos seus arquivos, acima.</string>
 
-    <string name="zerofg_title">Frame Generation (ZeroFG · Somente Offline)</string>
-    <string name="zerofg_text">Geração real de quadros via fluxo óptico Vulkan 1.3 (ZeroFG 1.2). Multiplica a fluidez na tela (2x/3x/4x) sem alterar a física da luta. Desativado automaticamente no modo Online e alternativo ao Movimento suave.\n\nPeso: médio/alto na GPU (exige sobra de GPU e Vulkan).\nGPUs: Adreno 650/7xx/8xx e Mali-G710/G720/Immortalis ganham muita fluidez em 2x; Mali-G52/G57/G68 e Adreno 610 podem perder estabilidade ou aquecer mais.</string>
+    <string name="zerofg_title">Frame Generation (ZeroFG 1.3 · Somente Offline)</string>
+    <string name="zerofg_text">Geração leve de quadros via fluxo óptico na GPU Vulkan (ZeroFG v1.3: HUD S.H.I.E.L.D., Motion R.A.N.G.E., Clean S.C.O.U.T. e detecção de corte de câmera). O jogo renderiza apenas 30 quadros 3D reais/s e a GPU sintetiza 2x (60), 3x (90) ou 4x (120) com baixíssimo peso (~0,8 ms), mantendo 100% da velocidade no Snapdragon 865 / Adreno 650+ e Mali-G615+ mesmo sem driver Turnip. Desligado no Online e alternativo ao Movimento suave.</string>
 
     <string name="help_resolution">Aumenta a nitidez 3D multiplicando a resolução interna do PS2.\n\nPeso: MAIOR impacto na GPU e largura de banda.\nGPUs: Mali-G52/G57/G68 e Adreno 610/619 devem ficar em 1x–1.5x; Adreno 650/7xx/8xx, Xclipse 920/940 e Mali-G720 aguentam 2x–3x com folga.</string>
     <string name="help_screen_filter">Filtro aplicado ao ampliar a imagem para a tela.\n\nPeso: Bilinear/Nítido = quase zero; FXAA = baixo; FSR 1 / Snapdragon GSR = médio na GPU.\nGPUs: Adreno 7xx/8xx se beneficiam bem do GSR/FSR em 1x–1.5x; Mali fracas (G52/G57/G68) perdem desempenho com FSR/GSR e devem usar Bilinear.</string>

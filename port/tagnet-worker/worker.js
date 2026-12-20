@@ -60,6 +60,9 @@ const SWEEP_EVERY = 30;     // seconds
 const QUICK_IDLE = 20;     // seconds a waiting ticket lives without a poll
 const QUICK_LIVE = 8;      // seconds within which a waiting ticket is actively polling and eligible to pair
 const QUICK_KEEP = 90;     // seconds a matched ticket is kept, for the players that have not asked yet
+const QUICK_LIVE = 8;      // seconds: a waiting ticket goes into a room only if it was polled this recently (the game polls every 2 s).
+                           // With QUICK_IDLE, a game closed or gone off line while it waited was drawn into rooms for 20 s more: a player
+                           // that never came (two phones on the VPS 2v2 met two such "Player"s, 2026-11-30)
 const QUICK_PLAYERS = 4;
 let lastSweep = 0;
 
@@ -405,6 +408,7 @@ export async function handle(request, env, now) {
             t = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ? AND key = ?").bind(body.ticket, body.key).first();
         }
         if (!t) {
+            // (only the tickets still in the line: the two of a room just made, maybe one that failed, may search again at once)
             const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_quick WHERE seen = ? AND code IS NULL AND touched >= ?").bind(ip, now - QUICK_IDLE).first();
             if (open.n >= 2) return reply({ error: "busy" }, 429); // (one address does not fill a line on its own: two friends on one network may)
             const ticket = randomKey(), key = randomKey();
@@ -426,7 +430,7 @@ export async function handle(request, env, now) {
             return reply({});
         }
         if (!t.code) {
-            await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run();
+            if (now > t.touched) await env.DB.prepare("UPDATE tag_quick SET touched = ? WHERE ticket = ?").bind(now, t.ticket).run(); // (each poll: QUICK_LIVE)
             await quickMatch(env, t.v, now);
             const again = await env.DB.prepare("SELECT * FROM tag_quick WHERE ticket = ?").bind(t.ticket).first();
             return reply(await quickState(env, again ?? t, now));

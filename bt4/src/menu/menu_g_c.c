@@ -665,6 +665,71 @@ void DuelMenu_Input(s32 *result) {
         DuelMenu_ClipGoto(DUEL_LEVEL_TOP, "fl_on_start");
         DM->flags |= DUELMENU_STARTED;
     }
+#ifdef PORT
+    {   /* Direct native touchscreen on ALL BT4 Duel / Versus menu levels (Top, Type, DP, Battle Settings & Value) + left stick. */
+        extern s32 Port_MenuTap(u32 out);
+        extern s32 Port_MenuScroll(u32 out);
+        static s32 at[2], sc[4];
+        static s32 sValDragY;
+        if (gPad[0].repeat & PAD_LSTICK_UP) gPad[0].gameRepeat |= PADG_UP;
+        if (gPad[0].repeat & PAD_LSTICK_DOWN) gPad[0].gameRepeat |= PADG_DOWN;
+        if (gPad[0].repeat & PAD_LSTICK_LEFT) gPad[0].gameRepeat |= PADG_LEFT;
+        if (gPad[0].repeat & PAD_LSTICK_RIGHT) gPad[0].gameRepeat |= PADG_RIGHT;
+        if (DM->level == DUEL_LEVEL_VALUE && Port_MenuScroll((u32)sc)) {
+            sValDragY += sc[3];
+            if (sValDragY <= -22) {
+                gPad[0].gameRepeat |= PADG_DOWN;
+                sValDragY += 22;
+            } else if (sValDragY >= 22) {
+                gPad[0].gameRepeat |= PADG_UP;
+                sValDragY -= 22;
+            }
+        }
+        if (Port_MenuTap((u32)at)) {
+            sValDragY = 0;
+            if (at[0] >= 360 && at[1] >= 388) {
+                gPad[0].gamePressed |= PADG_TRIANGLE;
+            } else if (DM->level == DUEL_LEVEL_TOP && at[0] >= 10 && at[0] <= 380 && at[1] >= 92 && at[1] <= 316) {
+                s32 row = at[1] < 148 ? 0 : at[1] < 198 ? 1 : at[1] < 248 ? 2 : 3;
+                if (!(row == 1 && (DM->flags & DUELMENU_NO_PAD2))) {
+                    if (row != DM_CUR) {
+                        DM_LEVEL_GOTO("fl_off_start");
+                        DM_CUR = row;
+                        DM_LEVEL_GOTO("fl_on_start");
+                    }
+                    gPad[0].gamePressed |= PADG_CROSS;
+                }
+            } else if ((DM->level == DUEL_LEVEL_TYPE || DM->level == DUEL_LEVEL_DP) &&
+                       at[0] >= 10 && at[0] <= 380 && at[1] >= 132 && at[1] <= 316) {
+                s32 row = at[1] < 198 ? 0 : at[1] < 248 ? 1 : 2;
+                if (row != DM_CUR) {
+                    DM_LEVEL_GOTO("fl_off_start");
+                    DM_CUR = row;
+                    DM_LEVEL_GOTO("fl_on_start");
+                }
+                gPad[0].gamePressed |= PADG_CROSS;
+            } else if (DM->level == DUEL_LEVEL_SETTING && at[0] >= 10 && at[0] <= 486 && at[1] >= 86 && at[1] <= 356) {
+                s32 row = (at[1] - 86) * 6 / (356 - 86);
+                if (row < 0) row = 0;
+                if (row > 5) row = 5;
+                if (row != DM_CUR) {
+                    DM_LEVEL_GOTO("fl_off_start");
+                    DM_CUR = row;
+                    DM_LEVEL_GOTO("fl_on_start");
+                }
+                gPad[0].gamePressed |= PADG_CROSS;
+            } else if (DM->level == DUEL_LEVEL_VALUE) {
+                if (at[0] < 165 || at[1] < 160) {
+                    gPad[0].gameRepeat |= PADG_UP;
+                } else if (at[0] > 350 || (at[1] > 275 && at[1] < 360)) {
+                    gPad[0].gameRepeat |= PADG_DOWN;
+                } else {
+                    gPad[0].gamePressed |= PADG_CROSS;
+                }
+            }
+        }
+    }
+#endif
     switch (DM->level) {
     case DUEL_LEVEL_TOP:
         if (gPad[0].gameRepeat & PADG_UP) {

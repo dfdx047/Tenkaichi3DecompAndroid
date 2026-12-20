@@ -1401,7 +1401,9 @@ static int SDLCALL service_thread(void *arg) {
 
 /* ---- for tag_net.c ---- */
 
-/* The service's address: <game folder>/tag_online_url.txt (one line), else the one built in. */
+/* The service's address: <game folder>/tag_online_url.txt (one line), else the one built in. Only https, or plain http to this
+   computer (127.0.0.1, localhost: a service run for a test, reached from a phone through adb reverse; the release app's
+   manifest refuses plain http in any case). */
 static int service_url(void) {
     char path[1200];
     FILE *f;
@@ -1420,7 +1422,8 @@ static int service_url(void) {
     while (L.url[0] && (L.url[SDL_strlen(L.url) - 1] <= ' ' || L.url[SDL_strlen(L.url) - 1] == '/')) {
         L.url[SDL_strlen(L.url) - 1] = 0;
     }
-    return SDL_strncmp(L.url, "https://", 8) == 0;
+    return SDL_strncmp(L.url, "https://", 8) == 0 || SDL_strncmp(L.url, "http://127.0.0.1:", 17) == 0 ||
+           SDL_strncmp(L.url, "http://localhost:", 17) == 0;
 }
 
 static int start(int hosting, const char *code, const char *name, int version, int watch) {
@@ -1777,6 +1780,7 @@ static void q_set(int phase, const char *error) {
 static int q_take(const char *answer) {
     char state[24], e[64];
     if (json_str(answer, "error", e, sizeof(e))) {
+        fprintf(stderr, "taglink: 2 vs 2 search: the service answered \"%s\"\n", e);
         q_set(3, SDL_strcmp(e, "version") == 0 ? "The service does not take this version yet."
               : SDL_strcmp(e, "busy") == 0 ? "Too many searches from this network."
               : SDL_strcmp(e, "official") == 0 || SDL_strcmp(e, "time") == 0 ? "Online play is only for the official Dragon Rage."
@@ -1785,6 +1789,7 @@ static int q_take(const char *answer) {
         return 0;
     }
     if (!json_str(answer, "state", state, sizeof(state))) {
+        fprintf(stderr, "taglink: 2 vs 2 search: %s%.120s\n", answer[0] ? "unexpected answer: " : "no answer from the service", answer);
         q_set(3, answer[0] ? "The online service gave an unexpected answer." : "The online service could not be reached.");
         return 0;
     }
@@ -1808,10 +1813,16 @@ static int q_take(const char *answer) {
             p += 8;
             n++;
         }
+        fprintf(stderr, "taglink: 2 vs 2 search: room %s found, %d players listed, this one at place %d (team %d)%s\n", Q.st.code, n,
+                Q.st.role, Q.st.team, Q.st.role == 0 ? ", its owner" : "");
     } else {
+        int was = Q.st.waiting, wasNeed = Q.st.need;
         Q.st.phase = 1;
         Q.st.waiting = json_int(answer, "waiting", 0);
         Q.st.need = json_int(answer, "need", 4);
+        if (Q.st.waiting != was || Q.st.need != wasNeed) { /* (only when it changes: it is polled every 2 s) */
+            fprintf(stderr, "taglink: 2 vs 2 search: %d of %d waiting\n", Q.st.waiting, Q.st.need);
+        }
     }
     SDL_UnlockMutex(Q.lock);
     return 1;

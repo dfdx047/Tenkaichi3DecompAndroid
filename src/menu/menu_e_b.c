@@ -58,6 +58,10 @@ extern volatile int gUiSongX, gUiSongY, gUiSongW, gUiSongH;
 extern volatile int gUiSongIdx, gUiSongReady, gUiSongLit;
 static s32 sPortSongNameHidden;
 #include "plat_stages.h" /* the stages added from outside the disc: their ids and names */
+#ifdef PORT
+extern int Port_RankedTeamLimit(void); /* gs/net.c: 3 in a ranked team battle (DBT-NX's mark), else 5 */
+extern int Port_RankedTeamMin(void);   /* gs/net.c: 3 there (3 vs 3: a team is complete only with three), else 1 */
+#endif
 /* The port's stage-name overlay, as the duel's select uses it. */
 extern volatile int gUiNameX, gUiNameY, gUiNameW, gUiNameH;
 extern volatile int gUiNameIdx, gUiNameReady;
@@ -2020,6 +2024,19 @@ static void TeamSel_PortStageStep(s32 dir) {
         TeamSel_RequestStage();
     }
 }
+static u32 TeamSel_NavRepeat(s32 p) {
+    extern int Port_NetActive(void);
+    u32 r = gPad[p].gameRepeat;
+    if (!Port_NetActive() && !Port_NetSession()) {
+        if (gPad[p].repeat & PAD_LSTICK_UP) r |= PADG_UP;
+        if (gPad[p].repeat & PAD_LSTICK_DOWN) r |= PADG_DOWN;
+        if (gPad[p].repeat & PAD_LSTICK_LEFT) r |= PADG_LEFT;
+        if (gPad[p].repeat & PAD_LSTICK_RIGHT) r |= PADG_RIGHT;
+    }
+    return r;
+}
+#else
+#define TeamSel_NavRepeat(p) (gPad[(p)].gameRepeat)
 #endif
 f32 TeamSel_Input(s32 *result) {
     s32 i;
@@ -2029,8 +2046,9 @@ f32 TeamSel_Input(s32 *result) {
     s32 idx;
 #ifdef PORT
     if(cpuPrompt>=0) {
-        if(gPad[0].gameRepeat&(PADG_UP|PADG_DOWN)) {
-            cpuPromptLevel=Ps_Wrap(cpuPromptLevel+(gPad[0].gameRepeat&PADG_UP?-1:1),0,4);Snd_PlaySe(1,0);
+        u32 cpuNav = TeamSel_NavRepeat(0);
+        if(cpuNav&(PADG_UP|PADG_DOWN)) {
+            cpuPromptLevel=Ps_Wrap(cpuPromptLevel+(cpuNav&PADG_UP?-1:1),0,4);Snd_PlaySe(1,0);
         }
         if(gPad[0].gamePressed&PADG_TRIANGLE){
             Port_TagCpuPromptTrace(2,cpuPrompt,cpuPromptLevel);
@@ -2063,8 +2081,18 @@ f32 TeamSel_Input(s32 *result) {
         }
         gTeamSel->flags |= TEAMSEL_STARTED;
     }
+#ifdef PORT
+    if (!(gTeamSel->flags & TEAMSEL_STAGE) && PortCharSel_Shown(0)) {
+        PortCharSel_Touch();
+    }
+#endif
 
     if (gTeamSel->flags & TEAMSEL_STAGE) {
+#ifdef PORT
+        if (PortStageSel_Shown()) {
+            PortStageSel_Touch();
+        }
+#endif
         switch (gTeamSel->stage->state) {
         case TEAMSEL_STAGE_GRID:
 #ifdef PORT
@@ -2072,7 +2100,8 @@ f32 TeamSel_Input(s32 *result) {
                stage before or after; Square opens the music list. */
             if (PortStageSel_Shown() && !Port_NetSession()) {
                 extern int Port_NetActive(void);
-                s32 dir = Port_NetActive() ? 0 : (gPad[0].gameRepeat & (8 | 1)) ? -1 : (gPad[0].gameRepeat & (4 | 2)) ? 1 : 0;
+                u32 ssNav = TeamSel_NavRepeat(0);
+                s32 dir = Port_NetActive() ? 0 : (ssNav & (8 | 1)) ? -1 : (ssNav & (4 | 2)) ? 1 : 0;
 
                 if (dir != 0) {
                     TeamSel_PortStageStep(dir);
@@ -2193,13 +2222,13 @@ f32 TeamSel_Input(s32 *result) {
             }
             break;
         case TEAMSEL_STAGE_BGM:
-            if (gPad[0].gameRepeat & 8) {
+            if (TeamSel_NavRepeat(0) & 8) {
                 gTeamSel->stage->bgmCursor--;
                 if (gTeamSel->stage->bgmCursor < 0) {
                     gTeamSel->stage->bgmCursor = gTeamSel->bgmCount - 1;
                 }
                 Snd_PlaySe(1, 0);
-            } else if (gPad[0].gameRepeat & 4) {
+            } else if (TeamSel_NavRepeat(0) & 4) {
                 gTeamSel->stage->bgmCursor++;
                 if (gTeamSel->stage->bgmCursor > gTeamSel->bgmCount - 1) {
                     gTeamSel->stage->bgmCursor = 0;
@@ -2243,21 +2272,21 @@ f32 TeamSel_Input(s32 *result) {
             }
             switch (CUR_SIDE->state) {
             case TEAMSEL_ST_GRID:
-                if (gPad[i].gameRepeat & 1) {
+                if (TeamSel_NavRepeat(i) & 1) {
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                     ChrGrid_MoveLeft(gTeamSel->cells[CUR_N], &CUR_MEMBER.col, CUR_MEMBER.row);
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                     CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
                     TeamSel_RequestFace(CUR_N);
                     Snd_PlaySe(2, 0);
-                } else if (gPad[i].gameRepeat & 2) {
+                } else if (TeamSel_NavRepeat(i) & 2) {
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                     ChrGrid_MoveRight(gTeamSel->cells[CUR_N], &CUR_MEMBER.col, CUR_MEMBER.row);
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                     CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
                     TeamSel_RequestFace(CUR_N);
                     Snd_PlaySe(2, 0);
-                } else if (gPad[i].gameRepeat & 8) {
+                } else if (TeamSel_NavRepeat(i) & 8) {
                     if (gTeamSel->rows[CUR_N] < 2) {
                         continue;
                     }
@@ -2270,7 +2299,7 @@ f32 TeamSel_Input(s32 *result) {
                     CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
                     TeamSel_RequestFace(CUR_N);
                     Snd_PlaySe(2, 2);
-                } else if (gPad[i].gameRepeat & 4) {
+                } else if (TeamSel_NavRepeat(i) & 4) {
                     if (gTeamSel->rows[CUR_N] < 2) {
                         continue;
                     }
@@ -2736,6 +2765,9 @@ f32 TeamSel_Input(s32 *result) {
                         /* it was a new member: the cursor goes to the next free slot */
                         CUR_SIDE->memberCount = CUR_SIDE->cur + 1;
                         CUR_SIDE->cur = CUR_SIDE->memberCount;
+#ifdef PORT
+                        if(CUR_SIDE->cur>=Port_RankedTeamLimit())CUR_SIDE->cur=TS_CUR_MENU; /* (ranked: a team of three, as DBT-NX) */
+#endif
                     }
 #ifdef PORT
                     if(TagSession_Selected()) {
@@ -2772,13 +2804,16 @@ f32 TeamSel_Input(s32 *result) {
                 break;
 
             case TEAMSEL_ST_TEAM:
-                if (gPad[i].gameRepeat & 1) {
+                if (TeamSel_NavRepeat(i) & 1) {
                     TeamSel_ClipGoto(CUR_N + 1, CUR_N, TEAMSEL_CLIP_TEAM, "fl_off_start");
                     CUR_SIDE->cur--;
                     if (CUR_SIDE->cur < 0) {
                         CUR_SIDE->cur = TS_CUR_MENU;
                     } else if (CUR_SIDE->cur > CUR_SIDE->memberCount) {
                         CUR_SIDE->cur = CUR_SIDE->memberCount;
+#ifdef PORT
+                        if(CUR_SIDE->cur>=Port_RankedTeamLimit())CUR_SIDE->cur=Port_RankedTeamLimit()-1;
+#endif
                     }
 #ifdef PORT
                     if(TagSession_Selected() && CUR_SIDE->cur!=TS_CUR_MENU && CUR_SIDE->cur>=TagSession_Size(CUR_N))
@@ -2792,12 +2827,16 @@ f32 TeamSel_Input(s32 *result) {
                     }
                     TeamSel_RequestFace(CUR_N);
                     Snd_PlaySe(1, 0);
-                } else if (gPad[i].gameRepeat & 2) {
+                } else if (TeamSel_NavRepeat(i) & 2) {
                     TeamSel_ClipGoto(CUR_N + 1, CUR_N, TEAMSEL_CLIP_TEAM, "fl_off_start");
                     CUR_SIDE->cur++;
                     if (CUR_SIDE->cur > TS_CUR_MENU) {
                         CUR_SIDE->cur = 0;
+#ifdef PORT
+                    } else if (CUR_SIDE->cur >= Port_RankedTeamLimit() || CUR_SIDE->cur > CUR_SIDE->memberCount) {
+#else
                     } else if (CUR_SIDE->cur > CUR_SIDE->memberCount) {
+#endif
                         CUR_SIDE->cur = TS_CUR_MENU;
                     }
 #ifdef PORT
@@ -2812,7 +2851,7 @@ f32 TeamSel_Input(s32 *result) {
                     TeamSel_RequestFace(CUR_N);
                     Snd_PlaySe(1, 0);
 #ifdef PORT
-                } else if ((gPad[i].gameRepeat & 4) && CUR_SIDE->cur != TS_CUR_MENU && CUR_SIDE->memberCount != 0 &&
+                } else if ((TeamSel_NavRepeat(i) & 4) && CUR_SIDE->cur != TS_CUR_MENU && CUR_SIDE->memberCount != 0 &&
                            !Port_NetSession()) {
                     /* down: to the End plate drawn under the team (port_charsel.c); offline only, so both
                        machines of an online match keep reading the pad the same way */
@@ -2822,7 +2861,7 @@ f32 TeamSel_Input(s32 *result) {
                     CUR_SIDE->chara = CUR_SIDE->member[0].chara;
                     TeamSel_RequestFace(CUR_N);
                     Snd_PlaySe(1, 0);
-                } else if ((gPad[i].gameRepeat & 8) && CUR_SIDE->cur == TS_CUR_MENU && !Port_NetSession()) {
+                } else if ((TeamSel_NavRepeat(i) & 8) && CUR_SIDE->cur == TS_CUR_MENU && !Port_NetSession()) {
                     /* up: back from End to the first free slot (or the last member) */
                     TeamSel_ClipGoto(CUR_N + 1, CUR_N, TEAMSEL_CLIP_TEAM, "fl_off_start");
                     CUR_SIDE->cur = CUR_SIDE->memberCount < TS_CUR_MENU ? CUR_SIDE->memberCount : TS_CUR_MENU - 1;
@@ -2856,6 +2895,7 @@ f32 TeamSel_Input(s32 *result) {
                     } else if (CUR_SIDE->memberCount != 0
 #ifdef PORT
                                && (!TagSession_Selected() || CUR_SIDE->memberCount>=TagSession_MinSize(CUR_N))
+                               && CUR_SIDE->memberCount >= Port_RankedTeamMin() /* (as DBT-NX: Bt3Online_TeamMin) */
 #endif
                     ) {
                         /* the team is complete */

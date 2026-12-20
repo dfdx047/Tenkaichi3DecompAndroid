@@ -212,8 +212,47 @@ jobs:
           path: out/debug/*.apk
           retention-days: 30
 
-      - name: Release
+      - name: Check existing release and prepare trilingual notes
+        id: check_release
         if: startsWith(github.ref, 'refs/tags/android-v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} already exists; keeping its published notes and APK intact."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import pathlib
+          pt = pathlib.Path("CHANGELOG.pt.md").read_text(encoding="utf-8").strip()
+          en = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8").strip()
+          es = pathlib.Path("CHANGELOG.es.md").read_text(encoding="utf-8").strip()
+          def strip_title(text):
+              lines = text.splitlines()
+              if lines and lines[0].startswith("# "):
+                  lines = lines[1:]
+                  while lines and not lines[0].strip():
+                      lines = lines[1:]
+              return "\n".join(lines)
+          notes = (
+              '<p align="center">\n'
+              '  <b>🇧🇷 Português</b> · <a href="#-english">🇺🇸 English</a> · <a href="#-español">🇪🇸 Español</a>\n'
+              '</p>\n\n'
+              + pt
+              + '\n\n---\n\n# 🇺🇸 English\n\n'
+              + strip_title(en)
+              + '\n\n---\n\n# 🇪🇸 Español\n\n'
+              + strip_title(es)
+              + '\n'
+          )
+          pathlib.Path("out/RELEASE_NOTES.md").write_text(notes, encoding="utf-8")
+          PY
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/android-v') && steps.check_release.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: Dragon Rage ${{ env.DR_VERSION_NAME }}
@@ -221,12 +260,9 @@ jobs:
           draft: true
           prerelease: false
           make_latest: true
-          generate_release_notes: true
+          generate_release_notes: false
           files: out/*.apk
-          body: |
-            Dragon Rage ${{ env.DR_VERSION_NAME }} for Android (arm64, Android 10 or newer) — includes native engines for **Budokai Tenkaichi 3, 4 and 2**.
-            Install `DragonRage-${{ env.DR_VERSION_NAME }}.apk`; it updates an earlier version and keeps your saves, settings and imported games.
-            You need your own `.iso` disc images: BT3 USA (`SLUS-21678`), BT4 Beta 14 Rev2 (`SLUS-219.78`), BT2 USA (`SLUS-21441`). See `CHANGELOG.md` / `CHANGELOG.pt.md` / `CHANGELOG.es.md` for full release notes.
+          body_path: out/RELEASE_NOTES.md
 
       # Every push to main: the latest build as the "nightly" pre-release (one tag, its APKs replaced each time)
       - name: Nightly

@@ -214,6 +214,23 @@ void Title_Input(s32 *result) {
     if (gPortOverlayOpen) {
         return;
     }
+    {
+        extern s32 Port_MenuTap(u32 out);
+        static s32 at[2];
+        if (Port_MenuTap((u32)at)) {
+            if (gTitle->state == 0 || gTitle->state == 1) {
+                gPad[0].gamePressed |= 0x1000;
+            } else if (gTitle->state == 2 && at[0] >= 110 && at[0] <= 402 && at[1] >= 240 && at[1] <= 388) {
+                s32 want = at[1] < 312 ? 0 : (gTitle->itemCount >= 2 ? 1 : 0);
+                if (want != gTitle->cursor) {
+                    Title_ClipGoto(0, 2, "fl_off_start");
+                    gTitle->cursor = want;
+                    Title_ClipGoto(0, 2, "fl_on_start");
+                }
+                gPad[0].gamePressed |= 0x200;
+            }
+        }
+    }
 #endif
     if (gTitle->state == 0) {
         if (gPad[0].gamePressed & 0x1000) {
