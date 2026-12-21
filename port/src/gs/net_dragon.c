@@ -643,17 +643,17 @@ static int post_ranked_search(const char *what, const char *extra, char *answer,
 }
 
 /* Resolve the single Amistoso identity. The old dragonnet-device.txt Worker credentials are intentionally ignored. */
+static Uint64 sIdRetryAt, sIdRetryWait;
 static int identity(void) {
     char name[20], error[48], flag[3] = "UN";
     char id[160], token[512];
     int status = 0;
     /* after a failed registration the next try waits (15 s, doubling to 5 minutes): a service out of its daily
        requests answered 429 and the worker asked again every 70 ms while the window kept refreshing */
-    static Uint64 retryAt, retryWait;
     if (sId[0] != '\0') {
         return 1;
     }
-    if (retryAt != 0 && SDL_GetTicks() < retryAt) {
+    if (sIdRetryAt != 0 && SDL_GetTicks() < sIdRetryAt) {
         return 0;
     }
     SDL_LockMutex(sLock);
@@ -661,8 +661,8 @@ static int identity(void) {
     SDL_UnlockMutex(sLock);
     if (!Bt3Profile_Identity(name, flag, id, sizeof(id), token, sizeof(token), &status, error, sizeof(error))) {
         sId[0] = sToken[0] = '\0';
-        retryWait = retryWait == 0 ? 15000 : retryWait * 2 > 300000 ? 300000 : retryWait * 2;
-        retryAt = SDL_GetTicks() + retryWait;
+        sIdRetryWait = sIdRetryWait == 0 ? 15000 : sIdRetryWait * 2 > 300000 ? 300000 : sIdRetryWait * 2;
+        sIdRetryAt = SDL_GetTicks() + sIdRetryWait;
         SDL_LockMutex(sLock);
         sView.http_status = status;
         SDL_strlcpy(sView.error_field, error, sizeof(sView.error_field));
@@ -670,6 +670,8 @@ static int identity(void) {
         message(error[0] && SDL_strcmp(error, "version") == 0 ? DRMSG_VERSION : error[0] && SDL_strcmp(error, "busy") == 0 ? DRMSG_LIMIT : DRMSG_REGISTER_FAILED, -1);
         return 0;
     }
+    sIdRetryAt = 0;
+    sIdRetryWait = 0;
     SDL_strlcpy(sId, id, sizeof(sId));
     SDL_strlcpy(sToken, token, sizeof(sToken));
     return 1;
@@ -1812,6 +1814,8 @@ void DrRanked_Open(const char *name) {
     }
     start(name);
     SDL_LockMutex(sLock);
+    sIdRetryAt = 0;
+    sIdRetryWait = 0;
     sRefresh = 1;
     sView.http_status = 0;
     sView.error_field[0] = '\0';

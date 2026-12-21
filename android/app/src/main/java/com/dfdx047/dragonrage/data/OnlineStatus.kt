@@ -4,6 +4,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -63,12 +66,12 @@ object OnlineStatus {
     /** Why the last check could not reach the service (the exception or the HTTP answer), for the app's diary. */
     @Volatile var lastFailure: String? = null
 
-    private fun post(url: String, body: String): Pair<Int, String> {
+    private fun post(url: String, body: String, timeoutMs: Int = 5_000): Pair<Int, String> {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            connectTimeout = 8_000
-            readTimeout = 10_000
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", "DragonRage-Android")
         }
@@ -140,46 +143,72 @@ object OnlineStatus {
         return total
     }
 
-    /** Dragon Net (BT3): check all active workers and sum total waiting players across all queues. */
-    private fun checkDragon(paths: GamePaths, mine: Int): OnlineState {
-        var anyWorking = false
-        var totalPlayers = 0
-        var lastState: OnlineState = OnlineState.Unreachable
-        for (url in dragonUrls(paths)) {
-            val q = runCatching { post("$url/v1/queues", """{"v":${NET_VERSION * 1000 + DRNET_SIM},"rel":$mine}""") }.getOrElse { failed(url, it) }
-            if (q == null) {
-                if (!anyWorking) lastState = OnlineState.Unreachable
-                continue
+    /** Dragon Net (BT3): check primary active workers in parallel; fall back to legacy mirrors only if all primaries fail. */
+    private suspend fun checkDragon(paths: GamePaths, mine: Int): OnlineState = coroutineScope {
+        val customA = runCatching { File(paths.root, "dragonnet_url.txt").readText().trim() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        val customB = runCatching { File(paths.root, "dragonnet_url_b.txt").readText().trim() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        val primary = listOfNotNull(customA ?: DRAGON_URL, DRAGON_FRIENDLY_URL).distinct()
+        val fallback = listOfNotNull(DRAGON_VPS_URL, customB ?: DRAGON_URL_B).distinct().filter { it !in primary }
+        val payload = """{"v":${NET_VERSION * 1000 + DRNET_SIM},"rel":$mine}"""
+
+        suspend fun probeBatch(urls: List<String>, timeoutMs: Int): Triple<Boolean, Int, OnlineState> {
+            val results = urls.map { url ->
+                async(Dispatchers.IO) {
+                    url to runCatching { post("$url/v1/queues", payload, timeoutMs) }.getOrElse { failed(url, it) }
+                }
+            }.awaitAll()
+            var anyWorking = false
+            var totalPlayers = 0
+            var lastState: OnlineState = OnlineState.Unreachable
+            for ((_, q) in results) {
+                if (q == null) {
+                    if (!anyWorking) lastState = OnlineState.Unreachable
+                    continue
+                }
+                if (q.first == 409 && q.second.contains("version")) {
+                    if (!anyWorking) lastState = OnlineState.DragonVersion(mine)
+                    continue
+                }
+                if (q.first == 429) {
+                    if (!anyWorking) lastState = OnlineState.Limited
+                    continue
+                }
+                if (q.first !in 200..299) {
+                    if (!anyWorking) lastState = unreachable(q.first, q.second)
+                    continue
+                }
+                anyWorking = true
+                totalPlayers += parseQueuePlayers(q.second)
             }
-            if (q.first == 409 && q.second.contains("version")) {
-                if (!anyWorking) lastState = OnlineState.DragonVersion(mine)
-                continue
-            }
-            if (q.first == 429) {
-                if (!anyWorking) lastState = OnlineState.Limited
-                continue
-            }
-            if (q.first !in 200..299) {
-                if (!anyWorking) lastState = unreachable(q.first, q.second)
-                continue
-            }
-            anyWorking = true
-            totalPlayers += parseQueuePlayers(q.second)
+            return Triple(anyWorking, totalPlayers, lastState)
         }
-        return if (anyWorking) OnlineState.Working(mine, totalPlayers, 0, dragon = true) else lastState
+
+        val (ok1, players1, state1) = probeBatch(primary, 4_000)
+        if (ok1) return@coroutineScope OnlineState.Working(mine, players1, 0, dragon = true)
+        val (ok2, players2, state2) = probeBatch(fallback, 3_500)
+        if (ok2) OnlineState.Working(mine, players2, 0, dragon = true) else if (state1 !is OnlineState.Unreachable) state1 else state2
     }
 
-    /** BT4 Online: check Casual, Crossplay, and Ranked workers and sum all players across all modes & regions. */
+    /** BT4 Online: check Casual, Crossplay, and Ranked workers in parallel and sum all players across all modes & regions. */
     suspend fun checkBt4(paths: GamePaths, mine: Int): OnlineState = withContext(Dispatchers.IO) {
         lastFailure = null
         val custom = runCatching { File(paths.root, "dragonnet_url.txt").readText().trim() }.getOrNull()
             ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
         val urls = listOfNotNull(custom, BT4_CASUAL_URL, BT4_CROSSPLAY_URL, BT4_RANKED_URL).distinct()
+        val payload = """{"v":$BT4_NET_VERSION,"rel":$mine}"""
+        val results = coroutineScope {
+            urls.map { url ->
+                async(Dispatchers.IO) {
+                    url to runCatching { post("$url/v1/queues", payload, 4_000) }.getOrElse { failed(url, it) }
+                }
+            }.awaitAll()
+        }
         var anyWorking = false
         var totalPlayers = 0
         var lastState: OnlineState = OnlineState.Unreachable
-        for (url in urls) {
-            val q = runCatching { post("$url/v1/queues", """{"v":$BT4_NET_VERSION,"rel":$mine}""") }.getOrElse { failed(url, it) }
+        for ((_, q) in results) {
             if (q == null) continue
             if (q.first == 429) {
                 if (!anyWorking) lastState = OnlineState.Limited

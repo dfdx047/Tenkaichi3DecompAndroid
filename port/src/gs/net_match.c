@@ -1169,10 +1169,6 @@ again:
             for (;;) {
                 const char *w = NULL;
                 qa[0] = '\0';
-                if (!PcSign_HasKey()) {
-                    set_state(-1, "CrossPlay needs the official build of the game.");
-                    return 0;
-                }
                 if (POSTB("queues", qb, qa, sizeof(qa)) && (w = SDL_strstr(qa, "\"waiting\"")) != NULL && json_int(w, sM.queue, 0) > 0) {
                     break;
                 }

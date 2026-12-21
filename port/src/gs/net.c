@@ -2223,7 +2223,7 @@ static void net_start(int role, const char *host, const char *join) {
     if (sDelay < 0) { sDelay = 0; }
     if (sDelay > 30) { sDelay = 30; }
     sCfgGot = 0;
-    if (!sFromLobby) {
+    if (!sFromLobby || sGone < 3) {
         sGone = 0;
         sGoneNote[0] = '\0';
     }
@@ -3643,7 +3643,7 @@ void Port_NetSessionBegin(int role, const char *address, int port) {
     }
     sSession = 1;
     sPauseExitPad = -1;
-    sPcRules = Match_CrossPlay();
+    sPcRules = Match_CrossPlay() || DrNet_Mode() != 0;
     sGoPending = 0;
     sArrived = 0;
     sMyArrival = sTheirArrival = 0;
@@ -3820,6 +3820,9 @@ void Port_NetLeave(void) {
         }
         sWatchCount = 0;
     }
+    sGone = 0;
+    sGoneNote[0] = '\0';
+    sEndedThere = 0;
     if (Port_SessionCan()) {
         if (Port_SessionAsked()) {
             Port_SessionReturn(); /* the game as it was when the session was asked for (does not return) */

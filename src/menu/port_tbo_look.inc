@@ -315,7 +315,7 @@ static char *Tl_Say(void) {
     case TB_JOIN:
         return "Type the code your friend sent.";
     case TB_CROSS:
-        return Match_CrossPlayKey() ? "Android vs PC: face whoever plays on a computer." : "";
+        return "Android vs PC: face whoever plays on a computer.";
     case TB_RANKED:
         return "Matches worth ranking points. Climb the ladder!";
     case TB_RKWAIT:
@@ -778,14 +778,14 @@ static void Tl_Cross(void) {
 
         if (i == 0) {
             value = Tl_Battle(sCxQueue);
-        } else if (!key) {
-            value = "OFFICIAL BUILD ONLY";
-            vcol = TLC(200, 200, 212);
         } else if (i == 1) {
             if (n > 0) {
                 sprintf(waiting, Tb_Fmt("%d PC WAITING"), (int)n);
                 value = waiting;
                 vcol = TL_GREEN;
+            } else if (!key) {
+                value = "OFFICIAL BUILD ONLY";
+                vcol = TLC(200, 200, 212);
             } else {
                 value = "PC ONLY";
             }
@@ -810,7 +810,7 @@ static void Tl_CrossTouch(f32 x, f32 y) {
 /* ---- Ranked Match (10-ranqueada): the choices, your card, how it works ---- */
 #define TL_RK_Y(i) (236.0f + 78.0f * (f32)(i))
 static void Tl_Ranked(void) {
-    static char *label[RK_COUNT] = {"Battle", "Search for a Rival", "Ranking", "Update Profile"};
+    static char *label[RK_COUNT] = {"Search for a Rival", "Ranking", "Update Profile"};
     static char rating[16], pos[48], w[16], l[16], d[16];
     s32 i;
     f32 x0 = 720.0f, x1 = 1100.0f, cx = (x0 + x1) * 0.5f;
@@ -824,7 +824,12 @@ static void Tl_Ranked(void) {
     Tl_Panel(x0, 165.0f, x1, 600.0f);
     Tl_Label(x0 + 40.0f, 207.0f, "YOUR RATING");
     if (!sTbRk.profile) {
-        Tl_Text(cx, 330.0f, "Loading profile...", 30.0f, TL_WHITE, TL_NAVY, 1, 320.0f);
+        if (sTbRk.state < 0 || sTbRk.msg != 0) {
+            Tl_Text(cx, 315.0f, "Profile unavailable", 28.0f, TLC(255, 160, 140), TL_NAVY, 1, 320.0f);
+            Tl_Text(cx, 355.0f, "Select Update Profile", 22.0f, TL_SOFT, TL_NAVY, 1, 320.0f);
+        } else {
+            Tl_Text(cx, 330.0f, "Loading profile...", 30.0f, TL_WHITE, TL_NAVY, 1, 320.0f);
+        }
     } else {
         sprintf(rating, "%d", (int)sTbRk.rating);
         Tl_Text(cx, 295.0f, rating, 96.0f, TL_WHITE, TL_NAVY, 1, 330.0f);

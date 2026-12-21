@@ -68,6 +68,12 @@ static int line_measure(TboLine *l, uint32_t generation) {
     l->outline = line_outline(l->kind);
     l->pad = l->outline + 2;
     l->advance = MenuText_LineMeasure(line_font(l->kind), l->text, l->cap, l->pad, &l->w, &l->h, &l->base);
+    if (l->advance == 0 && l->cap > 32) {
+        l->cap = l->cap / 2;
+        l->outline = (l->outline + 1) / 2;
+        l->pad = l->outline + 2;
+        l->advance = MenuText_LineMeasure(line_font(l->kind), l->text, l->cap, l->pad, &l->w, &l->h, &l->base);
+    }
     return l->advance > 0;
 }
 

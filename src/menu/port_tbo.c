@@ -1142,11 +1142,6 @@ static void Tb_QuickStart(void) {
 static void Tb_CrossStart(void) {
     s32 state;
 
-    if (!Match_CrossPlayKey()) {
-        Snd_PlaySe(1, 2);
-        Tb_Note("CROSSPLAY NEEDS THE OFFICIAL BUILD OF THE GAME");
-        return;
-    }
     if (!Tb_Vanilla(1)) {
         return;
     }
@@ -1174,11 +1169,6 @@ static void Tb_CrossStart(void) {
 /* CrossPlay's Create Room: a room with a code on the PC service, open to everyone (PC and Android); the friend types
    the code on CrossPlay's Join Room, or on the PC port's own Join. Only its quick match is PC players alone. */
 static void Tb_CrossRoom(void) {
-    if (!Match_CrossPlayKey()) {
-        Snd_PlaySe(1, 2);
-        Tb_Note("CROSSPLAY NEEDS THE OFFICIAL BUILD OF THE GAME");
-        return;
-    }
     if (!Tb_Vanilla(0)) {
         return;
     }
@@ -3134,12 +3124,12 @@ static void Tb_DrawCrossText(void) {
         Ps_Text(36.0f, Ps_TextTop(mid, TB_ROW_LABEL), label[i], TB_ROW_LABEL, 130.0f, sCxCur == i ? 1 : 0);
         if (i == 0) {
             value = sCxQueue ? "TEAMS (UP TO 5)" : "ONE ON ONE";
-        } else if (!Match_CrossPlayKey()) {
-            value = "OFFICIAL BUILD ONLY";
-            style = 4;
         } else if (i == 1) {
             if (n < 0) {
-                value = "PC ONLY";
+                value = Match_CrossPlayKey() ? "PC ONLY" : "OFFICIAL BUILD ONLY";
+                if (!Match_CrossPlayKey()) {
+                    style = 4;
+                }
             } else {
                 sprintf(line, Tb_Fmt("%d PC WAITING"), (int)n);
                 value = line;
@@ -5229,8 +5219,8 @@ static char *Tb_Help(void) {
     case TB_HUB:
         return sTbHubSay[sTb->hubCur];
     case TB_CROSS:
-        if (!Match_CrossPlayKey()) {
-            return "CrossPlay needs the official build of the game: this one cannot search the PC service.";
+        if (!Match_CrossPlayKey() && sCxCur == 1) {
+            return "CrossPlay Quick Match needs the official PC key; Create Room and Join Room work with PC by code.";
         }
         return sCxCur == 0 ? "One on one or teams, as on the PC."
                : sCxCur == 1 ? "Only PC players: you join a room a PC player has opened. Another Android is never your rival here."
