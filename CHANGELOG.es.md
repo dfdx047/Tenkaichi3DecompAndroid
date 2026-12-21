@@ -1,3 +1,54 @@
+# Dragon Rage 1.2.1
+
+**Actualización enfocada en estabilidad Online, CrossPlay PC ↔ Android (BT3 y BT4 R5.2) y correcciones críticas posteriores a la 1.2.0.**
+Se instala directamente encima de **1.2.0**, **1.1.x**, **1.0.x**, **0.9.0** y **0.8.x** sin desinstalar: se conservan todas las partidas guardadas, ajustes, controles, mods, packs de texturas HD y juegos importados.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt4_crossplay_hub.jpg" alt="Pantalla CrossPlay PC vs Android de BT4 en Dragon Rage 1.2.1" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt4_crossplay_lobby_pc.jpg" alt="Lobby CrossPlay BT4 conectado al PC oficial R5.4 con 0 desync" width="49%">
+</p>
+
+Necesitas tu propia imagen de disco (`.iso`) de cada juego:
+- **Budokai Tenkaichi 3**: disco americano, `SLUS-21678`.
+- **Budokai Tenkaichi 4**: mod de Team BT4, **Beta 14 Rev2**, en **inglés o español** (`SLUS-219.78`).
+- **Budokai Tenkaichi 2**: disco americano, `SLUS-21441`.
+
+---
+
+## BT4 Online R5.2 y CrossPlay PC ↔ Android (PR #12 + Correcciones de Red)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt4_tagteam_2v2.jpg" alt="BT4 Tag Team 2v2 Online sincronizado con 0 desync" width="66%">
+</p>
+
+- **Integración completa de BT4 Android CrossPlay PC (R5.2)** con protocolo (`family=BT4-B14-Rev2-balance-r3.1`, `protocol=54540009`) y fingerprint idénticos al **BT4 PC oficial (R5.4)** — validado en combates reales PC Host × Android Invitado y Android Host × PC Invitado a **114% de velocidad** con **0 desync**.
+- **Corrección crítica de enrutamiento en BT4 CrossPlay (`UPDATE_REQUIRED`)**: corregido `supabase_discovery()` en Android para dirigir salas, lobbies y colas CrossPlay (`X*****`) al servidor dedicado `bt4-crossplay` en lugar de la puerta exclusiva de PC, añadiendo además soporte para `"members"` en `json_watchers()` (lobbies de hasta 8 jugadores + espectadores) y lectura correcta de la cola `"pc"`.
+- **Corrección de `"The matchmaking service could not be reached"` en BT4**: invertida la prioridad de failover para consultar primero el servidor activo (`bt4-casual`) antes del espejo caído (`duckdns.org`), abriendo Salas Privadas, Partida Rápida, Tag Team 2v2 y Torneos Online de 32 jugadores en menos de 1 segundo.
+- **Soporte de certificados TLS/CA en Android 14+ (Conscrypt)**: configurado `CURLOPT_CAPATH` en `/apex/com.android.conscrypt/cacerts` (con respaldo en `/system/etc/security/cacerts`) en `supabase_signal.cpp` y `curl_ws_io.h`, eliminando fallos silenciosos de TLS en dispositivos Android 14/15/16/17.
+- **Sincronía de transformaciones de Goku frente a PC**: empaquetados los **56 archivos** de `tbo/goku-costumes/` + recursos R5.2 (`bars/fill.png`, `bars/trim.png`, traducciones e interfaz) dentro del APK.
+- **Textos largos en BT4 Online**: añadido respaldo automático (`cap / 2`) en `tbo_text.c` para evitar que textos traducidos extensos desaparezcan al superar el límite de 4096 px de textura.
+
+## BT3 Online, CrossPlay PC ↔ Android, Ranked y Corrección de Desconexión Fantasma
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt3_crossplay_online.jpg" alt="BT3 CrossPlay Android + PC con salas desbloqueadas" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt3_ranked_fixed.jpg" alt="BT3 Ranked con etiquetas y guía corregidas" width="49%">
+</p>
+
+- **Salas CrossPlay de BT3 (Android + PC) desbloqueadas**: eliminados los bloqueos preventivos de clave local en `Crear Sala` y `Unirse a Sala` (`ANDROID + PC`), permitiendo jugar directamente contra **Tenkaichi3Decomp oficial de PC (v0.1.39.6)** tanto de Host como de Invitado (**0 desync**, `delay 1`, `rollback 8`).
+- **Corrección del menú Ranked de BT3 (etiquetas desplazadas +1)**: corregido `label[RK_COUNT]` en `port_tbo_look.inc` que desplazaba todas las opciones de Ranked (pulsar *Buscar Rival* abría *Ranking* y ocultaba *Actualizar Perfil*) y añadido reintento inmediato al abrir Ranked (`net_dragon.c`).
+- **Corrección de texto invisible en BT3 Ranked ("Cómo Funciona")**: añadido respaldo automático `cap / 2` en `port/src/gs/tbo_text.c` cuando `MenuText_LineMeasure()` supera los 4096 px.
+- **Corrección de la desconexión fantasma en `blank 1` en partidas consecutivas**: limpiados `sGone`, `sGoneNote` y `sEndedThere` en `Port_NetLeave()` y protegido `Port_NetInit()` (`port/src/gs/net.c`), evitando que la segunda partida online se corte al instante con *"El otro jugador abandonó la partida"*.
+
+## Correcciones Críticas Post-1.2.0 (Crash 3D, Verificador ISO BT4 y Estado Online)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt3_stagesel_arena15.jpg" alt="Selección de Escenarios 3D de BT3 en Arena 15 (Tierra en Ruinas) sin cierres" width="66%">
+</p>
+
+- **Corrección de cierre (`SIGSEGV` en `EftStorm_DrawRain+0x3c`) en la Selección de Escenarios 3D de BT3**: añadidas comprobaciones de puntero nulo y límites de cámara en `src/battle/eft_g.c` (y `gEftStorm = NULL` en `EftStorm_Term()`), solucionando el cierre al pasar por el **escenario 15 (Tierra en Ruinas / tormenta y lluvia)**.
+- **Corrección del falso aviso `"Versión modificada de BT4 detectada"`**: corregidas las constantes SHA-1 de BT4 EN y ES en `IsoVerifier.kt` para apuntar a `Bt4Installer.INDEX_SHA1_EN` y `Bt4Installer.INDEX_SHA1_ES`, verificando correctamente ISOs íntegras de BT4 Beta 14 Rev2 (116.686 archivos).
+- **Estado Online del Launcher más rápido y fiable**: `OnlineStatus.kt` ahora consulta los servidores en paralelo (`coroutineScope` + `async`, tiempo límite 4s) priorizando los servidores activos antes del espejo caído `duckdns.org`.
+
+---
+
 # Dragon Rage 1.2.0
 
 **Gran actualización de calidad de vida, rendimiento y funciones — para los tres juegos nativos (Budokai Tenkaichi 3, 4 y 2) en Android arm64.**

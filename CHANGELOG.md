@@ -1,3 +1,54 @@
+# Dragon Rage 1.2.1
+
+**Focused update for Online stability, PC ↔ Android CrossPlay (BT3 & BT4 R5.2), and critical post-1.2.0 bug fixes.**
+Installs cleanly over **1.2.0**, **1.1.x**, **1.0.x**, **0.9.0**, and **0.8.x** without uninstalling: all saves, settings, controls, mods, HD texture packs, and imported games stay intact.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt4_crossplay_hub.jpg" alt="BT4 PC vs Android CrossPlay hub in Dragon Rage 1.2.1" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt4_crossplay_lobby_pc.jpg" alt="BT4 CrossPlay lobby connected to official PC R5.4 with 0 desync" width="49%">
+</p>
+
+You need your own disc image (`.iso`) for each game:
+- **Budokai Tenkaichi 3**: USA release, `SLUS-21678`.
+- **Budokai Tenkaichi 4**: Team BT4's mod, **Beta 14 Rev2**, in **English or Spanish** (`SLUS-219.78`).
+- **Budokai Tenkaichi 2**: USA release, `SLUS-21441`.
+
+---
+
+## BT4 Online R5.2 & PC ↔ Android CrossPlay (PR #12 + Networking Fixes)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt4_tagteam_2v2.jpg" alt="BT4 Online 2v2 Tag Team synced with 0 desync" width="66%">
+</p>
+
+- **Full BT4 Android PC CrossPlay (R5.2) integration** matching the official **BT4 PC (R5.4)** protocol (`family=BT4-B14-Rev2-balance-r3.1`, `protocol=54540009`) and gameplay fingerprint — verified in real matches both PC Host × Android Guest and Android Host × PC Guest at **114% full speed** with **0 desync**.
+- **Critical BT4 CrossPlay routing fix (`UPDATE_REQUIRED`)**: fixed `supabase_discovery()` on Android so CrossPlay rooms, lobbies, and queues (`X*****`) route directly to the dedicated `bt4-crossplay` service instead of the PC-only admission gateway, plus added `"members"` parsing in `json_watchers()` (8-player lobbies + spectators) and proper `"pc"` queue counting.
+- **Fixed `"The matchmaking service could not be reached"` in BT4**: reordered failover priority so the live `bt4-casual` worker is tried before the offline `duckdns.org` mirror, opening Private Rooms, Quick Match, 2v2 Tag Team, and 32-player Online Tournaments in under 1 second.
+- **Android 14+ Conscrypt TLS/CA certificate support**: configured `CURLOPT_CAPATH` to use `/apex/com.android.conscrypt/cacerts` (falling back to `/system/etc/security/cacerts`) in `supabase_signal.cpp` and `curl_ws_io.h`, preventing silent TLS failures on Android 14/15/16/17 devices.
+- **Goku transformation sync against PC**: bundled all **56 `tbo/goku-costumes/` files** plus R5.2 assets (`bars/fill.png`, `bars/trim.png`, translations, and UI) in the APK.
+- **Long translated text rendering in BT4 Online**: added automatic `cap / 2` fallback in `tbo_text.c` so long localized strings never vanish when exceeding the 4096 px texture width cap.
+
+## BT3 Online, PC ↔ Android CrossPlay, Ranked & Ghost-Disconnect Fix
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt3_crossplay_online.jpg" alt="BT3 CrossPlay Android + PC rooms unlocked" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt3_ranked_fixed.jpg" alt="BT3 Ranked menu labels and translated help text fixed" width="49%">
+</p>
+
+- **BT3 CrossPlay (Android + PC) rooms unlocked**: removed preventive local key blocks on `Create Room` and `Join Room` (`ANDROID + PC`), enabling real matches against official **Tenkaichi3Decomp PC (v0.1.39.6)** both as Host and as Guest (**0 desync**, `delay 1`, `rollback 8`).
+- **Fixed BT3 Ranked off-by-one menu labels**: corrected `label[RK_COUNT]` in `port_tbo_look.inc` where every Ranked menu entry was shifted by +1 (selecting *Search for a Rival* opened *Ranking* and hid *Update Profile*), and added instant profile retry on opening Ranked (`net_dragon.c`).
+- **Fixed invisible long translated text in BT3 Ranked ("How It Works")**: added automatic `cap / 2` fallback in `port/src/gs/tbo_text.c` when `MenuText_LineMeasure()` exceeds the 4096 px texture width limit.
+- **Fixed blank-1 ghost disconnect on consecutive online matches**: cleared stale `sGone`, `sGoneNote`, and `sEndedThere` in `Port_NetLeave()` and guarded `Port_NetInit()` (`port/src/gs/net.c`), preventing a second online match from ending immediately at `blank 1` with *"The other player left the match."*
+
+## Critical Post-1.2.0 Fixes (3D Stage Crash, BT4 ISO Verifier & Online Status)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.1/bt3_stagesel_arena15.jpg" alt="BT3 3D Stage Select on Arena 15 (Ruined Earth) with zero crash" width="66%">
+</p>
+
+- **Fixed BT3 3D Stage Select crash (`SIGSEGV` in `EftStorm_DrawRain+0x3c`)**: added NULL pointer and camera view bounds guards in `src/battle/eft_g.c` (plus `gEftStorm = NULL` in `EftStorm_Term()`), eliminating crashes when browsing past **Arena 15 (Ruined Earth / storm & rain)**.
+- **Fixed false `"Modified BT4 version detected"` warning**: fixed the BT4 EN and ES SHA-1 constants in `IsoVerifier.kt` to reference `Bt4Installer.INDEX_SHA1_EN` and `Bt4Installer.INDEX_SHA1_ES`, cleanly verifying genuine BT4 Beta 14 Rev2 ISOs (116,686 files).
+- **Faster, more reliable Launcher Online Status**: `OnlineStatus.kt` now probes servers in parallel (`coroutineScope` + `async`, 4s timeout), checking active primary endpoints before the offline `duckdns.org` mirror.
+
+---
+
 # Dragon Rage 1.2.0
 
 **Major quality-of-life, performance, and feature update — for all three native games (Budokai Tenkaichi 3, 4 and 2) on Android arm64.**
