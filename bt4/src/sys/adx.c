@@ -1,5 +1,8 @@
 #include "common.h"
 #include "sys/adx.h"
+#ifdef PORT
+#include "menu/bt4_title_event.h"
+#endif
 
 /* CRI ADX */
 extern void ADXM_ExecMain(void);
@@ -161,6 +164,25 @@ void Adx_Stop(s32 ch) {
     ADXT_Stop(gAdxPlayerTbl[ch].adxt);
 }
 
+#ifdef PORT
+/* Read the live main-menu option in game code, where the save pointer has the correct width. */
+int Port_LiveVoiceAlt(void) {
+    return gSaveData ? !(gSaveData->flags & SAVE_FLAG_ALT_VOICE) : -1;
+}
+int Adx_PlayTitleVoice(s32 asset) {
+    extern int Port_TitleEventPlay(void *adxt, int asset, int japanese);
+    s32 ch = ADX_CH_VOICE0;
+    /* The menu's first choice sets the bit. Japanese is its second choice. */
+    s32 japanese = (gSaveData->flags & SAVE_FLAG_ALT_VOICE) == 0;
+    char path[512];
+    if (!Port_TitleEventPath(asset, japanese, path, sizeof(path))) return 0;
+    Adx_SetPan(ch, 0, 0);
+    Adx_SetVolume(ch, 0x60);
+    ADXT_Pause(gAdxPlayerTbl[ch].adxt, 0);
+    return Port_TitleEventPlay(gAdxPlayerTbl[ch].adxt, asset, japanese);
+}
+#endif
+
 /* Starts file `id` on a player in the paused state (Adx_Resume lets it out). */
 void Adx_PlayPaused(s32 ch, s32 id, s32 vol, s32 pan) {
     Adx_SetPan(ch, pan, pan);
@@ -313,6 +335,10 @@ s32 Voice_CharaFile(s32 chara,s32 line){
 void Voice_PlayCharaEx(s32 voice, s32 chara, s32 line, s32 vol, s32 pan) {
     s32 id;
 
+#ifdef PORT
+    extern s32 Port_SkinVoiceOf(s32 player, s32 chara);
+    chara = Port_SkinVoiceOf(voice, chara);
+#endif
     if (gSaveData->flags & SAVE_FLAG_ALT_VOICE) {
         id = VOICE_CHARA_BASE_ALT + (chara * VOICE_CHARA_LINES + line);
     } else {
@@ -320,6 +346,19 @@ void Voice_PlayCharaEx(s32 voice, s32 chara, s32 line, s32 vol, s32 pan) {
     }
     Adx_Play(voice + ADX_CH_VOICE0, id, vol, pan);
 }
+
+#ifdef PORT
+void Voice_PlayLocal(s32 player, const char *path, s32 vol, s32 pan) {
+    extern void Port_AdxLocalVoice(ADXT_HN adxt, const char *path);
+    s32 ch = player + ADX_CH_VOICE0;
+
+    if (player < 0 || player > 1 || BtlScript_IsSlotBusy(player, 0) || BtlScript_IsSlotBusy(player, 1)) return;
+    Adx_SetPan(ch, pan, pan);
+    Adx_SetVolume(ch, vol);
+    ADXT_Pause(gAdxPlayerTbl[ch].adxt, 0);
+    Port_AdxLocalVoice(gAdxPlayerTbl[ch].adxt, path);
+}
+#endif
 
 /* Plays a character voice line at full volume, centred. */
 void Voice_PlayChara(s32 voice, s32 chara, s32 line) {

@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gs/fight_panels.h"
 #include "gs/mods.h"
 #include "port_addr.h"
 
@@ -31,8 +32,6 @@
 
 extern int gPortResim; /* gs/state.c: blanks being run again */
 extern int gsSkipFrame; /* gs_draw.c: a presentation frame deliberately discarded */
-extern void GAME_PTR gBtlChars;
-extern void GAME_PTR gBtlSeq;
 extern void GAME_PTR gBtlCamView;
 extern void GAME_PTR BtlChar_FindByObjId(int objId);
 extern void GAME_PTR BtlChar_FindBySide(int side);
@@ -43,9 +42,62 @@ extern int TagBattle_Active(void),TagBattle_Count(void),TagBattle_ViewActor(void
 extern int BattleSide_GetObjId(int side);
 extern int PortSpectator_Mode(void);
 
+static int sSplitDrawing;
+static int sSplitActors[2];
+int Port_PresentationSplitDrawing(int change) {
+    if(change>=0)sSplitDrawing=change!=0;
+    return sSplitDrawing;
+}
+
+int Port_PresentationSplitActor(int pane) {
+    extern int Port_NetView(void),Battle_GetHumanSide(void);
+    int own,target,i,count;
+    pane=pane!=0;
+    if(sSplitDrawing)return sSplitActors[pane];
+    if(!TagBattle_Active()) {
+        own=Port_NetView();
+        if(own<0||own>1)own=Battle_IsSplitScreen()?0:Battle_GetHumanSide();
+        if(own<0||own>1)own=0;
+        return sSplitActors[pane]=own^pane;
+    }
+#ifdef BT4_TAG_TEAM_EXPANDED
+    if(Battle_IsSplitScreen()) {
+        extern int TagBattle_SplitViewActor(int);
+        return sSplitActors[pane]=TagBattle_SplitViewActor(pane);
+    }
+#endif
+    own=TagBattle_ViewActor();count=TagBattle_Count();
+    if(own<0||own>=count)own=0;
+    if(!pane)return sSplitActors[pane]=own;
+#ifdef BT4_TAG_TEAM_EXPANDED
+    {
+        extern int TagBattle_LocalActor(void),TagFusion_Absent(int);
+        if(TagFusion_Absent(TagBattle_LocalActor()))return sSplitActors[pane]=own;
+    }
+#endif
+    target=TagBattle_Target(own);
+    if(Mods_SplitScreen()==2) {
+        extern int TagBattle_Allied(int,int),BtlCharApi_GetHp(int);
+        for(i=0;i<count;++i)if(i!=own&&TagBattle_Allied(own,i)&&BtlCharApi_GetHp(i)>0) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+            extern int TagFusion_Absent(int);
+            if(TagFusion_Absent(i))continue;
+#endif
+            return sSplitActors[pane]=i;
+        }
+    }
+    return sSplitActors[pane]=target>=0&&target<count?target:own;
+}
+
 int PortMods_ViewActor(int side) {
     int own,target,count;
+    if(Mods_SplitScreen())return Port_PresentationSplitActor(side);
     if(!TagBattle_Active())return side;
+#ifdef BT4_TAG_TEAM_EXPANDED
+    if(Battle_IsSplitScreen()){
+        extern int TagFusion_ViewActor(int);return TagFusion_ViewActor(side);
+    }
+#endif
     count=TagBattle_Count();own=TagBattle_ViewActor();
     if(own<0 || own>=count)own=0;
     target=TagBattle_Target(own);
@@ -66,14 +118,7 @@ static struct NaturalPose sNatural[10];
 int PortMods_InBattle(void) { return sGame.battle; }
 
 /* Host presentation preference, never included in gameplay snapshots. */
-int Port_SpecialMoveCameras(int change) {
-    extern int Port_Setting(const char *,int);
-    extern void Port_SettingSave(const char *,int),Port_SettingsWrite(void);
-    static int enabled=-1;
-    if(enabled<0)enabled=Port_Setting("special_move_cameras",1)!=0;
-    if(change>=0){enabled=change!=0;Port_SettingSave("special_move_cameras",enabled);Port_SettingsWrite();}
-    return enabled;
-}
+int Port_SpecialMoveCameras(int change) { (void)change;return 1; }
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -120,7 +165,7 @@ void PortMods_GameTick(void) {
         return;
     }
     memset(&sGame, 0, sizeof(sGame));
-    if (gBtlChars != NULL && gBtlSeq != NULL) {
+    if (PortPanels_BattleActive()) {
         for (side = 0; side < 2; side++) {
             chr = (uint8_t GAME_PTR)BtlChar_FindBySide(PortMods_ViewActor(side));
             if (chr != NULL) {
@@ -130,7 +175,7 @@ void PortMods_GameTick(void) {
             }
         }
         sGame.battle = sGame.f[0].found && sGame.f[1].found;
-        sGame.split = sGame.battle && Battle_IsSplitScreen();
+        sGame.split = sGame.battle && (Battle_IsSplitScreen() || Mods_SplitScreen());
         if (sGame.battle && gBtlCamView != NULL) {
             rdf(sGame.w2s, (uint8_t GAME_PTR)gBtlCamView, 0x140, 16);
             sGame.hasView = 1;
@@ -169,7 +214,7 @@ int Port_ModsCamCollide(int side) {
     return side >= 0 && side < 2 ? sCollide[side] : 0;
 }
 
-void Port_ModsCamera(int side, int objId, int pos, int rot, int paused) {
+int Port_ModsCamera(int side, int objId, int pos, int rot, int paused) {
     static int synctest = -1;
     uint8_t GAME_PTR chr;
 
@@ -180,15 +225,15 @@ void Port_ModsCamera(int side, int objId, int pos, int rot, int paused) {
        whether the simulation builds a native or modified view: the choice
        can change before this tick's list is consumed. Only rollback skips
        presentation state. Renderer frame dropping remains independent. */
-    if (gPortResim || side < 0 || side > 1) return;
+    if (gPortResim || side < 0 || side > 1) return 0;
     sZoom[side]=1000;sCollide[side]=0;
     if (synctest || PortSpectator_Mode() || !Mods_WantCamera()) {
         sPausedCamera[side].valid=0;
-        return;
+        return 0;
     }
     chr = (uint8_t GAME_PTR)BtlChar_FindByObjId(objId);
     if (chr == NULL) {
-        return;
+        return 0;
     }
     memset(&sCam, 0, sizeof(sCam));
     sCam.side = side;
@@ -216,4 +261,5 @@ void Port_ModsCamera(int side, int objId, int pos, int rot, int paused) {
         sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
         sCollide[side] = sCam.collide;
     }
+    return sCamOut && !sCam.cut;
 }

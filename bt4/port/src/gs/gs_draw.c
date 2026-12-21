@@ -632,7 +632,7 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
 #else
 #include <unistd.h> /* getcwd */
 #endif
-#define TBO_NAME(id, name) name,
+#define TBO_NAME(id, name) [id] = name, /* (by id: Z Warriors' and ours start at 80, after a gap) */
 static const char *const kTboNames[TBO_ART_COUNT] = {TBO_ART_LIST(TBO_NAME)};
 #undef TBO_NAME
 static GsTex sTboTex[TBO_ART_COUNT];
@@ -1323,20 +1323,28 @@ static GsTex tbo_texture(uint32_t id) {
     unsigned char *missing;
     int languageArt = id >= TBO_LANG_BG && id <= TBO_LANG_ARROW_RIGHT;
 
-    if(id==TBO_MAIN_ONLINE_OFF||id==TBO_MAIN_ONLINE_ON){
-        static GsTex lettering[2];static int tried;
-        if(!tried){
+    /* The main menu's added rows (src/menu/menu_a.c): their lettering is made from the game's own letters. */
+    if(id==TBO_MAIN_ONLINE_OFF||id==TBO_MAIN_ONLINE_ON||id==TBO_MAIN_TAG_OFF||id==TBO_MAIN_TAG_ON||
+       id==TBO_MAIN_ZW_OFF||id==TBO_MAIN_ZW_ON){
+        static const char *const item[3]={"Tenkaichi Budokai Online","Tag Team","Z Warriors"};
+        static GsTex lettering[3][2];static int tried[3];
+        const int row=id==TBO_MAIN_TAG_OFF||id==TBO_MAIN_TAG_ON?1:id==TBO_MAIN_ZW_OFF||id==TBO_MAIN_ZW_ON?2:0;
+        const int on=id==TBO_MAIN_ONLINE_ON||id==TBO_MAIN_TAG_ON||id==TBO_MAIN_ZW_ON;
+        if(!tried[row]){
             extern int MenuLabels_Bt4MainItem(const char *,const char *,unsigned char **);
             unsigned char *pics[2]={0};const char *root=getenv("BT3_DATA");
-            if(MenuLabels_Bt4MainItem(root?root:"gamedata","Tenkaichi Budokai Online",pics))for(int k=0;k<2;k++){
+            if(MenuLabels_Bt4MainItem(root?root:"gamedata",item[row],pics))for(int k=0;k<2;k++){
                 for(int i=0;i<512*32;i++)pics[k][i*4+3]=(pics[k][i*4+3]*128u+127)/255;
-                lettering[k]=tbo_upload((uint32_t*)pics[k],512,32); /* upload owns the pixels */
+                lettering[row][k]=tbo_upload((uint32_t*)pics[k],512,32); /* upload owns the pixels */
             }else for(int k=0;k<2;k++){
                 uint32_t *blank=calloc(1,4);
-                if(blank)lettering[k]=tbo_upload(blank,1,1);
-            }tried=1;
-        }return lettering[id==TBO_MAIN_ONLINE_ON]?lettering[id==TBO_MAIN_ONLINE_ON]:gsWhite;
+                if(blank)lettering[row][k]=tbo_upload(blank,1,1);
+            }tried[row]=1;
+        }return lettering[row][on]?lettering[row][on]:gsWhite;
     }
+    /* The PC's Tag Team film and emblem: here the film's still picture and the Tag icon. */
+    if(id==TBO_TAG_MOVIE)id=TBO_TAG_ART;
+    if(id==TBO_MAIN_TAG_EMBLEM)id=TBO_TAG_ICON;
     if (id >= TBO_TEXT_BASE && id < TBO_TEXT_BASE + TBO_TEXT_SLOTS) {
         return tbo_text_texture(id);
     }

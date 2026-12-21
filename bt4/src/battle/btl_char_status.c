@@ -320,6 +320,10 @@ s32 BtlStat_GetLevel6(BtlStatChr *chr) {
 }
 
 /* Value of curve row `row` at a level: linear from base to max over 0..80 and from base to min over 0..-20. */
+#ifdef PORT
+extern s32 BtlZw_BalancedActive(void *fighter);
+#endif
+
 f32 BtlStat_EvalCurve(s32 level, s32 row) {
     if (level >= 0) {
         return (gBtlStatCurve[row][BTL_CURVE_MAX] - gBtlStatCurve[row][BTL_CURVE_BASE]) * ((f32)level / 80.0f) +
@@ -331,65 +335,104 @@ f32 BtlStat_EvalCurve(s32 level, s32 row) {
 
 /* Curve row 0 at level 0, per frame (per-second value / 30). */
 s32 BtlStat_GetKiChargeBonus(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 0) * 0.8f / 30.0f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel0(chr), 0) / 30.0f;
 }
 
 /* Curve row 1 at level 0, per frame. */
 s32 BtlStat_GetKiRegenBonus(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 1) * 0.8f / 30.0f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel0(chr), 1) / 30.0f;
 }
 
 /* Curve row 2 at level 0, per frame. */
 s32 BtlStat_GetKiRecoverBonus(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 2) * 0.8f / 30.0f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel0(chr), 2) / 30.0f;
 }
 
 /* Curve row 3 at level 4, per frame. */
 s32 BtlStat_GetBlastGainBonus(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 3) * 0.8f / 30.0f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel4(chr), 3) / 30.0f;
 }
 
 /* Curve row 4 at level 1. */
 f32 BtlStat_GetMeleeDamageScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 4) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel1(chr), 4);
 }
 
 /* Curve row 5 at level 1. */
 f32 BtlStat_GetGuardKiCostScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 5) * 1.25f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel1(chr), 5);
 }
 
 /* Curve row 6 at level 1. */
 f32 BtlStat_GetKiBlastDamageScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 6) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel1(chr), 6);
 }
 
 /* Curve row 7 at level 2. */
 f32 BtlStat_GetScale7(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 7) * 1.25f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel2(chr), 7);
 }
 
 /* Curve row 8 at level 3. */
 f32 BtlStat_GetSpeedScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 8) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel3(chr), 8);
 }
 
 /* Curve row 9 at level 5. */
 f32 BtlStat_GetBlast2DamageScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 9) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel5(chr), 9);
 }
 
 /* Curve row 10 at level 6. */
 f32 BtlStat_GetUltimateDamageScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 10) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel6(chr), 10);
 }
 
 /* Curve row 11 at level 0. */
 f32 BtlStat_GetMaxPowerChargeScale(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 11) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel0(chr), 11);
 }
 
 /* Curve row 12 at level 0. */
 f32 BtlStat_GetMaxPowerExtraTime(BtlStatChr *chr) {
+#ifdef PORT
+    if (BtlZw_BalancedActive(chr)) return BtlStat_EvalCurve(0, 12) * 0.8f;
+#endif
     return BtlStat_EvalCurve(BtlStat_GetLevel0(chr), 12);
 }

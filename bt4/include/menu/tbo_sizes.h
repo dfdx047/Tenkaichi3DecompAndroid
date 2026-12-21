@@ -4,75 +4,165 @@
 
 /* width, height in pixels, and for the pieces of the kit the corner that keeps its shape */
 static const u16 sTboSize[TBO_ART_COUNT][3] = {
-    {1280, 720, 0}, /* bg */
-    {722, 728, 0}, /* crest */
-    {727, 710, 0}, /* hosts_mic_wave */
-    {630, 709, 0}, /* hosts_binoculars */
-    {511, 655, 0}, /* hosts_arms_crossed */
-    {636, 698, 0}, /* hosts_puzzled */
-    {693, 637, 0}, /* hosts_cheer */
-    {684, 711, 0}, /* hosts_thumbs_up */
-    {1280, 107, 54}, /* kit_sel */
-    {1273, 100, 50}, /* kit_bar */
-    {1273, 204, 73}, /* kit_dialog */
-    {465, 224, 49}, /* kit_window */
-    {306, 81, 40}, /* kit_gold */
-    {306, 75, 38}, /* kit_steel */
-    {256, 256, 0}, /* btn_cross */
-    {256, 256, 0}, /* btn_square */
-    {256, 256, 0}, /* btn_triangle */
-    {422, 256, 0}, /* btn_leftright */
-    {256, 256, 0}, /* btn_circle */
-    {289, 120, 0}, /* btn_start */
-    {1599, 900, 0}, /* tag_hud_preview */
-    {640, 64, 0}, /* tag_hud_faces */
-    {160, 100, 0}, /* kit_bar_compact */
-    {160, 107, 0}, /* kit_sel_compact */
-    {2420, 2728, 0}, /* radar */
-    {512, 512, 0}, /* discord */
-    {600, 140, 58}, /* tm_name */
-    {120, 120, 40}, /* tm_key */
-    {120, 120, 44}, /* tm_key_on */
-    {448, 348, 0}, /* td_win */
-    {432, 112, 0}, /* td_tab */
-    {644, 138, 0}, /* td_opt */
-    {668, 162, 0}, /* td_opt_on */
-    {164, 104, 0}, /* td_key */
-    {188, 128, 0}, /* td_key_on */
-    {204, 84, 0}, /* td_chip */
-    {228, 108, 0}, /* td_chip_on */
-    {204, 94, 0}, /* td_val */
-    {204, 94, 0}, /* td_val_on */
-    {788, 160, 0}, /* td_btn */
-    {628, 266, 0}, /* td_box */
-    {595, 128, 0}, /* td_plate */
-    {890, 214, 0}, /* td_band */
-    {952, 78, 0}, /* td_caps */
-    {160, 72, 0}, /* td_vignette */
-    {1024, 1024, 0}, /* storm_bolt */
-    {1024, 1024, 0}, /* flags */
-    {304, 304, 68}, /* cs_panel */
-    {280, 280, 66}, /* cs_lit */
-    {128, 128, 30}, /* cs_plain */
-    {144, 174, 34}, /* cs_card */
-    {404, 204, 102}, /* cs_pill */
-    {380, 180, 90}, /* cs_pill_on */
-    {2712, 1220, 0}, /* hub_bg */
-    {680, 192, 0}, /* hub_row */
-    {680, 192, 0}, /* hub_row_on */
-    {784, 224, 0}, /* hub_icons */
-    {700, 200, 0}, /* hub_logo */
-    {324, 80, 0}, /* hub_chip */
-    {672, 912, 0}, /* trunks */
-    {2712, 1220, 0}, /* hub_page */
-    {448, 348, 0}, /* td_win_gold */
-    {448, 348, 0}, /* td_card_on */
-    {204, 124, 0}, /* td_cell */
-    {164, 164, 0}, /* td_tile */
-    {144, 174, 0}, /* cs_frame */
-    {168, 198, 0}, /* cs_frame_sel */
-    {64, 64, 0}, /* cs_star_on */
-    {64, 64, 0}, /* cs_star_off */
+    [TBO_BG] = {1280, 720, 0}, /* bg */
+    [TBO_CREST] = {722, 728, 0}, /* crest */
+    [TBO_HOSTS_MIC_WAVE] = {727, 710, 0}, /* hosts_mic_wave */
+    [TBO_HOSTS_BINOCULARS] = {630, 709, 0}, /* hosts_binoculars */
+    [TBO_HOSTS_ARMS_CROSSED] = {511, 655, 0}, /* hosts_arms_crossed */
+    [TBO_HOSTS_PUZZLED] = {636, 698, 0}, /* hosts_puzzled */
+    [TBO_HOSTS_CHEER] = {693, 637, 0}, /* hosts_cheer */
+    [TBO_HOSTS_THUMBS_UP] = {684, 711, 0}, /* hosts_thumbs_up */
+    [TBO_KIT_SEL] = {1280, 107, 54}, /* kit_sel */
+    [TBO_KIT_BAR] = {1273, 100, 50}, /* kit_bar */
+    [TBO_KIT_DIALOG] = {1273, 204, 73}, /* kit_dialog */
+    [TBO_KIT_WINDOW] = {465, 224, 49}, /* kit_window */
+    [TBO_KIT_GOLD] = {306, 81, 40}, /* kit_gold */
+    [TBO_KIT_STEEL] = {306, 75, 38}, /* kit_steel */
+    [TBO_BTN_CROSS] = {256, 256, 0}, /* btn_cross */
+    [TBO_BTN_SQUARE] = {256, 256, 0}, /* btn_square */
+    [TBO_BTN_TRIANGLE] = {256, 256, 0}, /* btn_triangle */
+    [TBO_BTN_LEFTRIGHT] = {422, 256, 0}, /* btn_leftright */
+    [TBO_BTN_CIRCLE] = {256, 256, 0}, /* btn_circle */
+    [TBO_BTN_START] = {289, 120, 0}, /* btn_start */
+    [TBO_TAG_HUD_PREVIEW] = {1599, 900, 0}, /* tag_hud_preview */
+    [TBO_TAG_HUD_FACES] = {640, 64, 0}, /* tag_hud_faces */
+    [TBO_KIT_BAR_COMPACT] = {160, 100, 0}, /* kit_bar_compact */
+    [TBO_KIT_SEL_COMPACT] = {160, 107, 0}, /* kit_sel_compact */
+    [TBO_RADAR] = {2420, 2728, 0}, /* radar */
+    [TBO_TAG_ART] = {1280, 720, 0}, /* tag_team_art */
+    [TBO_TAG_ICON] = {1254, 1254, 0}, /* tag_team_icon */
+    [TBO_TAG_LOGO] = {2168, 725, 0}, /* tag_team_logo */
+    [TBO_TAG_BUTTONS_EN] = {512, 128, 0}, /* tag_team_buttons_en */
+    [TBO_TAG_BUTTONS_ES] = {512, 128, 0}, /* tag_team_buttons_es */
+    [TBO_TAG_BUTTONS_PT] = {512, 128, 0}, /* tag_team_buttons_pt */
+    [TBO_TAG_LOGO_OFF] = {2168, 725, 0}, /* tag_team_logo */
+    [TBO_DISCORD] = {512, 512, 0}, /* discord */
+    [TBO_BTN_XBOX_A] = {192, 192, 0}, /* btn_xbox_a */
+    [TBO_BTN_XBOX_B] = {192, 192, 0}, /* btn_xbox_b */
+    [TBO_BTN_XBOX_X] = {192, 192, 0}, /* btn_xbox_x */
+    [TBO_BTN_XBOX_Y] = {192, 192, 0}, /* btn_xbox_y */
+    [TBO_BTN_XBOX_MENU] = {192, 192, 0}, /* btn_xbox_menu */
+    [TBO_BTN_XBOX_LB] = {192, 192, 0}, /* btn_xbox_lb */
+    [TBO_BTN_XBOX_LT] = {192, 192, 0}, /* btn_xbox_lt */
+    [TBO_BTN_XBOX_LS] = {192, 192, 0}, /* btn_xbox_ls */
+    [TBO_BTN_XBOX_RB] = {192, 192, 0}, /* btn_xbox_rb */
+    [TBO_BTN_XBOX_RT] = {192, 192, 0}, /* btn_xbox_rt */
+    [TBO_BTN_XBOX_RS] = {192, 192, 0}, /* btn_xbox_rs */
+    [TBO_DIOS_CLIPS] = {1280, 1728, 0}, /* dios_tube_clips */
+    [TBO_DIOS_CRT] = {1024, 166, 0}, /* dios_tube_crt */
+    [TBO_DIOS_STUDIO] = {768, 400, 0}, /* dios_tube_studio */
+    [TBO_DIOS_BADGES] = {768, 512, 0}, /* dios_tube_badges */
+    [TBO_FUKKATSU_TITLE] = {3176, 1982, 0}, /* fukkatsu_title */
+    [TBO_FUKKATSU_BEERUS] = {1024, 1536, 0}, /* fukkatsu_beerus */
+    [TBO_FUKKATSU_VEGETA] = {1024, 1536, 0}, /* fukkatsu_vegeta */
+    [TBO_FUKKATSU_FRIEZA] = {1086, 1448, 0}, /* fukkatsu_frieza */
+    [TBO_FUKKATSU_GOKU] = {1087, 1447, 0}, /* fukkatsu_goku */
+    [MM_BG] = {1376, 768, 0}, /* mm_bg */
+    [MM_BAR] = {603, 104, 0}, /* mm_bar */
+    [MM_BAR_SEL] = {604, 105, 0}, /* mm_bar_sel */
+    [MM_TAB] = {282, 87, 0}, /* mm_tab */
+    [MM_TAB_SEL] = {282, 87, 0}, /* mm_tab_sel */
+    [MM_BAR_GREY] = {383, 77, 0}, /* mm_bar_grey */
+    [MM_NAVBAR] = {606, 83, 0}, /* mm_navbar */
+    [MM_FIELD] = {606, 82, 0}, /* mm_field */
+    [MM_KEY] = {171, 93, 0}, /* mm_key */
+    [MM_WINDOW_DARK] = {606, 281, 0}, /* mm_window_dark */
+    [MM_CARD] = {339, 339, 0}, /* mm_card */
+    [MM_WINDOW] = {944, 406, 0}, /* mm_window */
+    [MM_EMBLEM] = {324, 325, 0}, /* mm_emblem */
+    [MM_PLATFORM] = {283, 137, 0}, /* mm_platform */
+    [MM_FOLDER] = {214, 172, 0}, /* mm_folder */
+    [MM_FOLDER_MOD] = {222, 195, 0}, /* mm_folder_mod */
+    [MM_FOLDER_BATCH] = {220, 202, 0}, /* mm_folder_batch */
+    [MM_ZIP] = {215, 188, 0}, /* mm_zip */
+    [MM_KEYCAP] = {215, 207, 0}, /* mm_keycap */
+    [MM_KEYCAP_SEL] = {215, 207, 0}, /* mm_keycap_sel */
+    [MM_CELL] = {300, 312, 0}, /* mm_cell */
+    [MM_UP] = {140, 130, 0}, /* mm_up */
+    [MM_DOWN] = {141, 132, 0}, /* mm_down */
+    [MM_LEFT] = {130, 127, 0}, /* mm_left */
+    [MM_RIGHT] = {131, 127, 0}, /* mm_right */
+    [MM_BALL] = {121, 121, 0}, /* mm_ball */
+    [MM_LOCK] = {103, 131, 0}, /* mm_lock */
+    [MM_PIP] = {125, 125, 0}, /* mm_pip */
+    [MM_PIP_OFF] = {124, 124, 0}, /* mm_pip_off */
+    [MM_BG_DUSK] = {1376, 768, 0}, /* mm_bg_dusk */
+    [ZW_BG] = {1376, 768, 0}, /* zw_bg */
+    [ZW_KK_THUMB] = {562, 720, 0}, /* zw_kk_thumb */
+    [ZW_KK_THINK] = {513, 720, 0}, /* zw_kk_think */
+    [ZW_KK_LAUGH] = {562, 720, 0}, /* zw_kk_laugh */
+    [ZW_KK_POINT] = {513, 720, 0}, /* zw_kk_point */
+    [ZW_EMBLEM] = {218, 220, 0}, /* zw_emblem */
+    [ZW_PLATFORM] = {503, 260, 0}, /* zw_platform */
+    [ZW_PORTRAIT] = {160, 160, 0}, /* zw_portrait */
+    [ZW_HALO] = {124, 70, 0}, /* zw_halo */
+    [ZW_BAR] = {1000, 90, 0}, /* zw_bar */
+    [ZW_BAR_SEL] = {1000, 110, 0}, /* zw_bar_sel */
+    [ZW_WINDOW] = {600, 400, 0}, /* zw_window */
+    [ZW_DIALOG] = {1200, 150, 0}, /* zw_dialog */
+    [ZW_PILL] = {420, 80, 0}, /* zw_pill */
+    [ZW_PILL_STEEL] = {420, 80, 0}, /* zw_pill_steel */
+    [ZW_FIELD] = {800, 110, 0}, /* zw_field */
+    [ZW_RING] = {140, 140, 0}, /* zw_ring */
+    [ZW_RING_SEL] = {140, 140, 0}, /* zw_ring_sel */
+    [ZW_KEY] = {100, 100, 0}, /* zw_key */
+    [ZW_KEY_SEL] = {100, 100, 0}, /* zw_key_sel */
+    [ZW_SECTION] = {400, 44, 0}, /* zw_section */
+    [ZW_UP] = {90, 90, 0}, /* zw_up */
+    [ZW_DOWN] = {90, 90, 0}, /* zw_down */
+    [ZW_PORTRAITS_0] = {1024, 1024, 0}, /* zw_portraits_0 */
+    [ZW_PORTRAITS_1] = {1024, 1024, 0}, /* zw_portraits_1 */
+    [ZW_PORTRAITS_2] = {1024, 1024, 0}, /* zw_portraits_2 */
+    [ZW_PORTRAITS_3] = {1024, 1024, 0}, /* zw_portraits_3 */
+    [ZW_BT3_PORTRAITS_0] = {1024, 1024, 0}, /* zw_bt3_portraits_0 */
+    [ZW_BT3_PORTRAITS_1] = {1024, 1024, 0}, /* zw_bt3_portraits_1 */
+    [ZW_BT3_PORTRAITS_2] = {1024, 1024, 0}, /* zw_bt3_portraits_2 */
+    [TBO_RANK_CARDS] = {2448, 680, 0}, /* ranked_cards */
+    [TBO_ONLINE_ARENA] = {824, 490, 0}, /* online_arena */
+    [TBO_ONLINE_DAISHINKAN] = {359, 909, 0}, /* online_daishinkan */
+    [TBO_TM_NAME] = {600, 140, 58}, /* tm_name */
+    [TBO_TM_KEY] = {120, 120, 40}, /* tm_key */
+    [TBO_TM_KEY_ON] = {120, 120, 44}, /* tm_key_on */
+    [TBO_TD_WIN] = {448, 348, 0}, /* td_win */
+    [TBO_TD_TAB] = {432, 112, 0}, /* td_tab */
+    [TBO_TD_OPT] = {644, 138, 0}, /* td_opt */
+    [TBO_TD_OPT_ON] = {668, 162, 0}, /* td_opt_on */
+    [TBO_TD_KEY] = {164, 104, 0}, /* td_key */
+    [TBO_TD_KEY_ON] = {188, 128, 0}, /* td_key_on */
+    [TBO_TD_CHIP] = {204, 84, 0}, /* td_chip */
+    [TBO_TD_CHIP_ON] = {228, 108, 0}, /* td_chip_on */
+    [TBO_TD_VAL] = {204, 94, 0}, /* td_val */
+    [TBO_TD_VAL_ON] = {204, 94, 0}, /* td_val_on */
+    [TBO_TD_BTN] = {788, 160, 0}, /* td_btn */
+    [TBO_TD_BOX] = {628, 266, 0}, /* td_box */
+    [TBO_TD_PLATE] = {595, 128, 0}, /* td_plate */
+    [TBO_TD_BAND] = {890, 214, 0}, /* td_band */
+    [TBO_TD_CAPS] = {952, 78, 0}, /* td_caps */
+    [TBO_TD_VIGNETTE] = {160, 72, 0}, /* td_vignette */
+    [TBO_STORM_BOLT] = {1024, 1024, 0}, /* storm_bolt */
+    [TBO_FLAGS] = {1024, 1024, 0}, /* flags */
+    [TBO_CS_PANEL] = {304, 304, 68}, /* cs_panel */
+    [TBO_CS_LIT] = {280, 280, 66}, /* cs_lit */
+    [TBO_CS_PLAIN] = {128, 128, 30}, /* cs_plain */
+    [TBO_CS_CARD] = {144, 174, 34}, /* cs_card */
+    [TBO_CS_PILL] = {404, 204, 102}, /* cs_pill */
+    [TBO_CS_PILL_ON] = {380, 180, 90}, /* cs_pill_on */
+    [TBO_HUB_BG] = {2712, 1220, 0}, /* hub_bg */
+    [TBO_HUB_ROW] = {680, 192, 0}, /* hub_row */
+    [TBO_HUB_ROW_ON] = {680, 192, 0}, /* hub_row_on */
+    [TBO_HUB_ICONS] = {784, 224, 0}, /* hub_icons */
+    [TBO_HUB_LOGO] = {700, 200, 0}, /* hub_logo */
+    [TBO_HUB_CHIP] = {324, 80, 0}, /* hub_chip */
+    [TBO_TRUNKS] = {672, 912, 0}, /* trunks */
+    [TBO_HUB_PAGE] = {2712, 1220, 0}, /* hub_page */
+    [TBO_TD_WIN_GOLD] = {448, 348, 0}, /* td_win_gold */
+    [TBO_TD_CARD_ON] = {448, 348, 0}, /* td_card_on */
+    [TBO_TD_CELL] = {204, 124, 0}, /* td_cell */
+    [TBO_TD_TILE] = {164, 164, 0}, /* td_tile */
+    [TBO_CS_FRAME] = {144, 174, 0}, /* cs_frame */
+    [TBO_CS_FRAME_SEL] = {168, 198, 0}, /* cs_frame_sel */
+    [TBO_CS_STAR_ON] = {64, 64, 0}, /* cs_star_on */
+    [TBO_CS_STAR_OFF] = {64, 64, 0}, /* cs_star_off */
 };
 
 #endif

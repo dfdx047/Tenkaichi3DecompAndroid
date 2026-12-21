@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "gs/fight_panels.h"
 #include "plat_songs.h"
 #include "plat_stages.h"
 
@@ -1312,7 +1313,9 @@ static void sim_top(void) {
 
 /* Every name a select's text gave, kept for the screens that show the characters only as pictures (the replay
    list). Only in memory: it comes from the disc each run. */
-static char sNameCache[MCHR_RANDOM][64];
+#define FIGHTER_NAME_CACHE 512 /* BT4 includes character ids beyond BT3's random cell. */
+static char sNameCache[FIGHTER_NAME_CACHE][64];
+static int sNameCacheCount;
 
 /* The name of character `chara` from a select's own text (line chara of its name and form files: sections 43 and 44
    of the versus select, as CharSel_Draw shows them), and its form after it when that says something else. */
@@ -1332,7 +1335,7 @@ static void chara_name(char *out, int cap, uint32_t GAME_PTR nameText, uint32_t 
         len = strlen(out);
         snprintf(out + len, cap - len, ", %s", form);
     }
-    if (chara >= 0 && chara < MCHR_RANDOM) {
+    if (chara >= 0 && chara < FIGHTER_NAME_CACHE) {
         snprintf(sNameCache[chara], sizeof(sNameCache[chara]), "%s", out);
     }
 }
@@ -1340,7 +1343,7 @@ static void chara_name(char *out, int cap, uint32_t GAME_PTR nameText, uint32_t 
 /* Reads every character's name once from a select's text into sNameCache. */
 static void name_cache_fill(uint32_t GAME_PTR nameText, uint32_t GAME_PTR formText) {
     char name[A11Y_TEXT];
-    int chara, lines = MCHR_RANDOM;
+    int chara, lines = FIGHTER_NAME_CACHE;
 
     if (nameText == NULL) {
         return;
@@ -1349,57 +1352,37 @@ static void name_cache_fill(uint32_t GAME_PTR nameText, uint32_t GAME_PTR formTe
     if (nameText[1] >> 2 != 0 && (int)(nameText[1] >> 2) - 1 < lines) {
         lines = (int)(nameText[1] >> 2) - 1;
     }
+    sNameCacheCount = lines;
     for (chara = 0; chara < lines; chara++) {
         chara_name(name, sizeof(name), nameText, formText, chara);
     }
 }
 
-/* The characters' names as the disc's select writes them (with the form when it says something else), kept from
-   every character select, the speaker on or not: the online profile shows its most used character by them
-   (gs/bt4_profile.c, through Port_CharaName). BT4's ids go past BT3's MCHR_RANDOM: up to 256. Read only. */
-static char sKeptName[256][48];
-static void names_keep(void) {
-    static uint32_t GAME_PTR seen;
-    A11yCharSel GAME_PTR cs = gCharSel;
-    char name[A11Y_TEXT], form[A11Y_TEXT];
-    int chara, lines;
-
-    if (cs == NULL || !(cs->flags & CHARSEL_STARTED) || (cs->flags & CHARSEL_LEAVING) || cs->nameText == NULL) {
-        seen = NULL;
-        return;
-    }
-    if (seen == cs->nameText) {
-        return;
-    }
-    seen = cs->nameText;
-    lines = (int)(cs->nameText[1] >> 2) - 1; /* (the offset table ends where the first line starts) */
-    for (chara = 0; chara < lines && chara < 256; chara++) {
-        if (text_line(name, sizeof(name), cs->nameText, chara) <= 0) {
-            continue;
-        }
-        if (text_line(form, sizeof(form), cs->formText, chara) > 0 && strcmp(form, name) != 0) {
-            snprintf(sKeptName[chara], sizeof(sKeptName[chara]), "%s, %s", name, form);
-        } else {
-            snprintf(sKeptName[chara], sizeof(sKeptName[chara]), "%s", name);
-        }
-    }
+void Port_CacheFighterNames(void GAME_PTR names,void GAME_PTR forms) {
+    memset(sNameCache,0,sizeof(sNameCache));
+    sNameCacheCount = 0;
+    name_cache_fill((uint32_t GAME_PTR)names,(uint32_t GAME_PTR)forms);
 }
-int Port_CharaName(int chara, char *out, int cap) {
-    out[0] = '\0';
-    if (chara < 0 || chara >= 256 || sKeptName[chara][0] == '\0') {
-        return 0;
-    }
-    snprintf(out, (size_t)cap, "%s", sKeptName[chara]);
-    return 1;
+
+int Port_CachedFighterCount(void) {
+    return sNameCacheCount;
 }
 
 /* A name from sNameCache, or the character's number when no select has given it yet. */
 static void cached_name(char *out, int cap, int chara) {
-    if (chara >= 0 && chara < MCHR_RANDOM && sNameCache[chara][0] != '\0') {
+    if (chara >= 0 && chara < FIGHTER_NAME_CACHE && sNameCache[chara][0] != '\0') {
         snprintf(out, cap, "%s", sNameCache[chara]);
     } else {
         snprintf(out, cap, tr("Character %d"), chara);
     }
+}
+
+/* Read-only presentation consumer; never invent a name for an uncached id. */
+int Port_CachedFighterName(int chara,char *out,int cap) {
+    if(cap<=0)return 0;
+    out[0]=0;
+    if(chara<0||chara>=FIGHTER_NAME_CACHE||!sNameCache[chara][0])return 0;
+    snprintf(out,cap,"%s",sNameCache[chara]);return 1;
 }
 
 static void char_name(char *out, int cap, A11yCharSel GAME_PTR cs, int chara) {
@@ -1595,22 +1578,27 @@ static void char_side(A11yCharSel GAME_PTR cs, int i) {
     PortA11y_Say(text, flags);
 }
 
+#include "bt4_catalog.h"
 /* A stage's name by id: the disc's, then the ones the port adds (plat_stages.h), then the grid's markers. */
 static const char *stage_name(int id) {
     if (id >= 0 && id <= CHARSEL_STAGE_RANDOM) {
-        return tr(kStageNames[id]);
+        return id==CHARSEL_STAGE_RANDOM?tr("Random"):Bt4_StageLabel(id);
     }
     if (id >= PORT_STAGE_FIRST && id - PORT_STAGE_FIRST < gPortExtraStageCount && id - PORT_STAGE_FIRST < PORT_STAGE_MAX) {
         return gPortStageNames[id - PORT_STAGE_FIRST];
     }
+    if(Bt4_StageLabel(id))return Bt4_StageLabel(id);
     return tr("Locked"); /* STGGRID_ID_LOCKED; the empty cells are not reached */
 }
 
 /* A song's name by music-list value: the disc's, "random", the ones the port adds (plat_songs.h), else locked. */
+const char *PortSongs_NativeName(int offset) {
+    return offset==CHARSEL_BGM_RANDOM?NULL:Bt4_TrackLabel(offset);
+}
+
 static const char *song_name(int v) {
-    if (v >= 0 && v < 20) {
-        return kSongNames[v];
-    }
+    const char *native = PortSongs_NativeName(v);
+    if (native) return native;
     if (v == CHARSEL_BGM_RANDOM) {
         return trc("song", "Random");
     }
@@ -3064,7 +3052,6 @@ static void btl_menu(void) {
    BtlChar_AllocAll / BtlChar_FreeAll; src/battle/btl_seq.c: BtlSeq_Init / BtlSeq_Term). Only compared with NULL
    here. */
 extern void GAME_PTR gBtlChars;
-extern void GAME_PTR gBtlSeq;
 
 static int sInBattle;   /* the game is in Battle_Main, as far as it can be told (battle_watch) */
 static int sRosterSeen; /* this battle has had its roster */
@@ -3099,12 +3086,9 @@ typedef struct {
 extern A11yHud GAME_PTR gHud; /* allocated by each battle and never set back to NULL: see fighting() */
 #define HUD_SHOW_GAUGES 0x01
 
-/* 1: a fight is on, with its gauges on screen. gHud keeps the address of the last battle's HUD after it is freed,
-   so it is read only while this battle's is there: it is made before the sequence (BtlGame_Init: Hud_Init, then
-   BtlSeq_Init) and freed after the roster (Battle_Term: BtlChar_FreeAll, then BtlGame_Term), so with both of those
-   not NULL it is this battle's. */
+/* gHud keeps the address of the last battle's HUD after it is freed. Read it only while the battle owns the overlay. */
 static int fighting(void) {
-    A11yHud GAME_PTR h = gBtlChars != NULL && gBtlSeq != NULL ? gHud : NULL;
+    A11yHud GAME_PTR h = PortPanels_BattleActive() ? gHud : NULL;
 
     return h != NULL && (h->flags & HUD_SHOW_GAUGES);
 }
@@ -3611,9 +3595,6 @@ static void fight_cues(void) {
 void PortA11y_GameTick(void) {
     int v;
 
-    if (!gPortResim) {
-        names_keep(); /* (the profile's, not the speaker's: before the speaker's switch) */
-    }
     if (!PortA11y_Begin() || gPortResim) {
         return;
     }

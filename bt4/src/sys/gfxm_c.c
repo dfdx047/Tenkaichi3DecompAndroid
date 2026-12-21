@@ -1169,6 +1169,14 @@ void Flash_Advance(Flash *flash) {
 }
 
 /* Draws the movie (after the default drawing environment) unless it is hidden. */
+#ifdef PORT
+static Flash *sOutfitPlate;
+void Flash_DrawOutfitPlate(Flash *flash){
+    sOutfitPlate=flash;
+    Flash_Draw(flash);
+    sOutfitPlate=NULL;
+}
+#endif
 void Flash_Draw(Flash *flash) {
     Gfx_AddDefaultEnv();
     if (!(flash->flags & FLASH_HIDE)) {
@@ -1522,6 +1530,34 @@ void FlashShape_Draw(FlashShape *shape, FlashProp *prop, Flash *flash) {
         quad.rgba[2] = (rec.rgba & 0xFF00) >> 8;
         quad.rgba[3] = rec.rgba & 0xFF;
         FlashDraw_TransformQuad(pq, &shape->mtx, &shape->cx, prop, flash->ofs);
+#ifdef PORT
+        /* Stretch only this side's costume artwork. Apply one transform to
+           shared edges. The native text callback keeps its original metrics. */
+        if(flash==sOutfitPlate){
+            for(int corner=0;corner<4;corner++){
+                float y=pq->pt[corner][1];
+                float d=(y-188.f)*.105f;
+                if(y<136.f)d=-5.46f*(y>0?y/136.f:0.f);
+                if(y>282.f)d=9.87f*(y<448.f?(448.f-y)/166.f:0.f);
+                pq->pt[corner][1]=y+d;
+            }
+        }
+#endif
+#ifdef PORT
+        if (rec.image == 23) {
+            extern int Port_TitleEventLogo(const void *flash);
+            if (Port_TitleEventLogo(flash)) {
+                extern int Port_MenusWide(void);
+                extern int Port_PageAspectMilli(void);
+                f32 scaleX = Port_MenusWide() ? 0.90f : 1200.0f / Port_PageAspectMilli();
+                s32 corner;
+                for (corner = 0; corner < 4; ++corner) {
+                    pq->pt[corner][0] = 256.0f + (pq->pt[corner][0] - 256.0f) * scaleX;
+                    pq->pt[corner][1] = pq->pt[corner][1] * 0.90f + 10.0f;
+                }
+            }
+        }
+#endif
         FlashDraw_Quad(tex, pq);
     }
 }

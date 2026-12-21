@@ -1,0 +1,1489 @@
+# English	Español	Português (Brasil)
+Language	Idioma	Idioma
+Language / L3	Idioma / L3	Idioma / L3
+BT3 creations	Creaciones de BT3	Criações de BT3
+Choose your editor language	Elige el idioma del editor	Escolha o idioma do editor
+Create a New Warrior	Crear un nuevo luchador	Criar um novo guerreiro
+A NEW WARRIOR	UN NUEVO LUCHADOR	UM NOVO GUERREIRO
+Press Cross to start one	Pulsa X para empezar	Pressione X para começar
+WARRIOR	LUCHADOR	GUERREIRO
+PARTS	PIEZAS	PARTES
+MOVES	TÉCNICAS	TÉCNICAS
+FORMS	TRANSFORMACIONES	TRANSFORMAÇÕES
+LOOK	APARIENCIA	APARÊNCIA
+FIGHTING	COMBATE	COMBATE
+ANIMATIONS	ANIMACIONES	ANIMAÇÕES
+PORTRAITS	RETRATOS	RETRATOS
+COSTUMES	TRAJES	TRAJES
+BATTLE DAMAGE	DAÑO DE COMBATE	DANOS DE BATALHA
+TRANSFORMATIONS	TRANSFORMACIONES	TRANSFORMAÇÕES
+Name	Nombre	Nome
+Title	Título	Título
+Body	Cuerpo	Corpo
+Voice	Voz	Voz
+Portrait	Artwork	Retrato
+Small portrait	Icono de selección	Ícone de seleção
+Health bar face	Retrato del HUD	Retrato do HUD
+Preview	Vista previa	Prévia
+Costumes	Trajes	Trajes
+Edit costume	Editar traje	Editar traje
+Damaged look	Apariencia dañada	Aparência danificada
+Melee moves	Movimientos cuerpo a cuerpo	Movimentos corpo a corpo
+Finishers	Remates	Finalizações
+Stats	Estadísticas	Atributos
+Ki blasts	Ráfagas de ki	Rajadas de ki
+Aura	Aura	Aura
+Moving & flying	Movimiento y vuelo	Movimento e voo
+Charging	Carga de ki	Carga de ki
+Firing ki blasts	Disparos de ki	Disparos de ki
+Grabs & throws	Agarres y lanzamientos	Agarrões e arremessos
+Guard & dodge	Defensa y evasión	Defesa e esquiva
+Intro	Introducción	Introdução
+Victory	Victoria	Vitória
+Taunt	Provocación	Provocação
+Blast 1 (1)	Habilidad 1	Habilidade 1
+Blast 1 (2)	Habilidad 2	Habilidade 2
+Blast 2 (1)	Superataque 1	Superataque 1
+Blast 2 (2)	Superataque 2	Superataque 2
+Ultimate	Definitiva	Supremo
+  Look	  Apariencia	  Aparência
+  Fine-tune	  Ajustar parámetros	  Ajustar parâmetros
+  Body glow	  Brillo corporal	  Brilho corporal
+  Effects	  Efectos	  Efeitos
+  Camera	  Cámara	  Câmera
+  Opening camera	  Cámara inicial	  Câmera inicial
+  Finish camera	  Cámara final	  Câmera final
+  Input	  Controles	  Comandos
+  Ki cost	  Coste de ki	  Custo de ki
+  Type	  Tipo	  Tipo
+  Aura colour	  Color del aura	  Cor da aura
+Form 1	Forma 1	Forma 1
+Form 2	Forma 2	Forma 2
+Form 3	Forma 3	Forma 3
+Form 4	Forma 4	Forma 4
+Hair	Cabello	Cabelo
+Head	Cabeza	Cabeça
+Face	Rostro	Rosto
+Chest	Pecho	Peito
+Waist	Cintura	Cintura
+Upper arms	Brazos	Braços
+Forearms	Antebrazos	Antebraços
+Hands	Manos	Mãos
+Hips	Caderas	Quadril
+Shins	Piernas	Pernas
+Feet	Pies	Pés
+Accessories	Accesorios	Acessórios
+Whole head	Cabeza completa	Cabeça inteira
+Whole outfit	Vestimenta completa	Traje completo
+Extra layers	Capas adicionales	Camadas adicionais
+Colours	Colores	Cores
+COLOURS	COLORES	CORES
+Colour	Color	Cor
+Hue	Tono	Tonalidade
+Strength	Intensidad	Intensidade
+Light	Luminosidad	Luminosidade
+Its own colours	Colores originales	Cores originais
+Default	Original	Padrão
+None	Ninguno	Nenhum
+Own	Propio	Próprio
+Mixed	Combinado	Combinado
+Everywhere	En todas las piezas	Em todas as partes
+< Everywhere >	< Todas las piezas >	< Todas as partes >
+Only on	Aplicar a	Aplicar em
+Lately	Recientes	Recentes
+(none yet)	(sin colores recientes)	(sem cores recentes)
+Your colour	Tu color	Sua cor
+NOT SAVED	SIN GUARDAR	NÃO SALVO
+SAVED	GUARDADO	SALVO
+LOADING	CARGANDO	CARREGANDO
+LOADING...	CARGANDO...	CARREGANDO...
+MAKING...	GENERANDO...	GERANDO...
+Create	Crear	Criar
+Edit	Editar	Editar
+Save	Guardar	Salvar
+Back	Volver	Voltar
+Copy	Copiar	Copiar
+Remove	Quitar	Remover
+Delete	Eliminar	Excluir
+Share	Compartir	Compartilhar
+Paste a code	Pegar un código	Colar um código
+Bug report	Informar un error	Relatar um erro
+Choose	Elegir	Escolher
+Keep	Aplicar	Aplicar
+Original	Original	Original
+Cancel	Cancelar	Cancelar
+Confirm	Confirmar	Confirmar
+Yes	Sí	Sim
+No	No	Não
+Wait	Espera	Aguarde
+Next	Siguiente	Próximo
+Previous	Anterior	Anterior
+Tab	Pestaña	Aba
+Turn / look	Girar / mirar	Girar / olhar
+Zoom	Zoom	Zoom
+Reset	Restablecer	Restaurar
+T-pose	Pose en T	Pose em T
+Stance	Postura	Postura
+Custom pose	Postura personalizada	Pose personalizada
+Sculpt	Esculpir	Esculpir
+Shading	Sombreado	Sombreamento
+Paint textures	Pintar texturas	Pintar texturas
+Draw or add pictures	Dibujar o añadir imágenes	Desenhar ou adicionar imagens
+Borrowed shading	Sombreado de otro luchador	Sombreamento de outro guerreiro
+Super Saiyan glow	Brillo de Super Saiyan	Brilho de Super Saiyajin
+Randomize	Aleatorio	Aleatorizar
+Random parts	Piezas aleatorias	Partes aleatórias
+Reset all parts	Restablecer todas las piezas	Restaurar todas as partes
+Whole part	Pieza completa	Parte inteira
+Head size	Tamaño de la cabeza	Tamanho da cabeça
+Hair size	Tamaño del cabello	Tamanho do cabelo
+Hand size	Tamaño de las manos	Tamanho das mãos
+Foot size	Tamaño de los pies	Tamanho dos pés
+Arm build	Volumen de brazos	Volume dos braços
+Torso build	Volumen del torso	Volume do tronco
+Leg build	Volumen de piernas	Volume das pernas
+Whole warrior size	Tamaño del luchador	Tamanho do guerreiro
+Size	Tamaño	Tamanho
+Move	Mover	Mover
+Rotate	Girar	Girar
+Hide	Ocultar	Ocultar
+Show	Mostrar	Mostrar
+Stretch	Estirar	Esticar
+Position	Posición	Posição
+Rotation	Rotación	Rotação
+Scale	Escala	Escala
+Opacity	Opacidad	Opacidade
+Undo	Deshacer	Desfazer
+Redo	Rehacer	Refazer
+Texture	Textura	Textura
+Textures	Texturas	Texturas
+Brush	Pincel	Pincel
+Eraser	Borrador	Borracha
+Fill	Rellenar	Preencher
+Pick colour	Elegir color	Escolher cor
+Add picture	Añadir imagen	Adicionar imagem
+Layers	Capas	Camadas
+Layer	Capa	Camada
+Clear	Limpiar	Limpar
+BODY GLOW	BRILLO CORPORAL	BRILHO CORPORAL
+NEW COLOUR	NUEVO COLOR	NOVA COR
+BLAST 1 COLOUR	COLOR DE HABILIDAD	COR DA HABILIDADE
+SHADE COLOUR	COLOR DEL SOMBREADO	COR DO SOMBREAMENTO
+AURA COLOUR	COLOR DEL AURA	COR DA AURA
+TECHNIQUE COLOUR	COLOR DE TÉCNICA	COR DA TÉCNICA
+STANCE MAKER	EDITOR DE POSTURAS	EDITOR DE POSES
+TECHNIQUE LAB	LABORATORIO DE TÉCNICAS	LABORATÓRIO DE TÉCNICAS
+Damage	Daño	Dano
+Ki cost	Coste de ki	Custo de ki
+Hits	Golpes	Golpes
+Shots	Disparos	Disparos
+Speed	Velocidad	Velocidade
+Homing	Seguimiento	Perseguição
+Range	Alcance	Alcance
+Knock-back	Retroceso del rival	Recuo do adversário
+Charge boost	Potencia de carga	Potência da carga
+Recoil	Retroceso propio	Recuo próprio
+Unblockable	Imbloqueable	Indefensável
+Copy rules from	Copiar reglas de	Copiar regras de
+Health	Vida	Vida
+Ki	Ki	Ki
+Attack	Ataque	Ataque
+Defense	Defensa	Defesa
+Ki boost	Aumento de ki	Aumento de ki
+Blast	Superataque	Superataque
+BODY	CUERPO	CORPO
+OVERVIEW	RESUMEN	RESUMO
+CONTAINS	CONTENIDO	CONTEÚDO
+BUILT FROM	CREADO A PARTIR DE	CRIADO A PARTIR DE
+BIO	DESCRIPCIÓN	DESCRIÇÃO
+(no bio)	(sin descripción)	(sem descrição)
+DOWNLOAD	DESCARGAR	BAIXAR
+IN YOUR WARRIORS	YA INSTALADO	JÁ INSTALADO
+LIKE	ME GUSTA	CURTIR
+LIKED	TE GUSTA	CURTIDO
+Community Workshop	Workshop de la comunidad	Workshop da comunidade
+Workshop	Workshop	Workshop
+D-pad right	Cruceta derecha	Direcional direito
+Publish	Publicar	Publicar
+Use game language	Usar el idioma del juego	Usar o idioma do jogo
+Local catalog	Catálogo local	Catálogo local
+Online catalog	Catálogo online	Catálogo online
+Loading catalog	Cargando catálogo	Carregando catálogo
+Workshop offline	Workshop sin conexión	Workshop offline
+Z WARRIORS WORKSHOP	Z WARRIORS WORKSHOP	Z WARRIORS WORKSHOP
+COMMUNITY CREATIONS	CREACIONES DE LA COMUNIDAD	CRIAÇÕES DA COMUNIDADE
+My posts	Mis publicaciones	Minhas publicações
+My Warriors	Mis luchadores	Meus guerreiros
+Favorites	Favoritos	Favoritos
+Favorite	Favorito	Favorito
+FAVORITE	FAVORITO	FAVORITO
+INSTALLED	INSTALADO	INSTALADO
+FIGHTER DETAILS	DATOS DEL LUCHADOR	DADOS DO GUERREIRO
+Browse tabs	Cambiar pestaña	Trocar aba
+Reset view	Centrar vista	Centralizar vista
+Loading preview	Cargando vista previa	Carregando prévia
+Loading creations	Cargando creaciones	Carregando criações
+No creations in this view	Todavía no hay creaciones aquí	Ainda não há criações aqui
+You can publish a saved fighter from My Warriors.	Puedes publicar un luchador guardado desde Mis luchadores.	Você pode publicar um guerreiro salvo em Meus guerreiros.
+This fighter is ready in My Warriors.	Este luchador está disponible en Mis luchadores.	Este guerreiro está disponível em Meus guerreiros.
+Download this fighter to add it to My Warriors.	Descarga este luchador para añadirlo a Mis luchadores.	Baixe este guerreiro para adicioná-lo a Meus guerreiros.
+Connected to the Workshop. Press Start to publish.	Conectado a la Workshop. Pulsa Start para publicar.	Conectado à Workshop. Aperte Start para publicar.
+Complete the Discord sign-in in your browser.	Completa el inicio de sesión de Discord en tu navegador.	Conclua o login do Discord no navegador.
+The Workshop sign-in could not be completed.	No se pudo completar el inicio de sesión en la Workshop.	Não foi possível entrar na Workshop.
+The Workshop sign-in is unavailable.	El inicio de sesión de la Workshop no está disponible.	O login da Workshop está indisponível.
+This recipe is unavailable or incompatible.	Esta receta no está disponible o es incompatible.	Esta receita está indisponível ou é incompatível.
+Publishing to the online Workshop...	Publicando en la Workshop online...	Publicando na Workshop online...
+Published to the online Workshop.	Publicado en la Workshop online.	Publicado na Workshop online.
+Removing the publication...	Retirando la publicación...	Removendo a publicação...
+Published to the local Workshop.	Publicado en la Workshop local.	Publicado na Workshop local.
+Could not publish. Check the cover image and try again.	No se pudo publicar. Revisa la portada e inténtalo de nuevo.	Não foi possível publicar. Verifique a capa e tente novamente.
+Cover: custom image selected	Portada: imagen personalizada seleccionada	Capa: imagem personalizada selecionada
+Cover: warrior portrait	Portada: retrato del luchador	Capa: retrato do guerreiro
+Preview unavailable	Vista previa no disponible	Prévia indisponível
+Open Details for the 3D preview	Abre Detalles para ver el modelo 3D	Abra Detalhes para ver o modelo 3D
+BT3 game data required	Se necesitan los archivos de BT3	Os arquivos do BT3 são necessários
+Recent	Recientes	Recentes
+Popular	Populares	Populares
+My warriors	Mis luchadores	Meus guerreiros
+Search	Buscar	Buscar
+Download	Descargar	Baixar
+Upload	Publicar	Publicar
+Version	Versión	Versão
+Creator	Creador	Criador
+Description	Descripción	Descrição
+Tags	Etiquetas	Etiquetas
+What do we call this fine fellow?	¿Cómo se llama tu luchador?	Qual é o nome do seu guerreiro?
+The second line on the select screen. Make it catchy!	El subtítulo que aparecerá en el selector.	O subtítulo que aparecerá na seleção.
+Pick the body your warrior fights in!	Elige el cuerpo de tu luchador.	Escolha o corpo do seu guerreiro.
+Hair, head and face from one fighter, all at once!	Usa el cabello, la cabeza y el rostro de un luchador.	Use o cabelo, a cabeça e o rosto de um guerreiro.
+Everything from the neck down, accessories too. A whole new outfit!	Cambia la vestimenta y los accesorios desde el cuello hacia abajo.	Troque o traje e os acessórios do pescoço para baixo.
+Whose hair? Spikes, bangs, the lot! Circle layers another on top.	Elige el cabello. Círculo añade otra capa encima.	Escolha o cabelo. Círculo adiciona outra camada por cima.
+Whose head and ears? The skull under the hair.	Elige la cabeza y las orejas bajo el cabello.	Escolha a cabeça e as orelhas sob o cabelo.
+Whose face? The eyes and expressions come along!	Elige el rostro, incluidos sus ojos y expresiones.	Escolha o rosto, incluindo os olhos e as expressões.
+Undone! Back a step.	Cambio deshecho.	Alteração desfeita.
+Nothing more to undo!	No quedan cambios para deshacer.	Não há mais alterações para desfazer.
+Redone!	Cambio rehecho.	Alteração refeita.
+Back to the colours it came with!	Colores originales restaurados.	Cores originais restauradas.
+Shaded as the game has it again.	Sombreado original restaurado.	Sombreamento original restaurado.
+The clipboard didn't answer. Try again!	El portapapeles no respondió. Inténtalo de nuevo.	A área de transferência não respondeu. Tente novamente.
+That warrior's code couldn't be made.	No se pudo generar el código del luchador.	Não foi possível gerar o código do guerreiro.
+No warrior code on the clipboard. Copy the whole line your friend sent (it starts with ZW1:).	No hay un código válido en el portapapeles. Copia la línea completa que empieza por ZW1:.	Não há código válido na área de transferência. Copie a linha completa que começa com ZW1:.
+Code copied! Send it to a friend: they paste it here with R1.	Código copiado. Compártelo con un amigo para que lo pegue aquí con R1.	Código copiado. Envie a um amigo para que ele cole aqui com R1.
+A warrior from a friend! Built from your own game, ready to fight.	Luchador importado y generado a partir de tu juego.	Guerreiro importado e gerado a partir do seu jogo.
+Two of them! Now that's a training partner.	Copia del luchador creada.	Cópia do guerreiro criada.
+Hmm, the report could not be made.	No se pudo generar el informe.	Não foi possível gerar o relatório.
+Ah, your unsaved changes from last time! Picked up right where you left off.	Se recuperaron tus cambios sin guardar.	Suas alterações não salvas foram recuperadas.
+Rushes can't lend their rules. Pick a beam, a ball or a barrage!	Elige un rayo, una esfera o una ráfaga para copiar sus reglas.	Escolha um raio, uma esfera ou uma rajada para copiar suas regras.
+That one is another kind of technique: its effects won't fit!	Los efectos de esa técnica no son compatibles con este tipo de ataque.	Os efeitos dessa técnica não são compatíveis com este tipo de ataque.
+REMOVE THIS WARRIOR?	¿QUITAR ESTE LUCHADOR?	REMOVER ESTE GUERREIRO?
+LEAVE WITHOUT SAVING?	¿SALIR SIN GUARDAR?	SAIR SEM SALVAR?
+Save changes	Guardar cambios	Salvar alterações
+Discard changes	Descartar cambios	Descartar alterações
+Stay	Seguir editando	Continuar editando
+Save and leave	Guardar y salir	Salvar e sair
+Keep editing	Seguir editando	Continuar editando
+Ho ho! A fine warrior you've got there!	¡Tu luchador ya está listo para editar!	Seu guerreiro está pronto para editar!
+No warriors yet? Let's make one, heh heh!	Aún no hay luchadores. ¡Crea el primero!	Ainda não há guerreiros. Crie o primeiro!
+A new warrior? Let's get to work!	¡Vamos a crear un nuevo luchador!	Vamos criar um novo guerreiro!
+A new body! Its colours start fresh.	Nuevo cuerpo. Se han restablecido sus colores.	Novo corpo. Suas cores foram restauradas.
+A splash of colour! Paint any part of your warrior.	Cambia el color de cualquier parte de tu luchador.	Mude a cor de qualquer parte do seu guerreiro.
+A warrior made of random parts. Feeling lucky?	Combina piezas al azar para crear un luchador.	Combine partes aleatórias para criar um guerreiro.
+Any colour you like for the aura! The lightning and the charge glow take it too.	Elige el color del aura. También se aplica a los rayos y al brillo de carga.	Escolha a cor da aura. Ela também se aplica aos raios e ao brilho de carga.
+Any colour you like! Fire it in a fight to see it.	Elige un color y prueba el ataque en combate.	Escolha uma cor e teste o ataque em combate.
+Area picked! Give it any colour, saturation and brightness.	Zona seleccionada. Ajusta su tono, saturación y brillo.	Área selecionada. Ajuste sua tonalidade, saturação e brilho.
+Aura, lightning and charge	Aura, rayos y carga	Aura, raios e carga
+Advanced (numbers)	Avanzado (valores)	Avançado (valores)
+Already in your warriors! Look in MY WARRIORS.	Este luchador ya está en tu biblioteca.	Este guerreiro já está na sua biblioteca.
+Back to the body it came with!	Se ha restaurado el cuerpo original.	O corpo original foi restaurado.
+Back to the way it was!	Se ha restaurado el aspecto anterior.	A aparência anterior foi restaurada.
+Balanced, like the game's own techniques.	Equilibrado, como las técnicas originales del juego.	Equilibrado, como as técnicas originais do jogo.
+Blast 2 (1): charge	Superataque 1: carga	Superataque 1: carga
+Blast 2 (1): fire	Superataque 1: disparo	Superataque 1: disparo
+Blast 2 (2): charge	Superataque 2: carga	Superataque 2: carga
+Blast 2 (2): fire	Superataque 2: disparo	Superataque 2: disparo
+Borrow another Blast 1's look. Only the look changes, not what it does.	Usa la apariencia de otra habilidad. Su efecto no cambia.	Use a aparência de outra habilidade. Seu efeito não muda.
+Borrow another fighter's shading and glow for every part. Try a Super Saiyan's on a base form!	Usa el sombreado y el brillo de otro luchador en todas las piezas.	Use o sombreamento e o brilho de outro guerreiro em todas as partes.
+Building your warrior... hold still!	Generando el luchador...	Gerando o guerreiro...
+Cel (two tones)	Cel shading (dos tonos)	Cel shading (dois tons)
+Choose a picture: then move it, size it and put it on.	Elige una imagen y ajusta su posición y tamaño antes de aplicarla.	Escolha uma imagem e ajuste sua posição e tamanho antes de aplicá-la.
+Choose whose first: Cross!	Pulsa X para elegir un luchador primero.	Pressione X para escolher um guerreiro primeiro.
+Copied! It sits right on the piece: move it where you want it.	Pieza copiada. Colócala donde quieras.	Parte copiada. Posicione-a onde quiser.
+Copy how another technique behaves: any Blast 2 or Ultimate, except rushes.	Copia el comportamiento de un superataque o una definitiva, salvo acometidas.	Copie o comportamento de um superataque ou supremo, exceto investidas.
+Copy how any technique behaves: piercing like Special Beam Cannon, exploding like a Death Ball... Cross to choose.	Copia el comportamiento de otra técnica. Pulsa X para elegirla.	Copie o comportamento de outra técnica. Pressione X para escolhê-la.
+Costume 1 (costumes off)	Traje 1 (trajes desactivados)	Traje 1 (trajes desativados)
+Costume 1 is the warrior's own look: change it with the parts!	El traje 1 define el aspecto base. Edítalo en Piezas.	O traje 1 define a aparência base. Edite-o em Partes.
+Costume 2! Change anything on its look: parts, colours, edits. Left and right on Editing for the others.	Edita las piezas y los colores del traje 2. Usa izquierda y derecha para cambiar de traje.	Edite as partes e cores do traje 2. Use esquerda e direita para trocar de traje.
+Costume: the warrior's own	Traje: aspecto propio	Traje: aparência própria
+Damage to your own warrior for firing it. Power has a price!	Daño que recibe tu luchador al usar la técnica.	Dano que seu guerreiro recebe ao usar a técnica.
+Damage, for skills that hit. 10,000 is a full health bar.	Daño de las habilidades ofensivas. 10.000 equivale a una barra de vida.	Dano das habilidades ofensivas. 10.000 equivale a uma barra de vida.
+Don't save	No guardar	Não salvar
+Draw on your warrior's textures, or put a picture of your own on one! A mouse works too.	Pinta sobre las texturas o aplica una imagen. También puedes usar el ratón.	Pinte sobre as texturas ou aplique uma imagem. Você também pode usar o mouse.
+Every great warrior needs a great name! Heh heh. (Your keyboard works too.)	Escribe el nombre del luchador. También puedes usar el teclado.	Digite o nome do guerreiro. Você também pode usar o teclado.
+Every piece of your warrior! The one under the cursor blinks.	Edita cada pieza. La que selecciones parpadeará para identificarla.	Edite cada parte. A parte selecionada pisca para facilitar a identificação.
+Every warrior needs a battle cry. Whose shall it be?	Elige la voz de tu luchador.	Escolha a voz do seu guerreiro.
+Eyes in the middle, looking to the right: the other side gets it mirrored.	Centra los ojos mirando a la derecha. El otro lado se refleja automáticamente.	Centralize os olhos olhando para a direita. O outro lado é espelhado automaticamente.
+Fill the frame like the game's renders: hair at the top, knees at the bottom. The background is cut away.	Encuadra desde el cabello hasta las rodillas. El fondo se recorta automáticamente.	Enquadre do cabelo até os joelhos. O fundo é recortado automaticamente.
+Fine-tune this technique: damage, hits, size, speed, unblockable and more.	Ajusta el daño, los golpes, el tamaño, la velocidad y otros parámetros de la técnica.	Ajuste o dano, os golpes, o tamanho, a velocidade e outros parâmetros da técnica.
+Flat (no shadow)	Plano (sin sombra)	Plano (sem sombra)
+Fold a section away, or open it again. Less scrolling!	Abre o cierra una sección para organizar la lista.	Abra ou feche uma seção para organizar a lista.
+Forty-eight colours is the most a warrior can hold!	Cada luchador admite hasta 48 colores personalizados.	Cada guerreiro aceita até 48 cores personalizadas.
+Four outfits of your own! Turn it on, then pick a costume below and change its look.	Activa los trajes para editar hasta cuatro apariencias.	Ative os trajes para editar até quatro aparências.
+Four parts with colours of their own is the most!	Puedes dar colores independientes a cuatro piezas como máximo.	Você pode aplicar cores independentes a até quatro partes.
+Frame that face! A little to the left... perfect!	Encuadra el rostro antes de confirmar.	Enquadre o rosto antes de confirmar.
+Free (press X, Y or Z to keep to one axis)	Libre (X, Y o Z fija un eje)	Livre (X, Y ou Z fixa um eixo)
+Give its shadow a colour first (left / right or Cross), then its gradient!	Elige primero un color de sombra y luego ajusta su degradado.	Escolha primeiro uma cor de sombra e depois ajuste seu degradê.
+Glow while doing it (brighter: stronger)	Brillo durante la técnica (más alto: más intenso)	Brilho durante a técnica (maior: mais intenso)
+Gone! Clean as a whistle.	Luchador eliminado de la biblioteca.	Guerreiro excluído da biblioteca.
+How big the blast is: a needle-thin beam or a planet-sized bomb!	Define el tamaño del proyectil o del rayo.	Define o tamanho do projétil ou do raio.
+How many shots it fires: a barrage's count. Best on barrage techniques!	Cantidad de proyectiles. Recomendado para ataques de ráfagas.	Quantidade de projéteis. Recomendado para ataques de rajadas.
+How many times it hits per shot: a beam's multi-hit. The power is spread over them.	Golpes por proyectil. El daño total se reparte entre ellos.	Golpes por projétil. O dano total é dividido entre eles.
+How much damage it does. 10,000 is a full health bar.	Daño total. 10.000 equivale a una barra de vida.	Dano total. 10.000 equivale a uma barra de vida.
+How the rush combos end. Pow!	Elige cómo terminan los combos de acometida.	Escolha como terminam os combos de investida.
+How your warrior charges ki and powers up!	Elige la animación de carga y de aumento de poder.	Escolha a animação de carga e de aumento de poder.
+How your warrior looks beaten up, in every costume: the fighters' own, or wear painted on!	Define el aspecto dañado de todos sus trajes.	Defina a aparência danificada de todos os seus trajes.
+How your warrior stands: the pose and the battle idle. Its own, or anyone's!	Elige la postura y la animación de espera en combate.	Escolha a pose e a animação de espera em combate.
+Left or right to assign the transformation input. Save to use it in battle.	Usa izquierda o derecha para asignar el control de la transformación. Guarda para usarlo en combate.	Use esquerda ou direita para definir o comando da transformação. Salve para usá-lo em combate.
+It could not be written. Is the mods folder read-only?	No se pudo guardar. Comprueba los permisos de la carpeta mods.	Não foi possível salvar. Verifique as permissões da pasta mods.
+The warrior library is full.	La biblioteca de guerreros está llena.	A biblioteca de guerreiros está cheia.
+Saved to the mods folder. Reload the library to see the warrior.	Se guardó en la carpeta mods. Recarga la biblioteca para ver el guerrero.	Salvo na pasta mods. Recarregue a biblioteca para ver o guerreiro.
+Could not save the warrior. Check the mods folder and any imported shapes.	No se pudo guardar el guerrero. Revisa la carpeta mods y las formas importadas.	Não foi possível salvar o guerreiro. Verifique a pasta mods e as formas importadas.
+Its own colours again!	Se han restaurado sus colores originales.	Suas cores originais foram restauradas.
+Keep them before you go?	¿Quieres guardar antes de salir?	Deseja salvar antes de sair?
+Ki & speed boost	Aumento de ki y velocidad	Aumento de ki e velocidade
+Ki restored. 20,000 is one bar.	Ki recuperado. 20.000 equivale a una barra.	Ki recuperado. 20.000 equivale a uma barra.
+Layered on top! Mix and match, heh heh.	Capa añadida. Puedes combinarla con otras piezas.	Camada adicionada. Você pode combiná-la com outras partes.
+Left and right: a bigger or smaller head!	Usa izquierda y derecha para ajustar el tamaño de la cabeza.	Use esquerda e direita para ajustar o tamanho da cabeça.
+Left and right: a broader chest, or a leaner one.	Usa izquierda y derecha para ajustar el volumen del torso.	Use esquerda e direita para ajustar o volume do torso.
+Left and right: skinny arms or huge ones!	Usa izquierda y derecha para ajustar el volumen de los brazos.	Use esquerda e direita para ajustar o volume dos braços.
+Left and right: the feet's size.	Usa izquierda y derecha para ajustar el tamaño de los pies.	Use esquerda e direita para ajustar o tamanho dos pés.
+Left and right: the hands' size. Big fists hit hard!	Usa izquierda y derecha para ajustar el tamaño de las manos.	Use esquerda e direita para ajustar o tamanho das mãos.
+Left and right: the legs' build. Never skip leg day!	Usa izquierda y derecha para ajustar el volumen de las piernas.	Use esquerda e direita para ajustar o volume das pernas.
+Left and right: wilder hair, or tamer!	Usa izquierda y derecha para ajustar el tamaño del cabello.	Use esquerda e direita para ajustar o tamanho do cabelo.
+Locked! Surprises leave this one alone.	Pieza bloqueada. Los cambios aleatorios no la modificarán.	Parte bloqueada. As alterações aleatórias não a modificarão.
+Looking sharp!	¡Aspecto actualizado!	Aparência atualizada!
+Magic wand: area's colour	Varita: color de la zona	Varinha: cor da área
+Make another warrior first: its look is what this costume wears!	Crea otro luchador primero para usar su aspecto en este traje.	Crie outro guerreiro primeiro para usar sua aparência neste traje.
+Make another warrior first: that one is the form it turns into!	Crea otro luchador primero para usarlo como transformación.	Crie outro guerreiro primeiro para usá-lo como transformação.
+Mouse drawing! Select goes back to the pad.	Pintura con ratón. Select vuelve al mando.	Pintura com mouse. Select volta ao controle.
+Mouse drawing: left button uses the tool, right takes a colour, the wheel picks colours.	Ratón: botón izquierdo aplica, derecho toma un color y rueda cambia de color.	Mouse: botão esquerdo aplica, direito captura uma cor e roda muda a cor.
+Mouse: drag, wheel to size	Ratón: arrastrar, rueda para el tamaño	Mouse: arrastar, roda para o tamanho
+Move (stick: gently)	Mover (palanca: ajuste fino)	Mover (analógico: ajuste fino)
+Move it, size it, turn it, then put it on! It takes the texture's own colours.	Ajusta la posición, el tamaño y el giro. Se usarán los colores de la textura.	Ajuste a posição, o tamanho e a rotação. Serão usadas as cores da textura.
+Name your technique! Shout it loud! (Leave it empty for its own name.)	Escribe el nombre de la técnica. Déjalo vacío para conservar el original.	Digite o nome da técnica. Deixe vazio para manter o original.
+New colour (any)	Nuevo color (libre)	Nova cor (livre)
+No guessing! Cross: the real character select. Circle: a test fight, health bar and all.	X abre el selector real. Círculo inicia un combate de prueba.	X abre a seleção real. Círculo inicia um combate de teste.
+Not a scratch, ever. Show-off!	El traje no mostrará daños.	O traje não mostrará danos.
+Nothing here yet!	Aún no hay contenido.	Ainda não há conteúdo.
+Off (one outfit)	Desactivado (un traje)	Desativado (um traje)
+On (four outfits)	Activado (cuatro trajes)	Ativado (quatro trajes)
+Off to the Other Other World with you!	Luchador eliminado.	Guerreiro excluído.
+One part only? It gets colours of its own, heh heh!	Aplica colores independientes a una sola pieza.	Aplique cores independentes a uma única parte.
+Only this piece of the layer is kept! Mark more with Circle to keep them too.	Se conserva solo esta pieza. Marca otras con Círculo para conservarlas también.	Somente esta parte é mantida. Marque outras com Círculo para mantê-las também.
+Ooh, a portrait of your own! Very artistic.	Retrato personalizado aplicado.	Retrato personalizado aplicado.
+Overpowered! Your opponents will not be happy.	Esta configuración es extremadamente potente.	Esta configuração é extremamente poderosa.
+Pad drawing: the D-pad or stick moves, Cross paints.	Mando: cruceta o palanca para mover y X para pintar.	Controle: direcional ou analógico para mover e X para pintar.
+Painting your warrior... don't smudge it!	Aplicando los colores del luchador...	Aplicando as cores do guerreiro...
+Parts in one group are one surface; a line is drawn where groups meet.	Las piezas de un grupo forman una superficie. Se marca el límite entre grupos.	As partes de um grupo formam uma superfície. O limite entre grupos é marcado.
+Patch holes (EXPERIMENTAL): OFF	Rellenar huecos (experimental): NO	Preencher buracos (experimental): NÃO
+Patch holes (EXPERIMENTAL): ON	Rellenar huecos (experimental): SÍ	Preencher buracos (experimental): SIM
+Photo gone: the health bar gets the HUD face fighter's again.	Foto retirada. El HUD vuelve a usar el retrato del luchador.	Foto removida. O HUD volta a usar o retrato do guerreiro.
+Pick a part, then give its shadow a colour of your own, or the same shading as another part!	Selecciona una pieza y elige su color de sombra o copia el sombreado de otra.	Selecione uma parte e escolha sua cor de sombra ou copie o sombreamento de outra.
+Pick a texture of your warrior, then the colour to change on it!	Selecciona una textura y después el color que quieras cambiar.	Selecione uma textura e depois a cor que deseja mudar.
+Pick a texture: its shaders show on the right. Left and right give its shadow a colour of your own!	Selecciona una textura. Usa izquierda y derecha para cambiar el color de su sombra.	Selecione uma textura. Use esquerda e direita para mudar a cor de sua sombra.
+Pick a warrior from any world, heh heh!	Elige el luchador que quieras usar.	Escolha o guerreiro que deseja usar.
+Pick one piece to copy - a whole part can't be copied!	Selecciona una pieza concreta para copiarla.	Selecione uma parte específica para copiá-la.
+Point at a colour and press Cross! Circle paints the whole texture.	Selecciona un color con X. Círculo pinta la textura completa.	Selecione uma cor com X. Círculo pinta a textura inteira.
+Pose your warrior's stance: turn the arms, legs, head... It still breathes!	Ajusta la postura de brazos, piernas y cabeza conservando la animación de respiración.	Ajuste a pose dos braços, pernas e cabeça mantendo a animação de respiração.
+Power up, or return to base form. Give the transformed warrior a return form to change back.	Configura las transformaciones y una forma de regreso para volver a la base.	Configure as transformações e uma forma de retorno para voltar à base.
+Putting your warrior together... hold still!	Preparando el luchador...	Preparando o guerreiro...
+Resets every part, size and layer to the body's default.	Restablece todas las piezas, los tamaños y las capas del cuerpo.	Restaura todas as partes, tamanhos e camadas do corpo.
+Save the warrior first, then crop its face.	Guarda el luchador antes de recortar su rostro.	Salve o guerreiro antes de recortar seu rosto.
+Save the warrior first, then see it for real!	Guarda el luchador antes de probarlo.	Salve o guerreiro antes de testá-lo.
+Save the warrior first, then take its photo.	Guarda el luchador antes de tomar una foto.	Salve o guerreiro antes de tirar uma foto.
+Saved! Your warrior is ready to fight.	Luchador guardado y listo para combatir.	Guerreiro salvo e pronto para lutar.
+Saving your warrior... hold still!	Guardando el luchador...	Salvando o guerreiro...
+Sculpt every piece of your warrior: stretch it, move it or hide it.	Esculpe cada pieza: cambia su tamaño, muévela u ocúltala.	Esculpa cada parte: mude seu tamanho, mova-a ou oculte-a.
+Send this warrior away?	¿Eliminar este luchador?	Excluir este guerreiro?
+Shadow colours by part or by texture (L1 / R1 to switch on that screen).	Colores de sombra por pieza o textura. L1 y R1 cambian la vista.	Cores de sombra por parte ou textura. L1 e R1 mudam a visualização.
+Sixteen textures with shading of their own is the most!	Puedes personalizar el sombreado de hasta 16 texturas.	Você pode personalizar o sombreamento de até 16 texturas.
+Slide it around! Your warrior changes as you go.	Ajusta su posición y comprueba el resultado en la vista previa.	Ajuste sua posição e confira o resultado na prévia.
+Smile! Frame its face, then snap. Heh heh!	Encuadra el rostro y toma la foto.	Enquadre o rosto e tire a foto.
+Snap! That little face is on the grids now.	Foto aplicada al icono del selector.	Foto aplicada ao ícone da seleção.
+Start editing Costume 2?	¿Empezar a editar el traje 2?	Começar a editar o traje 2?
+Stretch, hide or move pieces	Escalar, ocultar o mover piezas	Redimensionar, ocultar ou mover partes
+Strike a pose! Frame the whole warrior, then snap.	Encuadra al luchador completo y toma la foto.	Enquadre o guerreiro inteiro e tire a foto.
+Stronger punches, kicks and ki blasts while it lasts.	Potencia los golpes y las ráfagas de ki mientras dura.	Fortalece os golpes e as rajadas de ki enquanto durar.
+Surprise me!	¡Sorpréndeme!	Surpreenda-me!
+T-pose (a clear look at the face)	Pose en T (vista clara del rostro)	Pose em T (visão clara do rosto)
+Ta-daa! Heh heh, a one of a kind warrior!	¡Tu luchador personalizado está listo!	Seu guerreiro personalizado está pronto!
+Take it off (a picture on)	Retirar imagen aplicada	Remover imagem aplicada
+Texture, then the tools below	Elige una textura y usa las herramientas	Escolha uma textura e use as ferramentas
+That part has colours of its own now!	Esta pieza ya tiene colores independientes.	Esta parte agora tem cores independentes.
+That technique's numbers could not be read.	No se pudieron leer los parámetros de la técnica.	Não foi possível ler os parâmetros da técnica.
+The body's own	Propio del cuerpo	Próprio do corpo
+The fighters' own	Propio del luchador	Próprio do guerreiro
+The game's	Original del juego	Original do jogo
+The game's own	Original del juego	Original do jogo
+The game's own shading	Sombreado original del juego	Sombreamento original do jogo
+The glow of a transformed warrior: none, soft, bright, blazing.	Intensidad del brillo: ninguno, suave, intenso o máximo.	Intensidade do brilho: nenhum, suave, intenso ou máximo.
+The glow transformed fighters have, like Super Saiyans. Left and right to change it.	Brillo de transformación. Usa izquierda y derecha para ajustarlo.	Brilho de transformação. Use esquerda e direita para ajustá-lo.
+The ki it takes. 20,000 is one bar of ki.	Coste de ki. 20.000 equivale a una barra.	Custo de ki. 20.000 equivale a uma barra.
+The other side posed the same, mirrored.	El otro lado usa la misma postura reflejada.	O outro lado usa a mesma pose espelhada.
+Thirty-two edits is the most a warrior can hold!	Cada luchador admite hasta 32 ediciones.	Cada guerreiro aceita até 32 edições.
+This costume starts again from Costume 1's look.	Este traje vuelve al aspecto del traje 1.	Este traje volta à aparência do traje 1.
+This part's own colours  (Cross: shared again)	Colores independientes (X: volver a compartir)	Cores independentes (X: voltar a compartilhar)
+Torn and battered: a real fight happened here!	Aspecto con ropa rota y daños de combate.	Aparência com roupa rasgada e danos de combate.
+Turn Costumes on first: then each costume gets its own look!	Activa los trajes para dar a cada uno su propio aspecto.	Ative os trajes para dar a cada um sua própria aparência.
+Turn costumes off?	¿Desactivar los trajes?	Desativar os trajes?
+Turn the camera (right stick) to pose from the side.	Gira la cámara con la palanca derecha para ajustar la postura de perfil.	Gire a câmera com o analógico direito para ajustar a pose de perfil.
+Unlocked. Anything goes!	Pieza desbloqueada.	Parte desbloqueada.
+Very strong! Your opponents will not be happy.	Esta configuración es muy potente.	Esta configuração é muito poderosa.
+Which one? The third one is the big finisher!	Elige una técnica. La tercera es la definitiva.	Escolha uma técnica. A terceira é o supremo.
+Whose accessories? Capes, swords, halos, tails of cloth!	Elige los accesorios: capas, espadas, aureolas y otras piezas.	Escolha os acessórios: capas, espadas, auréolas e outras partes.
+Whose chest and shoulders? Armour, a gi, a bare chest...	Elige el torso y los hombros del luchador.	Escolha o torso e os ombros do guerreiro.
+Whose feet? A warrior needs good boots!	Elige los pies o las botas.	Escolha os pés ou as botas.
+Whose forearms? Wristbands, gloves' cuffs...	Elige los antebrazos y las muñequeras.	Escolha os antebraços e as munhequeiras.
+Whose grabs and throws?	Elige los agarres y los lanzamientos.	Escolha os agarrões e os arremessos.
+Whose guard, dodges and vanishes?	Elige las animaciones de defensa, evasión y teletransporte.	Escolha as animações de defesa, esquiva e teletransporte.
+Whose hands? Gloves, claws, fingers and all!	Elige las manos, los guantes o las garras.	Escolha as mãos, luvas ou garras.
+Whose health, stats and ki rates should your warrior have?	Elige el luchador del que se copiarán la vida, los atributos y la gestión de ki.	Escolha o guerreiro do qual serão copiados a vida, os atributos e a gestão de ki.
+Whose hips and thighs? Trousers, armour skirts...	Elige las caderas y los muslos.	Escolha o quadril e as coxas.
+Whose ki blasts and charge? Each technique keeps its own effects.	Elige las ráfagas y la carga de ki. Cada técnica conserva sus efectos.	Escolha as rajadas e a carga de ki. Cada técnica mantém seus efeitos.
+Whose punches and kicks look? The combos and their damage stay the same.	Cambia la apariencia de golpes y patadas sin cambiar los combos ni su daño.	Mude a aparência dos socos e chutes sem mudar os combos ou seu dano.
+Whose punches, kicks and rushes? The techniques below too, unless you swap them.	Elige el estilo de combate y sus técnicas. Puedes cambiarlas por separado.	Escolha o estilo de combate e suas técnicas. Você pode mudá-las separadamente.
+Whose shins? The bottom of the trousers or the boots' tops.	Elige la parte inferior de las piernas.	Escolha a parte inferior das pernas.
+Whose technique should your warrior learn?	Elige la técnica que aprenderá tu luchador.	Escolha a técnica que seu guerreiro aprenderá.
+Whose upper arms? Sleeves or muscles!	Elige los brazos y las mangas.	Escolha os braços e as mangas.
+Whose waist? The belt or sash.	Elige la cintura, el cinturón o la faja.	Escolha a cintura, o cinto ou a faixa.
+Whose way of moving? Walking, dashing, jumping, flying up and down.	Elige las animaciones de desplazamiento, salto y vuelo.	Escolha as animações de deslocamento, salto e voo.
+Whose way of throwing ki blasts? Only the motion, not the blasts themselves.	Cambia solo la animación de disparo de ki.	Mude somente a animação de disparo de ki.
+Yes, start it	Sí, empezar	Sim, começar
+Yes: using it also puts your warrior into Max Power mode!	Sí. La habilidad también activa el modo de máximo poder.	Sim. A habilidade também ativa o modo de poder máximo.
+You have changes that are not saved!	Tienes cambios sin guardar.	Você tem alterações não salvas.
+Body: 	Cuerpo: 	Corpo: 
+Moves: 	Técnicas: 	Técnicas: 
+Ultimate: 	Definitiva: 	Supremo: 
+Title: 	Título: 	Título: 
+  (a giant!)	  (¡un gigante!)	  (um gigante!)
+ (%s aura)	 (aura %s)	 (aura %s)
+ (layer)	 (capa)	 (camada)
+ (own)	 (propio)	 (próprio)
+ (you)	 (tú)	 (você)
+ - rush	 - acometida	 - investida
+ - won't fit	 - incompatible	 - incompatível
+ A large model.	 Modelo grande.	 Modelo grande.
+%+d deg	%+d grados	%+d graus
+%.30s TURNED OFF (SAME FIGHTER)	%.30s DESACTIVADO (MISMO LUCHADOR)	%.30s DESATIVADO (MESMO GUERREIRO)
+%.40s IS BACK (OFF)	%.40s RESTAURADO (DESACTIVADO)	%.40s RESTAURADO (DESATIVADO)
+%d COSTUME	%d TRAJE	%d TRAJE
+%d COSTUMES	%d TRAJES	%d TRAJES
+%d FIGHTERS INSIDE	%d LUCHADORES INCLUIDOS	%d GUERREIROS INCLUÍDOS
+%d OF %d FILES	%d DE %d ARCHIVOS	%d DE %d ARQUIVOS
+%d bones posed	%d huesos ajustados	%d ossos ajustados
+%d custom part	%d pieza propia	%d parte própria
+%d custom parts	%d piezas propias	%d partes próprias
+%d deg/s	%d grados/s	%d graus/s
+%d hidden	%d ocultos	%d ocultos
+%d painted	%d colores pintados	%d cores pintadas
+%d pieces edited	%d piezas editadas	%d partes editadas
+%d pieces edited, patched	%d piezas editadas, huecos cerrados	%d partes editadas, buracos fechados
+%d pts	%d puntos	%d pontos
+%d stat changed	%d atributo modificado	%d atributo alterado
+%d stats changed	%d atributos modificados	%d atributos alterados
+%d stock	%d reserva	%d reserva
+%d stocks	%d reservas	%d reservas
+%d%%  (locked)	%d%%  (bloqueado)	%d%%  (bloqueado)
+%d.%d bars	%d.%d barras	%d.%d barras
+%s  (locked)	%s  (bloqueado)	%s  (bloqueado)
+%s  (strength %d%%)	%s  (intensidad %d%%)	%s  (intensidade %d%%)
+%s (own colour)	%s (color propio)	%s (cor própria)
+%s WITH %.24s: %.30s	%s CON %.24s: %.30s	%s COM %.24s: %.30s
+%s! Good choice!	¡%s! ¡Buena elección!	%s! Boa escolha!
+%s%d.%d bars	%s%d.%d barras	%s%d.%d barras
+%s, %d STOCK%s: %.40s	%s, %d RESERVA%s: %.40s	%s, %d RESERVA%s: %.40s
+%s, in %s! Fire it in a fight to see it.	¡%s en %s! Úsalo en combate para verlo.	%s em %s! Use em combate para ver.
+%s, in its %s.	%s, con su %s.	%s, com sua %s.
+(Cross to write one)	(X para escribir)	(X para escrever)
+(a warrior that is gone)	(luchador no disponible)	(guerreiro indisponível)
+(none)	(ninguno)	(nenhum)
+(save first)	(guarda primero)	(salve primeiro)
+(saved in its mod.txt)	(guardado en su mod.txt)	(salvo no seu mod.txt)
+(seen once the warrior is made)	(visible al generar el luchador)	(visível ao gerar o guerreiro)
++ Builds without errors	+ Se genera sin errores	+ Gerado sem erros
++ Drawings, photos and costumes included	+ Incluye dibujos, fotos y trajes	+ Inclui desenhos, fotos e trajes
+, %s & more	, %s y más	, %s e mais
+- (CROSS: PICK ONE)	- (X: ELEGIR)	- (X: ESCOLHER)
+- (EDIT DETAILS TO PICK ONE)	- (ELIGE UNO EN EDITAR DETALLES)	- (ESCOLHA EM EDITAR DETALHES)
+- It does not build yet: fix it first	- No se puede generar: corrígelo primero	- Não pode ser gerado: corrija primeiro
+. A large model.	. Modelo grande.	. Modelo grande.
+0 STOCKS	0 RESERVAS	0 RESERVAS
+1 STOCK	1 RESERVA	1 RESERVA
+2 STOCKS	2 RESERVAS	2 RESERVAS
+3 STOCKS	3 RESERVAS	3 RESERVAS
+4 STOCKS	4 RESERVAS	4 RESERVAS
+5 STOCKS	5 RESERVAS	5 RESERVAS
+6 STOCKS	6 RESERVAS	6 RESERVAS
+7 STOCKS	7 RESERVAS	7 RESERVAS
+: back to the mod's own	: restaurar imagen del mod	: restaurar imagem do mod
+: move	: mover	: mover
+: size, width or height	: tamaño, anchura o altura	: tamanho, largura ou altura
+: smaller / bigger	: reducir / ampliar	: reduzir / ampliar
+: use another picture (PNG or BMP)	: usar otra imagen (PNG o BMP)	: usar outra imagem (PNG ou BMP)
+< %s only >  (Cross: its own colours)	< Sólo %s >  (X: colores propios)	< Apenas %s >  (X: cores próprias)
+< NEW FIGHTER >	< NUEVO LUCHADOR >	< NOVO GUERREIRO >
+< REPLACE >	< REEMPLAZAR >	< SUBSTITUIR >
+A %s aura! Power up in a fight to see it.	¡Aura %s! Carga ki en combate para verla.	Aura %s! Carregue ki em combate para ver.
+A BATCH OF MODS	PAQUETE DE MODS	PACOTE DE MODS
+A FILE IS DAMAGED (NOT A REAL PAK)	ARCHIVO DAÑADO (PAK NO VÁLIDO)	ARQUIVO DANIFICADO (PAK INVÁLIDO)
+A FILE IS EMPTY	HAY UN ARCHIVO VACÍO	HÁ UM ARQUIVO VAZIO
+A FILE IS TOO BIG FOR THE GAME	UN ARCHIVO SUPERA EL TAMAÑO ADMITIDO	UM ARQUIVO EXCEDE O TAMANHO ACEITO
+A PNG or BMP becomes the	Un PNG o BMP se convierte en el	Um PNG ou BMP se torna o
+A colour for this texture	Un color para esta textura	Uma cor para esta textura
+A face fit for the Other World Tournament!	¡Un rostro digno del Torneo del Otro Mundo!	Um rosto digno do Torneio do Outro Mundo!
+A few scuffs and dirt: still standing proud!	¡Algunos rasguños, pero sigue en pie!	Alguns arranhões, mas continua de pé!
+A fighter it doesn't name	Luchador sin identificar	Guerreiro não identificado
+A fresh one! Be the first to try him out.	¡Recién llegado! Sé el primero en probarlo.	Recém-chegado! Seja o primeiro a testar.
+A line or two about the mod, shown in the	Breve descripción del mod, visible en la	Breve descrição do mod, exibida na
+A new picture	Una imagen nueva	Uma imagem nova
+A report, all zipped up in the reports folder! Send it with what happened.	¡Informe comprimido en la carpeta reports! Envíalo junto con una descripción del fallo.	Relatório compactado na pasta reports! Envie junto com uma descrição do erro.
+ABOUT	ACERCA DE	SOBRE
+ABSORB (CELL)	ABSORBER (CELL)	ABSORVER (CELL)
+ABSORPTION	ABSORCIÓN	ABSORÇÃO
+ACCESSORIES - LAYER	ACCESORIOS - CAPA	ACESSÓRIOS - CAMADA
+ADD	AÑADIR	ADICIONAR
+ADD ALL INSIDE	AÑADIR TODO EL CONTENIDO	ADICIONAR TODO O CONTEÚDO
+ADD EVERY FIGHTER	AÑADIR TODOS LOS LUCHADORES	ADICIONAR TODOS OS GUERREIROS
+ADD ITS FOLDER	AÑADIR SU CARPETA	ADICIONAR SUA PASTA
+ADD MODS	AÑADIR MODS	ADICIONAR MODS
+ADD MODS...	AÑADIR MODS...	ADICIONAR MODS...
+ADD THIS ARCHIVE	AÑADIR ESTE ARCHIVO	ADICIONAR ESTE ARQUIVO
+ADD THIS MOD	AÑADIR ESTE MOD	ADICIONAR ESTE MOD
+ADDED %d MOD	%d MOD AÑADIDO	%d MOD ADICIONADO
+ADDED %d MODS	%d MODS AÑADIDOS	%d MODS ADICIONADOS
+ADDED %d, SKIPPED %d ALREADY IN THE LIBRARY	%d AÑADIDOS, %d YA ESTABAN EN LA BIBLIOTECA	%d ADICIONADOS, %d JÁ ESTAVAM NA BIBLIOTECA
+ADDED. NOW PICK WHICH FIGHTER IT IS	AÑADIDO. ELIGE SU LUCHADOR	ADICIONADO. ESCOLHA SEU GUERREIRO
+ADDING MODS...	AÑADIENDO MODS...	ADICIONANDO MODS...
+ADVANCED	AVANZADO	AVANÇADO
+ALL	TODOS	TODOS
+ALL MODS OFF	TODOS LOS MODS DESACTIVADOS	TODOS OS MODS DESATIVADOS
+ALL MODS ON	TODOS LOS MODS ACTIVADOS	TODOS OS MODS ATIVADOS
+ALL ON, EXCEPT %d (SAME FIGHTER AS ANOTHER)	TODOS ACTIVADOS, SALVO %d (MISMO LUCHADOR)	TODOS ATIVADOS, EXCETO %d (MESMO GUERREIRO)
+ALREADY IN THE LIBRARY	YA ESTÁ EN LA BIBLIOTECA	JÁ ESTÁ NA BIBLIOTECA
+ANIMS	ANIMACIONES	ANIMAÇÕES
+ANOTHER MOD IS USED FOR THIS FIGHTER	OTRO MOD OCUPA ESTE LUCHADOR	OUTRO MOD OCUPA ESTE GUERREIRO
+AS ITS FILE HAS THEM	COMO EN SU ARCHIVO ORIGINAL	COMO NO SEU ARQUIVO ORIGINAL
+AUTHOR	AUTOR	AUTOR
+AUTOMATIC	AUTOMÁTICO	AUTOMÁTICO
+Add another fighter's part on top, like a second hairstyle or a scouter. Cross: choose the fighter. Left and right: choose the part.	Añade una pieza de otro luchador encima, como otro peinado o un rastreador. X: elegir luchador. Izquierda/derecha: elegir pieza.	Adicione por cima uma parte de outro guerreiro, como outro cabelo ou um rastreador. X: escolher guerreiro. Esquerda/direita: escolher parte.
+Adjust	Ajustar	Ajustar
+Advanced	Avanzado	Avançado
+All original	Todo original	Tudo original
+All parts	Todas las piezas	Todas as partes
+All stats reset to default.	Atributos originales restaurados.	Atributos originais restaurados.
+Another of its pictures	Otra de sus imágenes	Outra de suas imagens
+Another outfit: wear the look of another warrior you made. Left and right to choose.	Otro traje: usa la apariencia de otro luchador que creaste. Izquierda/derecha para elegir.	Outro traje: use a aparência de outro guerreiro que criou. Esquerda/direita para escolher.
+Any colour	Cualquier color	Qualquer cor
+As it was	Como estaba	Como estava
+Attack boost	Aumento de ataque	Aumento de ataque
+Aura colour	Color del aura	Cor da aura
+Auto	Automático	Automático
+Automatic	Automático	Automático
+Axis	Eje	Eixo
+BACK TO BASE	FORMA BASE	FORMA BASE
+BACK TO THE ORIGINAL FORMS	RESTAURAR TRANSFORMACIONES	RESTAURAR TRANSFORMAÇÕES
+BACK TO THE ORIGINAL FUSIONS	RESTAURAR FUSIONES	RESTAURAR FUSÕES
+BASED ON	BASADO EN	BASEADO EM
+BASED ON WHICH FIGHTER?	¿EN QUÉ LUCHADOR SE BASA?	EM QUAL GUERREIRO SE BASEIA?
+BASED ON:	BASADO EN:	BASEADO EM:
+BLAST 1	HABILIDAD	HABILIDADE
+BLAST 2	SUPERATAQUE	SUPERATAQUE
+BLASTS	RÁFAGAS	RAJADAS
+BUILD	GENERAR	GERAR
+BY	POR	POR
+BY PART	POR PIEZA	POR PARTE
+BY TEXTURE	POR TEXTURA	POR TEXTURA
+BY THE KIND	POR TIPO	POR TIPO
+BY:	POR:	POR:
+Back on.	Activado de nuevo.	Ativado novamente.
+Back to as it was	Restaurar estado anterior	Restaurar estado anterior
+Back to base form	Volver a la forma base	Voltar à forma base
+Back to the list	Volver a la lista	Voltar à lista
+Based on %.60s	Basado en %.60s	Baseado em %.60s
+Battle-torn	Dañado en combate	Danificado em combate
+Beaten up the way the fighters are on the disc.	Daño de combate original de la ISO.	Danos de batalha originais da ISO.
+Belt	Cinturón	Cinto
+Big brush.	Pincel grande.	Pincel grande.
+Bio:	Biografía:	Biografia:
+Black	Negro	Preto
+Blast 1	Habilidad	Habilidade
+Blast 2	Superataque	Superataque
+Blast boost	Aumento de superataque	Aumento de superataque
+Blue	Azul	Azul
+Body: %s	Cuerpo: %s	Corpo: %s
+Bone	Hueso	Osso
+Boosts last for the duration.	Los aumentos duran el tiempo indicado.	Os aumentos duram o tempo indicado.
+Boots	Botas	Botas
+Brightness	Brillo	Brilho
+Brush size	Tamaño del pincel	Tamanho do pincel
+Building from your game...	Generando desde tu juego...	Gerando a partir do seu jogo...
+Built from your own copy of the game: only the recipe is downloaded.	Se genera desde tu copia del juego: sólo se descarga la receta.	Gerado a partir da sua cópia do jogo: apenas a receita é baixada.
+By part	Por pieza	Por parte
+CAN'T READ THAT PICTURE (USE PNG OR BMP)	NO SE PUEDE LEER LA IMAGEN (USA PNG O BMP)	NÃO FOI POSSÍVEL LER A IMAGEM (USE PNG OU BMP)
+CAPS	MAYÚSCULAS	MAIÚSCULAS
+CAREFUL: %.50s	ATENCIÓN: %.50s	ATENÇÃO: %.50s
+CHANGE	CAMBIAR	ALTERAR
+CHARACTER MOD FOUND	MOD DE PERSONAJE ENCONTRADO	MOD DE PERSONAGEM ENCONTRADO
+CHEST - LAYER	PECHO - CAPA	PEITO - CAMADA
+CHOICES	OPCIONES	OPÇÕES
+CHOOSE A FIGHTER	ELIGE UN LUCHADOR	ESCOLHA UM GUERREIRO
+CHOOSE ITS ICON	ELIGE SU ICONO	ESCOLHA SEU ÍCONE
+CLEAR	VACIAR	LIMPAR
+CLOSE	CERRAR	FECHAR
+CLOTHES	ROPA	ROUPA
+COMMUNITY WARRIORS / %s	LUCHADORES DE LA COMUNIDAD / %s	GUERREIROS DA COMUNIDADE / %s
+COMMUNITY WARRIORS / DOWNLOADS	LUCHADORES DE LA COMUNIDAD / DESCARGAS	GUERREIROS DA COMUNIDADE / DOWNLOADS
+COMMUNITY WARRIORS / UPLOAD	LUCHADORES DE LA COMUNIDAD / PUBLICAR	GUERREIROS DA COMUNIDADE / PUBLICAR
+CONTROLS - MOUSE	CONTROLES - RATÓN	CONTROLES - MOUSE
+CONTROLS - PAD	CONTROLES - MANDO	CONTROLES - CONTROLE
+CONTROLS - PLACING A PICTURE	CONTROLES - COLOCAR IMAGEN	CONTROLES - POSICIONAR IMAGEM
+COSTUME	TRAJE	TRAJE
+COSTUME: < %d >	TRAJE: < %d >	TRAJE: < %d >
+COULD NOT COPY THAT FOLDER	NO SE PUDO COPIAR LA CARPETA	NÃO FOI POSSÍVEL COPIAR A PASTA
+COULD NOT MOVE IT BACK	NO SE PUDO RESTAURAR	NÃO FOI POSSÍVEL RESTAURAR
+COULD NOT MOVE IT: IS A FILE OF IT OPEN?	NO SE PUDO MOVER: ¿HAY UN ARCHIVO ABIERTO?	NÃO FOI POSSÍVEL MOVER: HÁ UM ARQUIVO ABERTO?
+COULDN'T SAVE THE PORTRAIT	NO SE PUDO GUARDAR EL RETRATO	NÃO FOI POSSÍVEL SALVAR O RETRATO
+CROSS: PICK ONE	X: ELEGIR	X: ESCOLHER
+CUSTOM	PERSONALIZADO	PERSONALIZADO
+Change	Cambiar	Alterar
+Change it	Cambiarlo	Alterar
+Character select	Selector de personajes	Seleção de personagens
+Character select / Test fight	Selector / Combate de prueba	Seleção / Combate de teste
+Circle on the Library moves a mod here.	Círculo en la biblioteca mueve aquí un mod.	Círculo na biblioteca move um mod para cá.
+Colour %d - %s	Color %d - %s	Cor %d - %s
+Colour under the cursor:	Color bajo el cursor:	Cor sob o cursor:
+Colours %d / %d	Colores %d / %d	Cores %d / %d
+Contrast	Contraste	Contraste
+Contrast %d%%  (L1 / R1)	Contraste %d%%  (L1 / R1)	Contraste %d%%  (L1 / R1)
+Cool	Frío	Frio
+Copy of piece %d	Copia de la pieza %d	Cópia da parte %d
+Copy of strand %d.%d	Copia del mechón %d.%d	Cópia da mecha %d.%d
+Cost	Coste	Custo
+Cost  %d stock	Coste  %d reserva	Custo  %d reserva
+Cost  %d stocks	Coste  %d reservas	Custo  %d reservas
+Costume	Traje	Traje
+Costume %d	Traje %d	Traje %d
+Costume %d of 4	Traje %d de 4	Traje %d de 4
+Costumes 2 to 4 go when you save. Costume 1 stays.	Al guardar se quitan los trajes 2 a 4. Se conserva el traje 1.	Ao salvar, os trajes 2 a 4 são removidos. O traje 1 é mantido.
+Created by %s	Creado por %s	Criado por %s
+Crop	Recortar	Recortar
+Cropped	Recortado	Recortado
+Cross on a form: edit it	X en una forma: editar	X em uma forma: editar
+Cross on a fusion: edit it	X en una fusión: editar	X em uma fusão: editar
+Cross puts it back in the library,	X lo devuelve a la biblioteca,	X devolve à biblioteca,
+Cross: choose from its techniques	X: elegir entre sus técnicas	X: escolher entre suas técnicas
+Cross: the colour the shadow shows. It falls where the game puts it.	X: color de la sombra. Su posición la determina el juego.	X: cor da sombra. Sua posição é determinada pelo jogo.
+Custom Characters	Personajes propios	Personagens próprios
+Cyan	Cian	Ciano
+D-pad: move the square	Cruceta: mover el recuadro	Direcional: mover o quadro
+DONE	LISTO	PRONTO
+DOWN + R3	ABAJO + R3	BAIXO + R3
+DOWNLOADING	DESCARGANDO	BAIXANDO
+Damage for its cost: %d%% of the original	Daño según su coste: %d%% del original	Dano pelo custo: %d%% do original
+Dark 	Oscuro 	Escuro 
+Dark grey	Gris oscuro	Cinza escuro
+Deep	Profundo	Profundo
+Default (%s)	Original (%s)	Original (%s)
+Default costume	Traje original	Traje original
+Default damage	Daño original	Dano original
+Default pose	Postura original	Postura original
+Defense boost	Aumento de defensa	Aumento de defesa
+Details	Detalles	Detalhes
+Done	Listo	Pronto
+Dot	Punto	Ponto
+Downloads %d    Likes %d	Descargas %d    Me gusta %d	Downloads %d    Curtidas %d
+Downloads %d    Likes %d%s    Uploaded %s    Version %d	Descargas %d    Me gusta %d%s    Publicado %s    Versión %d	Downloads %d    Curtidas %d%s    Publicado %s    Versão %d
+Drag the dots on your warrior.	Arrastra los puntos sobre tu luchador.	Arraste os pontos sobre seu guerreiro.
+Draw on it	Dibujar encima	Desenhar por cima
+Draw on it / use the tool	Dibujar / usar herramienta	Desenhar / usar ferramenta
+Draw with the mouse	Dibujar con el ratón	Desenhar com o mouse
+Draw with the pad	Dibujar con el mando	Desenhar com o controle
+Drawing wiped: the texture is as it was.	Dibujo borrado: textura restaurada.	Desenho apagado: textura restaurada.
+Drawing wiped: this texture is as it was.	Dibujo borrado: esta textura está restaurada.	Desenho apagado: esta textura foi restaurada.
+Drawings and photos	Dibujos y fotos	Desenhos e fotos
+Duplicate	Duplicar	Duplicar
+Duration	Duración	Duração
+EDIT DETAILS...	EDITAR DETALLES...	EDITAR DETALHES...
+EDIT MOD	EDITAR MOD	EDITAR MOD
+EDIT SLOT	EDITAR CASILLA	EDITAR ESPAÇO
+EDIT WARRIOR	EDITAR LUCHADOR	EDITAR GUERREIRO
+EDITING COSTUME %d	EDITANDO TRAJE %d	EDITANDO TRAJE %d
+EFFECTS	EFECTOS	EFEITOS
+EMPTY	VACÍO	VAZIO
+EMPTY: CROSS, THEN PICK WHAT IT TURNS INTO	VACÍO: PULSA X Y ELIGE SU TRANSFORMACIÓN	VAZIO: PRESSIONE X E ESCOLHA SUA TRANSFORMAÇÃO
+ENTER	INTRO	ENTER
+EXTRA LAYER 1	CAPA ADICIONAL 1	CAMADA ADICIONAL 1
+EXTRA LAYER 2	CAPA ADICIONAL 2	CAMADA ADICIONAL 2
+EXTRA LAYER 3	CAPA ADICIONAL 3	CAMADA ADICIONAL 3
+EXTRA LAYER 4	CAPA ADICIONAL 4	CAMADA ADICIONAL 4
+EXTRA LAYERS	CAPAS ADICIONALES	CAMADAS ADICIONAIS
+EXTRAS	EXTRAS	EXTRAS
+Each fuses with a partner who	Cada uno se fusiona con un compañero que	Cada um se funde com um parceiro que
+Edits %d / %d	Ediciones %d / %d	Edições %d / %d
+Empty: the fighter's own name	Vacío: nombre original del luchador	Vazio: nome original do guerreiro
+Everywhere it is	En todas sus ubicaciones	Em todos os locais
+Extra layer 1	Capa adicional 1	Camada adicional 1
+Extra layer 2	Capa adicional 2	Camada adicional 2
+Extra layer 3	Capa adicional 3	Camada adicional 3
+Extra layer 4	Capa adicional 4	Camada adicional 4
+Extras	Extras	Extras
+Eyebrows - %s	Cejas - %s	Sobrancelhas - %s
+Eyes - %s	Ojos - %s	Olhos - %s
+FACE - LAYER	ROSTRO - CAPA	ROSTO - CAMADA
+FEATURED	DESTACADOS	DESTAQUES
+FEET - LAYER	PIES - CAPA	PÉS - CAMADA
+FIGHTER	LUCHADOR	GUERREIRO
+FIND A MOD	BUSCAR UN MOD	BUSCAR UM MOD
+FINE-TUNE	AJUSTAR PARÁMETROS	AJUSTAR PARÂMETROS
+FOREARMS - LAYER	ANTEBRAZOS - CAPA	ANTEBRAÇOS - CAMADA
+FORM CHANGE (PURPLE)	TRANSFORMACIÓN (MORADO)	TRANSFORMAÇÃO (ROXO)
+FUSES INTO	RESULTADO DE LA FUSIÓN	RESULTADO DA FUSÃO
+FUSES WITH	SE FUSIONA CON	FUNDE-SE COM
+FUSION 1	FUSIÓN 1	FUSÃO 1
+FUSION 2	FUSIÓN 2	FUSÃO 2
+FUSION 3	FUSIÓN 3	FUSÃO 3
+FUSION DANCE	DANZA DE LA FUSIÓN	DANÇA DA FUSÃO
+FUSIONS	FUSIONES	FUSÕES
+FUSIONS BACK TO THE ORIGINAL	FUSIONES ORIGINALES RESTAURADAS	FUSÕES ORIGINAIS RESTAURADAS
+Face - %s	Rostro - %s	Rosto - %s
+Face: blink	Rostro: parpadeo	Rosto: piscar
+Face: expression %d	Rostro: expresión %d	Rosto: expressão %d
+Face: hurt	Rostro: daño	Rosto: dano
+Fan form	Forma de fans	Forma de fãs
+Faster ki charging and faster movement while it lasts.	Carga de ki y movimiento más rápidos mientras dura.	Carga de ki e movimentos mais rápidos enquanto durar.
+Fighter	Luchador	Guerreiro
+Fine brush.	Pincel fino.	Pincel fino.
+Fold pieces	Cerrar piezas	Recolher partes
+Fold section	Cerrar sección	Recolher seção
+For example: Super Saiyan 4	Por ejemplo: Super Saiyan 4	Por exemplo: Super Saiyajin 4
+From %s	De %s	De %s
+From borrowed shading	Sombreado de otro luchador	Sombreamento de outro guerreiro
+From the folder dropped on the window	De la carpeta soltada en la ventana	Da pasta solta na janela
+From the folder picked	De la carpeta elegida	Da pasta escolhida
+Full power	Poder máximo	Poder máximo
+Fusion	Fusión	Fusão
+GOKU & VEGETA DANCE	DANZA DE GOKU Y VEGETA	DANÇA DE GOKU E VEGETA
+GOT	OBTENIDO	OBTIDO
+GOTEN & TRUNKS DANCE	DANZA DE GOTEN Y TRUNKS	DANÇA DE GOTEN E TRUNKS
+GREAT APE	GRAN MONO	OZARU
+GREAT APE (NEEDS A MOON): ONLY ON MOON STAGES	GRAN MONO: SÓLO EN ESCENARIOS CON LUNA	OZARU: APENAS EM CENÁRIOS COM LUA
+GRID PREVIEW	VISTA DEL SELECTOR	PRÉVIA DA SELEÇÃO
+Glow	Brillo	Brilho
+Gold	Dorado	Dourado
+Gradient	Degradado	Gradiente
+Gradient %d  (L2 / R2)	Degradado %d  (L2 / R2)	Gradiente %d  (L2 / R2)
+Green	Verde	Verde
+HAIR - LAYER	CABELLO - CAPA	CABELO - CAMADA
+HANDS - LAYER	MANOS - CAPA	MÃOS - CAMADA
+HEAD - LAYER	CABEZA - CAPA	CABEÇA - CAMADA
+HEIGHT	ALTURA	ALTURA
+HIPS & THIGHS	CADERAS Y MUSLOS	QUADRIL E COXAS
+HIPS - LAYER	CADERAS - CAPA	QUADRIL - CAMADA
+HUD FACE PHOTO	FOTO PARA EL HUD	FOTO PARA O HUD
+Hair - %s	Cabello - %s	Cabelo - %s
+Heal	Curación	Cura
+Heal  %d%%    Ki  %d.%d bars	Curación  %d%%    Ki  %d.%d barras	Cura  %d%%    Ki  %d.%d barras
+Health restored, in percent. Below zero, it costs health.	Vida recuperada en porcentaje. Un valor negativo consume vida.	Vida recuperada em porcentagem. Um valor negativo consome vida.
+Here he comes! Hold on to your antennae!	¡Aquí viene! ¡Prepárate!	Lá vem ele! Prepare-se!
+Here he is! He's in your warriors now, ready to fight.	¡Ya está! Está entre tus luchadores, listo para combatir.	Pronto! Está entre seus guerreiros, pronto para lutar.
+Hidden by %.40s (same fighter)	Oculto por %.40s (mismo luchador)	Oculto por %.40s (mesmo guerreiro)
+Hips & thighs	Caderas y muslos	Quadril e coxas
+Hmm, it is not in the mod grid. Is it switched on in the Mod Manager?	No aparece en el selector de mods. ¿Está activado en el gestor?	Não aparece na seleção de mods. Está ativado no gerenciador?
+Hmm, something went wrong. Look at the library for why.	Ha ocurrido un fallo. Consulta el motivo en la biblioteca.	Ocorreu um erro. Consulte o motivo na biblioteca.
+Hmm, that one could not be brought here.	No se pudo importar ese luchador.	Não foi possível importar esse guerreiro.
+Hmm, the photo did not come out. Try again?	No se pudo tomar la foto. ¿Intentar de nuevo?	Não foi possível tirar a foto. Tentar novamente?
+Hmm, the upload did not work. Try again?	No se pudo publicar. ¿Intentar de nuevo?	Não foi possível publicar. Tentar novamente?
+Hmm, this warrior could not be made. Check its parts!	No se pudo generar este luchador. Revisa sus piezas.	Não foi possível gerar este guerreiro. Confira suas partes.
+Holes left open.	Los huecos permanecen abiertos.	Os buracos permanecem abertos.
+Holes patched	Huecos cerrados	Buracos fechados
+Holes patched (experimental: it can pull parts out of shape; the face is left alone). Check the model!	Huecos cerrados. Función experimental: puede deformar piezas; no modifica el rostro. Revisa el modelo.	Buracos fechados. Recurso experimental: pode deformar partes; não altera o rosto. Confira o modelo.
+How far it sends the foe flying.	Distancia a la que lanza al rival.	Distância à qual arremessa o adversário.
+How fast it flies.	Velocidad de vuelo.	Velocidade de voo.
+How hard it turns after its target. 0 flies straight.	Intensidad del seguimiento. Con 0 vuela en línea recta.	Intensidade do rastreamento. Com 0, voa em linha reta.
+How long it flies before it fades: its range.	Tiempo de vuelo antes de desaparecer: determina su alcance.	Tempo de voo antes de desaparecer: determina o alcance.
+How long the boost or the stun lasts.	Duración del aumento o del aturdimiento.	Duração do aumento ou do atordoamento.
+How many Blast stocks it uses.	Reservas de energía que consume.	Reservas de energia consumidas.
+How many ki bars the transformation costs.	Barras de ki necesarias para transformarse.	Barras de ki necessárias para se transformar.
+Huge	Enorme	Enorme
+ICON	ICONO	ÍCONE
+ICON IS AUTOMATIC AGAIN	ICONO AUTOMÁTICO RESTAURADO	ÍCONE AUTOMÁTICO RESTAURADO
+ICON ON THE GRIDS	ICONO DEL SELECTOR	ÍCONE DA SELEÇÃO
+IN SCENE	EN LA ESCENA	NA CENA
+INTO	RESULTADO	RESULTADO
+IT TURNS INTO ITSELF	SE TRANSFORMA EN SÍ MISMO	TRANSFORMA-SE EM SI MESMO
+ITS FORMS	SUS TRANSFORMACIONES	SUAS TRANSFORMAÇÕES
+ITS PORTRAIT CAN'T BE READ (SKIPPED)	NO SE PUEDE LEER SU RETRATO (OMITIDO)	NÃO FOI POSSÍVEL LER O RETRATO (IGNORADO)
+ITS SHADERS	SUS SOMBREADORES	SEUS SOMBREADORES
+It has to build first! Fix it in the editor, then upload.	Primero debe generarse. Corrígelo en el editor antes de publicarlo.	Precisa ser gerado primeiro. Corrija no editor antes de publicar.
+It leaves the Workshop. Your own warrior and the ones others got stay.	Se retira de la Workshop. Tu luchador y las copias de otros se conservan.	Será removido da Workshop. Seu guerreiro e as cópias dos outros serão mantidos.
+It's up! The whole Other World can get it now.	¡Publicado! Ya está disponible para la comunidad.	Publicado! Já está disponível para a comunidade.
+Its folder goes to mods_removed: nothing is deleted.	Su carpeta se mueve a mods_removed: no se borra.	Sua pasta é movida para mods_removed: não é apagada.
+Its own	Propio	Próprio
+Its own shading again.	Sombreado original restaurado.	Sombreamento original restaurado.
+Its power when fully charged: x1.50 is half as strong again.	Potencia con carga completa: x1.50 equivale a la potencia original más la mitad.	Potência com carga completa: x1.50 equivale à potência original mais a metade.
+Its square face on the grids,	Su icono cuadrado en el selector,	Seu ícone quadrado na seleção,
+Its techniques	Sus técnicas	Suas técnicas
+KEEP SEARCH	MANTENER BÚSQUEDA	MANTER BUSCA
+KEPT AS THEY ARE	SE CONSERVAN COMO ESTÁN	MANTIDOS COMO ESTÃO
+KIND	TIPO	TIPO
+Kaio-ken red	Rojo de Kaio-ken	Vermelho do Kaioken
+Keep it	Aplicar	Aplicar
+Keep it up	Mantenerlo elevado	Manter elevado
+Keep them	Conservar	Manter
+Kept to X	Limitado a X	Limitado ao X
+Kept to Y	Limitado a Y	Limitado ao Y
+Kept to Z	Limitado a Z	Limitado ao Z
+Ki per 1,000 damage  %d	Ki por cada 1.000 de daño  %d	Ki por 1.000 de dano  %d
+Ki restored	Ki recuperado	Ki recuperado
+L2  PAGE %d / %d  R2	L2  PÁGINA %d / %d  R2	L2  PÁGINA %d / %d  R2
+L3 undo	L3 deshacer	L3 desfazer
+L3 undo   R3 redo	L3 deshacer   R3 rehacer	L3 desfazer   R3 refazer
+LARGE PREVIEW	VISTA PREVIA GRANDE	PRÉVIA GRANDE
+LAYER ON TOP	CAPA SUPERPUESTA	CAMADA SOBREPOSTA
+LEARN A TECHNIQUE	APRENDER UNA TÉCNICA	APRENDER UMA TÉCNICA
+LEFT + HOLD R3	IZQUIERDA + MANTENER R3	ESQUERDA + SEGURAR R3
+LEFT + R3	IZQUIERDA + R3	ESQUERDA + R3
+LEGENDARY (GREEN)	LEGENDARIO (VERDE)	LENDÁRIO (VERDE)
+LESS	MENOS	MENOS
+LIBRARY	BIBLIOTECA	BIBLIOTECA
+LIBRARY MENU	MENÚ DE LA BIBLIOTECA	MENU DA BIBLIOTECA
+LIVE PREVIEW	VISTA PREVIA EN VIVO	PRÉVIA AO VIVO
+LOOKING THROUGH THE FOLDER...	EXPLORANDO LA CARPETA...	EXPLORANDO A PASTA...
+LOOKING..	BUSCANDO..	BUSCANDO..
+LOOKING...	BUSCANDO...	BUSCANDO...
+LOWER BODY	PARTE INFERIOR	PARTE INFERIOR
+Large	Grande	Grande
+Lasts  %d.%d s	Duración  %d.%d s	Duração  %d.%d s
+Layer gone.	Capa quitada.	Camada removida.
+Left and right: shaded just like another part. All the way round: its own again.	Izquierda/derecha: copiar sombreado de otra pieza. Al completar el ciclo se restaura el propio.	Esquerda/direita: copiar sombreamento de outra parte. Ao completar o ciclo, restaura o próprio.
+Left button: paint	Botón izquierdo: pintar	Botão esquerdo: pintar
+Left elbow	Codo izquierdo	Cotovelo esquerdo
+Left foot	Pie izquierdo	Pé esquerdo
+Left forearm	Antebrazo izquierdo	Antebraço esquerdo
+Left hand	Mano izquierda	Mão esquerda
+Left knee	Rodilla izquierda	Joelho esquerdo
+Left shin	Pierna izquierda	Perna esquerda
+Left thigh	Muslo izquierdo	Coxa esquerda
+Left upper arm	Brazo izquierdo	Braço esquerdo
+Library under what it replaces	Biblioteca según el luchador reemplazado	Biblioteca pelo guerreiro substituído
+Light grey	Gris claro	Cinza claro
+Like	Me gusta	Curtir
+Like %.60s	Como %.60s	Como %.60s
+Like the whole warrior	Como el luchador completo	Como o guerreiro inteiro
+Lime	Verde lima	Verde-lima
+List	Lista	Lista
+Lock	Bloquear	Bloquear
+Looks like %s	Apariencia de %s	Aparência de %s
+MACHINE MERGE (PILAF)	UNIÓN MECÁNICA (PILAF)	UNIÃO MECÂNICA (PILAF)
+MAKES ITS OWN MOON	CREA SU PROPIA LUNA	CRIA SUA PRÓPRIA LUA
+MOD	MOD	MOD
+MOD FIGHTERS	LUCHADORES DE MODS	GUERREIROS DE MODS
+MOD GRID	SELECTOR DE MODS	SELEÇÃO DE MODS
+MOD GRID ORDER	ORDEN DEL SELECTOR DE MODS	ORDEM DA SELEÇÃO DE MODS
+MODS FOLDER RELOADED	CARPETA DE MODS RECARGADA	PASTA DE MODS RECARREGADA
+MOST DOWNLOADED	MÁS DESCARGADOS	MAIS BAIXADOS
+MOST RECENT	MÁS RECIENTES	MAIS RECENTES
+MOVE AND SIZE IT, THEN PRESS CROSS TO SAVE	MUÉVELO Y AJUSTA EL TAMAÑO; X PARA GUARDAR	MOVA E AJUSTE O TAMANHO; X PARA SALVAR
+MOVE LEFT / RIGHT	MOVER IZQUIERDA / DERECHA	MOVER PARA ESQUERDA / DIREITA
+MUSCLE UP (WHITE)	AUMENTO MUSCULAR (BLANCO)	AUMENTO MUSCULAR (BRANCO)
+MY UPLOADS	MIS PUBLICACIONES	MINHAS PUBLICAÇÕES
+MY WARRIORS	MIS LUCHADORES	MEUS GUERREIROS
+Make one in the Mod Manager	Crea uno en el gestor de mods	Crie um no gerenciador de mods
+Max Power	Poder máximo	Poder máximo
+Medium	Mediano	Médio
+Medium brush.	Pincel mediano.	Pincel médio.
+Middle button: fill	Botón central: rellenar	Botão central: preencher
+Mirror to the other side	Reflejar al otro lado	Espelhar para o outro lado
+Mod Manager	Gestor de mods	Gerenciador de mods
+Move X	Mover X	Mover X
+Move Y	Mover Y	Mover Y
+Move Z	Mover Z	Mover Z
+Moves: %s	Técnicas: %s	Técnicas: %s
+NEEDS A MOON	NECESITA LUNA	PRECISA DE LUA
+NEW	NUEVO	NOVO
+NEW FIGHTER	NUEVO LUCHADOR	NOVO GUERREIRO
+NEW FIGHTERS	NUEVOS LUCHADORES	NOVOS GUERREIROS
+NO CHARACTER MODS FOUND THERE	NO SE ENCONTRARON MODS DE PERSONAJES	NENHUM MOD DE PERSONAGEM ENCONTRADO
+NO COLOURS FOUND	NO SE ENCONTRARON COLORES	NENHUMA COR ENCONTRADA
+NO MODS YET	AÚN NO HAY MODS	AINDA NÃO HÁ MODS
+NO NEW FIGHTERS YET	AÚN NO HAY NUEVOS LUCHADORES	AINDA NÃO HÁ NOVOS GUERREIROS
+NO PARTNER SET: IT CAN NEVER FUSE	SIN COMPAÑERO: NO PODRÁ FUSIONARSE	SEM PARCEIRO: NÃO PODERÁ SE FUNDIR
+NO PICTURE YET	AÚN NO HAY IMAGEN	AINDA NÃO HÁ IMAGEM
+NO PICTURE YET: PRESS SQUARE TO PICK A PNG	SIN IMAGEN: CUADRADO PARA ELEGIR UN PNG	SEM IMAGEM: QUADRADO PARA ESCOLHER UM PNG
+NO PORTRAIT	SIN RETRATO	SEM RETRATO
+NO PORTRAIT YET	AÚN NO HAY RETRATO	AINDA NÃO HÁ RETRATO
+NOBODY	NADIE	NINGUÉM
+NONE (EMPTY)	NINGUNO (VACÍO)	NENHUM (VAZIO)
+NOTHING HERE	NO HAY NADA AQUÍ	NÃO HÁ NADA AQUI
+NOTHING MATCHES	SIN COINCIDENCIAS	SEM RESULTADOS
+NOTHING MATCHES THAT	SIN COINCIDENCIAS CON LA BÚSQUEDA	SEM RESULTADOS PARA A BUSCA
+NOTHING REMOVED	NO HAY MODS RETIRADOS	NENHUM MOD REMOVIDO
+Name / title	Nombre / título	Nome / título
+Name: %s	Nombre: %s	Nome: %s
+Names the font cannot show	Nombres incompatibles con la fuente	Nomes incompatíveis com a fonte
+Neck	Cuello	Pescoço
+New Warrior	Nuevo luchador	Novo guerreiro
+New fighter	Nuevo luchador	Novo guerreiro
+New fighter, like %.60s	Nuevo luchador, como %.60s	Novo guerreiro, como %.60s
+New fighter: gets a place on the mod grid	Nuevo luchador: ocupa una casilla del selector de mods	Novo guerreiro: ocupa um espaço na seleção de mods
+New fighters from mods work too:	También admite luchadores de mods:	Também aceita guerreiros de mods:
+Next colour	Siguiente color	Próxima cor
+No fighter set: pick one in Edit details	Sin luchador asignado: elige uno en Editar detalles	Sem guerreiro definido: escolha em Editar detalhes
+No folders or mod files in this folder	No hay carpetas ni mods en esta carpeta	Não há pastas nem mods nesta pasta
+No folders or pictures in this folder	No hay carpetas ni imágenes aquí	Não há pastas nem imagens aqui
+No textures to draw on.	No hay texturas sobre las que dibujar.	Não há texturas para desenhar.
+None: taken away	Ninguno: quitado	Nenhum: removido
+Not deleted: it goes to the mods_removed folder,	No se borra: se mueve a mods_removed,	Não é apagado: vai para mods_removed,
+Not now	Ahora no	Agora não
+Nothing of the game's own files is touched.	Los archivos originales del juego permanecen intactos.	Os arquivos originais do jogo permanecem intactos.
+Nothing to redo.	No hay nada para rehacer.	Não há nada para refazer.
+Nothing to undo.	No hay nada para deshacer.	Não há nada para desfazer.
+OFF	DESACTIVADO	DESATIVADO
+OFF ONLY	SÓLO DESACTIVADOS	APENAS DESATIVADOS
+OFFSET	DESPLAZAMIENTO	DESLOCAMENTO
+ON	ACTIVADO	ATIVADO
+ON FIRST	ACTIVADOS PRIMERO	ATIVADOS PRIMEIRO
+ON ONLY	SÓLO ACTIVADOS	APENAS ATIVADOS
+ON THE GRIDS	EN EL SELECTOR	NA SELEÇÃO
+ONLY THIS	SÓLO ÉSTE	APENAS ESTE
+OPEN	ABRIR	ABRIR
+OPEN A FOLDER FIRST, NOT A WHOLE DRIVE	ABRE UNA CARPETA, NO UNA UNIDAD COMPLETA	ABRA UMA PASTA, NÃO UMA UNIDADE INTEIRA
+OPEN THE MODS FOLDER ON THE PC	ABRIR CARPETA DE MODS EN EL PC	ABRIR PASTA DE MODS NO PC
+OPENED ON THE PC (CHECK THE TASKBAR)	ABIERTO EN EL PC (REVISA LA BARRA DE TAREAS)	ABERTO NO PC (CONFIRA A BARRA DE TAREFAS)
+OPTIONS	OPCIONES	OPÇÕES
+OTHER	OTRO	OUTRO
+Off	Desactivado	Desativado
+Off: cross turns it on.	Desactivado: X para activar.	Desativado: X para ativar.
+On	Activado	Ativado
+On top! Left and right on its row for which part: hair, head, accessories, a tail...	¡Capa añadida! Izquierda/derecha en su fila para elegir cabello, cabeza, accesorios, cola...	Camada adicionada! Esquerda/direita na linha para escolher cabelo, cabeça, acessórios, cauda...
+On. Priority %d of %d%s	Activado. Prioridad %d de %d%s	Ativado. Prioridade %d de %d%s
+On: the next fight uses it.	Activado: se usará en el próximo combate.	Ativado: será usado no próximo combate.
+One outfit again. Save to make it so.	Un solo traje. Guarda para aplicar.	Um único traje. Salve para aplicar.
+Only your recipe is uploaded, never the game's files.	Sólo se publica tu receta, no los archivos del juego.	Apenas sua receita é publicada, não os arquivos do jogo.
+Ooh, a popular one! Read up before you take him home.	¡Es muy popular! Lee sus detalles antes de descargarlo.	É muito popular! Leia os detalhes antes de baixar.
+Open section	Abrir sección	Abrir seção
+Open texture	Abrir textura	Abrir textura
+Or use your keyboard: Enter saves, Esc cancels. Leave it empty to use the fighter's own name.	También puedes escribir con el teclado: Intro guarda, Esc cancela. Déjalo vacío para usar el nombre original del luchador.	Também pode usar o teclado: Enter salva, Esc cancela. Deixe vazio para usar o nome original do guerreiro.
+Or use your keyboard: Enter saves, Esc cancels. Saved in the mod's mod.txt, shown in the Library.	También puedes usar el teclado: Intro guarda, Esc cancela. Se guarda en mod.txt y aparece en la biblioteca.	Também pode usar o teclado: Enter salva, Esc cancela. É salvo em mod.txt e aparece na biblioteca.
+Orange	Naranja	Laranja
+Other	Otro	Outro
+Other fighter	Otro luchador	Outro guerreiro
+Outline	Contorno	Contorno
+PAGE	PÁGINA	PÁGINA
+PAGE %d / %d	PÁGINA %d / %d	PÁGINA %d / %d
+PARTNER 1	COMPAÑERO 1	PARCEIRO 1
+PARTNER 2	COMPAÑERO 2	PARCEIRO 2
+PARTNER 3	COMPAÑERO 3	PARCEIRO 3
+PARTNER 4	COMPAÑERO 4	PARCEIRO 4
+PARTNER SHOWN IN ITS SCENE	COMPAÑERO MOSTRADO EN LA ESCENA	PARCEIRO MOSTRADO NA CENA
+PICK	ELEGIR	ESCOLHER
+PICK A FIGHTER	ELIGE UN LUCHADOR	ESCOLHA UM GUERREIRO
+PICK A PICTURE	ELIGE UNA IMAGEN	ESCOLHA UMA IMAGEM
+PICK FIGHTER	ELEGIR LUCHADOR	ESCOLHER GUERREIRO
+PICK ITS FIGHTER FIRST (EDIT DETAILS)	ASIGNA SU LUCHADOR EN EDITAR DETALLES	DEFINA SEU GUERREIRO EM EDITAR DETALHES
+PICK PNG	ELEGIR PNG	ESCOLHER PNG
+PLAIN R3: < %s >	SÓLO R3: < %s >	APENAS R3: < %s >
+PLAIN R3: < NOTHING >	SÓLO R3: < NADA >	APENAS R3: < NADA >
+PLEASE WAIT	ESPERA UN MOMENTO	AGUARDE
+PORTRAIT RESET TO THE MOD'S OWN	RETRATO ORIGINAL DEL MOD RESTAURADO	RETRATO ORIGINAL DO MOD RESTAURADO
+PORTRAIT SAVED	RETRATO GUARDADO	RETRATO SALVO
+POWER UP	AUMENTAR PODER	AUMENTAR PODER
+PRIORITY (FOR MODS THAT ARE ON)	PRIORIDAD (MODS ACTIVADOS)	PRIORIDADE (MODS ATIVADOS)
+PRIORITY: < %d OF %d >	PRIORIDAD: < %d DE %d >	PRIORIDADE: < %d DE %d >
+PROBLEMS	PROBLEMAS	PROBLEMAS
+PUT BACK	RESTAURAR	RESTAURAR
+PUT BACK (OFF)	RESTAURAR (DESACTIVADO)	RESTAURAR (DESATIVADO)
+Page	Página	Página
+Paint	Pintar	Pintar
+Pale 	Pálido 	Pálido 
+Part	Pieza	Parte
+Per hit  %d	Daño por golpe  %d	Dano por golpe  %d
+Photo gone: the little face is cropped from the render again.	Foto quitada: el icono vuelve a recortarse del retrato.	Foto removida: o ícone volta a ser recortado do retrato.
+Photo of the model	Foto del modelo	Foto do modelo
+Pick technique	Elegir técnica	Escolher técnica
+Pick the colour	Elegir el color	Escolher a cor
+Picture	Imagen	Imagem
+Picture on! Fitted to the texture in 16 colours. R1 to draw on it more.	¡Imagen aplicada! Ajustada a la textura en 16 colores. R1 para seguir dibujando.	Imagem aplicada! Ajustada à textura em 16 cores. R1 para continuar desenhando.
+Picture on! R3 picks it up again any time: move it, size it, turn it or take it off.	¡Imagen aplicada! R3 permite moverla, cambiar su tamaño, girarla o quitarla.	Imagem aplicada! R3 permite mover, redimensionar, girar ou remover.
+Picture picked up: move it, size it, turn it. L2 / R2 another picture, Circle takes it off, R3 a new one.	Imagen seleccionada: muévela, ajústala y gírala. L2/R2 cambia la imagen, Círculo la quita y R3 elige una nueva.	Imagem selecionada: mova, ajuste e gire. L2/R2 troca a imagem, Círculo remove e R3 escolhe uma nova.
+Picture taken off.	Imagen quitada.	Imagem removida.
+Pictures: add / edit	Imágenes: añadir / editar	Imagens: adicionar / editar
+Piece %d	Pieza %d	Parte %d
+Pink	Rosa	Rosa
+Please wait	Espera un momento	Aguarde
+Power up	Aumentar poder	Aumentar poder
+Pull the dot	Arrastrar el punto	Arrastar o ponto
+Purple	Morado	Roxo
+Put it on	Aplicar	Aplicar
+R STICK	PALANCA DERECHA	ANALÓGICO DIREITO
+R1, then type another name	R1 y escribe otro nombre	R1 e digite outro nome
+R1: SEARCH	R1: BUSCAR	R1: BUSCAR
+R3 (or %s)	R3 (o %s)	R3 (ou %s)
+R3 + Down	R3 + Abajo	R3 + Baixo
+R3 + Left	R3 + Izquierda	R3 + Esquerda
+R3 + Right	R3 + Derecha	R3 + Direita
+R3 + Up	R3 + Arriba	R3 + Cima
+R3 redo	R3 rehacer	R3 refazer
+READOUT	RESUMEN	RESUMO
+READY CHECK	COMPROBAR ESTADO	VERIFICAR ESTADO
+PUBLISH CREATION	PUBLICAR CREACIÓN	PUBLICAR CRIAÇÃO
+EDIT PUBLICATION	EDITAR PUBLICACIÓN	EDITAR PUBLICAÇÃO
+PUBLISH	PUBLICAR	PUBLICAR
+Choose cover	Elegir portada	Escolher capa
+Reset cover	Restablecer portada	Restaurar capa
+Cover: keep current	Portada: conservar la actual	Capa: manter a atual
++ Recipe ready	+ Creación lista	+ Criação pronta
+- It does not build yet: fix it first	- Corrige la creación en el editor	- Corrija a criação no editor
+Uploads the BT4 recipe and cover	Publica la creación de BT4 y su portada	Publica a criação de BT4 e sua capa
++ Drawings, photos and costumes included	+ Incluye dibujos, fotos y trajes	+ Inclui desenhos, fotos e trajes
+Choose a PNG or BMP for your creation's cover.	Elige un PNG o BMP para la portada de tu creación.	Escolha um PNG ou BMP para a capa da sua criação.
+Open the editor and check the fighter used for the body or moves.	Abre el editor y revisa el luchador del cuerpo o las técnicas.	Abra o editor e verifique o lutador do corpo ou dos golpes.
+This cover could not be read. Choose a different PNG or BMP.	No se pudo leer la portada. Elige otro PNG o BMP.	Não foi possível ler a capa. Escolha outro PNG ou BMP.
+Check the linked warriors and package size before publishing.	Revisa los luchadores vinculados y el tamaño del paquete antes de publicar.	Verifique os guerreiros vinculados e o tamanho do pacote antes de publicar.
+Could not publish. Try again in a moment.	No se pudo publicar. Inténtalo de nuevo en un momento.	Não foi possível publicar. Tente novamente em instantes.
+The combined effects exceed 4 MiB. Choose a smaller effect for one technique.	Los efectos combinados superan 4 MiB. Elige un efecto más pequeño para una técnica.	Os efeitos combinados ultrapassam 4 MiB. Escolha um efeito menor para um golpe.
+The effects could not be built from the game files.	No se pudieron generar los efectos con los archivos del juego.	Não foi possível gerar os efeitos com os arquivos do jogo.
+The shading does not fit in this model's texture memory.	El sombreado no cabe en la memoria de texturas del modelo.	O sombreamento não cabe na memória de texturas do modelo.
+Some parts share shading because the texture space is full.	Algunas piezas comparten sombreado porque se llenó el espacio de texturas.	Algumas peças compartilham o sombreamento porque a memória de texturas está cheia.
+The effects file could not be saved. Check that the mods folder is writable.	No se pudo guardar el archivo de efectos. Revisa los permisos de la carpeta mods.	Não foi possível salvar o arquivo de efeitos. Verifique as permissões da pasta mods.
+RELOAD THE MODS FOLDER	RECARGAR LA CARPETA DE MODS	RECARREGAR A PASTA DE MODS
+REMOVE THIS MOD?	¿RETIRAR ESTE MOD?	REMOVER ESTE MOD?
+REMOVE...	RETIRAR...	REMOVER...
+REMOVED MODS	MODS RETIRADOS	MODS REMOVIDOS
+REMOVED MODS...	MODS RETIRADOS...	MODS REMOVIDOS...
+REMOVED. MENU > REMOVED MODS PUTS IT BACK	RETIRADO. MENÚ > MODS RETIRADOS LO RESTAURA	REMOVIDO. MENU > MODS REMOVIDOS RESTAURA
+RENDER PHOTO	FOTO DEL MODELO	FOTO DO MODELO
+REPAIRED	REPARADO	REPARADO
+REPLACERS	REEMPLAZOS	SUBSTITUTOS
+REPLACES	REEMPLAZA A	SUBSTITUI
+REPLACES:	REEMPLAZA A:	SUBSTITUI:
+REVERT	REVERTIR	REVERTER
+RIGHT + HOLD R3	DERECHA + MANTENER R3	DIREITA + SEGURAR R3
+RIGHT + R3	DERECHA + R3	DIREITA + R3
+Ready to fight	Listo para combatir	Pronto para lutar
+Recipe received	Receta recibida	Receita recebida
+Red	Rojo	Vermelho
+Remove copy	Quitar copia	Remover cópia
+Remove photo	Quitar foto	Remover foto
+Rename	Renombrar	Renomear
+Replace: takes over a fighter everywhere	Reemplazo: sustituye un luchador en todos los modos	Substituto: troca um guerreiro em todos os modos
+Replaces %.70s	Reemplaza a %.70s	Substitui %.70s
+Replaces a fighter	Reemplaza un luchador	Substitui um guerreiro
+Reset all	Restablecer todo	Restaurar tudo
+Reset bone	Restablecer hueso	Restaurar osso
+Reset its bone	Restablecer su hueso	Restaurar seu osso
+Rest on a mod folder or a zip	Selecciona una carpeta de mod o un ZIP	Selecione uma pasta de mod ou um ZIP
+Right button: cancel	Botón derecho: cancelar	Botão direito: cancelar
+Right button: take colour	Botón derecho: tomar color	Botão direito: pegar cor
+Right elbow	Codo derecho	Cotovelo direito
+Right foot	Pie derecho	Pé direito
+Right forearm	Antebrazo derecho	Antebraço direito
+Right hand	Mano derecha	Mão direita
+Right knee	Rodilla derecha	Joelho direito
+Right shin	Pierna derecha	Perna direita
+Right thigh	Muslo derecho	Coxa direita
+Right upper arm	Brazo derecho	Braço direito
+SEARCH	BUSCAR	BUSCAR
+SEARCH BY NAME	BUSCAR POR NOMBRE	BUSCAR POR NOME
+SEARCH: %s	BÚSQUEDA: %s	BUSCA: %s
+SEARCH: %s%s	BÚSQUEDA: %s%s	BUSCA: %s%s
+SELECT	SELECCIONAR	SELECIONAR
+SELECT SCREEN PORTRAIT	RETRATO DEL SELECTOR	RETRATO DA SELEÇÃO
+SET HERE	DEFINIDO AQUÍ	DEFINIDO AQUI
+SEVERAL FIGHTERS IN ONE: RE-ADD IT	VARIOS LUCHADORES EN UNO: VUELVE A AÑADIRLO	VÁRIOS GUERREIROS EM UM: ADICIONE NOVAMENTE
+SHINS - LAYER	PIERNAS - CAPA	PERNAS - CAMADA
+SHOW ITS FILES ON THE PC	MOSTRAR SUS ARCHIVOS EN EL PC	MOSTRAR SEUS ARQUIVOS NO PC
+SHOW THIS MOD'S FILES ON THE PC	MOSTRAR ARCHIVOS DE ESTE MOD EN EL PC	MOSTRAR ARQUIVOS DESTE MOD NO PC
+SHOW: < %s >	MOSTRAR: < %s >	MOSTRAR: < %s >
+SHOWN	VISIBLE	VISÍVEL
+SMALL PORTRAIT	RETRATO PEQUEÑO	RETRATO PEQUENO
+SMALL PORTRAIT PHOTO	FOTO PARA EL RETRATO PEQUEÑO	FOTO PARA O RETRATO PEQUENO
+SORT BY: < %s >	ORDENAR POR: < %s >	ORDENAR POR: < %s >
+SPACE	ESPACIO	ESPAÇO
+SSJ4 PAIR DANCE	DANZA DE LA PAREJA SSJ4	DANÇA DA DUPLA SSJ4
+STAT	ATRIBUTO	ATRIBUTO
+STILL ADDING THE LAST ONES	TODAVÍA SE ESTÁN AÑADIENDO LOS ANTERIORES	OS ANTERIORES AINDA ESTÃO SENDO ADICIONADOS
+STOCK COST	COSTE EN RESERVAS	CUSTO EM RESERVAS
+STOCKS	RESERVAS	RESERVAS
+SUPER SAIYAN (GOLD)	SUPER SAIYAN (DORADO)	SUPER SAIYAJIN (DOURADO)
+SUPER SAIYAN 2 / 3 (GOLD, LIGHTNING)	SUPER SAIYAN 2 / 3 (DORADO, RAYOS)	SUPER SAIYAJIN 2 / 3 (DOURADO, RAIOS)
+SWITCH	ALTERNAR	ALTERNAR
+Same shading as	Mismo sombreado que	Mesmo sombreamento de
+Saturation	Saturación	Saturação
+Save to make it so. Give that warrior a way back too!	Guarda para aplicar. Dale también al otro luchador una forma de volver.	Salve para aplicar. Dê ao outro guerreiro uma forma de voltar também.
+Saved with the warrior: that costume wears this look.	Se guarda con el luchador: este traje usará esa apariencia.	Salvo com o guerreiro: este traje usará essa aparência.
+Saving your warrior first, then your picture goes on!	Primero se guarda tu luchador y después se aplica la imagen.	Primeiro seu guerreiro é salvo e depois a imagem é aplicada.
+Say cheese! That face is on its health bar now.	¡Foto lista! Ya aparece en su barra de vida.	Foto pronta! Já aparece na barra de vida.
+Scuffed	Desgastado	Desgastado
+Sensing ki	Detección de ki	Detecção de ki
+Shaded like that fighter! Give the hair its colour and it is a real transformation.	¡Sombreado aplicado! Dale color al cabello para completar la transformación.	Sombreamento aplicado! Dê cor ao cabelo para completar a transformação.
+Shadow colour	Color de sombra	Cor da sombra
+Shadow size	Tamaño de sombra	Tamanho da sombra
+Shadow tint	Tinte de sombra	Tonalidade da sombra
+Show / hide	Mostrar / ocultar	Mostrar / ocultar
+Show pieces	Mostrar piezas	Mostrar partes
+Show the whole Other World what you made!	¡Comparte tu creación con la comunidad!	Compartilhe sua criação com a comunidade!
+Shown	Visible	Visível
+Simple	Simple	Simples
+Size %d	Tamaño %d	Tamanho %d
+Skin	Piel	Pele
+Sky blue	Azul cielo	Azul-celeste
+Sleeves	Mangas	Mangas
+Small	Pequeño	Pequeno
+Smaller / bigger	Reducir / ampliar	Reduzir / ampliar
+Soft	Suave	Suave
+Sort	Ordenar	Ordenar
+Square adds each one as its own mod	Cuadrado añade cada luchador como un mod independiente	Quadrado adiciona cada guerreiro como um mod separado
+Square on a folder of mods adds them all.	Cuadrado en una carpeta de mods los añade todos.	Quadrado em uma pasta de mods adiciona todos.
+Square: back to automatic	Cuadrado: restaurar modo automático	Quadrado: restaurar modo automático
+Square: menu, then Add mods...	Cuadrado: menú y Añadir mods...	Quadrado: menu e Adicionar mods...
+Square: menu, to show all or search again	Cuadrado: menú para mostrar todo o buscar otra vez	Quadrado: menu para mostrar tudo ou buscar novamente
+Square: pick a PNG	Cuadrado: elegir PNG	Quadrado: escolher PNG
+Stays clean	Sin daños	Sem danos
+Straight	Recto	Reto
+Strand %d.%d	Mechón %d.%d	Mecha %d.%d
+Stretch X	Estirar X	Esticar X
+Stretch Y	Estirar Y	Esticar Y
+Stretch Z	Estirar Z	Esticar Z
+Stretch it, move it, turn it! Your warrior changes as you go.	Estira, mueve y gira las piezas. Verás los cambios sobre tu luchador.	Estique, mova e gire as partes. Veja as alterações no seu guerreiro.
+Stronger Blast 2 attacks and Ultimates while it lasts.	Superataques y definitivas más potentes mientras dura.	Superataques e supremos mais fortes enquanto durar.
+Style	Estilo	Estilo
+TECHNIQUE NAME	NOMBRE DE LA TÉCNICA	NOME DA TÉCNICA
+TEST FIGHT	COMBATE DE PRUEBA	COMBATE DE TESTE
+TEST FIGHT OPPONENT: %.40s	RIVAL DE PRUEBA: %.40s	ADVERSÁRIO DE TESTE: %.40s
+TEST FIGHT OPPONENT?	¿RIVAL DEL COMBATE DE PRUEBA?	ADVERSÁRIO DO COMBATE DE TESTE?
+TEST FIGHTS: VS %.40s	COMBATES DE PRUEBA: VS %.40s	COMBATES DE TESTE: VS %.40s
+TEXTURES	TEXTURAS	TEXTURAS
+THAT MOD REPLACES A FIGHTER: PICK THE FIGHTER	ESTE MOD REEMPLAZA UN LUCHADOR: ELÍGELO	ESTE MOD SUBSTITUI UM GUERREIRO: ESCOLHA
+THAT NEW FIGHTER IS OFF: TURN IT ON IN THE LIBRARY	NUEVO LUCHADOR DESACTIVADO: ACTÍVALO EN LA BIBLIOTECA	NOVO GUERREIRO DESATIVADO: ATIVE NA BIBLIOTECA
+THE FIGHTERS' OWN	ORIGINAL DEL LUCHADOR	ORIGINAL DO GUERREIRO
+THE FILE'S OWN	ORIGINAL DEL ARCHIVO	ORIGINAL DO ARQUIVO
+THE FIRST PARTNER	PRIMER COMPAÑERO	PRIMEIRO PARCEIRO
+THE MOD'S OWN	ORIGINAL DEL MOD	ORIGINAL DO MOD
+THE MODS FOLDER CHANGED: LIST UPDATED	CARPETA DE MODS MODIFICADA: LISTA ACTUALIZADA	PASTA DE MODS ALTERADA: LISTA ATUALIZADA
+THIS MOD HAS NO PORTRAIT TO CUT AN ICON FROM	EL MOD NO TIENE RETRATO PARA RECORTAR UN ICONO	O MOD NÃO TEM RETRATO PARA RECORTAR UM ÍCONE
+THIS PC	ESTE PC	ESTE PC
+THOSE ARE ALREADY THE LIBRARY'S OWN FILES	ESOS ARCHIVOS YA PERTENECEN A LA BIBLIOTECA	ESSES ARQUIVOS JÁ PERTENCEM À BIBLIOTECA
+TICK: ORIGINAL	MARCA: ORIGINAL	MARCA: ORIGINAL
+TOOLS	HERRAMIENTAS	FERRAMENTAS
+TRANSFORMATIONS BACK TO THE ORIGINAL	TRANSFORMACIONES ORIGINALES RESTAURADAS	TRANSFORMAÇÕES ORIGINAIS RESTAURADAS
+TRANSFORMATIONS...	TRANSFORMACIONES...	TRANSFORMAÇÕES...
+TRANSFORMS INTO	SE TRANSFORMA EN	TRANSFORMA-SE EM
+TRANSFORMS INTO?	¿EN QUÉ SE TRANSFORMA?	EM QUE SE TRANSFORMA?
+TRY IT ON	PROBAR APARIENCIA	TESTAR APARÊNCIA
+TRYING IT ON...	PROBANDO APARIENCIA...	TESTANDO APARÊNCIA...
+TURN ALL MODS OFF	DESACTIVAR TODOS LOS MODS	DESATIVAR TODOS OS MODS
+TURN ALL MODS ON	ACTIVAR TODOS LOS MODS	ATIVAR TODOS OS MODS
+TURN IT ON FIRST	ACTÍVALO PRIMERO	ATIVE PRIMEIRO
+TURN OFF	DESACTIVAR	DESATIVAR
+TURN ON	ACTIVAR	ATIVAR
+Tag	Etiqueta	Etiqueta
+Tags:	Etiquetas:	Etiquetas:
+Tags: %s	Etiquetas: %s	Etiquetas: %s
+Tail	Cola	Cauda
+Take colour	Tomar color	Pegar cor
+Take down	Retirar	Remover
+Take it	Descargar	Baixar
+Take it down	Retirarlo	Remover
+Take photo	Tomar foto	Tirar foto
+Take this warrior down from the Workshop?	¿Retirar este luchador de la Workshop?	Remover este guerreiro da Workshop?
+Taken down from the Workshop.	Retirado de la Workshop.	Removido da Workshop.
+Taken off.	Quitado.	Removido.
+Takes less damage while it lasts.	Recibe menos daño mientras dura.	Recebe menos dano enquanto durar.
+Teal	Verde azulado	Verde-azulado
+Technique	Técnica	Técnica
+Test fight	Combate de prueba	Combate de teste
+Texture / shadow colour	Color de textura / sombra	Cor da textura / sombra
+That picture could not be read. Try a PNG or JPG.	No se pudo leer la imagen. Prueba con PNG o JPG.	Não foi possível ler a imagem. Tente PNG ou JPG.
+That picture could not be used. Try a PNG or JPG.	No se pudo usar la imagen. Prueba con PNG o JPG.	Não foi possível usar a imagem. Tente PNG ou JPG.
+The aura colour when it transforms. Left and right to change it.	Color del aura al transformarse. Izquierda/derecha para cambiar.	Cor da aura ao se transformar. Esquerda/direita para alterar.
+The aura in its %s.	El aura con su %s.	A aura com sua %s.
+The big name on the select screens	Nombre principal en el selector	Nome principal na seleção
+The big picture on the character select:	Imagen grande del selector:	Imagem grande da seleção:
+The big portrait: Circle for a photo of your warrior, or drop a picture on the window!	Retrato grande: Círculo para tomar una foto de tu luchador o arrastra una imagen a la ventana.	Retrato grande: Círculo para tirar uma foto do guerreiro ou arraste uma imagem para a janela.
+The camera for the Ultimate's opening pose and charge, borrowed from any technique.	Cámara de la pose inicial y carga de la definitiva, tomada de otra técnica.	Câmera da pose inicial e carga do supremo, obtida de outra técnica.
+The camera for the start and charge, borrowed from any technique. Rushes keep their own.	Cámara inicial y de carga, tomada de otra técnica. Las acometidas conservan la suya.	Câmera inicial e de carga, obtida de outra técnica. As investidas mantêm a própria.
+The camera once the Ultimate fires: the beam, the hit, the rush. Borrowed from any technique.	Cámara al lanzar la definitiva: rayo, impacto o acometida. Tomada de otra técnica.	Câmera ao lançar o supremo: raio, impacto ou investida. Obtida de outra técnica.
+The costume you are changing now. Left and right for another; Square starts it again from Costume 1.	Traje que estás editando. Izquierda/derecha cambia de traje; Cuadrado lo restablece desde el traje 1.	Traje que está editando. Esquerda/direita troca o traje; Quadrado restaura a partir do traje 1.
+The face on the health bar in battle. Or take a photo of your warrior's face!	Rostro de la barra de vida. También puedes tomar una foto de tu luchador.	Rosto da barra de vida. Também pode tirar uma foto do seu guerreiro.
+The face, nice and big: it goes on the fighter grids.	Primer plano del rostro para el selector de personajes.	Rosto em destaque para a seleção de personagens.
+The fighter's own	Original del luchador	Original do guerreiro
+The little face on the grids: crop it from the render, or Circle for a photo!	Icono del selector: recórtalo del retrato o pulsa Círculo para una foto.	Ícone da seleção: recorte do retrato ou pressione Círculo para uma foto.
+The look of this technique, from another of the same kind. A purple Kamehameha, anyone?	Apariencia de otra técnica del mismo tipo. ¿Un Kamehameha morado?	Aparência de outra técnica do mesmo tipo. Que tal um Kamehameha roxo?
+The mod's version, e.g. 1.2	Versión del mod, por ejemplo 1.2	Versão do mod, por exemplo 1.2
+The order new fighters show in when	Orden de los nuevos luchadores en el	Ordem dos novos guerreiros no
+The skill list follows	La lista de técnicas sigue	A lista de técnicas segue
+The small yellow line under the name	Línea amarilla bajo el nombre	Linha amarela abaixo do nome
+Then set what it transforms and	Después define sus transformaciones y	Depois defina suas transformações e
+They are kept in the mods_removed	Se conservan en la carpeta mods_removed	São mantidos na pasta mods_removed
+This colour	Este color	Esta cor
+Tiny	Diminuto	Minúsculo
+Tip: a see-through background	Consejo: un fondo transparente	Dica: um fundo transparente
+Title: %s	Título: %s	Título: %s
+To make one: Library, R2 Edit,	Para crearlo: Biblioteca, R2 Editar,	Para criar: Biblioteca, R2 Editar,
+Too many fighters' shading (16 at most): some parts borrow another's and look off. Fewer hair layers fix it.	Demasiados sombreados de luchadores (máximo 16): algunas piezas usarán otros sombreados y se verán mal. Reduce las capas de cabello.	Sombreamentos demais (máximo 16): algumas partes usarão outros sombreamentos e ficarão incorretas. Reduza as camadas de cabelo.
+Top	Parte superior	Parte superior
+Total boost  %d levels	Aumento total  %d niveles	Aumento total  %d níveis
+Total boost  +%d levels	Aumento total  +%d niveles	Aumento total  +%d níveis
+Total hits  %d	Golpes totales  %d	Golpes totais  %d
+Transforming	Transformación	Transformação
+Transforms into another warrior you made. Left and right to choose. In battle, use the normal transform input.	Se transforma en otro luchador creado por ti. Izquierda/derecha para elegir. En combate, usa los controles normales de transformación.	Transforma-se em outro guerreiro criado por você. Esquerda/direita para escolher. Em combate, use os comandos normais de transformação.
+Trousers	Pantalones	Calças
+Turn	Girar	Girar
+Turn / tilt   D-pad: move	Girar / inclinar   Cruceta: mover	Girar / inclinar   Direcional: mover
+Turn X	Girar X	Girar X
+Turn Y	Girar Y	Girar Y
+Turn Z	Girar Z	Girar Z
+Turn them off	Desactivarlos	Desativar
+Turning it on swaps out %.40s	Al activarlo sustituye a %.40s	Ao ativar, substitui %.40s
+Turns into %s	Se transforma en %s	Transforma-se em %s
+Type	Tipo	Tipo
+UNPACKING THE ARCHIVE...	EXTRAYENDO EL ARCHIVO...	EXTRAINDO O ARQUIVO...
+UP	ARRIBA	CIMA
+UP + HOLD R3	ARRIBA + MANTENER R3	CIMA + SEGURAR R3
+UP + R3	ARRIBA + R3	CIMA + R3
+UPLOAD	PUBLICAR	PUBLICAR
+UPPER ARMS - LAYER	BRAZOS - CAPA	BRAÇOS - CAMADA
+UPPER BODY	PARTE SUPERIOR	PARTE SUPERIOR
+USE PICTURE	USAR IMAGEN	USAR IMAGEM
+Ultimate: %s	Definitiva: %s	Supremo: %s
+Ultimate: charge	Definitiva: carga	Supremo: carga
+Ultimate: fire	Definitiva: disparo	Supremo: disparo
+Ultimate: opening pose	Definitiva: pose inicial	Supremo: pose inicial
+Unblockable: guarding does nothing, only a super guard saves the foe!	Imbloqueable: la defensa normal no sirve; sólo la superdefensa protege al rival.	Impossível de bloquear: a defesa normal não funciona; apenas a superdefesa protege o adversário.
+Undo / redo	Deshacer / rehacer	Desfazer / refazer
+Undo all of it	Deshacer todo	Desfazer tudo
+Unlike	Quitar Me gusta	Descurtir
+Upload a warrior from MY WARRIORS (Start).	Publica un luchador desde MIS LUCHADORES (Start).	Publique um guerreiro em MEUS GUERREIROS (Start).
+Upper body	Parte superior	Parte superior
+Use a picture file	Usar un archivo de imagen	Usar um arquivo de imagem
+Use the mouse	Usar el ratón	Usar o mouse
+Use the pad	Usar el mando	Usar o controle
+Used over %.40s (same fighter)	Tiene prioridad sobre %.40s (mismo luchador)	Tem prioridade sobre %.40s (mesmo guerreiro)
+VALUE	VALOR	VALOR
+WAIST - LAYER	CINTURA - CAPA	CINTURA - CAMADA
+WARRIOR NAME	NOMBRE DEL LUCHADOR	NOME DO GUERREIRO
+WARRIOR TITLE	TÍTULO DEL LUCHADOR	TÍTULO DO GUERREIRO
+WHICH FIGHTER DOES IT REPLACE?	¿A QUÉ LUCHADOR REEMPLAZA?	QUAL GUERREIRO SUBSTITUI?
+WHITE FLASH	DESTELLO BLANCO	CLARÃO BRANCO
+WHO ELSE IS IN ITS SCENE?	¿QUIÉN MÁS APARECE EN SU ESCENA?	QUEM MAIS APARECE NA CENA?
+WHOSE FORMS?	¿DE QUIÉN SON LAS TRANSFORMACIONES?	DE QUEM SÃO AS TRANSFORMAÇÕES?
+WIDTH	ANCHURA	LARGURA
+WORKSHOP BIO	BIOGRAFÍA DE LA WORKSHOP	BIOGRAFIA DA WORKSHOP
+Warm	Cálido	Quente
+Was	Anterior	Anterior
+Wear it	Usar apariencia	Usar aparência
+What a pose! That's its portrait in the character select now.	¡Qué pose! Ya es su retrato en el selector.	Que pose! Já é seu retrato na seleção.
+What you have now is kept as Costume 1. Costume 2 starts as a copy of it.	La apariencia actual se conserva como traje 1. El traje 2 comienza como una copia.	A aparência atual é mantida como traje 1. O traje 2 começa como uma cópia.
+What-if	Historia alternativa	História alternativa
+Wheel: colour	Rueda: color	Roda: cor
+White	Blanco	Branco
+Who it takes over - or, if it is new,	A quién reemplaza o, si es nuevo,	Quem substitui ou, se for novo,
+Who made the mod: shown in the Library	Autor del mod: aparece en la biblioteca	Autor do mod: exibido na biblioteca
+Whole texture	Textura completa	Textura inteira
+Whole warrior	Luchador completo	Guerreiro inteiro
+Whole warrior: shadow colour	Luchador completo: color de sombra	Guerreiro inteiro: cor da sombra
+Whose aura? Its flames, the light on your warrior and the ki trails. Left and right or Select: its colour!	¿Aura de quién? Sus llamas, luz sobre el luchador y estelas de ki. Izquierda/derecha o Select para cambiar el color.	Aura de quem? Suas chamas, luz no guerreiro e rastros de ki. Esquerda/direita ou Select para alterar a cor.
+Wipe	Borrar	Apagar
+Wipe drawing	Borrar dibujo	Apagar desenho
+Write	Escribir	Escrever
+Yellow	Amarillo	Amarelo
+Your photo	Tu foto	Sua foto
+Your picture	Tu imagen	Sua imagem
+Your warrior beaten up: the look of another warrior you made. Make one with torn clothes!	Apariencia dañada de otro luchador que creaste. Puedes crear uno con ropa rota.	Aparência danificada de outro guerreiro que criou. Pode criar um com roupa rasgada.
+and Library Menu > Removed Mods puts it back.	Menú de la biblioteca > Mods retirados permite restaurarlo.	Menu da biblioteca > Mods removidos permite restaurar.
+as the fighter, and as a form.	como luchador y como transformación.	como guerreiro e como transformação.
+as the part it copies	como la pieza que copia	como a parte que copia
+big	grande	grande
+big portrait on the	gran retrato del	grande retrato da
+blazing	llameante	flamejante
+bright	brillante	brilhante
+character select.	selector de personajes.	seleção de personagens.
+cut from its portrait	recortado de su retrato	recortado do seu retrato
+each its own	cada uno con el suyo	cada um com o seu
+each part the game's	cada pieza con el original	cada parte com o original
+edited	editado	editado
+fighter reel	selector de luchadores	seleção de guerreiros
+fine	fino	fino
+folder. Nothing is deleted.	carpeta. No se borra nada.	pasta. Nada é apagado.
+for %s	para %s	para %s
+fuses into, how, and what it costs.	fusiones, cómo se realizan y su coste.	fusões, como são realizadas e seu custo.
+group %d	grupo %d	grupo %d
+hidden	oculto	oculto
+is on its team, holding R3.	está en su equipo y mantiene R3.	está na sua equipe e segura R3.
+its own	propio	próprio
+looks best.	se ve mejor.	fica melhor.
+lower case	minúsculas	minúsculas
+medium	mediano	médio
+name plates	placas de nombre	placas de nome
+no: its own	no: el propio	não: o próprio
+none	ninguno	nenhum
+on the character select.	en el selector de personajes.	na seleção de personagens.
+onto this window.	sobre esta ventana.	nesta janela.
+or drag a mod folder or a zip	o arrastra una carpeta de mod o un ZIP	ou arraste uma pasta de mod ou um ZIP
+own colours	colores propios	cores próprias
+pieces folded	piezas cerradas	partes recolhidas
+soft	suave	suave
+switched off.	desactivado.	desativado.
+taken off	quitado	removido
+the game's	original del juego	original do jogo
+the mod's own, or a PNG of yours	original del mod o tu propio PNG	original do mod ou seu PNG
+the third is its Ultimate	la tercera es su definitiva	a terceira é seu supremo
+then set Type to New Fighter.	y cambia el tipo a Nuevo luchador.	e altere o tipo para Novo guerreiro.
+to see it here.	para verlo aquí.	para ver aqui.
+was	anterior	anterior
+what is set here.	lo definido aquí.	o que é definido aqui.
+whose voice, stats and moves it starts from	de quién toma su voz, atributos y técnicas	de quem obtém voz, atributos e técnicas
+with the body	con el cuerpo	com o corpo
+you press	pulsas	pressiona
+your colour	tu color	sua cor
+yours	tuyo	seu
+ACCESSORIES	ACCESORIOS	ACESSÓRIOS
+AURA	AURA	AURA
+BACK	VOLVER	VOLTAR
+CANCEL	CANCELAR	CANCELAR
+CHEST	PECHO	PEITO
+CHOOSE	ELEGIR	ESCOLHER
+DEFAULT	ORIGINAL	PADRÃO
+DELETE	ELIMINAR	EXCLUIR
+DETAILS	DETALLES	DETALHES
+FACE	ROSTRO	ROSTO
+FEET	PIES	PÉS
+FOREARMS	ANTEBRAZOS	ANTEBRAÇOS
+FORM 1	FORMA 1	FORMA 1
+FORM 2	FORMA 2	FORMA 2
+FORM 3	FORMA 3	FORMA 3
+HAIR	CABELLO	CABELO
+HANDS	MANOS	MÃOS
+HEAD	CABEZA	CABEÇA
+KEEP	APLICAR	APLICAR
+MOVE	MOVER	MOVER
+NAME	NOMBRE	NOME
+NONE	NINGUNO	NENHUM
+PORTRAIT	ARTWORK	RETRATO
+PREVIEW	VISTA PREVIA	PRÉVIA
+REMOVE	QUITAR	REMOVER
+RESET	RESTABLECER	RESTAURAR
+SAVE	GUARDAR	SALVAR
+SHADING	SOMBREADO	SOMBREAMENTO
+SHINS	PIERNAS	PERNAS
+SIZE	TAMAÑO	TAMANHO
+TITLE	TÍTULO	TÍTULO
+TYPE	TIPO	TIPO
+ULTIMATE	DEFINITIVA	SUPREMO
+UPPER ARMS	BRAZOS	BRAÇOS
+VERSION	VERSIÓN	VERSÃO
+WAIST	CINTURA	CINTURA
+WORKSHOP	WORKSHOP	WORKSHOP
+PRIORITY	PRIORIDAD	PRIORIDADE
+Pictures	Imágenes	Imagens
+All files	Todos los archivos	Todos os arquivos
+Custom Warrior	Luchador personalizado	Guerreiro personalizado
+FIGHTER NOT SET	LUCHADOR SIN ASIGNAR	GUERREIRO NÃO DEFINIDO
+You	Tú	Você
+custom	personalizada	personalizada
+the body's	la del cuerpo	a do corpo
+the fighters' own	original del luchador	original do guerreiro
+battle-torn	dañado en combate	danificado em combate
+scuffed	desgastado	desgastado
+clean	sin daños	sem danos
+a colour of its own	color propio	cor própria
+ + layer	 + capa	 + camada
+Stance: %s	Postura: %s	Postura: %s
+Forms: %d	Formas: %d	Formas: %d
+Costumes: %s	Trajes: %s	Trajes: %s
+Damage: %s	Daño: %s	Dano: %s
+Aura: %s	Aura: %s	Aura: %s
+Form %d: %s (%d ki bars)	Forma %d: %s (%d barras de ki)	Forma %d: %s (%d barras de ki)
+No transformations	Sin transformaciones	Sem transformações
+A fighter named for a part was not found on the disc.	No se encontró en la ISO un luchador indicado como origen de una pieza.	Um guerreiro indicado como origem de uma parte não foi encontrado na ISO.
+warrior.txt needs body= and moves=, and every fighter it names must be a roster name (as on the select screen) or an id.	warrior.txt necesita body= y moves=. Cada luchador debe indicarse con su nombre del selector o su identificador.	warrior.txt precisa de body= e moves=. Cada guerreiro deve ser indicado pelo nome da seleção ou pelo identificador.
+The moves, style and voice fighters must be roster fighters: the game counts the warrior as one of them. A mod fighter can give the look, techniques, motions and effects.	Las técnicas base, estilo y voz deben proceder del plantel original. Un mod puede aportar apariencia, técnicas individuales, movimientos y efectos.	Técnicas base, estilo e voz devem vir do elenco original. Um mod pode fornecer aparência, técnicas individuais, movimentos e efeitos.
+A fighter named by blast1_1, blast1_2, blast2_1, blast2_2, ultimate, style or finishers was not found on the disc.	No se encontró en la ISO un luchador indicado en blast1_1, blast1_2, blast2_1, blast2_2, ultimate, style o finishers.	Um guerreiro indicado em blast1_1, blast1_2, blast2_1, blast2_2, ultimate, style ou finishers não foi encontrado na ISO.
+A model file could not be made: the disc's files of those fighters were not found or not read.	No se pudo generar el modelo: no se encontraron o no se pudieron leer los archivos de esos luchadores en la ISO.	Não foi possível gerar o modelo: os arquivos desses guerreiros não foram encontrados ou não puderam ser lidos na ISO.
+The animations taken from those fighters do not fit in the game's animation buffer together.	Las animaciones combinadas superan el espacio disponible para animaciones del juego.	As animações combinadas excedem o espaço disponível para animações do jogo.
+The effects taken from those fighters do not fit in the game's effect buffer together.	Los efectos combinados superan el espacio disponible para efectos del juego.	Os efeitos combinados excedem o espaço disponível para efeitos do jogo.
+The animations, effects, portrait or gauge faces could not be made from the disc's files.	No se pudieron generar las animaciones, efectos o retratos a partir de los archivos de la ISO.	Não foi possível gerar as animações, efeitos ou retratos a partir dos arquivos da ISO.
+Too many textures for one model.	Demasiadas texturas para un modelo.	Texturas demais para um modelo.
+The parts' textures do not fit in a fighter's texture memory: take parts from fewer fighters.	Las texturas de las piezas superan la memoria del modelo. Usa piezas de menos luchadores.	As texturas das partes excedem a memória do modelo. Use partes de menos guerreiros.
+A part's texture was not found in its fighter's texture file.	No se encontró la textura de una pieza en su archivo de origen.	A textura de uma parte não foi encontrada no arquivo de origem.
+Too many shading ramps for one model (16 at most): take parts from fewer fighters.	Demasiados degradados de sombreado (máximo 16). Usa piezas de menos luchadores.	Gradientes de sombreamento demais (máximo 16). Use partes de menos guerreiros.
+A part's shading ramp was not found in its fighter's texture file.	No se encontró el degradado de sombreado de una pieza en su textura de origen.	O gradiente de sombreamento de uma parte não foi encontrado na textura de origem.
+Too many pieces for one model.	Demasiadas piezas para un modelo.	Partes demais para um modelo.
+The body's model could not be read.	No se pudo leer el modelo del cuerpo.	Não foi possível ler o modelo do corpo.
+A part's fighter has a model that cannot be read.	No se pudo leer el modelo de origen de una pieza.	Não foi possível ler o modelo de origem de uma parte.
+Too many hair and cloth pieces for one model.	Demasiadas piezas de cabello y ropa para un modelo.	Partes de cabelo e roupa demais para um modelo.
+The face texture could not be kept.	No se pudo conservar la textura del rostro.	Não foi possível manter a textura do rosto.
+Out of memory.	Memoria insuficiente.	Memória insuficiente.
+A part's texture could not be kept.	No se pudo conservar la textura de una pieza.	Não foi possível manter a textura de uma parte.
+L1 / R1  another pose	L1 / R1  otra postura	L1 / R1  outra pose
+L1 / R1  another pose     L3  let it move	L1 / R1  otra postura     L3  reanudar	L1 / R1  outra pose     L3  continuar
+L1 / R1  another pose     L3  hold this moment	L1 / R1  otra postura     L3  congelar pose	L1 / R1  outra pose     L3  congelar pose
+A character has an invalid body or base move set.	Un personaje tiene un cuerpo o conjunto de movimientos base no válido.	Um personagem tem um corpo ou conjunto de movimentos base inválido.
+A character identity is too long.	El identificador de un personaje es demasiado largo.	O identificador de um personagem é longo demais.
+A character recipe file changed while being read.	La receta de un personaje cambió durante la lectura.	A receita de um personagem mudou durante a leitura.
+A character recipe file could not be read.	No se pudo leer la receta de un personaje.	Não foi possível ler a receita de um personagem.
+A character recipe file exceeds the transfer budget.	La receta de un personaje supera el tamaño de transferencia permitido.	A receita de um personagem excede o tamanho permitido para transferência.
+A warrior has no base recipe.	Un luchador no tiene receta base.	Um lutador não tem receita base.
+Could not reconstruct a shared character from this BT3 disc. No match was started.	No se pudo reconstruir un personaje compartido con este disco de BT3. La partida no comenzó.	Não foi possível reconstruir um personagem compartilhado com este disco de BT3. A partida não começou.
+Could not reconstruct the shared characters.	No se pudieron reconstruir los personajes compartidos.	Não foi possível reconstruir os personagens compartilhados.
+Could not send character recipes.	No se pudieron enviar las recetas de los personajes.	Não foi possível enviar as receitas dos personagens.
+Could not share the match's characters with the spectator.	No se pudieron compartir los personajes de la partida con el espectador.	Não foi possível compartilhar os personagens da partida com o espectador.
+Could not stage the warrior recipe.	No se pudo preparar la receta del luchador.	Não foi possível preparar a receita do lutador.
+Could not start character reconstruction.	No se pudo iniciar la reconstrucción de personajes.	Não foi possível iniciar a reconstrução dos personagens.
+Duplicate recipe file.	Archivo de receta duplicado.	Arquivo de receita duplicado.
+Duplicate warrior identity.	Identificador de luchador duplicado.	Identificador de lutador duplicado.
+Invalid character recipe dependency.	Una dependencia de la receta del personaje no es válida.	Uma dependência da receita do personagem é inválida.
+Invalid control byte in warrior recipe.	La receta del luchador contiene un carácter de control no válido.	A receita do lutador contém um caractere de controle inválido.
+Invalid editor paint data.	Los datos de pintura del editor no son válidos.	Os dados de pintura do editor são inválidos.
+Invalid editor paint dimensions.	Las dimensiones de pintura del editor no son válidas.	As dimensões de pintura do editor são inválidas.
+Invalid recipe path padding.	El formato de la ruta de la receta no es válido.	O formato do caminho da receita é inválido.
+Invalid recipe path.	La ruta de la receta no es válida.	O caminho da receita é inválido.
+Invalid shared character catalog.	El catálogo de personajes compartidos no es válido.	O catálogo de personagens compartilhados é inválido.
+Invalid warrior file count.	La cantidad de archivos del luchador no es válida.	A quantidade de arquivos do lutador é inválida.
+Invalid warrior identity.	El identificador del luchador no es válido.	O identificador do lutador é inválido.
+Invalid warrior recipe size.	El tamaño de la receta del luchador no es válido.	O tamanho da receita do lutador é inválido.
+Malformed warrior recipe setting.	La receta del luchador contiene un ajuste mal formado.	A receita do lutador contém uma configuração malformada.
+Not enough memory to prepare character recipes.	No hay memoria suficiente para preparar las recetas de los personajes.	Não há memória suficiente para preparar as receitas dos personagens.
+Not enough memory to share characters.	No hay memoria suficiente para compartir personajes.	Não há memória suficiente para compartilhar personagens.
+Only symbolic fighter references are accepted.	Sólo se admiten referencias de luchadores de la biblioteca.	Só são aceitas referências a lutadores da biblioteca.
+Sharing characters timed out. No match was started.	Se agotó el tiempo para compartir personajes. La partida no comenzó.	O tempo para compartilhar personagens se esgotou. A partida não começou.
+Sharing custom characters...	Compartiendo personajes creados...	Compartilhando personagens criados...
+Using the original roster...	Cargando el plantel original...	Carregando o elenco original...
+Custom characters could not be synchronized. This match uses the original roster.	No se pudieron sincronizar los personajes creados. Esta partida usa el plantel original.	Não foi possível sincronizar os personagens criados. Esta partida usa o elenco original.
+OUTFIT	VESTIMENTA	TRAJE
+LAYER NAME	NOMBRE DE LA CAPA	NOME DA CAMADA
+Rename layer	Renombrar capa	Renomear camada
+Name this picture layer.	Escribe un nombre para esta capa.	Dê um nome a esta camada.
+Could not rename the layer.	No se pudo renombrar la capa.	Não foi possível renomear a camada.
+Right-drag to turn. Wheel to zoom.	Arrastrá con clic derecho para girar. Usá la rueda para acercar.	Arraste com o botão direito para girar. Use a roda para aproximar.
+Starting the match...	Iniciando la partida...	Iniciando a partida...
+The player places changed. Start the match again.	Cambiaron los jugadores. Inicia la partida de nuevo.	Os jogadores mudaram. Inicie a partida novamente.
+Starting with the original roster.	Iniciando con el plantel original.	Iniciando com o elenco original.
+The bundle contains an unsupported file.	El paquete contiene un archivo no compatible.	O pacote contém um arquivo incompatível.
+The character recipes exceed the transfer budget.	Las recetas de los personajes superan el tamaño de transferencia permitido.	As receitas dos personagens excedem o tamanho permitido para transferência.
+The character transfer failed. No match was started.	Falló la transferencia de personajes. La partida no comenzó.	A transferência de personagens falhou. A partida não começou.
+The combined lobby roster exceeds the engine's mod slots.	El plantel combinado de la sala supera las casillas de mods disponibles.	O elenco combinado da sala excede os espaços de mods disponíveis.
+The lobby changed. Start the match again to share characters.	La sala cambió. Inicia la partida de nuevo para compartir personajes.	A sala mudou. Inicie a partida novamente para compartilhar personagens.
+The other game could not prepare its characters.	El otro juego no pudo preparar sus personajes.	O outro jogo não conseguiu preparar seus personagens.
+The reconstructed characters differ between the two games.	Los personajes reconstruidos no coinciden en ambos juegos.	Os personagens reconstruídos não correspondem nos dois jogos.
+The shared character library exceeds the transfer budget.	La biblioteca de personajes compartidos supera el tamaño de transferencia permitido.	A biblioteca de personagens compartilhados excede o tamanho permitido para transferência.
+The shared warrior roster is too large.	El plantel de luchadores compartidos es demasiado grande.	O elenco de lutadores compartilhados é grande demais.
+This character uses external mod files that are not in the BT3 disc.	Este personaje usa archivos externos de mods que no están en el disco de BT3.	Este personagem usa arquivos externos de mods que não estão no disco de BT3.
+Truncated warrior recipe bundle.	El paquete de recetas de luchadores está incompleto.	O pacote de receitas de lutadores está incompleto.
+Unexpected data after warrior recipes.	Hay datos inesperados al final de las recetas de luchadores.	Há dados inesperados no final das receitas de lutadores.
+Unsafe path in warrior recipe.	La receta del luchador contiene una ruta no permitida.	A receita do lutador contém um caminho não permitido.
+Unsupported warrior recipe bundle.	El paquete de recetas de luchadores no es compatible.	O pacote de receitas de lutadores não é compatível.
+Warrior recipe line is too long.	Una línea de la receta del luchador es demasiado larga.	Uma linha da receita do lutador é longa demais.
+Warrior recipe needs a body and moves.	La receta del luchador necesita un cuerpo y movimientos.	A receita do lutador precisa de um corpo e de movimentos.
+Balance Z Warriors	Balancear Z Warriors	Balancear Z Warriors
+Could not load this warrior's shading.\tNo se pudo cargar el sombreado del luchador.\tNão foi possível carregar o sombreamento do guerreiro.\n

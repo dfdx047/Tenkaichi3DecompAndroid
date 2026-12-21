@@ -634,10 +634,10 @@ INCLUDE_ASM("asm/nonmatchings/battle/eft_g", EftStorm_DrawBolts);
 /* Storm draw callback. */
 void EftStorm_Draw(void) {
 #ifdef PORT
-    if (gEftStorm == NULL) { /* the storm's work was let go but its task is still on the list (the character select's viewer, stage 79: a null
-                                pointer read at EftStorm_DrawRain, the crash of 2026-11-21): nothing to draw */
-        return;
-    }
+    /* The roster uses OrbitCam. A stage may register its storm callback
+       even though there is no active battle camera for this draw pass. */
+    extern int gArenaViewer;
+    if(gArenaViewer || !gEftStorm || !gBtlCam || !gBtlCam->cur || !gBtlCamView)return;
 #endif
     EftStorm_DrawBolts(gEftStorm->bolt);
     EftStorm_DrawRain();
@@ -817,14 +817,14 @@ void EftStorm_DrawRain(void) {
     Vec4 streak;
     Vec4 delta;
     Mtx44 cam;
-    s32 view;
-
 #ifdef PORT
-    if (gEftStorm == NULL || gBtlCam == NULL || gBtlCam->cur == NULL) { /* (see EftStorm_Draw) */
-        return;
-    }
+    extern int gArenaViewer;
+    if(gArenaViewer || !gEftStorm || !gBtlCam || !gBtlCam->cur || !gBtlCamView)return;
 #endif
-    view = gBtlCam->cur->index;
+    s32 view = gBtlCam->cur->index;
+#ifdef PORT
+    if((unsigned)view>=sizeof(gEftStorm->prevCam)/sizeof(gEftStorm->prevCam[0]))return;
+#endif
 
     Vec4_Set(&center, 0.0f, 0.0f, 150.0f, 1.0f);
     Vec4_Set(&streak, 0.0f, 100.0f, 0.0f, 0.0f);

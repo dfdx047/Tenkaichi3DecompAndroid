@@ -26,6 +26,22 @@
 #include <string.h>
 #include "bt4_profile.h"
 #include "match_supabase.h"
+/* CrossPlay with the PC (match_supabase.cpp, the PC's service): these pass to its own while CrossPlay is on */
+extern int Match_CrossPlay(void);
+extern void Pc_Port_OnlineNicknameBegin(void);
+extern int Pc_Port_OnlineNicknameView(char name[20]);
+extern int Pc_Port_OnlineNicknameSubmit(const char *name);
+extern int Pc_Port_OnlinePresence(int active);
+extern int Pc_Port_RankedActive(void);
+extern void Pc_Port_RankedDisconnected(int peerGone);
+extern void Pc_Port_RankedObserve(int battleState, int bits, unsigned tick, unsigned confirmed, int resimulating, int localConcession);
+extern void Pc_Port_RankedPage(int direction);
+extern void Pc_Port_RankedRefresh(int refreshStatus);
+extern int Pc_Port_RankedResult(int *rating, int *delta);
+extern void Pc_Port_RankedSearch(int selected);
+extern int Pc_Port_RankedTakeSettlement(int *rating, int *delta);
+extern int Pc_Port_RankedTopTen(Bt4RankedEntry out[10]);
+extern void Pc_Port_RankedView(Bt4RankedView *out);
 
 #define BT4_ONLINE_URL_DEFAULT "https://bt4-online.rankedmatch.workers.dev"
 #define ACCOUNT_FILE "bt4_profile_account.txt"
@@ -838,7 +854,7 @@ static void profile_start(void) {
 static void wake(void) { SDL_SignalCondition(sP.wake); }
 
 /* ---- the nickname (src/menu/port_tbo.c's Profile and name screens) ---- */
-void Port_OnlineNicknameBegin(void) {
+void Port_OnlineNicknameBegin(void) { if (Match_CrossPlay()) { Pc_Port_OnlineNicknameBegin(); return; }
     profile_start();
     account_settings();
     SDL_LockMutex(sP.lock);
@@ -851,7 +867,7 @@ void Port_OnlineNicknameBegin(void) {
     SDL_UnlockMutex(sP.lock);
     wake();
 }
-int Port_OnlineNicknameView(char name[20]) {
+int Port_OnlineNicknameView(char name[20]) { if (Match_CrossPlay()) return Pc_Port_OnlineNicknameView(name);
     int state;
     profile_start();
     account_settings();
@@ -861,7 +877,7 @@ int Port_OnlineNicknameView(char name[20]) {
     SDL_UnlockMutex(sP.lock);
     return state;
 }
-int Port_OnlineNicknameSubmit(const char *name) {
+int Port_OnlineNicknameSubmit(const char *name) { if (Match_CrossPlay()) return Pc_Port_OnlineNicknameSubmit(name);
     profile_start();
     if (name == NULL || name[0] == '\0') return 0;
     SDL_LockMutex(sP.lock);
@@ -878,7 +894,7 @@ int Port_OnlineNicknameSubmit(const char *name) {
 }
 
 /* ---- Ranked's screens ---- */
-void Port_RankedRefresh(int refreshStatus) {
+void Port_RankedRefresh(int refreshStatus) { if (Match_CrossPlay()) { Pc_Port_RankedRefresh(refreshStatus); return; }
     Uint64 now;
     profile_start();
     SDL_LockMutex(sP.lock);
@@ -888,7 +904,7 @@ void Port_RankedRefresh(int refreshStatus) {
     SDL_UnlockMutex(sP.lock);
     wake();
 }
-void Port_RankedView(Bt4RankedView *out) {
+void Port_RankedView(Bt4RankedView *out) { if (Match_CrossPlay()) { Pc_Port_RankedView(out); return; }
     int i;
     profile_start();
     account_settings();
@@ -909,7 +925,7 @@ void Port_RankedView(Bt4RankedView *out) {
     for (i = 0; i < out->count; i++) out->top[i] = sP.top[out->page * 5 + i];
     SDL_UnlockMutex(sP.lock);
 }
-int Port_RankedTopTen(Bt4RankedEntry out[10]) {
+int Port_RankedTopTen(Bt4RankedEntry out[10]) { if (Match_CrossPlay()) return Pc_Port_RankedTopTen(out);
     int n;
     profile_start();
     SDL_LockMutex(sP.lock);
@@ -950,7 +966,7 @@ void Bt4Profile_TopCountryAt(int k, char out[4]) {
     else out[0] = '\0';
     SDL_UnlockMutex(sP.lock);
 }
-void Port_RankedPage(int direction) {
+void Port_RankedPage(int direction) { if (Match_CrossPlay()) { Pc_Port_RankedPage(direction); return; }
     profile_start();
     SDL_LockMutex(sP.lock);
     if (direction == 0) sP.page = 0;
@@ -960,18 +976,18 @@ void Port_RankedPage(int direction) {
     }
     SDL_UnlockMutex(sP.lock);
 }
-void Port_RankedSearch(int selected) { sRankedNext = selected != 0; }
-int Port_RankedActive(void) { return SDL_GetAtomicInt(&sRankedActive); }
+void Port_RankedSearch(int selected) { if (Match_CrossPlay()) { Pc_Port_RankedSearch(selected); return; } sRankedNext = selected != 0; }
+int Port_RankedActive(void) { if (Match_CrossPlay()) return Pc_Port_RankedActive(); return SDL_GetAtomicInt(&sRankedActive); }
 /* (Android: every battle, Ranked or not, goes through Bt4Profile_Observe; these keep the PC's names answering) */
-void Port_RankedObserve(int battleState, int bits, unsigned tick, unsigned confirmed, int resimulating, int localConcession) {
+void Port_RankedObserve(int battleState, int bits, unsigned tick, unsigned confirmed, int resimulating, int localConcession) { if (Match_CrossPlay()) { Pc_Port_RankedObserve(battleState, bits, tick, confirmed, resimulating, localConcession); return; }
     (void)battleState; (void)bits; (void)tick; (void)confirmed; (void)resimulating; (void)localConcession;
 }
-int Port_RankedResult(int *rating, int *delta) {
+int Port_RankedResult(int *rating, int *delta) { if (Match_CrossPlay()) return Pc_Port_RankedResult(rating, delta);
     if (rating) *rating = 0;
     if (delta) *delta = 0;
     return 0;
 }
-void Port_RankedDisconnected(int peerGone) { (void)peerGone; }
+void Port_RankedDisconnected(int peerGone) { if (Match_CrossPlay()) { Pc_Port_RankedDisconnected(peerGone); return; } (void)peerGone; }
 /* The session is being left (gs/net.c). how: 1 this player's own choice, 0 the other side or the line, -1 the two
    games had come apart (nobody's doing). Only a Ranked battle still being played counts. */
 void Bt4Profile_Left(int how) {
@@ -1052,7 +1068,7 @@ static void crash_report(void) {
     }
     SDL_UnlockMutex(sP.lock);
 }
-int Port_RankedTakeSettlement(int *rating, int *delta) {
+int Port_RankedTakeSettlement(int *rating, int *delta) { if (Match_CrossPlay()) return Pc_Port_RankedTakeSettlement(rating, delta);
     static int looked;
     (void)rating; (void)delta;
     if (!looked) { /* (called every blank outside a session: once, for a crash of the run before) */
@@ -1064,7 +1080,7 @@ int Port_RankedTakeSettlement(int *rating, int *delta) {
 }
 /* The online screens' "Fighters online": this game says it is there every two minutes while they are open (and that it
    left, once, when they close); the count of the last answer, -1 until one came. */
-int Port_OnlinePresence(int active) {
+int Port_OnlinePresence(int active) { if (Match_CrossPlay()) return Pc_Port_OnlinePresence(active);
     int online;
     Uint64 now;
     profile_start();
@@ -1147,15 +1163,15 @@ void Bt4Profile_SessionEnd(void) {
 
 static void report(int winner, int me, const char *name0, const char *name1) {
     extern int Port_BattleTeam(int side, int out[5]); /* headless.c */
-    extern int Port_CharaName(int chara, char *out, int cap); /* a11y_game.c: as the select wrote it */
+    extern int Port_CachedFighterName(int chara, char *out, int cap); /* a11y_game.c: as the select wrote it */
     char rkey[17], mine[40], theirs[40], code[24], chars[400];
     int i, team[5], n = Port_BattleTeam(me, team);
     size_t at = 0;
     /* this player's team, [[id,"name"],...]: the profile's most used character */
     chars[at++] = '[';
     for (i = 0; i < n && at < sizeof(chars) - 72; i++) {
-        char name[48], safe[64];
-        Port_CharaName(team[i], name, sizeof(name));
+        char name[48] = "", safe[64];
+        Port_CachedFighterName(team[i], name, sizeof(name));
         jesc(safe, sizeof(safe), name);
         at += (size_t)SDL_snprintf(chars + at, sizeof(chars) - at, "%s[%d,\"%s\"]", i ? "," : "", team[i], safe);
     }

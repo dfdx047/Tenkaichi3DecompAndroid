@@ -42,6 +42,11 @@ extern BtlFlagRoster *gBtlChars;
 /* Sample bank of request kinds 0..3; none for the rest. Defined here: this object's first rodata. */
 const s32 gBtlSndBankMask[8] = { 4, 8, 0x10, 0x20, -1, -1, -1, -1 };
 #ifdef PORT
+extern s32 Port_WarriorVoiceApply(s32 player, s32 slot, s32 volume, s32 pan);
+extern s32 Port_WarriorVoiceActive(s32 player, s32 slot);
+/* The technique and cue number belong to the saved battle state, including
+ * silent rollback passes. Port_WarriorVoiceApply gates local playback. */
+static s32 sWarriorVoiceTechnique[2], sWarriorVoiceCue[2];
 extern s32 TagBattle_Active(void),BtlChar_IsDead(BtlFlagChr *);
 extern s32 BattleSide_GetStartChara(s32),TagBattle_VoiceBank(s32),Voice_CharaFile(s32,s32);
 extern void Port_SeBind(s32,s32),Port_SeActorFile(s32,s32),Port_ActorAdxStopAll(void);
@@ -339,6 +344,20 @@ void BtlCharSnd_PlayRequests(void) {
 #endif
             Voice_Play(owner & 1, req->p.id, vol, pan);
             break;
+#ifdef PORT
+        case 8: {
+            s32 fallback = req->p.id >> 8;
+            BtlCharSnd_CalcVolPan(&req->pos, &vol, &pan, req->p.near, req->p.far);
+            if (!Port_WarriorVoiceApply(owner, req->p.id & 0xFF, vol, pan)) {
+                if (fallback & 0x100) {
+                    Snd_PlaySeEx(gBtlSndBankMask[owner + 2], fallback & 0xFF, vol, pan, 0);
+                } else {
+                    Voice_PlayCharaEx(owner, chara, fallback, vol, pan);
+                }
+            }
+            break;
+        }
+#endif
         default:
             if (
 #ifdef PORT
@@ -422,6 +441,29 @@ void BtlCharSnd_PlayVoice(BtlFlagChr *chr, s32 line) {
     BtlCharSnd_Request(&pos, chr->player, (chr->player & 1) + 5, 200.0f, 1500.0f, line);
 }
 
+#ifdef PORT
+s32 BtlCharSnd_WarriorCharge(BtlFlagChr *chr, s32 line) {
+    Vec4 pos;
+
+    if (!Port_WarriorVoiceActive(chr->player, 0)) return 0;
+    BtlCharApi_GetNodePos(chr->objId, 0x30, &pos);
+    BtlCharSnd_Request(&pos, chr->player, 8, 200.0f, 1500.0f, (0x100 | line) << 8);
+    return 1;
+}
+
+static void BtlCharSnd_WarriorTechnique(BtlFlagChr *chr, s32 slot, s32 line) {
+    s32 player = chr->player;
+    Vec4 pos;
+
+    if (slot < 2 || slot > 4 || player < 0 || player > 1 || sWarriorVoiceCue[player] >= 4) {
+        BtlCharSnd_PlayVoice(chr, line);
+        return;
+    }
+    BtlCharApi_GetNodePos(chr->objId, 0x30, &pos);
+    BtlCharSnd_Request(&pos, player, 8, 200.0f, 1500.0f, (line << 8) | (1 + 4 * (slot - 2) + sWarriorVoiceCue[player]++));
+}
+#endif
+
 /* Plays the sounds and voice lines of the technique in use when its animation raises the matching event bits. */
 void BtlCharSnd_PlayTechSounds(BtlFlagChr *chr) {
     s32 line = -1;
@@ -429,6 +471,12 @@ void BtlCharSnd_PlayTechSounds(BtlFlagChr *chr) {
     void *obj = BtlChar_GetObj(chr);
     s32 slot = BtlAct_GetCurrentClass(chr);
 
+#ifdef PORT
+    if (chr->player >= 0 && chr->player < 2 && sWarriorVoiceTechnique[chr->player] != slot) {
+        sWarriorVoiceTechnique[chr->player] = slot;
+        sWarriorVoiceCue[chr->player] = 0;
+    }
+#endif
     if (slot < 0) {
         return;
     }
@@ -474,11 +522,19 @@ void BtlCharSnd_PlayTechSounds(BtlFlagChr *chr) {
     }
     if (line >= 0) {
         if (BtlAnim_TestAttr(chr, 0x8000)) {
+#ifdef PORT
+            BtlCharSnd_WarriorTechnique(chr, slot, line);
+#else
             BtlCharSnd_PlayVoice(chr, line);
+#endif
             BtlObj_SetSubState(obj, 2, line);
         }
         if (BtlAnim_TestAttr(chr, 0x8000000000)) {
+#ifdef PORT
+            BtlCharSnd_WarriorTechnique(chr, slot, line + 1);
+#else
             BtlCharSnd_PlayVoice(chr, line + 1);
+#endif
             BtlObj_SetSubState(obj, 2, line + 1);
         }
     }

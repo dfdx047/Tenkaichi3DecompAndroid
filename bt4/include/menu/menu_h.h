@@ -77,6 +77,10 @@ typedef struct CharRefEntry {
     /* 0x08 */ s32 chara;        /* character id */
     /* 0x0C */ s32 commentLine;  /* first subtitle line of the guide's comment on this character, minus 9 */
     /* 0x10 */ s32 commentNum;   /* lines the comment has */
+#ifdef PORT
+    s32 modelChara, skinCode, costumeCount;
+    u16 warriorLabel[2][42];
+#endif
 } CharRefEntry; /* 0x14 */
 
 /* TextBox indices */
@@ -103,7 +107,11 @@ typedef struct CharRef {
     /* 0x00A0 */ u8 *tex[44];
     /* 0x0150 */ u8 unk150[0x3C];
     /* 0x018C */ CharRefEntry *head; /* first listed character */
-    /* 0x0190 */ CharRefEntry entry[CHARREF_CHARA_MAX];
+    /* 0x0190 */ CharRefEntry entry[CHARREF_CHARA_MAX
+#ifdef PORT
+                                     + 128
+#endif
+    ];
     /* 0x0E24 */ s32 *charaTbl;      /* section 17: character id per list position, negative = skipped */
     /* 0x0E28 */ s32 *commentTbl;    /* section 26: first comment line per list position */
     /* 0x0E2C */ s32 *commentNumTbl; /* section 28: comment line count per list position */

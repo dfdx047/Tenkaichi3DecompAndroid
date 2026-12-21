@@ -1,6 +1,13 @@
 extern int TagBattle_Team(int),TagBattle_TeamIndex(int),TagBattle_TeamCount(int);
 extern int TagBattle_Active(void);
 #include "common.h"
+#ifdef PORT
+#include "bt4_dios_tube.h"
+#include "bt4_replay_video.h"
+#endif
+#ifdef PORT
+#include "battle/bt4_balance.h"
+#endif
 #include "battle/btl_seq.h"
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
@@ -594,11 +601,12 @@ extern s32 BtlPause_GetMenuPad(void);
 extern s32 BtlPause_GetPad(void);
 extern s32 PauseMenu_Update(s32 a, s32 b);     /* pause / result menu update */
 #ifdef PORT
-/* Read only after the Ranked observer has seen a battle abort. Both peers
- * run the same pause menu, so only the player driving it surrendered. */
+/* Only the accepted exit action identifies a surrender. A transport abort
+ * while someone happens to have the pause menu open is not their concession. */
 s32 Port_RankedPauseAbortPad(void) {
-    if (!(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) || !BattleResult_IsAborted() || Battle_IsRematchRequested()) return -1;
-    return BtlPause_GetMenuPad();
+    extern s32 PauseMenu_ConfirmedQuitPad(void);
+    if (!BattleResult_IsAborted() || Battle_IsRematchRequested()) return -1;
+    return PauseMenu_ConfirmedQuitPad();
 }
 extern int Port_NetActive(void); /* port/src/gs/net.c: 1 in an online match */
 extern int Port_NetMe(void);     /* which player this copy plays (0 or 1) */
@@ -666,7 +674,7 @@ s32 Port_BtlSeqPoseEnding(void) {
 s32 BtlSeq_Reset(void) {
     memset(gBtlSeq, 0, sizeof(BtlSeq));
     BtlSeq_ResetClocks();
-    switch (Battle_GetMode()) {
+    switch (TagBattle_Active() ? 0 : Battle_GetMode()) {
     case 1:
         gBtlSeq->table = gBtlSeqTblMode1;
         break;
@@ -907,6 +915,13 @@ s32 BtlSeqIntroTalk_Setup(BtlSeqTalkCtx *ctx) {
 
 /* State 1 enter: prepares the entrance lines; mode 1 has none and waits for the skip request. */
 s32 BtlSeqIntroTalk_Enter(BtlSeqTalkCtx *ctx) {
+#ifdef PORT
+    if (TagBattle_Active()) {
+        ctx->step = 0;
+        Battle_GetWork()->flags |= BATTLE_FLAG_DEMO;
+        return 1;
+    }
+#endif
     if (Battle_GetMode() == 1) {
         BtlFacade_SetCtrl10D(0);
         BtlFacade_SetCtrl10D(1);
@@ -921,6 +936,29 @@ s32 BtlSeqIntroTalk_Enter(BtlSeqTalkCtx *ctx) {
 
 /* State 1 preUpdate: at steps 0 and 2 starts a speaker's pose, camera cut, voice line and talk animation. */
 s32 BtlSeqIntroTalk_PreUpdate(BtlSeqTalkCtx *ctx) {
+#ifdef PORT
+    if (TagBattle_Active()) {
+        const s32 actor = ctx->step / 2;
+        if (actor < TagBattle_Count() && !(ctx->step & 1)) {
+            const s32 objId = BattleSide_GetObjId(actor);
+            BtlSeqObj *obj = BtlObj_Get(objId);
+            if (obj == NULL) {
+                ctx->step += 2;
+                return 1;
+            }
+            BtlCtrl_StartEntrance(actor);
+            DemoCam_Stop();
+            DemoCam_PlayObjAnim(objId, 0);
+            Voice_PlayChara(0, obj->chara, 0);
+            BtlObj_SetSubState(obj, 2, 0);
+            if (getenv("BT4_RENDER_TEST") && getenv("BT4_TAG_TEST_FINISH"))
+                fprintf(stderr, "Tag Team intro: actor=%d character=%d\n", actor, obj->chara);
+            Ramp_Start(&ctx->timer, 3.0f, 0.0f, 1.0f);
+            ctx->step++;
+        }
+        return 1;
+    }
+#endif
     switch (ctx->step) {
     case 0:
         BtlCtrl_StartEntrance(ctx->side[0]);
@@ -946,6 +984,18 @@ s32 BtlSeqIntroTalk_PreUpdate(BtlSeqTalkCtx *ctx) {
 
 /* State 1 update: waits for each line to end (voice stopped or 10 s), or for the skip; then goes to state 2. */
 s32 BtlSeqIntroTalk_Update(BtlSeqTalkCtx *ctx) {
+#ifdef PORT
+    if (TagBattle_Active()) {
+        const s32 actor = ctx->step / 2;
+        if (actor >= TagBattle_Count() || (ctx->poll != NULL && ctx->poll())) return 2;
+        if ((ctx->step & 1) && Ramp_Step(&ctx->timer)) {
+            BtlCtrl_EndEntrance(actor);
+            Voice_Stop(0);
+            ctx->step++;
+        }
+        return 1;
+    }
+#endif
     switch (ctx->step) {
     case 0:
     case 1:
@@ -1000,6 +1050,14 @@ done:
 
 /* State 1 exit: stops the camera cut and ends both entrance poses (not in mode 1). */
 s32 BtlSeqIntroTalk_Exit(BtlSeqTalkCtx *ctx) {
+#ifdef PORT
+    if (TagBattle_Active()) {
+        DemoCam_Stop();
+        Voice_Stop(0);
+        for (s32 actor = 0; actor < TagBattle_Count(); actor++) BtlCtrl_EndEntrance(actor);
+        return 1;
+    }
+#endif
     if (Battle_GetMode() != 1) {
         DemoCam_Stop();
         BtlCtrl_EndEntrance(ctx->side[0]);
@@ -1021,6 +1079,24 @@ s32 BtlSeqIntroTalk_Skip(BtlSeqTalkCtx *ctx) {
 /* Chooses the speaker, line and announcement of the winner scene. */
 s32 BtlSeqWinTalk_Setup(BtlSeqTalkCtx *ctx) {
     s32 winner = BattleResult_GetWinnerSide();
+#ifdef PORT
+    if (TagBattle_Active()) {
+        extern s32 TagBattle_FreeForAll(void), TagBattle_WinningActor(void);
+        s32 actor = TagBattle_FreeForAll() ? TagBattle_WinningActor() : -1;
+        if (actor < 0) {
+            for (actor = 0; actor < TagBattle_Count(); actor++) {
+                if (TagBattle_Team(actor) == winner && BtlCharApi_GetHp(actor) > 0) break;
+            }
+        }
+        if (actor >= TagBattle_Count()) actor = winner;
+        BtlSeqObj *obj = BtlObj_Get(BattleSide_GetObjId(actor));
+        ctx->side[0] = actor;
+        ctx->line[0] = 3;
+        ctx->chara[0] = obj != NULL ? obj->chara : 0;
+        ctx->step = obj != NULL ? 0 : 4;
+        return 1;
+    }
+#endif
     s32 loser = winner == 0;
     BtlSeqObj *winObj = BtlObj_Get(BattleSide_GetObjId(winner));
     u8 *winTbl = winObj->talkTbl;
@@ -1099,14 +1175,24 @@ s32 BtlSeqWinTalk_PreUpdate(BtlSeqTalkCtx *ctx) {
     case 0:
         if (BattleResult_IsPlayerWin()) {
             BtlCtrl_StartWinPose(ctx->side[0]);
-            DemoCam_PlayObjAnim(ctx->side[0], 1);
+            DemoCam_PlayObjAnim(BattleSide_GetObjId(ctx->side[0]), 1);
+#ifdef PORT
+            {
+                extern s32 BtlCharApi_GetChara(s32), BtlCharApi_GetCostume(s32);
+                s32 actor = BattleSide_GetObjId(ctx->side[0]);
+                s32 giantZamasu = BtlCharApi_GetChara(actor) == BT4_ZAMASU_FUSED &&
+                                 BtlCharApi_GetCostume(actor) == BT4_ZAMASU_GIANT_OUTFIT;
+                DemoCam_SetScaleHeight(giantZamasu ? 2 : 1);
+            }
+#else
             DemoCam_SetScaleHeight(1);
+#endif
         } else {
             BtlCtrl_StartLosePose(ctx->side[0]);
             DemoCam_PlayObjAnim(ctx->side[0], 2);
         }
-        Ramp_Start(&ctx->timer, 10.0f, 0.0f, 1.0f);
-        Voice_PlayChara(ctx->side[0], ctx->chara[0], ctx->line[0]);
+        Ramp_Start(&ctx->timer, TagBattle_Active() ? 3.0f : 10.0f, 0.0f, 1.0f);
+        Voice_PlayChara(TagBattle_Active() ? 0 : ctx->side[0], ctx->chara[0], ctx->line[0]);
         BtlObj_SetSubState(BtlObj_Get(BattleSide_GetObjId(ctx->side[0])), 2, ctx->line[0]);
         ctx->step++;
         break;
@@ -1125,6 +1211,12 @@ s32 BtlSeqWinTalk_Update(BtlSeqTalkCtx *ctx) {
     switch (ctx->step) {
     case 0:
     case 1:
+#ifdef PORT
+        if (TagBattle_Active()) {
+            if (Ramp_Step(&ctx->timer)) ctx->step = 2;
+            break;
+        }
+#endif
         if (BtlCtrl_IsPoseReached(ctx->side[0])) {
             if (Voice_IsStopped(ctx->side[0]) || Ramp_Step(&ctx->timer)) {
                 ctx->step = 2;
@@ -1157,6 +1249,15 @@ done:
 
 /* State 5 exit: stops the talk (not in mode 1). */
 s32 BtlSeqWinTalk_Exit(BtlSeqTalkCtx *ctx) {
+#ifdef PORT
+    if (TagBattle_Active()) {
+        BtlSeqObj *obj = BtlObj_Get(BattleSide_GetObjId(ctx->side[0]));
+        if (obj != NULL) BtlObj_SetSubState(obj, 0, -1);
+        Voice_Stop(0);
+        DemoCam_Stop();
+        return 1;
+    }
+#endif
     if (Battle_GetMode() != 1) {
         BtlSeq_StopTalk();
     }
@@ -1430,6 +1531,19 @@ s32 BtlSeq_CheckBattleEnd(void) {
 s32 BtlSeqFight_Enter(BtlSeqWaitCtx *ctx) {
     Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
     Battle_GetWork()->flags &= ~BATTLE_FLAG_READY;
+#ifdef PORT
+    extern void Port_DiosCaptureTestBegin(void);
+    if(getenv("BT4_RENDER_TEST")&&getenv("BT4_DIOS_CAPTURE_TEST"))Port_DiosCaptureTestBegin();
+    if(Port_DiosViewerActive()){
+        extern void Port_UiNotice(const char *);
+        extern void Hud_SetReplayMode(s32);
+        Hud_SetReplayMode(1);
+        Port_DiosViewerStartVideo();
+        Port_UiNotice(Port_ReplayVideoAvailable()
+            ?"Start: pausa | Select: c\xC3\xA1mara libre | R2/RT: grabar MP4 | Tri\xC3\xA1ngulo: volver"
+            :"Start: pausa | Select: c\xC3\xA1mara libre | Tri\xC3\xA1ngulo: volver");
+    }
+#endif
     if (Battle_GetMode() == 8) {
         Hud_ShowAll(1);
     }
@@ -1444,6 +1558,47 @@ s32 BtlSeqFight_PreUpdate(BtlSeqWaitCtx *ctx) {
 /* State 3 update: opens / runs the pause menu, then checks for the end of the battle (-> 4, or 6 without a finish scene). */
 s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
 #ifdef PORT
+    if(Port_DiosViewerActive()){
+        u32 pressed=gPad[0].gamePressed;
+        if(getenv("BT4_RENDER_TEST")&&getenv("BT4_DIOS_TUBE_CONTROL_TEST")){
+            static s32 ticks,frozen;
+            ++ticks;
+            if(ticks==12)pressed=PADG_START;
+            if(ticks==14)frozen=BtlSeq_GetClock()->ticks;
+            if(ticks==72){extern void Port_TagUiCapture(int);Port_TagUiCapture(1);}
+            if(ticks==16)pressed=PADG_SELECT;
+            if(ticks==30){
+                if(!(Battle_GetWork()->flags&BATTLE_FLAG_PAUSE)||BtlSeq_GetClock()->ticks!=frozen)exit(6);
+                fprintf(stderr,"Dios Tube test: pause held the clock\n");
+                pressed=PADG_START;
+            }
+            if(ticks==80){
+                if(BtlSeq_GetClock()->ticks==frozen)exit(7);
+                fprintf(stderr,"Dios Tube test: playback resumed\n");
+                pressed=PADG_TRIANGLE;
+            }
+        }
+        if(pressed&PADG_SELECT)Port_DiosViewerToggleCamera();
+        if(pressed&PADG_R2){
+            if(Port_ReplayVideoActive())Port_ReplayVideoStop();
+            else Port_ReplayVideoStart();
+        }
+        if(pressed&PADG_START){
+            Battle_GetWork()->flags^=BATTLE_FLAG_PAUSE;
+            if(Battle_GetWork()->flags&BATTLE_FLAG_PAUSE)Adx_PauseSeVoice();
+            else Adx_ResumeSeVoice();
+            Snd_SetPause(4,(Battle_GetWork()->flags&BATTLE_FLAG_PAUSE)!=0);
+        }
+        if(pressed&PADG_TRIANGLE){
+            Port_ReplayVideoStop();
+            Battle_GetWork()->flags&=~BATTLE_FLAG_PAUSE;
+            Adx_ResumeSeVoice();
+            Snd_SetPause(4,0);
+            BattleResult_Set(BTL_RESULT_ABORT,0);
+            return 6;
+        }
+        return BtlSeq_CheckBattleEnd()?4:3;
+    }
     if(getenv("BT4_RENDER_TEST") && getenv("BT4_HUD_MENU_TEST")) {
         static s32 step;
         extern s32 PortHud_Hidden(void);
@@ -1532,7 +1687,10 @@ s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
             Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE_MENU;
         }
 #endif
-        if (Battle_GetMode() == 7 || TagBattle_Active()) {
+        if (TagBattle_Active()) {
+            return BattleResult_IsAborted() || !(Battle_GetResult()->winner & 3) ? 6 : 5;
+        }
+        if (Battle_GetMode() == 7) {
             return 6;
         }
         return BattleResult_IsAborted() ? 6 : 4;
@@ -1588,6 +1746,17 @@ s32 BtlSeqReady_Exit(BtlSeqWaitCtx *ctx) {
 
 /* Gives the result menu to pad 0 when one pad plays, else to the winning side. */
 void BtlSeq_SetResultPad(void) {
+#ifdef PORT
+    {
+        extern int Port_NetActive(void), Port_RankedActive(void), Port_NetMe(void), Port_NetSpectating(void);
+        if (Port_NetActive() && Port_RankedActive() && !Port_NetSpectating()) {
+            /* Both Ranked result choices are local. The confirmed result
+               has already been sent before the menu opens. */
+            BtlPause_SetPad(Port_NetMe());
+            return;
+        }
+    }
+#endif
     if (BtlPause_GetPadCount() == 1) {
         BtlPause_SetPad(0);
     } else {
@@ -1607,7 +1776,11 @@ s32 BtlSeqEnd_Enter(BtlSeqWaitCtx *ctx) {
         extern void TagBattle_ResultBegin(void);
         TagBattle_ResultBegin();ctx->step=2;return 1;
     }
-    if (BattleResult_IsAborted()) {
+    if (BattleResult_IsAborted()
+#ifdef PORT
+        || Port_DiosViewerActive()
+#endif
+    ) {
         Fade_Start(0, 0, 1.0f);
         Ramp_Start(&ctx->timer, 1.2f, 0.0f, 1.0f);
         ctx->step = 1;

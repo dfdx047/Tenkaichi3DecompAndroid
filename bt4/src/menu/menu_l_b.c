@@ -2,6 +2,10 @@
 #include "menu/menu_l.h"
 #include "sys/pad.h"
 #ifdef PORT
+#include "plat_songs.h"
+extern void Bgm_Play(s32 id);
+#endif
+#ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
 #endif
@@ -751,13 +755,29 @@ void SoloSel_UpdateEnd(void) {
  * The one-character select (modes 15 with a team size below 2, 18, 21, 25 and 29). Returns 1 when a fighter was
  * chosen (the choice is then in gProgress->team[0]), 0 when the player backed out.
  */
+#ifdef PORT
+extern void RosterSoloStart(void),ModernTeamEnd(void);
+extern int ModernTeamBusy(void),RosterSoloShow(int*,int,int*,int,int,int,int);
+#endif
 s32 SoloSel_Run(s32 section) {
     s32 result = 1;
 
     SoloSel_Init(section);
+#ifdef PORT
+    {extern void Port_CacheFighterNames(void *,void *);
+      Port_CacheFighterNames(gSoloSel->nameText,gSoloSel->formText);}
+    RosterSoloStart();
+#endif
+#ifdef PORT
+    s32 track = PortSongs_SelectorTrack(NULL, 0);
+    Bgm_Play(PORT_BGM_FILE(track));
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
+#ifdef PORT
+        if(!ModernTeamBusy())
+#endif
         SoloSel_UpdateImage();
         Pad_Update();
         Snd_Update();
@@ -766,6 +786,11 @@ s32 SoloSel_Run(s32 section) {
             SoloSel_Update();
             SoloSel_UpdateEnd();
         }
+#ifdef PORT
+        if(!RosterSoloShow((int*)gSoloSel->grid,gSoloSel->gridCount,
+            (unsigned)(0)<8?(int*)&SS_CUR:NULL,
+            gSoloSel->endStep?-1:gSoloSel->sel->step,gSoloSel->sel->image,gSoloSel->loadState,0))
+#endif
         SoloSel_Draw();
         Font_FlushAll();
         ColorFade_Draw();
@@ -810,6 +835,9 @@ s32 SoloSel_Run(s32 section) {
             SoloSel_Input(&result);
         }
     }
+#ifdef PORT
+    ModernTeamEnd();
+#endif
     SoloSel_Term();
     Dma_ResetBuffers();
     return result;

@@ -790,7 +790,7 @@ static uint64_t parts_hash(void) {
  * opens it; Windows: the regions are allocated with write tracking and GetWriteWatch lists the pages), a copy of
  * both regions as of the latest save is kept (the shadow), and at each save the pages written since the save
  * before go, as they were then (from the shadow), to that earlier save's own list. Going back k saves: the pages
- * written since the latest save come back from the shadow, then each save's list is put back, newest first.
+ * written since the latest save come back from the shadow, with older snapshots taking precedence for overlapping pages.
  * The small rest (the game's variables, the stack, the registers) is copied whole per save, as before.
  *
  * A read() into a read-only page does not fault, it fails: whatever lets the system write file data straight
@@ -810,6 +810,7 @@ static uint32_t sTrackPages;       /* global page numbers in use */
 static uint32_t *sDirty;           /* global page numbers written since the last collect */
 static volatile uint32_t sDirtyCount;
 static volatile uint8_t *sDirtyMark; /* per global page: in sDirty already */
+static uint8_t *sRestored; /* scratch bitmap, never part of a snapshot */
 static uint32_t *sStamp;           /* per global page: the save whose list holds it already */
 static uint32_t *sRollSeen;        /* per global page: deduplication stamp during roll_back */
 static uint32_t sRollSeenGen;
@@ -1227,17 +1228,10 @@ static void track_start(void) {
     sDirty = malloc(sizeof(uint32_t) * sTrackPages);
     sDirtyMark = calloc(1, sTrackPages);
     sStamp = calloc(sizeof(uint32_t), sTrackPages);
-    sRollSeen = calloc(sizeof(uint32_t), sTrackPages);
-    sRollSeenGen = 0;
-    if (sHotOn < 0) {
-        sHotOn = getenv("BT3_ROLL_HOT") == NULL || atoi(getenv("BT3_ROLL_HOT")) != 0;
-    }
-    sHot = malloc(sizeof(uint32_t) * HOT_MAX);
-    sHotMark = calloc(1, sTrackPages);
-    sStreak = calloc(1, sTrackPages);
-    sLastSave = calloc(sizeof(uint32_t), sTrackPages);
-    if (sHot == NULL || sHotMark == NULL || sStreak == NULL || sLastSave == NULL) {
-        sHotOn = 0;
+    sRestored = calloc((sTrackPages + 7u) / 8u, 1);
+    if (!sDirty || !sDirtyMark || !sStamp || !sRestored) {
+        fprintf(stderr, "bt3: state: no memory for rollback tracking\n");
+        exit(2);
     }
     for (t = 0; t < sTracks; t++) {
         size_t used = (size_t)(t == 0 ? sTrack[t].pages : sArenaPages) * PG;
@@ -1310,6 +1304,7 @@ static void track_stop(void) {
     free((void *)sDirtyMark); sDirtyMark = NULL;
     free(sStamp); sStamp = NULL;
     free(sRollSeen); sRollSeen = NULL;
+    free(sRestored); sRestored = NULL;
     free(sHot); sHot = NULL;
     free(sHotMark); sHotMark = NULL;
     free(sStreak); sStreak = NULL;
@@ -1382,30 +1377,25 @@ static int cmp_u32(const void *a, const void *b);
 static void dirty_rearm(void) {
     uint32_t i, n = sDirtyCount;
 #ifndef _WIN32
-    uint32_t j, cold = 0;
-    for (i = 0; i < n; i++) {
-        uint32_t p = sDirty[i];
-        sDirtyMark[p] = 0;
-        if (sHotMark != NULL && sHotMark[p]) {
-            continue;
+    /* read-only again, neighbours in one call (the list is in the order of the writes: sort it first) */
+    uint32_t j;
+    for (i = 1; i < n; ++i) {
+        if (sDirty[i - 1] > sDirty[i]) {
+            qsort(sDirty, n, sizeof(sDirty[0]), cmp_u32);
+            break;
         }
-        sDirty[cold++] = p;
     }
-    if (cold > 1) {
-        qsort(sDirty, cold, sizeof(sDirty[0]), cmp_u32);
-    }
-    for (i = 0; i < cold; i = j) {
+    for (i = 0; i < n; i = j) {
         uint8_t *sh, *m = page_at(sDirty[i], &sh);
         int second = sDirty[i] >= sTrack[1].first && sTracks > 1;
-        for (j = i + 1; j < cold && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second; j++) {
+        for (j = i + 1; j < n && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second; j++) {
         }
         mprotect(m, (size_t)(j - i) * PG, PROT_READ);
     }
-#else
+#endif
     for (i = 0; i < n; i++) {
         sDirtyMark[sDirty[i]] = 0;
     }
-#endif
     sDirtyCount = 0;
 }
 
@@ -1424,57 +1414,25 @@ static int cmp_u32(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-/* Saves the state as the newest of the ring. Returns 0 after saving, 1 when a roll_back has come back to it. */
-static int __attribute__((noinline)) roll_save(void) {
-    Roll *r, *prev;
-    uint32_t i, n;
-    int back, limit;
-
-    if (!sTracking) {
-        track_start();
-    }
-    n = dirty_collect();
-    prev = sRolls != 0 ? sRoll[sRolls - 1] : NULL;
-    for (i = 0; i < n; i++) {
+static void roll_record_pages(Roll *prev, uint32_t n) {
+    for (uint32_t i = 0; i < n; ++i) {
         uint32_t g = sDirty[i];
         uint8_t *sh, *m = page_at(g, &sh);
-        int hot = sHotOn && sHotMark != NULL && sHotMark[g];
-        if (hot && memcmp(m, sh, PG) == 0) {
-            if (++sStreak[g] >= HOT_CALM) {
-                uint32_t h;
-                sHotMark[g] = 0;
-                sStreak[g] = 0;
-                for (h = 0; h < sHotCount; h++) {
-                    if (sHot[h] == g) {
-                        sHot[h] = sHot[--sHotCount];
-                        break;
-                    }
-                }
-            }
-            continue;
-        }
-        if (sHotOn && sHotMark != NULL) {
-            if (hot) {
-                sStreak[g] = 0;
-            } else {
-                uint32_t prevId = prev != NULL ? prev->id : 0;
-                if (prevId != 0 && sLastSave[g] != 0 && prevId - sLastSave[g] <= 2) {
-                    if (++sStreak[g] >= HOT_AFTER && sHotCount < HOT_MAX) {
-                        sHotMark[g] = 1;
-                        sHot[sHotCount++] = g;
-                        sStreak[g] = 0;
-                    }
-                } else {
-                    sStreak[g] = 1;
-                }
-                sLastSave[g] = prevId;
-            }
-        }
-        if (prev != NULL && sStamp[g] != prev->id) { /* as the page was at the save before: into that save's list */
+        /* Write-watch also reports stores of an unchanged value. Compare all bytes:
+           even one changed bit must be in the undo history. */
+        if (!memcmp(m, sh, PG)) continue;
+        if (prev && sStamp[g] != prev->id) {
             if (prev->n == prev->cap) {
-                prev->cap = prev->cap != 0 ? prev->cap * 2 : 256;
-                prev->pg = realloc(prev->pg, sizeof(uint32_t) * prev->cap);
-                prev->data = realloc(prev->data, (size_t)prev->cap * PG);
+                uint32_t cap = prev->cap ? prev->cap * 2 : (n > 128 ? 256 : 64);
+                uint32_t *pg = realloc(prev->pg, sizeof(uint32_t) * cap);
+                uint8_t *data = realloc(prev->data, (size_t)cap * PG);
+                if (!pg || !data) {
+                    fprintf(stderr, "bt3: state: out of memory growing undo history\n");
+                    exit(2);
+                }
+                prev->pg = pg;
+                prev->data = data;
+                prev->cap = cap;
             }
             prev->pg[prev->n] = g;
             memcpy(prev->data + (size_t)prev->n * PG, sh, PG);
@@ -1483,6 +1441,20 @@ static int __attribute__((noinline)) roll_save(void) {
         }
         memcpy(sh, m, PG);
     }
+}
+
+/* Saves the state as the newest of the ring. Returns 0 after saving, 1 when a roll_back has come back to it. */
+static int __attribute__((noinline)) roll_save(void) {
+    Roll *r, *prev;
+    uint32_t n;
+    int back, limit;
+
+    if (!sTracking) {
+        track_start();
+    }
+    n = dirty_collect();
+    prev = sRolls != 0 ? sRoll[sRolls - 1] : NULL;
+    roll_record_pages(prev, n);
     dirty_rearm();
     limit = roll_limit();
     if (sRolls >= limit) {
@@ -1508,6 +1480,34 @@ static int __attribute__((noinline)) roll_save(void) {
     return back;
 }
 
+/* First occurrence from target to newest is the final value. A page written
+   only since the latest save still comes from the shadow. Keep dirty tracking
+   active for every restored page, including the Windows write-watch path. */
+static void roll_restore_pages(int target, uint32_t n) {
+    if (target + 1 < sRolls) {
+        memset(sRestored, 0, (sTrackPages + 7u) / 8u);
+        for (int j = target; j < sRolls - 1; ++j) {
+            Roll *r = sRoll[j];
+            for (uint32_t i = 0; i < r->n; ++i) {
+                uint32_t g = r->pg[i], mask = 1u << (g & 7);
+                if (sRestored[g >> 3] & mask) continue;
+                sRestored[g >> 3] |= mask;
+                uint8_t *sh, *m = page_at(g, &sh);
+                touch_page(g);
+                memcpy(m, r->data + (size_t)i * PG, PG);
+                memcpy(sh, r->data + (size_t)i * PG, PG);
+            }
+        }
+    }
+    for (uint32_t i = 0; i < n; ++i) {
+        uint32_t g = sDirty[i];
+        if (target + 1 < sRolls && (sRestored[g >> 3] & (1u << (g & 7)))) continue;
+        uint8_t *sh, *m = page_at(g, &sh);
+        touch_page(g);
+        memcpy(m, sh, PG);
+    }
+}
+
 /* Back to the state of k saves ago (1: the newest). Does not return: roll_save of that save returns 1. */
 static void roll_back(int k) {
     int target = sRolls - k, j;
@@ -1518,56 +1518,8 @@ static void roll_back(int k) {
         fprintf(stderr, "bt3: state: asked to go back %d saves, the ring holds %d\n", k, sRolls);
         exit(2);
     }
-    if (sRollSeen != NULL) {
-        if (++sRollSeenGen == 0) {
-            memset(sRollSeen, 0, sizeof(uint32_t) * sTrackPages);
-            sRollSeenGen = 1;
-        }
-        for (j = target; j <= sRolls - 2; j++) {
-            r = sRoll[j];
-            for (i = 0; i < r->n; i++) {
-                uint32_t p = r->pg[i];
-                if (sRollSeen[p] == sRollSeenGen) {
-                    continue;
-                }
-                sRollSeen[p] = sRollSeenGen;
-                {
-                    uint8_t *sh, *m = page_at(p, &sh);
-                    touch_page(p);
-                    memcpy(m, r->data + (size_t)i * PG, PG);
-                    memcpy(sh, r->data + (size_t)i * PG, PG);
-                }
-            }
-        }
-        n = dirty_collect();
-        for (i = 0; i < n; i++) {
-            uint32_t p = sDirty[i];
-            if (sRollSeen[p] == sRollSeenGen) {
-                continue;
-            }
-            {
-                uint8_t *sh, *m = page_at(p, &sh);
-                touch_page(p);
-                memcpy(m, sh, PG);
-            }
-        }
-    } else {
-        n = dirty_collect();
-        for (i = 0; i < n; i++) {
-            uint8_t *sh, *m = page_at(sDirty[i], &sh);
-            touch_page(sDirty[i]);
-            memcpy(m, sh, PG);
-        }
-        for (j = sRolls - 2; j >= target; j--) {
-            r = sRoll[j];
-            for (i = 0; i < r->n; i++) {
-                uint8_t *sh, *m = page_at(r->pg[i], &sh);
-                touch_page(r->pg[i]);
-                memcpy(m, r->data + (size_t)i * PG, PG);
-                memcpy(sh, r->data + (size_t)i * PG, PG);
-            }
-        }
-    }
+    n = dirty_collect();
+    roll_restore_pages(target, n);
     r = sRoll[target];
     for (j = target + 1; j < sRolls; j++) { /* the newer saves are gone (their storage is kept for reuse) */
         sRoll[j]->n = 0;

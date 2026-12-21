@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <SDL3/SDL.h>
+#include "bt4_replay_video.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -180,7 +181,7 @@ int read_target(int i,uint8_t *rgba){
     if(!DX(dev->GetRenderTargetData(colSurf[i],read))){drop(read);return 0;}D3DLOCKED_RECT lock={};
     if(!DX(read->LockRect(&lock,nullptr,D3DLOCK_READONLY))){drop(read);return 0;}
     for(int y=0;y<448;y++)for(int x=0;x<512;x++){
-        const uint8_t *p=(const uint8_t *)lock.pBits+(y*SCALE+SCALE/2)*lock.Pitch+(x*SCALE+SCALE/2)*4;uint8_t *q=rgba+(y*512+x)*4;
+        const uint8_t *p=(const uint8_t *)lock.pBits+(size_t)((y+.5f)*SCALE)*lock.Pitch+(size_t)((x+.5f)*SCALE)*4;uint8_t *q=rgba+(y*512+x)*4;
         q[0]=p[2];q[1]=p[1];q[2]=p[0];q[3]=p[3];}
     read->UnlockRect();drop(read);return 1;
 }
@@ -197,13 +198,17 @@ void screenshot(int best){
 void window_shot(){
     static bool done;
     const char *at=getenv("BT4_DX9_WINDOWSHOT");
-    if(done||!getenv("BT4_RENDER_TEST")||!at||gPortVBlanks<(unsigned)atoi(at))return;
-    done=true;IDirect3DSurface9 *read=nullptr;int w=present.BackBufferWidth,h=present.BackBufferHeight;
+    const bool shot=!done&&getenv("BT4_RENDER_TEST")&&at&&gPortVBlanks>=(unsigned)atoi(at);
+    const bool video=Port_ReplayVideoDue();
+    if(!shot&&!video)return;
+    if(shot)done=true;
+    IDirect3DSurface9 *read=nullptr;int w=present.BackBufferWidth,h=present.BackBufferHeight;
     if(!DX(dev->CreateOffscreenPlainSurface(w,h,D3DFMT_A8R8G8B8,D3DPOOL_SYSTEMMEM,&read,nullptr)))return;
     if(!DX(dev->GetRenderTargetData(back,read))){drop(read);return;}D3DLOCKED_RECT lock={};
     if(!DX(read->LockRect(&lock,nullptr,D3DLOCK_READONLY))){drop(read);return;}
     char path[128];std::snprintf(path,sizeof(path),"port/build/shots/window_%05u.ppm",gGsFrame);
-    if(FILE *f=std::fopen(path,"wb")){
+    if(video)Port_ReplayVideoFrame(lock.pBits,w,h,lock.Pitch,1,0);
+    if(shot)if(FILE *f=std::fopen(path,"wb")){
         std::fprintf(f,"P6\n%d %d\n255\n",w,h);
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             const unsigned char *p=(const unsigned char *)lock.pBits+y*lock.Pitch+x*4;unsigned char rgb[]={p[2],p[1],p[0]};std::fwrite(rgb,1,3,f);
@@ -324,9 +329,9 @@ void frame(){
     end();int best=gGsMainFbp>=0?GsDraw_TargetGet((uint32_t)gGsMainFbp,0):-1;
     if(best<0&&gsTargetCount)best=0;if(best<0||!colSurf[best])return;screenshot(best);
     unbind();dev->SetDepthStencilSurface(nullptr);dev->SetRenderTarget(1,nullptr);dev->SetRenderTarget(0,back);
-    int sw,sh;SDL_GetWindowSizeInPixels(window,&sw,&sh);float aspect=Port_AspectMilli()/1000.0f;
+    int sw,sh;SDL_GetWindowSizeInPixels(window,&sw,&sh);float aspect=Arena_PresentAspect(sw,sh,Port_AspectMilli());
     int w=sw,h=(int)(sw/aspect+.5f);if(h>sh){h=sh;w=(int)(sh*aspect+.5f);}int x=(sw-w)/2,y=(sh-h)/2;
-    RECT src={0,0,512*SCALE,448*SCALE},dest={x,y,x+w,y+h};dev->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE);
+    RECT src={0,0,(LONG)(512*SCALE),(LONG)(448*SCALE)},dest={x,y,x+w,y+h};dev->SetRenderState(D3DRS_SCISSORTESTENABLE,FALSE);
     DX(dev->Clear(0,nullptr,D3DCLEAR_TARGET,0,0,0));DX(dev->StretchRect(colSurf[best],&src,back,&dest,D3DTEXF_LINEAR));
     gUiPresentX=x;gUiPresentY=y;gUiPresentW=w;gUiPresentH=h;
     viewport(sw,sh);begin();Ui_DrawD3D9();end();window_shot();DX(dev->Present(nullptr,nullptr,nullptr,nullptr));

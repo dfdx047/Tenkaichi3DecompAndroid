@@ -19,15 +19,68 @@
  * runs (replay validation) must not depend on a sound device.
  */
 #include <SDL3/SDL.h>
+#include "bt4_replay_video.h"
+#include "../../include/plat_songs.h"
+
+int Port_RosterRoll(int count) {
+    static Uint64 state;
+    if (!state)
+        state = SDL_GetPerformanceCounter();
+    return SDL_rand_r(&state, count);
+}
+
+static int ShuffleTrack(const int *ids, int count, Uint64 *state, int *previous) {
+    static const int battleTracks[] = {8, 9, 10, 11, 12, 13, 14, 15, 16};
+    int previousIndex = -1;
+    int index;
+
+    if (count <= 0) {
+        ids = battleTracks;
+        count = SDL_arraysize(battleTracks);
+    }
+    if (!*state)
+        *state = SDL_GetPerformanceCounter();
+    for (int i = 0; i < count; ++i) {
+        if (ids[i] == *previous) {
+            previousIndex = i;
+            break;
+        }
+    }
+    if (count > 1 && previousIndex >= 0) {
+        index = SDL_rand_r(state, count - 1);
+        if (index >= previousIndex)
+            ++index;
+    } else {
+        index = SDL_rand_r(state, count);
+    }
+    return *previous = ids[index];
+}
+
+/* Avoid repeating the previous soundtrack in consecutive selectors. */
+int PortSongs_SelectorTrack(const int *ids, int count) {
+    static Uint64 state;
+    static int previous = -1;
+    const int track = ShuffleTrack(ids, count, &state, &previous);
+    if (SDL_getenv("BT3_BGM_DEBUG"))
+        SDL_Log("Selector soundtrack: %d", track);
+    return track;
+}
+
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "port_asset_bank.h"
 #include <stdlib.h>
 #include <string.h>
 #include "gs_internal.h"
 #include "music_cache.h"
 #include "adx_loop.h"
 #include "spatial_audio.h"
+#include "game_profile.h"
+#include "../../../include/menu/bt4_title_event.h"
+#ifdef BT4_TAG_TEAM_EXPANDED
+#include "../../include/bt4_jiren_voice.h"
+#endif
 
 enum { ADXT_STAT_STOP = 0, ADXT_STAT_PLAYING = 3, ADXT_STAT_PLAYEND = 5 };
 #define MAX_PLAYERS 40
@@ -70,6 +123,7 @@ typedef struct Player {
 } Player;
 
 static Player sPlayers[MAX_PLAYERS];
+static int sEmotePausesMusic;
 extern int gPortMusicFollows; /* (below, with the volumes) */
 
 /* plat_sndstate.c: which players exist and, counted in vertical blanks, what they report: the part of this that is
@@ -96,10 +150,21 @@ static int by_ticks(void) {
 }
 
 extern FILE *Port_OpenSpan(const char *path, long *size); /* plat_file.c: also a file inside an AFS archive */
+/* A sound file: on the disc (also inside an AFS archive, Dragon Rage) or in the asset bank (the PC's packed files). */
+static FILE *adx_open(const char *path, long *size) {
+    long n = 0;
+    FILE *fp = Port_OpenSpan(path, &n);
+    if (fp == NULL && (fp = Port_BankFopen(path, "rb")) != NULL) {
+        n = fseek(fp, 0, SEEK_END) == 0 ? ftell(fp) : -1;
+        if (n < 0 || fseek(fp, 0, SEEK_SET) != 0) { fclose(fp); return NULL; }
+    }
+    if (size != NULL) *size = n;
+    return fp;
+}
 /* The length of an ADX file in vertical blanks (59.94 a second), -1 if it loops, 0 if it cannot be read. */
 static int adx_blanks(const char *path) {
     uint8_t h[0x40];
-    FILE *fp = Port_OpenSpan(path, NULL);
+    FILE *fp;
     size_t got;
     uint32_t rate, total, loopStart, loopEnd;
 
@@ -113,7 +178,7 @@ static int adx_blanks(const char *path) {
             return PortSongs_IsFile(path) ? -1 : PortMa_Blanks(path);
         }
     }
-    fp = fopen(path, "rb");
+    fp = adx_open(path, NULL);
     if (fp == NULL) {
         return 0;
     }
@@ -223,12 +288,15 @@ extern int PortPcm_Seek(void *,unsigned);
 extern void PortPcm_Close(void *);
 
 /* Internal recording fixture: only this game's SDL mixer, never desktop audio. */
+#include "audio_focus.h"
 static void SDLCALL bt4_record_audio(void *unused,const SDL_AudioSpec *spec,float *buffer,int bytes){
+    Port_ReplayVideoAudio(buffer,bytes,spec->freq,spec->channels);
+    Bt4AudioFilter(buffer,(size_t)bytes);
+    if(!unused)return;
     static FILE *file;static int opened;extern unsigned gPortVBlanks;
     if(!opened){opened=1;file=fopen(getenv("BT4_TAG_AUDIO_FILE"),"wb");
         fprintf(stderr,"tag audio capture: first-ms=%llu blank=%u rate=%d channels=%d format=f32\n",(unsigned long long)SDL_GetTicks(),gPortVBlanks,spec->freq,spec->channels);}
     if(file){fwrite(buffer,1,bytes,file);fflush(file);}
-    (void)unused;
 }
 SDL_AudioDeviceID Port_AudioPeekDevice(void){return sDevice;}
 static int device(void) {
@@ -242,7 +310,8 @@ static int device(void) {
                 fprintf(stderr, "bt3: no sound device: %s\n", SDL_GetError());
             }
             else {
-                if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_AUDIO_FILE"))SDL_SetAudioPostmixCallback(sDevice,bt4_record_audio,NULL);
+                SDL_SetAudioPostmixCallback(sDevice,bt4_record_audio,
+                    getenv("BT4_RENDER_TEST") ? getenv("BT4_TAG_AUDIO_FILE") : NULL);
                 const char *capture=getenv("BT3_CAPTURE_AUDIO");
                 if(capture && getenv("BT3_TAG_SHOWCASE")) {
                     FILE *file=fopen(capture,"wb");
@@ -561,9 +630,14 @@ extern float PortA11y_StreamGain(const void *player); /* a11y.c: the voices are 
 extern void PortMa_SetVolume(void *handle, float gain); /* gs/snd_ma.c: the miniaudio streams' volume */
 
 /* A player's linear gain: the game's own volume and the settings overlay's four percents (and a11y). */
+/* SDL preview is independent of BGM and never enters a rollback snapshot. */
+#define MUSIC_SAMPLE (MAX_PLAYERS-1)
+static int samplingTrack;
 static float player_gain(Player *p) {
     int ch = (int)(p - sPlayers); /* Standard channels keep their original ordering. */
     if(ch>=ACTOR_FIRST&&ch<ACTOR_LAST)ch=(ch&1)?4:2;
+    if(ch==0 && samplingTrack)return 0;
+    if(ch==MUSIC_SAMPLE)ch=0;
     int percent = ch == 0 ? gPortMusicPercent : ch == 1 ? gPortStagePercent : ch == 4 || ch == 5 ? gPortVoicePercent : gPortSePercent;
 
     return p->vol <= -960 ? 0.0f : (float)pow(10.0, (double)p->vol / 200.0) * (float)percent / 100.0f * PortA11y_StreamGain(p);
@@ -613,31 +687,33 @@ static void stop(Player *p) {
    near-silent files each (0x87CA..0x87D3, 0x8D26..0x8D2F); 0x8D30 and on are the fight's streamed effects (the
    clash, a transformation's, the moves', a stage's), played the same for both voice sets: until 0.1.38 the range
    ran on to 0x8D4D, and online a player with the second set heard a guide's line in the place of those effects. */
+#include "gs_voice_files.h"
 static const char *voice_own_path(const char *path, char *buf, size_t size) {
-    extern int Port_NetVoiceAlt(void); /* net.c */
-    const char *dir = strstr(path, "pzs3us2/"), *num;
-    int fid, id, other = 0;
-
-    if (dir == NULL || !Port_NetVoiceAlt()) {
+    extern int Port_PlayJapanese(void), Port_NetVoiceAlt(void);
+    const char *dir = NULL, *num;
+    int bt4 = 1, base = 0, fid, id, other = 0;
+    const int first[] = {0x10CC0,1,0xD48,0x20000};
+    for (int i=0;i<4 && !dir;i++) {
+        char prefix[]="pzs4us0/";
+        prefix[6]+=(char)i;
+        dir=strstr(path,prefix);
+        if(!dir){prefix[7]=92;dir=strstr(path,prefix);}
+        if(dir)base=first[i];
+    }
+    if(!dir){dir=strstr(path,"pzs3us2/");bt4=0;base=0xD48;}
+    if (dir == NULL || !(bt4 ? Port_PlayJapanese() : Port_NetVoiceAlt())) {
         return path;
     }
     num = dir + 8;
     if (sscanf(num, "%d.bin", &fid) != 1) {
         return path;
     }
-    id = fid + 0xD48;
-    if (id >= 0x87D4 && id < 0x8D30) {
-        other = id - 0x55C;
-    } else if (id >= 0xCC32 && id < 0x10B16) {
-        other = id - 0x3EE4;
-    } else if (id >= 0x10B6C && id < 0x10BA4) {
-        other = id - 0x38;
-    } else {
-        return path;
-    }
-    snprintf(buf, size, "%.*s%05d.bin", (int)(num - path), path, other - 0xD48);
+    id = fid + base;
+    other=PortVoice_OtherStream(id,bt4);
+    if(!other)return path;
+    snprintf(buf, size, "%.*s%05d.bin", (int)(num - path), path, other - base);
     {
-        FILE *fp = fopen(buf, "rb");
+        FILE *fp = Port_BankFopen(buf, "rb");
         if (fp == NULL) {
             return path; /* (not there: the default one) */
         }
@@ -647,6 +723,30 @@ static const char *voice_own_path(const char *path, char *buf, size_t size) {
         fprintf(stderr, "adx: voice %#x played from the other voice set (%#x)\n", id, other);
     }
     return buf;
+}
+
+static int sOnlineMusicLoop;
+
+int PortSongs_OnlineSelection(const char *setting) {
+    if (!strncmp(setting,"disc:",5)) {
+        char *end;
+        const long offset = strtol(setting+5,&end,10);
+        if (end != setting+5 && !*end && offset >= 0 && offset <= PORT_NATIVE_SONG_LAST && PortSongs_NativeAvailable((int)offset))
+            return PORT_BGM_FILE((int)offset);
+    } else if (!strncmp(setting,"local:",6) || !strncmp(setting,"song:",5)) {
+        for (int i=0;i<PortSongs_Count();++i) {
+            char key[24];
+            snprintf(key,sizeof(key),"local:%08x",PortSongs_Key(i));
+            if (!strcmp(setting,key) || (!strncmp(setting,"song:",5) && !strcmp(setting+5,PortSongs_Name(i))))
+                return PORT_BGM_FILE(PortSongs_Offset(i));
+        }
+    }
+    return PORT_BGM_FILE(2);
+}
+
+/* The game thread sets this only around the Online menu's Bgm_Play call. */
+void Port_AdxOnlineMusicLoop(int enabled) {
+    sOnlineMusicLoop = enabled;
 }
 
 static void start(Player *p, const char *path) {
@@ -668,7 +768,7 @@ static void start(Player *p, const char *path) {
     if (!device()) {
         return;
     }
-    fp = Port_OpenSpan(path, &size);
+    fp = adx_open(path, &size);
     if (fp == NULL) {
         fprintf(stderr, "bt3: sound file not found: %s\n", path);
         return;
@@ -690,6 +790,8 @@ static void start(Player *p, const char *path) {
                 return; /* (PortMa_Start said why) */
             }
             PortMa_SetPan(p->ma, p->pan[0], p->pan[1]);
+            if (p == sPlayers && (p->paused || sEmotePausesMusic))
+                PortMa_Pause(p->ma, 1);
             p->stat = ADXT_STAT_PLAYING;
             apply_volume(p);
             if (getenv("BT3_SND_VERBOSE") != NULL) {
@@ -720,7 +822,7 @@ static void start(Player *p, const char *path) {
            the fight does; a file made from an mp3 has none and stopped after one play, leaving the rest of the fight
            silent. It is played again from its start. (A file that has loop points keeps them.) */
         extern int PortSongs_IsFile(const char *path); /* plat_songs.c */
-        if (PortSongs_IsFile(path)) {
+        if ((p == sPlayers && sOnlineMusicLoop) || PortSongs_IsFile(path)) {
             p->loopStart = 0;
             p->loopEnd = p->total & ~31u; /* (whole frames) */
             p->loop = 1;
@@ -763,7 +865,7 @@ static void start(Player *p, const char *path) {
     p->stat = ADXT_STAT_PLAYING;
     apply_volume(p);
     SDL_SetAudioStreamGetCallback(p->stream, feed, p);
-    if (!SDL_BindAudioStream(sDevice, p->stream)) {
+    if (!(p == sPlayers && sEmotePausesMusic) && !SDL_BindAudioStream(sDevice, p->stream)) {
         fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
     }
 }
@@ -888,14 +990,101 @@ void *ADXT_Create(int maxnch, void *work, int worksize) {
 void ADXT_SetReloadSct(void *adxt, int nsct) { (void)adxt; (void)nsct; }
 void ADXT_SetSvrFreq(void *adxt, int freq) { (void)adxt; (void)freq; }
 
+#ifdef BT4_TAG_TEAM_EXPANDED
+static int jiren_scream_path(int partition, int *file, char *path, size_t size) {
+    /* BT4 archive 0 contains the two sets of 100 streamed lines per fighter. */
+    enum { jirenDefault = 40102, jirenJapanese = 15102 };
+    extern int Port_PlayJapanese(void);
+    const int alt = Port_PlayJapanese();
+    const char *base, *language;
+    FILE *clip;
+
+    if (partition != 0 || (*file != jirenDefault + BT4_JIREN_SCREAM_LINE &&
+                           *file != jirenJapanese + BT4_JIREN_SCREAM_LINE)) return 0;
+    language = alt || *file == jirenJapanese + BT4_JIREN_SCREAM_LINE ? "japanese" :
+               Port_GameProfileEnglish() ? "english" : "spanish";
+    *file += BT4_JIREN_NATIVE_LEAD_LINE - BT4_JIREN_SCREAM_LINE;
+    base = SDL_GetBasePath();
+    if (!base || SDL_snprintf(path, size, "%stbo/audio/jiren/%s.adx", base, language) >= (int)size) return 0;
+    clip = Port_BankFopen(path, "rb");
+    if (!clip) return 0;
+    fclose(clip);
+    return 1;
+}
+#endif
+
+int Port_TitleEventPath(int asset, int japanese, char *path, int size) {
+    const char *base = SDL_GetBasePath();
+    const char *language = japanese ? "japanese" : Port_GameProfileEnglish() ? "english" : "spanish";
+    char relative[96];
+    FILE *fp;
+    int location;
+
+    switch (asset) {
+    case BT4_TITLE_ART:
+        SDL_strlcpy(relative, "tbo/ui/fukkatsu_title.png", sizeof(relative));
+        break;
+    case BT4_TITLE_BEERUS:
+    case BT4_TITLE_VEGETA:
+    case BT4_TITLE_FRIEZA:
+    case BT4_TITLE_GOKU: {
+        const char *const cast[] = {"beerus", "vegeta", "frieza", "goku"};
+        SDL_snprintf(relative, sizeof(relative), "tbo/ui/fukkatsu_%s.png", cast[BT4_TITLE_BEERUS - asset]);
+        break;
+    }
+    case BT4_TITLE_OST:
+        SDL_strlcpy(relative, "tbo/audio/fukkatsu/ost.mp3", sizeof(relative));
+        break;
+    case BT4_TITLE_GREETING:
+    case BT4_TITLE_CONFIRM:
+        SDL_snprintf(relative, sizeof(relative), "tbo/audio/fukkatsu/%s-%s.wav", language,
+                     asset == BT4_TITLE_GREETING ? "greeting" : "confirm");
+        break;
+    default:
+        return 0;
+    }
+    for (location = 0; location < 3; ++location) {
+        const char *prefix = location == 0 ? base : location == 1 ? "" : "port/";
+        if (!prefix || SDL_snprintf(path, (size_t)size, "%s%s", prefix, relative) >= size) continue;
+        fp = fopen(path, "rb");
+        if (fp) {
+            fclose(fp);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Start the title event's assets on the normal BGM and voice buses. */
+int Port_TitleEventPlay(void *adxt, int asset, int japanese) {
+    char path[512];
+    if (!adxt || !Port_TitleEventPath(asset, japanese, path, sizeof(path))) return 0;
+    start(adxt, path);
+    view_start(adxt, path, 1);
+    return 1;
+}
+
 void ADXT_StartAfs(void *adxt, int patid, int fid) {
+    if (patid == -1 && fid == BT4_TITLE_OST) {
+        Port_TitleEventPlay(adxt, fid, 0);
+        return;
+    }
     char path[512];
 
     if (adxt != NULL) {
-        int found = Port_FilePath(patid, fid, NULL, path, sizeof(path));
+        int found;
+#ifdef BT4_TAG_TEAM_EXPANDED
+        if (jiren_scream_path(patid, &fid, path, sizeof(path))) {
+            start(adxt, path);
+            view_start(adxt, path, 1);
+            return;
+        }
+#endif
+        found = Port_FilePath(patid, fid, NULL, path, sizeof(path));
         if (found) {
             extern void PortA11y_StreamStart(const char *path); /* a11y_game.c: a voice with its line shown as text */
-            start(adxt, path);
+            char soundtrack[1800];
+            start(adxt, adxt==sPlayers&&Port_GameProfileAnimeMusicPath(patid,fid,soundtrack,sizeof(soundtrack)) ? soundtrack : path);
             PortA11y_StreamStart(path);
         }
         if (found || (by_ticks() && Port_NetActive() && disc_blanks(path) != 0)) { /* (a match: counted even when this copy lacks the file) */
@@ -915,6 +1104,34 @@ void ADXT_StartFname(void *adxt, char *fname) {
         if (found || (by_ticks() && Port_NetActive() && disc_blanks(path) != 0)) {
             view_start(adxt, path, found);
         }
+    }
+}
+
+void Port_Audition(const char *key){
+    Player *sample=sPlayers+MUSIC_SAMPLE;
+    char path[512],anime[1800];
+    int found=0;
+    if(samplingTrack)stop(sample);
+    samplingTrack=0;
+    if(key && *key){
+        int id=PortSongs_OnlineSelection(key);
+        if(!strcmp(key,"fukkatsu"))found=Port_TitleEventPath(BT4_TITLE_OST,0,path,sizeof path);
+        else if(id>=0x20000)found=Port_FilePath(3,id-0x20000,NULL,path,sizeof path);
+        else found=Port_FilePath(1,id-1,NULL,path,sizeof path);
+        if(found){
+            sample->paused=0;sample->vol=-129;
+            start(sample,id<0x20000 && strcmp(key,"fukkatsu") && Port_GameProfileAnimeMusicPath(1,id-1,anime,sizeof anime)?anime:path);
+            samplingTrack=sample->stream || sample->ma;
+        }
+    }
+    apply_volume(sPlayers);
+}
+void Port_AdxLocalVoice(void *adxt, const char *path) {
+    Player *player = adxt;
+    if (player == NULL) return;
+    start(player, path);
+    if (!Port_NetActive()) {
+        view_start(player, path, 1);
     }
 }
 
@@ -938,7 +1155,7 @@ void ADXT_Pause(void *adxt, int sw) {
     }
     if (p->ma != NULL) {
         p->paused = sw != 0;
-        PortMa_Pause(p->ma, p->paused);
+        PortMa_Pause(p->ma, p->paused || (p == sPlayers && sEmotePausesMusic));
     }
     else if (p->stream != NULL) {
         SDL_LockAudioStream(p->stream);
@@ -950,6 +1167,23 @@ void ADXT_Pause(void *adxt, int sw) {
     } else {
         p->paused = sw != 0;
     }
+}
+
+void Port_EmotePauseMusic(int paused) {
+    if (sEmotePausesMusic == paused) return;
+    sEmotePausesMusic = paused;
+    Player *music = &sPlayers[0];
+    if (music->ma) {
+        PortMa_Pause(music->ma, music->paused || paused);
+    } else if (music->stream) {
+        /* Preserve queued samples, the decode cursor and native pause state. */
+        if (paused)
+            SDL_UnbindAudioStream(music->stream);
+        else if (!SDL_BindAudioStream(sDevice, music->stream))
+            fprintf(stderr, "bt4: restore battle music: %s\n", SDL_GetError());
+    }
+    if (getenv("BT3_SND_VERBOSE"))
+        fprintf(stderr, "bt4: emote battle music paused=%d cursor=%u\n", paused, music->pos);
 }
 
 void ADXT_SetOutVol(void *adxt, int vol) {

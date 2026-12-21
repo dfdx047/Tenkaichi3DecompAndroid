@@ -3,8 +3,28 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include "menu/port_zw.h"
+#include "menu/port_mods.h"
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
+extern void ChrView_AngleProbe(f32 yaw);
+extern void ChrView_MouthProbe(s32 shape);
+extern void TextBox_AttachString(MFlash *flash, MFlashRef *ref, s32 x, s32 y, u16 *str, MTextBox *box);
+extern void Port_CharRefLabel(u32 text, u32 out, s32 capacity);
+
+static void CharRef_AttachName(MFlash *flash, MFlashRef *ref, s32 row, s32 box, s32 title) {
+    CharRefEntry *entry = &gCharRef->entry[row];
+    if (entry->skinCode) {
+        TextBox_AttachString(flash, ref, 0, 0, entry->warriorLabel[title], &gCharRef->box[box]);
+    } else {
+        TextBox_AttachLine(flash, ref, 0, 0, entry->chara, &gCharRef->box[box]);
+    }
+}
+
+static s32 CharRef_Costumes(void) {
+    CharRefEntry *entry = &gCharRef->entry[gCharRef->cursor];
+    return entry->skinCode ? entry->costumeCount : ChrTbl_WrapCostume(entry->chara, NULL);
+}
 #endif
 
 CharRef *gCharRef = NULL; /* 0x3B4854 */
@@ -47,8 +67,13 @@ void CharRef_Init(s32 section) {
     s32 *table;
     s32 i;
 
+#ifdef PORT
+    gCharRef = Heap_Alloc(sizeof(*gCharRef), 0x20, 0, 2);
+    memset(gCharRef, 0, sizeof(*gCharRef));
+#else
     gCharRef = Heap_Alloc(0x1638, 0x20, 0, 2);
     memset(gCharRef, 0, 0x1638);
+#endif
     gCharRef->pack = (u32 *)MPACK_AT(gMenuArc9, section);
     gCharRef->res = Sprite_Unpack(gCharRef->pack, NULL, NULL);
     CR_RES(15);
@@ -195,13 +220,21 @@ s32 CharRef_Run(s32 section) {
             if (++probe == 90) {
                 s32 chara = atoi(getenv("BT4_CHARREF_MODEL_TEST"));
                 s32 costume = getenv("BT4_CHARREF_COSTUME_TEST") ? atoi(getenv("BT4_CHARREF_COSTUME_TEST")) : 0;
-                ChrView_Show(chara, costume, 0);
+                ChrView_Show(chara, costume, getenv("BT4_CHARREF_DAMAGE_TEST") != NULL);
                 gCharRef->state = CHARREF_ST_VIEW_WAIT;
             }
             if (ChrView_IsVisible()) {
+                s32 angles = getenv("BT4_CHARREF_ANGLES_TEST") != NULL;
                 gCharRef->state = CHARREF_ST_VIEW;
-                if (++visible == 60 || visible == 90) {
-                    Port_TagUiCapture(visible == 60 ? 1 : 2);
+                if (angles && visible == 68)
+                    ChrView_AngleProbe(3.14159265f);
+                if (angles && visible == 100)
+                    ChrView_AngleProbe(2.09439510f);
+                if (getenv("BT4_CHARREF_MOUTH_TEST") && (visible == 57 || visible == 87)) {
+                    ChrView_MouthProbe(visible == 57 ? 1 : 3);
+                }
+                if (++visible == 60 || visible == 90 || (angles && visible == 120)) {
+                    Port_TagUiCapture(visible / 30 - 1);
                     printf("model viewer probe: chara=%s costume=%d visible=%d\n",
                             getenv("BT4_CHARREF_MODEL_TEST"), getenv("BT4_CHARREF_COSTUME_TEST") ? atoi(getenv("BT4_CHARREF_COSTUME_TEST")) : 0, visible);
                 }
@@ -299,9 +332,17 @@ void CharRef_Draw(void) {
     Flash_FindLabel(flash, NULL, !pose ? "mc_guide_b_chichi_eye" : "mc_guide_a_chichi_eye", &ref);
     Flash_ClipSetFlags(flash, &ref, 2, 0);
     Flash_FindLabel(flash, NULL, "mc_name_text_1", &ref);
+#ifdef PORT
+    CharRef_AttachName(flash, &ref, gCharRef->cursor, CHARREF_BOX_NAME, 0);
+#else
     TextBox_AttachLine(flash, &ref, 0, 0, chara, &gCharRef->box[CHARREF_BOX_NAME]);
+#endif
     Flash_FindLabel(flash, NULL, "mc_form_text_1", &ref);
+#ifdef PORT
+    CharRef_AttachName(flash, &ref, gCharRef->cursor, CHARREF_BOX_FORM, 1);
+#else
     TextBox_AttachLine(flash, &ref, 0, 0, chara, &gCharRef->box[CHARREF_BOX_FORM]);
+#endif
     Flash_FindLabel(flash, NULL, "mc_voice_text_1", &ref);
     line = chara * 2;
     TextBox_AttachLine(flash, &ref, 0, 0, line, &gCharRef->box[CHARREF_BOX_VOICE]);
@@ -326,10 +367,18 @@ void CharRef_Draw(void) {
         }
         CR_PLATE2(i + 1);
         Flash_FindLabel(flash, name, "mc_name_text", &ref);
+#ifdef PORT
+        CharRef_AttachName(flash, &ref, n, CHARREF_BOX_LIST_NAME + i, 0);
+#else
         TextBox_AttachLine(flash, &ref, 0, 0, gCharRef->entry[n].chara, &gCharRef->box[CHARREF_BOX_LIST_NAME + i]);
+#endif
         CR_PLATE2(i + 1);
         Flash_FindLabel(flash, name, "mc_form_text", &ref);
+#ifdef PORT
+        CharRef_AttachName(flash, &ref, n, CHARREF_BOX_LIST_FORM + i, 1);
+#else
         TextBox_AttachLine(flash, &ref, 0, 0, gCharRef->entry[n].chara, &gCharRef->box[CHARREF_BOX_LIST_FORM + i]);
+#endif
     }
     if (gCharRef->scrollDir == 4) {
         n = gCharRef->cursor - gCharRef->row - 1;
@@ -338,10 +387,18 @@ void CharRef_Draw(void) {
         }
         CR_PLATE2(i);
         Flash_FindLabel(flash, name, "mc_name_text", &ref);
+#ifdef PORT
+        CharRef_AttachName(flash, &ref, n, CHARREF_BOX_LIST_NAME + 4, 0);
+#else
         TextBox_AttachLine(flash, &ref, 0, 0, gCharRef->entry[n].chara, &gCharRef->box[CHARREF_BOX_LIST_NAME + 4]);
+#endif
         CR_PLATE2(i);
         Flash_FindLabel(flash, name, "mc_form_text", &ref);
+#ifdef PORT
+        CharRef_AttachName(flash, &ref, n, CHARREF_BOX_LIST_FORM + 4, 1);
+#else
         TextBox_AttachLine(flash, &ref, 0, 0, gCharRef->entry[n].chara, &gCharRef->box[CHARREF_BOX_LIST_FORM + 4]);
+#endif
     }
     uv.x0 = 0;
     uv.x1 = 0x100;
@@ -444,16 +501,9 @@ void CharRef_Draw(void) {
         Flash_FindLabel(flash, NULL, "mc_yajirusi_icon_down", &ref);
         Flash_ClipSetFlags(flash, &ref, 2, gCharRef->scroll < gCharRef->textHeight - 0x6E);
     }
-#ifdef PORT
-    extern void Flash_PortPortraits(const void *, const void *);
-    Flash_PortPortraits(gCharRef->tex[2], NULL);
-#endif
     for (i = 0; i < CHARREF_FLASH_NUM; i++) {
         Flash_Draw(&gCharRef->flash[i]);
     }
-#ifdef PORT
-    Flash_PortPortraits(NULL, NULL);
-#endif
     Flash_FindLabel(flash, NULL, "mc_dammy_text", &ref);
     TextBox_AttachLine(flash, &ref, 0, -gCharRef->scroll, line + 1, &gCharRef->box[CHARREF_BOX_PROFILE]);
     IconWin_Draw();
@@ -735,23 +785,40 @@ void CharRef_StateComment(void) {
 
 /* State 6, the costume choice before the model viewer: up / down, confirm shows the model, cancel goes back. */
 void CharRef_StateCostume(void) {
+#ifdef PORT
+    CharRefEntry *entry = &gCharRef->entry[gCharRef->cursor];
+    s32 costumes = CharRef_Costumes();
+#endif
     if (!(gCharRef->flash[0].flags & MFLASH_PAD)) {
         return;
     }
     if (gPad[0].gamePressed & PADG_UP) {
         if (--gCharRef->costume < 0) {
+#ifdef PORT
+            gCharRef->costume = costumes - 1;
+#else
             gCharRef->costume = ChrTbl_WrapCostume(gCharRef->entry[gCharRef->cursor].chara, NULL) - 1;
+#endif
         }
         Snd_PlaySe(1, 0);
     } else if (gPad[0].gamePressed & PADG_DOWN) {
+#ifdef PORT
+        if (++gCharRef->costume >= costumes) {
+#else
         if (++gCharRef->costume > ChrTbl_WrapCostume(gCharRef->entry[gCharRef->cursor].chara, NULL) - 1) {
+#endif
             gCharRef->costume = 0;
         }
         Snd_PlaySe(1, 0);
     } else if (gPad[0].gamePressed & PADG_CROSS) {
         CharRef_ClipGoto(0, 2, "fl_ok");
         gCharRef->state = CHARREF_ST_VIEW_WAIT;
+#ifdef PORT
+        ChrView_Show(entry->skinCode ? entry->modelChara : entry->chara,
+                     entry->skinCode + gCharRef->costume, 0);
+#else
         ChrView_Show(gCharRef->entry[gCharRef->cursor].chara, gCharRef->costume, 0);
+#endif
         Snd_PlaySe(1, 1);
     } else if (gPad[0].gamePressed & PADG_TRIANGLE) {
         CharRef_ClipGoto(0, 2, "fl_off_start");
@@ -854,6 +921,39 @@ void CharRef_BuildList(void) {
         prev = &gCharRef->entry[n];
         n++;
     }
+#ifdef PORT
+    for (i = 0; i < Port_WarriorCount() && n < (s32)(sizeof(gCharRef->entry)/sizeof(gCharRef->entry[0])); ++i) {
+        static PortWarrior warrior;
+        PortModInfo mod;
+        CharRefEntry *entry, *base;
+        s32 body;
+
+        Port_WarriorGet(i, &warrior);
+        if (warrior.mod < 0 || warrior.problem) continue;
+        Port_ModGetInfo(warrior.mod, &mod);
+        if (mod.skin < 0 || mod.chara < 0 || mod.chara >= CHARREF_CHARA_MAX) continue;
+        body = warrior.body >= 0 && warrior.body < CHARREF_CHARA_MAX ? warrior.body : mod.chara;
+        entry = &gCharRef->entry[n++];
+        entry->chara = body;
+        entry->modelChara = mod.chara;
+        entry->skinCode = PORT_SKIN_CODE(mod.skin, 0);
+        entry->costumeCount = mod.costumes > 0 && mod.costumes <= 4 ? mod.costumes : 1;
+        for (base = gCharRef->head; base != NULL && base->skinCode == 0; base = base->next) {
+            if (base->chara == body) {
+                entry->commentLine = base->commentLine;
+                entry->commentNum = base->commentNum;
+                break;
+            }
+        }
+        Port_CharRefLabel((u32)(warrior.name[0] ? warrior.name : warrior.folder), (u32)entry->warriorLabel[0], 42);
+        Port_CharRefLabel((u32)warrior.title, (u32)entry->warriorLabel[1], 42);
+        entry->prev = prev;
+        if (prev) prev->next = entry;
+        else gCharRef->head = entry;
+        prev = entry;
+        ++gCharRef->count;
+    }
+#endif
 }
 
 /* Measures the current character's profile text for the scroll limit. */

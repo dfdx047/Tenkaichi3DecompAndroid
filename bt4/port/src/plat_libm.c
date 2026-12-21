@@ -6,6 +6,8 @@
  * Every function takes and returns integers, so the two calling conventions cannot be confused.
  */
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -26,6 +28,20 @@ F2(fmodf)
    stopped with an arithmetic fault when the list was opened to save or load a replay. */
 uint64_t Port_pow(uint64_t a, uint64_t b) { return q(pow(d(a), d(b))); }
 
+/* OBJ text crosses the host float ABI only through memory. */
+int Port_ObjReadFloat(const char *text, float *out) {
+    char *end;
+    const float value = strtof(text, &end);
+    if (end == text || !isfinite(value) || fabsf(value) > 10000000.0f) return 0;
+    *out = value;
+    return (int)(end - text);
+}
+
+int Port_ObjPrintVertex(FILE *file, const float *vertex) {
+    return fprintf(file, "v %.9g %.9g %.9g\n", (double)vertex[0], (double)vertex[1],
+                   (double)vertex[2]) >= 0;
+}
+
 uint64_t __adddf3(uint64_t a, uint64_t b) { return q(d(a) + d(b)); }
 uint64_t __subdf3(uint64_t a, uint64_t b) { return q(d(a) - d(b)); }
 uint64_t __muldf3(uint64_t a, uint64_t b) { return q(d(a) * d(b)); }
@@ -37,6 +53,7 @@ int32_t __fixdfsi(uint64_t a) { return (int32_t)d(a); }
 uint32_t __fixunsdfsi(uint64_t a) { return (uint32_t)d(a); }
 uint64_t __floatsidf(int32_t v) { return q((double)v); }
 uint64_t __floatunsidf(uint32_t v) { return q((double)v); }
+uint64_t __floatundidf(uint64_t v) { return q((double)v); }
 static int dcmp(uint64_t a, uint64_t b) { return d(a) < d(b) ? -1 : d(a) > d(b) ? 1 : 0; }
 int __eqdf2(uint64_t a, uint64_t b) { return dcmp(a, b); }
 int __nedf2(uint64_t a, uint64_t b) { return dcmp(a, b); }

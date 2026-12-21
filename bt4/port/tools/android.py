@@ -61,10 +61,15 @@ BASE = int(os.environ.get("BT3_ANDROID_BASE", "0x03000000"), 0)  # below an app'
 CLANG = str(LLVM / "bin/clang")
 LLC = str(LLVM / "bin/llc")
 TARGET = [f"--target=aarch64-linux-android{API}", f"--sysroot={SYSROOT}"]
+# CrossPlay with the PC: NauTaro's online service (supabase_signal.cpp, match_supabase.cpp) speaks through libcurl with
+# WebSockets; for Android, curl and mbedTLS built for this target (port/tools/android_net.sh) in this folder
+NET = pathlib.Path(os.environ.get("BT4_NET_PREFIX", str(TC / "net")))
 SOFT = ["-mabi=aapcs-soft", "-mgeneral-regs-only"]
-# the game's code: the flags of undefined.py's CC, for this target
+# the game's code: the flags of undefined.py's CC, for this target. BT4_TAG_TEAM_EXPANDED as undefined.py gives every
+# file (TAG_TEAM_FLAGS): the PC's battle rules (and CrossPlay with the PC, the same simulation on both)
 GAME = [CLANG] + TARGET + ["-std=gnu89", "-c", "-O2", "-g1", "-fno-strict-aliasing", "-ffp-contract=off", "-fcommon", "-w",
-                           "-fPIE", "-fno-stack-protector", "-fno-builtin", "-fms-extensions", "-Wno-error=return-mismatch"] + SOFT + \
+                           "-fPIE", "-fno-stack-protector", "-fno-builtin", "-fms-extensions", "-Wno-error=return-mismatch",
+                           "-DBT4_TAG_TEAM_EXPANDED"] + SOFT + \
        ["-include", "port_libm.h", "-Iinclude", "-Iport/include", "-include", "port_compat.h"]
 
 
@@ -124,7 +129,7 @@ def newlib_source(f):
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 
-HARD = [CLANG] + TARGET + ["-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-DBT3_ANDROID=1"]
+HARD = [CLANG] + TARGET + ["-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-DBT3_ANDROID=1", "-DBT4_TAG_TEAM_EXPANDED"]
 
 
 def port_source(f):
@@ -132,7 +137,7 @@ def port_source(f):
     names = ["-include", "vu0_names.h", "-DREF_VU0_EXTERN_ARITH"] if f.parent.name == "port" and f.parent.parent.name == "src" else []
     hard = f.name in ("plat_libm.c", "plat_fastvec.c")
     cmd = [CLANG] + TARGET + ["-std=gnu99", "-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-builtin", "-w",
-                              "-fms-extensions", "-DBT3_ANDROID=1", "-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
+                              "-fms-extensions", "-DBT3_ANDROID=1", "-DBT4_TAG_TEAM_EXPANDED", "-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
     if not hard:
         cmd += SOFT + ["-DSF_FAST_CALLS", "-include", "math.h", "-include", "stdlib.h", "-include", "port_libm.h"]
     cmd += names
@@ -151,15 +156,16 @@ KEY = buildkey.flags()
 def gs_source(f):
     o = OBJ / ("gs_" + f.stem + ".o")
     key = KEY if f.name == "net_sign.c" else []
-    r = run(HARD + ["-std=gnu99", "-Wall", "-Wno-unused", "-Wno-misleading-indentation", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}"] + key + [str(f), "-o", str(o)])
+    r = run(HARD + ["-std=gnu99", "-Wall", "-Wno-unused", "-Wno-misleading-indentation", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}", f"-I{ROOT / 'port/include'}"] + key + [str(f), "-o", str(o)])
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 
 def cxx_source(f):
     o = OBJ / ("cxx_" + f.stem + ".o")
     imgui = ROOT / "port/third_party/imgui"
-    r = run([str(LLVM / "bin/clang++")] + TARGET + ["-std=c++17", "-c", "-O2", "-g1", "-fPIE", "-fno-exceptions", "-fno-rtti", "-w", "-DBT3_ANDROID=1", "-DIMGUI_ENABLE_TEST_ENGINE",
-                                                   f"-I{imgui}", f"-I{ROOT / 'port/src/gs'}", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}", str(f), "-o", str(o)])
+    r = run([str(LLVM / "bin/clang++")] + TARGET + ["-std=c++17", "-c", "-O2", "-g1", "-fPIE", "-fno-exceptions", "-fno-rtti", "-w", "-DBT3_ANDROID=1", "-DBT4_TAG_TEAM_EXPANDED", "-DIMGUI_ENABLE_TEST_ENGINE",
+                                                   f"-I{imgui}", f"-I{ROOT / 'port/src/gs'}", f"-I{ROOT / 'port/include'}", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}", f"-I{NET / 'include'}", "-DCURL_STATICLIB",
+                                                   str(f), "-o", str(o)])
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 
@@ -243,8 +249,10 @@ def compile_all():
     # transports and Windows-only files stay out; their symbols become stubs. TAG TEAM's participant-hosted rooms are in:
     # gs/tag_team_p2p.cpp (WebRTC: libdatachannel.so, loaded at run time) through Dragon Net (gs/dragonnet_tag.cpp);
     # gs/tag_team_net.c's other transports are inert stand-ins on Android (gs/tag_team_offline.inc)
-    skip = {"supabase_signal.cpp", "match_supabase.cpp", "voice.cpp",
-            "tag_team_direct.cpp", "imgui_impl_dx9.cpp", "gs_d3d9.cpp", "imgui_impl_dx12.cpp", "imgui_impl_win32.cpp"}
+    skip = {"voice.cpp",
+            "tag_team_direct.cpp", "imgui_impl_dx9.cpp", "gs_d3d9.cpp", "imgui_impl_dx11.cpp", "gs_d3d11.cpp",
+            "imgui_impl_dx12.cpp", "imgui_impl_win32.cpp",
+            "zw_workshop_http.cpp", "zw_workshop_cloud.cpp"}  # (the workshop: C++ exceptions; ZwCloud_Enabled stubbed to 0)
     jobs = [j for j in jobs if j[1].name not in skip]
     only = os.environ.get("BT3_ONLY")  # a few files: BT3_ONLY=btl_obj,plat_mem
     if only:
@@ -288,6 +296,7 @@ def link_cmd(objs, extra, out=None, base=None):
     return [str(LLVM / "bin/clang++")] + TARGET + [
         "-fuse-ld=lld", "-no-pie", "-nostartfiles", "-o", str(out)] + extra + objs + [
         str(SYSROOT / f"usr/lib/aarch64-linux-android/{API}/crtbegin_so.o"),
+        str(NET / "lib/libcurl.a"), str(NET / "lib/libmbedtls.a"), str(NET / "lib/libmbedx509.a"), str(NET / "lib/libmbedcrypto.a"),
         f"-L{SDL3 / 'lib'}", f"-L{rtdir()}", "-lSDL3", "-llog", "-landroid", "-lm", "-ldl", "-lGLESv3",
         "-static-libstdc++",
         str(SYSROOT / f"usr/lib/aarch64-linux-android/{API}/crtend_so.o"),

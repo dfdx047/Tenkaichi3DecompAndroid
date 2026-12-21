@@ -12,18 +12,21 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdint.h>
+#include <limits.h>
+#include "bt4_goku_costumes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdlib.h>
 #include <SDL3/SDL.h>
+#include "port_asset_bank.h"
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 extern const char *Port_FileRoot(void); /* plat_file.c: BT3_DATA or "gamedata" */
 
 enum { SLOTS = 32 };
 /* base: where the file starts in the host file (0, or its place inside an AFS archive) */
-static struct { char rel[128]; FILE *fp; long base, size; unsigned long used; } sSlot[SLOTS];
+static struct { char rel[128]; FILE *fp; uint8_t *packed; long base, size, next; unsigned long used; } sSlot[SLOTS];
 static unsigned long sClock;
 static volatile int sLock;
 
@@ -101,11 +104,19 @@ int Port_AfsSpanShared(const char *rel, char *path, unsigned n, long *base, long
    song added from outside the disc (the stage / song list names the file), else the file under mods/, else the
    original. NULL if there is none; `path` then holds the last place looked at. This is the ONE place that
    decides which file is loaded: the gameplay fingerprint (plat_fprint.c) hashes what this opens. */
-FILE *Port_FileOpenHost(const char *rel, char *path, size_t n) {
+static FILE *open_loose(const char *rel, char *path, size_t n) {
     extern int PortStages_Alias(const char *rel, char *out, unsigned n); /* plat_stages.c */
     extern int PortSongs_Alias(const char *rel, char *out, unsigned n);  /* plat_songs.c: the same for a song */
     char target[256];
     FILE *fp = NULL;
+    extern int R5_ModernPath(const char *,char *,int);
+    if(R5_ModernPath(rel,path,(int)n))return fopen(path,"rb");
+
+    if (strncmp(rel, BT4_GOKU_COSTUME_PATH, sizeof(BT4_GOKU_COSTUME_PATH) - 1) == 0 ||
+        strncmp(rel, BT4_EXCLUSIVE_MODEL_PATH, sizeof(BT4_EXCLUSIVE_MODEL_PATH) - 1) == 0) {
+        Port_GokuCostumePath(rel, path, n);
+        return fopen(path, "rb");
+    }
 
     /* a stage added from outside the disc: the game asks for a file id past the disc's own, and the file is
        the one the stage list names (plat_stages.c), under the data folder */
@@ -131,23 +142,37 @@ FILE *Port_FileOpenHost(const char *rel, char *path, size_t n) {
     return fp;
 }
 
+FILE *Port_FileOpenHost(const char *rel, char *path, size_t n) {
+    FILE *fp = open_loose(rel, path, n);
+    return fp ? fp : Port_BankFopen(path, "rb");
+}
+
 static int slot_of(const char *rel) {
     char path[512];
     int i, old = 0;
     long base = 0, span = -1;
     FILE *fp;
+    uint8_t *packed = NULL;
+    long size = -1;
+    static int last;
+    if ((sSlot[last].fp || sSlot[last].packed) && strcmp(sSlot[last].rel, rel) == 0) {
+        sSlot[last].used = ++sClock;
+        return last;
+    }
 
     for (i = 0; i < SLOTS; i++) {
-        if (sSlot[i].fp != NULL && strcmp(sSlot[i].rel, rel) == 0) {
+        if ((sSlot[i].fp || sSlot[i].packed) && strcmp(sSlot[i].rel, rel) == 0) {
             sSlot[i].used = ++sClock;
+            last = i;
             return i;
         }
     }
-    fp = Port_FileOpenHost(rel, path, sizeof(path));
-    if (fp == NULL && Port_AfsSpan(rel, path, (unsigned)sizeof(path), &base, &span)) { /* inside the archive */
+    fp = open_loose(rel, path, sizeof(path));
+    if (!fp) packed = Port_BankLoad(path, &size);
+    if (fp == NULL && packed == NULL && Port_AfsSpan(rel, path, (unsigned)sizeof(path), &base, &span)) { /* inside the archive */
         fp = fopen(path, "rb");
     }
-    if (fp == NULL) {
+    if (fp == NULL && packed == NULL) {
         /* the game asks again and again for a file it cannot do without (a modified disc of another layout: a
            phone's log grew to 120 MB of this one line): said the first times, then at every power of two */
         static char lastMissing[256];
@@ -164,7 +189,7 @@ static int slot_of(const char *rel) {
         return -1;
     }
     for (i = 0; i < SLOTS; i++) {
-        if (sSlot[i].fp == NULL) {
+        if (!sSlot[i].fp && !sSlot[i].packed) {
             old = i;
             break;
         }
@@ -176,14 +201,17 @@ static int slot_of(const char *rel) {
         fclose(sSlot[old].fp);
     }
     snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", rel);
+    free(sSlot[old].packed);
     sSlot[old].fp = fp;
+    sSlot[old].packed = packed;
     sSlot[old].base = base;
-    if (span >= 0) {
-        sSlot[old].size = span;
-    } else {
+    if (fp && span >= 0) {
+        size = span;
+    } else if (fp) {
         fseek(fp, 0, SEEK_END);
-        sSlot[old].size = ftell(fp);
+        size = ftell(fp);
     }
+    sSlot[old].size = size;
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);
@@ -199,14 +227,44 @@ static int slot_of(const char *rel) {
         }
     }
     sSlot[old].used = ++sClock;
+    last = old;
+    sSlot[old].next = -1;
     return old;
 }
 
+/* A file that a mod which is on answers (plat_mods.c), opened; NULL = not one. These are not kept open and nothing
+   about them is remembered: the Mod Manager and Create a Character switch them, write them again
+   and delete them while the game runs. */
+extern const char *Port_ModRedirect(const char *rel);
+
+static FILE *mod_open(const char *rel) {
+    const char *path = Port_ModRedirect(rel);
+
+    return path != NULL ? fopen(path, "rb") : NULL;
+}
+
 /* The file's size in bytes, or -1 if there is no such file. */
+extern long Bt4DuelRead(int,long,void *,size_t);
+static int duelIndex(const char *rel){
+    const char *p=rel+sizeof(BT4_EXCLUSIVE_MODEL_PATH)-1;
+    if(p[0]<'0'||p[0]>'1'||p[1]<'0'||p[1]>'9'||strcmp(p+2,".bin"))return 6;
+    return (10*(p[0]-'0')+p[1]-'0')/2;
+}
 long Port_FileSize(const char *rel) {
+    if(!strncmp(rel,BT4_EXCLUSIVE_MODEL_PATH,sizeof(BT4_EXCLUSIVE_MODEL_PATH)-1))
+        return Bt4DuelRead(duelIndex(rel),0,NULL,0);
     long size;
     int i;
+    FILE *fp;
     while (__sync_lock_test_and_set(&sLock, 1)) {
+    }
+    fp = mod_open(rel);
+    if (fp != NULL) {
+        fseek(fp, 0, SEEK_END);
+        size = ftell(fp);
+        fclose(fp);
+        __sync_lock_release(&sLock);
+        return size;
     }
     i = slot_of(rel);
     size = i < 0 ? -1 : sSlot[i].size;
@@ -216,52 +274,83 @@ long Port_FileSize(const char *rel) {
 
 /* Reads `bytes` bytes at `offset`; returns how many there were. */
 size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
+    if(!strncmp(rel,BT4_EXCLUSIVE_MODEL_PATH,sizeof(BT4_EXCLUSIVE_MODEL_PATH)-1)){
+        Port_StateTouch(buf,bytes);
+        long n=Bt4DuelRead(duelIndex(rel),offset,buf,bytes);
+        return n>0?(size_t)n:0;
+    }
     size_t got = 0;
     int i;
+    FILE *fp;
     while (__sync_lock_test_and_set(&sLock, 1)) {
     }
+    fp = mod_open(rel);
+    if (fp != NULL) {
+        if (fseek(fp, offset, SEEK_SET) == 0) {
+            Port_StateTouch(buf, bytes);
+            got = fread(buf, 1, bytes, fp);
+        }
+        fclose(fp);
+        __sync_lock_release(&sLock);
+        return got;
+    }
     i = slot_of(rel);
-    if (i >= 0 && offset >= 0 && offset < sSlot[i].size && fseek(sSlot[i].fp, sSlot[i].base + offset, SEEK_SET) == 0) {
+    if (i >= 0 && offset >= 0 && offset < sSlot[i].size) {
         if ((long)bytes > sSlot[i].size - offset) { /* (in an archive the next file follows) */
             bytes = (size_t)(sSlot[i].size - offset);
         }
-        Port_StateTouch(buf, bytes); /* (gs/state.c: file data straight into watched memory) */
-        got = fread(buf, 1, bytes, sSlot[i].fp);
+        if (sSlot[i].packed) {
+            got = bytes;
+            Port_StateTouch(buf, got);
+            memcpy(buf, sSlot[i].packed + offset, got);
+        } else if (sSlot[i].fp) {
+            /* Only reuse the cursor after a complete read. A rewind, failed seek,
+               short read or slot replacement always forces a real seek. */
+            int sequential;
+            fp = sSlot[i].fp;
+            sequential = sSlot[i].next == offset;
+            sSlot[i].next = -1;
+            if (sequential || fseek(fp, sSlot[i].base + offset, SEEK_SET) == 0) {
+                Port_StateTouch(buf, bytes); /* (gs/state.c: file data straight into watched memory) */
+                got = fread(buf, 1, bytes, fp);
 #ifdef __ANDROID__
-        {   /* BT3_TEST_READ_FAIL=<n>: the n-th read gives nothing (testing what follows) */
-            static int failAt = -1, reads;
-            if (failAt < 0) {
-                failAt = getenv("BT3_TEST_READ_FAIL") != NULL ? atoi(getenv("BT3_TEST_READ_FAIL")) : 0;
-            }
-            if (failAt > 0 && ++reads == failAt) {
-                got = 0;
-                errno = EIO;
-            }
-        }
-#endif
-        if (got < bytes) {
-            /* The game's file functions give zeros for what was not read, and on a phone the file object can stop working
-               (the shared storage's service went away and came back): a model then seemed empty and the battle crashed
-               binding it (BtlObjMdl_BindFiles+0x30, 10 devices in the players' logs, without a word why). Said, and read
-               again through a new file object. */
-            static int told;
-            int why = errno, k;
-            char rel2[128];
-            size_t first = got;
-            snprintf(rel2, sizeof(rel2), "%s", rel);
-            for (k = 0; k < 3 && got < bytes; k++) {
-                fclose(sSlot[i].fp);
-                sSlot[i].fp = NULL;
-                i = slot_of(rel2);
-                if (i < 0 || fseek(sSlot[i].fp, sSlot[i].base + offset + (long)got, SEEK_SET) != 0) {
-                    break;
+                {   /* BT3_TEST_READ_FAIL=<n>: the n-th read gives nothing (testing what follows) */
+                    static int failAt = -1, reads;
+                    if (failAt < 0) {
+                        failAt = getenv("BT3_TEST_READ_FAIL") != NULL ? atoi(getenv("BT3_TEST_READ_FAIL")) : 0;
+                    }
+                    if (failAt > 0 && ++reads == failAt) {
+                        got = 0;
+                        errno = EIO;
+                    }
                 }
-                got += fread((char *)buf + got, 1, bytes - got, sSlot[i].fp);
-            }
-            if (told < 16) {
-                told++;
-                fprintf(stderr, "bt3: reading %s: %zu of %zu bytes (%s); after opening it again %zu\n", rel2, first, bytes,
-                        strerror(why), got);
+#endif
+                if (got < bytes) {
+                    /* The game's file functions give zeros for what was not read, and on a phone the file object can stop
+                       working (the shared storage's service went away and came back): a model then seemed empty and the
+                       battle crashed binding it (BtlObjMdl_BindFiles+0x30). Said, and read again through a new file object. */
+                    static int told;
+                    int why = errno, k;
+                    char rel2[128];
+                    size_t first = got;
+                    snprintf(rel2, sizeof(rel2), "%s", rel);
+                    for (k = 0; k < 3 && got < bytes; k++) {
+                        fclose(sSlot[i].fp);
+                        sSlot[i].fp = NULL;
+                        i = slot_of(rel2);
+                        if (i < 0 || sSlot[i].fp == NULL || fseek(sSlot[i].fp, sSlot[i].base + offset + (long)got, SEEK_SET) != 0) {
+                            break;
+                        }
+                        got += fread((char *)buf + got, 1, bytes - got, sSlot[i].fp);
+                    }
+                    if (told < 16) {
+                        told++;
+                        fprintf(stderr, "bt3: reading %s: %zu of %zu bytes (%s); after opening it again %zu\n", rel2, first, bytes,
+                                strerror(why), got);
+                    }
+                } else if (got <= (size_t)(LONG_MAX - offset) && !ferror(fp)) {
+                    sSlot[i].next = offset + (long)got;
+                }
             }
         }
     }

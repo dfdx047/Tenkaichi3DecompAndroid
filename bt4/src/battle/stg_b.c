@@ -527,6 +527,10 @@ void BtlStage_UpdateTimers(void) {
 
 /* Per-frame stage update. */
 void BtlStage_Update(void) {
+#ifdef PORT
+    extern int gArenaViewer;
+    if(gArenaViewer){ StgModel_UpdateAnims(); return; }
+#endif
     if (Battle_GetWork()->flags & BATTLE_FLAG_LOADING) {
         return;
     }

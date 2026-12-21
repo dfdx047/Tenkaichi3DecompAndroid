@@ -1,7 +1,17 @@
 /* Supabase Auth + PostgREST + private Realtime inbox. No game/audio relay API.
  * Network work is owned by one background thread. Credentials are never logged.
  */
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/select.h>
+#endif
 #include <SDL3/SDL.h>
+#include "profile_cards.h"
+#include "../../include/bt4_dios_tube.h"
 #include "../../include/online_room_policy.h"
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +31,7 @@
 #endif
 #include "supabase_signal.h"
 #include "net_update.h"
+#include "update_sign.h"
 #include "online_route.h"
 #include <ctime>
 #include "voice_platform.inc"
@@ -39,7 +50,7 @@ std::string str(const Sj &j,const char *key){auto i=j.find(key);return i!=j.end(
 struct Job{
     int consumer=0;unsigned serial=0;std::string op;Sj args;
     unsigned session=0;int project=-1;std::string generation;
-    Uint64 notBefore=0;
+    Uint64 notBefore=0,expires=0;
 };
 struct Identity {
     std::string access,refresh,user,file;Uint64 renewAt=0;
@@ -49,8 +60,8 @@ struct Identity {
     int lock=-1;
 #endif
 };
-std::array<Identity,2> identities;
-int activeProject=0;long lastHttpStatus=0;
+std::array<Identity,4> identities;
+int activeProject=0;
 const bt4route::Endpoint &endpoint(){return bt4route::endpoints[activeProject];}
 Identity &currentIdentity(){return identities[activeProject];}
 #ifdef _WIN32
@@ -68,10 +79,9 @@ static std::string sessionFolder(){
     char *pref=SDL_GetPrefPath("NauTaro","BT4decomp");if(!pref)return {};
     std::string folder=std::string(pref)+"network";SDL_free(pref);return folder;
 }
-static bool identitySlot(){
-    auto &identity=currentIdentity();if(!identity.file.empty())return true;
+static bool identitySlotFor(Identity &identity,const std::string &projectRef){
+    if(!identity.file.empty())return true;
     auto folder=sessionFolder();if(folder.empty()||!SDL_CreateDirectory(folder.c_str()))return false;
-    std::string projectRef=endpoint().host;projectRef=projectRef.substr(0,projectRef.find('.'));
     for(int slot=0;slot<16;++slot){std::string file=folder+"/"+projectRef+"-"+std::to_string(slot);
 #ifdef _WIN32
         auto wide=pathWide(file+".lock");identity.lock=CreateFileW(wide.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
@@ -83,13 +93,15 @@ static bool identitySlot(){
         static bool registered=false;if(!registered){atexit(unlockIdentities);registered=true;}
         identity.file=file+".json";
         if(auto input=SDL_IOFromFile(identity.file.c_str(),"rb")){Sint64 size=SDL_GetIOSize(input);if(size>0&&size<4096){std::string data((size_t)size,0);if(SDL_ReadIO(input,&data[0],data.size())==data.size()){
-            auto saved=Sj::parse(data,nullptr,false);if(saved.is_object()){auto token=str(saved,"refresh_token");if(token.size()<=1024)identity.refresh=token;}}}SDL_CloseIO(input);}
+            auto saved=Sj::parse(data,nullptr,false);if(saved.is_object()){auto token=str(saved,"refresh_token");if(token.size()<=1024)identity.refresh=token;
+                auto user=str(saved,"user_id");if(user.size()==36)identity.user=user;}}}SDL_CloseIO(input);}
         return true;
     }return false;
 }
-static void saveIdentity(){
-    auto &identity=currentIdentity();if(identity.file.empty())return;
-    std::string temp=identity.file+".tmp",data=Sj{{"refresh_token",identity.refresh}}.dump();
+static bool identitySlot(){std::string ref=endpoint().host;return identitySlotFor(currentIdentity(),ref.substr(0,ref.find('.')));}
+static void saveIdentityFor(Identity &identity){
+    if(identity.file.empty())return;
+    std::string temp=identity.file+".tmp",data=Sj{{"refresh_token",identity.refresh},{"user_id",identity.user}}.dump();
     auto out=SDL_IOFromFile(temp.c_str(),"wb");if(!out)return;bool good=SDL_WriteIO(out,data.data(),data.size())==data.size();good=SDL_CloseIO(out)&&good;if(!good)return;
 #ifdef _WIN32
     auto a=pathWide(temp),b=pathWide(identity.file);MoveFileExW(a.c_str(),b.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
@@ -97,58 +109,92 @@ static void saveIdentity(){
     chmod(temp.c_str(),0600);rename(temp.c_str(),identity.file.c_str());
 #endif
 }
+static void saveIdentity(){saveIdentityFor(currentIdentity());}
 struct State {
     std::mutex lock;SDL_Thread *thread=nullptr;SDL_Semaphore *wake=nullptr;
     std::atomic<bool> quit{false};std::atomic<int> status{0};
+    std::atomic<int> accountStatus{BT4_ONLINE_LOGIN_IDLE};
+    unsigned accountRevision=0;
+    std::atomic<unsigned> accountGeneration{0};
+    int accountCommand=0;
+    std::string accountName, accountPassword;
     unsigned consumers=0,realtime=0;
     std::atomic<int> projectIndex{0};
     std::deque<std::string> releasedGenerations;
     std::array<unsigned,6> sessions={};
-    std::string roomGeneration;
+    std::string roomGeneration,banReason;
+    bool banned=false;
     std::deque<Job> jobs;std::array<std::deque<std::string>,6> events;
 } state;
 static void wake(void*){if(state.wake)SDL_SignalSemaphore(state.wake);}
 static bool emit(int consumer,const Sj &j){
     if(consumer<0||consumer>5)return false;
-    std::string body=j.dump();if(body.size()>24576)return false;
+    const bool largeReply=consumer==4&&j.value("event","")=="reply"&&j.contains("body")&&
+        (j["body"].contains("animation")||j["body"].contains("detail")||j["body"].contains("inputs")||j["body"].contains("gif"));
+    const size_t limit=largeReply?BT4_DIOS_GIF_WIRE+512:24576;
+    std::string body=j.dump();if(body.size()>limit)return false;
     std::lock_guard<std::mutex> g(state.lock);
     if(!(state.consumers&(1u<<consumer)))return true;
     if(state.events[consumer].size()>=128){state.status=-1;return false;}
     state.events[consumer].push_back(std::move(body));return true;
 }
-static bool http(const std::string &path,const Sj &body,bool authenticated,Sj &answer){
-    auto &identity=currentIdentity();lastHttpStatus=0;
-    const std::string data=body.dump();std::string result;long code=0;
-    if(data.size()>20000)return false;
+static bool http(const std::string &path,const Sj &body,bool authenticated,Sj &answer,bool optional=false,const char *hostOverride=nullptr,const std::string *accessOverride=nullptr,bool get=false,long *status=nullptr,std::string *binary=nullptr){
+    if(binary && (!authenticated || !hostOverride || !accessOverride || path!="/v5/duel-model"))return false;
+    if(status)*status=0;
+    const std::string data=get?std::string():body.dump();std::string result;long code=0;
+    const bool replayTransfer=hostOverride&&path=="/v5/dios-tube/replay";
+    const bool previewTransfer=hostOverride&&path=="/v5/dios-tube/preview";
+    const size_t sendLimit=hostOverride&&path=="/v5/profile/media"?BT4_PROFILE_MEDIA_WIRE_CAP+128:
+        previewTransfer?BT4_DIOS_GIF_WIRE+256:replayTransfer?152128:20000;
+    const size_t receiveLimit=binary?1048576:hostOverride&&path=="/v5/api"&&body.value("op",std::string())=="profile_media_get"
+        ? BT4_PROFILE_MEDIA_WIRE_CAP : previewTransfer?BT4_DIOS_GIF_WIRE+256:replayTransfer?152128:65536;
+    if(data.size()>sendLimit)return false;
 #ifdef _WIN32
     HINTERNET session=WinHttpOpen(L"BT4decomp signaling",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
-    if(!session)return false;WinHttpSetTimeouts(session,10000,10000,10000,20000);
-    HINTERNET connection=WinHttpConnect(session,pathWide(endpoint().host).c_str(),443,0);
+    if(!session)return false;
+    if(optional)WinHttpSetTimeouts(session,700,700,700,900);
+    else WinHttpSetTimeouts(session,10000,10000,10000,20000);
+    HINTERNET connection=WinHttpConnect(session,pathWide(hostOverride?hostOverride:endpoint().host).c_str(),443,0);
     std::wstring wide(path.begin(),path.end());
-    HINTERNET request=connection?WinHttpOpenRequest(connection,L"POST",wide.c_str(),nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE):nullptr;
-    std::string headers="Content-Type: application/json\r\napikey: "+std::string(endpoint().key)+"\r\n";
-    if(authenticated)headers+="Authorization: Bearer "+identity.access+"\r\n";
+    HINTERNET request=connection?WinHttpOpenRequest(connection,get?L"GET":L"POST",wide.c_str(),nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE):nullptr;
+    if(request && binary){
+        DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        if(!WinHttpSetOption(request,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof(policy))){
+            WinHttpCloseHandle(request);request=nullptr;
+        }
+        WinHttpSetTimeouts(session,2500,2500,2500,5000);
+    }
+    std::string headers="Content-Type: application/json\r\n";
+    if(!hostOverride)headers+="apikey: "+std::string(endpoint().key)+"\r\n";
+    if(authenticated)headers+="Authorization: Bearer "+(accessOverride?*accessOverride:currentIdentity().access)+"\r\n";
     std::wstring wh(headers.begin(),headers.end());
     bool ok=request&&WinHttpSendRequest(request,wh.c_str(),(DWORD)wh.size(),(void*)data.data(),(DWORD)data.size(),(DWORD)data.size(),0)&&WinHttpReceiveResponse(request,nullptr);
     if(ok){DWORD status=0,size=sizeof(status),got;ok=WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX);code=status;
-        char bytes[4096];while(ok){if(!WinHttpReadData(request,bytes,sizeof(bytes),&got)){ok=false;break;}if(!got)break;if(result.size()+got>65536){ok=false;break;}result.append(bytes,got);}}
+        char bytes[4096];while(ok){if(!WinHttpReadData(request,bytes,sizeof(bytes),&got)){ok=false;break;}if(!got)break;if(result.size()+got>receiveLimit){ok=false;break;}result.append(bytes,got);}}
     if(request)WinHttpCloseHandle(request);if(connection)WinHttpCloseHandle(connection);WinHttpCloseHandle(session);
     if(!ok)return false;
 #else
     CURL *request=curl_easy_init();if(!request)return false;curl_slist *headers=nullptr;
     headers=curl_slist_append(headers,"Content-Type: application/json");
-    headers=curl_slist_append(headers,("apikey: "+std::string(endpoint().key)).c_str());
-    if(authenticated)headers=curl_slist_append(headers,("Authorization: Bearer "+identity.access).c_str());
-    std::string url=std::string(endpoint().url)+path;
+    if(!hostOverride)headers=curl_slist_append(headers,("apikey: "+std::string(endpoint().key)).c_str());
+    if(authenticated)headers=curl_slist_append(headers,("Authorization: Bearer "+(accessOverride?*accessOverride:currentIdentity().access)).c_str());
+    std::string url=(hostOverride?std::string("https://")+hostOverride:std::string(endpoint().url))+path;
     curl_easy_setopt(request,CURLOPT_URL,url.c_str());curl_easy_setopt(request,CURLOPT_HTTPHEADER,headers);
-    curl_easy_setopt(request,CURLOPT_POSTFIELDS,data.c_str());curl_easy_setopt(request,CURLOPT_POSTFIELDSIZE,(long)data.size());
-    curl_easy_setopt(request,CURLOPT_TIMEOUT,8L);curl_easy_setopt(request,CURLOPT_CONNECTTIMEOUT,4L);curl_easy_setopt(request,CURLOPT_NOSIGNAL,1L);
-    curl_easy_setopt(request,CURLOPT_WRITEFUNCTION,+[](char *data,size_t size,size_t n,void *p)->size_t{auto &out=*static_cast<std::string*>(p);if(n>65536||size>65536||size*n>65536-out.size())return 0;out.append(data,size*n);return size*n;});
-    curl_easy_setopt(request,CURLOPT_WRITEDATA,&result);
+    if(!get){curl_easy_setopt(request,CURLOPT_POSTFIELDS,data.c_str());curl_easy_setopt(request,CURLOPT_POSTFIELDSIZE,(long)data.size());}
+    curl_easy_setopt(request,CURLOPT_TIMEOUT_MS,optional?1600L:8000L);curl_easy_setopt(request,CURLOPT_CONNECTTIMEOUT_MS,optional?750L:4000L);curl_easy_setopt(request,CURLOPT_NOSIGNAL,1L);
+    struct Download {std::string &body;size_t limit;} download{result,receiveLimit};
+    curl_easy_setopt(request,CURLOPT_WRITEFUNCTION,+[](char *data,size_t size,size_t n,void *p)->size_t{
+        auto &out=*static_cast<Download*>(p);
+        if(size&&n>(out.limit-out.body.size())/size)return 0;
+        out.body.append(data,size*n);return size*n;
+    });
+    curl_easy_setopt(request,CURLOPT_WRITEDATA,&download);
     auto rc=curl_easy_perform(request);curl_easy_getinfo(request,CURLINFO_RESPONSE_CODE,&code);
     curl_easy_cleanup(request);curl_slist_free_all(headers);if(rc!=CURLE_OK)return false;
 #endif
-    lastHttpStatus=code;answer=Sj::parse(result,nullptr,false);
+    if(status)*status=code;
+    if(binary){if(code!=200)return false;*binary=std::move(result);return true;}
+    answer=Sj::parse(result,nullptr,false);
     return code>=200&&code<300&&!answer.is_discarded();
 }
 static bool authenticate(){
@@ -183,6 +229,12 @@ static int entry(void*){
         return job.session==state.sessions[job.consumer];
     };
     std::array<Job,2> queueJob;std::array<bool,2> queued={false,false};
+#ifdef __ANDROID__
+/* (Android, Dragon Rage: a phone's line drops answers often; a lost answer holds new searches 15 s, not an hour) */
+#define BT4_UNCERTAIN_HOLD_MS 15000
+#else
+#define BT4_UNCERTAIN_HOLD_MS (BT4_ROOM_IDLE_MS+5000)
+#endif
     std::array<Uint64,2> uncertain={0,0};
     auto disconnect=[&](){ws.reset();joined=false;joinAt=0;reconnect=0;state.status=0;};
     auto selectProject=[&](int selected){if(selected!=activeProject){disconnect();activeProject=selected;state.projectIndex=selected;retryHttp=0;httpFailures=0;}};
@@ -234,7 +286,7 @@ static int entry(void*){
                             &&str(left,"state")=="left"&&!left.contains("error");
                         // A lost queue response can already have formed a thirty-minute room.
                         // Do not re-enter another project before that lease can expire.
-                        if(!acknowledged)uncertain[activeProject]=std::max(uncertain[activeProject],SDL_GetTicks()+BT4_ROOM_IDLE_MS+5000);
+                        if(!acknowledged)uncertain[activeProject]=std::max(uncertain[activeProject],SDL_GetTicks()+BT4_UNCERTAIN_HOLD_MS);
                         Job retry=queueJob[c];retry.project=-1;retry.generation.clear();
                         retry.notBefore=acknowledged?0:uncertain[activeProject];
                         std::lock_guard<std::mutex> g(state.lock);
@@ -283,7 +335,7 @@ static int entry(void*){
             // A deferred search must not block a cancellation, presence or room leave.
             auto it=std::find_if(state.jobs.begin(),state.jobs.end(),[&](const Job &j){
                 bool retainedUdp=j.consumer==0&&j.op=="signal"&&str(j.args,"channel")=="duel"&&str(j.args,"kind")=="udp";
-                bool httpOnly=j.op=="presence"||j.op=="counts"||j.op=="list"||j.op=="leave"||j.op=="cancel"||j.op=="lease"||j.op=="get"||j.op=="get_signals"||j.op=="ranked_report"||retainedUdp||j.consumer>=4;
+                bool httpOnly=j.op=="presence"||j.op=="counts"||j.op=="list"||j.op=="leave"||j.op=="cancel"||j.op=="lease"||j.op=="get"||j.op=="get_signals"||j.op=="turn_credentials"||j.op=="ranked_report"||retainedUdp||j.consumer>=4;
                 bool admission=j.consumer!=1&&(j.op=="create"||j.op=="join"||j.op=="queue"||j.op=="ranked_queue");
                 // Native UDP discovery can recover announcements through get.
                 // Tag Team SDP/ICE is transient, so its recipient must finish
@@ -292,7 +344,7 @@ static int entry(void*){
             });
             if(it!=state.jobs.end()){job=std::move(*it);state.jobs.erase(it);have=true;}
         }
-        if(have&&!currentJob(job)&&job.op!="leave"&&job.op!="cancel"&&job.op!="ranked_report")have=false;
+        if(have&&!currentJob(job)&&job.op!="leave"&&job.op!="cancel"&&job.op!="ranked_report"&&job.op!="match_report")have=false;
         if(have&&(job.op=="queue"||job.op=="ranked_queue")&&pinnedGeneration.empty()){
             Uint64 safeAt=std::max(uncertain[0],uncertain[1]);
             if(now<safeAt){
@@ -304,8 +356,9 @@ static int entry(void*){
         }
         if(have){
             Sj reply;bool admit=bt4route::admission(job.op),blocked=false;
-            if((job.project>=0&&job.project!=activeProject)||
-                (!job.generation.empty()&&job.generation!=pinnedGeneration&&job.op!="leave"&&job.op!="ranked_report"&&job.consumer!=5)){
+            if(job.expires&&now>=job.expires){reply={{"error","TIMEOUT"}};blocked=true;}
+            else if((job.project>=0&&job.project!=activeProject)||
+                (!job.generation.empty()&&job.generation!=pinnedGeneration&&job.op!="leave"&&job.op!="ranked_report"&&job.op!="match_report"&&job.consumer!=5)){
                 reply={{"error","ROOM_ROUTE_EXPIRED"}};blocked=true;
             }
             else if(admit&&Update_OnlineRequired()){reply={{"error","UPDATE_REQUIRED"},{"minimum",policy.minimum}};blocked=true;}
@@ -316,17 +369,27 @@ static int entry(void*){
             if(!blocked){
                 if(admit)job.args["_client"]={{"version",BT4_CANONICAL_VERSION},{"capability",1},{"epoch",policy.epoch}};
                 bool rankedRpc=job.op.compare(0,7,"ranked_")==0;
-                const char *rpcPath=rankedRpc?"/rest/v1/rpc/bt4_ranked_api":"/rest/v1/rpc/bt4_api";
+                const bool turn=job.op=="turn_credentials";
+                const char *rpcPath=turn?"/rest/v1/rpc/bt4_turn_credentials":
+                    rankedRpc?"/rest/v1/rpc/bt4_ranked_api":"/rest/v1/rpc/bt4_api";
                 auto operation=rankedRpc?job.op.substr(7):job.op;
-                bool ok=authenticate()&&http(rpcPath,{{"p_op",operation},{"p_args",job.args}},true,reply);
-                if(!ok&&lastHttpStatus==401){identity.access.clear();identity.renewAt=0;ok=authenticate()&&http(rpcPath,{{"p_op",operation},{"p_args",job.args}},true,reply);}
+                Sj request=turn?Sj{{"p_generation",str(job.args,"generation")}}:
+                    Sj{{"p_op",operation},{"p_args",job.args}};
+                long lastHttpStatus=0;
+                bool ok=authenticate()&&http(rpcPath,request,true,reply,turn,nullptr,nullptr,false,&lastHttpStatus);
+                if(!turn&&!ok&&lastHttpStatus==401){
+                    identity.access.clear();identity.renewAt=0;
+                    lastHttpStatus=0;
+                    ok=authenticate()&&http(rpcPath,request,true,reply,false,nullptr,nullptr,false,&lastHttpStatus);
+                }
+                if(turn&&!ok&&lastHttpStatus==404){reply={{"state","disabled"}};ok=true;}
                 if(!ok){
                     fprintf(stderr,"bt4: signaling: RPC %s failed (HTTP %ld)\n",job.op.c_str(),lastHttpStatus);
                     auto business=reply.is_object()?str(reply,"error"):std::string();
-                    if(business!="RATE_LIMITED"&&business!="AUTH_REQUIRED")reply={{"error","SIGNALING_UNAVAILABLE"}};
-                    if(job.consumer!=4){httpFailures=std::min(5u,httpFailures+1);retryHttp=now+(1000u<<httpFailures);nextPolicy=std::min(nextPolicy,now+5000);}
-                    /* Bound transport-timeout uncertainty backoff to 15s (not 30m!) so a single dropped packet never soft-locks matchmaking. */
-                    if(lastHttpStatus==0&&(job.op=="create"||job.op=="join"||job.op=="queue"||job.op=="ranked_queue"))uncertain[activeProject]=SDL_GetTicks()+15000;
+                    if(lastHttpStatus==429)reply={{"error","RATE_LIMITED"}};
+                    else if(business!="RATE_LIMITED"&&business!="AUTH_REQUIRED")reply={{"error","SIGNALING_UNAVAILABLE"}};
+                    if(job.consumer!=4&&!turn){httpFailures=std::min(5u,httpFailures+1);retryHttp=now+(1000u<<httpFailures);nextPolicy=std::min(nextPolicy,now+5000);}
+                    if(lastHttpStatus==0&&(job.op=="create"||job.op=="join"||job.op=="queue"||job.op=="ranked_queue"))uncertain[activeProject]=SDL_GetTicks()+BT4_UNCERTAIN_HOLD_MS;
                 }else{if(job.consumer!=4){httpFailures=0;retryHttp=0;}
                     if(job.op=="presence")onlineMenu=job.args.value("active",false);
                     if(job.consumer<2&&(job.op=="queue"||job.op=="ranked_queue")&&str(reply,"state")=="waiting"){queueJob[job.consumer]=job;queued[job.consumer]=true;}
@@ -362,41 +425,117 @@ static int entry(void*){
     ws.reset();state.status=0;return 0;
 }
 
+#include "cloudflare_signal.inc"
+#include "match_chat_moderation.inc"
 }
-extern "C" const char *Bt4Signal_Project(void){return bt4route::endpoints[state.projectIndex.load()].url;}
+
+extern "C" void Bt4MatchChat_Log(const char *match,const char *local,const char *rival,const char *line){
+    if(!match||!local||!rival||!line||!*local||!*rival||!*line||strlen(match)>48||!*match||
+       strspn(match,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789:_-.")!=strlen(match))return;
+    queueMatchChat({"/v5/match-chat/log",local,{{"match",match},{"players",{local,rival}},{"player",local},{"text",line}}});
+}
+extern "C" void Bt4MatchChat_Report(const char *reporter,const char *accused,const char *room,const char *quote,
+                                   const char *kind,const char *reason){
+    if (!reporter || !*reporter || getenv("BT4_RENDER_TEST")) return;
+    char player[25];
+    SDL_utf8strlcpy(player,reporter,sizeof(player));
+    if (!*player) return;
+    Sj body={{"reporter",player},{"kind",kind}};
+    if (accused && *accused) body["accused"]=accused;
+    if (room && *room) body["room"]=room;
+    if (quote && *quote) body["quote"]=quote;
+    if (reason && *reason) body["reason"]=reason;
+    queueMatchChat({"/v5/report",player,std::move(body)});
+}
+extern "C" void Bt4MatchChat_Check(const char *player){
+    if(!player||!*player||strlen(player)>96)return;
+    auto &chat=moderation;
+    std::lock_guard<std::mutex> guard(chat.lock);
+    if(chat.player==player&&SDL_GetTicks()<chat.nextCheck)return;
+    if(chat.player!=player){chat.player=player;chat.mute=0;}
+    chat.nextCheck=SDL_GetTicks()+30000;
+    queueMatchChatLocked({"/v5/match-chat/status?player="+matchChatEscape(player),player,nullptr});
+}
+extern "C" int64_t Bt4MatchChat_MuteUntil(const char *player){
+    if(!player||!*player)return 0;
+    std::lock_guard<std::mutex> guard(moderation.lock);
+    const auto until=moderation.player==player?moderation.mute:0;
+    return until<0||until>std::time(nullptr)?until:0;
+}
+extern "C" int Bt4Signal_Ban(char *reason,size_t size){
+    std::lock_guard<std::mutex> guard(state.lock);
+    if(reason&&size)SDL_strlcpy(reason,state.banReason.c_str(),size);
+    return state.banned;
+}
+
+extern "C" const char *Bt4Signal_Project(void){return cloudBackend()?cloudUrl:bt4route::endpoints[state.projectIndex.load()].url;}
 extern "C" void Bt4Signal_ReleaseRoom(const char *generation){if(!generation||strlen(generation)!=36)return;std::lock_guard<std::mutex> g(state.lock);if(state.releasedGenerations.size()<8)state.releasedGenerations.emplace_back(generation);wake(nullptr);}
 extern "C" int Bt4Signal_Open(void){
     std::lock_guard<std::mutex> lifecycleGuard(lifecycle);
     if(state.thread)return 1;state.quit=false;state.status=0;state.wake=SDL_CreateSemaphore(0);if(!state.wake)return 0;
-    state.thread=SDL_CreateThread(entry,"BT4 Supabase signaling",nullptr);if(!state.thread){SDL_DestroySemaphore(state.wake);state.wake=nullptr;return 0;}return 1;
+    state.thread=SDL_CreateThread(cloudBackend()?cloudEntry:entry,"BT4 online signaling",nullptr);if(!state.thread){SDL_DestroySemaphore(state.wake);state.wake=nullptr;return 0;}return 1;
 }
 extern "C" int Bt4Signal_Status(void){return state.status;}
+extern "C" int Bt4OnlineLogin_Start(int action, const char *name, const char *password) {
+    if (!cloudBackend() || action < BT4_ACCOUNT_RESUME || action > BT4_ACCOUNT_GUEST ||
+        !name || !password || strlen(name) > 19 || strlen(password) > 128 || !Bt4Signal_Open()) return 0;
+    std::lock_guard<std::mutex> guard(state.lock);
+    if (!state.roomGeneration.empty()) return 0;
+    ++state.accountRevision;
+    state.accountName = name;
+    state.accountPassword = password;
+    state.accountCommand = action;
+    state.accountStatus = action == BT4_ACCOUNT_RESUME ? BT4_ONLINE_LOGIN_CHECKING : BT4_ONLINE_LOGIN_PENDING;
+    wake(nullptr);
+    return 1;
+}
+extern "C" void Bt4OnlineLogin_Cancel(void) {
+    std::lock_guard<std::mutex> guard(state.lock);
+    ++state.accountRevision;
+    state.accountCommand = 0;
+    std::fill(state.accountPassword.begin(), state.accountPassword.end(), '\0');
+    state.accountPassword.clear();
+    state.accountName.clear();
+    state.accountStatus = BT4_ONLINE_LOGIN_IDLE;
+}
+extern "C" int Bt4OnlineLogin_Status(void) { return state.accountStatus.load(); }
+extern "C" unsigned Bt4Signal_AccountGeneration(void) { return state.accountGeneration.load(); }
 extern "C" void Bt4Signal_Listen(int consumer,int enabled){if(consumer<0||consumer>5)return;std::lock_guard<std::mutex> g(state.lock);if(enabled){state.consumers|=1u<<consumer;if(consumer<3)state.realtime|=1u<<consumer;}else{state.consumers&=~(1u<<consumer);state.realtime&=~(1u<<consumer);state.events[consumer].clear();++state.sessions[consumer];
-        state.jobs.erase(std::remove_if(state.jobs.begin(),state.jobs.end(),[&](const Job &j){return j.consumer==consumer&&j.op!="leave"&&j.op!="cancel"&&j.op!="ranked_report";}),state.jobs.end());}}
+        state.jobs.erase(std::remove_if(state.jobs.begin(),state.jobs.end(),[&](const Job &j){return j.consumer==consumer&&j.op!="leave"&&j.op!="cancel"&&j.op!="ranked_report"&&j.op!="match_report";}),state.jobs.end());}}
 extern "C" int Bt4Signal_Command(int consumer,unsigned serial,const char *op,const char *args){
-    if(consumer<0||consumer>5||!op||!args||strlen(args)>18000)return 0;
+    if(consumer<0||consumer>5||!op||!args)return 0;
+    const bool replaySubmit=(consumer==0||consumer==5)&&!strcmp(op,"dios_tube_submit");
+    const bool previewSubmit=(consumer==0||consumer==5)&&!strcmp(op,"dios_tube_preview_save");
+    const size_t limit=consumer==4&&!strcmp(op,"profile_media_save")?BT4_PROFILE_MEDIA_WIRE_CAP:previewSubmit?BT4_DIOS_GIF_WIRE+128:replaySubmit?152000:18000;
+    if(strlen(args)>limit)return 0;
     if((consumer==3)!=(!strcmp(op,"presence")))return 0;
-    bool lifecycle=!strcmp(op,"ranked_heartbeat")||!strcmp(op,"ranked_forfeit");if((consumer==5)!=lifecycle)return 0;
-    bool profile=!strcmp(op,"ranked_status")||!strcmp(op,"ranked_top")||!strcmp(op,"nickname_get")||!strcmp(op,"nickname_set");if((consumer==4)!=profile)return 0;
+    bool lifecycle=!strcmp(op,"ranked_heartbeat")||!strcmp(op,"ranked_forfeit")||!strcmp(op,"ranked_rock")||!strcmp(op,"quick_rock")||!strcmp(op,"match_report")||(consumer==5&&(replaySubmit||previewSubmit));if((consumer==5)!=lifecycle)return 0;
+    bool profile=!strcmp(op,"public_rooms")||!strcmp(op,"ranked_status")||!strcmp(op,"ranked_top")||!strcmp(op,"nickname_get")||!strcmp(op,"nickname_set");profile=profile||!strncmp(op,"profile_card_",13)||!strncmp(op,"profile_media_",14)||!strcmp(op,"profile_checkout")||!strcmp(op,"dios_tube_list")||!strcmp(op,"dios_tube_fetch")||!strcmp(op,"dios_tube_like")||!strcmp(op,"dios_tube_view")||!strcmp(op,"dios_tube_preview_get");if((consumer==4)!=profile)return 0;
+    if((!strcmp(op,"dios_tube_submit")&&!replaySubmit)||(!strcmp(op,"dios_tube_preview_save")&&!previewSubmit))return 0;
     if((!strcmp(op,"ranked_queue")||!strcmp(op,"ranked_report"))&&consumer!=0)return 0;
-    static const char *allowed[]={"create","join","get","get_signals","lease","leave","list","queue","cancel","signal","counts","voice","presence","ranked_status","ranked_top","ranked_queue","ranked_report","ranked_heartbeat","ranked_forfeit","nickname_get","nickname_set"};bool found=false;
+    if(!strcmp(op,"turn_credentials")&&consumer!=0&&consumer!=1)return 0;
+    static const char *allowed[]={"create","join","get","get_signals","turn_credentials","lease","leave","list","public_rooms","queue","cancel","signal","counts","voice","presence","ranked_status","ranked_top","ranked_queue","ranked_report","ranked_heartbeat","ranked_forfeit","ranked_rock","quick_rock","match_report","nickname_get","nickname_set","profile_card_get","profile_card_save","profile_media_get","profile_media_save","profile_checkout","dios_tube_list","dios_tube_fetch","dios_tube_like","dios_tube_view","dios_tube_submit","dios_tube_preview_get","dios_tube_preview_save"};bool found=false;
     for(auto kind:allowed)if(!strcmp(op,kind)){found=true;break;}if(!found)return 0;
     Sj body=Sj::parse(args,nullptr,false);if(!body.is_object())return 0;
     if(!Bt4Signal_Open())return 0;std::lock_guard<std::mutex> g(state.lock);if(state.jobs.size()>=64)return 0;state.consumers|=1u<<consumer;
     if(consumer<3&&strcmp(op,"counts")&&strcmp(op,"list"))state.realtime|=1u<<consumer;
     if(!strcmp(op,"cancel"))state.jobs.erase(std::remove_if(state.jobs.begin(),state.jobs.end(),[&](const Job &j){return j.consumer==consumer&&(j.op=="queue"||j.op=="ranked_queue");}),state.jobs.end());
     Job job;job.consumer=consumer;job.serial=serial;job.op=op;job.args=std::move(body);job.session=state.sessions[consumer];
+    if(job.op=="profile_card_save"||job.op=="profile_media_save")job.expires=SDL_GetTicks()+19000;
     // Admission uses the current signed authority. Room work is pinned when
     // enqueued, so a late operation cannot mutate a room on another project.
     if(!bt4route::admission(job.op)&&job.op!="counts"&&job.op!="presence"&&consumer!=4){
         job.project=state.projectIndex.load();job.generation=state.roomGeneration;
     }
     if(job.op=="leave"&&str(job.args,"generation").empty()&&!job.generation.empty())job.args["generation"]=job.generation;
-    state.jobs.push_back(std::move(job));wake(nullptr);return 1;
+    if(job.expires||job.op=="profile_card_get")state.jobs.push_front(std::move(job));
+    else state.jobs.push_back(std::move(job));
+    wake(nullptr);return 1;
 }
 extern "C" int Bt4Signal_Read(int consumer,char *out,size_t capacity){
     if(consumer<0||consumer>5||!out||!capacity)return 0;std::lock_guard<std::mutex> g(state.lock);
-    auto &events=state.events[consumer];if(events.empty())return 0;if(events.front().size()+1>capacity)return -1;
+    auto &events=state.events[consumer];if(events.empty())return 0;
+    if(events.front().size()+1>capacity){if(consumer==4)events.pop_front();return -1;}
     memcpy(out,events.front().c_str(),events.front().size()+1);events.pop_front();return 1;
 }
 extern "C" void Bt4Signal_Close(void){

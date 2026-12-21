@@ -5,12 +5,17 @@ unsigned gGsFrame,gPortVBlanks;int gPortResim,gPortAdxCount;
 PortAdxView gPortAdxView[MAX_PLAYERS];
 const char *Port_GetEnv(const char *name){return SDL_getenv(name);}
 int GsGpu_Enabled(void){return 0;}
-int Port_NetActive(void){return 0;}int Port_NetSession(void){return 0;}int Port_TagNetwork(void){return 0;}int Port_NetVoiceAlt(void){return 0;}
+int Port_NetActive(void){return 0;}int Port_NetSession(void){return 0;}int Port_TagNetwork(void){return 0;}int Port_NetVoiceAlt(void){return 0;}int Port_PlayJapanese(void){return 0;}
 float PortA11y_StreamGain(const void *p){(void)p;return 1;}
 void PortA11y_StreamStart(const char *p){(void)p;}
 int Port_FilePath(int a,int b,const char *c,char *d,int n){(void)a;(void)b;(void)c;(void)d;(void)n;assert(0);return 0;}
 int Port_Setting(const char *name,int def){(void)name;return def;}
 int PortSongs_IsFile(const char *p){(void)p;return 0;}
+FILE *Port_BankFopen(const char *path,const char *mode){return fopen(path,mode);}
+int Port_GameProfileEnglish(void){return 0;}
+void Port_ReplayVideoAudio(const float *samples,int bytes,int rate,int channels){
+    (void)samples;(void)bytes;(void)rate;(void)channels;
+}
 #ifndef BT4_REAL_MA
 int PortMa_Format(const char *p){(void)p;return 0;}int PortMa_Blanks(const char *p){(void)p;return 0;}
 void *PortMa_Start(const char *p,int loop){(void)p;(void)loop;assert(0);return NULL;}

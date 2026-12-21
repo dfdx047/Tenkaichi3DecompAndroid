@@ -405,6 +405,11 @@ void BtlChar_PlayVoice(BtlCharGetChr *chr, s32 kind) {
         line = ent->first;
     }
     if (kind < 15) {
+#ifdef PORT
+        extern s32 BtlCharSnd_WarriorCharge(BtlCharGetChr *, s32);
+        extern s32 BtlAct_GetCurrent(BtlCharGetChr *);
+        if (kind != 0xD || BtlAct_GetCurrent(chr) != 0x37 || !BtlCharSnd_WarriorCharge(chr, line))
+#endif
         BtlCharSnd_PlayOwn(chr, line);
         BtlObj_SetSubState(obj, 4, 0);
     } else {

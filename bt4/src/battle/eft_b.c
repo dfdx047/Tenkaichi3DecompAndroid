@@ -697,6 +697,10 @@ void EftBubble_Term(void) {
 
 /* Task update: emits from the fighters and the cameras, then moves every bubble. */
 void EftBubble_Update(void) {
+    /* The character preview runs stage tasks with an orbit camera only. */
+    if (gBtlCam == NULL || gEftBubble == NULL) {
+        return;
+    }
     EftBubble_UpdateChrs();
     EftBubble_UpdateAmbient();
     EftBubble_UpdateList(&gEftBubble->head, &gEftBubble->tail);
@@ -709,6 +713,9 @@ void EftBubble_PostUpdate(void) {
 
 /* Task draw: takes the rotation of the current view and draws the list. */
 void EftBubble_Draw(void) {
+    if (gBtlCam == NULL || gBtlCamView == NULL || gEftBubble == NULL) {
+        return;
+    }
     if (EftStage_IsDrawOn()) {
         if (BtlStage_IsReady()) {
             Mtx_InverseRT(&gEftBubble->camMtx, &gBtlCamView->world2view2);

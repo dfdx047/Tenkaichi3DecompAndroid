@@ -35,3 +35,5 @@ int main(int argc,char **argv){
     printf("pack_entries=%u sampled_images=%u read_beyond_2gb=%d\n",sCount,checked,beyond2gb);
     return 0;
 }
+
+int Port_Setting(const char *key,int fallback){(void)key;return fallback;}

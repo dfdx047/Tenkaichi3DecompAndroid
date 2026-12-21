@@ -119,14 +119,15 @@ static void picture(ImDrawList *dl, SDL_GPUTexture *tex, ImVec2 a, ImVec2 b, flo
 static float sTextL, sTextR;
 
 static void text(ImDrawList *dl, ImFont *font, const ModsCmd &c, float k, float ox, ImVec2 a) {
-    if (c.at + c.n > sDraw.chars) {
+    if (font == nullptr || c.n == 0 || c.at > sDraw.chars || c.n > sDraw.chars - c.at) {
         return;
     }
     const char *s = sDraw.text + c.at, *e = s + c.n;
     float size = c.f[2] * k;
+    if (!isfinite(size) || size < 1.0f) return;
     ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, s, e);
     if (c.f[6] > 0.0f && ts.x > c.f[6] * k && ts.x > 0.0f) { // fit: smaller, to the width given
-        size *= c.f[6] * k / ts.x;
+        size = fmaxf(1.0f, size * (c.f[6] * k / ts.x));
         ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, s, e);
     }
     if (c.flags & MODS_F_AFTER) {
@@ -292,25 +293,47 @@ static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c,
     dl->PopTexture();
 }
 
+#include "tag_hud.h"
+#include "../../../include/hud_placement.h"
 void ModsUi_Draw(void) {
     if (gUiPresentW <= 0 || gUiPresentH <= 0 || !Mods_HudRead(&sDraw)) {
         return;
     }
     static FpState fp;
     bool haveFp = PortPanels_Read(&fp) && fp.battle;
+    static TagHudState tag;
+    bool haveTag=PortPanels_TagRead(&tag)&&tag.active;
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     float k = (float)gUiPresentH / MODS_HUD_H; // HUD units -> window pixels
     // (a picture that changed shape since the scripts drew: their layout keeps its own width, centred)
     float ox = (float)gUiPresentX + ((float)gUiPresentW - sDraw.w * k) * 0.5f, oy = (float)gUiPresentY;
+    const float baseOx=ox,baseOy=oy;
+    float offsetX=0,offsetY=0;
+    bool anchorVisible=true;
     ImFont *game = Ui_FontBold() != NULL ? Ui_FontBold() : ImGui::GetFont(), *ui = ImGui::GetFont();
     ImVec2 c0((float)gUiPresentX, oy), c1((float)(gUiPresentX + gUiPresentW), oy + (float)gUiPresentH);
     int clips = 0;
-    auto P = [&](float x, float y) { return ImVec2(ox + x * k, oy + y * k); };
+    auto P = [&](float x, float y) { return ImVec2(ox + offsetX + x * k, oy + offsetY + y * k); };
     static ImVec2 pts[MODS_HUD_POINTS];
 
     dl->PushClipRect(c0, c1, true);
     for (int i = 0; i < sDraw.count; i++) {
         const ModsCmd &c = sDraw.cmd[i];
+        if(c.kind==MODS_CMD_HUD_PLACEMENT){
+            int x=0,y=0;
+            if(c.i0)Port_HudGetOffset(c.i0,&x,&y);
+            offsetX=x*gUiPresentW/512.0f;
+            offsetY=y*gUiPresentH/448.0f;
+            continue;
+        }
+        if(c.kind==MODS_CMD_ACTOR_ANCHOR){
+            float x,y;
+            anchorVisible=Port_TagRenderAllyAnchor(c.i0,c.i1,&x,&y)!=0;
+            if(anchorVisible){ox=baseOx+(x*sDraw.w-c.f[0])*k;oy=baseOy+(y*MODS_HUD_H-c.f[1])*k;}
+            continue;
+        }
+        if(c.kind==MODS_CMD_UNANCHOR){ox=baseOx;oy=baseOy;anchorVisible=true;continue;}
+        if(!anchorVisible)continue;
         ImVec2 a = P(c.f[0], c.f[1]);
         ImVec2 b(a.x + c.f[2] * k, a.y + c.f[3] * k);
         ImU32 cc = col(c.color);
@@ -359,15 +382,24 @@ void ModsUi_Draw(void) {
             break;
         }
         case MODS_CMD_PORTRAIT: {
-            if (!haveFp || c.i0 < 0 || c.i0 > 1) {
+            if (!haveFp || c.i0 < 0 || c.i0 > 11) {
                 break;
             }
-            const FpSide &s = fp.side[c.i0];
-            int m = c.i1 >= 0 ? c.i1 : s.active;
+            const FpMember *member=nullptr;
+            if(c.i0>=2){
+                int actor=c.i0-2;
+                if(!haveTag||actor>=tag.count||!tag.actor[actor].found)break;
+                member=&tag.actor[actor].portrait;
+            }else{
+                const FpSide &s=fp.side[c.i0];
+                int m=c.i1>=0?c.i1:s.active;
+                if(m<0||m>=FP_MEMBERS)break;
+                member=&s.m[m];
+            }
             SDL_GPUTexture *tex;
             float hx, hy, hs, fx, fy;
-            if (m < 0 || m >= FP_MEMBERS || !s.m[m].present ||
-                !FightPanels_Art(s.m[m].path, s.m[m].chara, s.m[m].costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
+            if (!member->present ||
+                !FightPanels_Art(member->path, member->chara, member->costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
                 break;
             }
             if (c.flags & MODS_F_FACE) {
@@ -478,7 +510,22 @@ static void setting_ui(ModsSetting &s) {
     }
 }
 
+extern "C" int Port_Setting(const char*,int);
+extern "C" void Port_SettingSave(const char*,int);
+extern "C" void Port_SettingsWrite(void);
+extern "C" void Port_SettingText(const char*,const char*,char*,int);
+extern "C" int Port_GameProfileLanguage(void);
 void ModsUi_Tab(void) {
+    char saved[16];Port_SettingText("f1_language","",saved,sizeof(saved));
+    int lang=!strcmp(saved,"es")?0:!strcmp(saved,"en")?1:!strcmp(saved,"pt")?2:Port_GameProfileLanguage();
+    if(ImGui::CollapsingHeader("Modern Renders###modern_renders",ImGuiTreeNodeFlags_DefaultOpen)){
+    bool modern=Port_Setting("modern_renders",0)!=0;
+    if(ImGui::Checkbox(lang==1?"Enabled##renders":lang==2?"Ativado##renders":"Activado##renders",&modern)){
+        Port_SettingSave("modern_renders",modern);Port_SettingsWrite();
+    }
+    ImGui::TextWrapped("%s",lang==1?"New fighter art and icons. Restart to apply.":lang==2?"Novas artes e ícones. Reinicie para aplicar.":"Nuevos retratos e iconos. Reiniciá para aplicar.");
+    }
+    ImGui::Separator();
     ImGui::TextWrapped(M("Manage Lua presentation mods from %s. Each mod has its own folder and settings."), Mods_Folder());
     if (ImGui::Button(M("Reload the scripts"))) {
         Mods_ReloadAsk();

@@ -149,7 +149,6 @@ int __wrap_main(int argc, char **argv) {
     void **dealloc = (void **)((uint8_t *)tib + 0x1478); /* TEB.DeallocationStack */
     void *base = tib->StackBase, *limit = tib->StackLimit, *old = *dealloc;
     uint8_t *stack;
-
     sArgc = argc;
     sArgv = argv;
     if (getenv("BT3_SIGN_TEST") != NULL) { /* testing the build key's signature (gs/net_match.c): prints and ends */
@@ -643,6 +642,18 @@ unsigned Port_GameBigAlloc(int size) {
 #endif
 }
 
+unsigned Port_GameBigCapacity(unsigned addr) {
+#if PORT_LOW_REGION
+    if (sLowArena != NULL && addr >= Port_Addr(sLowArena) + 16 && addr < Port_Addr(sLowNext)) {
+        const uint64_t *header = (const uint64_t *)Port_Ptr(addr) - 2;
+        return (unsigned)(header[0] - 16);
+    }
+#else
+    (void)addr;
+#endif
+    return 0;
+}
+
 /* 1 if `addr` was such a block (it is given back); 0: it is the game heap's (Heap_Free goes on). */
 int Port_GameBigFree(unsigned addr) {
 #if PORT_LOW_REGION
@@ -729,6 +740,42 @@ uint8_t *Port_GameStackTop(void) {
 void Port_HeapRegion(uint8_t **base, uint32_t *size) {
     *base = (uint8_t *)Port_Ptr(sHeapEnd - (HEAP_END - HEAP_BASE));
     *size = HEAP_END - HEAP_BASE;
+}
+
+/* DMA lists normally live in the game heap or the port's asset arena. Check
+   other regions for static packets and stage data before following a link. */
+int Port_DmaReadable(uint32_t addr, uint32_t bytes) {
+    uint64_t end = (uint64_t)addr + bytes;
+    if (bytes == 0) return 1;
+    if (addr == 0 || end > UINT64_C(0x100000000)) return 0;
+    if (addr >= sHeapEnd - (HEAP_END - HEAP_BASE) && end <= sHeapEnd) return 1;
+#if PORT_LOW_REGION
+    if (sLowArena != NULL && addr >= Port_Addr(sLowArena) && end <= Port_Addr(sLowNext)) return 1;
+#endif
+#ifdef _WIN32
+    MEMORY_BASIC_INFORMATION region;
+    uintptr_t start = (uintptr_t)Port_Ptr(addr);
+    return VirtualQuery((void *)start, &region, sizeof(region)) != 0 &&
+           region.State == MEM_COMMIT && !(region.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+           bytes <= (uintptr_t)region.BaseAddress + region.RegionSize - start;
+#else
+    if (addr >= 0x70000000u && end <= 0x70004000u) return 1;
+#if PORT_LOW_REGION
+    if (addr >= STACK_BASE && end <= STACK_BASE + STACK_SIZE) return 1;
+#endif
+    const uintptr_t pageSize = (uintptr_t)getpagesize();
+    const uintptr_t start = (uintptr_t)Port_Ptr(addr);
+    size_t span = (size_t)(start & (pageSize - 1)) + bytes;
+    /* A DMA tag has a 16-bit quadword count. Even on 4 KB pages it can
+       cover at most 257 pages, including its initial offset. */
+    unsigned char pages[257];
+    if (span > sizeof(pages) * pageSize) return 0;
+#ifdef __APPLE__
+    return mincore((void *)(start & ~(pageSize - 1)), span, (char *)pages) == 0;
+#else
+    return mincore((void *)(start & ~(pageSize - 1)), span, pages) == 0;
+#endif
+#endif
 }
 
 #if PORT_LOW_REGION
@@ -999,7 +1046,7 @@ static int low_coalesce(void) {
 }
 #endif
 
-void *Port_LowAlloc(size_t size) {
+static void *low_region_alloc_class(size_t size, int preview) {
 #if PORT_LOW_REGION
     {
         /* (the viewer's world, on its own thread: its memory, zeroed as this function's is) */
@@ -1052,6 +1099,20 @@ again:
         if (limit == 0) {
             const char *e = getenv("BT3_LOW_LIMIT_MB");
             limit = e != NULL && atoi(e) > 0 && (size_t)atoi(e) << 20 < LOW_ARENA_SIZE ? (size_t)atoi(e) << 20 : LOW_ARENA_SIZE;
+        }
+        /* Preview is optional. Leave space for handles and the next fighter.
+           Reserve a free-list entry now so even a full table cannot lose this block. */
+        if (preview) {
+            int slot;
+            if ((size_t)(sLowArena + limit - sLowNext) < total + (16u<<20)) {
+                __sync_lock_release(&sLowLock);
+                return NULL;
+            }
+            for(slot=0;slot<sLowSizes && sLowList[slot].size!=total;++slot){}
+            if(slot==sLowSizes){
+                if(slot==LOW_SIZES){__sync_lock_release(&sLowLock);return NULL;}
+                sLowList[slot].size=total;sLowList[slot].head=NULL;++sLowSizes;
+            }
         }
         if ((size_t)(sLowArena + limit - sLowNext) < total || sLowNext > sLowArena + limit) {
             /* The region is full, and freed blocks are only reused by a request of their exact size: before giving
@@ -1126,6 +1187,7 @@ again:
                 grow = (size_t)(sLowArena + LOW_ARENA_SIZE - sLowCommitted);
             }
             if (VirtualAlloc(sLowCommitted, grow, MEM_COMMIT, PAGE_READWRITE) == NULL) {
+                if(preview){sLowNext-=total;__sync_lock_release(&sLowLock);return NULL;}
                 fprintf(stderr, "bt3: no memory for the port's own blocks\n");
                 exit(2);
             }
@@ -1158,6 +1220,21 @@ again:
 #else
     return calloc(1, size);
 #endif
+}
+
+void *Port_LowAlloc(size_t size) { return low_region_alloc_class(size,0); }
+
+/* Preview files vary by sectors. Use one reusable class for stock maps and
+   two larger ones for mods. Only the normal low-region snapshot owns them. */
+unsigned Port_GamePreviewAlloc(int size) {
+#if PORT_LOW_REGION
+    if(size>0 && size<=(32<<20)){
+        size_t cap=size<=(8<<20)?8u<<20:size<=(16<<20)?16u<<20:32u<<20;
+        void *p=low_region_alloc_class(cap,1);
+        if(p)return Port_Addr(p);
+    }
+#endif
+    return 0;
 }
 
 void Port_LowFree(void *addr) {

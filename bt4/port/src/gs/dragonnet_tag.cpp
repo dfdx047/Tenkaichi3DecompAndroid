@@ -18,10 +18,8 @@
 #include <mutex>
 #include <atomic>
 #include "tag_signal.h"
-#ifndef __ANDROID__
 #include "supabase_signal.h"
 extern "C" int Bt4Discovery_TagCounts(uint64_t content,int out[3]);
-#endif
 #include "voice_platform.inc"
 #define JSON_NOEXCEPTION
 #include "../../third_party/voice/json.hpp"
@@ -173,7 +171,9 @@ int dnOpen(){
 
 extern "C" int TagSignal_DragonNet(void){
 #ifdef __ANDROID__
-    return 1;
+    /* Android: Dragon Net, except on the CrossPlay page, where the rooms are the PC's own (supabase_signal.cpp) */
+    extern int Match_CrossPlay(void);
+    return !Match_CrossPlay();
 #else
     static int on=-1;
     if(on<0){const char *a=SDL_getenv("BT4_TAG_DRAGONNET"),*b=SDL_getenv("BT3_MATCH_URL");on=(a&&a[0])||(b&&b[0]);}
@@ -181,21 +181,15 @@ extern "C" int TagSignal_DragonNet(void){
 #endif
 }
 extern "C" const char *TagSignal_Project(void){
-#ifndef __ANDROID__
     if(!TagSignal_DragonNet())return Bt4Signal_Project();
-#endif
     return serviceUrl();
 }
 extern "C" int TagSignal_Open(void){
-#ifndef __ANDROID__
     if(!TagSignal_DragonNet())return Bt4Signal_Open();
-#endif
     return dnOpen();
 }
 extern "C" void TagSignal_Listen(int consumer,int enabled){
-#ifndef __ANDROID__
     if(!TagSignal_DragonNet()){Bt4Signal_Listen(consumer,enabled);return;}
-#endif
     if(consumer!=1)return;
     std::lock_guard<std::mutex> g(dn.lock);
     if(enabled){dn.listening=true;wake();return;}
@@ -204,9 +198,7 @@ extern "C" void TagSignal_Listen(int consumer,int enabled){
     for(auto it=dn.jobs.begin();it!=dn.jobs.end();)if(it->op!="leave"&&it->op!="cancel")it=dn.jobs.erase(it);else ++it;
 }
 extern "C" int TagSignal_Command(int consumer,unsigned serial,const char *op,const char *args){
-#ifndef __ANDROID__
     if(!TagSignal_DragonNet())return Bt4Signal_Command(consumer,serial,op,args);
-#endif
     static const char *allowed[]={"create","join","get","get_signals","lease","leave","queue","cancel","signal"};bool found=false;
     if(consumer!=1||!op||!args||strlen(args)>18000)return 0;
     for(auto a:allowed)if(!strcmp(op,a)){found=true;break;}if(!found)return 0;
@@ -218,9 +210,7 @@ extern "C" int TagSignal_Command(int consumer,unsigned serial,const char *op,con
     dn.jobs.push_back(std::move(job));wake();return 1;
 }
 extern "C" int TagSignal_Read(int consumer,char *out,size_t capacity){
-#ifndef __ANDROID__
     if(!TagSignal_DragonNet())return Bt4Signal_Read(consumer,out,capacity);
-#endif
     if(consumer!=1||!out||!capacity)return 0;
     std::lock_guard<std::mutex> g(dn.lock);if(dn.events.empty())return 0;
     if(dn.events.front().size()+1>capacity)return -1;
@@ -231,9 +221,7 @@ extern "C" void TagSignal_Pace(int level){
     int old=dn.pace.exchange(level);if(level>old)wake();
 }
 extern "C" int TagSignal_QueueCounts(uint64_t content,int out[3]){
-#ifndef __ANDROID__
     if(!TagSignal_DragonNet())return Bt4Discovery_TagCounts(content,out);
-#endif
     if(!out||!dnOpen())return 0;
     char hex[17];snprintf(hex,sizeof(hex),"%016llx",(unsigned long long)content);
     std::lock_guard<std::mutex> g(dn.lock);

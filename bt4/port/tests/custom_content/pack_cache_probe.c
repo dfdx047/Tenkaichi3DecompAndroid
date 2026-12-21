@@ -72,3 +72,5 @@ int main(void) {
     puts("pack_cache: below-budget warm hits, high/low watermarks, LRU order, active/loading safety passed");
     return 0;
 }
+
+int Port_Setting(const char *key,int fallback){(void)key;return fallback;}

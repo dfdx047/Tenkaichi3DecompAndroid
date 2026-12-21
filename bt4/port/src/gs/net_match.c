@@ -48,7 +48,10 @@
 #define DRNET_BT4_VERSION 140001
 #define DRNET_URL_DEFAULT "https://bt4-casual.bt4casual-worker.workers.dev"
 #define BT4_CROSSPLAY_URL_DEFAULT "https://bt4-crossplay.mellamannau22.workers.dev"
-static int supabase_discovery(void){return 0;}
+/* CrossPlay with the PC: the PC's own service (NauTaro's, supabase_signal.cpp / cloudflare_signal.inc), its quick
+   match and rooms, as the PC build has them: then the netcode's own version, as the PC sends it. */
+int Match_CrossPlay(void);
+static int supabase_discovery(void){return Match_CrossPlay();}
 #else
 #define BT4_CROSSPLAY_URL_DEFAULT "https://bt4-crossplay.mellamannau22.workers.dev"
 static int supabase_discovery(void){const char *override=SDL_getenv("BT3_MATCH_URL");return !override||!override[0];}
@@ -738,8 +741,14 @@ static int stun_ask(int sock, const char *host, int port, char *out, size_t size
 static int lan_address(int localPort, char *out, size_t size) {
     struct sockaddr_in to, me;
     socklen_t len = sizeof(me);
-    int s = (int)socket(AF_INET, SOCK_DGRAM, 0), ok = 0;
+    int s, ok = 0;
     char text[32];
+
+    if (getenv("BT4_RENDER_TEST") && getenv("BT4_NET_TEST_LOOPBACK")) {
+        SDL_snprintf(out, size, "127.0.0.1:%d", localPort);
+        return 1;
+    }
+    s = (int)socket(AF_INET, SOCK_DGRAM, 0);
 
     if (s < 0) {
         return 0;
@@ -763,10 +772,45 @@ static int lan_address(int localPort, char *out, size_t size) {
 
 /* ---- the thread ---- */
 
+static int room_turn_cancelled(void) { return STOPPED(); }
+
+static void prepare_room_turn(unsigned generation, Bt4RoomTurn *turn) {
+    char address[64], candidate[64], *colon;
+    int sock, installed = 0;
+    void *pending;
+    SDL_LockMutex(sM.lock);
+    if (STOPPED()) {
+        SDL_UnlockMutex(sM.lock);
+        return;
+    }
+    sock = sM.sock;
+    SDL_SetAtomicInt(&sM.sockBusy, 1);
+    SDL_UnlockMutex(sM.lock);
+    /* The open lobby has stopped reading the socket before allocation. */
+    SDL_Delay(40);
+    pending = STOPPED() ? NULL : Relay_PrepareRoom(sock, turn->server, turn->username,
+                                                  turn->password, address, sizeof(address), room_turn_cancelled);
+    SDL_memset(turn, 0, sizeof(*turn));
+    SDL_LockMutex(sM.lock);
+    if (pending && !STOPPED() && (colon = strrchr(address, ':')) != NULL) {
+        *colon++ = '\0';
+        SDL_snprintf(candidate, sizeof(candidate), "[%s]:%s", address, colon);
+        installed = 1;
+    }
+    Relay_FinishRoom(pending, installed);
+    if (generation == (unsigned)SDL_GetAtomicInt(&sM.gen))
+        SDL_SetAtomicInt(&sM.sockBusy, 0);
+    SDL_UnlockMutex(sM.lock);
+    if (!STOPPED()) {
+        fprintf(stderr, "bt4: room TURN allocation=%s\n", installed ? "ready" : "unavailable");
+        Bt4Discovery_TurnReady(generation, installed ? candidate : NULL);
+    }
+}
+
 static int supabase_match_loop(const char *name,const char *addrs){
     unsigned generation=(unsigned)(uintptr_t)SDL_GetTLS(&sMine);
     Uint64 nextKeep=SDL_GetTicks()+15000;
-    unsigned long long content=0;char addresses[192],identityError[256];Bt4DiscoveryStatus status;
+    unsigned long long content=0;char addresses[260],identityError[256];Bt4DiscoveryStatus status;
     extern int Port_BuildIdentity(unsigned long long *);
     extern const char *Port_BuildIdentitySummary(void);
     if(Port_BuildIdentity(&content)!=1){
@@ -778,8 +822,13 @@ static int supabase_match_loop(const char *name,const char *addrs){
         set_state(-1,"The matchmaking could not be started.");return 0;
     }
     while(!STOPPED()){
+        Bt4RoomTurn turn;
         if(SDL_GetTicks()>=nextKeep){stun_keepalive(sM.sock);nextKeep=SDL_GetTicks()+15000;}
         if(!Bt4Discovery_Poll(generation,&status))break;
+        if(Bt4Discovery_TakeTurn(generation,&turn)){
+            prepare_room_turn(generation,&turn);
+            continue;
+        }
         SDL_LockMutex(sM.lock);
         if(!STOPPED()){
             sM.st.state=status.state;sM.st.role=status.role;sM.st.lobby=status.lobby;
@@ -799,8 +848,43 @@ static int supabase_match_loop(const char *name,const char *addrs){
     Bt4Discovery_End(generation);return 0;
 }
 
+#if defined(BT4_TAG_TURN_PILOT)
+extern int Bt4Pilot_NativeTurn(char server[272], char user[129], char password[129], int *forced);
+
+static int pilot_cancelled(void) { return STOPPED(); }
+
+static int pilot_relay(char *addresses, size_t size) {
+    char server[272], user[129], password[129], address[64], *colon;
+    int forced = 0, installed = 0, sock;
+    void *pending;
+    if (!Bt4Pilot_NativeTurn(server, user, password, &forced)) return 1;
+    SDL_LockMutex(sM.lock);
+    if (STOPPED()) {
+        SDL_UnlockMutex(sM.lock);
+        return 0;
+    }
+    sock = sM.sock;
+    SDL_SetAtomicInt(&sM.sockBusy, 1);
+    SDL_UnlockMutex(sM.lock);
+    pending = Relay_PreparePilot(sock, server, user, password, address, sizeof(address), pilot_cancelled);
+    SDL_LockMutex(sM.lock);
+    if (pending && !STOPPED() && (colon = strrchr(address, ':')) != NULL) {
+        size_t used = forced ? 0 : SDL_strlen(addresses);
+        *colon++ = '\0';
+        SDL_snprintf(addresses + used, size - used, "%s\"[%s]:%s\"", used ? "," : "", address, colon);
+        installed = 1;
+    }
+    Relay_FinishPilot(pending, installed);
+    if ((int)(intptr_t)SDL_GetTLS(&sMine) == SDL_GetAtomicInt(&sM.gen))
+        SDL_SetAtomicInt(&sM.sockBusy, 0);
+    SDL_UnlockMutex(sM.lock);
+    if (!STOPPED()) fprintf(stderr, "bt4: native TURN pilot allocation=%s forced=%d\n", installed ? "ready" : "unavailable", forced);
+    return !forced || installed;
+}
+#endif
+
 static int SDLCALL match_thread(void *arg) {
-    char pub[64] = "", alternate[64] = "", lan[64] = "", addrs[192], body[1024], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
+    char pub[64] = "", alternate[64] = "", lan[64] = "", addrs[256], body[1024], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "";
     char acctPart[160] = "";
     int i, n = 0, hosting, searches = 0, again = 0, gen = (int)(intptr_t)arg;
     Uint64 began = SDL_GetTicks(); /* (a quick match: when the search began, for `waited`) */
@@ -841,6 +925,13 @@ static int SDLCALL match_thread(void *arg) {
     SDL_snprintf(addrs, sizeof(addrs), "%s%s%s%s%s%s%s", pub[0] ? "\"" : "", pub, pub[0] ? "\"" : "", pub[0] && lan[0] ? "," : "", lan[0] ? "\"" : "", lan,
                  lan[0] ? "\"" : "");
     if(alternate[0]){size_t used=SDL_strlen(addrs);SDL_snprintf(addrs+used,sizeof(addrs)-used,"%s\"%s\"",used?",":"",alternate);}
+#if defined(BT4_TAG_TURN_PILOT)
+    if (supabase_discovery() && !pilot_relay(addrs, sizeof(addrs))) {
+        if (!STOPPED()) set_state(-1, "The TURN pilot could not allocate a relay address.");
+        return 0;
+    }
+    if (STOPPED()) return 0;
+#endif
     if (addrs[0] == '\0') {
         set_state(-1, "This computer's address could not be found (no network?).");
         return 0;
@@ -1286,7 +1377,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     sM.localPort = localPort;
     sM.version = version;
 #ifdef __ANDROID__
-    sM.version = DRNET_BT4_VERSION; /* (Dragon Net's number for BT4, not the netcode's own) */
+    if (!supabase_discovery()) sM.version = DRNET_BT4_VERSION; /* (Dragon Net's number for BT4, not the netcode's own) */
 #else
     if (SDL_getenv("BT3_MATCH_V") != NULL) sM.version = SDL_atoi(SDL_getenv("BT3_MATCH_V")); /* (tests against Dragon Net: the Android build's number) */
 #endif
@@ -1325,7 +1416,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
 }
 
 /* ---- how many wait in each quick-match queue (for the window): asked in a thread of its own, now and then ---- */
-static SDL_AtomicInt sQueueCount[MATCH_QUEUES], sQueueBusy;
+static SDL_AtomicInt sQueueCount[MATCH_QUEUES], sQueueBusy, sQueueNext;
 static int sQueueVersion;
 const char *const kMatchQueues[MATCH_QUEUES] = {"S", "T", "D10", "D15", "D20"};
 
@@ -1336,8 +1427,9 @@ static int SDLCALL queues_thread(void *arg) {
     (void)arg;
     if(supabase_discovery()){
         unsigned long long content=0;int counts[MATCH_QUEUES];extern int Port_BuildIdentity(unsigned long long *);
-        if(Port_BuildIdentity(&content)==1&&Bt4Discovery_Counts(sQueueVersion,content,counts))
-            for(i=0;i<MATCH_QUEUES;++i)SDL_SetAtomicInt(&sQueueCount[i],counts[i]+1);
+        const int known=Port_BuildIdentity(&content)==1&&Bt4Discovery_Counts(sQueueVersion,content,counts);
+        for(i=0;i<MATCH_QUEUES;++i)SDL_SetAtomicInt(&sQueueCount[i],known?counts[i]+1:0);
+        SDL_SetAtomicInt(&sQueueNext,(int)(SDL_GetTicks()/250)+2);
         SDL_SetAtomicInt(&sQueueBusy,0);return 0;
     }
     SDL_snprintf(body, sizeof(body), "{\"v\":%d}", sQueueVersion);
@@ -1347,9 +1439,11 @@ static int SDLCALL queues_thread(void *arg) {
             const char *p;
             SDL_snprintf(key, sizeof(key), "\"%s\":", kMatchQueues[i]);
             p = SDL_strstr(answer, key);
-            SDL_SetAtomicInt(&sQueueCount[i], p != NULL ? SDL_atoi(p + SDL_strlen(key)) + 1 : 0);
+            int count = p != NULL ? SDL_atoi(p + SDL_strlen(key)) : 0;
+            SDL_SetAtomicInt(&sQueueCount[i], count >= 0 && count <= 1000000 ? count + 1 : 0);
         }
-    }
+    } else for (i=0;i<MATCH_QUEUES;++i)SDL_SetAtomicInt(&sQueueCount[i],0);
+    SDL_SetAtomicInt(&sQueueNext,(int)(SDL_GetTicks()/250)+24);
 #ifdef __ANDROID__
     /* (the Ranked queue's: its own service's count when separate from match_url) */
     if (SDL_strcmp(match_url(), Bt4Online_Url()) != 0 &&
@@ -1409,13 +1503,17 @@ int Match_Release(int *min, int *latest) {
 /* Asks the service (nothing happens if an answer is still on its way). */
 void Match_QueuesAsk(int version) {
     SDL_Thread *t;
-    if (SDL_GetAtomicInt(&sQueueBusy)) {
+    if ((int)(SDL_GetTicks()/250)<SDL_GetAtomicInt(&sQueueNext) ||
+        !SDL_CompareAndSwapAtomicInt(&sQueueBusy,0,1)) {
         return;
     }
-    SDL_SetAtomicInt(&sQueueBusy, 1);
+    if ((int)(SDL_GetTicks()/250)<SDL_GetAtomicInt(&sQueueNext)) {
+        SDL_SetAtomicInt(&sQueueBusy,0);
+        return;
+    }
     sQueueVersion = version;
 #ifdef __ANDROID__
-    sQueueVersion = DRNET_BT4_VERSION;
+    if (!supabase_discovery()) sQueueVersion = DRNET_BT4_VERSION;
 #else
     if (SDL_getenv("BT3_MATCH_V") != NULL) sQueueVersion = SDL_atoi(SDL_getenv("BT3_MATCH_V"));
 #endif

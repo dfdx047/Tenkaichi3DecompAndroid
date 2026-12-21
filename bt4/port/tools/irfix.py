@@ -93,6 +93,9 @@ def fix(text, stores=False):
     out, n, declared, need = [], 0, set(), {}
     hw_used = set()
     for line in text.split("\n"):
+        line=re.sub(r"addrspacecast ptr (%[^ ]+) to ptr,",r"bitcast ptr \1 to ptr,",line)
+        line=re.sub(r"addrspacecast \(ptr (getelementptr inbounds \([^()]+\)) to ptr\)", r"\1", line)
+        line=re.sub(r"addrspacecast \(ptr (@[^ ]+) to ptr\)", r"\1", line)
         if "addrspace(271)" in line and (GLOBAL.match(line) or TYPEDEF.match(line)):
             out.append(data_line(line))
             continue
@@ -160,6 +163,11 @@ def fix(text, stores=False):
             # a cast between two ordinary pointers (`c ? &arr[i] : NULL` with a 4-byte NULL): llc refuses an
             # addrspacecast within one address space; the no-op conversion there is bitcast
             line = SAMECAST.sub(r"bitcast ptr \1 to ptr\2", line)
+        if "addrspacecast ptr addrspace(271) " in line:
+            # the same between two 4-byte pointers (BITCAST above makes one of a bitcast that has a 4-byte pointer on
+            # both sides): the no-op conversion within address space 271 is bitcast too
+            line = re.sub(r"addrspacecast ptr addrspace\(271\) (%[\w.$-]+) to ptr addrspace\(271\)(,|$)",
+                          r"bitcast ptr addrspace(271) \1 to ptr addrspace(271)\2", line)
         out.append(line)
     extra = []
     for name, (kind, ptrs, size) in need.items():

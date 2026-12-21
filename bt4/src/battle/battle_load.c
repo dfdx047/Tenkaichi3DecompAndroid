@@ -6,6 +6,9 @@
 #include "battle/battle_setup.h"
 #include "battle/tag_team_native.h"
 #include "battle/btl_seq.h"
+#ifdef PORT
+static int sRankedSkill[2][3];
+#endif
 #include "sys/common.h"
 #include "sys/file.h"
 #include "sys/heap.h"
@@ -14,6 +17,11 @@
 #include "sys/save.h"
 #ifdef PORT
 #include "battle/bt4_potara.h"
+#ifdef BT4_TAG_TEAM_EXPANDED
+#include "battle/bt4_balance.h"
+#include "bt4_goku_costumes.h"
+#include "bt4_damage.h"
+#endif
 #endif
 
 #ifdef PORT
@@ -119,6 +127,12 @@ extern s32 BtlObj_Create(s32 slot, s32 model, s32 arg);
 extern s32 BtlObj_CreateChara(s32 id);
 extern void BtlObj_Rebind(s32 objId, s32 id);
 extern s32 BtlObj_RequestCharaModel(s32 side, s32 chara, s32 costume, s32 variant);
+#ifdef PORT
+extern s32 Port_SkinFile(s32 chara, s32 code, s32 kind, s32 variant);
+extern s32 Port_SkinVoice(s32 chara, s32 code);                 /* a new fighter's own voice (plat_mods.c) */
+extern void Port_SkinVoiceSet(s32 player, s32 chara, s32 code);
+extern s32 Port_SkinItems(s32 code, s32 *out);                   /* the Z-items a new fighter always has */
+#endif
 extern void BtlRes_CommitReloadEx(void);
 extern void BtlObj_Init(s32 arg);
 extern void BtlObj_Term(void);
@@ -350,7 +364,9 @@ s32 BtlLoad_StepObject(BtlJob *job) {
         id = job->chara + BTL_FILE_OBJECT;
         if (job->chara < 0x100) {
 #ifdef PORT
-            if (gPortVariant != 0) {
+            if (job->animChara >= 8) {
+                id = Port_SkinFile(job->chara, job->animChara, 0, job->unk1C != 0);
+            } else if (gPortVariant != 0) {
                 id = Bt4_ModelFile(job->chara, job->animChara, job->unk1C != 0);
             } else
 #endif
@@ -414,6 +430,10 @@ s32 BtlLoad_StepObject(BtlJob *job) {
         case BTL_JOB_KIND_OBJECT:
             gBtlLoadObj = BtlObj_Create(job->costume, BtlRes_GetSlot(gBtlLoadHandle), 1);
             BtlCtrl_AttachPartner(job->side, gBtlLoadHandle, gBtlLoadObj);
+#ifdef PORT
+            if (getenv("BT4_RENDER_TEST") && getenv("BT4_ZW_TECH_ACTOR_AUDIT"))
+                printf("bt4: technique object id=%d handle=%d\n", job->chara, gBtlLoadObj);
+#endif
             break;
         }
         Battle_GetWork()->flags &= ~BATTLE_FLAG_LOAD_OBJECT;
@@ -424,6 +444,7 @@ s32 BtlLoad_StepObject(BtlJob *job) {
     }
     return 0;
 }
+
 
 /* Job: loads a side's character (model, voice bank, data block) and swaps it in. */
 s32 TagBattle_VoiceBank(s32 chara){return BTL_VOICE_FILE(chara,gSaveData->flags&SAVE_FLAG_VOICE);}
@@ -440,7 +461,9 @@ s32 BtlLoad_StepChara(BtlJob *job) {
     switch (job->state) {
     case 0:
 #ifdef PORT
-        if (gPortVariant != 0) {
+        if (job->costume >= 8) {
+            model = Port_SkinFile(job->chara, job->costume, 0, job->variant != 0);
+        } else if (gPortVariant != 0) {
             model = Bt4_ModelFile(job->chara, job->costume, job->variant != 0);
         } else
 #endif
@@ -457,7 +480,10 @@ s32 BtlLoad_StepChara(BtlJob *job) {
 #endif
         if (job->modelOnly == 0) {
 #ifdef PORT
-            if (gPortVariant != 0) {
+            if (job->costume >= 8) {
+                file8 = Port_SkinFile(job->chara, job->costume, 8, 0);
+                file9 = Port_SkinFile(job->chara, job->costume, 9, 0);
+            } else if (gPortVariant != 0) {
                 file8 = 0x141E + job->animChara;
                 file9 = 0x1518 + job->unk1C;
             } else
@@ -467,6 +493,12 @@ s32 BtlLoad_StepChara(BtlJob *job) {
                 file9 = job->unk1C * 10 + (BTL_FILE_CHARA + 9);
             }
             voice = BTL_VOICE_FILE(job->voiceChara, gSaveData->flags & SAVE_FLAG_VOICE);
+#ifdef PORT
+            if (job->side < 2 && (job->costume >= 8 || gPortVariant != 0)) {
+                voice = BTL_VOICE_FILE(Port_SkinVoice(job->voiceChara, job->costume), gSaveData->flags & SAVE_FLAG_VOICE);
+                Port_SkinVoiceSet(job->side, job->chara, job->costume);
+            }
+#endif
             BtlRes_Reload(BattleSide_GetModelSlot(job->side), model, file8, file9);
             res->bank = File_Request3(voice, res->bank, res->bankSize);
             if (!BtlCtrl_IsSwitching(job->side)) {
@@ -477,7 +509,11 @@ s32 BtlLoad_StepChara(BtlJob *job) {
                     member = BtlSide_GetActiveMember(job->side);
                 }
                 next = BattleSide_GetMember(job->side, member);
+#ifdef PORT
+                next->buf[1] = File_Request3(Port_SkinFile(job->chara, job->costume, 11 + (job->side & 1), 0), next->buf[1], BTL_MEMBER_BUF_SIZE);
+#else
                 next->buf[1] = File_Request3(job->chara * 2 + (job->side&1) + BTL_FILE_CHARA_DATA, next->buf[1], BTL_MEMBER_BUF_SIZE);
+#endif
             }
         } else {
             BtlRes_Reload(BattleSide_GetModelSlot(job->side), model, -1, -1);
@@ -564,8 +600,18 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
     case 0:
         res->sndCommon = File_Request3(BTL_FILE_SND_COMMON, NULL, 0);
         res->sndStage = File_Request3(BTL_STAGE_BANK(Battle_GetStartStage()), NULL, 0);
+#ifdef PORT
+        /* PC: a new fighter's own voice (Port_SkinVoice) */
+        for (side = 0; side < 2; side++) {
+            Port_SkinVoiceSet(side, BattleSide_GetStartChara(side), BattleSide_GetStartCostume(side));
+            res->sndChara[side] = File_Request3(BTL_VOICE_FILE(
+                Port_SkinVoice(BattleSide_GetStartChara(side), BattleSide_GetStartCostume(side)),
+                gSaveData->flags & SAVE_FLAG_VOICE), NULL, 0);
+        }
+#else
         res->sndChara[0] = File_Request3(BattleSide_GetStartChara(0) + ((gSaveData->flags & SAVE_FLAG_VOICE) ? BTL_FILE_VOICE_ALT : BTL_FILE_VOICE), NULL, 0);
         res->sndChara[1] = File_Request3(BattleSide_GetStartChara(1) + ((gSaveData->flags & SAVE_FLAG_VOICE) ? BTL_FILE_VOICE_ALT : BTL_FILE_VOICE), NULL, 0);
+#endif
         job->state++;
         return 0;
     case 1:
@@ -654,7 +700,11 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
         for (side = 0; side < TagBattle_Count(); side++) {
             for (i = 0; (u32)i < (u32)BattleSide_GetMemberCount(side); i++) {
                 m = BattleSide_GetMember(side, i);
+#ifdef PORT
+                m->buf[0] = File_Request3(Port_SkinFile(m->chara, m->costume, 11 + (side & 1), 0), m->buf[0], BTL_MEMBER_BUF_SIZE);
+#else
                 m->buf[0] = File_Request3(m->chara * 2 + (side & 1) + BTL_FILE_CHARA_DATA, m->buf[0], BTL_MEMBER_BUF_SIZE);
+#endif
             }
         }
         res->unk8 = File_Request3(gProgress->unk0[0] + 6, NULL, 0);
@@ -726,6 +776,9 @@ s32 BtlLoad_RequestStageChange(s32 stage) {
         return 0;
     }
     job = BtlJob_Alloc();
+    if (job == NULL) {
+        return 0;
+    }
     memset(job, 0, sizeof(BtlJob));
     job->step = BtlLoad_StepStageChange;
     job->state = 0;
@@ -1395,9 +1448,9 @@ void BtlMember_ApplyItems(BattleMember *m) {
     s32 stats[5];
     s32 i;
 #ifdef PORT
-    s32 online;
-    extern int Port_NetSession(void),Port_TagNetwork(void);
-    online=Port_NetSession()||Port_TagNetwork();
+    s32 restricted;
+    extern int Port_NetItemsRestricted(void),Port_TagNetwork(void),Port_TagOfflineCustom(void);
+    restricted=Port_NetItemsRestricted()||(Port_TagNetwork()&&!Port_TagOfflineCustom());
 #endif
 
 #ifdef PORT
@@ -1405,18 +1458,35 @@ void BtlMember_ApplyItems(BattleMember *m) {
        index beyond the ISO's 350-entry item table on either path. */
     for (i = 0; i < 8; ++i) {
         if (m->items.id[i] > SAVE_ITEM_COUNT ||
-            (online && !Bt4Potara_VisualItem(m->items.id[i])))
+            (restricted && !Bt4Potara_VisualItem(m->items.id[i])))
             m->items.id[i] = 0;
     }
 #endif
-    ItemSet_GetStats(&m->items, stats, ability, m->chara);
 #ifdef PORT
-    if(online){
+    {
+        extern s32 BtlZw_BalancedCostume(s32 costume);
+        BattleItemSet equipped = m->items;
+        s32 own[4];
+        if (m->costume >= 8 && !restricted && !BtlZw_BalancedCostume(m->costume) && Port_SkinItems(m->costume, own) > 0) {
+            s32 slot = 0;
+            for (i = 0; i < 4; ++i) {
+                if (own[i] <= 0 || own[i] > SAVE_ITEM_COUNT) continue;
+                while (slot < 8 && equipped.id[slot] != 0) ++slot;
+                if (slot == 8) break;
+                equipped.id[slot++] = own[i];
+            }
+        }
+        ItemSet_GetStats(&equipped, stats, ability, m->chara);
+    }
+    if(restricted){
         /* Aura Potara also contain a Ki-start bit in the original table.
-           Retain their visual component only on both online transports. */
+           Competitive matches retain only their visual component. Private
+           matches apply the authoritative equipped set in full. */
         stats[0]=stats[1]=stats[2]=stats[3]=0;
         Bt4Potara_OnlineAbilities(ability);
     }
+#else
+    ItemSet_GetStats(&m->items, stats, ability, m->chara);
 #endif
     m->bonus[0] = 0;
     m->bonus[1] = stats[2];
@@ -1442,6 +1512,7 @@ void BtlMember_Init(BattleMember *m, s32 chara, s32 costume, s32 variant, s32 cp
     memset(m, 0, sizeof(BattleMember));
 #ifdef PORT
     m->chara = chara; /* item-derived AI fallback belongs to this fighter */
+    m->costume = costume;
 #endif
     if (items != NULL) {
         m->items = *items;
@@ -1455,6 +1526,10 @@ void BtlMember_Init(BattleMember *m, s32 chara, s32 costume, s32 variant, s32 cp
        belongs in setup, before startForm/model loading, not only in the
        live gauge after the intact model has already been loaded. */
     if ((u32)m->ability[3] & (1u << (0x7B - 96))) variant = 1;
+    {
+        extern int Port_ZwIsCostume(int);
+        if (Port_ZwIsCostume(costume)) variant = 0;
+    }
 #endif
     m->variant = variant;
     m->cpuLevel = cpuLevel;
@@ -1701,12 +1776,22 @@ void BattleSetup_SetMemberByItemIds(s32 sideNo, s32 idx, s32 chara, s32 costume,
     for (i = 0; i < 8; i++) {
         items.id[i] = *(u16 *)&itemIds[i] + 1;
     }
+#ifdef PORT
+    if(!Bt4Costume_Allowed(sideNo,chara,costume)) costume=0;
+    {int base=Bt4_DamageBase(chara,costume);
+     if(base>=0){costume=base;variant=1;}}
+#endif
     BtlMember_Init(m, chara, costume, variant, cpuLevel, health, &items);
 }
 
 /* Sets one team member (items: 1-based u16 ids or NULL). */
 void BattleSetup_SetMember(s32 sideNo, s32 idx, s32 chara, s32 costume, s32 variant, s32 cpuLevel, f32 health,
                            BattleItemSet *items) {
+#ifdef PORT
+    if(!Bt4Costume_Allowed(sideNo,chara,costume)) costume=0;
+    {int base=Bt4_DamageBase(chara,costume);
+     if(base>=0){costume=base;variant=1;}}
+#endif
     BtlMember_Init(Member(sideNo, idx), chara, costume, variant, cpuLevel, health, items);
 }
 
@@ -1815,6 +1900,9 @@ void BattleSetup_FinishEx(s32 wide) {
     SETUP()->unk5A0 = 1;
     memset(&gBattleReplay, 0, sizeof(BtlReplay));
     gBattleReplay.setup = *SETUP();
+#ifdef PORT
+    memset(sRankedSkill, 0, sizeof(sRankedSkill));
+#endif
 }
 
 /* Returns the replay block (and its size) for saving; clears its two trailing words. */
@@ -1829,6 +1917,121 @@ BtlReplay *BattleReplay_GetBuffer(s32 *size) {
     rep->unk1ABA4 = 0;
     return rep;
 }
+
+#ifdef PORT
+/* Rebuild the setup from validated selections. Only the portable controller
+   tracks cross the network, never the native memory-card block or its pointers. */
+#include "bt4_dios_tube.h"
+#include "battle/btl_replay.h"
+extern s32 Bt4_DiosTubeValidOutfit(s32 chara,s32 costume);
+
+extern int Port_RankedActive(void);
+
+void BattleReplay_RankedHit(int side, int combo) {
+    if ((unsigned)side >= 2 || !Port_RankedActive() || BtlSeq_GetState() != 3) return;
+    int *stats = sRankedSkill[side];
+    if (stats[0] < 1000) ++stats[0];
+    if (combo > stats[2]) stats[2] = combo > 100 ? 100 : combo;
+}
+
+void BattleReplay_RankedCounter(int side) {
+    if ((unsigned)side >= 2 || !Port_RankedActive() || BtlSeq_GetState() != 3) return;
+    if (sRankedSkill[side][1] < 128) ++sRankedSkill[side][1];
+}
+
+void BattleReplay_RankedSkill(int stats[2][3]) {
+    memcpy(stats, sRankedSkill, sizeof(sRankedSkill));
+}
+
+void BattleReplay_RankedStats(int stats[3]) {
+    stats[0] = sRankedSkill[0][0] + sRankedSkill[1][0];
+    if (stats[0] > 1000) stats[0] = 1000;
+    stats[1] = sRankedSkill[0][1] + sRankedSkill[1][1];
+    if (stats[1] > 128) stats[1] = 128;
+    stats[2] = sRankedSkill[sRankedSkill[1][2] > sRankedSkill[0][2]][2];
+}
+
+#include "sys/rand.h"
+extern u32 gRandState[RAND_N];
+extern s32 gRandIndex;
+extern unsigned long long gPortRandNext;
+static unsigned sDiosRandom[BT4_DIOS_RANDOM_WORDS];
+static int sDiosRestoreRandom;
+
+void BattleReplay_DiosRandomAtLoad(void) {
+    if (sDiosRestoreRandom) {
+        memcpy(gRandState, sDiosRandom, sizeof(gRandState));
+        gRandIndex = sDiosRandom[RAND_N];
+        gPortRandNext = ((unsigned long long)sDiosRandom[RAND_N + 2] << 32) | sDiosRandom[RAND_N + 1];
+        sDiosRestoreRandom = 0;
+    } else if (Port_RankedActive()) {
+        memcpy(sDiosRandom, gRandState, sizeof(gRandState));
+        sDiosRandom[RAND_N] = gRandIndex;
+        sDiosRandom[RAND_N + 1] = (unsigned)gPortRandNext;
+        sDiosRandom[RAND_N + 2] = (unsigned)(gPortRandNext >> 32);
+    }
+}
+
+const unsigned *BattleReplay_DiosRandom(void) {
+    return sDiosRandom;
+}
+
+s32 Bt4_DiosTubePrepareReplay(const Bt4DiosReplay *source) {
+    BtlReplay *replay;
+    BtlReplayTracks *tracks;
+    s32 side, frames=source->frames;
+    if(source->stage<0||source->stage>34||source->time<0||source->time>7||frames<30||frames>BTL_REPLAY_FRAMES)return 0;
+    for(side=0;side<2;++side){
+        if(!Bt4_DiosTubeValidOutfit(source->fighters[side][0],source->fighters[side][1]) ||
+           source->trackFrames[side]<30 || source->trackFrames[side]>frames)return 0;
+    }
+    replay=Heap_Alloc(sizeof(*replay),0x40,0,HEAP_ANY);
+    if(!replay)return 0;
+    Battle_ClearWork();
+    BattleSetup_SetRule(0,0,8,source->time,1,source->stage,0);
+    for(side=0;side<2;++side){
+        BattleSetup_SetSide(side,0,side,1,1,1,0,NULL);
+        BattleSetup_SetMember(side,0,source->fighters[side][0],source->fighters[side][1],0,0,100.0f,NULL);
+    }
+    BattleSetup_Finish();
+    *replay=gBattleReplay;
+    tracks=(BtlReplayTracks *)&replay->data;
+    for(side=0;side<2;++side){
+        const u8 *input=source->inputs+side*frames*6;
+        const s32 count=source->trackFrames[side];
+        memcpy(tracks->track[side].stick,input,count*2);
+        memcpy(tracks->track[side].buttons,input+frames*2,count*4);
+        tracks->track[side].count=count;
+    }
+    side=BattleReplay_Load(replay,sizeof(*replay));
+    if (side && source->hasRandom) {
+        memcpy(sDiosRandom, source->random, sizeof(sDiosRandom));
+        sDiosRestoreRandom = 1;
+    }
+    Heap_Free(replay);
+    return side;
+}
+
+const void *BattleReplay_RankedInputs(void) {
+    const BattleSetup *setup=&gBattleReplay.setup;
+    if(gBattleReplay.active || setup->rule.mode!=0 || setup->script ||
+       setup->sides[0].memberCount!=1 || setup->sides[1].memberCount!=1) return NULL;
+    return &gBattleReplay.data;
+}
+
+s32 BattleReplay_RankedField(s32 field) {
+    const BattleSetup *setup=&gBattleReplay.setup;
+    switch(field){
+    case 0:return setup->rule.stage;
+    case 1:return setup->sides[0].members[0].chara;
+    case 2:return setup->sides[0].members[0].costume;
+    case 3:return setup->sides[1].members[0].chara;
+    case 4:return setup->sides[1].members[0].costume;
+    case 5:return setup->rule.timeLimit;
+    default:return -1;
+    }
+}
+#endif
 
 /* Installs a loaded replay block: its setup becomes the battle setup. Returns 1 when the block is valid. */
 s32 BattleReplay_Load(BtlReplay *buf, s32 size) {
@@ -1905,6 +2108,10 @@ s32 Battle_GetScript(void) {
 
 /* 1 when the battle is drawn in split-screen. */
 s32 Battle_IsSplitScreen(void) {
+#ifdef PORT
+    extern s32 Port_PresentationSplitDrawing(s32);
+    if(Port_PresentationSplitDrawing(-1))return 1;
+#endif
     return SETUP()->rule.screenMode == 1;
 }
 
@@ -1981,7 +2188,11 @@ s32 BattleSide_GetOptionB(s32 side) {
 
 /* Returns the side's controller number. */
 s32 BattleSide_GetPad(s32 side) {
-    return Side(side)->pad;
+    s32 pad=Side(side)->pad;
+#ifdef BT4_TAG_TEAM_EXPANDED
+    extern s32 TagFusion_Pad(s32,s32);pad=TagFusion_Pad(side,pad);
+#endif
+    return pad;
 }
 
 /* Returns who controls the side (0 pad, 2 CPU). */

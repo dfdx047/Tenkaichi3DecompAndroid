@@ -10,7 +10,7 @@ void Port_UiBanner(const char *text,int ms){}
 void Port_PaceNetworkResume(unsigned long long waited){}
 void PortTbo_Copy(const char *text){}
 int Port_BuildIdentity(unsigned long long *out){return 1;}
-int Bt4Discovery_TagCounts(unsigned long long content,int *out){return 0;}
+int Bt4Discovery_TagCounts(uint64_t content,int *out){return 0;}
 /* This fixture exercises scheduling only; no discovery/RTC/media work. */
 const char *Bt4Signal_Project(void){return "https://example.invalid";}
 int TagPeer_Open(void){return 0;}
@@ -36,7 +36,7 @@ void Gs_NetworkWait(int ms){}
 const char *Port_NetNameGet(void){return "Test";}
 void Gs_HoldFrame(void){}
 void PortVoice_Session(int a,const char *b,const char *c,const char *d,int e,const char *f){}
-unsigned long long gPortNetWaitNs;
+uint64_t gPortNetWaitNs;
 static void room(int humans){
     memset(&state,0,sizeof(state));member=101;
     Tt_Open(&state,member,"Test",2,123);
@@ -47,9 +47,23 @@ static void room(int humans){
     ws_mode=ws_started=1;local_room=0;tag_paced=0;tag_ping=170;
     tag_input_sent=0;tag_delay_margin=1;tag_delay_clean_frames=0;tag_delay_feedback_seen=0;
     tag_received_valid=0;request_serial=0;
-    memset(&sTagWs,0,sizeof(sTagWs));InitializeCriticalSection(&sTagWs.lock);sTagWs.lockReady=1;
+    memset(&sTagWs,0,sizeof(sTagWs));
+#ifdef _WIN32
+    InitializeCriticalSection(&sTagWs.lock);sTagWs.lockReady=1;
+#else
+    sTagWs.lock=SDL_CreateMutex();
+    sTagWs.receiveReady=SDL_CreateCondition();
+#endif
 }
-static void end(void){DeleteCriticalSection(&sTagWs.lock);memset(&sTagWs,0,sizeof(sTagWs));}
+static void end(void){
+#ifdef _WIN32
+    DeleteCriticalSection(&sTagWs.lock);
+#else
+    SDL_DestroyCondition(sTagWs.receiveReady);
+    SDL_DestroyMutex(sTagWs.lock);
+#endif
+    memset(&sTagWs,0,sizeof(sTagWs));
+}
 int main(void){
     unsigned char pad[18]={0,0,0,0,127,127},taken[10][18];
     int cpu_delay,cpu_ping,cpu_take,holes=0,i;unsigned previous=0;
@@ -114,3 +128,19 @@ int main(void){
     printf("}\n");
     end();return 0;
 }
+/* Dependencies outside the scheduling fixture. No simulated rewind or chat. */
+int gPortResim;
+unsigned gPortVBlanks;
+int Port_BattleOutcome(int *bits){return 0;}
+void Port_OnlineTagObserve(const TtRoom *s,const char *d,int battle,int bits){}
+int PortChat_Clean(const char *s,int len,char *out){out[0]=0;return 0;}
+const char *PortChat_ReportReason(const char *s){return NULL;}
+void Bt4MatchChat_Report(const char*a,const char*b,const char*c,const char*d,const char*e,const char*f){}
+int Port_NetOwnCamera(void){return 0;}
+int Port_RollCan(void){return 0;}
+int Port_RollSave(void){abort();}
+void Port_RollBack(int k){abort();}
+int Port_Setting(const char *key,int v){return v;}
+void Port_SettingSave(const char *key,int v){}
+void PortSe_BlankBegins(unsigned n){}
+void PortSe_RunAgainEnds(unsigned a,unsigned b){}

@@ -9,6 +9,7 @@ extern int Port_TagTeams(int,int),Port_TagSlot(int,int,int),Port_TagSlots(void),
 
 #ifdef PORT
 #include <stdlib.h>
+#include <strings.h> /* strcasecmp (CrossPlay nickname) */
 /*
  * PC only: "Tenkaichi Budokai Online", the main menu's item 11 (menu_a.c). The port's screen mode (port_screen.c)
  * runs this screen. Its own look for online play, after the mockups of online_design: every picture, piece,
@@ -535,6 +536,7 @@ static char *sTbHubSay[HUB_COUNT]={
     "Set the name other players see."
 };
 extern void Match_SetCrossPlay(int on); /* port/src/gs/net_match.c */
+extern int Match_CrossPlay(void);
 static void Tb_LobbyOpen(void);
 static void Tb_LobbyCreate(s32 byCode);
 /* Quick Match's Region: what the player chooses, and what the matchmaking service is told (port/matchmaking/worker.js:
@@ -1182,6 +1184,12 @@ static s32 Tb_GridMove(s32 *cur, s32 count) {
     return *cur != was;
 }
 
+/* The main menu's TAG TEAM (menu/port_screen.c PortTag_Run, as the PC's): this screen opens on its Tag Team page, the
+   local room's setup first (1, 3) or the online cards (2), and its Back goes to the main menu. 0: the online hub. */
+static s32 sTagHomeEntry, sTagOfflineMode = 1;
+void PortTbo_TagEntry(s32 entry) { sTagHomeEntry = entry; }
+void PortTbo_TagOfflineMode(s32 mode) { sTagOfflineMode = mode >= 1 && mode <= 4 ? mode : 1; }
+static void Tb_TagHomeLeave(void) { sTb->leaving = 1; ColorFade_StartOut(0, 0, 0, 0x14); }
 /* A Local Room's Free for All can be fought in teams (Port_TagLocalSquads): its options "Teams" and "Team Size" take
    the places of Custom Teams' "Team 1" and "Team 2". Up to ten fighters; at least three teams of one, or two teams.
    Online rooms keep their Free for All of six fighters alone (the room's wire format has no teams for it). */
@@ -1194,7 +1202,7 @@ static void Tb_TagUpdate(s32 live){
     if(!sTb->tagSetup){
         Ps_Prompt(0,"Confirm");Ps_Prompt(2,"Back");if(!live)return;
         Tb_GridMove(&sTb->tagCur,Tb_TagEntries()); /* (the cards two across: tbo_look.inc) */
-        if(pad->gamePressed&PADG_TRIANGLE){Tb_SetMode(TB_HUB);return;}
+        if(pad->gamePressed&PADG_TRIANGLE){if(sTagHomeEntry)Tb_TagHomeLeave();else Tb_SetMode(TB_HUB);return;}
         if(!(pad->gamePressed&PADG_CROSS))return;
         if(sTb->tagCur==0){sTb->quickFromTag=1;sTb->queue=2;Tb_QuickStart();return;}
         if(sTb->tagCur==1||sTb->tagCur==3){sTb->tagLocal=sTb->tagCur==3;sTb->tagSetup=1;sTb->tagCur=0;return;}
@@ -1230,7 +1238,7 @@ static void Tb_TagUpdate(s32 live){
         if(sTb->tagCur==5)sTb->tagDifficulty=Ps_Wrap(sTb->tagDifficulty+dir,0,4);
         Snd_PlaySe(1,0);
     }
-    if(pad->gamePressed&PADG_TRIANGLE){sTb->tagSetup=0;sTb->tagCur=sTb->tagLocal?3:1;return;}
+    if(pad->gamePressed&PADG_TRIANGLE){if(sTagHomeEntry&&sTagHomeEntry!=2&&sTb->tagLocal){Tb_TagHomeLeave();return;}sTb->tagSetup=0;sTb->tagCur=sTb->tagLocal?3:1;return;}
     if(!(pad->gamePressed&PADG_CROSS))return;
     if(sTb->tagCur<6){++sTb->tagCur;if(sTb->tagPreset!=3&&!Tb_TagSquads()&&sTb->tagCur==1)sTb->tagCur=3;return;}
     if(sTb->tagCur==7){sTb->tagJoin=1;sTb->code[0]=0;sTb->codeLen=sTb->keyCol=sTb->keyRow=0;Tb_SetMode(TB_JOIN);return;}
@@ -1414,6 +1422,49 @@ static void Tb_HubUpdate(s32 live) {
     }
 }
 
+#ifdef __ANDROID__
+/* CrossPlay with the PC: the PC's service (gs/match_supabase.cpp) wants a nickname of every player before a room, a
+   lobby or a search. Android gives it the game's own name, by itself while the CrossPlay page is open, with a number
+   after it when another player has that name. 1 = ready. */
+static s32 sCxNameTries, sCxNameAfter;
+static s32 Tb_CrossPlayName(s32 asked) {
+    char name[20], clean[16], want[20];
+    const char *base = Port_NetNameGet();
+    s32 i, n = 0, state = Port_OnlineNicknameView(name);
+
+    if (getenv("BT4_RENDER_TEST") || state == BT4_NICKNAME_READY || state == BT4_NICKNAME_OPTIONAL ||
+        state == BT4_NICKNAME_DISABLED) {
+        sCxNameTries = 0;
+        return 1;
+    }
+    if (asked) {
+        sCxNameTries = sCxNameTries >= 8 ? 0 : sCxNameTries; /* (a press tries again after the tries ran out) */
+        Tb_Note(state == BT4_NICKNAME_BANNED ? "THIS ACCOUNT CANNOT PLAY ONLINE."
+              : state == BT4_NICKNAME_UNAVAILABLE ? "COULD NOT REACH THE PC SERVER. TRY AGAIN."
+              : "CONNECTING TO THE PC SERVER...");
+        if (state == BT4_NICKNAME_UNAVAILABLE && !sCxNameTries) Port_OnlineNicknameBegin();
+    }
+    if (state == BT4_NICKNAME_BANNED || state == BT4_NICKNAME_LOADING || state == BT4_NICKNAME_SAVING ||
+        (state == BT4_NICKNAME_UNAVAILABLE && !sCxNameTries) || sCxNameTries >= 8 || (sTb->frames < sCxNameAfter && sCxNameAfter - sTb->frames <= 30)) { /* (frames start again at 0 with the screen) */
+        return 0;
+    }
+    /* REQUIRED, TAKEN or INVALID (or the service missed the last one): the game's name, printable and short */
+    for (i = 0; base != NULL && base[i] != 0 && n < 14; i++) {
+        if (base[i] >= 0x20 && base[i] < 0x7F && (n || base[i] != ' ')) clean[n++] = base[i];
+    }
+    while (n > 0 && clean[n - 1] == ' ') n--;
+    clean[n] = 0;
+    if (!n || state == BT4_NICKNAME_INVALID || !strcasecmp(clean, "player")) Ps_Copy(clean, "Fighter", sizeof(clean));
+    if (sCxNameTries > 0 && state != BT4_NICKNAME_UNAVAILABLE)
+        snprintf(want, sizeof(want), "%s%d", clean, 10 + (s32)((unsigned)(sTb->frames * 2654435761u) >> 8) % 9990);
+    else
+        snprintf(want, sizeof(want), "%s", clean);
+    if (Port_OnlineNicknameSubmit(want)) sCxNameTries++;
+    sCxNameAfter = sTb->frames + 30;
+    return 0;
+}
+#endif
+
 static void Tb_CrossPlayUpdate(s32 live) {
     Pad *pad = &gPad[0];
 
@@ -1430,7 +1481,16 @@ static void Tb_CrossPlayUpdate(s32 live) {
         sTb->cxCur ^= 2;
         Snd_PlaySe(1, 0);
     }
+#ifdef __ANDROID__
+    Tb_CrossPlayName(0); /* (the nickname is set while the page is open, before a choice wants it) */
+#endif
     if (pad->gamePressed & (PADG_CROSS | PADG_START)) {
+#ifdef __ANDROID__
+        if (!Tb_CrossPlayName(1)) {
+            Snd_PlaySe(1, 2);
+            return;
+        }
+#endif
         Snd_PlaySe(1, 1);
         sTb->crossplay = 1;
         Match_SetCrossPlay(1);
@@ -1486,6 +1546,11 @@ static void Tb_HubEnter(void) {
             sTb->crossplay = 1;
             sTb->cxCur = 0;
             Match_SetCrossPlay(1);
+#ifdef __ANDROID__
+            sCxNameTries = 0;
+            sCxNameAfter = 0;
+            Port_OnlineNicknameBegin(); /* (now the PC's service: its nickname is asked for at once) */
+#endif
             Tb_SetMode(TB_CROSSPLAY);
             break;
         case HUB_CREATE:
@@ -5422,6 +5487,14 @@ s32 PortTbo_Run(void) {
     if(getenv("BT4_RENDER_TEST")&&getenv("BT4_TAG_FFA_TEST")){sTb->tagFreeForAll=1;sTb->tagPreset=2;sTb->tagSetup=1;sTb->tagLeft=sTb->tagRight=3;}
     if (getenv("BT4_TAG_PREVIEW") != NULL) { sTb->hubCur = HUB_TAG; sTb->hubY = Tb_HubRowY(HUB_TAG); }
     if (Port_TagCapacity() > 0) Tb_SetMode(TB_TAG_ROOM);
+    else if (sTagHomeEntry) { /* (the main menu's TAG TEAM: its page at once) */
+        sTb->tagJoin = 0;
+        sTb->tagLocal = sTagHomeEntry != 2;
+        sTb->tagSetup = sTb->tagLocal;
+        sTb->tagCur = 0;
+        Tb_SetMode(TB_TAG);
+    }
+    sTb->crossplay = Match_CrossPlay(); /* (back from training with a CrossPlay room open: still that mode) */
     Port_NetNameGet();
     if(!getenv("BT4_RENDER_TEST"))Port_OnlineNicknameBegin();
     gPortTboSpar = 0;

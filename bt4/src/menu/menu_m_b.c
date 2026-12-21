@@ -1,6 +1,10 @@
 #include "common.h"
 #include "menu/menu_m.h"
 #include "sys/pad.h"
+#ifdef PORT
+#include "plat_songs.h"
+extern void Bgm_Play(s32 id);
+#endif
 #include "sys/save.h"
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
@@ -1133,13 +1137,29 @@ void UbTeamSel_UpdateEnd(void) {
  * The team select (mode 15 when gProgress->teamSize >= 2). Returns 1 when a team was chosen (the members are then
  * in gProgress->team and their number in gProgress->teamSize), 0 when the player backed out.
  */
+#ifdef PORT
+extern void RosterSoloStart(void),ModernTeamEnd(void);
+extern int ModernTeamBusy(void),RosterSoloShow(int*,int,int*,int,int,int,int);
+#endif
 s32 UbTeamSel_Run(s32 section) {
     s32 result = 1;
 
     UbTeamSel_Init(section);
+#ifdef PORT
+    {extern void Port_CacheFighterNames(void *,void *);
+      Port_CacheFighterNames(gUbTeamSel->nameText,gUbTeamSel->formText);}
+    RosterSoloStart();
+#endif
+#ifdef PORT
+    s32 track = PortSongs_SelectorTrack(NULL, 0);
+    Bgm_Play(PORT_BGM_FILE(track));
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
+#ifdef PORT
+        if(!ModernTeamBusy())
+#endif
         UbTeamSel_UpdateFaceLoad();
         Pad_Update();
         Snd_Update();
@@ -1148,6 +1168,11 @@ s32 UbTeamSel_Run(s32 section) {
             UbTeamSel_Update();
             UbTeamSel_UpdateEnd();
         }
+#ifdef PORT
+        if(!RosterSoloShow((int*)gUbTeamSel->grid,gUbTeamSel->gridCount,
+            (unsigned)(gUbTeamSel->sel->cur)<5?(int*)&UT_CUR:NULL,
+            gUbTeamSel->endStep?-1:gUbTeamSel->sel->step,gUbTeamSel->sel->chara,gUbTeamSel->loadState,gUbTeamSel->sel->cur))
+#endif
         UbTeamSel_Draw();
         Font_FlushAll();
         ColorFade_Draw();
@@ -1189,6 +1214,9 @@ s32 UbTeamSel_Run(s32 section) {
     if (result) {
         UB_PROG->teamSize = gUbTeamSel->sel->memberCount;
     }
+#ifdef PORT
+    ModernTeamEnd();
+#endif
     UbTeamSel_Term();
     Dma_ResetBuffers();
     return result;

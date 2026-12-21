@@ -1,4 +1,9 @@
 #include "common.h"
+#include "battle/bt4_private_balance.h"
+#include "battle/bt4_beam_parry.h"
+#ifdef PORT
+#include "bt4_dios_tube.h"
+#endif
 extern s32 TagBattle_Target(s32 actor);
 extern void Bt4_SpendTransformKi(void *chr, s32 amount);
 #include "battle/btl_act_c.h"
@@ -616,7 +621,14 @@ s32 BtlAct_SearchHandler(Chr *chr, s32 phase) {
                 BtlChar_PlayVoice(chr, 0x26);
             }
         }
-        if (BtlAct_IsOppInSearchWindow(chr)) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+        extern s32 TagBattle_Focus(s32);
+#endif
+        if (BtlAct_IsOppInSearchWindow(chr)
+#ifdef BT4_TAG_TEAM_EXPANDED
+            && TagBattle_Focus(chr->player) == -1
+#endif
+        ) {
             BtlChar_SetHeldFlag(chr, 5);
             BtlMove_TurnYaw(chr, 2, 3.14159265f);
             BtlChar_PlayVoice(chr, 0x27);
@@ -671,6 +683,13 @@ s32 BtlAct_ChargeHandler(Chr *chr, s32 phase) {
     if (phase == 1) {
         switch (BtlAnim_GetId(chr)) {
             case 0x34:
+                {
+                    extern s32 BtlCharApi_GetChara(s32 objId);
+                    if (BtlCharApi_GetChara(chr->objId) == 221) {
+                        extern void BtlAnim_SetStep(Chr *, f32);
+                        BtlAnim_SetStep(chr, 3.0f);
+                    }
+                }
                 if (BtlAnim_AdvanceThen(chr, 0x35, 0.15f, 1)) {
                     BtlCharSnd_PlayCommon(chr, BtlParam_GetChargeStartSound(chr));
                     BtlChar_PlayVoice(chr, 0xD);
@@ -925,6 +944,9 @@ s32 BtlAct_Action39(Chr *chr, s32 phase) {
     if (phase == 0) {
         BtlAnim_Play(chr, 0xEC, 0.0f);
         /* BT4: successful Z-counter grants stock and one Ki bar (20000), capped by the member maximum. */
+#ifdef PORT
+        BattleReplay_RankedCounter(chr->side);
+#endif
         {
             s32 *m = (s32 *)BtlMember_GetActive(chr);
             s32 stock = m[0x14/4] + 1;
@@ -984,6 +1006,32 @@ s32 BtlAct_Action3A(Chr *chr, s32 phase) {
  */
 s32 BtlAct_Action3B(Chr *chr, s32 phase) {
     s32 *work = &chr->work[2];
+
+#ifdef BT4_DEV_BEAM_PARRY
+    extern s32 BtlInput_TakeBeamParry(Chr *);
+    if (phase == 0 && BtlInput_TakeBeamParry(chr)) {
+        *work = -BT4_BEAM_PARRY_WINDUP;
+        BtlAnim_Play(chr, 0xF9, 0.07f);
+        return 0;
+    }
+    if (phase != 0 && *work < 0) {
+        if (phase == 1) {
+            BtlMove_Step(chr, 6, 6, 7, 0.0f, BTL_KMH(100.0f));
+            BtlMove_ApplyGravity(chr);
+            BtlChar_SetFlag(chr, 0x1C);
+            ++*work;
+            if (*work == 0) {
+                BtlAnim_Play(chr, 0xFA, 0.06f);
+                *work = -32;
+            } else if (BtlAnim_Advance(chr, 0) && *work < -BT4_BEAM_PARRY_WINDUP) {
+                BtlAct_Request(chr, 0xB);
+            } else if (*work == -BT4_BEAM_PARRY_FRAMES) {
+                BtlAct_Request(chr, 0xB);
+            }
+        }
+        return 0;
+    }
+#endif
 
     if (phase == 0) {
         BtlAnim_Play(chr, 0xF9, 0.15f);
@@ -1263,14 +1311,14 @@ s32 BtlAct_Action41(Chr *chr, s32 phase) {
     }
 }
 
-/* Action 0x42: animation 0x192 over 25 frames; costs 5000 health (flags 0x42B), holds flag 0x4B for the first half. */
+/* Action 0x42: emergency knockback over 25 frames, with a health cost. */
 s32 BtlAct_Action42(Chr *chr, s32 phase) {
     if (phase == 0) {
         BtlAnim_Play(chr, 0x192, 0.15f);
         BtlChar_SetHeldFlag(chr, 0xE);
         BtlChar_GetPos(chr)->unk98 = 0.0f;
         BtlChar_GetPos(chr)->unk9C = 0.0f;
-        BtlMember_Damage(chr, 8000, 0x42B);
+        BtlMember_Damage(chr, Bt4Balance_UsesOnlineRules() ? 7200 : 8000, 0x42B);
         BtlChar_SetHeldFlag(chr, 0x4B);
         BtlCharSnd_PlayCommon(chr, 0x24);
         BtlChar_PlayVoice(chr, 6);

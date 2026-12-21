@@ -1,0 +1,15 @@
+{
+  "name": "bt4-online-v5",
+  "vars": {
+    "KOFI_PROFILE_ORIGIN": "https://bt4-online-v5.mellamannau22.workers.dev"
+  },
+  "main": "online_worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "services": [{"binding": "TURN_GATEWAY", "service": "bt4-tag-direct-r3"}, {"binding": "LEGACY", "service": "bt4-online-validation-v5"}],
+  "durable_objects": {"bindings": [{"name": "ONLINE", "class_name": "OnlineCoordinator"}]},
+  "migrations": [{"tag": "online-v5-1", "new_sqlite_classes": ["OnlineCoordinator"]}],
+  "observability": {"enabled": false},
+  "preview_urls": false,
+  "limits": {"cpu_ms": 50}
+}

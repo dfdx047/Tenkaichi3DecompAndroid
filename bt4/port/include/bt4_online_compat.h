@@ -4,8 +4,8 @@
  */
 #ifndef BT4_ONLINE_COMPAT_H
 #define BT4_ONLINE_COMPAT_H
-#define BT4_ONLINE_COMPAT_NAME "BT4-B14-Rev2-sim6"
-#define BT4_ONLINE_COMPAT_ID 0xb33e7efcb2c66312ULL
+#define BT4_ONLINE_COMPAT_NAME "BT4-B14-Rev2-balance-r3.1"
+#define BT4_ONLINE_COMPAT_ID 0x502a09a8b8b8b18eULL
 typedef struct Bt4BaseFile {const char *path; unsigned size[2],crc[2];} Bt4BaseFile;
 static const Bt4BaseFile kBt4BaseFiles[]={
 {"disc/SLUS_219.78",{2115688,2115696},{0x1456d540u,0x9d2224c1u}},

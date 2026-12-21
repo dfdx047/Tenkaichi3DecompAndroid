@@ -34,7 +34,14 @@ void BtlPool_Init(s32 arg) {
     gBtlPool->arenaMask = 0x3FE;
     size = BtlPool_CalcArenaSize();
     if (size > 0) {
-        if(TagBattle_Active()){extern unsigned Port_GameBigAlloc(int size);ARENA_MEM=(u8 *)Port_GameBigAlloc(size);}
+        
+#ifdef PORT
+        extern int gArenaViewer;
+        if(gArenaViewer || TagBattle_Active())
+#else
+        if(TagBattle_Active())
+#endif
+        {extern unsigned Port_GameBigAlloc(int size);ARENA_MEM=(u8 *)Port_GameBigAlloc(size);}
         else ARENA_MEM = Heap_Alloc(size, 0x20, 0, HEAP_ANY);
         memset(ARENA_MEM, 0, size);
         BtlPool_CarveArenas();

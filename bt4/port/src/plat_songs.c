@@ -216,6 +216,14 @@ int PortSongs_Offset(int index) {
     return gPortSongOffsets[index];
 }
 
+unsigned PortSongs_Key(int index) {
+    unsigned hash = 2166136261u;
+    if (index < 0 || index >= gPortSongCount) return 0;
+    for (const unsigned char *p = (const unsigned char *)sFiles[index]; *p; ++p)
+        hash = (hash ^ *p) * 16777619u;
+    return hash;
+}
+
 /* Whether `path` is the file of a song added from outside the disc (for the sound code: such a file is played
    round and round like the disc's music, though it has no loop points of its own). */
 int PortSongs_IsFile(const char *path) {

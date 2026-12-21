@@ -2,6 +2,12 @@ extern int TagBattle_Active(void);
 #include "common.h"
 extern s32 TagBattle_Target(s32 actor);
 #include "battle/btl_ai_mgr.h"
+#ifdef PORT
+#include "battle/ai_brain.h"
+#include "battle/btl_input.h"
+extern s32 BtlCharApi_GetChara(s32 objId);
+#include "battle/battle_setup.h"
+#endif
 #include "battle/battle.h"
 #include "battle/tag_team_native.h"
 #include "battle/btl_seq.h"
@@ -103,6 +109,147 @@ extern BtlAi *gBtlAi;
 static BtlAiWork sTagAI[8];
 static s32 sTagTargetSince[10];
 void *BtlAi_ActorWork(s32 actor) { return actor>=2 && actor<10 ? &sTagAI[actor-2] : &gBtlAi->work[actor]; }
+
+#ifdef BT4_TAG_TEAM_EXPANDED
+/* A short cooperative formation uses ordinary collision-aware movement.
+ * Do not cancel reactions, spend dash ki, teleport, or take a human's input. */
+void BtlAi_TagAssistInput(s32 actor,f32 *goal){
+    extern void BtlCharApi_SetInjectedInput(s32,u32,f32,f32);
+    extern void BtlCharApi_GetBasePos(s32,BtlAiVec *);
+    BtlAiVec pos;
+    BtlAiMgrChr *chr=BtlChar_Get(actor);
+    f32 x=0,y=0;
+    u32 buttons=0;
+    if(goal){
+        f32 dx,dz,len,yaw=chr->yaw;
+        BtlCharApi_GetBasePos(BattleSide_GetObjId(actor),&pos);
+        dx=goal[0]-pos.x;dz=goal[2]-pos.z;len=sqrtf(dx*dx+dz*dz);
+        if(len>3){
+            f32 amount=len<12?len/12.0f:1.0f;
+            x=(Mathf_Cos(yaw)*dx-Mathf_Sin(yaw)*dz)/len*amount;
+            y=-(Mathf_Sin(yaw)*dx+Mathf_Cos(yaw)*dz)/len*amount;
+        }
+        if(goal[1]<pos.y-5)buttons|=BTLAI_BTN_ASCEND;
+        if(goal[1]>pos.y+5)buttons|=BTLAI_BTN_DESCEND;
+    }
+    BtlCharApi_SetInjectedInput(BattleSide_GetObjId(actor),buttons,x,y);
+}
+typedef struct TagRescueRoute {
+    BtlAiVec point, sample;
+    s32 ticks, sampled, detour, attempts, noProgress;
+    f32 bestDistance;
+} TagRescueRoute;
+
+static f32 BtlAi_RescueDistance(const BtlAiVec *a, const BtlAiVec *b) {
+    f32 x = a->x - b->x, y = a->y - b->y, z = a->z - b->z;
+    return sqrtf(x * x + y * y + z * z);
+}
+
+static s32 BtlAi_RescueClear(const BtlAiVec *from, const BtlAiVec *to) {
+    BtlAiSegment seg = {*from, *to};
+    seg.from.y -= 4;
+    seg.to.y -= 4;
+    return !StgCol_TraceSegment(&seg);
+}
+
+/* Try the stage's own route first. If progress stops, look for a free side
+ * or vertical route. Keep each chosen leg until arrival or the next stall. */
+static s32 BtlAi_RescueFind(TagRescueRoute *route, BtlAiVec *pos, BtlAiVec *goal) {
+    BtlAiMovePath path = {0};
+    if (!route->attempts) {
+        StgNav_FindPath(pos, goal, &path);
+        for (s32 i = path.count > 16 ? 16 : path.count; i > 0; --i) {
+            BtlAiVec point;
+            memcpy(&point, &path.pts[i - 1], sizeof(point));
+            if (BtlAi_RescueDistance(pos, &point) < 12 || !BtlAi_RescueClear(pos, &point)) continue;
+            route->point = point;
+            return 1;
+        }
+    }
+    f32 dx = goal->x - pos->x, dz = goal->z - pos->z;
+    f32 length = sqrtf(dx * dx + dz * dz);
+    f32 best = 1.0e20f;
+    s32 found = 0;
+    dx = length > 1 ? dx / length : 1;
+    dz = length > 1 ? dz / length : 0;
+    for (s32 i = 0; i < 6; ++i) {
+        s32 choice = (i + route->attempts) % 6;
+        f32 lateral = choice < 2 ? (choice == 0 ? -48 : 48) : 0;
+        f32 vertical = choice >= 2 ? (choice & 1 ? 36 : -36) : 0;
+        if (choice >= 4) lateral = choice & 1 ? 44 : -44;
+        BtlAiVec point = *pos;
+        point.x -= dz * lateral;
+        point.z += dx * lateral;
+        point.y += vertical;
+        if (!BtlAi_RescueClear(pos, &point)) continue;
+        f32 score = BtlAi_RescueDistance(&point, goal) + i * 5;
+        if (!BtlAi_RescueClear(&point, goal)) score += 90;
+        if (score >= best) continue;
+        route->point = point;
+        best = score;
+        found = 1;
+    }
+    return found;
+}
+
+s32 BtlAi_TagRescueInput(s32 actor,f32 *goal,s32 arrived,s32 charge){
+    static TagRescueRoute routes[10];
+    BtlAiVec pos,to,next;
+    s32 objId;
+    extern void BtlCharApi_GetBasePos(s32,BtlAiVec *);
+    extern void BtlCharApi_SetInjectedInput(s32,u32,f32,f32);
+    if(actor<0||actor>=10)return 0;
+    TagRescueRoute *route = &routes[actor];
+    if(!goal){memset(route,0,sizeof(*route));return 0;}
+    objId=BattleSide_GetObjId(actor);
+    if(arrived){memset(route,0,sizeof(*route));
+        BtlCharApi_SetInjectedInput(objId,charge?BTLAI_BTN_CHARGE:0,0,0);return 1;}
+    BtlCharApi_GetBasePos(objId,&pos);memcpy(&to,goal,sizeof(to));next=to;
+    f32 remaining = BtlAi_RescueDistance(&pos, &to);
+    if (!route->sampled || remaining + 10 < route->bestDistance) {
+        route->bestDistance = remaining;
+        route->noProgress = 0;
+    } else if (++route->noProgress >= 150) {
+        return 0;
+    }
+    if (!route->sampled || ++route->ticks >= 20) {
+        if (route->sampled && BtlAi_RescueDistance(&pos, &route->sample) < 6) {
+            ++route->attempts;
+            route->detour = 0;
+        }
+        route->sample = pos;
+        route->sampled = 1;
+        route->ticks = 0;
+    }
+    if (route->detour && BtlAi_RescueDistance(&pos, &route->point) < 12) {
+        route->detour = 0;
+        if (BtlAi_RescueClear(&pos, &to)) route->attempts = 0;
+    }
+    if (!route->detour && (route->attempts || !BtlAi_RescueClear(&pos, &to))) {
+        if (route->attempts >= 4 || !BtlAi_RescueFind(route, &pos, &to)) return 0;
+        route->detour = 1;
+    }
+    if (route->detour) next = route->point;
+    {
+        BtlAiMgrChr *chr=BtlChar_Get(actor);
+        f32 dx=next.x-pos.x,dz=next.z-pos.z,len=sqrtf(dx*dx+dz*dz),x=0,y=0;
+        u32 buttons=0;
+        if(len>3){f32 speed=len<12?len/12:1;
+            x=(Mathf_Cos(chr->yaw)*dx-Mathf_Sin(chr->yaw)*dz)/len*speed;
+            y=-(Mathf_Sin(chr->yaw)*dx+Mathf_Cos(chr->yaw)*dz)/len*speed;
+        }
+        if(next.y<pos.y-5)buttons|=BTLAI_BTN_ASCEND;
+        if(next.y>pos.y+5)buttons|=BTLAI_BTN_DESCEND;
+        /* Directional native dash, only on an unobstructed long leg. Its
+         * ordinary ki debit and collisions stay in the action dispatcher. */
+        extern s32 BtlSide_GetKi(s32);
+        if(len>(route->detour?30:150)&&BtlSide_GetKi(actor)>1000&&
+           BtlAi_RescueClear(&pos,&next))buttons|=BTLAI_BTN_DASH;
+        BtlCharApi_SetInjectedInput(objId,buttons,x,y);
+    }
+    return 1;
+}
+#endif
 
 /* Frees what the block owns, rebinds the shared AI data and resets both sides from their fighters. */
 void BtlAiMgr_Reset(void) {
@@ -296,10 +443,79 @@ static void TagAi_SelectTarget(s32 actor){
     }
 }
 
+#ifdef PORT
+static s32 sAdaptiveArmed, sAdaptiveActive, sAdaptiveReady;
+static s32 sAdaptiveTracked[2];
+
+void BtlAiMgr_ArmAdaptive(void) {
+    extern int Port_Setting(const char *, int);
+    sAdaptiveArmed = Port_Setting("duel_adaptive_cpu", 0) == 1;
+}
+
+void BtlAiMgr_StartAdaptive(void) {
+    extern int Port_NetSession(void);
+    sAdaptiveActive = sAdaptiveArmed && !TagBattle_Active() &&
+                     !Port_NetSession() && !BattleReplay_IsLoaded() &&
+                     Battle_GetMode() == BTL_MODE_VERSUS;
+    sAdaptiveArmed = 0;
+    if (sAdaptiveActive && !sAdaptiveReady) {
+        AiBrain_Init(NULL);
+        sAdaptiveReady = 1;
+    }
+}
+
+void BtlAiMgr_FinishAdaptive(s32 winner) {
+    s32 side;
+    if (!sAdaptiveActive) return;
+    for (side = 0; side < 2; ++side) {
+        if (!sAdaptiveTracked[side]) continue;
+        if (winner == BTL_RESULT_WIN_P1 || winner == BTL_RESULT_WIN_P2)
+            AiBrain_EndSide(side, winner == (BTL_RESULT_WIN_P1 << side));
+        else if (winner == BTL_RESULT_DRAW)
+            AiBrain_EndSide(side, -1);
+        else
+            AiBrain_CancelSide(side);
+        sAdaptiveTracked[side] = 0;
+    }
+}
+
+static void DuelAi_RunAdaptive(s32 side, BtlAiWork *ai) {
+    s32 level = ai->level;
+    s8 rates[AI_BRAIN_RATES];
+    if (!sAdaptiveTracked[side]) {
+        s32 myId = BtlCharApi_GetChara(side);
+        s32 opponentId = BtlCharApi_GetChara(side ^ 1);
+        if (myId < 0 || opponentId < 0) {
+            AiThink_Think(ai);
+            BtlAi_RunSeq(ai);
+            return;
+        }
+        AiBrain_BeginSide(side, myId, opponentId);
+        sAdaptiveTracked[side] = 1;
+        if (getenv("BT3_BACKGROUND_TEST"))
+            fprintf(stderr, "duel adaptive: cpu=%d fighter=%d opponent=%d\n", side, myId, opponentId);
+    }
+    memcpy(rates, ai->plan.rate, sizeof(rates));
+    const BtlInputChr *opponent = (const BtlInputChr *)BtlChar_Get(side ^ 1);
+    const u32 buttons = opponent ? opponent->input.held &
+        (BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH | BTLB_CHARGE | BTLB_R3) : 0;
+    AiBrain_Observe(side, ai->status.oppAction, ai->status.oppClass, gBtlAi->dist, buttons);
+    AiBrain_Apply(side, &ai->level, ai->plan.rate);
+    AiThink_Think(ai);
+    BtlAi_RunSeq(ai);
+    ai->level = level;
+    memcpy(ai->plan.rate, rates, sizeof(rates));
+}
+#endif
+
 /* Frame entry: runs both sides' controllers while the fight is live. */
 void BtlAiMgr_Update(void) {
     s32 i;
 
+#ifdef PORT
+    extern void AiBrain_PumpControls(int active);
+    AiBrain_PumpControls(sAdaptiveActive && gBtlAi != NULL && BtlSeq_IsFighting());
+#endif
     if (gBtlAi == NULL) {
         return;
     }
@@ -313,6 +529,10 @@ void BtlAiMgr_Update(void) {
         return;
     }
     if (BtlAiMgr_IsIdleState()) {
+#ifdef PORT
+        if (sAdaptiveActive && BattleResult_GetFlags())
+            BtlAiMgr_FinishAdaptive(BattleResult_GetFlags());
+#endif
         return;
     }
     BtlAiMgr_UpdateSight();
@@ -325,10 +545,25 @@ void BtlAiMgr_Update(void) {
         }
 
         if (BtlCharApi_IsInputInjected(i) && s->param != NULL) {
+#ifdef BT4_TAG_TEAM_EXPANDED
+            extern s32 TagFusion_CPUWaiting(s32);
+            if(TagFusion_CPUWaiting(i)){
+                extern void BtlCharApi_SetInjectedInput(s32,u32,f32,f32);
+                BtlCharApi_SetInjectedInput(s->objId,0,0,0);
+                continue;
+            }
+#endif
             if(TagBattle_Active()){TagAi_SelectTarget(i);TagAi_UpdateSight(i);}
             BtlAiSense_Update(s);
-            AiThink_Think(s);
-            BtlAi_RunSeq(s);
+#ifdef PORT
+            if (sAdaptiveActive && i < 2 && BtlSeq_IsFighting())
+                DuelAi_RunAdaptive(i, s);
+            else
+#endif
+            {
+                AiThink_Think(s);
+                BtlAi_RunSeq(s);
+            }
             BtlAi_SendInput(s);
         }
         if (TagBattle_Active() && getenv("BT4_RENDER_TEST") && getenv("BT4_TAG_TARGET_TRACE") && gBtlAi->frame%120==0)

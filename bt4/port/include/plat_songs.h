@@ -9,6 +9,7 @@
    carries 0x14..0x17, which the menu drops. BT4 uses native offsets up to 0xE2. Added tracks start at 0x100. */
 #define PORT_SONG_FIRST_OFFSET 0x100
 #define PORT_SONG_BGM_FIRST 0x816 /* Bgm_Play id of music-list offset 0 */
+#define PORT_NATIVE_SONG_LAST 0xE2
 #define PORT_SONG_MAX 40            /* the menu's list (64 places of ours) less the disc's songs and "random" */
 /* Synthetic file indices are beyond BT4's 30,000 native archive-3 entries.
    They are resolved only through the local songs manifest, never the save. */
@@ -19,11 +20,16 @@
     ((n) >= PORT_SONG_FIRST_OFFSET && (n) < PORT_SONG_FIRST_OFFSET + PORT_SONG_MAX ? 0x20000 + PORT_SONG_FILE_INDEX + ((n) - PORT_SONG_FIRST_OFFSET) \
                                                                                     : PORT_SONG_BGM_FIRST + (n))
 
+int PortSongs_SelectorTrack(const int *ids, int count);
 void PortSongs_Init(void);
 void PortSongs_Refresh(void);       /* the select screens call it as they set up their music list: nothing to do now */
 int PortSongs_Count(void);
 const char *PortSongs_Name(int index);
 int PortSongs_Offset(int index);    /* the music-list entry value of the index-th added track */
+unsigned PortSongs_Key(int index);  /* stable filename key for the Online menu preference */
+int PortSongs_NativeAvailable(int offset);
+const char *PortSongs_NativeName(int offset);
+int PortSongs_OnlineSelection(const char *setting);
 
 /* The game reads these (small data, a low address). */
 extern char gPortSongNames[PORT_SONG_MAX][64];

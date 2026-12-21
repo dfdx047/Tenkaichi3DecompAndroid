@@ -1,8 +1,13 @@
 #include "common.h"
+#include "battle/bt4_private_balance.h"
 extern s32 TagBattle_IsActorLoading(s32 actor);
 extern void Bt4_SpendTransformKi(void *chr, s32 amount);
 extern s32 Bt4_HasRecoveryVariant(void *chr);
 #include "battle/btl_act_h.h"
+#include "battle/bt4_balance.h"
+#ifdef BT4_TAG_TEAM_EXPANDED
+#include "bt4_jiren_voice.h"
+#endif
 extern void Bt4_ClearThrowRecoveryFlag(void *chr, s32 flag) __asm__("BtlChar_ClearFlag");
 #ifdef PORT
 #include "bt3_zcounter2.h"
@@ -100,6 +105,46 @@ s32 BtlAct_Throw(BtlActHChr *chr, s32 phase) {
  * action queue is filled from the reaction and the queued action starts. When flag 0x23 drops the fighter is released
  * (BtlActThrow_SetReleaseHeading).
  */
+#ifdef PORT
+extern s32 BtlStage_ProbeGround(s32 zone, Vec4 *position, void *hit);
+extern s32 BtlStage_IsReady(void);
+extern s32 BtlChar_GetCount(void);
+
+static void BtlActThrow_RecoverCustomFloor(BtlActHChr *chr) {
+    const s32 opponent = BtlOpp_GetPlayer(chr);
+    extern s32 PortWarrior_IsBound(const void *obj);
+    const s32 customOpponent = opponent >= 0 && opponent < BtlChar_GetCount() &&
+        PortWarrior_IsBound(BtlChar_GetObj(BtlChar_Get(opponent)));
+    static const f32 depth[] = {2.0f, 8.0f, 24.0f, 64.0f, 160.0f};
+    Vec4 *position;
+    Vec4 probe;
+    Vec4 floor[3];
+    u32 i;
+
+    if (!customOpponent && !PortWarrior_IsBound(BtlChar_GetObj(chr))) return;
+    if (!BtlStage_IsReady()) return;
+    position = &BtlChar_GetPos(chr)->pos;
+    /* Probe from the nearest height first. An elevated starting point may belong to
+     * a different collision zone or see a platform above the fighters. */
+    for (i = 0; i < sizeof(depth) / sizeof(depth[0]); ++i) {
+        probe = *position;
+        probe.y -= depth[i];
+        if (BtlStage_ProbeGround(-1, &probe, floor) < 0) continue;
+        if (floor[0].y >= position->y - 1.0f && floor[0].y <= position->y + 1.0f) return;
+        if (floor[0].y >= probe.y - 1.0f && floor[0].y < position->y - 1.0f) {
+            position->y = floor[0].y;
+            return;
+        }
+    }
+    /* A throw with an oversized root track may slip past the stage stop during
+     * its held phase. Keep its release position inside the native lower bound. */
+    {
+        const f32 bottom = BtlStage_GetBottom();
+        if (position->y > bottom) position->y = bottom;
+    }
+}
+#endif
+
 s32 BtlAct_Thrown(BtlActHChr *chr, s32 phase) {
     if (phase == 0) {
         Bt4_ClearThrowRecoveryFlag(chr, 0x1D); /* BT4: allow recovery after the throw. */
@@ -143,6 +188,9 @@ s32 BtlAct_Thrown(BtlActHChr *chr, s32 phase) {
         }
     }
     if (phase == 3) {
+#ifdef PORT
+        BtlActThrow_RecoverCustomFloor(chr);
+#endif
         BtlChar_SetFlag(chr, 0x33);
         if (!(chr->work[0] & 1)) {
             BtlActThrow_SetReleaseHeading(chr);
@@ -343,7 +391,15 @@ s32 BtlAct_SlamThrown(BtlActHChr *chr, s32 phase) {
             }
             if (!BtlChar_TestFlag(chr, 0x23) && BtlChar_TestFlag(chr, 0xF)) {
                 BtlAnim_Request(chr, 0x9B, 0.0f);
+#ifdef PORT
+                {
+                    const s32 opponent = BtlOpp_GetPlayer(chr);
+                    if (opponent >= 0 && opponent < BtlChar_GetCount())
+                        BtlChar_SetFlag(BtlChar_Get(opponent), 0x8C);
+                }
+#else
                 BtlChar_SetFlag(BtlChar_Get(BtlOpp_GetPlayer(chr)), 0x8C);
+#endif
             }
         }
         if (chr->work[1] != 0) {
@@ -356,6 +412,9 @@ s32 BtlAct_SlamThrown(BtlActHChr *chr, s32 phase) {
         }
     }
     if (phase == 3) {
+#ifdef PORT
+        BtlActThrow_RecoverCustomFloor(chr);
+#endif
         BtlChar_SetFlag(chr, 0x33);
     }
 }
@@ -656,6 +715,11 @@ void BtlActChange_Finish(BtlActHChr *chr) {
 s32 BtlAct_TransformA(BtlActHChr *chr, s32 phase) {
     BtlActHPose *pose;
     s32 waiting;
+#ifdef BT4_TAG_TEAM_EXPANDED
+    extern void BtlCharSnd_PlayVoice(BtlActHChr *chr, s32 line);
+    const s32 jirenPowerUp = Bt4_ExtraFormsAllowed() && chr->form.chara == BT4_JIREN &&
+                            chr->form.costume == BT4_JIREN_FULL_POWER_OUTFIT;
+#endif
 
     if (phase == 0) {
         pose = BtlChar_GetPos(chr);
@@ -675,7 +739,14 @@ s32 BtlAct_TransformA(BtlActHChr *chr, s32 phase) {
         waiting = 0;
         if (chr->actionFrame == 1) {
             BtlCharSnd_PlayCommon(chr, 0x54);
-            BtlChar_PlayVoice(chr, 0xE);
+#ifdef BT4_TAG_TEAM_EXPANDED
+            if (jirenPowerUp) {
+                BtlCharSnd_PlayVoice(chr, BT4_JIREN_SCREAM_LINE);
+            } else
+#endif
+            {
+                BtlChar_PlayVoice(chr, 0xE);
+            }
             BtlChar_SetFxBit(chr, 0);
             BtlChange_RequestChara(chr->player, chr->form.chara, chr->form.costume, chr->form.variant,
                                    chr->form.animChara, chr->form.unk1C, chr->form.voiceChara);
@@ -704,7 +775,15 @@ s32 BtlAct_TransformA(BtlActHChr *chr, s32 phase) {
                 BtlChar_SetFlag(chr, 0xF5);
                 BtlChar_SetFlag(chr, 0x55);
                 BtlChar_SetFxBit(chr, 1);
-                BtlChar_PlayVoice(chr, 0x22);
+#ifdef BT4_TAG_TEAM_EXPANDED
+                if (jirenPowerUp) {
+                    /* Jiren's transformation slot is silent. Use his native Max Power voice. */
+                    BtlCharSnd_PlayVoice(chr, 47);
+                } else
+#endif
+                {
+                    BtlChar_PlayVoice(chr, 0x22);
+                }
                 ChrCam_RequestCut(chr, 0, 6);
                 if (BtlParam_GetFlags(chr) & 0x40000) {
                     BtlCharSnd_PlayCommon(chr, 0x4C);
@@ -1189,7 +1268,12 @@ s32 BtlAct_Fusion(BtlActHChr *chr, s32 phase) {
             }
             if (BtlAnim_Advance(chr, 0) && BtlChange_IsLoadedFor(chr->player)) {
                 BtlAnim_Request(chr, 0x1A4, 0.0f);
+#ifdef PORT
+                extern void BtlMember_PayFusion(BtlActHChr *, s32);
+                BtlMember_PayFusion(chr, chr->form.cost);
+#else
                 BtlMember_SubBlast(chr, chr->form.cost);
+#endif
                 BtlChange_SetReady(chr->player);
             }
             BtlPartner_StepAnim(chr);
@@ -1954,6 +2038,23 @@ void BtlSkill_UpdateTimers(BtlActIChr *chr) {
     }
 }
 
+#ifdef PORT
+s32 BtlChar_WarriorKaioken(s32 objId) {
+    extern BtlActIChr *BtlChar_FindByObjId(s32);
+    extern s32 BtlSuper_GetId(BtlActIChr *, s32);
+    extern s32 BtlCharApi_IsInTechnique(s32);
+    extern s32 PortWarrior_IsBound(const void *);
+    BtlActIChr *chr = BtlChar_FindByObjId(objId);
+    if (chr == NULL || !PortWarrior_IsBound(BtlChar_GetObj(chr))) return 0;
+    if (BtlChar_TestFlag(chr, 0x98)) return 1;
+    if (!BtlCharApi_IsInTechnique(objId)) return 0;
+    const s32 slot = BtlAct_GetCurrentClass(chr);
+    if (slot < 2 || slot > 4) return 0;
+    const s32 id = BtlSuper_GetId(chr, slot);
+    return id == 351 || id == 462 || id == 634; /* Kaioken Attack, x20 Kamehameha, x10 Attack */
+}
+#endif
+
 /*
  * 0xFD / 0xFE: skill of slot 0 / 1, the plain kind: plays the skill animation and applies the skill at the start
  * (or at the end with attribute 0x80), then returns to action 0xB.
@@ -2383,6 +2484,16 @@ s32 BtlDecide_Attack(BtlActIChr *chr, s32 mask) {
     if (!BtlChar_IsFree(chr)) {
         return 0;
     }
+    if (Bt4Balance_UsesOnlineRules() && (mask & 0x300) && (BtlChar_TestFlag(chr, 0x13) || (mask & 0x200))) {
+        extern s32 BtlCharApi_GetChara(s32 objId), BattleSide_GetObjId(s32 side);
+        const s32 fighter = BtlCharApi_GetChara(BattleSide_GetObjId(chr->player));
+        if ((fighter == 18 || fighter == 19) &&
+            BtlOpp_GetSeenAction(chr) == 0xD8 && TEST(78)) {
+            BtlColl_AddActionBit(chr, 0xB6);
+            BtlAct_SetQueue(chr, 0, 0xB6);
+            return 1;
+        }
+    }
     if (mask & 1) {
         BtlColl_AddActionBit(chr, 0x44);
         if (TEST(0x34)) {
@@ -2518,7 +2629,7 @@ s32 BtlDecide_Attack(BtlActIChr *chr, s32 mask) {
         return 1;
     }
     if ((mask & 0x20000) && (BtlParam_GetFlags2(chr) & 0x10) && BtlMember_HasKi(chr, BtlKiBlast_GetKiCostOf(chr, 8))
-        && chr->unkDE0 < BtlParam_GetCount80(chr) && BtlMove_CanFireBlast(chr, 0, NULL)) {
+        && chr->unkDE0 < BtlParam_GetCount80(chr) && BtlMove_CanFireBlast(chr, 2, NULL)) {
         BtlColl_AddActionBit(chr, 0xB2);
         if (TEST(0x59)) {
             BtlAct_SetQueue(chr, 0, 0xB2);

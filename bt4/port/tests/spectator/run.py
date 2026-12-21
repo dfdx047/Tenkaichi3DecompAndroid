@@ -12,6 +12,12 @@ collision=out/('camera-collision.exe' if os.name=='nt' else 'camera-collision')
 subprocess.run(prefix+[os.environ.get('CC','cc'),'-std=c99','-Wall','-Wextra','-Wno-unused-function',
                        '-I'+str(root/'include'),str(Path(__file__).with_name('test_collision.c')),'-lm','-o',str(collision)],check=True)
 subprocess.run(prefix+[str(collision)],check=True)
+extra=[]
+if os.name=="posix" and os.uname().sysname=="Linux" and os.uname().machine=="x86_64":
+    obj=out/'camera-soft.o'
+    subprocess.run(prefix+[os.environ.get('CC','cc'),'-O2','-msoft-float','-mno-sse','-mno-mmx','-c',
+                           str(Path(__file__).with_name('test_soft.c')),'-o',str(obj)],check=True)
+    extra=['-DBT4_TEST_SOFT',str(obj)]
 env=dict(os.environ)
 if env.get('BT3_SDL3'):
     sdl=Path(env['BT3_SDL3']);flags=['-I'+str(sdl/'include'),'-L'+str(sdl/'lib'),'-lSDL3']
@@ -22,5 +28,5 @@ if env.get('BT3_SDL3'):
 else:flags=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','sdl3'],text=True))
 host=out/('camera-host.exe' if os.name=='nt' else 'camera-host')
 subprocess.run(prefix+[os.environ.get('CC','cc'),'-std=c99','-Wall','-Wextra','-Wno-unused-function',
-                       str(Path(__file__).with_name('test_host.c')),*flags,'-lm','-o',str(host)],check=True)
+                       '-I'+str(root/'port/include'),str(Path(__file__).with_name('test_host.c')),*extra,*flags,'-lm','-o',str(host)],check=True)
 subprocess.run(prefix+[str(host)],check=True)

@@ -392,6 +392,21 @@ void ChrCam_UpdateFreeYaw(ChrCamChr *chr) {
     ChrCam *cam = &chr->cam;
     f32 d;
 
+#ifdef BT4_TAG_TEAM_EXPANDED
+    extern s32 TagBattle_Focus(s32);
+    extern void BtlCharApi_GetBasePos(s32,Vec4 *);
+    s32 focus=TagBattle_Focus(chr->side);
+    if(focus>=0){
+        Vec4 ally;
+        Vec4 *self=&BtlChar_GetPos(chr)->pos;
+        BtlCharApi_GetBasePos(BattleSide_GetObjId(focus),&ally);
+        if(ally.x!=self->x||ally.z!=self->z){
+            d=BtlUtil_WrapAngle(atan2f(ally.x-self->x,ally.z-self->z)-cam->yaw);
+            cam->yaw=BtlUtil_WrapAngle(cam->yaw+d*.22f);
+        }
+        return;
+    }
+#endif
     if (BtlChar_TestFlag(chr, 0xC9)) {
         cam->yaw = BtlUtil_WrapAngle(cam->yaw + BtlInput_GetStickX(chr) * 0.0333333333f);
         if (BtlInput_TestAction(chr, 0x61, 1)) {
@@ -417,11 +432,11 @@ void ChrCam_TurnToOpponent(ChrCamChr *chr, Vec4 *rot) {
     f32 t;
     f32 yaw;
     f32 dist;
-    
+
 
     Vec4_Copy(&camPos, &chr->cam.pos);
     cam = &chr->cam;
-    
+
     Vec4_Copy(&pos, &BtlChar_GetPos(chr)->pos);
     BtlOpp_GetTargetPos(chr, &opp);
     Vec4_Sub(&d, &opp, &camPos);
@@ -447,6 +462,16 @@ void ChrCam_TurnToOpponent(ChrCamChr *chr, Vec4 *rot) {
 void ChrCam_UpdateInput(ChrCamChr *chr) {
     Vec4 *dst = &chr->cam.unk40;
 
+#ifdef BT4_TAG_TEAM_EXPANDED
+    extern s32 TagBattle_DevCombatActive(void),TagBattle_CameraMode(s32);
+    if (TagBattle_DevCombatActive()) {
+        extern s32 TagBattle_Network(void),TagBattle_NetCameraDistance(s32),BattleSide_GetOptionA(s32);
+        const s32 focus=TagBattle_CameraMode(chr->side);
+        /* Enemy and ally views use separate framing. Enemy focus starts with the
+         * saved A/B/C distance, synchronized per actor when playing online. */
+        chr->cam.distMode=focus?focus:TagBattle_Network()?TagBattle_NetCameraDistance(chr->side):BattleSide_GetOptionA(chr->side);
+    } else
+#endif
     if (BtlInput_IsPressed(chr, 0x800000)) {
         chr->cam.distMode++;
         chr->cam.distMode %= CHRCAM_DIST_COUNT;
@@ -700,7 +725,14 @@ void ChrCam_BlendToCut(ChrCamChr *chr, Vec4 *vecADelta, Vec4 *vecBDelta, Vec4 *v
 void ChrCam_RequestCut(ChrCamChr *chr, s32 table, s32 index) {
     extern s32 TagBattle_Count(void),BtlAct_GetCurrent(ChrCamChr *chr);
     s32 action=BtlAct_GetCurrent(chr);
-    if(TagBattle_Active() && action>=0xB4 && action<=0xBF)return;
+    if (action >= 0xB4 && action <= 0xBF) {
+        if (TagBattle_Active()) return;
+#ifdef PORT
+        extern s32 PortWarrior_IsBound(const void *obj);
+        /* A stock grab cut expects the proportions and root motion of its original pair. */
+        if (PortWarrior_IsBound(BtlChar_GetObj(chr)) || PortWarrior_IsBound(BtlOpp_GetObj(chr))) return;
+#endif
+    }
     chr->cut.unk0 = table;
     chr->cut.unk4 = index;
     BtlChar_SetFlag(chr, 0xDB);
