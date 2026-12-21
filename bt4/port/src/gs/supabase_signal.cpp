@@ -182,6 +182,9 @@ static bool http(const std::string &path,const Sj &body,bool authenticated,Sj &a
     curl_easy_setopt(request,CURLOPT_URL,url.c_str());curl_easy_setopt(request,CURLOPT_HTTPHEADER,headers);
     if(!get){curl_easy_setopt(request,CURLOPT_POSTFIELDS,data.c_str());curl_easy_setopt(request,CURLOPT_POSTFIELDSIZE,(long)data.size());}
     curl_easy_setopt(request,CURLOPT_TIMEOUT_MS,optional?1600L:8000L);curl_easy_setopt(request,CURLOPT_CONNECTTIMEOUT_MS,optional?750L:4000L);curl_easy_setopt(request,CURLOPT_NOSIGNAL,1L);
+#ifdef __ANDROID__
+    curl_easy_setopt(request,CURLOPT_CAPATH,access("/apex/com.android.conscrypt/cacerts",R_OK|X_OK)==0?"/apex/com.android.conscrypt/cacerts":"/system/etc/security/cacerts");
+#endif
     struct Download {std::string &body;size_t limit;} download{result,receiveLimit};
     curl_easy_setopt(request,CURLOPT_WRITEFUNCTION,+[](char *data,size_t size,size_t n,void *p)->size_t{
         auto &out=*static_cast<Download*>(p);

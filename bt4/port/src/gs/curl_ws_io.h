@@ -1,3 +1,6 @@
+#ifdef __ANDROID__
+#include <unistd.h>
+#endif
 /* Native POSIX WebSocket I/O shared by room and voice transports.
  * Keep the completed CONNECT_ONLY easy handle in its multi handle: removing it
  * invalidates the connection used by curl_ws_recv/curl_ws_send. */
@@ -53,6 +56,11 @@ static int Bt4CurlWs_Open(Bt4CurlWs *w,const char *url,struct curl_slist *header
     base=SDL_GetBasePath();snprintf(w->ca,sizeof(w->ca),"%slib/cacert.pem",base?base:"");
     ca=SDL_IOFromFile(w->ca,"rb");
     if(ca){SDL_CloseIO(ca);curl_easy_setopt(w->easy,CURLOPT_CAINFO,w->ca);}
+#ifdef __ANDROID__
+    else {
+        curl_easy_setopt(w->easy,CURLOPT_CAPATH,access("/apex/com.android.conscrypt/cacerts",R_OK|X_OK)==0?"/apex/com.android.conscrypt/cacerts":"/system/etc/security/cacerts");
+    }
+#endif
     if(curl_multi_add_handle(w->multi,w->easy)!=CURLM_OK)goto failed;
     return 1;
 failed:

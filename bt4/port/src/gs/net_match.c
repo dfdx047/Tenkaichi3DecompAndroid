@@ -48,10 +48,10 @@
 #define DRNET_BT4_VERSION 140001
 #define DRNET_URL_DEFAULT "https://bt4-casual.bt4casual-worker.workers.dev"
 #define BT4_CROSSPLAY_URL_DEFAULT "https://bt4-crossplay.mellamannau22.workers.dev"
-/* CrossPlay with the PC: the PC's own service (NauTaro's, supabase_signal.cpp / cloudflare_signal.inc), its quick
-   match and rooms, as the PC build has them: then the netcode's own version, as the PC sends it. */
+/* CrossPlay with the PC on Android goes through the dedicated BT4 CrossPlay Worker (bt4-crossplay.mellamannau22.workers.dev)
+   via search_url() -> crossplay_url(), never through the PC's private Supabase admission gate (which rejects non-PC builds). */
 int Match_CrossPlay(void);
-static int supabase_discovery(void){return Match_CrossPlay();}
+static int supabase_discovery(void){return 0;}
 #else
 #define BT4_CROSSPLAY_URL_DEFAULT "https://bt4-crossplay.mellamannau22.workers.dev"
 static int supabase_discovery(void){const char *override=SDL_getenv("BT3_MATCH_URL");return !override||!override[0];}
@@ -124,18 +124,37 @@ static int bt4_match_wait(Uint32 activeMs, int cancelAfterThreeMinutes, int gen,
     return 1;
 }
 
-/* The spectators of a poll's answer: "watchers":[["a:p","seen=a"],["b:q"]]. Kept when they changed. */
+/* The spectators/members of a poll's answer:
+   - Dragon Net: "watchers":[["a:p","seen=a"],["b:q"]]
+   - BT4 CrossPlay lobby: "members":[{"name":...,"addrs":["a:p","seen=a"]},...]
+   Kept when they changed. */
 static void json_watchers(const char *json) {
     const char *p = SDL_strstr(json, "\"watchers\":[");
     char addr[MATCH_WATCH_ADDRS][64];
     int n = 0;
 
-    if (p == NULL) {
-        return;
-    }
-    for (p += 12; *p != '\0' && *p != ']' && n < MATCH_WATCH_ADDRS; p++) {
-        if (*p == '[') { /* one spectator's list */
-            for (p++; *p == '"' && n < MATCH_WATCH_ADDRS;) {
+    if (p != NULL) {
+        for (p += 12; *p != '\0' && *p != ']' && n < MATCH_WATCH_ADDRS; p++) {
+            if (*p == '[') { /* one spectator's list */
+                for (p++; *p == '"' && n < MATCH_WATCH_ADDRS;) {
+                    const char *e = SDL_strchr(p + 1, '"');
+                    if (e == NULL || (size_t)(e - p - 1) >= sizeof(addr[0])) {
+                        return;
+                    }
+                    SDL_memcpy(addr[n], p + 1, (size_t)(e - p - 1));
+                    addr[n][e - p - 1] = '\0';
+                    n++;
+                    p = e + 1;
+                    if (*p == ',') {
+                        p++;
+                    }
+                }
+            }
+        }
+    } else if ((p = SDL_strstr(json, "\"members\":[")) != NULL) {
+        p += 11;
+        while ((p = SDL_strstr(p, "\"addrs\":[")) != NULL && n < MATCH_WATCH_ADDRS) {
+            for (p += 9; *p == '"' && n < MATCH_WATCH_ADDRS;) {
                 const char *e = SDL_strchr(p + 1, '"');
                 if (e == NULL || (size_t)(e - p - 1) >= sizeof(addr[0])) {
                     return;
@@ -149,6 +168,8 @@ static void json_watchers(const char *json) {
                 }
             }
         }
+    } else {
+        return;
     }
     SDL_LockMutex(sM.lock);
     if (n != sM.watchCount || SDL_memcmp(addr, sM.watchAddr, sizeof(addr[0]) * (size_t)n) != 0) {
@@ -429,10 +450,10 @@ extern const char *Bt4Online_Url(void);
 static int ranked_search(void) { return sM.role == 3 && SDL_strcmp(sM.queue, "D20") == 0; }
 #endif
 
-/* Friendly matches (never Ranked, Tag or the profile service) start on this VPS and fall back to the BT4 service
-   after three failed requests in a day. The same design as BT3's port/src/gs/net_match.c:174-231. */
+/* Friendly matches (never Ranked, Tag or the profile service) use the active BT4 Cloudflare Worker first,
+   falling back to the VPS mirror only if the primary service fails. */
 #define MATCH_VPS_URL "https://dragonnetandroid.duckdns.org"
-#define MATCH_FAILS 3
+#define MATCH_FAILS 1
 static SDL_Mutex *sMatchServerLock;
 static int sMatchServerIndex, sMatchServerFails, sMatchServerDay;
 
@@ -441,7 +462,7 @@ static int utc_day(void) {
 }
 
 static int match_server_selector_active(void) {
-    if (SDL_getenv("BT3_MATCH_URL") != NULL || supabase_discovery()) return 0;
+    if (SDL_getenv("BT3_MATCH_URL") != NULL || supabase_discovery() || Match_CrossPlay()) return 0;
     if (sM.role < 1 || sM.role > 5) return 0;
 #ifdef __ANDROID__
     if (ranked_search()) return 0;
@@ -450,8 +471,8 @@ static int match_server_selector_active(void) {
 }
 
 static void match_server_urls(const char *urls[2]) {
-    urls[0] = MATCH_VPS_URL;
-    urls[1] = match_url(); /* the service the BT4 build used before the selector */
+    urls[0] = match_url(); /* primary BT4 Cloudflare Worker (active) */
+    urls[1] = MATCH_VPS_URL; /* fallback mirror */
 }
 
 static SDL_Mutex *match_server_mutex(void) {
@@ -481,8 +502,8 @@ static void match_server_result(const char *base, const char *what, int failed) 
     int day;
 
     if (SDL_strcmp(what, "hello") == 0) return;
-    if (SDL_getenv("BT3_MATCH_URL") != NULL || supabase_discovery()) return;
-    if (SDL_strcmp(base, MATCH_VPS_URL) != 0) return;
+    if (SDL_getenv("BT3_MATCH_URL") != NULL || supabase_discovery() || Match_CrossPlay()) return;
+    if (SDL_strcmp(base, match_url()) != 0) return;
     lock = match_server_mutex();
     day = utc_day();
     if (lock != NULL) SDL_LockMutex(lock);
@@ -1377,7 +1398,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     sM.localPort = localPort;
     sM.version = version;
 #ifdef __ANDROID__
-    if (!supabase_discovery()) sM.version = DRNET_BT4_VERSION; /* (Dragon Net's number for BT4, not the netcode's own) */
+    if (!supabase_discovery()) sM.version = DRNET_BT4_VERSION; /* (Dragon Net & bt4-crossplay both expect ALLOWED_VERSIONS=140001) */
 #else
     if (SDL_getenv("BT3_MATCH_V") != NULL) sM.version = SDL_atoi(SDL_getenv("BT3_MATCH_V")); /* (tests against Dragon Net: the Android build's number) */
 #endif
@@ -1437,9 +1458,29 @@ static int SDLCALL queues_thread(void *arg) {
         for (i = 0; i < MATCH_QUEUES; i++) {
             char key[16];
             const char *p;
+            int count = 0;
             SDL_snprintf(key, sizeof(key), "\"%s\":", kMatchQueues[i]);
             p = SDL_strstr(answer, key);
-            int count = p != NULL ? SDL_atoi(p + SDL_strlen(key)) : 0;
+            if (p != NULL) {
+                const char *v = p + SDL_strlen(key);
+                if (*v == '{') {
+#ifdef __ANDROID__
+                    const char *opp = SDL_strstr(v, "\"pc\":");
+#else
+                    const char *opp = SDL_strstr(v, "\"android\":");
+#endif
+                    const char *end = SDL_strchr(v, '}');
+                    if (opp != NULL && (end == NULL || opp < end)) {
+#ifdef __ANDROID__
+                        count = SDL_atoi(opp + 5);
+#else
+                        count = SDL_atoi(opp + 10);
+#endif
+                    }
+                } else {
+                    count = SDL_atoi(v);
+                }
+            }
             SDL_SetAtomicInt(&sQueueCount[i], count >= 0 && count <= 1000000 ? count + 1 : 0);
         }
     } else for (i=0;i<MATCH_QUEUES;++i)SDL_SetAtomicInt(&sQueueCount[i],0);
