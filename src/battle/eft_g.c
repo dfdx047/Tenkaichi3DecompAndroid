@@ -467,10 +467,18 @@ void EftStorm_Init(EftTask *task) {
 /* Storm term callback. */
 void EftStorm_Term(void) {
     BtlPool_Free(BtlPool_GetCurrent(), gEftStorm);
+#ifdef PORT
+    gEftStorm = NULL;
+#endif
 }
 
 /* Storm update callback: steps the textures, the four lightning bolts and the rain. */
 void EftStorm_Update(void) {
+#ifdef PORT
+    if (gEftStorm == NULL) {
+        return;
+    }
+#endif
     EftStormBolt *bolt = gEftStorm->bolt;
     s32 i;
 
@@ -622,6 +630,11 @@ INCLUDE_ASM("asm/nonmatchings/battle/eft_g", EftStorm_DrawBolts);
 
 /* Storm draw callback. */
 void EftStorm_Draw(void) {
+#ifdef PORT
+    if (!gEftStorm || !gBtlCam || !gBtlCam->cur || !gBtlCamView) {
+        return;
+    }
+#endif
     EftStorm_DrawBolts(gEftStorm->bolt);
     EftStorm_DrawRain();
 }
@@ -632,6 +645,11 @@ void EftStorm_PostUpdate(void) {
 
 /* Storm reset callback: respawns the four bolts. */
 void EftStorm_Reset(EftTask *task) {
+#ifdef PORT
+    if (gEftStorm == NULL) {
+        return;
+    }
+#endif
     EftStormBolt *bolt = gEftStorm->bolt;
     s32 i;
 
@@ -793,7 +811,17 @@ void EftStorm_DrawRain(void) {
     Vec4 streak;
     Vec4 delta;
     Mtx44 cam;
+#ifdef PORT
+    if (!gEftStorm || !gBtlCam || !gBtlCam->cur || !gBtlCamView) {
+        return;
+    }
+#endif
     s32 view = gBtlCam->cur->index;
+#ifdef PORT
+    if ((u32)view >= (u32)(sizeof(gEftStorm->prevCam) / sizeof(gEftStorm->prevCam[0]))) {
+        return;
+    }
+#endif
 
     Vec4_Set(&center, 0.0f, 0.0f, 150.0f, 1.0f);
     Vec4_Set(&streak, 0.0f, 100.0f, 0.0f, 0.0f);

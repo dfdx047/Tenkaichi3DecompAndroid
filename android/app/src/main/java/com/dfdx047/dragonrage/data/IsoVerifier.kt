@@ -31,8 +31,8 @@ object IsoVerifier {
     private const val BT2_ELF = "SLUS_214.41"
     private const val BT3_ELF = "SLUS_216.78"
     private const val BT4_ELF = "SLUS_219.78"
-    private const val BT4_DBZ4_EN = "f347885ff2cb22b98a8b55d1c0c9883a6d5d976a"
-    private const val BT4_DBZ4_ES = "e691ef6a35e9be6900090e7e46b4c3974762a7cf"
+    private const val BT4_DBZ4_EN = Bt4Installer.INDEX_SHA1_EN
+    private const val BT4_DBZ4_ES = Bt4Installer.INDEX_SHA1_ES
 
     suspend fun verify(context: Context, resolver: ContentResolver, uri: Uri, expected: Game): IsoCheckResult = withContext(Dispatchers.IO) {
         val name = resolver.displayName(uri)
