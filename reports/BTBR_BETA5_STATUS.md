@@ -5,6 +5,7 @@ Branch local: `main` (sem `git push`)
 Dispositivos reais validados:
 - **AYN Odin 3** (`7f0c9d37`, USB, Snapdragon 8 Elite / Adreno 830, Android 15 / API 35, 1920×1080 — `fan_mode` não alterado)
 - **Xiaomi Mi A3** (`192.168.1.136:5555`, Wi-Fi, Snapdragon 665 / Adreno 610, LineageOS Android 37, 1560×720)
+- **POCO X6 Pro 5G** (`4LPF6HMFEYPZCEJB`, USB, Dimensity 8300-Ultra / **Mali-G615 MC6**, Android 16 / API 36, 2712×1220)
 
 ---
 
@@ -65,6 +66,21 @@ Automação implementada em `Renderer.kt` (`isWeakAdrenoPreferGl()`) + `GpuProfi
 - **Retratos errados no HUD de batalha (`port/src/fight_panels.c`):** trocado índice hardcoded por `Btbr_PortraitFile(chara, costume)` + `PortGame_IsCharacter()` — retratos corretos para lutadores `PAK3BR3` e `PAK3BR4` em HUD Sparking! ZERO e BT3 Rebuild (`04_odin3_...png`, `05b_odin3_battle_live.png`, `07_odin3_...png`, `41_mia3_...png`, `50_mia3_...png`).
 - **Viewer 3D na Seleção (`src/battle/view_a_d.c`):** corrigido carregamento de modelo/animação (`Btbr_ModelFile`/`Btbr_AnimationFile`, buffer 64 KB `CHRVIEW_PORT_MOTION_SIZE`, limite `PortGame_CharacterCount()`) — todos os 74 personagens `PAK3BR4` renderizam em 3D (17–50 ms).
 - **Menu do Modo História (`src/menu/menu_a_d.c`):** buffers ampliados (`0x40000`/`0x60000`) + checagem de limites em `ModeMenu_UpdateImage` (Saga Saiyajin abre sem crash; batalha de História com scripts `.gsc` realocados documentada em `PENDENCIAS_HOOKS.md`).
+- **Vídeos de abertura e encerramento travados (`port/src/plat_mpeg2.c`):** os filmes `ZS3BROP.PSS` e `ZS3BRED.PSS` da Beta 5 usam **MPEG-2 I+P** (1 I-frame seguido de ~14 P-frames), enquanto o decodificador original só decodificava I-frames. Implementado suporte completo a **P-frames MPEG-2** (Frame/Field MC + Frame/Field DCT + non-intra IDCT + Tabela B-10/B-9 completas), validado contra `ffmpeg` em 120 frames de `ZS3BROP.PSS` com **Y-PSNR médio 67,63 dB** (mínimo 65,35 dB) e rodando fluido a 30/120 FPS no Poco X6 Pro.
+- **Botão `R3` (Transformar) nos controles touch (`src/battle/battle_load.c` + `TouchConfig.kt` + `TouchPadView.kt`):**
+  - `BattleSide_IsCharaUsable()` liberado sob `DRAGONRAGE_BTBR` (`return PortGame_IsCharacter(chara)`) para não bloquear formas/fusões extras da Beta 5 (253 slots vs bitmask de 192 bits do BT3).
+  - `Ctl.R3` movido de `x=0.965` para `x=0.935`, adicionada exclusão de gestos de borda do Android (`systemGestureExclusionRects` no Android 10+) e bloqueado slide-off acidental no `R3`. Validado ao vivo no Poco X6 Pro (Goku Fim Base → Goku Super Saiyajin: `poco_x6_pro/poco_11_before_r3.png` × `poco_x6_pro/poco_12_after_r3_mid.png`).
+- **Troca automática de controles touch ao clicar em Pausar (`android/app/src/main/cpp/loader.c` + `TouchPadView.kt`):**
+  - `nativePlayerTeamSize()` agora verifica `BattleWork.flags & BATTLE_FLAG_PAUSE_MENU (0x4000)` em `work + 0x19F0`, trocando automaticamente para o layout de Menu (D-pad + Confirmar/Voltar) em ~300 ms (poll `150 ms`) ao pausar a luta e voltando imediatamente para o layout de Combate ao despausar (`poco_x6_pro/poco_08_pause_switched_to_dpad.png` × `poco_x6_pro/poco_09_resumed_fight_layout.png`).
+
+### 3.4. Validação no POCO X6 Pro 5G (Mali-G615 MC6, Android 16 / API 36)
+| Modo Testado (Poco X6 Pro, 2712×1220) | FPS / Velocidade | Evidência (Dumps + Logs) |
+|---|---|---|
+| **Auto (Tier 2 — Vulkan 1.5x `768×672`, FX On)** | **30,0 FPS cravados (100%)** em combate real (~6,6 ms frame time) | `poco_x6_pro/poco_04_battle_auto.png`, `poco_auto_log.txt` |
+| **2x (`1024×896`) + ZeroFG 4x + AMD FSR 1 + Cam SZ + HUD Rebuild** | **102,3 – 119 FPS (99–100%)** em combate real (`ZeroFG v1.3 ready`, CPU 10–12%) | `poco_x6_pro/poco_06_battle_2x_zfg4x_fsr1.png`, `poco_2x_zfg4x_log.txt` |
+| **Abertura `ZS3BROP.PSS` (P-frames corrigidos)** | Fluido **30/109–120 FPS** (ZeroFG 4x) | `poco_x6_pro/poco_06_battle_2x_zfg4x_fsr1.png` (captura de intro) + teste `ffmpeg` 67,63 dB |
+| **Pausar (`START`) -> Troca automática para D-pad -> Retomar** | **PASS** (~300 ms, `running=0 -> 1` no logcat) | `poco_x6_pro/poco_08_pause_switched_to_dpad.png`, `poco_09_resumed_fight_layout.png` |
+| **Transformação pelo `R3` touch (Goku Fim → Super Saiyajin)** | **PASS** (troca de modelo 3D + retrato HUD sem crash) | `poco_x6_pro/poco_11_before_r3.png` × `poco_12_after_r3_mid.png` |
 
 ---
 
@@ -118,7 +134,7 @@ Testados no mesmo APK final (`DragonRage-btbr-beta5.apk`) no **AYN Odin 3** com 
 ## 7. APK Final Validado e Commits Locais (`main` — sem `git push`)
 
 - **APK Final:** `APK/versao-jogavel/DragonRage-btbr-beta5.apk` (`359 MB`)
-- **SHA-256:** `8e8f3438ef54d5302cee8ad598bfdd50f8e4b2b04c8375c28fdbcaa1a1386e0c`
+- **SHA-256:** `648d725d82a47e6bd76a688e6f251928bb9a53946dd28edb692e99738a78a613`
 
 ### Commits Locais na Branch `main`
 1. `6b55d7ab` — `Launcher: add 4th official slot DBSBT: Versão Brasileira (BTBR) with isolated paths, trilingual UI and non-blocking ISO verifier`
@@ -128,4 +144,5 @@ Testados no mesmo APK final (`DragonRage-btbr-beta5.apk`) no **AYN Odin 3** com 
 5. `d005d906` — `Native: port Beta 5 BETA5-PTINFO decoder, 5-AFS routing, 253 chars/10 costumes/134 stages/88 BGMs into isolated libbtbr.so`
 6. `6e42617e` — `Launcher: update BTBR ISO extractor (BOOT/) and official Beta 5 SLBR_220.78 verifier`
 7. `0a4ff81b` — `fix(btbr,turnip,perf): fix Turnip SDL3+Android15 WSI, Beta 5 portraits/viewer/title/HUD, Adreno 610 30 FPS`
-8. *(commit final)* — `docs(btbr): add consolidated BTBR_BETA5_STATUS.md report and update PENDENCIAS_HOOKS.md`
+8. `e937207e` — `docs(btbr): add consolidated BTBR_BETA5_STATUS.md report and update PENDENCIAS_HOOKS.md`
+9. *(commit atual)* — `fix(btbr,mpeg2,touch): add MPEG-2 P-frame decoding, fix BTBR R3 transform & touch pause layout switch (verified on Poco X6 Pro)`

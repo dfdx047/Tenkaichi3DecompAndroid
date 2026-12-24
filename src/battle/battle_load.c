@@ -2188,7 +2188,11 @@ void BattleSide_SetMemberItems(s32 side, s32 idx, BattleItemSet *items) {
 /* 1 when character id is in the side's usable-character bits. */
 s32 BattleSide_IsCharaUsable(s32 side, s32 chara) {
     u64 *bits = Side(side)->charaBits.bits;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    /* Beta 5 exposes up to 253 character slots (PAK3BR3 + PAK3BR4); the BT3 save's
+       three 64-bit unlock words only cover 192 slots and block added forms/fusions. */
+    return PortGame_IsCharacter(chara);
+#elif defined(PORT)
     /* The native BT4 selection grid exposes its full valid roster. The BT3
        save's three populated unlock words cannot describe the added forms. */
     if (PortGame_IsBT4()) return PortGame_IsCharacter(chara);

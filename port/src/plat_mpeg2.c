@@ -1,13 +1,10 @@
 /*
- * The decoder for the game's two movies (DATA/ZS3USOP.PSS, the opening, and ZS3USED.PSS, the ending).
+ * The decoder for the game's movies (DATA/ZS3USOP.PSS / ZS3BROP.PSS opening, ZS3USED.PSS / ZS3BRED.PSS ending).
  *
- * They are MPEG-2 program streams with one video stream (the sound is a separate ADX file) made for the PS2's
- * picture decoder: every picture is an intra picture (no motion prediction), 512 x 448, 4:2:0, progressive, frame
- * pictures. That is all this decodes: an MPEG-2 video decoder for intra pictures (ISO/IEC 13818-2), about a
- * tenth of a full one. Measured over both files: 2,810 and 4,200 pictures, all of type I, all with
- * intra_dc_precision 0, q_scale_type 1, intra_vlc_format 1, zigzag scan, the default quantiser matrix; the other
- * values of those options are implemented as the standard gives them but have never met a stream here.
- * A picture of another kind (P or B) is shown as the previous picture.
+ * MPEG-2 program streams with one video stream (the sound is a separate ADX file), 4:2:0, frame pictures.
+ * Supports both intra-only streams (stock BT3/BT4: all I pictures) and I+P frame streams (e.g. DBSBT Beta 5
+ * ZS3BROP.PSS / ZS3BRED.PSS: I and P frame pictures with frame/field motion prediction and frame/field DCT).
+ * B pictures, if ever encountered, are shown as the previous picture.
  *
  *   Mpeg2 *Mpeg2_Open(path)          NULL when the file cannot be read
  *   int Mpeg2_Next(m, rgba)          decodes the next picture into width * height * 4 bytes (R, G, B, 255);
@@ -37,11 +34,15 @@ typedef struct Mpeg2 {
     int nbits;
     /* sequence */
     int width, height, mbw, mbh;
-    uint8_t intraMatrix[64]; /* by position in the block (it is transmitted in zigzag order) */
+    uint8_t intraMatrix[64];    /* raster order */
+    uint8_t nonIntraMatrix[64]; /* raster order */
     /* picture */
     int pictureType, dcPrecision, qScaleType, intraVlc, altScan, pictureStructure, framePredFrameDct;
+    int fcode[2][2]; /* [0=fwd/1=bwd][0=horiz/1=vert] */
+    int fullPelFwd, fcodeMpeg1;
     uint8_t *y, *cb, *cr;
-    int havePicture;
+    uint8_t *refY, *refCb, *refCr;
+    int havePicture, haveRef;
 } Mpeg2;
 
 /* ---- tables of the standard ---- */
@@ -93,8 +94,31 @@ static const Code kB15[] = {
     {"11111011", 0, 13}, {"11111110", 0, 14}, {"11111111", 0, 15},
 };
 
+/* Table B-9: coded_block_pattern (4:2:0) */
+typedef struct SmallCode { const char *bits; uint8_t val; } SmallCode;
+static const SmallCode kCbpTable[] = {
+    {"111", 60}, {"1101", 4}, {"1100", 8}, {"1011", 16}, {"1010", 32}, {"10011", 12}, {"10010", 48}, {"10001", 20},
+    {"10000", 40}, {"01111", 28}, {"01110", 44}, {"01101", 52}, {"01100", 56}, {"01011", 1}, {"01010", 61}, {"01001", 2},
+    {"01000", 62}, {"001111", 24}, {"001110", 36}, {"001101", 3}, {"001100", 63}, {"0010111", 5}, {"0010110", 9}, {"0010101", 17},
+    {"0010100", 33}, {"0010011", 6}, {"0010010", 10}, {"0010001", 18}, {"0010000", 34}, {"00011111", 7}, {"00011110", 11}, {"00011101", 19},
+    {"00011100", 35}, {"00011011", 13}, {"00011010", 49}, {"00011001", 21}, {"00011000", 41}, {"00010111", 14}, {"00010110", 50}, {"00010101", 22},
+    {"00010100", 42}, {"00010011", 15}, {"00010010", 51}, {"00010001", 23}, {"00010000", 43}, {"00001111", 25}, {"00001110", 37}, {"00001101", 26},
+    {"00001100", 38}, {"00001011", 29}, {"00001010", 45}, {"00001001", 53}, {"00001000", 57}, {"00000111", 30}, {"00000110", 46}, {"00000101", 54},
+    {"00000100", 58}, {"000000111", 31}, {"000000110", 47}, {"000000101", 55}, {"000000100", 59}, {"000000011", 27}, {"000000010", 39}, {"000000001", 0},
+};
+
+/* Table B-10: motion_code (magnitude without sign bit; val 0 has no sign bit) */
+static const SmallCode kMotionTable[] = {
+    {"1", 0}, {"01", 1}, {"001", 2}, {"0001", 3}, {"000011", 4}, {"0000101", 5}, {"0000100", 6}, {"0000011", 7},
+    {"000001011", 8}, {"000001010", 9}, {"000001001", 10}, {"0000010001", 11}, {"0000010000", 12},
+    {"0000001111", 13}, {"0000001110", 14}, {"0000001101", 15}, {"0000001100", 16},
+};
+
 typedef struct Vlc { uint8_t run, level, len; } Vlc;
+typedef struct SmallVlc { uint8_t val, len; } SmallVlc;
 static Vlc sVlc[2][65536];
+static SmallVlc sCbpVlc[512];     /* 9-bit lookup */
+static SmallVlc sMotionVlc[1024]; /* 10-bit lookup */
 static int sVlcReady;
 
 static void vlc_add(Vlc *t, const Code *c) {
@@ -106,6 +130,18 @@ static void vlc_add(Vlc *t, const Code *c) {
         Vlc *e = &t[(v << (16 - len)) + i];
         e->run = c->run;
         e->level = c->level;
+        e->len = (uint8_t)len;
+    }
+}
+
+static void small_vlc_add(SmallVlc *t, int width, const SmallCode *c) {
+    int len = (int)strlen(c->bits), v = 0, i;
+    for (i = 0; i < len; i++) {
+        v = v << 1 | (c->bits[i] - '0');
+    }
+    for (i = 0; i < 1 << (width - len); i++) {
+        SmallVlc *e = &t[(v << (width - len)) + i];
+        e->val = c->val;
         e->len = (uint8_t)len;
     }
 }
@@ -128,6 +164,12 @@ static void vlc_init(void) {
     }
     for (k = 0; k < sizeof(kB15) / sizeof(kB15[0]); k++) {
         vlc_add(sVlc[1], &kB15[k]);
+    }
+    for (i = 0; i < sizeof(kCbpTable) / sizeof(kCbpTable[0]); i++) {
+        small_vlc_add(sCbpVlc, 9, &kCbpTable[i]);
+    }
+    for (i = 0; i < sizeof(kMotionTable) / sizeof(kMotionTable[0]); i++) {
+        small_vlc_add(sMotionVlc, 10, &kMotionTable[i]);
     }
     sVlcReady = 1;
 }
@@ -215,6 +257,10 @@ static void idct_col(int32_t *b) {
     b[8 * 4] = (x8 - x6) >> 14; b[8 * 5] = (x0 - x4) >> 14; b[8 * 6] = (x3 - x2) >> 14; b[8 * 7] = (x7 - x1) >> 14;
 }
 
+static inline uint8_t clamp8(int v) {
+    return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+}
+
 /* ---- one intra block: DC difference, AC coefficients, inverse quantisation, inverse DCT, into the plane ---- */
 static int dc_size(Mpeg2 *m, int chroma) {
     uint32_t v = peek(m, 10);
@@ -250,7 +296,7 @@ static int dc_size(Mpeg2 *m, int chroma) {
     return size;
 }
 
-static int block(Mpeg2 *m, int chroma, int *dcPred, int qscale, uint8_t *dst, int stride) {
+static int block_intra(Mpeg2 *m, int chroma, int *dcPred, int qscale, uint8_t *dst, int stride) {
     int32_t c[64];
     const uint8_t *scan = m->altScan ? kAlternate : kZigzag;
     const Vlc *table = sVlc[m->intraVlc];
@@ -304,7 +350,7 @@ static int block(Mpeg2 *m, int chroma, int *dcPred, int qscale, uint8_t *dst, in
         c[pos] = sign ? -v : v;
         sum += c[pos];
     }
-    if (c[0] > 2047) { c[0] = 2047; } /* (cannot happen for valid data) */
+    if (c[0] > 2047) { c[0] = 2047; }
     if (!(sum & 1)) { /* mismatch control */
         c[63] ^= 1;
     }
@@ -316,16 +362,225 @@ static int block(Mpeg2 *m, int chroma, int *dcPred, int qscale, uint8_t *dst, in
     }
     for (y = 0; y < 8; y++) {
         for (x = 0; x < 8; x++) {
-            int v = c[y * 8 + x];
-            dst[y * stride + x] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+            dst[y * stride + x] = clamp8(c[y * 8 + x]);
         }
     }
     return 1;
 }
 
-/* ---- a slice of an intra picture: one or more macroblocks of a row ---- */
+/* ---- one non-intra block: B-14 coefficients (with "1s" first-coeff rule), dequant, IDCT, add to prediction ---- */
+static int block_non_intra(Mpeg2 *m, int qscale, uint8_t *dst, int stride) {
+    int32_t c[64];
+    const uint8_t *scan = m->altScan ? kAlternate : kZigzag;
+    const Vlc *table = sVlc[0];
+    int i = -1, sum = 0, first = 1, x, y;
+
+    memset(c, 0, sizeof(c));
+    for (;;) {
+        int run, level, sign, pos, v;
+
+        if (first && peek(m, 1) == 1) {
+            /* Table B-14 note 2: for the first coefficient of a non-intra block, "1s" is (run=0, level=1) */
+            skip(m, 1);
+            run = 0;
+            level = 1;
+            sign = (int)get(m, 1);
+        } else {
+            const Vlc *e = &table[peek(m, 16)];
+            if (e->len == 0) {
+                return 0;
+            }
+            skip(m, e->len);
+            if (e->run == 64) {
+                break;
+            }
+            if (e->run == 65) {
+                run = (int)get(m, 6);
+                level = (int)get(m, 12);
+                sign = level >= 2048;
+                if (sign) {
+                    level = 4096 - level;
+                }
+                if (level == 0) {
+                    return 0;
+                }
+            } else {
+                run = e->run;
+                level = e->level;
+                sign = (int)get(m, 1);
+            }
+        }
+        first = 0;
+        i += run + 1;
+        if (i > 63) {
+            return 0;
+        }
+        pos = scan[i];
+        v = ((2 * level + 1) * m->nonIntraMatrix[pos] * qscale) / 32;
+        if (v > 2047) {
+            v = 2047 + sign;
+        }
+        c[pos] = sign ? -v : v;
+        sum += c[pos];
+    }
+    if (!(sum & 1)) { /* mismatch control */
+        c[63] ^= 1;
+    }
+    for (y = 0; y < 8; y++) {
+        idct_row(&c[y * 8]);
+    }
+    for (x = 0; x < 8; x++) {
+        idct_col(&c[x]);
+    }
+    for (y = 0; y < 8; y++) {
+        for (x = 0; x < 8; x++) {
+            dst[y * stride + x] = clamp8((int)dst[y * stride + x] + c[y * 8 + x]);
+        }
+    }
+    return 1;
+}
+
+/* ---- motion vector decoding & half-pel motion compensation (ISO/IEC 13818-2 §7.6.3) ---- */
+static int decode_mv_comp(Mpeg2 *m, int fcode, int pred) {
+    const SmallVlc *e = &sMotionVlc[peek(m, 10)];
+    int rSize = fcode > 1 ? fcode - 1 : 0;
+    int f = 1 << rSize;
+    int high = 16 * f - 1;
+    int low = -16 * f;
+    int range = 32 * f;
+    int delta = 0, val;
+
+    if (e->len == 0) {
+        return pred;
+    }
+    skip(m, e->len);
+    if (e->val != 0) {
+        int sign = (int)get(m, 1);
+        int mag = (int)e->val;
+        int res = rSize > 0 ? (int)get(m, rSize) : 0;
+        delta = ((mag - 1) << rSize) + res + 1;
+        if (sign) {
+            delta = -delta;
+        }
+    }
+    val = pred + delta;
+    if (val < low) {
+        val += range;
+    } else if (val > high) {
+        val -= range;
+    }
+    return val;
+}
+
+static void mc_block(const uint8_t *ref, int refStride, int maxX, int maxY,
+                     uint8_t *dst, int dstStride, int bx, int by, int bw, int bh, int mvx, int mvy) {
+    int dx = mvx >> 1, hx = mvx & 1;
+    int dy = mvy >> 1, hy = mvy & 1;
+    int sx0 = bx + dx, sy0 = by + dy;
+    int x, y;
+
+    if (sx0 >= 0 && sy0 >= 0 && sx0 + bw + hx <= maxX && sy0 + bh + hy <= maxY) {
+        /* Fast path: completely inside reference plane */
+        const uint8_t *s = ref + sy0 * refStride + sx0;
+        if (!hx && !hy) {
+            for (y = 0; y < bh; y++) {
+                memcpy(dst + y * dstStride, s + y * refStride, (size_t)bw);
+            }
+        } else if (hx && !hy) {
+            for (y = 0; y < bh; y++) {
+                const uint8_t *r = s + y * refStride;
+                uint8_t *d = dst + y * dstStride;
+                for (x = 0; x < bw; x++) {
+                    d[x] = (uint8_t)((r[x] + r[x + 1] + 1) >> 1);
+                }
+            }
+        } else if (!hx && hy) {
+            for (y = 0; y < bh; y++) {
+                const uint8_t *r0 = s + y * refStride;
+                const uint8_t *r1 = r0 + refStride;
+                uint8_t *d = dst + y * dstStride;
+                for (x = 0; x < bw; x++) {
+                    d[x] = (uint8_t)((r0[x] + r1[x] + 1) >> 1);
+                }
+            }
+        } else {
+            for (y = 0; y < bh; y++) {
+                const uint8_t *r0 = s + y * refStride;
+                const uint8_t *r1 = r0 + refStride;
+                uint8_t *d = dst + y * dstStride;
+                for (x = 0; x < bw; x++) {
+                    d[x] = (uint8_t)((r0[x] + r0[x + 1] + r1[x] + r1[x + 1] + 2) >> 2);
+                }
+            }
+        }
+        return;
+    }
+
+    /* Clamped boundary path */
+    for (y = 0; y < bh; y++) {
+        int y0 = sy0 + y, y1 = y0 + hy;
+        uint8_t *d = dst + y * dstStride;
+        const uint8_t *r0, *r1;
+        if (y0 < 0) y0 = 0; else if (y0 >= maxY) y0 = maxY - 1;
+        if (y1 < 0) y1 = 0; else if (y1 >= maxY) y1 = maxY - 1;
+        r0 = ref + y0 * refStride;
+        r1 = ref + y1 * refStride;
+        for (x = 0; x < bw; x++) {
+            int x0 = sx0 + x, x1 = x0 + hx;
+            if (x0 < 0) x0 = 0; else if (x0 >= maxX) x0 = maxX - 1;
+            if (x1 < 0) x1 = 0; else if (x1 >= maxX) x1 = maxX - 1;
+            if (!hx && !hy) {
+                d[x] = r0[x0];
+            } else if (hx && !hy) {
+                d[x] = (uint8_t)((r0[x0] + r0[x1] + 1) >> 1);
+            } else if (!hx && hy) {
+                d[x] = (uint8_t)((r0[x0] + r1[x0] + 1) >> 1);
+            } else {
+                d[x] = (uint8_t)((r0[x0] + r0[x1] + r1[x0] + r1[x1] + 2) >> 2);
+            }
+        }
+    }
+}
+
+static void copy_mb_from_ref(Mpeg2 *m, int mbx, int row) {
+    int yStride = m->mbw * 16, cStride = m->mbw * 8;
+    int y;
+    for (y = 0; y < 16; y++) {
+        size_t ofs = (size_t)(row * 16 + y) * yStride + mbx * 16;
+        memcpy(m->y + ofs, m->refY + ofs, 16);
+    }
+    for (y = 0; y < 8; y++) {
+        size_t ofs = (size_t)(row * 8 + y) * cStride + mbx * 8;
+        memcpy(m->cb + ofs, m->refCb + ofs, 8);
+        memcpy(m->cr + ofs, m->refCr + ofs, 8);
+    }
+}
+
+/* Macroblock type flags */
+#define MB_INTRA 1
+#define MB_CODED 2
+#define MB_FWD   4
+#define MB_QUANT 8
+
+static int decode_mb_type_p(Mpeg2 *m) {
+    uint32_t v = peek(m, 6);
+    if (v >= 0x20) { skip(m, 1); return MB_FWD | MB_CODED; }              /* 1 */
+    if (v >= 0x10) { skip(m, 2); return MB_CODED; }                       /* 01 */
+    if (v >= 0x08) { skip(m, 3); return MB_FWD; }                         /* 001 */
+    if (v >= 0x06) { skip(m, 5); return MB_INTRA; }                       /* 00011 */
+    if (v >= 0x04) { skip(m, 5); return MB_FWD | MB_CODED | MB_QUANT; }   /* 00010 */
+    if (v >= 0x02) { skip(m, 5); return MB_CODED | MB_QUANT; }            /* 00001 */
+    if (v == 0x01) { skip(m, 6); return MB_INTRA | MB_QUANT; }            /* 000001 */
+    return 0;
+}
+
+/* ---- a slice of an I or P frame picture: one or more macroblocks of a row ---- */
 static void slice(Mpeg2 *m, int row) {
     int code = (int)get(m, 5), qscale, dc[3], mbx = -1, k;
+    int pmv[2][2] = {{0, 0}, {0, 0}};
+    int firstMb = 1;
+    int yStride = m->mbw * 16, cStride = m->mbw * 8;
+    int yHeight = m->mbh * 16, cHeight = m->mbh * 8;
 
     if (row >= m->mbh) {
         return;
@@ -338,10 +593,10 @@ static void slice(Mpeg2 *m, int row) {
     }
     qscale = m->qScaleType ? kNonLinearScale[code] : code * 2;
     dc[0] = dc[1] = dc[2] = 1 << (7 + m->dcPrecision);
+
     for (;;) {
-        int inc = 0;
-        /* macroblock_address_increment: "1" = 1; an intra picture has no skipped macroblocks, so within a slice
-           it is always 1, but the first one gives the column the slice starts at */
+        int inc = 0, mbType = 0, dctType = 0, motionType = 2;
+
         for (;;) {
             uint32_t v = peek(m, 11);
             if (v == 0x008) { skip(m, 11); inc += 33; continue; }   /* escape */
@@ -360,30 +615,160 @@ static void slice(Mpeg2 *m, int row) {
             if (v >= 0x018) { skip(m, 11); inc += 33 - (int)(v - 24); break; }            /* 22..33 */
             return; /* not a code: the end of the slice's data */
         }
+
+        if (!firstMb && inc > 1) {
+            /* Skipped macroblocks in P-pictures: copy from ref with MV (0, 0), reset PMV & DC */
+            int s;
+            for (s = 1; s < inc && mbx + s < m->mbw; s++) {
+                if (m->pictureType == 2 && m->refY != NULL) {
+                    copy_mb_from_ref(m, mbx + s, row);
+                }
+            }
+            pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;
+            dc[0] = dc[1] = dc[2] = 1 << (7 + m->dcPrecision);
+        }
+        firstMb = 0;
         mbx += inc;
         if (mbx >= m->mbw) {
             return;
         }
-        /* macroblock_type of an intra picture: "1" intra, "01" intra with a new quantiser scale */
-        if (get(m, 1) == 0) {
+
+        if (m->pictureType == 1) {
+            /* macroblock_type of an intra picture: "1" intra, "01" intra with quant */
             if (get(m, 1) == 0) {
+                if (get(m, 1) == 0) {
+                    return;
+                }
+                mbType = MB_INTRA | MB_QUANT;
+            } else {
+                mbType = MB_INTRA;
+            }
+        } else {
+            mbType = decode_mb_type_p(m);
+            if (mbType == 0) {
                 return;
             }
+        }
+
+        if ((mbType & MB_FWD) && !m->framePredFrameDct) {
+            motionType = (int)get(m, 2); /* 1=field, 2=frame, 3=dual-prime */
+        }
+        if ((mbType & (MB_INTRA | MB_CODED)) && !m->framePredFrameDct) {
+            dctType = (int)get(m, 1); /* 0=frame DCT, 1=field DCT */
+        }
+        if (mbType & MB_QUANT) {
             code = (int)get(m, 5);
             qscale = m->qScaleType ? kNonLinearScale[code] : code * 2;
         }
-        if (!m->framePredFrameDct) {
-            skip(m, 1); /* dct_type: frame or field DCT. Field DCT is not handled (never present here) */
-        }
-        for (k = 0; k < 4; k++) {
-            if (!block(m, 0, &dc[0], qscale, m->y + (row * 16 + (k >> 1) * 8) * m->mbw * 16 + mbx * 16 + (k & 1) * 8, m->mbw * 16)) {
+
+        if (mbType & MB_INTRA) {
+            /* Intra MB resets PMV predictors */
+            pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;
+            for (k = 0; k < 4; k++) {
+                uint8_t *dstY;
+                int blockStride;
+                if (dctType) {
+                    /* Field DCT: k=0,1 top field (even lines), k=2,3 bottom field (odd lines) */
+                    dstY = m->y + (row * 16 + (k >> 1)) * yStride + mbx * 16 + (k & 1) * 8;
+                    blockStride = yStride * 2;
+                } else {
+                    dstY = m->y + (row * 16 + (k >> 1) * 8) * yStride + mbx * 16 + (k & 1) * 8;
+                    blockStride = yStride;
+                }
+                if (!block_intra(m, 0, &dc[0], qscale, dstY, blockStride)) {
+                    return;
+                }
+            }
+            if (!block_intra(m, 1, &dc[1], qscale, m->cb + row * 8 * cStride + mbx * 8, cStride) ||
+                !block_intra(m, 1, &dc[2], qscale, m->cr + row * 8 * cStride + mbx * 8, cStride)) {
                 return;
             }
+        } else {
+            /* Non-intra MB in a P-picture */
+            dc[0] = dc[1] = dc[2] = 1 << (7 + m->dcPrecision);
+
+            if (mbType & MB_FWD) {
+                int fcH = m->fcode[0][0] > 0 && m->fcode[0][0] < 15 ? m->fcode[0][0] : 1;
+                int fcV = m->fcode[0][1] > 0 && m->fcode[0][1] < 15 ? m->fcode[0][1] : 1;
+                if (motionType == 2) {
+                    /* Frame-based prediction */
+                    int mvx = decode_mv_comp(m, fcH, pmv[0][0]);
+                    int mvy = decode_mv_comp(m, fcV, pmv[0][1]);
+                    int cmvx = mvx / 2, cmvy = mvy / 2;
+                    pmv[0][0] = pmv[1][0] = mvx;
+                    pmv[0][1] = pmv[1][1] = mvy;
+                    mc_block(m->refY, yStride, yStride, yHeight,
+                             m->y + row * 16 * yStride + mbx * 16, yStride,
+                             mbx * 16, row * 16, 16, 16, mvx, mvy);
+                    mc_block(m->refCb, cStride, cStride, cHeight,
+                             m->cb + row * 8 * cStride + mbx * 8, cStride,
+                             mbx * 8, row * 8, 8, 8, cmvx, cmvy);
+                    mc_block(m->refCr, cStride, cStride, cHeight,
+                             m->cr + row * 8 * cStride + mbx * 8, cStride,
+                             mbx * 8, row * 8, 8, 8, cmvx, cmvy);
+                } else if (motionType == 1) {
+                    /* Field-based prediction: 2 fields (top=0, bottom=1) */
+                    int t;
+                    for (t = 0; t < 2; t++) {
+                        int vf = (int)get(m, 1); /* 0=top ref field, 1=bottom ref field */
+                        int mvx = decode_mv_comp(m, fcH, pmv[t][0]);
+                        int mvyF = decode_mv_comp(m, fcV, pmv[t][1] / 2);
+                        int cmvx = mvx / 2, cmvyF = mvyF / 2;
+                        pmv[t][0] = mvx;
+                        pmv[t][1] = mvyF * 2;
+                        mc_block(m->refY + vf * yStride, yStride * 2, yStride, yHeight / 2,
+                                 m->y + (row * 16 + t) * yStride + mbx * 16, yStride * 2,
+                                 mbx * 16, row * 8, 16, 8, mvx, mvyF);
+                        mc_block(m->refCb + vf * cStride, cStride * 2, cStride, cHeight / 2,
+                                 m->cb + (row * 8 + t) * cStride + mbx * 8, cStride * 2,
+                                 mbx * 8, row * 4, 8, 4, cmvx, cmvyF);
+                        mc_block(m->refCr + vf * cStride, cStride * 2, cStride, cHeight / 2,
+                                 m->cr + (row * 8 + t) * cStride + mbx * 8, cStride * 2,
+                                 mbx * 8, row * 4, 8, 4, cmvx, cmvyF);
+                    }
+                } else {
+                    /* Unsupported motionType (e.g. dual-prime): bail slice safely */
+                    return;
+                }
+            } else {
+                /* No MC in P-picture: MV = (0, 0) and reset PMV */
+                pmv[0][0] = pmv[0][1] = pmv[1][0] = pmv[1][1] = 0;
+                copy_mb_from_ref(m, mbx, row);
+            }
+
+            if (mbType & MB_CODED) {
+                const SmallVlc *ce = &sCbpVlc[peek(m, 9)];
+                int cbp;
+                if (ce->len == 0) {
+                    return;
+                }
+                skip(m, ce->len);
+                cbp = ce->val;
+                for (k = 0; k < 4; k++) {
+                    if (cbp & (32 >> k)) {
+                        uint8_t *dstY;
+                        int blockStride;
+                        if (dctType) {
+                            dstY = m->y + (row * 16 + (k >> 1)) * yStride + mbx * 16 + (k & 1) * 8;
+                            blockStride = yStride * 2;
+                        } else {
+                            dstY = m->y + (row * 16 + (k >> 1) * 8) * yStride + mbx * 16 + (k & 1) * 8;
+                            blockStride = yStride;
+                        }
+                        if (!block_non_intra(m, qscale, dstY, blockStride)) {
+                            return;
+                        }
+                    }
+                }
+                if ((cbp & 2) && !block_non_intra(m, qscale, m->cb + row * 8 * cStride + mbx * 8, cStride)) {
+                    return;
+                }
+                if ((cbp & 1) && !block_non_intra(m, qscale, m->cr + row * 8 * cStride + mbx * 8, cStride)) {
+                    return;
+                }
+            }
         }
-        if (!block(m, 1, &dc[1], qscale, m->cb + row * 8 * m->mbw * 8 + mbx * 8, m->mbw * 8) ||
-            !block(m, 1, &dc[2], qscale, m->cr + row * 8 * m->mbw * 8 + mbx * 8, m->mbw * 8)) {
-            return;
-        }
+
         if (peek(m, 23) == 0) {
             return; /* a start code (or the end of the data) follows: the slice is over */
         }
@@ -402,16 +787,31 @@ static void sequence_header(Mpeg2 *m) {
     } else {
         memcpy(m->intraMatrix, kDefaultIntra, 64);
     }
+    if (get(m, 1)) {
+        for (i = 0; i < 64; i++) {
+            m->nonIntraMatrix[kZigzag[i]] = (uint8_t)get(m, 8);
+        }
+    } else {
+        memset(m->nonIntraMatrix, 16, 64);
+    }
     if (w != m->width || h != m->height) {
+        size_t sz;
         m->width = w;
         m->height = h;
         m->mbw = (w + 15) / 16;
         m->mbh = (h + 15) / 16;
+        sz = (size_t)m->mbw * m->mbh * 384;
         free(m->y);
-        m->y = calloc(1, (size_t)m->mbw * m->mbh * 384);
+        free(m->refY);
+        m->y = calloc(1, sz);
         m->cb = m->y + (size_t)m->mbw * m->mbh * 256;
         m->cr = m->cb + (size_t)m->mbw * m->mbh * 64;
         memset(m->cb, 128, (size_t)m->mbw * m->mbh * 128);
+        m->refY = calloc(1, sz);
+        m->refCb = m->refY + (size_t)m->mbw * m->mbh * 256;
+        m->refCr = m->refCb + (size_t)m->mbw * m->mbh * 64;
+        memset(m->refCb, 128, (size_t)m->mbw * m->mbh * 128);
+        m->haveRef = 0;
     }
     /* MPEG-1 values, until a picture coding extension says otherwise */
     m->dcPrecision = 0;
@@ -420,13 +820,17 @@ static void sequence_header(Mpeg2 *m) {
     m->altScan = 0;
     m->framePredFrameDct = 1;
     m->pictureStructure = 3;
+    m->fcode[0][0] = m->fcode[0][1] = m->fcode[1][0] = m->fcode[1][1] = 1;
 }
 
 static void extension(Mpeg2 *m) {
     int id = (int)get(m, 4), i;
 
     if (id == 8) { /* picture coding extension */
-        skip(m, 16); /* f_codes */
+        m->fcode[0][0] = (int)get(m, 4);
+        m->fcode[0][1] = (int)get(m, 4);
+        m->fcode[1][0] = (int)get(m, 4);
+        m->fcode[1][1] = (int)get(m, 4);
         m->dcPrecision = (int)get(m, 2);
         m->pictureStructure = (int)get(m, 2);
         skip(m, 1); /* top_field_first */
@@ -441,11 +845,18 @@ static void extension(Mpeg2 *m) {
                 m->intraMatrix[kZigzag[i]] = (uint8_t)get(m, 8);
             }
         }
+        if (get(m, 1)) {
+            for (i = 0; i < 64; i++) {
+                m->nonIntraMatrix[kZigzag[i]] = (uint8_t)get(m, 8);
+            }
+        }
     }
 }
 
 /* Decodes the unit [p, end): everything from one picture start code up to the next. */
 static void decode_unit(Mpeg2 *m, const uint8_t *p, const uint8_t *end) {
+    int swappedForPic = 0;
+
     while (p + 4 <= end) {
         const uint8_t *next;
         int code;
@@ -468,11 +879,34 @@ static void decode_unit(Mpeg2 *m, const uint8_t *p, const uint8_t *end) {
         } else if (code == 0x00) {
             skip(m, 10); /* temporal_reference */
             m->pictureType = (int)get(m, 3);
-        } else if (code >= 0x01 && code <= 0xAF && m->y != NULL && m->pictureType == 1 && m->pictureStructure == 3) {
+            skip(m, 16); /* vbv_delay */
+            if (m->pictureType == 2 || m->pictureType == 3) {
+                m->fullPelFwd = (int)get(m, 1);
+                m->fcodeMpeg1 = (int)get(m, 3);
+                m->fcode[0][0] = m->fcode[0][1] = m->fcodeMpeg1;
+            }
+            swappedForPic = 0;
+        } else if (code >= 0x01 && code <= 0xAF && m->y != NULL && m->pictureStructure == 3 &&
+                   (m->pictureType == 1 || (m->pictureType == 2 && m->haveRef))) {
+            if (!swappedForPic) {
+                if (m->haveRef) {
+                    uint8_t *ty = m->y, *tb = m->cb, *tr = m->cr;
+                    m->y = m->refY; m->cb = m->refCb; m->cr = m->refCr;
+                    m->refY = ty; m->refCb = tb; m->refCr = tr;
+                }
+                if (m->pictureType == 2 && m->refY != NULL) {
+                    /* Start P-frame as a copy of ref so trailing skipped MBs are already valid */
+                    memcpy(m->y, m->refY, (size_t)m->mbw * m->mbh * 384);
+                }
+                swappedForPic = 1;
+            }
             slice(m, code - 1);
             m->havePicture = 1;
         }
         p = next;
+    }
+    if (m->havePicture && (m->pictureType == 1 || m->pictureType == 2)) {
+        m->haveRef = 1;
     }
 }
 
@@ -561,6 +995,7 @@ void Mpeg2_Close(Mpeg2 *m) {
         fclose(m->fp);
         free(m->es);
         free(m->y);
+        free(m->refY);
         free(m);
     }
 }
@@ -622,9 +1057,9 @@ int Mpeg2_Next(Mpeg2 *m, uint8_t *rgba) {
         for (x = 0; x < w; x++) {
             int c = 76309 * (py[x] - 16) + 32768, d = pb[x >> 1] - 128, e = pr[x >> 1] - 128;
             int r = (c + 104597 * e) >> 16, g = (c - 25675 * d - 53279 * e) >> 16, b = (c + 132201 * d) >> 16;
-            o[x * 4 + 0] = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : r);
-            o[x * 4 + 1] = (uint8_t)(g < 0 ? 0 : g > 255 ? 255 : g);
-            o[x * 4 + 2] = (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
+            o[x * 4 + 0] = clamp8(r);
+            o[x * 4 + 1] = clamp8(g);
+            o[x * 4 + 2] = clamp8(b);
             o[x * 4 + 3] = 255;
         }
     }

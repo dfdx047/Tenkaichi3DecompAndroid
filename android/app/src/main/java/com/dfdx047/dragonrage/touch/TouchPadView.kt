@@ -11,6 +11,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -259,7 +260,27 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             els += El("M:" + m.id, null, m, CtlKind.MACRO, cx, cy, size, size, m.place.scale, m.place.visible, m.place.opacity)
         }
         selected = selectedKey?.let { key -> els.firstOrNull { it.key == key } }
+        updateGestureExclusion()
         invalidate()
+    }
+
+    /** Exclude Android edge back-gesture strips over controls near the left/right edges (e.g. R3 on Android 15/16). */
+    private fun updateGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val rects = ArrayList<android.graphics.Rect>()
+        val padPx = (12f * dp).toInt()
+        for (e in els) {
+            if (!e.visible) continue
+            if (e.ctl == Ctl.R3 || e.ctl == Ctl.CROSS || e.ctl == Ctl.ULTIMATE || e.ctl == Ctl.R1 || e.ctl == Ctl.R2 ||
+                e.ctl == Ctl.L1 || e.ctl == Ctl.L2) {
+                val l = (e.cx - e.w / 2f).toInt() - padPx
+                val t = (e.cy - e.h / 2f).toInt() - padPx
+                val r = (e.cx + e.w / 2f).toInt() + padPx
+                val b = (e.cy + e.h / 2f).toInt() + padPx
+                rects += android.graphics.Rect(l.coerceAtLeast(0), t.coerceAtLeast(0), r.coerceAtMost(width), b.coerceAtMost(height))
+            }
+        }
+        runCatching { systemGestureExclusionRects = rects }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -401,7 +422,8 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 }
             }
             // Never let a temporary editor open permanently stop discovery of the active team.
-            handler.postDelayed(this, 500L)
+            // 150ms keeps pause-menu -> D-pad switching snappy (~300ms) while still ignoring 1-frame blips.
+            handler.postDelayed(this, 150L)
         }
     }
 
@@ -791,10 +813,10 @@ class TouchPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             return
         }
         when (e.kind) {
-            CtlKind.BUTTON, CtlKind.SHOULDER, CtlKind.PILL -> if (e.kind in slideKinds && !e.hit(x, y, TouchTuning.slack(config) + 0.13f)) {
-                // sliding across the buttons: the one under the finger now (a toggle or the team swap is not slid onto)
+            CtlKind.BUTTON, CtlKind.SHOULDER, CtlKind.PILL -> if (e.ctl != Ctl.R3 && e.kind in slideKinds && !e.hit(x, y, TouchTuning.slack(config) + 0.13f)) {
+                // sliding across the buttons: the one under the finger now (a toggle, L3 or R3 is not slid onto)
                 if (tracks.values.none { it !== t && it.el === e }) pressedEls -= e
-                val n = find(x, y, 1.0f, slideKinds)?.takeIf { it.ctl == null || it.ctl !in config.toggles && it.ctl != Ctl.L3 }
+                val n = find(x, y, 1.0f, slideKinds)?.takeIf { it.ctl == null || it.ctl !in config.toggles && it.ctl != Ctl.L3 && it.ctl != Ctl.R3 }
                 t.el = n
                 if (n != null) {
                     pressedEls += n; buzz()

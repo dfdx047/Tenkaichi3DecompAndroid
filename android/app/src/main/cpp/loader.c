@@ -1450,6 +1450,7 @@ JNIEXPORT jint JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativePlay
     uintptr_t work;
     void *work_ptr;
     uint32_t magic;
+    uint64_t btl_flags = 0;
     int32_t running, count0, control0, count1, control1;
     int32_t result = 0, side = -1;
     const char *source = "idle";
@@ -1483,6 +1484,7 @@ JNIEXPORT jint JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativePlay
     }
     work = (uintptr_t)work_ptr;
     memcpy(&magic, (const void *)work, sizeof(magic));
+    memcpy(&btl_flags, (const void *)(work + 0x19F0), sizeof(btl_flags));
     memcpy(&running, (const void *)(work + 0x19F8), sizeof(running));
     memcpy(&count0, (const void *)(work + 0x0C0), sizeof(count0));
     memcpy(&control0, (const void *)(work + 0x2C8), sizeof(control0));
@@ -1490,14 +1492,16 @@ JNIEXPORT jint JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativePlay
     memcpy(&control1, (const void *)(work + 0x538), sizeof(control1));
 
     {   /* the menus running (headless.c): the story mode's map, its talks and the screens after a fight leave the
-           last fight's BattleWork as it was ("running" still 1), and the controller stayed in its fight layout */
+           last fight's BattleWork as it was ("running" still 1), and the controller stayed in its fight layout.
+           Also switch to menu layout when the in-battle pause menu (BATTLE_FLAG_PAUSE_MENU = 0x4000) is open! */
         static volatile int *inMenus;
         static int looked;
         if (!looked) {
             inMenus = (volatile int *)dlsym(sEngine, "gPortInMenus");
             looked = 1;
         }
-        if (inMenus != NULL && *inMenus) {
+        if ((inMenus != NULL && *inMenus) ||
+            (running == 1 && magic == 0x736C7462u && (btl_flags & 0x4000ull) != 0)) {
             running = 0;
         }
     }

@@ -97,7 +97,7 @@ enum class Ctl(
     R1(CtlKind.SHOULDER, Ps2.R1, 78f, 0.875f, 0.155f),          // jump / ascend
     R2(CtlKind.SHOULDER, Ps2.R2, 78f, 0.875f, 0.275f),          // descend
     L3(CtlKind.BUTTON, Ps2.L3, 50f, 0.31f, 0.58f),
-    R3(CtlKind.BUTTON, Ps2.R3, 48f, 0.965f, 0.415f),             // transform / free look
+    R3(CtlKind.BUTTON, Ps2.R3, 48f, 0.935f, 0.415f),             // transform / free look (clear of right-edge back gesture)
     // Battle-only roster actions. The native game decides the actual team size at runtime.
     TEAM_SWAP(CtlKind.SYSTEM, 0, 54f, 0.22f, 0.325f),            // sends L3 + R3 together
     TEAM_SELECT(CtlKind.SYSTEM, 0, 48f, 0.22f, 0.435f),          // one right-stick-down input advances the roster target
