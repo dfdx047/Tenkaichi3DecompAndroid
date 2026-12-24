@@ -17,6 +17,9 @@
 
 #include "gs/fight_panels.h"
 #include "plat_game.h"
+#ifdef DRAGONRAGE_BTBR
+#include "btbr_patches.h"
+#endif
 #include "port_addr.h" /* (Port_Ptr: a game address as a pointer) */
 
 #if (defined(__x86_64__) || defined(__aarch64__)) && defined(__clang__)
@@ -153,10 +156,17 @@ static void portrait_path(int side, int slot, int chara, int costume) {
     if (!PortGame_IsCharacter(chara)) {
         return;
     }
+#ifdef DRAGONRAGE_BTBR
+    id = Btbr_PortraitFile(chara, costume);
+    if (!Port_FilePath(Btbr_Partition(id), Btbr_FileIndex(id), NULL, sPath[side][slot], FP_PATH)) {
+        sPath[side][slot][0] = '\0';
+    }
+#else
     id = (PortGame_IsBT4()?1820:FACE_FILE) + chara;
     if (!Port_FilePath(1, id - 1, NULL, sPath[side][slot], FP_PATH)) {
         sPath[side][slot][0] = '\0';
     }
+#endif
 }
 
 static void read_side(FpState *st, int side) {
@@ -182,7 +192,11 @@ static void read_side(FpState *st, int side) {
         FpMember *o = &s->m[i];
         m = chr + CHR_MEMBERS + i * MEMBER_SIZE;
         o->present = rd(m, MEMBER_PRESENT) != 0;
+#ifdef DRAGONRAGE_BTBR
+        o->chara = i == s->active && PortGame_IsCharacter(objChara) ? objChara : rd(m, MEMBER_CHARA);
+#else
         o->chara = i == s->active && objChara >= 0 && objChara < CHARA_MAX ? objChara : rd(m, MEMBER_CHARA);
+#endif
         o->costume = rd(m, MEMBER_COSTUME);
         o->hp = rd(m, MEMBER_GAUGE + 0x00);
         o->hpMax = rd(m, MEMBER_GAUGE + 0x04);

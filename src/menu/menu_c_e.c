@@ -473,14 +473,22 @@ void CharSel_UpdateFaceLoad(void) {
         break;
     case CHARSEL_LOAD_REQUEST:
         File_CancelRequests();
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            CharSelSide *fs = gCharSel->side[gCharSel->faceSide];
+            File_Request(Btbr_PortraitFile(fs->chara, fs->colorPlate),
+                         gCharSel->faceFile[gCharSel->faceSide], 0x20000);
+        }
+#elif defined(PORT)
         File_Request(gCharSel->side[gCharSel->faceSide]->state == CHARSEL_ST_GRID && PortZw_OnTile(gCharSel->faceSide) && sZwCount > 0
                          ? Port_SkinFile(Port_SkinChara(sZwSkin[0]), PORT_SKIN_CODE(sZwSkin[0], 0), 10, 0)
                          : Port_SkinFile(gCharSel->side[gCharSel->faceSide]->chara, gPortSelSkin[gCharSel->faceSide], 10, 0),
+                     gCharSel->faceFile[gCharSel->faceSide], 0x16800);
 #else
         File_Request(gCharSel->side[gCharSel->faceSide]->chara + CHARSEL_FACE_FILE,
-#endif
                      gCharSel->faceFile[gCharSel->faceSide], 0x16800);
+#endif
         gCharSel->faceState = CHARSEL_LOAD_READ;
         break;
     case CHARSEL_LOAD_READ:
@@ -982,10 +990,17 @@ void CharSel_Init(s32 section) {
         }
     }
 
+#ifdef DRAGONRAGE_BTBR
+    gCharSel->faceFile[0] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gCharSel->faceFile[1] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gCharSel->faceRes[0] = Heap_Alloc(0x28000, 0x20, 0, 2);
+    gCharSel->faceRes[1] = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gCharSel->faceFile[0] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gCharSel->faceFile[1] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gCharSel->faceRes[0] = Heap_Alloc(0x20800, 0x20, 0, 2);
     gCharSel->faceRes[1] = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gCharSel->stageFile = Heap_Alloc(0x3B800, 0x40, 0, 2);
     gCharSel->stageRes[0] = Heap_Alloc(0x43000, 0x20, 0, 2);
     gCharSel->stageRes[1] = Heap_Alloc(0x43000, 0x20, 0, 2);
@@ -1027,7 +1042,14 @@ void CharSel_Init(s32 section) {
     gCharSel->stage->bgmPlaying = gCharSel->stage->bgm;
 
     for (i = 0; i < CHARSEL_SIDES; i++) {
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_LoadSync(Btbr_PortraitFile(gCharSel->side[i]->chara, gCharSel->side[i]->colorPlate), gCharSel->faceFile[i], 0x20000);
+        }
+#else
         File_LoadSync(gCharSel->side[i]->chara + CHARSEL_FACE_FILE, gCharSel->faceFile[i], 0x16800);
+#endif
         Sprite_Unpack(gCharSel->faceFile[i], gCharSel->faceRes[i], NULL);
         res = gCharSel->faceRes[i];
         Res_RelocateOffsets(&res, res, res);
@@ -2679,7 +2701,11 @@ s32 CharSel_Run(s32 section) {
 #ifdef PORT
     for (i = 0; i < 2; i++) { /* a costume code left from a fight with a new fighter is no colour of this screen */
         gPortSelSkin[i] = 0;
+#ifdef DRAGONRAGE_BTBR
+        if (gCharSel->side[i]->colorPlate >= 10) {
+#else
         if (gCharSel->side[i]->colorPlate >= 8) {
+#endif
             gCharSel->side[i]->colorPlate = 0;
         }
     }

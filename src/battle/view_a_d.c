@@ -1,5 +1,8 @@
 #include "common.h"
 #include "battle/view_a.h"
+#ifdef DRAGONRAGE_BTBR
+#include "btbr_patches.h"
+#endif
 #include "battle/orbit_cam.h"
 #include "sys/common.h"
 #include "sys/fade.h"
@@ -94,7 +97,9 @@ ChrView *gChrView = NULL;
 
 /* File id of a character's model: costume n, or its damaged version. */
 s32 ChrView_GetModelFile(s32 chara, s32 costume, s32 damaged) {
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_ModelFile(chara, costume, damaged);
+#elif defined(PORT)
     {
         extern s32 PortGame_IsBT4(void);
         extern s32 Port_SkinFile(s32 chara, s32 code, s32 kind, s32 variant);
@@ -456,7 +461,11 @@ void ChrView_Init(void) {
    into its own hold (0x181 in a loop, as BtlAct_Action01); without one it stays on its last frame. */
 #include <stdio.h>
 #define CHRVIEW_PORT_ANIM_SIZE 0x160800 /* BTL_RES_ANIM0_SIZE */
+#ifdef DRAGONRAGE_BTBR
+#define CHRVIEW_PORT_MOTION_SIZE 0x10000 /* Beta 5 expanded motion buffer (64 KB) */
+#else
 #define CHRVIEW_PORT_MOTION_SIZE 0xC000 /* BOBJ_WORK_LAYER_SIZE */
+#endif
 #define CHRVIEW_PORT_MODEL_MIN 0x4000   /* a number with no costume behind it is a stub of 2,048 bytes */
 #ifdef __APPLE__
 #define CHRVIEW_HOST __attribute__((section("__DATA,__porthst")))
@@ -681,7 +690,11 @@ static void ChrView_PortReadStep(s32 side, s32 chara, s32 costume) {
         return;
     }
     if (sPortReadStep[side] == 0 && got < CHRVIEW_PORT_MODEL_MIN) {
+#ifdef DRAGONRAGE_BTBR
+        s32 fallback = 0;
+#else
         s32 fallback = (costume >= 8 && (((costume - 8) & 3) != 0)) ? (8 + ((costume - 8) & ~3)) : 0;
+#endif
 
         sPortReadModel[side] = ChrView_GetModelFile(chara, fallback, 0);
         sPortReadStep[side] = 1;
@@ -706,7 +719,15 @@ static void ChrView_PortReadStep(s32 side, s32 chara, s32 costume) {
         slot->file[0].id = sPortReadModel[side];
         slot->file[0].size = got;
         memset(slot->file[1].buf, 0, 0x1000); /* an empty motion file leaves an empty table */
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        {
+            s32 animId = Btbr_AnimationFile(chara, costume);
+            if (costume != 0 && File_PortSize(animId) <= 2048) {
+                animId = Btbr_AnimationFile(chara, 0);
+            }
+            slot->file[1].id = animId;
+        }
+#elif defined(PORT)
         {
             extern s32 PortGame_IsBT4(void);
             extern s32 Port_SkinFile(s32 chara, s32 code, s32 kind, s32 variant);
@@ -824,7 +845,11 @@ void ChrView_PortFrame(f32 *screenX, f32 *yaw, s32 *chara, s32 *costume, s32 spl
         } else if (sPortNew[side] == NULL && (chara[side] != sPortChara[side] || costume[side] != sPortCostume[side])) {
             s32 settled = (gChrView->cur == NULL) || ((u32)(nowUs - sDebUs[side]) >= 150000u);
             if (settled) {
+#ifdef DRAGONRAGE_BTBR
+                s32 ok = chara[side] >= 0 && chara[side] < (s32)PortGame_CharacterCount() && ChrView_PortLoad(side, chara[side], costume[side]);
+#else
                 s32 ok = chara[side] >= 0 && chara[side] < CHRVIEW_CHARA_COUNT && ChrView_PortLoad(side, chara[side], costume[side]);
+#endif
 
                 if (!ok) {
                     ChrView_PortNone();

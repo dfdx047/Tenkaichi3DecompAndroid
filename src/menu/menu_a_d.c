@@ -64,7 +64,11 @@ void ModeMenu_UpdateImage(void) {
         break;
     case MODEMENU_LOAD_REQUEST:
         File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+        File_Request(gModeMenu->imageBase + gModeMenu->items[gModeMenu->cursor[0]], gModeMenu->imageFile, 0x40000);
+#else
         File_Request(gModeMenu->imageBase + gModeMenu->items[gModeMenu->cursor[0]], gModeMenu->imageFile, 0x1C000);
+#endif
         gModeMenu->loadState = MODEMENU_LOAD_READ;
         break;
     case MODEMENU_LOAD_READ:
@@ -73,11 +77,24 @@ void ModeMenu_UpdateImage(void) {
         }
         break;
     case MODEMENU_LOAD_UNPACK:
+#ifdef DRAGONRAGE_BTBR
+        memset(gModeMenu->imageRes, 0, 0x40);
+        Sprite_Unpack(gModeMenu->imageFile, gModeMenu->imageRes, NULL);
+        res = gModeMenu->imageRes;
+        if (res != NULL && *(u32 *)res > 0 && *(u32 *)res <= 64 && ((u32 *)res)[1] < 0x60000) {
+            Res_RelocateOffsets(&res, res, res);
+            gModeMenu->tex[9] = MTEX(res, 0);
+            gModeMenu->flags |= MODEMENU_IMAGE_READY;
+        } else {
+            gModeMenu->tex[9] = NULL;
+        }
+#else
         Sprite_Unpack(gModeMenu->imageFile, gModeMenu->imageRes, NULL);
         res = gModeMenu->imageRes;
         Res_RelocateOffsets(&res, res, res);
         gModeMenu->tex[9] = MTEX(res, 0);
         gModeMenu->flags |= MODEMENU_IMAGE_READY;
+#endif
         gModeMenu->loadState = MODEMENU_LOAD_SHOWN;
         break;
     case MODEMENU_LOAD_SHOWN:
@@ -235,8 +252,13 @@ void ModeMenu_Init(s32 section) {
         gModeMenu->top--;
         gModeMenu->bottom--;
     }
+#ifdef DRAGONRAGE_BTBR
+    gModeMenu->imageFile = Heap_Alloc(0x40000, 0x40, 0, 2);
+    gModeMenu->imageRes = Heap_Alloc(0x60000, 0x20, 0, 2);
+#else
     gModeMenu->imageFile = Heap_Alloc(0x1C000, 0x40, 0, 2);
     gModeMenu->imageRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gModeMenu->loadState = MODEMENU_LOAD_REQUEST;
     gModeMenu->voiceLine = -1;
     gModeMenu->blink = Rand_Range(0x20);

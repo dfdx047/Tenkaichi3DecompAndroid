@@ -59,8 +59,24 @@ void Title_Init(s32 section) {
     memset(gTitle, 0, 0xD0);
     gTitle->pack = (u32 *)MPACK_AT(gMenuArc1, section);
     gTitle->res = Sprite_Unpack(gTitle->pack, NULL, NULL);
+#ifdef DRAGONRAGE_BTBR
+    {
+        /* Beta 5 packs 4 full 8-tile title backgrounds inside member 1 as a sub-pack (hdr[0]=4, hdr[1]=0x20). */
+        u32 *bgPack = (u32 *)MPACK_AT(gTitle->res, 1);
+        if (bgPack != NULL && bgPack[0] >= 1 && bgPack[0] <= 16 && bgPack[1] == 0x20) {
+            s32 pick = Rand_Range((s32)bgPack[0]);
+            res = (MTexRes *)MPACK_AT(bgPack, 1 + pick);
+            Res_RelocateOffsets(&res, res, res);
+            gTitle->bg = res;
+        } else {
+            TT_RES(1);
+            gTitle->bg = res;
+        }
+    }
+#else
     TT_RES(1);
     gTitle->bg = res;
+#endif
     TT_RES(2);
     gTitle->tex[18] = MTEX(res, 0);
     gTitle->tex[20] = MTEX(res, 1);

@@ -37,17 +37,33 @@ object Renderer {
             gpu.contains("BXE", ignoreCase = true)
     }
 
+    /** Adreno 600..612 (e.g. Adreno 610 on Xiaomi Mi A3 / Snapdragon 665): Qualcomm's stock Vulkan driver
+     *  spends 12-14 ms per frame in vkQueuePresentKHR (dropping 1x fights to 21-25 FPS), while OpenGL ES 3.2
+     *  holds a locked 30.0 FPS (100% speed) at 1x in real battle. Only used in Automatic mode when no custom
+     *  Vulkan driver (Turnip) is selected. */
+    fun isWeakAdrenoPreferGl(gpu: String): Boolean {
+        val n = gpu.lowercase().replace("(tm)", "").replace(Regex("\\s+"), " ").trim()
+        if (!n.contains("adreno")) return false
+        val num = Regex("""(\d{3})""").find(n)?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        return num in 600..612
+    }
+
     /** The renderer the engine is to use: 1 = OpenGL ES, 0 = Vulkan. */
-    fun gpuApi(choice: Int, gpu: String): Int = when (choice) {
+    fun gpuApi(choice: Int, gpu: String, hasCustomDriver: Boolean = false): Int = when (choice) {
         VULKAN -> 0
         OPENGL -> 1
-        else -> if (isPowerVrVulkanBroken(gpu)) 1 else 0
+        else -> when {
+            hasCustomDriver -> 0
+            isPowerVrVulkanBroken(gpu) -> 1
+            isWeakAdrenoPreferGl(gpu) -> 1
+            else -> 0
+        }
     }
 
     /** Writes "gpu_api" from the choice and the GPU (the launcher on start and on a change; the game before it starts). */
-    fun apply(settings: EngineSettings, paths: GamePaths) {
+    fun apply(settings: EngineSettings, paths: GamePaths, hasCustomDriver: Boolean = false) {
         val choice = settings.get(EngineSettings.RENDERER, AUTO)
-        val api = gpuApi(choice, if (choice == AUTO) gpuName(paths) else "")
+        val api = gpuApi(choice, if (choice == AUTO) gpuName(paths) else "", hasCustomDriver)
         if (settings.get(EngineSettings.GPU_API, -1) != api) settings.set(EngineSettings.GPU_API, api)
     }
 

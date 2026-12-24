@@ -279,7 +279,7 @@ open class GameActivity : SDLActivity() {
         // the renderer for this start (Vulkan, or OpenGL ES for Mali when automatic): written before the engine reads it
         runCatching {
             val es = EngineSettings(paths.settings)
-            Renderer.apply(es, paths)
+            Renderer.apply(es, paths, hasCustomDriver = gpuDriver() != null)
             // Auto-optimize on first run if no GPU tier has been applied yet
             if (es.get(EngineSettings.GPU_TIER, -1) == -1) {
                 val gpu = runCatching { Renderer.gpuName(paths) }.getOrDefault("")

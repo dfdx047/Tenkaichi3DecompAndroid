@@ -186,7 +186,7 @@ object GpuProfiles {
     fun profile(gpu: String): Profile? {
         val t = tierOf(gpu)
         return when (t) {
-            0 -> Profile(gpu, 0, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 8 or 16 or 32, filter = 0)
+            0 -> Profile(gpu, 0, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 1 or 2 or 4 or 8 or 16 or 32, filter = 0)
             1 -> Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
             2 -> Profile(gpu, 2, scale4 = 6, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 0, filter = 0)
             3 -> Profile(gpu, 3, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 0, fxOffAdd = 0, filter = 0)

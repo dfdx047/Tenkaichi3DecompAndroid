@@ -553,7 +553,12 @@ void TeamSel_UpdateFaceLoad(void) {
         for(i=0;i<2;i++)if(gTeamSel->side[i]->flags&TEAMSEL_SIDE_FACE_CHANGE) {
             s32 id=gTeamSel->side[i]->chara;
             if(id>=0) {
+#ifdef DRAGONRAGE_BTBR
+                extern int Btbr_PortraitFile(int chara, int costume);
+                File_LoadSync(Btbr_PortraitFile(id, 0), gTeamSel->faceFile[i], 0x20000);
+#else
                 File_LoadSync(id+TS_FACE_FILE,gTeamSel->faceFile[i],0x16800);
+#endif
                 Sprite_Unpack(gTeamSel->faceFile[i],gTeamSel->faceRes[i],NULL);
                 res=gTeamSel->faceRes[i];Res_RelocateOffsets(&res,res,res);
                 gTeamSel->tex[i?22:23]=MTEX(res,0);
@@ -591,7 +596,14 @@ void TeamSel_UpdateFaceLoad(void) {
                 gTeamSel->faceState = TEAMSEL_LOAD_IDLE;
             }
         } else {
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+            {
+                extern int Btbr_PortraitFile(int chara, int costume);
+                TeamSelSide *fs = gTeamSel->side[gTeamSel->faceSide];
+                File_Request(Btbr_PortraitFile(fs->chara, 0),
+                             gTeamSel->faceFile[gTeamSel->faceSide], 0x20000);
+            }
+#elif defined(PORT)
             {
                 TeamSelSide *fs = gTeamSel->side[gTeamSel->faceSide];
                 s32 sk = fs->state == PORT_TS_ZW ? sTsZwHover[gTeamSel->faceSide] : sTsZwPick[gTeamSel->faceSide];
@@ -1097,10 +1109,17 @@ void TeamSel_Init(s32 section) {
             gTeamSel->rows[i]++;
         }
     }
+#ifdef DRAGONRAGE_BTBR
+    gTeamSel->faceFile[0] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gTeamSel->faceFile[1] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gTeamSel->faceRes[0] = Heap_Alloc(0x28000, 0x20, 0, 2);
+    gTeamSel->faceRes[1] = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gTeamSel->faceFile[0] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gTeamSel->faceFile[1] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gTeamSel->faceRes[0] = Heap_Alloc(0x20800, 0x20, 0, 2);
     gTeamSel->faceRes[1] = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gTeamSel->stageFile = Heap_Alloc(0x3B800, 0x40, 0, 2);
     gTeamSel->stageRes[0] = Heap_Alloc(0x43000, 0x20, 0, 2);
     gTeamSel->stageRes[1] = Heap_Alloc(0x43000, 0x20, 0, 2);
@@ -1207,7 +1226,14 @@ void TeamSel_Init(s32 section) {
     }
 #endif
     for (i = 0; i < TEAMSEL_SIDES; i++) {
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_LoadSync(Btbr_PortraitFile(gTeamSel->side[i]->chara, 0), gTeamSel->faceFile[i], 0x20000);
+        }
+#else
         File_LoadSync(gTeamSel->side[i]->chara + TS_FACE_FILE, gTeamSel->faceFile[i], 0x16800);
+#endif
         Sprite_Unpack(gTeamSel->faceFile[i], gTeamSel->faceRes[i], NULL);
         res = gTeamSel->faceRes[i];
         Res_RelocateOffsets(&res, res, res);

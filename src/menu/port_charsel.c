@@ -219,7 +219,11 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
 
 /* A fighter's name for the stage screen (menu/port_stagesel.c): the added skin's own, else the character's. */
 void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 side) {
+#ifdef DRAGONRAGE_BTBR
+    u16 *own = code >= 10 ? PortMods_SkinName(code, 0, side, table) : NULL;
+#else
     u16 *own = code >= 8 ? PortMods_SkinName(code, 0, side, table) : NULL;
+#endif
     s32 len = 0;
 
     if (own == NULL) {
@@ -635,6 +639,11 @@ static void Cs_Portrait(f32 middle, f32 height) {
     if (!sV.faceReady || res == NULL || res->tex == NULL) {
         return;
     }
+#ifdef DRAGONRAGE_BTBR
+    if ((uintptr_t)res->tex < 0x100000u || (uintptr_t)res->tex >= 0x70000000u) {
+        return;
+    }
+#endif
     tex0 = *(u64 *)(res->tex + 0x30); /* the entry's GS TEX0: its size */
     w = 1 << (s32)((tex0 >> 26) & 0xF);
     h = 1 << (s32)((tex0 >> 30) & 0xF);

@@ -25,6 +25,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <sched.h>
+#include <stdbool.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -480,6 +481,44 @@ static void *watchdog(void *arg) {
    library (SDL_VULKAN_LIBRARY) and finds its vkGetInstanceProcAddr here, which hands every call to the driver's. */
 typedef void (*VkVoidFn)(void);
 static VkVoidFn (*sDriverGipa)(void *instance, const char *name);
+static int sCustomDriver;
+static PFN_vkCreateInstance sRealCreateInstance;
+
+/* SDL3 GPU defaults VkApplicationInfo.apiVersion to 1.0.0. On Android 15 (AOSP/LineageOS),
+   libvulkan.so's vkGetPhysicalDeviceSurfaceFormatsKHR unconditionally calls the ICD's Vulkan 1.1
+   vkGetPhysicalDeviceImageFormatProperties2; Mesa Turnip leaves 1.1 core procs NULL under a 1.0
+   instance, causing SIGSEGV at 0x0. Promoting < 1.1 to 1.1 (when the loader supports >= 1.1)
+   keeps Turnip/PanVK/RADV working cleanly across all Android 15 devices. */
+static VkResult VKAPI_CALL create_instance_bump(const VkInstanceCreateInfo *info,
+                                                const VkAllocationCallbacks *alloc,
+                                                VkInstance *out) {
+    if (info != NULL && sRealCreateInstance != NULL) {
+        PFN_vkEnumerateInstanceVersion enumVer =
+            (PFN_vkEnumerateInstanceVersion)sDriverGipa(VK_NULL_HANDLE, "vkEnumerateInstanceVersion");
+        uint32_t loaderVer = VK_API_VERSION_1_0;
+        if (enumVer != NULL) {
+            enumVer(&loaderVer);
+        }
+        if (loaderVer >= VK_API_VERSION_1_1) {
+            uint32_t reqVer = info->pApplicationInfo != NULL ? info->pApplicationInfo->apiVersion : 0u;
+            if (reqVer < VK_API_VERSION_1_1) {
+                VkInstanceCreateInfo ci = *info;
+                VkApplicationInfo ai;
+                if (info->pApplicationInfo != NULL) {
+                    ai = *info->pApplicationInfo;
+                } else {
+                    memset(&ai, 0, sizeof(ai));
+                    ai.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+                }
+                ai.apiVersion = VK_API_VERSION_1_1;
+                ci.pApplicationInfo = &ai;
+                say("custom GPU driver: bumped Vulkan instance apiVersion 1.0 -> 1.1 for Android WSI compatibility");
+                return sRealCreateInstance(&ci, alloc, out);
+            }
+        }
+    }
+    return sRealCreateInstance(info, alloc, out);
+}
 
 /* The render area of the engine's next render pass (Lite mode on a Mali, BT3_VK_AREA): gs_gpu.c names the rectangle its
    draws stay in, and vkCmdBeginRenderPass gets it instead of the whole attachment. A tile-based GPU (Mali) then loads
@@ -828,8 +867,41 @@ static VkVoidFn device_proc(void *device, const char *name) {
     return device_hook(name, sDeviceGdpa(device, name));
 }
 
+/* Update both libc's environ and SDL3's cached SDL_Environment/hints. On Android devices with built-in
+   controllers (e.g. AYN Odin 3), SDLActivity's nativeSetupJNI() initializes SDL_Environment BEFORE SDL_main()
+   runs, causing later POSIX setenv("SDL_VULKAN_LIBRARY", ...) calls to be ignored by SDL_GetHint(). */
+static void set_sdl_env(const char *name, const char *value, int override) {
+    void *sdl;
+    setenv(name, value, override);
+    sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+    if (sdl == NULL) {
+        sdl = RTLD_DEFAULT;
+    }
+    {
+        typedef void *(*GetEnvFn)(void);
+        typedef bool (*SetEnvFn)(void *, const char *, const char *, bool);
+        typedef bool (*SetHintPriFn)(const char *, const char *, int);
+        GetEnvFn get_env = (GetEnvFn)dlsym(sdl, "SDL_GetEnvironment");
+        SetEnvFn set_env = (SetEnvFn)dlsym(sdl, "SDL_SetEnvironmentVariable");
+        SetHintPriFn set_hint = (SetHintPriFn)dlsym(sdl, "SDL_SetHintWithPriority");
+        if (get_env != NULL && set_env != NULL) {
+            void *env = get_env();
+            if (env != NULL) {
+                set_env(env, name, value, override != 0);
+            }
+        }
+        if (set_hint != NULL) {
+            set_hint(name, value, override ? 2 : 1);
+        }
+    }
+}
+
 __attribute__((visibility("default"))) VkVoidFn vkGetInstanceProcAddr(void *instance, const char *name) {
     VkVoidFn f = (sDriverGipa != NULL && name != NULL) ? sDriverGipa(instance, name) : NULL;
+    if (sCustomDriver && instance == NULL && f != NULL && strcmp(name, "vkCreateInstance") == 0) {
+        sRealCreateInstance = (PFN_vkCreateInstance)f;
+        return (VkVoidFn)create_instance_bump;
+    }
     if ((sAreaOn || sCacheOn) && f != NULL) {
         if (strcmp(name, "vkGetDeviceProcAddr") == 0) {
             sDeviceGdpa = (VkVoidFn(*)(void *, const char *))f;
@@ -872,7 +944,7 @@ static void vk_layer(const char *libdir) {
         return;
     }
     snprintf(self, sizeof(self), "%s/libmain.so", libdir);
-    setenv("SDL_VULKAN_LIBRARY", self, 1);
+    set_sdl_env("SDL_VULKAN_LIBRARY", self, 1);
 }
 
 static void custom_driver(const char *libdir, const char *driverDir, const char *driverLib) {
@@ -890,8 +962,9 @@ static void custom_driver(const char *libdir, const char *driverDir, const char 
         say("custom GPU driver %s has no vkGetInstanceProcAddr: the system's driver is used", driverLib);
         return;
     }
+    sCustomDriver = 1;
     snprintf(self, sizeof(self), "%s/libmain.so", libdir);
-    setenv("SDL_VULKAN_LIBRARY", self, 1);
+    set_sdl_env("SDL_VULKAN_LIBRARY", self, 1);
     setenv("BT3_CUSTOM_DRIVER", "1", 1);
     say("custom GPU driver: %s%s", drv, driverLib);
 }
@@ -1080,8 +1153,8 @@ int SDL_main(int argc, char *argv[]) {
         say("lite mode on a Mali");
     }
     vk_layer(libdir);
-    setenv("SDL_VIDEO_DRIVER", "android", 0);
-    setenv("SDL_ANDROID_TRAP_BACK_BUTTON", "1", 0); /* the back button opens the settings (gs_gpu.c), it does not end the game */
+    set_sdl_env("SDL_VIDEO_DRIVER", "android", 0);
+    set_sdl_env("SDL_ANDROID_TRAP_BACK_BUTTON", "1", 0); /* the back button opens the settings (gs_gpu.c), it does not end the game */
 
     if (!program_span(engine, &lo, &hi)) {
         say("cannot read the engine %s", engine);
