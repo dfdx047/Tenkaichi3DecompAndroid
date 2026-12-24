@@ -39,4 +39,11 @@ Estes *code caves* ficam nos segmentos extras `0x000D0000..0x000FFFE0` e `0x0040
 | `0x000E06B0..0x000E3000` / `0x000FAA00` | `Shen_DrawList`, `Shen_BuildList`, `ShenScene_StepSeq/Load/Update` | Super Shenlong e desejos adicionais | Baixa (modos extras) |
 | `0x000E6048..0x000E9040` | `Load_BuildSprites`, `Load_UpdateScreen`, `Load_DrawScreen` | Minigames de tela de loading / telas customizadas | Baixa |
 | `0x000EA000..0x000EB1F0` | `McCard_WriteSave`, `McCardFile_SetNames`, `McFlow_SetupRequest` | Nome/slot customizado de save no Memory Card PS2 (no DragonRage já isolado em `btbr/saves/`) | Não necessário (já isolado) |
-| `0x000FE6DC..0x000FF7E4` | `BtlScriptCmd_PlaceChar/MoveChar/Talk` | Extensões de scripts de diálogo/eventos da Saga Especial | Média |
+| `0x000FE6DC..0x000FF7E4` | `BtlScriptCmd_PlaceChar/MoveChar/Talk`, `BtlLoad_StepInitial` (`Gsc_StepTask`) | Scripts `.gsc` de cenário/eventos do Modo História (`BTL_FILE_SCRIPT` realocado na Beta 5). O menu de sagas (`Hist_Main` / Saga Saiyajin) abre normalmente, mas iniciar batalha de História exige portar o remapeamento de IDs `.gsc` da Beta 5 (Modo Duelo, Batalha Única, Batalha em Equipe, Sim Dragon e Demo funcionam 100%). | Alta (Modo História) |
+
+---
+
+## 3. Itens Cosméticos Menores Observados em Teste Real (Não-Bloqueantes)
+
+- **Ícone pequeno na grade customizada (`Nova` / `BT3 Rebuild`) para personagens extras (`PAK3BR4`, ID >= 165):** o modelo 3D no preview e o retrato no HUD de batalha carregam corretamente via `Btbr_ModelFile`/`Btbr_PortraitFile`; o pequeno ícone da grade para slots >= 165 fica vazio no grid customizado (na Seleção Clássica PS2 `select_classic=1`, todos os retratos aparecem normalmente).
+- **Nome no canto superior direito da grade customizada:** requer o pacote de fonte `gamedata/pzs3us1/00005.bin` / Tahoma Bold (na Seleção Clássica PS2 o nome em PT-BR aparece normalmente).
