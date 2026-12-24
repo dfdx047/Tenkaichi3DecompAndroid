@@ -5,7 +5,8 @@
 !/.env.example
 /disc/
 /wii/
-/tools/
+/tools/*
+!/tools/btbr_elf_diff.py
 /.venv/
 /build/
 /asm/
@@ -48,7 +49,8 @@ port/build_release/
 /mods/
 bt3_mods.txt
 
-# Android: the engine's build outputs copied into the app (port/tools/android.py install)
+# Android: the engine's build outputs copied into the app (port/tools/*
+!/tools/btbr_elf_diff.pyandroid.py install)
 /android/app/src/main/jniLibs/
 /android/app/src/main/assets/libbt3.so.dat
 /android/app/src/main/assets/libbt3.so.rel
@@ -57,6 +59,7 @@ bt3_mods.txt
 /android/app/src/main/assets/licenses.txt
 /android/app/src/main/assets/bt4gsx/
 /android/app/src/main/assets/bt4dec/
+/android/app/src/main/assets/btbr/
 /android/app/src/main/java/org/libsdl/
 android/.kotlin/
 apply_dragonrage_patch*.py
