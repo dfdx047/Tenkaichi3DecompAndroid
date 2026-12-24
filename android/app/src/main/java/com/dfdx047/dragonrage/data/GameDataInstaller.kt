@@ -92,8 +92,8 @@ class GameDataInstaller(
         val elfPattern = Regex("^S[LC][A-Z]{2}_\\d{3}\\.\\d{2}$", RegexOption.IGNORE_CASE)
         val take = iso.files.filter {
             val u = it.path.uppercase(Locale.ROOT)
-            u == "SYSTEM.CNF" || elfPattern.matches(u) || u.startsWith("BIN/") || u.startsWith("DATA/") ||
-                u.endsWith(".AFS") || u.endsWith(".ALG") || u.endsWith(".DIR")
+            u == "SYSTEM.CNF" || elfPattern.matches(u) || u.startsWith("BOOT/") || u.startsWith("BIN/") ||
+                u.startsWith("DATA/") || u.endsWith(".AFS") || u.endsWith(".ALG") || u.endsWith(".DIR")
         }
         if (take.isEmpty()) throw Stop(context.getString(R.string.btbr_err_no_ps2_files))
         val total = take.sumOf { it.size }

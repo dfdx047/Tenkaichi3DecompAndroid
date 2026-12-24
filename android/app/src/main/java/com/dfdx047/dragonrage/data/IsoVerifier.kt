@@ -32,6 +32,8 @@ object IsoVerifier {
     private const val BT2_ELF = "SLUS_214.41"
     private const val BT3_ELF = "SLUS_216.78"
     private const val BT4_ELF = "SLUS_219.78"
+    private const val BTBR_ELF = "SLBR_220.78"
+    private const val BTBR_ELF_SHA1 = "b44d73290708bd1d6b5f8899449f383cc974a64a"
     private const val BT4_DBZ4_EN = Bt4Installer.INDEX_SHA1_EN
     private const val BT4_DBZ4_ES = Bt4Installer.INDEX_SHA1_ES
 
@@ -179,9 +181,13 @@ object IsoVerifier {
         val afsFiles = iso.files.filter { it.path.uppercase(Locale.ROOT).endsWith(".AFS") }
         val dbzp = iso.find("BIN/DBZP.BIN")
         val dbz4 = iso.find("BIN/DBZ4.BIN")
+        val btbrElf = iso.find(BTBR_ELF)
+        val beta5Bin = iso.find("BOOT/BETA5.BIN")
+        val dbspBin = iso.find("BOOT/DBSP.BIN")
+        val pak3brCount = (0..4).count { iso.find("DATA/PAK3BR$it.AFS") != null }
 
         // 1. Detect stock BT2 ISO in the BTBR slot
-        if (iso.find(BT2_ELF) != null && dbzp == null && dbz4 == null) {
+        if (iso.find(BT2_ELF) != null && dbzp == null && dbz4 == null && dbspBin == null) {
             return IsoCheckResult.Warning(
                 uri = uri,
                 title = context.getString(R.string.btbr_iso_wrong_bt2_title),
@@ -191,7 +197,7 @@ object IsoVerifier {
         }
 
         // 2. Detect unmodified stock BT3 USA ISO in the BTBR slot
-        if (iso.find(BT3_ELF) != null && dbzp != null && dbz4 == null) {
+        if (iso.find(BT3_ELF) != null && dbzp != null && dbz4 == null && beta5Bin == null) {
             val dbzpBytes = iso.read(dbzp.offset, minOf(dbzp.size, 16L shl 20).toInt())
             val sha1 = MessageDigest.getInstance("SHA-1").digest(dbzpBytes).joinToString("") { "%02x".format(Locale.ROOT, it) }
             if (sha1 == "97f2685b2c4e36947bb7aa10a5e95a3c42a37a4e") {
@@ -205,7 +211,7 @@ object IsoVerifier {
         }
 
         // 3. Detect unmodified stock BT4 Beta 14 Rev2 ISO in the BTBR slot
-        if (iso.find(BT4_ELF) != null && dbz4 != null) {
+        if (iso.find(BT4_ELF) != null && dbz4 != null && beta5Bin == null) {
             val dbBytes = iso.read(dbz4.offset, minOf(dbz4.size, 16L shl 20).toInt())
             val sha1 = MessageDigest.getInstance("SHA-1").digest(dbBytes).joinToString("") { "%02x".format(Locale.ROOT, it) }
             if (sha1 == BT4_DBZ4_EN || sha1 == BT4_DBZ4_ES) {
@@ -218,10 +224,11 @@ object IsoVerifier {
             }
         }
 
-        // 4. Truncation check (non-blocking)
+        // 4. Truncation check (non-blocking), including BOOT/BETA5.BIN & BOOT/DBSP.BIN
         val tracked = iso.files.filter {
             val u = it.path.uppercase(Locale.ROOT)
-            u == bootElf.uppercase(Locale.ROOT) || u.startsWith("BIN/") || u.startsWith("DATA/") || u.endsWith(".AFS")
+            u == bootElf.uppercase(Locale.ROOT) || u.startsWith("BOOT/") || u.startsWith("BIN/") ||
+                u.startsWith("DATA/") || u.endsWith(".AFS")
         }
         val end = tracked.maxOfOrNull { it.offset + it.size } ?: 0L
         if (end > iso.size) {
@@ -233,8 +240,18 @@ object IsoVerifier {
             )
         }
 
-        // 5. Verify presence of AFS/DBZ containers (non-blocking)
-        if (afsFiles.isEmpty() && dbzp == null && dbz4 == null) {
+        // 5. Verify official DBSBT Beta 5 signature (SLBR_220.78 + BOOT/BETA5.BIN + BOOT/DBSP.BIN + PAK3BR0..4.AFS)
+        if (btbrElf != null && beta5Bin != null && dbspBin != null && pak3brCount == 5) {
+            val elfBytes = iso.read(btbrElf.offset, minOf(btbrElf.size, 8L shl 20).toInt())
+            val elfSha1 = MessageDigest.getInstance("SHA-1").digest(elfBytes).joinToString("") { "%02x".format(Locale.ROOT, it) }
+            val tag = if (elfSha1 == BTBR_ELF_SHA1) "$BTBR_ELF · Beta 5 oficial" else "$BTBR_ELF · Beta 5"
+            return IsoCheckResult.Ok(
+                context.getString(R.string.btbr_iso_ok, tag, pak3brCount, formatBytes(size)),
+            )
+        }
+
+        // 6. Verify presence of AFS/DBZ containers (non-blocking)
+        if (afsFiles.isEmpty() && dbzp == null && dbz4 == null && dbspBin == null) {
             return IsoCheckResult.Warning(
                 uri = uri,
                 title = context.getString(R.string.btbr_iso_missing_dbz_title),

@@ -21,7 +21,10 @@ class BtbrActivity : GameActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val btbr = GamePaths(this, Game.BTBR)
         ActivityLog.init(btbr)
-        runCatching { android.system.Os.setenv("DRAGONRAGE_BTBR", "1", true) }
+        runCatching {
+            android.system.Os.setenv("DRAGONRAGE_BTBR", "1", true)
+            android.system.Os.setenv("BT3_MODDED_DISC", "1", true)
+        }
         super.onCreate(savedInstanceState)
     }
 }
