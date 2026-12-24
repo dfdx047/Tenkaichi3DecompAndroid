@@ -355,6 +355,18 @@ s32 BtlLoad_StepObject(BtlJob *job) {
         { extern void Port_ModelRequestTrace(s32,s32,s32,s32,s32);
           Port_ModelRequestTrace(job->side,100+job->kind,job->chara,job->animChara,job->unk1C); }
 #endif
+#ifdef DRAGONRAGE_BTBR
+        if (job->chara >= 0x100) {
+            /* Beta 5 packs all 44 BT3 scene/ultimate/transform extra objects (0x100..0x12B)
+               plus 15 new Beta 5 extra objects (0x12C..0x13A) into PAK3BR1[1785..1843] (0x06FA..0x0734). */
+            id = job->chara + (BTL_FILE_OBJECT - 0x622);
+            if (id > 0x0734) {
+                id = 0x06FA;
+            }
+        } else {
+            id = PortGame_Model(job->chara, job->animChara, job->unk1C);
+        }
+#else
         id = job->chara + BTL_FILE_OBJECT;
         if (job->chara < 0x100) {
             if (job->unk1C != 0) {
@@ -364,6 +376,7 @@ s32 BtlLoad_StepObject(BtlJob *job) {
             }
         }
         if (job->chara<0x100) id=PortGame_Model(job->chara,job->animChara,job->unk1C);
+#endif
         gBtlLoadHandle = BtlRes_Request(0, id, -1, -1);
         job->state++;
         return 0;

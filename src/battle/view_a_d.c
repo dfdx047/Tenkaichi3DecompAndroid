@@ -1002,11 +1002,18 @@ void ChrView_PortEnd(void) {
    with, BtlSeqStageIntro), over and over. The same kind of world as the fighters' above: the stage file is read from the
    disc in use into the world's memory and nothing of it reaches the game. Another stage: the world is forgotten and made
    again. Returns 1 when this frame drew it, 0 when there is nothing to show (the caller keeps its picture). */
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_StageFile(int kind, int stage);
+extern int Btbr_StageSelectable(int id);
+#define CHRVIEW_PORT_STAGES 134 /* Beta 5 native stages (0..133) */
+#define CHRVIEW_PORT_STAGE_ID(s) Btbr_StageFile(0, (s))
+#else
 #define CHRVIEW_PORT_STAGE_FILE 0x171 /* battle/battle_work.h BTL_FILE_STAGE (+ stage) */
 #define CHRVIEW_PORT_STAGES 0x3E /* the disc's and the added ones (0x23 is "random", no arena of its own) */
 /* A stage's model file (battle/battle_load.c BTL_STAGE_MODEL): the disc's, or an added stage's own. Read through the
    port's file layer, so a modified disc's and a mod's stages are the ones seen. */
 #define CHRVIEW_PORT_STAGE_ID(s) ((s) >= 0x24 ? 0xD48 + 70000 + ((s) - 0x24) : (s) + CHRVIEW_PORT_STAGE_FILE)
+#endif
 #define CHRVIEW_PORT_STAGE_MAX 0x1800000
 extern void DemoCam_Init(void);
 extern s32 DemoCam_PlayStageAnim(s32 idx);
@@ -1048,7 +1055,11 @@ s32 ChrView_PortStageFrame(s32 stage) {
     ChrViewCommon *res;
     void *gameStage;
 
+#ifdef DRAGONRAGE_BTBR
+    if (stage < 0 || stage >= CHRVIEW_PORT_STAGES || stage == 0x23 || !Btbr_StageSelectable(stage) || !Port_WorldCan()) {
+#else
     if (stage < 0 || stage >= CHRVIEW_PORT_STAGES || stage == 0x23 || PortGame_IsBT4() || !Port_WorldCan()) {
+#endif
         ChrView_PortStageEnd();
         return 0;
     }

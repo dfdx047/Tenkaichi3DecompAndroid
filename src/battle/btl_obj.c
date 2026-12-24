@@ -1454,6 +1454,13 @@ void BtlRes_Term(void) {
 s32 BtlRes_Request(s32 fixed, s32 model, s32 anim0, s32 anim1) {
     BtlResSlot *slot;
 
+#ifdef DRAGONRAGE_BTBR
+    /* Exact BOOT/DBSP.BIN @ 0x003BF540..0x003C02B8 remapping for Beta 5 extra scene objects (0x3224..0x325E -> 0x06FA..0x0734). */
+    if (model >= 0x3224 && model <= 0x325E) {
+        model -= 0x2B2A;
+    }
+#endif
+
     if (fixed == 1) {
         slot = BtlRes_AllocFixed();
         if (slot == NULL) {

@@ -288,13 +288,13 @@ void *ADXF_Open(char *fname, void *atr) {
     rel[n] = '\0';
 #ifdef DRAGONRAGE_BTBR
     /* Beta 5 renames opening/ending movies to ZS3BROP.* and ZS3BRED.* */
-    if ((strcmp(rel, "disc/DATA/ZS3OP.PSS") == 0 || strcmp(rel, "disc/DATA/ZS3USOP.PSS") == 0) && Port_FileSize(rel) < 0) {
+    if (strcmp(rel, "disc/DATA/ZS3OP.PSS") == 0 || strcmp(rel, "disc/DATA/ZS3USOP.PSS") == 0) {
         snprintf(rel, sizeof(rel), "disc/DATA/ZS3BROP.PSS");
-    } else if ((strcmp(rel, "disc/DATA/ZS3OP.ADX") == 0 || strcmp(rel, "disc/DATA/ZS3USOP.ADX") == 0) && Port_FileSize(rel) < 0) {
+    } else if (strcmp(rel, "disc/DATA/ZS3OP.ADX") == 0 || strcmp(rel, "disc/DATA/ZS3USOP.ADX") == 0) {
         snprintf(rel, sizeof(rel), "disc/DATA/ZS3BROP.ADX");
-    } else if ((strcmp(rel, "disc/DATA/ZS3ED.PSS") == 0 || strcmp(rel, "disc/DATA/ZS3USED.PSS") == 0) && Port_FileSize(rel) < 0) {
+    } else if (strcmp(rel, "disc/DATA/ZS3ED.PSS") == 0 || strcmp(rel, "disc/DATA/ZS3USED.PSS") == 0) {
         snprintf(rel, sizeof(rel), "disc/DATA/ZS3BRED.PSS");
-    } else if ((strcmp(rel, "disc/DATA/ZS3ED.ADX") == 0 || strcmp(rel, "disc/DATA/ZS3USED.ADX") == 0) && Port_FileSize(rel) < 0) {
+    } else if (strcmp(rel, "disc/DATA/ZS3ED.ADX") == 0 || strcmp(rel, "disc/DATA/ZS3USED.ADX") == 0) {
         snprintf(rel, sizeof(rel), "disc/DATA/ZS3BRED.ADX");
     }
     n = (int)strlen(rel);

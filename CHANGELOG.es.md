@@ -1,3 +1,62 @@
+# Dragon Rage 1.2.2
+
+**Nuevo 4.º espacio oficial: _Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5 — MaxBound Studios)_, decodificador MPEG-2 completo (P-frames), corrección de drivers Mesa Turnip (Adreno 610–830 / Android 15+), 30 FPS estables en Adreno 610 y mejoras clave en controles táctiles.**
+Se instala directamente encima de **1.2.1**, **1.2.0**, **1.1.x**, **1.0.x**, **0.9.0** y **0.8.x** sin desinstalar: se conservan todas las partidas guardadas, ajustes, controles, mods, packs de texturas HD y juegos importados.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/launcher_picker_btbr.jpg" alt="Nuevo launcher de Dragon Rage 1.2.2 con los 4 juegos incluyendo DBS: Budokai Tenkaichi BR" width="38%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/launcher_btbr_home.jpg" alt="Pantalla inicial dedicada para DBSBT: Versão Brasileira (MaxBound Studios Beta 5)" width="38%">
+</p>
+
+Necesitas tu propia imagen de disco (`.iso`) de cada juego:
+- **Budokai Tenkaichi 3**: disco americano, `SLUS-21678`.
+- **Budokai Tenkaichi 4**: mod de Team BT4, **Beta 14 Rev2**, en **inglés o español** (`SLUS-219.78`).
+- **Budokai Tenkaichi 2**: disco americano, `SLUS-21441`.
+- **DBS: Budokai Tenkaichi — Versão Brasileira**: mod de **MaxBound Studios**, **Beta 5** (`SLBR_220.78`).
+
+---
+
+## DBSBT: Versão Brasileira (Beta 5 — MaxBound Studios) — Motor Dedicado `libbtbr.so`
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/btbr_press_start.jpg" alt="Pantalla de título DBSBT Versão Brasileira Beta 5 completa a 60 FPS" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/btbr_charsel_new.jpg" alt="Nueva pantalla de selección de personajes en DBSBT Beta 5 a 60 FPS" width="49%">
+</p>
+
+- **Nuevo 4.º espacio oficial totalmente aislado (`BTBR`)**: se ejecuta en su propio proceso (`:btbr`), motor nativo dedicado (`libbtbr.so`, compilado con `-DDRAGONRAGE_BTBR=1`) y carpeta aislada (`btbr/` para ISO, memory card, texturas HD, mods y ajustes) — **cero impacto o regresiones en BT3, BT4 Online y BT2**.
+- **Soporte nativo de la arquitectura Beta 5 (`SLBR_220.78`)**: decodificador LCG `BETA5-PTINFO` (`BOOT/BETA5.BIN`), enrutamiento completo de los 5 archivos AFS (`PAK3BR0..4.AFS`), **253 espacios de personajes** (235 luchadores), hasta **10 trajes**, **134 escenarios**, **88 músicas ADX** y voces dobladas en portugués brasileño.
+- **Extractor de ISO y verificador oficial no bloqueante**: extrae `BOOT/` + `DATA/` automáticamente, reconoce la firma oficial Beta 5 (`SLBR_220.78`) y avisa si el usuario elige ISOs de BT2/BT3/BT4 sin bloquear jamás la importación.
+- **Corrección integral de pantallas, HUDs y vistas previas en Beta 5**:
+  - Pantalla de título (`Presiona START`) completa sin recortes (`TT_RES(1)` sub-pack de 4 fondos).
+  - Retratos corregidos en selección de personajes (Clásica, Nueva y BT3 Rebuild), HUD Sparking! ZERO, HUD BT3 Rebuild y Referencia de Personajes (`menu_h_b.c`).
+  - Vista previa 3D funcional para los **134 escenarios** (`view_a_d.c` mediante `Btbr_StageFile`).
+- **Corrección genérica para todos los Ultimates, transformaciones y objetos de escena de Beta 5**: remapeados los **44 objetos extra de BT3** (`0x0D1C..0x0D47` → `-0x622`, como el Puño del Dragón de Goku SSJ3, Shenlong y las Esferas del Dragón) + **15 nuevos objetos extra de Beta 5** (`0x0726..0x0734` y `0x3224..0x325E` en `btl_obj.c` / `battle_load.c`), eliminando errores de archivo no encontrado (`03355.bin`, `70003.bin`, etc.) en ataques definitivos y escenas especiales.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/btbr_story_ptbr.jpg" alt="Modo Historia Dragon Ball en DBSBT Beta 5 con Mesa Turnip a 60 FPS" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/btbr_battle_ssj3_poco.jpg" alt="Goku Super Saiyajin 3 en MAX POWER funcionando sin errores en Poco X6 Pro" width="49%">
+</p>
+
+## Decodificador de Vídeo MPEG-2 Completo (P-Frames)
+- **Introducción y final fluidos sin bloqueos**: implementado el decodificador completo de **P-frames ISO/IEC 13818-2** en `plat_mpeg2.c` (compensación de movimiento Frame + Field, DCT Frame + Field, tablas B-9/B-10 y doble buffer de referencia), corrigiendo los vídeos congelados en ISOs con P-frames como `ZS3BROP.PSS` / `ZS3BRED.PSS` (verificado frente a `ffmpeg` con **67,63 dB** de PSNR medio).
+
+## Controles Táctiles: Transformación (`R3`) y Cambio Automático en Pausa
+<p align="center">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/btbr_battle_poco_zfg4x.jpg" alt="Goku Super Saiyajin transformado con el botón táctil R3 a 105 FPS con ZeroFG 4x y FSR1" width="49%">
+  <img src="https://raw.githubusercontent.com/dfdx047/Tenkaichi3DecompAndroid/main/docs/images/1.2.2/btbr_pause_touch_dpad.jpg" alt="Menú de pausa cambiando automáticamente el diseño táctil a D-pad" width="49%">
+</p>
+
+- **Botón táctil `R3` (Transformación/Fusión) corregido**:
+  - Desbloqueadas todas las transformaciones y fusiones adicionales de Beta 5 en `BattleSide_IsCharaUsable()`.
+  - Reposicionado `R3` por defecto a `x = 0.935` (fuera de la zona de gesto atrás de Android 15/16/HyperOS), añadida exclusión de gestos del sistema (`systemGestureExclusionRects`) en los controles de borde y protección contra deslizamiento accidental.
+- **Cambio automático a diseño de Menú (D-pad) al pausar**: `nativePlayerTeamSize()` ahora detecta `BATTLE_FLAG_PAUSE_MENU` en tiempo real y el sondeo se redujo a `150 ms` (~300 ms para pasar a D-pad en pausa y volver a combate al reanudar).
+
+## Drivers Mesa Turnip (Adreno 610–830 / Android 15+) y Rendimiento en GPUs Básicas
+- **Corrección crítica de drivers Mesa Turnip (Gen6, Gen7 y Gen8 / Adreno 830)**: corregida la inicialización WSI de SDL3 en Android 15+ para cargar correctamente los drivers Turnip sin cierres ni retroceso al driver stock — verificado en **AYN Odin 3 (Adreno 830, Turnip Gen8 V41 — 60/120 FPS)** y **Xiaomi Mi A3 (Adreno 610, Turnip Mesa 26)** también en **BT3** y **BT4**.
+- **30 FPS estables en Adreno 610 (ej. Xiaomi Mi A3)**: el perfil automático para **Adreno 600–612** ahora elige **OpenGL ES 3.2 + 1x (`512×448`) + `dr_lite` + efectos pesados desactivados**, logrando **30,0 FPS (100%)** constantes en combate real.
+- **ZeroFG 4x + AMD FSR 1 + Snapdragon GSR + Cámara SZ + HUD Rebuild**: validados en **AYN Odin 3** (**120 FPS**) y **POCO X6 Pro 5G / Mali-G615** (**105–119 FPS** a 2x + ZeroFG 4x + FSR 1).
+
+---
+
 # Dragon Rage 1.2.1
 
 **Actualización enfocada en estabilidad Online, CrossPlay PC ↔ Android (BT3 y BT4 R5.2) y correcciones críticas posteriores a la 1.2.0.**

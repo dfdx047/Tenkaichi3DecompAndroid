@@ -30,7 +30,13 @@ void CharRef_ScissorOff(void);
 void CharRef_Term(void);
 void CharRef_Draw(void);
 
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_PortraitFile(int chara, int costume);
+#define CHARREF_IMAGE_FILE_FOR(chara) Btbr_PortraitFile((chara), 0)
+#else
 #define CHARREF_IMAGE_FILE DISC_RESOURCE(0x2F9, 0x71C)     /* file id of character 0's large picture */
+#define CHARREF_IMAGE_FILE_FOR(chara) ((chara) + CHARREF_IMAGE_FILE)
+#endif
 #define CHARREF_IMAGE_SIZE 0x16800
 
 #define CR_RES(n) \
@@ -115,7 +121,7 @@ void CharRef_Init(s32 section) {
     gCharRef->charaTbl = table;
     gCharRef->imageFile = Heap_Alloc(CHARREF_IMAGE_SIZE, 0x40, 0, 2);
     gCharRef->imageRes = Heap_Alloc(0x20800, 0x20, 0, 2);
-    File_LoadSync(CHARREF_IMAGE_FILE, gCharRef->imageFile, CHARREF_IMAGE_SIZE);
+    File_LoadSync(CHARREF_IMAGE_FILE_FOR(0), gCharRef->imageFile, CHARREF_IMAGE_SIZE);
     Sprite_Unpack(gCharRef->imageFile, gCharRef->imageRes, NULL);
     res = gCharRef->imageRes;
     Res_RelocateOffsets(&res, res, res);
@@ -853,7 +859,7 @@ void CharRef_UpdateImage(void) {
             e = e->next;
         }
         File_CancelRequests();
-        File_Request(e->chara + CHARREF_IMAGE_FILE, gCharRef->imageFile, CHARREF_IMAGE_SIZE);
+        File_Request(CHARREF_IMAGE_FILE_FOR(e->chara), gCharRef->imageFile, CHARREF_IMAGE_SIZE);
         gCharRef->loadState = CHARREF_LOAD_READ;
         break;
     case CHARREF_LOAD_READ:

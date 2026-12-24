@@ -457,19 +457,49 @@ BTBR_API int Btbr_MusicFile(int rawBgmId) {
     return flid;
 }
 
+/*
+ * Remaps legacy BT3 PZS3US1 file IDs (portraits, voices, scene/ultimate/dragon objects,
+ * and out-of-range legacy character file IDs) into Beta 5 PAK3BR1/3/4 IDs.
+ * Verified against BOOT/DBSP.BIN @ 0x003C02BC (-0x622) and PAK3BR1[1785..1843] (0x06FA..0x0734).
+ */
+static int btbr_remap_id(int id) {
+    if (id >= BTBR_PT3_BASE_ID) {
+        return id;
+    }
+    if (id >= 0x2F9 && id < 0x399) {
+        /* Legacy BT3 character portrait ID -> PAK3BR3 portrait slot */
+        return Btbr_PortraitFile(id - 0x2F9, 0);
+    }
+    if (id >= 0x735 && id < 0xBDA) {
+        /* Legacy BT3 character model/anim/combat ID beyond PAK3BR1 end (0x0734) */
+        int rel = id - 0x590;
+        int chara = rel / 10;
+        int sub = rel % 10;
+        if (sub < 4) return Btbr_ModelFile(chara, sub, 0);
+        if (sub < 8) return Btbr_ModelFile(chara, sub - 4, 1);
+        if (sub == 8) return Btbr_AnimationFile(chara, 0);
+        return Btbr_CombatFile(chara, 0);
+    }
+    if (id >= 0xBDA && id < 0xC7B) {
+        /* Legacy BT3 JP voice bank -> PT-BR voice bank in PAK3BR1[1624..1784] */
+        return Btbr_VoiceBankFile(id - 0xBDA, 0);
+    }
+    if (id >= 0xC7B && id < 0xD48) {
+        /* Legacy BT3 EN voice banks (0xC7B..0xD1B) and all 44 scene/ultimate/dragon/transform
+           extra models (0xD1C..0xD47, e.g. Dragon Fist 0xD1C, Shenlong 0xD3C, Dragon Balls 0xD46)
+           shifted by -0x622 into PAK3BR1[1624..1828] (0x0659..0x0725). */
+        return id - 0x622;
+    }
+    return id;
+}
+
 BTBR_API int Btbr_Partition(int id) {
+    id = btbr_remap_id(id);
     if (id >= BTBR_PT4_BASE_ID) {
         return 4;
     }
     if (id >= BTBR_PT3_BASE_ID) {
         return 3;
-    }
-    if (id >= 0x2F9 && id < 0x399) {
-        /* Legacy BT3 character portrait ID -> redirect to PAK3BR3 portrait slot */
-        int mapped = Btbr_PortraitFile(id - 0x2F9, 0);
-        if (mapped >= BTBR_PT4_BASE_ID) return 4;
-        if (mapped >= BTBR_PT3_BASE_ID) return 3;
-        return 1;
     }
     if (id <= 0) {
         return 0;
@@ -481,17 +511,12 @@ BTBR_API int Btbr_Partition(int id) {
 }
 
 BTBR_API int Btbr_FileIndex(int id) {
+    id = btbr_remap_id(id);
     if (id >= BTBR_PT4_BASE_ID) {
         return id - BTBR_PT4_BASE_ID;
     }
     if (id >= BTBR_PT3_BASE_ID) {
         return id - BTBR_PT3_BASE_ID;
-    }
-    if (id >= 0x2F9 && id < 0x399) {
-        int mapped = Btbr_PortraitFile(id - 0x2F9, 0);
-        if (mapped >= BTBR_PT4_BASE_ID) return mapped - BTBR_PT4_BASE_ID;
-        if (mapped >= BTBR_PT3_BASE_ID) return mapped - BTBR_PT3_BASE_ID;
-        return mapped > 0 ? mapped - 1 : 0;
     }
     if (id <= 0) {
         return 0;

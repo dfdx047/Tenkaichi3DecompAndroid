@@ -81,6 +81,7 @@ Automação implementada em `Renderer.kt` (`isWeakAdrenoPreferGl()`) + `GpuProfi
 | **Abertura `ZS3BROP.PSS` (P-frames corrigidos)** | Fluido **30/109–120 FPS** (ZeroFG 4x) | `poco_x6_pro/poco_06_battle_2x_zfg4x_fsr1.png` (captura de intro) + teste `ffmpeg` 67,63 dB |
 | **Pausar (`START`) -> Troca automática para D-pad -> Retomar** | **PASS** (~300 ms, `running=0 -> 1` no logcat) | `poco_x6_pro/poco_08_pause_switched_to_dpad.png`, `poco_09_resumed_fight_layout.png` |
 | **Transformação pelo `R3` touch (Goku Fim → Super Saiyajin)** | **PASS** (troca de modelo 3D + retrato HUD sem crash) | `poco_x6_pro/poco_11_before_r3.png` × `poco_12_after_r3_mid.png` |
+| **Correção genérica de objetos/ultimates/cenários 3D (Dragon Fist / 44+15 extras / 134 cenários)** | **PASS** (zero `file not found: 03355.bin` ou `70003.bin`, Goku SSJ3 + Chi-Chi Ultimate limpos) | `docs/images/1.2.2/btbr_battle_ssj3_poco.jpg` |
 
 ---
 
@@ -131,12 +132,13 @@ Testados no mesmo APK final (`DragonRage-btbr-beta5.apk`) no **AYN Odin 3** com 
 
 ---
 
-## 7. APK Final Validado e Commits Locais (`main` — sem `git push`)
+## 7. APK Final Validado e Commits (`main` — Dragon Rage 1.2.2)
 
-- **APK Final:** `APK/versao-jogavel/DragonRage-btbr-beta5.apk` (`359 MB`)
-- **SHA-256:** `648d725d82a47e6bd76a688e6f251928bb9a53946dd28edb692e99738a78a613`
+- **APK Final (Release otimizado & assinado):** `APK/versao-jogavel/DragonRage-1.2.2.apk` (`287 MB`)
+- **SHA-256:** `0f9526bf15430c9041e4970889e0b2e9843db9c6baf4ebf80bbe0e20c80ba281`
+- **Assinatura:** idêntica à `1.2.1` (`10db404f3450f5ff3e073e7926857381b372bd2efd380dc9e75bc9a9232f2757`) — instala por cima sem perda de dados.
 
-### Commits Locais na Branch `main`
+### Commits na Branch `main`
 1. `6b55d7ab` — `Launcher: add 4th official slot DBSBT: Versão Brasileira (BTBR) with isolated paths, trilingual UI and non-blocking ISO verifier`
 2. `13006964` — `Tools: add automated PS2 ELF + AFS binary audit & MIPS hook/code-cave diff script (btbr_elf_diff.py)`
 3. `842fc7f9` — `Native: add isolated libbtbr.so engine target (-DDRAGONRAGE_BTBR=1), btbr_patches module and :btbr loader routing`
@@ -145,4 +147,5 @@ Testados no mesmo APK final (`DragonRage-btbr-beta5.apk`) no **AYN Odin 3** com 
 6. `6e42617e` — `Launcher: update BTBR ISO extractor (BOOT/) and official Beta 5 SLBR_220.78 verifier`
 7. `0a4ff81b` — `fix(btbr,turnip,perf): fix Turnip SDL3+Android15 WSI, Beta 5 portraits/viewer/title/HUD, Adreno 610 30 FPS`
 8. `e937207e` — `docs(btbr): add consolidated BTBR_BETA5_STATUS.md report and update PENDENCIAS_HOOKS.md`
-9. *(commit atual)* — `fix(btbr,mpeg2,touch): add MPEG-2 P-frame decoding, fix BTBR R3 transform & touch pause layout switch (verified on Poco X6 Pro)`
+9. `994ab975` — `fix(btbr,mpeg2,touch): add MPEG-2 P-frame decoding, fix BTBR R3 transform & touch pause layout switch (verified on Poco X6 Pro)`
+10. *(release 1.2.2)* — `release(1.2.2): fix Beta 5 scene/ultimate/stage/charref IDs, add trilingual changelog & showcase screenshots`
