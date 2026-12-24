@@ -76,11 +76,16 @@ except ImportError:
     pass
 import ptr32  # noqa: E402
 
-OUT = ROOT / "port/build/android"
+IS_BTBR = (os.environ.get("BT3_TARGET", "").lower() == "btbr") or ("--target=btbr" in sys.argv) or (
+    "--target" in sys.argv and sys.argv.index("--target") + 1 < len(sys.argv) and sys.argv[sys.argv.index("--target") + 1].lower() == "btbr"
+)
+BTBR_FLAGS = ["-DDRAGONRAGE_BTBR=1"] if IS_BTBR else []
+
+OUT = ROOT / ("port/build/android-btbr" if IS_BTBR else "port/build/android")
 OBJ = OUT / "obj"
 DATA = OUT / "obj_data"
 GEN = OUT / "gen"
-EXE = OUT / "libbt3.so"
+EXE = OUT / ("libbtbr.so" if IS_BTBR else "libbt3.so")
 BASE = int(os.environ.get("BT3_ANDROID_BASE", "0x03000000"), 0)  # below an app's Java heap (0x12C00000 up): plat_mem.c
 
 CLANG = str(LLVM / "bin/clang")
@@ -90,7 +95,7 @@ SOFT = ["-mabi=aapcs-soft", "-mgeneral-regs-only"]
 # the game's code: the flags of undefined.py's CC, for this target
 GAME = [CLANG] + TARGET + ["-std=gnu89", "-c", "-O2", "-g1", "-fno-strict-aliasing", "-ffp-contract=off", "-fcommon", "-w",
                            "-fPIE", "-fno-stack-protector", "-fno-builtin", "-fms-extensions", "-Wno-error=return-mismatch"] + SOFT + \
-       ["-include", "port_libm.h", "-Iinclude", "-Iport/include", "-include", "port_compat.h"]
+       BTBR_FLAGS + ["-include", "port_libm.h", "-Iinclude", "-Iport/include", "-include", "port_compat.h"]
 
 
 def run(cmd, **kw):
@@ -149,7 +154,7 @@ def newlib_source(f):
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 
-HARD = [CLANG] + TARGET + ["-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-DBT3_ANDROID=1"]
+HARD = [CLANG] + TARGET + ["-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-DBT3_ANDROID=1"] + BTBR_FLAGS
 
 
 def port_source(f):
@@ -157,7 +162,7 @@ def port_source(f):
     names = ["-include", "vu0_names.h", "-DREF_VU0_EXTERN_ARITH"] if f.parent.name == "port" and f.parent.parent.name == "src" else []
     hard = f.name in ("plat_libm.c", "plat_fastvec.c")
     cmd = [CLANG] + TARGET + ["-std=gnu99", "-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-builtin", "-w",
-                              "-fms-extensions", "-DBT3_ANDROID=1", "-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
+                              "-fms-extensions", "-DBT3_ANDROID=1"] + BTBR_FLAGS + ["-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
     if not hard:
         cmd += SOFT + ["-DSF_FAST_CALLS", "-include", "math.h", "-include", "stdlib.h", "-include", "port_libm.h"]
     cmd += names
@@ -256,7 +261,8 @@ def compile_all():
     jobs = []
     jobs += [(game_source, f) for f in portsrc.sources()]
     jobs += [(newlib_source, f) for f in sorted((ROOT / "port/third_party/newlib_libm").glob("*.c"))]
-    jobs += [(port_source, f) for f in [ROOT / "src/port/vu0_a.c", ROOT / "src/port/vu0_b.c"] + sorted((ROOT / "port/src").glob("*.c"))]
+    port_c = [f for f in sorted((ROOT / "port/src").glob("*.c")) if IS_BTBR or f.name != "btbr_patches.c"]
+    jobs += [(port_source, f) for f in [ROOT / "src/port/vu0_a.c", ROOT / "src/port/vu0_b.c"] + port_c]
     jobs += [(gs_source, f) for f in sorted((ROOT / "port/src/gs").glob("*.c"))]
     jobs += [(cxx_source, f) for f in sorted((ROOT / "port/third_party/imgui").glob("*.cpp")) + sorted((ROOT / "port/src/gs").glob("*.cpp"))]
     jobs += [(astc_source, f) for f in sorted((ROOT / "port/third_party/astcenc").glob("*.cpp"))]
@@ -346,7 +352,7 @@ def link():
     state_list(EXE)  # (from this link's map, before the second link writes its own)
     # the same program linked RELOC_DELTA higher: the words that differ by exactly that are the program's own
     # addresses, which the loader moves when the program cannot be loaded at BASE (relocations())
-    alt = OUT / "libbt3.alt.so"
+    alt = OUT / ("libbtbr.alt.so" if IS_BTBR else "libbt3.alt.so")
     r = run(link_cmd(objs, [str(stub_o)] if need else [], out=alt, base=BASE + RELOC_DELTA))
     if r.returncode:
         print("second link FAILED", r.stderr[-600:])
@@ -616,6 +622,32 @@ def install():
     ndk = os.environ.get("ANDROID_NDK_HOME") or os.environ.get("ANDROID_NDK_LATEST_HOME") or ""
     strip = next((str(p) for p in [LLVM / "bin/llvm-strip", pathlib.Path(ndk) / "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"]
                   if ndk or p == LLVM / "bin/llvm-strip" if p.exists()), None)
+    if IS_BTBR:
+        # Isolated BTBR install: never overwrite libbt3.so or BT3's assets/libbt3.so.*
+        shutil.copy(EXE, jni / EXE.name)
+        if (OUT / "libmain.so").exists():
+            shutil.copy(OUT / "libmain.so", jni / "libmain.so")
+            if strip:
+                run([strip, "--strip-debug", str(jni / "libmain.so")])
+        btbr_assets = APP / "assets/btbr"
+        btbr_assets.mkdir(parents=True, exist_ok=True)
+        if pathlib.Path(str(EXE) + ".dat").exists():
+            shutil.copy(str(EXE) + ".dat", btbr_assets / "libbt3.so.dat")
+        if pathlib.Path(str(EXE) + ".rel").exists():
+            shutil.copy(str(EXE) + ".rel", btbr_assets / "libbt3.so.rel")
+        if pathlib.Path(str(EXE) + ".mem").exists():
+            shutil.copy(str(EXE) + ".mem", btbr_assets / "libbt3.so.mem")
+        eng = btbr_assets / "engine"
+        if eng.exists():
+            shutil.rmtree(eng)
+        shutil.copytree(ROOT / "port/third_party/fonts", eng / "fonts", ignore=shutil.ignore_patterns("*.txt", "LICENSE*", "OFL*"))
+        shutil.copytree(ROOT / "port/tbo/ui", eng / "tbo/ui", ignore=shutil.ignore_patterns("*.md"))
+        if (ROOT / "port/examples/mods").exists():
+            shutil.copytree(ROOT / "port/examples/mods", eng / "mods", ignore=shutil.ignore_patterns("*.md"))
+        if (ROOT / "port/translations").exists():
+            shutil.copytree(ROOT / "port/translations", eng / "translations")
+        print("installed BTBR engine into", (jni / EXE.name).relative_to(ROOT), "and", btbr_assets.relative_to(ROOT))
+        return True
     for f in [EXE, OUT / "libmain.so", SDL3 / "lib/libSDL3.so"] + [OUT / f"lib{h}.so" for h in ADRENO_HOOKS]:
         shutil.copy(f, jni / f.name)
         if f != EXE and strip:  # the debug sections out of the others (SDL3 alone is 12 MB with them); the engine keeps its own
@@ -728,7 +760,19 @@ def install():
 
 
 def main():
-    args = sys.argv[1:] or ["compile", "link", "loader", "install"]
+    raw_args = []
+    skip_next = False
+    for a in sys.argv[1:]:
+        if skip_next:
+            skip_next = False
+            continue
+        if a == "--target":
+            skip_next = True
+            continue
+        if a.startswith("--target="):
+            continue
+        raw_args.append(a)
+    args = raw_args or ["compile", "link", "loader", "install"]
     ok = True
     if "compile" in args:
         ok = compile_all()

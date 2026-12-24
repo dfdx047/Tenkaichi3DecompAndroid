@@ -16,6 +16,9 @@
 #include "plat_songs.h"
 #include "port_addr.h"
 #include "gs/tag_net.h"
+#ifdef DRAGONRAGE_BTBR
+#include "btbr_patches.h"
+#endif
 
 extern void Battle_ClearWork(void);
 extern int BattleReplay_Load(void *buf, int size);
@@ -125,6 +128,10 @@ extern void Port_NetRules(int *type, int *dp, int *time); /* gs/net.c */
 
 int __wrap_Progress_Main(int arg) {
     const char *path;
+#ifdef DRAGONRAGE_BTBR
+    Btbr_Init();
+    Btbr_HookMenuDragon(arg, (void *)(uintptr_t)gProgress);
+#endif
     PortStages_Init();
     PortSongs_Init();
     {

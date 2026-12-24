@@ -171,9 +171,11 @@ static void log_low_maps(void) {
     fclose(fp);
 }
 
-/* Which engine this process starts: the BT4 card's process (":bt4", Bt4Activity) runs BT4decomp,
-   libbt4dec.so; every other one Budokai Tenkaichi 3's libbt3.so. Read from /proc/self/cmdline, as the constructor
-   below runs before the activity hands over any argument. */
+/* Which engine this process starts:
+   - ":bt4"  (Bt4Activity)  -> libbt4dec.so (BT4decomp)
+   - ":btbr" (BtbrActivity) -> libbtbr.so   (DBSBT: Versão Brasileira — isolated engine)
+   - every other (":game")  -> libbt3.so    (Budokai Tenkaichi 3)
+   Read from /proc/self/cmdline, as the constructor below runs before the activity hands over any argument. */
 static const char *engine_library(void) {
     static char name[32];
     if (name[0] == '\0') {
@@ -183,7 +185,13 @@ static const char *engine_library(void) {
         if (fp != NULL) fclose(fp);
         cmd[n] = '\0';
         n = strlen(cmd);
-        snprintf(name, sizeof(name), "%s", n >= 4 && strcmp(cmd + n - 4, ":bt4") == 0 ? "libbt4dec.so" : "libbt3.so");
+        if (n >= 4 && strcmp(cmd + n - 4, ":bt4") == 0) {
+            snprintf(name, sizeof(name), "libbt4dec.so");
+        } else if (n >= 5 && strcmp(cmd + n - 5, ":btbr") == 0) {
+            snprintf(name, sizeof(name), "libbtbr.so");
+        } else {
+            snprintf(name, sizeof(name), "libbt3.so");
+        }
     }
     return name;
 }

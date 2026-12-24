@@ -99,6 +99,7 @@ android {
         jniLibs {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libbt3.so"
+            keepDebugSymbols += "**/libbtbr.so"
         }
     }
 }

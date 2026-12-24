@@ -20,6 +20,9 @@
 #define PORT_LP64 0
 #endif
 #include "port_addr.h"
+#ifdef DRAGONRAGE_BTBR
+#include "btbr_patches.h"
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -392,6 +395,9 @@ PORT_HOST static char **sArgv = NULL;
 static void *game_thread(void *arg) {
     (void)arg;
     sGameStackTop = (uint8_t *)__builtin_frame_address(0);
+#ifdef DRAGONRAGE_BTBR
+    Btbr_Init();
+#endif
     sResult = __real_main(sArgc, sArgv);
     return NULL;
 }
