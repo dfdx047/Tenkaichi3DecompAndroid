@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DBSBT: Versão Brasileira (MaxBound Studios — Beta 5) -->
+    <string name="btbr_title">DBSBT: Versão Brasileira</string>
+    <string name="btbr_short_title">VERSÃO BR</string>
+    <string name="btbr_welcome_line1">DBS: BUDOKAI</string>
+    <string name="btbr_welcome_line2">TENKAICHI</string>
+    <string name="btbr_welcome_badge">VERSÃO BR</string>
+    <string name="btbr_tagline">DBSBT: Versão Brasileira · MaxBound Studios</string>
+    <string name="btbr_engine_included">Engine nativa isolada (libbtbr.so) pronta para a Beta 5</string>
+    <string name="btbr_engine_missing">A engine libbtbr.so não está empacotada neste APK.</string>
+    <string name="btbr_game_data_intro">Escolha a ISO de PS2 do Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5). Os arquivos extraídos, saves, configurações, texturas e mods ficam isolados em btbr/ e nunca interferem em BT2, BT3 ou BT4.</string>
+    <string name="btbr_data_ok">DBSBT: Versão Brasileira pronto · %1$d arquivos · %2$s</string>
+    <string name="btbr_credits_title">MaxBound Studios · Versão Brasileira</string>
+    <string name="btbr_credits_body">Slot oficial isolado para Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5) da MaxBound Studios. Utiliza engine dedicada (libbtbr.so) e pastas próprias em btbr/ para ISO, memory card, texturas HD, mods e configurações.</string>
+    <string name="btbr_credits_badge">MAXBOUND STUDIOS · BETA 5</string>
+    <string name="btbr_credits_settings">Projeto criado pela MaxBound Studios (DBSBT: Versão Brasileira). Engine nativa isolada (libbtbr.so) e diretório de dados próprio (btbr/) no Dragon Rage.</string>
+    <string name="btbr_iso_open_err_title">Não foi possível abrir o arquivo</string>
+    <string name="btbr_iso_open_err_detail">O Android não liberou acesso de leitura para \"%1$s\".</string>
+    <string name="btbr_iso_not_ps2_title">Arquivo não reconhecido como ISO PS2</string>
+    <string name="btbr_iso_not_ps2_detail">%1$s\n\nArquivo: %2$s (%3$s)</string>
+    <string name="btbr_iso_wrong_bt2_title">ISO padrão do BT2 detectada</string>
+    <string name="btbr_iso_wrong_bt2_detail">Esta ISO parece ser Budokai Tenkaichi 2 (%1$s), e não o DBSBT: Versão Brasileira.\nUse a aba do BT2 na launcher ou clique em continuar mesmo assim para testar uma ISO customizada.\n\nArquivo: \"%2$s\" (%3$s)</string>
+    <string name="btbr_iso_wrong_bt3_title">ISO padrão do BT3 USA detectada</string>
+    <string name="btbr_iso_wrong_bt3_detail">Esta parece ser a ISO original não modificada do Budokai Tenkaichi 3 USA (%1$s + BIN/DBZP.BIN padrão).\nUse o slot do BT3 para o jogo original ou selecione a ISO da Beta 5 da MaxBound Studios. Você ainda pode continuar mesmo assim para testes.</string>
+    <string name="btbr_iso_wrong_bt4_title">ISO padrão do BT4 Beta 14 Rev2 detectada</string>
+    <string name="btbr_iso_wrong_bt4_detail">Esta parece ser a ISO padrão do BT4 Beta 14 Rev2 do Team BT4 (%1$s + BIN/DBZ4.BIN padrão).\nUse o slot do BT4 para o BT4 ou selecione a ISO da Beta 5 da MaxBound Studios. Você ainda pode continuar mesmo assim para testes.</string>
+    <string name="btbr_iso_truncated_title">ISO truncada / download incompleto</string>
+    <string name="btbr_iso_truncated_detail">Os arquivos internos do disco chegam a %1$s, mas \"%2$s\" termina em %3$s.\nRecomendamos baixar novamente a ISO da Beta 5 ou continuar mesmo assim por sua conta e risco.</string>
+    <string name="btbr_iso_missing_dbz_title">Estrutura AFS/DBZ não reconhecida</string>
+    <string name="btbr_iso_missing_dbz_detail">Cabeçalho PS2 detectado (ELF: %1$s), mas nenhum pacote AFS/DBZ esperado (DBZP.BIN, DBZ4.BIN ou .AFS) foi encontrado em \"%2$s\" (%3$s).\nVocê ainda pode continuar mesmo assim se for uma versão experimental.</string>
+    <string name="btbr_iso_ok">ISO DBSBT: Versão Brasileira verificada · ELF %1$s · %2$d AFS · %3$s</string>
+    <string name="btbr_err_no_ps2_files">Esta ISO não contém arquivos PS2 (ELF, BIN/ ou DATA/) para extrair no DBSBT: Versão Brasileira.</string>
+    <string name="btbr_select_style_text">Estilo da tela de seleção de personagens do DBSBT: Versão Brasileira (salvo de forma isolada em btbr/).</string>
+    <string name="welcome_bt3_line1">BUDOKAI</string>
+    <string name="welcome_bt3_line2">TENKAICHI</string>
+    <string name="welcome_last_played">Último</string>
+    <string name="welcome_select_game">SELECIONAR &gt;</string>
+    <string name="welcome_rare_intro">Abertura rara</string>
+    <string name="welcome_input_touch">Toque</string>
+    <string name="welcome_input_pad">Controle</string>
+    <string name="welcome_hint_choose">Escolher</string>
+    <string name="welcome_hint_enter">Entrar</string>
+    <string name="welcome_hint_switch">Alternar</string>
+</resources>

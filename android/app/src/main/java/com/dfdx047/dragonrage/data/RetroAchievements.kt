@@ -293,6 +293,7 @@ class RetroAchievements private constructor(private val appContext: Context) {
             Game.BT2 -> 20905 // Dragon Ball Z: Budokai Tenkaichi 2 (PS2)
             Game.BT3 -> 20911 // Dragon Ball Z: Budokai Tenkaichi 3 (PS2)
             Game.BT4 -> 20911 // Budokai Tenkaichi 4 (BT3-compatible set)
+            Game.BTBR -> 20911 // DBSBT: Versão Brasileira (BT3-compatible set)
         }
 
         private val Game.shortTitle: String
@@ -300,6 +301,7 @@ class RetroAchievements private constructor(private val appContext: Context) {
                 Game.BT2 -> "BT2"
                 Game.BT3 -> "BT3"
                 Game.BT4 -> "BT4"
+                Game.BTBR -> "BTBR"
             }
 
         /** Plays a crisp, bright 3-note golden unlock chime (C6 -> E6 -> G6) via AudioTrack on a daemon thread. */
@@ -378,6 +380,13 @@ class RetroAchievements private constructor(private val appContext: Context) {
                 Achievement(404, "Torneio do Poder", "Vença um confronto completo na arena do Torneio.", 25),
                 Achievement(405, "Visual HD Remasterizado", "Ative texturas HD ou modo BT3 Rebuild no BT4.", 10),
                 Achievement(406, "Desafiante Online BT4", "Participe de uma partida online em Budokai Tenkaichi 4.", 25),
+            )
+            Game.BTBR -> listOf(
+                Achievement(501, "Estreia na Versão Brasileira", "Inicie DBSBT: Versão Brasileira (MaxBound Studios) no DragonRage.", 5),
+                Achievement(502, "Dublagem Lendária", "Dispute uma luta completa na edição brasileira Beta 5.", 10),
+                Achievement(503, "Elenco Expandido", "Explore os novos personagens e trajes exclusivos da Versão Brasileira.", 15),
+                Achievement(504, "Choque de Poderes", "Vença um Beam Struggle com máxima energia na Beta 5.", 15),
+                Achievement(505, "Esferas do Dragão BR", "Desbloqueie recompensas com os dragões na edição brasileira.", 20),
             )
         }
     }

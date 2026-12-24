@@ -9,13 +9,16 @@ package com.dfdx047.dragonrage.data
  *  - BT2: Budokai Tenkaichi 2 (USA, SLUS-21441), BT2-Recomp (libbt2.so, imported by the player or packaged). It keeps
  *    to bt2/ under the app's folder (GamePaths.bt2Root) and its own pages, view model and process (Bt2GameActivity):
  *    nothing set there reaches BT3 or BT4. [folder] is empty because that bt2/ is not a root of the AppViewModel kind.
+ *  - BTBR: Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (MaxBound Studios, Beta 5), using its own isolated
+ *    native engine (libbtbr.so), process (":btbr", BtbrActivity) and data folder (btbr/).
  *
  * [serial] is the disc's code; [library] the engine library's name (libNAME.so).
  */
 enum class Game(val id: String, val folder: String, val engine: String, val serial: String, val library: String) {
     BT3("bt3", "", "bt3", "SLUS-21678", "bt3"),
     BT4("bt4", "bt4", "bt4dec", "SLUS-219.78", "bt4dec"), // (BT4decomp, libbt4dec.so; loader.c picks it in the :bt4 process)
-    BT2("bt2", "", "bt2", "SLUS-21441", "bt2");
+    BT2("bt2", "", "bt2", "SLUS-21441", "bt2"),
+    BTBR("btbr", "btbr", "btbr", "DBSBT-BR-B5", "btbr");
 
     companion object {
         fun of(id: String?): Game = entries.firstOrNull { it.id == id } ?: BT3

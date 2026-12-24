@@ -367,6 +367,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun checkOnline() {
+        if (game == Game.BTBR) return // DBSBT: Versão Brasileira is offline/isolated; never touch BT3/BT4 online services
         _online.value = OnlineState.Checking
         val mode = _settings.value[OnlineStatus.MODE] ?: 0
         viewModelScope.launch {
@@ -1076,10 +1077,26 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         when {
             _install.value !is InstallState.Installed -> say(str(R.string.msg_install_first))
             !engineAvailable -> say(str(R.string.msg_no_engine))
-            else -> diary.info("game", "started (renderer ${_settings.value[EngineSettings.RENDERER] ?: 0}" + (if (game == Game.BT4) ", BT4decomp" else "") + ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})").let { getApplication<android.app.Application>().startActivity(
-                android.content.Intent(getApplication(), if (game == Game.BT4) com.dfdx047.dragonrage.engine.Bt4Activity::class.java else com.dfdx047.dragonrage.engine.GameActivity::class.java)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            ) }
+            else -> diary.info(
+                "game",
+                "started (renderer ${_settings.value[EngineSettings.RENDERER] ?: 0}" +
+                    when (game) {
+                        Game.BT4 -> ", BT4decomp"
+                        Game.BTBR -> ", BTBR (libbtbr.so)"
+                        else -> ""
+                    } +
+                    ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})",
+            ).let {
+                val targetActivity = when (game) {
+                    Game.BT4 -> com.dfdx047.dragonrage.engine.Bt4Activity::class.java
+                    Game.BTBR -> com.dfdx047.dragonrage.engine.BtbrActivity::class.java
+                    else -> com.dfdx047.dragonrage.engine.GameActivity::class.java
+                }
+                getApplication<android.app.Application>().startActivity(
+                    android.content.Intent(getApplication(), targetActivity)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
         }
     }
 

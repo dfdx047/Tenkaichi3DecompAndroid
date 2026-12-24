@@ -265,11 +265,13 @@ internal fun <T> OverlaySideDrawer(
     val gameBadge = when (game) {
         Game.BT4 -> "BT4"
         Game.BT2 -> "BT2"
+        Game.BTBR -> "BT-BR"
         else -> "BT3"
     }
     val gameTitle = when (game) {
         Game.BT4 -> "TENKAICHI 4"
         Game.BT2 -> "TENKAICHI 2"
+        Game.BTBR -> "VERSÃO BRASILEIRA"
         else -> "DRAGON RAGE"
     }
 

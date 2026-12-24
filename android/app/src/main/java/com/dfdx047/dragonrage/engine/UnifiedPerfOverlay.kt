@@ -465,6 +465,16 @@ class UnifiedPerfOverlay(
                     warnColor = Color.rgb(255, 214, 90),
                     badColor = Color.rgb(255, 110, 100),
                 )
+                Game.BTBR -> Palette(
+                    bgColor = Color.argb(208, 6, 17, 22),
+                    borderColor = Color.argb(175, 44, 230, 142),
+                    borderDragColor = Color.rgb(255, 216, 77),
+                    accentColor = Color.rgb(44, 230, 142),
+                    labelColor = Color.rgb(255, 216, 77),
+                    textColor = Color.rgb(236, 252, 244),
+                    warnColor = Color.rgb(255, 214, 90),
+                    badColor = Color.rgb(255, 110, 100),
+                )
             }
         }
         return when (game) {
@@ -495,6 +505,16 @@ class UnifiedPerfOverlay(
                 accentColor = Color.rgb(198, 92, 0),
                 labelColor = Color.rgb(138, 72, 0),
                 textColor = Color.rgb(34, 24, 16),
+                warnColor = Color.rgb(185, 115, 0),
+                badColor = Color.rgb(198, 40, 40),
+            )
+            Game.BTBR -> Palette(
+                bgColor = Color.argb(226, 243, 251, 247),
+                borderColor = Color.argb(190, 0, 109, 59),
+                borderDragColor = Color.rgb(140, 105, 0),
+                accentColor = Color.rgb(0, 109, 59),
+                labelColor = Color.rgb(140, 105, 0),
+                textColor = Color.rgb(14, 34, 24),
                 warnColor = Color.rgb(185, 115, 0),
                 badColor = Color.rgb(198, 40, 40),
             )

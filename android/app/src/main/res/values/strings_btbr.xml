@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DBSBT: Versão Brasileira (MaxBound Studios — Beta 5) -->
+    <string name="btbr_title">DBSBT: Brazilian Edition</string>
+    <string name="btbr_short_title">VERSÃO BR</string>
+    <string name="btbr_welcome_line1">DBS: BUDOKAI</string>
+    <string name="btbr_welcome_line2">TENKAICHI</string>
+    <string name="btbr_welcome_badge">BR EDITION</string>
+    <string name="btbr_tagline">DBSBT: Brazilian Edition · MaxBound Studios</string>
+    <string name="btbr_engine_included">Isolated native engine (libbtbr.so) ready for Beta 5</string>
+    <string name="btbr_engine_missing">Engine libbtbr.so is not packaged in this build.</string>
+    <string name="btbr_game_data_intro">Pick the Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5) PS2 ISO. Its unpacked files, saves, settings, textures and mods stay isolated in btbr/ and never touch BT2, BT3 or BT4.</string>
+    <string name="btbr_data_ok">DBSBT: Versão Brasileira ready · %1$d files · %2$s</string>
+    <string name="btbr_credits_title">MaxBound Studios · Versão Brasileira</string>
+    <string name="btbr_credits_body">Official isolated slot for Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5) by MaxBound Studios. Uses its own engine (libbtbr.so) and dedicated btbr/ folders for ISO data, memory card saves, HD textures, mods and settings.</string>
+    <string name="btbr_credits_badge">MAXBOUND STUDIOS · BETA 5</string>
+    <string name="btbr_credits_settings">Mod project by MaxBound Studios (DBSBT: Versão Brasileira). Isolated native engine (libbtbr.so) and data directory (btbr/) in Dragon Rage.</string>
+    <string name="btbr_iso_open_err_title">Could not open file</string>
+    <string name="btbr_iso_open_err_detail">Android did not grant read access to \"%1$s\".</string>
+    <string name="btbr_iso_not_ps2_title">File not recognized as PS2 ISO</string>
+    <string name="btbr_iso_not_ps2_detail">%1$s\n\nFile: %2$s (%3$s)</string>
+    <string name="btbr_iso_wrong_bt2_title">Standard BT2 ISO detected</string>
+    <string name="btbr_iso_wrong_bt2_detail">This ISO looks like Budokai Tenkaichi 2 (%1$s), not DBSBT: Versão Brasileira.\nUse the BT2 slot in the launcher, or continue anyway if you want to test a custom image.\n\nFile: \"%2$s\" (%3$s)</string>
+    <string name="btbr_iso_wrong_bt3_title">Standard BT3 USA ISO detected</string>
+    <string name="btbr_iso_wrong_bt3_detail">This looks like an unmodified Budokai Tenkaichi 3 USA ISO (%1$s + stock BIN/DBZP.BIN).\nUse the BT3 slot for the original game, or pick the MaxBound Studios Beta 5 ISO. You can still continue anyway to test.</string>
+    <string name="btbr_iso_wrong_bt4_title">Standard BT4 Beta 14 Rev2 ISO detected</string>
+    <string name="btbr_iso_wrong_bt4_detail">This looks like Team BT4\'s standard Beta 14 Rev2 ISO (%1$s + stock BIN/DBZ4.BIN).\nUse the BT4 slot for BT4, or pick the MaxBound Studios Beta 5 ISO. You can still continue anyway to test.</string>
+    <string name="btbr_iso_truncated_title">Truncated ISO / incomplete download</string>
+    <string name="btbr_iso_truncated_detail">Internal disc files reach %1$s, but \"%2$s\" ends at %3$s.\nPlease re-download the Beta 5 ISO or continue anyway at your own risk.</string>
+    <string name="btbr_iso_missing_dbz_title">Unrecognized DBZ/AFS layout</string>
+    <string name="btbr_iso_missing_dbz_detail">PS2 header found (ELF: %1$s), but no standard AFS/DBZ packages (DBZP.BIN, DBZ4.BIN or .AFS) were detected in \"%2$s\" (%3$s).\nYou can still continue anyway if this is an experimental build.</string>
+    <string name="btbr_iso_ok">DBSBT: Versão Brasileira ISO verified · ELF %1$s · %2$d AFS · %3$s</string>
+    <string name="btbr_err_no_ps2_files">This ISO has no PS2 game files (ELF, BIN/ or DATA/) to extract for DBSBT: Versão Brasileira.</string>
+    <string name="btbr_select_style_text">Character select style for DBSBT: Versão Brasileira (saved independently in btbr/).</string>
+    <string name="welcome_bt3_line1">BUDOKAI</string>
+    <string name="welcome_bt3_line2">TENKAICHI</string>
+    <string name="welcome_last_played">Last played</string>
+    <string name="welcome_select_game">SELECT &gt;</string>
+    <string name="welcome_rare_intro">Rare intro</string>
+    <string name="welcome_input_touch">Touch</string>
+    <string name="welcome_input_pad">Pad</string>
+    <string name="welcome_hint_choose">Choose</string>
+    <string name="welcome_hint_enter">Enter</string>
+    <string name="welcome_hint_switch">Switch</string>
+</resources>

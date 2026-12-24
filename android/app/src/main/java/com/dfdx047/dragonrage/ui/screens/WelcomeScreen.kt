@@ -95,9 +95,10 @@ import kotlin.random.Random
 private data class WelcomeEntry(
     val game: Game,
     val number: String,
-    val badgeEn: String,
-    val badgePt: String,
-    val badgeEs: String,
+    val line1Res: Int,
+    val line2Res: Int,
+    val badgeRes: Int,
+    val subtitle: String? = null,
     val code: String,
     val artRes: Int,
     val accent: Color,
@@ -111,7 +112,9 @@ private val ENTRIES = listOf(
     WelcomeEntry(
         game = Game.BT3,
         number = "3",
-        badgeEn = "ORIGINAL", badgePt = "ORIGINAL", badgeEs = "ORIGINAL",
+        line1Res = R.string.welcome_bt3_line1,
+        line2Res = R.string.welcome_bt3_line2,
+        badgeRes = 0, // uses ORIGINAL
         code = "SLUS-21678",
         artRes = R.drawable.welcome_art_bt3,
         accent = Color(0xFFFFB22E),
@@ -123,7 +126,9 @@ private val ENTRIES = listOf(
     WelcomeEntry(
         game = Game.BT4,
         number = "4",
-        badgeEn = "MODDED", badgePt = "MODIFICADO", badgeEs = "MODIFICADO",
+        line1Res = R.string.welcome_bt3_line1,
+        line2Res = R.string.welcome_bt3_line2,
+        badgeRes = 0, // uses MODDED
         code = "BETA 14 REV2",
         artRes = R.drawable.welcome_art_bt4,
         accent = Color(0xFF4FD5FF),
@@ -135,7 +140,9 @@ private val ENTRIES = listOf(
     WelcomeEntry(
         game = Game.BT2,
         number = "2",
-        badgeEn = "CLASSIC", badgePt = "CLÁSSICO", badgeEs = "CLÁSICO",
+        line1Res = R.string.welcome_bt3_line1,
+        line2Res = R.string.welcome_bt3_line2,
+        badgeRes = 0, // uses CLASSIC
         code = "SLUS-21441",
         artRes = R.drawable.welcome_art_bt2,
         accent = Color(0xFF42E67B),
@@ -143,6 +150,21 @@ private val ENTRIES = listOf(
         stars = 2,
         biasX = -0.45f,
         biasY = -0.10f,
+    ),
+    WelcomeEntry(
+        game = Game.BTBR,
+        number = "BR",
+        line1Res = R.string.btbr_welcome_line1,
+        line2Res = R.string.btbr_welcome_line2,
+        badgeRes = R.string.btbr_welcome_badge,
+        subtitle = "MAXBOUND",
+        code = "BETA 5",
+        artRes = R.drawable.welcome_art_btbr,
+        accent = Color(0xFFFFD84D),
+        glow = Color(0xFF1CC978),
+        stars = 5,
+        biasX = 0.0f,
+        biasY = -0.25f,
     ),
 )
 
@@ -258,23 +280,28 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
     val lp = launchProgress.value
     val uiFade = (1f - lp * 2.4f).coerceIn(0f, 1f)
 
-    // Smoothly animate interactive weights for the 3 panels (V3 interactive expansion!)
+    // Smoothly animate interactive weights for all 4 panels (V3 interactive expansion: 0.34 focused + 3 * 0.22 = 1.00)
     val w0 by animateFloatAsState(
-        targetValue = if (focusedIdx == 0) 0.42f else 0.29f,
+        targetValue = if (focusedIdx == 0) 0.34f else 0.22f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "w0",
     )
     val w1 by animateFloatAsState(
-        targetValue = if (focusedIdx == 1) 0.42f else 0.29f,
+        targetValue = if (focusedIdx == 1) 0.34f else 0.22f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "w1",
     )
     val w2 by animateFloatAsState(
-        targetValue = if (focusedIdx == 2) 0.42f else 0.29f,
+        targetValue = if (focusedIdx == 2) 0.34f else 0.22f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
         label = "w2",
     )
-    val weights = listOf(w0, w1, w2)
+    val w3 by animateFloatAsState(
+        targetValue = if (focusedIdx == 3) 0.34f else 0.22f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "w3",
+    )
+    val weights = listOf(w0, w1, w2, w3)
     val glyphs = glyphsFor(ctl.resolvedIconStyle(ui.iconStyle), ui.buttonLayout)
 
     BoxWithConstraints(
@@ -286,14 +313,24 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
         val landscape = maxWidth >= maxHeight
+        val compactLandscape = landscape && maxWidth < 760.dp
 
-        // 1. Diagonal / Transversal Game Panels
+        // 1. Diagonal / Transversal Game Panels (4 games: BT3, BT4, BT2, DBSBT: Versão Brasileira)
         if (reveal > 0.01f) {
-            val slantFrac = (if (landscape) 0.068f else 0.044f) * slashT
-            val padPx = with(density) { (16.dp * (1f - slashT)).toPx() }
-            val gapPx = with(density) { (12.dp * (1f - slashT)).toPx() }
-            val split1 = weights[0]
-            val split2 = weights[0] + weights[1]
+            val slantFrac = (if (landscape) 0.052f else 0.036f) * slashT
+            val padPx = with(density) { (14.dp * (1f - slashT)).toPx() }
+            val gapPx = with(density) { (10.dp * (1f - slashT)).toPx() }
+            val starts = FloatArray(weights.size)
+            val ends = FloatArray(weights.size)
+            run {
+                var acc = 0f
+                for (i in weights.indices) {
+                    starts[i] = acc
+                    acc += weights[i]
+                    ends[i] = acc
+                }
+            }
+            val splits = (0 until weights.size - 1).map { ends[it] }
 
             Box(
                 Modifier
@@ -304,27 +341,22 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                         scaleX = zoom
                         scaleY = zoom
                     }
-                    .pointerInput(landscape, split1, split2, slantFrac, widthPx, heightPx) {
+                    .pointerInput(landscape, splits, slantFrac, widthPx, heightPx) {
                         detectTapGestures { pos ->
                             if (launching != null || widthPx <= 1f || heightPx <= 1f) return@detectTapGestures
                             ctl.onTouchInput()
-                            val hitIdx = if (landscape) {
+                            var hitIdx = ENTRIES.lastIndex
+                            if (landscape) {
                                 val sl = widthPx * slantFrac
-                                val cut1 = widthPx * split1 + sl * (0.5f - pos.y / heightPx)
-                                val cut2 = widthPx * split2 + sl * (0.5f - pos.y / heightPx)
-                                when {
-                                    pos.x < cut1 -> 0
-                                    pos.x < cut2 -> 1
-                                    else -> 2
+                                for (i in splits.indices) {
+                                    val cut = widthPx * splits[i] + sl * (0.5f - pos.y / heightPx)
+                                    if (pos.x < cut) { hitIdx = i; break }
                                 }
                             } else {
                                 val sl = heightPx * slantFrac
-                                val cut1 = heightPx * split1 + sl * (0.5f - pos.x / widthPx)
-                                val cut2 = heightPx * split2 + sl * (0.5f - pos.x / widthPx)
-                                when {
-                                    pos.y < cut1 -> 0
-                                    pos.y < cut2 -> 1
-                                    else -> 2
+                                for (i in splits.indices) {
+                                    val cut = heightPx * splits[i] + sl * (0.5f - pos.x / widthPx)
+                                    if (pos.y < cut) { hitIdx = i; break }
                                 }
                             }
                             triggerPick(ENTRIES[hitIdx])
@@ -335,10 +367,14 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                 ENTRIES.forEachIndexed { idx, entry ->
                     val isFocused = focusedIdx == idx
                     val isLast = entry.game == last
+                    val sliceStart = starts[idx]
+                    val sliceEnd = ends[idx]
+                    val sliceW = weights[idx]
+                    val nPanels = ENTRIES.size
 
                     // Per-panel cascade offset for V1 anime entrance
                     val stagger = if (variant == ActiveVariant.V1_ANIME_CASCADE) {
-                        ((reveal - idx * 0.16f) / 0.68f).coerceIn(0f, 1f)
+                        ((reveal - idx * 0.12f) / 0.64f).coerceIn(0f, 1f)
                     } else {
                         reveal
                     }
@@ -347,22 +383,22 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
 
                     // Build exact diagonal / transversal clip shape, smoothly morphing from compact cards (slashT=0) to full-bleed diagonal cuts (slashT=1)
                     fun lerpF(a: Float, b: Float, t: Float) = a + (b - a) * t
-                    val panelShape = remember(idx, split1, split2, slantFrac, landscape, padPx, gapPx, slashT) {
+                    val panelShape = remember(idx, sliceStart, sliceEnd, slantFrac, landscape, padPx, gapPx, slashT) {
                         GenericShape { size, _ ->
                             val w = size.width
                             val h = size.height
                             if (landscape) {
-                                val cw = (w - padPx * 2f - gapPx * 2f) / 3f
+                                val cw = (w - padPx * 2f - gapPx * (nPanels - 1)) / nPanels
                                 val cL = padPx + idx * (cw + gapPx)
                                 val cR = cL + cw
                                 val cT = h * 0.21f
                                 val cB = h * 0.85f
 
                                 val sl = w * slantFrac
-                                val sLT = when (idx) { 0 -> 0f; 1 -> w * split1 + sl * 0.5f; else -> w * split2 + sl * 0.5f }
-                                val sLB = when (idx) { 0 -> 0f; 1 -> w * split1 - sl * 0.5f; else -> w * split2 - sl * 0.5f }
-                                val sRT = when (idx) { 0 -> w * split1 + sl * 0.5f; 1 -> w * split2 + sl * 0.5f; else -> w }
-                                val sRB = when (idx) { 0 -> w * split1 - sl * 0.5f; 1 -> w * split2 - sl * 0.5f; else -> w }
+                                val sLT = if (idx == 0) 0f else w * sliceStart + sl * 0.5f
+                                val sLB = if (idx == 0) 0f else w * sliceStart - sl * 0.5f
+                                val sRT = if (idx == nPanels - 1) w else w * sliceEnd + sl * 0.5f
+                                val sRB = if (idx == nPanels - 1) w else w * sliceEnd - sl * 0.5f
 
                                 val yT = lerpF(cT, 0f, slashT)
                                 val yB = lerpF(cB, h, slashT)
@@ -374,15 +410,15 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                             } else {
                                 val cL = padPx
                                 val cR = w - padPx
-                                val ch = (h * 0.72f - gapPx * 2f) / 3f
-                                val cT = h * 0.16f + idx * (ch + gapPx)
+                                val ch = (h * 0.74f - gapPx * (nPanels - 1)) / nPanels
+                                val cT = h * 0.14f + idx * (ch + gapPx)
                                 val cB = cT + ch
 
                                 val sl = h * slantFrac
-                                val sTL = when (idx) { 0 -> 0f; 1 -> h * split1 + sl * 0.5f; else -> h * split2 + sl * 0.5f }
-                                val sTR = when (idx) { 0 -> 0f; 1 -> h * split1 - sl * 0.5f; else -> h * split2 - sl * 0.5f }
-                                val sBL = when (idx) { 0 -> h * split1 + sl * 0.5f; 1 -> h * split2 + sl * 0.5f; else -> h }
-                                val sBR = when (idx) { 0 -> h * split1 - sl * 0.5f; 1 -> h * split2 - sl * 0.5f; else -> h }
+                                val sTL = if (idx == 0) 0f else h * sliceStart + sl * 0.5f
+                                val sTR = if (idx == 0) 0f else h * sliceStart - sl * 0.5f
+                                val sBL = if (idx == nPanels - 1) h else h * sliceEnd + sl * 0.5f
+                                val sBR = if (idx == nPanels - 1) h else h * sliceEnd - sl * 0.5f
 
                                 val xL = lerpF(cL, 0f, slashT)
                                 val xR = lerpF(cR, w, slashT)
@@ -417,19 +453,18 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                             label = "dim$idx",
                         )
 
-                        val sliceCenterX = when (idx) { 0 -> split1 * 0.5f; 1 -> split1 + weights[1] * 0.5f; else -> split2 + weights[2] * 0.5f }
-                        val sliceCenterY = when (idx) { 0 -> split1 * 0.5f; 1 -> split1 + weights[1] * 0.5f; else -> split2 + weights[2] * 0.5f }
+                        val sliceCenter = sliceStart + sliceW * 0.5f
 
                         val artBoxMod = if (landscape) {
-                            val boxFrac = (weights[idx] + slantFrac + 0.08f).coerceAtMost(0.65f)
-                            val boxLeft = (sliceCenterX - boxFrac * 0.5f).coerceIn(0f, 1f - boxFrac)
+                            val boxFrac = (sliceW + slantFrac + 0.08f).coerceAtMost(0.65f)
+                            val boxLeft = (sliceCenter - boxFrac * 0.5f).coerceIn(0f, 1f - boxFrac)
                             Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(boxFrac)
                                 .offset { IntOffset((widthPx * boxLeft).roundToInt(), 0) }
                         } else {
-                            val boxFrac = (weights[idx] + slantFrac + 0.08f).coerceAtMost(0.65f)
-                            val boxTop = (sliceCenterY - boxFrac * 0.5f).coerceIn(0f, 1f - boxFrac)
+                            val boxFrac = (sliceW + slantFrac + 0.08f).coerceAtMost(0.65f)
+                            val boxTop = (sliceCenter - boxFrac * 0.5f).coerceIn(0f, 1f - boxFrac)
                             Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(boxFrac)
@@ -471,8 +506,8 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                                             0.0f to entry.glow.copy(alpha = 0.22f),
                                             1.0f to Color.Transparent,
                                             center = Offset(
-                                                if (landscape) widthPx * sliceCenterX else widthPx * 0.5f,
-                                                if (landscape) heightPx * 0.78f else heightPx * sliceCenterY,
+                                                if (landscape) widthPx * sliceCenter else widthPx * 0.5f,
+                                                if (landscape) heightPx * 0.78f else heightPx * sliceCenter,
                                             ),
                                             radius = maxOf(widthPx, heightPx) * 0.42f,
                                         ),
@@ -482,47 +517,53 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
 
                         // Text label block anchored cleanly inside each slice (both during V2 card phase and full diagonal slash)
                         val labelModifier = if (landscape) {
-                            val leftStart = when (idx) { 0 -> 0f; 1 -> split1; else -> split2 }
-                            val sliceW = weights[idx]
-                            val bottomPad = 68.dp + (52.dp * (1f - slashT))
+                            val bottomPad = 60.dp + (48.dp * (1f - slashT))
+                            val hPad = if (compactLandscape) 10.dp else 14.dp
                             Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth(sliceW)
-                                .offset { IntOffset((widthPx * leftStart).roundToInt(), 0) }
-                                .padding(start = 18.dp, end = 18.dp, bottom = bottomPad)
+                                .offset { IntOffset((widthPx * sliceStart).roundToInt(), 0) }
+                                .padding(start = hPad, end = hPad, bottom = bottomPad)
                         } else {
-                            val topStart = when (idx) { 0 -> 0f; 1 -> split1; else -> split2 }
-                            val sliceH = weights[idx]
-                            val extraBot = if (idx == 2) 44.dp else 20.dp
+                            val extraBot = if (idx == ENTRIES.lastIndex) 42.dp else 14.dp
                             Modifier
                                 .align(Alignment.TopStart)
                                 .fillMaxWidth()
-                                .fillMaxHeight(sliceH)
-                                .offset { IntOffset(0, (heightPx * topStart).roundToInt()) }
-                                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = extraBot)
+                                .fillMaxHeight(sliceW)
+                                .offset { IntOffset(0, (heightPx * sliceStart).roundToInt()) }
+                                .padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = extraBot)
+                        }
+
+                        val badgeText = when {
+                            entry.badgeRes != 0 -> stringResource(entry.badgeRes)
+                            entry.game == Game.BT3 -> lt("ORIGINAL", "ORIGINAL", "ORIGINAL")
+                            entry.game == Game.BT4 -> lt("MODDED", "MODIFICADO", "MODIFICADO")
+                            else -> lt("CLASSIC", "CLÁSSICO", "CLÁSICO")
                         }
 
                         Box(labelModifier.alpha(uiFade)) {
                             Column(
-                                modifier = Modifier.align(if (landscape) Alignment.BottomStart else Alignment.BottomStart),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.align(Alignment.BottomStart),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
                                     Box(
                                         Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(entry.accent.copy(alpha = if (isFocused) 0.95f else 0.75f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                            .background(entry.accent.copy(alpha = if (isFocused) 0.95f else 0.78f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
                                     ) {
                                         Text(
-                                            lt(entry.badgeEn, entry.badgePt, entry.badgeEs),
+                                            badgeText,
                                             color = Color(0xFF0A0D16),
-                                            fontSize = 10.sp,
+                                            fontSize = if (compactLandscape) 8.5.sp else 9.5.sp,
                                             fontWeight = FontWeight.Black,
-                                            letterSpacing = 0.6.sp,
+                                            letterSpacing = 0.4.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     if (isLast) {
@@ -530,50 +571,71 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                                             Modifier
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .background(Color.White.copy(alpha = 0.16f))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                .padding(horizontal = 5.dp, vertical = 2.dp),
                                         ) {
                                             Text(
-                                                lt("Last played", "Último", "Último"),
+                                                stringResource(R.string.welcome_last_played),
                                                 color = Color.White.copy(alpha = 0.92f),
-                                                fontSize = 10.sp,
+                                                fontSize = if (compactLandscape) 8.5.sp else 9.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
                                             )
                                         }
                                     }
                                 }
                                 Row(
                                     verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Column(Modifier.weight(1f, fill = false)) {
                                         Text(
-                                            "BUDOKAI",
+                                            stringResource(entry.line1Res),
                                             color = Color.White.copy(alpha = 0.86f),
-                                            fontSize = if (landscape) 12.sp else 13.sp,
+                                            fontSize = if (compactLandscape) 9.5.sp else if (landscape) 11.sp else 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             fontStyle = FontStyle.Italic,
-                                            letterSpacing = 1.sp,
+                                            letterSpacing = 0.7.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            "TENKAICHI",
+                                            stringResource(entry.line2Res),
                                             color = Color.White,
-                                            fontSize = if (landscape) 17.sp else 20.sp,
+                                            fontSize = if (compactLandscape) 13.sp else if (landscape) 15.sp else 18.sp,
                                             fontWeight = FontWeight.Black,
                                             fontStyle = FontStyle.Italic,
-                                            letterSpacing = 0.5.sp,
+                                            letterSpacing = 0.4.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
+                                    val isTwoCharNum = entry.number.length > 1
                                     Text(
                                         entry.number,
                                         color = entry.accent,
-                                        fontSize = if (landscape) 40.sp else 44.sp,
+                                        fontSize = when {
+                                            isTwoCharNum && compactLandscape -> 22.sp
+                                            isTwoCharNum && landscape -> 26.sp
+                                            isTwoCharNum -> 30.sp
+                                            compactLandscape -> 30.sp
+                                            landscape -> 36.sp
+                                            else -> 40.sp
+                                        },
                                         fontWeight = FontWeight.Black,
                                         fontStyle = FontStyle.Italic,
-                                        lineHeight = 40.sp,
+                                        lineHeight = if (landscape) 34.sp else 38.sp,
+                                        maxLines = 1,
+                                    )
+                                }
+                                if (entry.subtitle != null && (isFocused || !landscape)) {
+                                    Text(
+                                        "${entry.subtitle} · ${entry.code}",
+                                        color = entry.accent.copy(alpha = 0.9f),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 if (isFocused) {
@@ -582,16 +644,17 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                                         Modifier
                                             .clip(RoundedCornerShape(50))
                                             .background(entry.accent)
-                                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Text(
-                                            lt("SELECT GAME >", "SELECIONAR >", "ELEGIR >"),
+                                            stringResource(R.string.welcome_select_game),
                                             color = Color(0xFF0A0D16),
-                                            fontSize = 11.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Black,
-                                            letterSpacing = 0.5.sp,
+                                            letterSpacing = 0.4.sp,
+                                            maxLines = 1,
                                         )
                                     }
                                 }
@@ -606,8 +669,7 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                         val w = size.width
                         val h = size.height
                         val sl = (if (landscape) w else h) * slantFrac
-                        val cuts = listOf(split1, split2)
-                        cuts.forEachIndexed { ci, sp ->
+                        splits.forEachIndexed { ci, sp ->
                             val lineColor = if (focusedIdx == ci || focusedIdx == ci + 1) {
                                 ENTRIES[focusedIdx].accent
                             } else {

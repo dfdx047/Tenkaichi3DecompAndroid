@@ -172,6 +172,7 @@ open class GameActivity : SDLActivity() {
                     com.dfdx047.dragonrage.data.Game.BT2 -> 201
                     com.dfdx047.dragonrage.data.Game.BT3 -> 301
                     com.dfdx047.dragonrage.data.Game.BT4 -> 401
+                    com.dfdx047.dragonrage.data.Game.BTBR -> 501
                 }, playSound = true)
                 if (unlocked != null) showInGameAchievementToast(unlocked)
             }
@@ -364,7 +365,9 @@ open class GameActivity : SDLActivity() {
     private fun addTouchPad() {
         val layout = SDLActivity.getContentView() as? ViewGroup ?: return
         val view = createTouchSurface(this, store.load(), game = padGame)
-        view.tapWhenOff = game == com.dfdx047.dragonrage.data.Game.BT3 || game == com.dfdx047.dragonrage.data.Game.BT4
+        view.tapWhenOff = game == com.dfdx047.dragonrage.data.Game.BT3 ||
+            game == com.dfdx047.dragonrage.data.Game.BT4 ||
+            game == com.dfdx047.dragonrage.data.Game.BTBR
         view.listener = object : TouchListener {
             override fun onPad(buttons: Int, lx: Int, ly: Int, rx: Int, ry: Int) = TouchBridge.setPad(buttons, lx, ly, rx, ry)
 

@@ -59,7 +59,7 @@ class GameDataInstaller(
         val bytes = lines.firstOrNull { it.startsWith("bytes=") }?.substringAfter('=')?.toLongOrNull() ?: 0L
         val modified = lines.any { it == "modified=1" }
         val damaged = lines.firstOrNull { it.startsWith("damaged=") }?.substringAfter('=')?.split(',')?.filter { it.isNotBlank() }.orEmpty()
-        return InstallState.Installed(files, bytes, modified, damaged = damaged)
+        return InstallState.Installed(files, bytes, modified, game = paths.game, damaged = damaged)
     }
 
     /** [only]: the game the image must be (the BT2 tab takes only a BT2 image); null: whichever it is. */
@@ -74,6 +74,7 @@ class GameDataInstaller(
             }
             iso.use {
                 report(InstallState.Working(context.getString(R.string.step_checking), 0f, context.getString(R.string.detail_finding)))
+                if (paths.game == Game.BTBR) return@withContext extractBtbr(iso, report)
                 if (iso.find(BT2_ELF) != null) return@withContext installBt2(uri, iso, report)
                 if (only == Game.BT2) throw Stop(context.getString(R.string.err_not_bt2, foundInImage(context, iso)))
                 val original = verify(iso, report)
@@ -81,6 +82,60 @@ class GameDataInstaller(
                 extract(iso, report, modified = !original)
             }
         }
+    }
+
+    /**
+     * Flexible non-blocking extraction for DBSBT: Versão Brasileira (Beta 5 — MaxBound Studios).
+     * Keeps all files strictly isolated inside btbr/gamedata/disc/ without touching BT2/BT3/BT4.
+     */
+    private suspend fun extractBtbr(iso: IsoImage, report: (InstallState.Working) -> Unit): InstallState.Installed {
+        val elfPattern = Regex("^S[LC][A-Z]{2}_\\d{3}\\.\\d{2}$", RegexOption.IGNORE_CASE)
+        val take = iso.files.filter {
+            val u = it.path.uppercase(Locale.ROOT)
+            u == "SYSTEM.CNF" || elfPattern.matches(u) || u.startsWith("BIN/") || u.startsWith("DATA/") ||
+                u.endsWith(".AFS") || u.endsWith(".ALG") || u.endsWith(".DIR")
+        }
+        if (take.isEmpty()) throw Stop(context.getString(R.string.btbr_err_no_ps2_files))
+        val total = take.sumOf { it.size }
+        val end = take.maxOfOrNull { it.offset + it.size } ?: 0L
+        if (end > iso.size) throw Stop(context.getString(R.string.err_image_short, (iso.size shr 20).toInt(), (end shr 20).toInt()))
+        val free = StatFs(paths.root.path).availableBytes
+        if (free < total + 256L * 1024 * 1024) {
+            throw Stop(context.getString(R.string.err_space, formatBytes(total), formatBytes(free)))
+        }
+        paths.installedMarker.delete()
+        paths.gameData.listFiles()?.filter { it.name != "mods" }?.forEach { it.deleteRecursively() }
+        paths.gameData.mkdirs()
+
+        val buf = ByteBuffer.allocateDirect(8 shl 20)
+        var done = 0L
+        var files = 0
+        var lastPercent = -1
+        fun progress(n: Long) {
+            done += n
+            val percent = if (total > 0) (done * 100 / total).toInt() else 0
+            if (percent != lastPercent) {
+                lastPercent = percent
+                report(InstallState.Working(context.getString(R.string.step_extracting), done.toFloat() / total, context.getString(R.string.detail_extract, percent, files)))
+            }
+        }
+        try {
+            for (f in take) {
+                coroutineContext.ensureActive()
+                val u = f.path.uppercase(Locale.ROOT)
+                val out = File(paths.gameData, "disc/$u")
+                out.parentFile?.mkdirs()
+                copyOut(iso, f.offset, f.size, out, buf) { progress(it) }
+                if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
+                files++
+            }
+        } catch (e: Throwable) {
+            uninstall()
+            throw e
+        }
+        val bytes = paths.gameData.sizeDeep()
+        paths.installedMarker.writeText("files=$files\nbytes=$bytes\nlayout=afs\nmodified=1\nprofile=btbr\n")
+        return InstallState.Installed(files, bytes, modified = true, game = Game.BTBR)
     }
 
     /** True for the unmodified USA release. A modified image (a translation, a mod such as "Tenkaichi 4") is

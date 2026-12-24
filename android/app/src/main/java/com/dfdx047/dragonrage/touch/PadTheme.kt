@@ -42,10 +42,17 @@ class PadTheme(
             orbLightOn = Color.rgb(64, 112, 46), orbDarkOn = Color.rgb(12, 32, 10),
             frame = Frame.SCOUTER, knob = Knob.SCOUTER_LENS,
         )
+        val BTBR = PadTheme(
+            icon = Color.rgb(255, 220, 74), iconHot = Color.rgb(74, 242, 161), rim = Color.rgb(44, 214, 132),
+            orbLight = Color.rgb(22, 68, 56), orbDark = Color.rgb(6, 20, 24),
+            orbLightOn = Color.rgb(76, 86, 24), orbDarkOn = Color.rgb(18, 34, 20),
+            frame = Frame.HEX, knob = Knob.DRAGON_BALL,
+        )
 
         fun of(game: Game): PadTheme = when (game) {
             Game.BT4 -> BT4
             Game.BT2 -> BT2
+            Game.BTBR -> BTBR
             else -> BT3
         }
     }

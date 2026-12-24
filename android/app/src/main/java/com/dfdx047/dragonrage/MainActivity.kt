@@ -449,8 +449,8 @@ private enum class Dest(val route: String, val label: Int, val icon: ImageVector
 
 @Composable
 private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
-    // Budokai Tenkaichi 4 has no mods or cheats pages: those are the BT3 engine's
-    val pages = Dest.entries.filter { vm.game == Game.BT3 || it.bt4 }
+    // Budokai Tenkaichi 4 has no cheats page; BT3 and BTBR expose their isolated pages (Mods, Textures, Saves, Settings, etc.)
+    val pages = Dest.entries.filter { vm.game == Game.BT3 || vm.game == Game.BTBR || it.bt4 }
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val busy by vm.busy.collectAsStateWithLifecycle()

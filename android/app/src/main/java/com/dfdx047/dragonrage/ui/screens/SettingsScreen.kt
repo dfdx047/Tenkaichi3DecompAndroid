@@ -424,6 +424,15 @@ private fun AboutCard(vm: AppViewModel) {
             )
         }
         HorizontalDivider()
+        if (vm.game == Game.BTBR) {
+            SectionCard(stringResource(R.string.btbr_credits_title), Icons.Rounded.AutoAwesome, accent = MaterialTheme.colorScheme.primary) {
+                Text(
+                    stringResource(R.string.btbr_credits_settings),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Text(stringResource(R.string.game_folder), style = MaterialTheme.typography.titleSmall)
         Text(vm.paths.root.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

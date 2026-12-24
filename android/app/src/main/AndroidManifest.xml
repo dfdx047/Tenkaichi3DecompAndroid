@@ -87,6 +87,18 @@
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true" />
 
+        <!-- DBSBT: Versão Brasileira (MaxBound Studios — Beta 5): isolated engine (libbtbr.so) and process. -->
+        <activity
+            android:name=".engine.BtbrActivity"
+            android:process=":btbr"
+            android:exported="false"
+            android:label="@string/btbr_title"
+            android:theme="@style/Theme.DragonRage.Game"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true" />
+
         <!-- Starts Budokai Tenkaichi 2's engine again after its own process ended (an online match: Bt2GameActivity.restartEngine). Main process. -->
         <activity
             android:name=".engine.Bt2RelaunchActivity"

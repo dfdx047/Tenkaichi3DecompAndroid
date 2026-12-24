@@ -125,6 +125,39 @@ private val Bt2Light = DragonLight.copy(
     surfaceContainerHighest = Color(0xFFD2E3D7),
 )
 
+// DBSBT: Versão Brasileira (MaxBound Studios): emerald green, blazing solar gold and cosmic cobalt blue.
+private val BtbrDark = DragonDark.copy(
+    primary = Color(0xFF2CE68E),
+    onPrimary = Color(0xFF00381E),
+    primaryContainer = Color(0xFF00522D),
+    onPrimaryContainer = Color(0xFFB7FFD8),
+    secondary = Color(0xFFFFD84D),
+    onSecondary = Color(0xFF3B2D00),
+    secondaryContainer = Color(0xFF594500),
+    onSecondaryContainer = Color(0xFFFFEBA0),
+    tertiary = Color(0xFF4CA8FF),
+    onTertiary = Color(0xFF002E5C),
+    background = Color(0xFF061116),
+    surface = Color(0xFF061116),
+    surfaceContainer = Color(0xFF0E2028),
+)
+
+private val BtbrLight = DragonLight.copy(
+    primary = Color(0xFF006D3B),
+    primaryContainer = Color(0xFFB7FFD8),
+    onPrimaryContainer = Color(0xFF002110),
+    secondary = Color(0xFF8C6900),
+    secondaryContainer = Color(0xFFFFEBA0),
+    onSecondaryContainer = Color(0xFF2B1F00),
+    tertiary = Color(0xFF005CB9),
+    background = Color(0xFFF3FBF7),
+    surface = Color(0xFFF3FBF7),
+    surfaceContainerLow = Color(0xFFE7F5EE),
+    surfaceContainer = Color(0xFFDDEEE5),
+    surfaceContainerHigh = Color(0xFFD4E8DD),
+    surfaceContainerHighest = Color(0xFFCAE2D5),
+)
+
 @Composable
 fun DragonRageTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
@@ -141,10 +174,10 @@ fun DragonRageTheme(
     val scheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> when (game) { Game.BT4 -> Bt4Dark; Game.BT2 -> Bt2Dark; else -> DragonDark }
-        else -> when (game) { Game.BT4 -> Bt4Light; Game.BT2 -> Bt2Light; else -> DragonLight }
+        dark -> when (game) { Game.BT4 -> Bt4Dark; Game.BT2 -> Bt2Dark; Game.BTBR -> BtbrDark; else -> DragonDark }
+        else -> when (game) { Game.BT4 -> Bt4Light; Game.BT2 -> Bt2Light; Game.BTBR -> BtbrLight; else -> DragonLight }
     }
-    val shapes = when (game) { Game.BT4 -> Bt4Shapes; Game.BT2 -> Bt2Shapes; else -> Bt3Shapes }
+    val shapes = when (game) { Game.BT4 -> Bt4Shapes; Game.BT2 -> Bt2Shapes; Game.BTBR -> BtbrShapes; else -> Bt3Shapes }
     androidx.compose.runtime.CompositionLocalProvider(LocalGame provides game) {
         MaterialTheme(colorScheme = scheme, typography = DragonTypography, shapes = shapes, content = content)
     }

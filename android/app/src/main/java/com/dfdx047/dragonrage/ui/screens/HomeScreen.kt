@@ -113,10 +113,15 @@ fun HomeScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val bt4 = vm.game == Game.BT4
-        Hero(bt4)
-        OnlineChip(vm)
-        if (!bt4) {
-            OnlineModePicker(vm)
+        val btbr = vm.game == Game.BTBR
+        Hero(vm.game)
+        if (!btbr) {
+            OnlineChip(vm)
+            if (!bt4) {
+                OnlineModePicker(vm)
+            }
+        } else {
+            BtbrCreditsCard(onVerifyIso = { verifyIso.launch(arrayOf("*/*")) })
         }
 
         val installed = install is InstallState.Installed
@@ -147,15 +152,30 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
-        if (bt4) TagTeamHint(stringResource(R.string.tag_team_where_bt4)) else TagTeamCard(vm)
+        if (bt4) TagTeamHint(stringResource(R.string.tag_team_where_bt4))
+        else if (!btbr) TagTeamCard(vm)
 
         // Phase 3: Health Bar Style (Original / Sparking! ZERO / BT3 Rebuild) & Character Select Style (incl. BT3 Rebuild) directly on Home!
-        HomeStyleCards(vm, bt4)
+        HomeStyleCards(vm, bt4, btbr)
 
         SectionCard(stringResource(R.string.game_data), Icons.Rounded.Album) {
             when (val s = install) {
                 InstallState.NotInstalled -> {
-                    Hint(stringResource(if (bt4) R.string.bt4_game_data_intro else R.string.game_data_intro), stringResource(R.string.game_data))
+                    Hint(
+                        stringResource(
+                            when {
+                                bt4 -> R.string.bt4_game_data_intro
+                                btbr -> R.string.btbr_game_data_intro
+                                else -> R.string.game_data_intro
+                            },
+                        ),
+                        stringResource(R.string.game_data),
+                    )
+                    if (btbr) {
+                        OutlinedButton(onClick = { verifyIso.launch(arrayOf("*/*")) }) {
+                            Text(stringResource(R.string.verify_iso_btn))
+                        }
+                    }
                 }
                 is InstallState.Working -> {
                     Text(s.step, style = MaterialTheme.typography.bodyLarge)
@@ -173,7 +193,19 @@ fun HomeScreen(vm: AppViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = Dbz.ShenronGreen)
                         Spacer(Modifier.size(8.dp))
-                        Text(stringResource(if (bt4) R.string.bt4dec_data_ok else if (s.modified) R.string.game_data_ok_mod else R.string.game_data_ok, s.files, formatBytes(s.bytes)), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(
+                                when {
+                                    bt4 -> R.string.bt4dec_data_ok
+                                    btbr -> R.string.btbr_data_ok
+                                    s.modified -> R.string.game_data_ok_mod
+                                    else -> R.string.game_data_ok
+                                },
+                                s.files,
+                                formatBytes(s.bytes),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                     if (s.damaged.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +214,7 @@ fun HomeScreen(vm: AppViewModel) {
                             Hint(stringResource(R.string.game_data_damaged, s.damaged.joinToString(", ")), stringResource(R.string.game_data))
                         }
                     }
-                    if (s.modified) {
+                    if (s.modified && !btbr) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Warning, null, tint = Dbz.SaiyanGold, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
@@ -211,15 +243,33 @@ fun HomeScreen(vm: AppViewModel) {
                 Icon(Icons.Rounded.Memory, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 if (vm.engineAvailable) {
-                    Text(stringResource(R.string.engine) + ": " + stringResource(if (bt4) R.string.bt4_engine_included else R.string.engine_included),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.engine) + ": " + stringResource(
+                            when {
+                                bt4 -> R.string.bt4_engine_included
+                                btbr -> R.string.btbr_engine_included
+                                else -> R.string.engine_included
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
-                    Hint(stringResource(if (bt4) R.string.bt4_engine_missing else R.string.engine_missing), stringResource(R.string.engine))
+                    Hint(
+                        stringResource(
+                            when {
+                                bt4 -> R.string.bt4_engine_missing
+                                btbr -> R.string.btbr_engine_missing
+                                else -> R.string.engine_missing
+                            },
+                        ),
+                        stringResource(R.string.engine),
+                    )
                 }
             }
         }
 
-        if (installed && !bt4) {
+        if (installed && !bt4 && !btbr) {
             OutlinedButton(onClick = vm::createPlayShortcut, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.AddToHomeScreen, null, Modifier.size(20.dp))
                 Spacer(Modifier.size(8.dp))
@@ -271,7 +321,35 @@ fun HomeScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun HomeStyleCards(vm: AppViewModel, bt4: Boolean) {
+private fun BtbrCreditsCard(onVerifyIso: () -> Unit) {
+    SectionCard(stringResource(R.string.btbr_credits_title), Icons.Rounded.AutoAwesome, accent = MaterialTheme.colorScheme.primary) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f))
+                .border(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                stringResource(R.string.btbr_credits_badge),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+        }
+        Text(
+            stringResource(R.string.btbr_credits_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onVerifyIso) {
+            Text(stringResource(R.string.verify_iso_btn))
+        }
+    }
+}
+
+@Composable
+private fun HomeStyleCards(vm: AppViewModel, bt4: Boolean, btbr: Boolean = false) {
     val s by vm.engineSettings.collectAsStateWithLifecycle()
     val hudStyle = (s[EngineSettings.HUD_STYLE] ?: 1).coerceIn(0, 2)
     val selectStyle = (s[EngineSettings.SELECT_CLASSIC] ?: 0).coerceIn(0, 2)
@@ -283,7 +361,16 @@ private fun HomeStyleCards(vm: AppViewModel, bt4: Boolean) {
 
     SectionCard(stringResource(R.string.select_style), Icons.Rounded.AutoAwesome, accent = MaterialTheme.colorScheme.primary) {
         SelectStylePicker(selectStyle, { vm.setting(EngineSettings.SELECT_CLASSIC, it) }, bt4 = bt4)
-        Hint(stringResource(if (bt4) R.string.select_style_text_bt4 else R.string.select_style_text), stringResource(R.string.select_style))
+        Hint(
+            stringResource(
+                when {
+                    bt4 -> R.string.select_style_text_bt4
+                    btbr -> R.string.btbr_select_style_text
+                    else -> R.string.select_style_text
+                },
+            ),
+            stringResource(R.string.select_style),
+        )
     }
 }
 
@@ -326,7 +413,9 @@ private fun TagTeamHint(text: String, framed: Boolean = true) {
 }
 
 @Composable
-private fun Hero(bt4: Boolean = false) {
+private fun Hero(game: Game = Game.BT3) {
+    val bt4 = game == Game.BT4
+    val btbr = game == Game.BTBR
     val runAnim = com.dfdx047.dragonrage.ui.components.rememberUiAnimate()
     val shine by if (runAnim) {
         rememberInfiniteTransition(label = "hero").animateFloat(0f, 1f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "shine")
@@ -335,10 +424,13 @@ private fun Hero(bt4: Boolean = false) {
     }
     Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.CenterStart) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DragonBall(stars = if (bt4) 7 else 4, size = 112.dp)
+            DragonBall(stars = when (game) { Game.BT4 -> 7; Game.BTBR -> 5; else -> 4 }, size = 112.dp)
             Column(Modifier.padding(start = 4.dp)) {
-                val gold = if (bt4) Brush.verticalGradient(listOf(Color(0xFFC4ECFF), Color(0xFF5CD6FF), Color(0xFFB27CF0)))
-                else Brush.verticalGradient(listOf(Dbz.BallLight, Dbz.SaiyanGold, Dbz.GiOrange, Dbz.StarRed))
+                val gold = when {
+                    bt4 -> Brush.verticalGradient(listOf(Color(0xFFC4ECFF), Color(0xFF5CD6FF), Color(0xFFB27CF0)))
+                    btbr -> Brush.verticalGradient(listOf(Color(0xFFB7FFD8), Color(0xFF2CE68E), Color(0xFFFFD84D), Color(0xFF4CA8FF)))
+                    else -> Brush.verticalGradient(listOf(Dbz.BallLight, Dbz.SaiyanGold, Dbz.GiOrange, Dbz.StarRed))
+                }
                 Text(
                     "DRAGON\nRAGE",
                     style = TitleStyle.copy(lineHeight = TitleStyle.fontSize * 0.95f, brush = if (runAnim) null else gold),
@@ -361,7 +453,13 @@ private fun Hero(bt4: Boolean = false) {
                     } else Modifier,
                 )
                 Text(
-                    stringResource(if (bt4) R.string.bt4_tagline else R.string.tagline),
+                    stringResource(
+                        when {
+                            bt4 -> R.string.bt4_tagline
+                            btbr -> R.string.btbr_tagline
+                            else -> R.string.tagline
+                        },
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

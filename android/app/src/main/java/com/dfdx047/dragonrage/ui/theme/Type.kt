@@ -59,3 +59,12 @@ val Bt2Shapes = Shapes(
     large = RoundedCornerShape(30.dp),
     extraLarge = RoundedCornerShape(40.dp),
 )
+
+// DBSBT: Versão Brasileira (MaxBound Studios): dynamic diagonal cuts blending Super energy with Brazilian identity.
+val BtbrShapes = Shapes(
+    extraSmall = androidx.compose.foundation.shape.CutCornerShape(topStart = 6.dp, topEnd = 2.dp, bottomEnd = 6.dp, bottomStart = 2.dp),
+    small = androidx.compose.foundation.shape.CutCornerShape(topStart = 10.dp, topEnd = 4.dp, bottomEnd = 10.dp, bottomStart = 4.dp),
+    medium = androidx.compose.foundation.shape.CutCornerShape(topStart = 16.dp, topEnd = 6.dp, bottomEnd = 16.dp, bottomStart = 6.dp),
+    large = androidx.compose.foundation.shape.CutCornerShape(topStart = 22.dp, topEnd = 8.dp, bottomEnd = 22.dp, bottomStart = 8.dp),
+    extraLarge = androidx.compose.foundation.shape.CutCornerShape(topStart = 28.dp, topEnd = 10.dp, bottomEnd = 28.dp, bottomStart = 10.dp),
+)

@@ -25,13 +25,15 @@ class LauncherAudio private constructor(private val appContext: Context) {
         WELCOME(R.raw.bgm_welcome),
         BT3(R.raw.bgm_bt3),
         BT4(R.raw.bgm_bt4),
-        BT2(R.raw.bgm_bt2);
+        BT2(R.raw.bgm_bt2),
+        BTBR(R.raw.bgm_bt4);
 
         companion object {
             fun forGame(game: Game?): Track = when (game) {
                 Game.BT3 -> BT3
                 Game.BT4 -> BT4
                 Game.BT2 -> BT2
+                Game.BTBR -> BTBR
                 null -> WELCOME
             }
         }

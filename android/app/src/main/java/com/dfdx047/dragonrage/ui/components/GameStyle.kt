@@ -88,6 +88,7 @@ data class GamePalette(val hot: Color, val warm: Color, val cold: Color, val dee
 fun paletteOf(game: Game): GamePalette = when (game) {
     Game.BT4 -> GamePalette(Color(0xFF5CD6FF), Color(0xFFB27CF0), Color(0xFFE8F8FF), Color(0xFF070A1C), Color(0xFF02101A))
     Game.BT2 -> GamePalette(Color(0xFF5FE08A), Color(0xFFB6F25E), Color(0xFFE6FFF0), Color(0xFF06130C), Color(0xFF00210F))
+    Game.BTBR -> GamePalette(Color(0xFF2CE68E), Color(0xFFFFD84D), Color(0xFF4CA8FF), Color(0xFF061116), Color(0xFF042214))
     else -> GamePalette(Dbz.GiOrange, Dbz.SaiyanGold, Color(0xFF6FA8FF), Color(0xFF0B0D1E), Color(0xFF2A1300))
 }
 
@@ -175,6 +176,10 @@ fun GameBackdrop(modifier: Modifier = Modifier, animate: Boolean = true) {
         when (game) {
             Game.BT2 -> scouterRings(p, time, strength)
             Game.BT4 -> hexGrid(p, time, strength, scratchPath)
+            Game.BTBR -> {
+                speedLines(p, time, strength)
+                hexGrid(p, time * 0.7f, strength * 0.6f, scratchPath)
+            }
             else -> speedLines(p, time, strength)
         }
         // the particles
@@ -297,14 +302,16 @@ fun GamePlayButton(enabled: Boolean, label: String, onClick: () -> Unit, modifie
     val shape: Shape = when (game) {
         Game.BT4 -> CutCornerShape(topStart = 22.dp, bottomEnd = 22.dp, topEnd = 6.dp, bottomStart = 6.dp)
         Game.BT2 -> RoundedCornerShape(50)
+        Game.BTBR -> CutCornerShape(topStart = 24.dp, bottomEnd = 24.dp, topEnd = 4.dp, bottomStart = 4.dp)
         else -> SlantShape
     }
     val fill = when (game) {
         Game.BT4 -> listOf(Color(0xFF0D5C8A), Color(0xFF2FB8F0), Color(0xFF7A3FC4))
         Game.BT2 -> listOf(Color(0xFF0B6B3A), Color(0xFF2FB85A), Color(0xFF9BE05A))
+        Game.BTBR -> listOf(Color(0xFF0A7D46), Color(0xFF1CC978), Color(0xFFFFCA28))
         else -> listOf(Dbz.GiOrangeDeep, Dbz.GiOrange, Dbz.BallAmber)
     }
-    val textColor = when (game) { Game.BT4, Game.BT2 -> Color.White; else -> p.ink }
+    val textColor = when (game) { Game.BT4, Game.BT2 -> Color.White; Game.BTBR -> Color(0xFF041D12); else -> p.ink }
     Box(
         modifier.fillMaxWidth().height(88.dp).scale(press.value)
             .drawBehind {
@@ -321,7 +328,7 @@ fun GamePlayButton(enabled: Boolean, label: String, onClick: () -> Unit, modifie
                     )
                 }
                 when (game) {
-                    Game.BT4 -> if (runAnim) lightningAround(p, time, scratchPath)
+                    Game.BT4, Game.BTBR -> if (runAnim) lightningAround(p, time, scratchPath)
                     Game.BT2 -> {}
                     else -> if (runAnim) flames(p, time, breath, scratchPath)
                 }
