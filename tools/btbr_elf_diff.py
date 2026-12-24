@@ -860,7 +860,48 @@ class AfsSummary:
     sample_names: List[str] = field(default_factory=list)
 
 
-def inspect_afs(disc: DiscSource, entry: DiscEntry, dbz4_index: Optional[bytes] = None) -> AfsSummary:
+def _lcg_xor_u16(data: bytearray, seed: int) -> int:
+    """Beta 5 (MaxBound Studios) 32-bit LCG halfword stream cipher from SLBR_220.78 @ 0x001050D8."""
+    for i in range(0, len(data) - 1, 2):
+        seed = (seed * 0x0019660D + 0x3C6EF35F) & 0xFFFFFFFF
+        v = struct.unpack_from("<H", data, i)[0] ^ ((seed >> 16) & 0xFFFF)
+        struct.pack_into("<H", data, i, v)
+    return seed
+
+
+def decode_beta5_ptinfo(disc: DiscSource, entry: DiscEntry, beta5_bin: bytes) -> Optional[Tuple[int, int, Tuple[int, ...]]]:
+    """Decode CRI ADXF ptinfo for DATA/PAK3BR<n>.AFS using BOOT/BETA5.BIN."""
+    m = re.search(r"PAK3BR(\d+)\.AFS$", entry.path)
+    if not m or len(beta5_bin) < 0x100:
+        return None
+    ptid = int(m.group(1))
+    if 0xB0 + (ptid + 1) * 16 > len(beta5_bin):
+        return None
+    first4 = disc.read_range(entry, 0, 4)
+    if len(first4) < 4:
+        return None
+    seed = struct.unpack("<I", first4)[0]
+    ent = bytearray(beta5_bin[0xB0 + ptid * 16: 0xB0 + (ptid + 1) * 16])
+    seed2 = _lcg_xor_u16(ent, seed)
+    off, sz, end, _unk = struct.unpack("<IIII", ent)
+    if off + sz != end or sz < 0x11A or end > len(beta5_bin):
+        return None
+    pt = bytearray(beta5_bin[off: end])
+    _lcg_xor_u16(pt, seed2)
+    nfiles = struct.unpack_from("<I", pt, 8)[0]
+    if nfiles <= 0 or 0x11A + nfiles * 2 > len(pt):
+        return None
+    hdr_scts = struct.unpack_from("<H", pt, 0x118)[0]
+    scts = struct.unpack_from(f"<{nfiles}H", pt, 0x11A)
+    return nfiles, hdr_scts, scts
+
+
+def inspect_afs(
+    disc: DiscSource,
+    entry: DiscEntry,
+    dbz4_index: Optional[bytes] = None,
+    beta5_bin: Optional[bytes] = None,
+) -> AfsSummary:
     hdr = disc.read_range(entry, 0, 8)
     if len(hdr) >= 8 and hdr[:4] in (b"AFS\x00", b"AFS "):
         count = struct.unpack_from("<I", hdr, 4)[0]
@@ -925,17 +966,130 @@ def inspect_afs(disc: DiscSource, entry: DiscEntry, dbz4_index: Optional[bytes] 
                     has_filename_dir=False,
                 )
 
+    # Beta 5 (MaxBound Studios) BOOT/BETA5.BIN LCG-encrypted CRI ADXF ptinfo
+    if beta5_bin is not None:
+        decoded = decode_beta5_ptinfo(disc, entry, beta5_bin)
+        if decoded is not None:
+            count, _hdr_scts, scts = decoded
+            non_empty = sum(1 for s in scts if s > 0)
+            payload = sum(scts) * 2048
+            return AfsSummary(
+                path=entry.path,
+                file_size=entry.size,
+                valid_afs=True,
+                format_kind="BETA5-PTINFO",
+                entry_count=count,
+                non_empty_entries=non_empty,
+                total_payload_bytes=min(payload, entry.size) if entry.size > 0 else payload,
+                has_filename_dir=False,
+            )
+
     return AfsSummary(entry.path, entry.size, False, "raw/unknown", 0, 0, 0, False)
 
 
 def audit_afs_tables(disc: DiscSource) -> List[AfsSummary]:
     dbz4_entry = disc.find("BIN/DBZ4.BIN")
     dbz4_bytes = disc.read_all(dbz4_entry, max_bytes=16 << 20) if dbz4_entry else None
+    beta5_entry = disc.find("BOOT/BETA5.BIN")
+    beta5_bytes = disc.read_all(beta5_entry, max_bytes=4 << 20) if beta5_entry else None
     out = []
     for e in disc.list_files():
         if e.path.endswith(".AFS"):
-            out.append(inspect_afs(disc, e, dbz4_index=dbz4_bytes))
+            out.append(inspect_afs(disc, e, dbz4_index=dbz4_bytes, beta5_bin=beta5_bytes))
     return out
+
+
+def audit_beta5_content_tables(disc: DiscSource) -> Optional[Dict[str, object]]:
+    """Measure exact character, costume, stage and BGM counts from Beta 5 PAK3BR partitions."""
+    beta5_entry = disc.find("BOOT/BETA5.BIN")
+    if beta5_entry is None:
+        return None
+    beta5_bin = disc.read_all(beta5_entry, max_bytes=4 << 20)
+    parts: Dict[int, Tuple[DiscEntry, List[Tuple[int, int]]]] = {}
+    for ptid in range(5):
+        e = disc.find(f"DATA/PAK3BR{ptid}.AFS")
+        if e is None:
+            continue
+        dec = decode_beta5_ptinfo(disc, e, beta5_bin)
+        if dec is None:
+            continue
+        _n, hdr_scts, scts = dec
+        offs: List[Tuple[int, int]] = []
+        cur = hdr_scts
+        for s in scts:
+            offs.append((cur * 2048, s * 2048))
+            cur += s
+        parts[ptid] = (e, offs)
+
+    if 1 not in parts:
+        return None
+
+    e1, o1 = parts[1]
+    # 1) ChrTblFile at PAK3BR1[3]
+    chrtbl_slots = 0
+    max_costumes = 0
+    if len(o1) > 3:
+        p3 = disc.read_range(e1, o1[3][0], o1[3][1])
+        if len(p3) >= 12:
+            _u0, chara_off, item_off = struct.unpack_from("<III", p3, 0)
+            if item_off > chara_off and item_off <= len(p3):
+                chrtbl_slots = (item_off - chara_off) // 0x3C
+                for c in range(chrtbl_slots):
+                    cost = struct.unpack_from("<H", p3, chara_off + c * 0x3C + 0x0A)[0] & 0xFF
+                    if cost > max_costumes:
+                        max_costumes = cost
+
+    # 2) Stage PAKs (0x19 header, >= 512 KB) & ADX BGMs in PAK3BR1
+    stage_count = 0
+    max_stage_bytes = 0
+    bgm_count = 0
+    for off, sz in o1:
+        if sz >= 2048:
+            hdr = disc.read_range(e1, off, 4)
+            if len(hdr) == 4:
+                if hdr[:2] == b"\x80\x00":
+                    bgm_count += 1
+                elif sz >= 512 * 1024 and struct.unpack("<I", hdr)[0] == 0x19:
+                    stage_count += 1
+                    if sz > max_stage_bytes:
+                        max_stage_bytes = sz
+
+    # 3) Populated character model PAKs (0xFC) in PAK3BR3 & PAK3BR4
+    populated_base_chars = 0
+    populated_extra_chars = 0
+    model_paks_p3 = 0
+    model_paks_p4 = 0
+    if 3 in parts:
+        e3, o3 = parts[3]
+        fc3 = [i for i, (off, sz) in enumerate(o3) if sz > 2048 and struct.unpack("<I", disc.read_range(e3, off, 4))[0] == 0xFC]
+        model_paks_p3 = len(fc3)
+        starts3: List[int] = []
+        for x in fc3:
+            if not starts3 or x - starts3[-1] >= 16:
+                starts3.append(x)
+        populated_base_chars = len(starts3)
+    if 4 in parts:
+        e4, o4 = parts[4]
+        fc4 = [i for i, (off, sz) in enumerate(o4) if sz > 2048 and struct.unpack("<I", disc.read_range(e4, off, 4))[0] == 0xFC]
+        model_paks_p4 = len(fc4)
+        starts4: List[int] = []
+        for x in fc4:
+            if not starts4 or x - starts4[-1] >= 16:
+                starts4.append(x)
+        populated_extra_chars = len(starts4)
+
+    return {
+        "chrtbl_slots": chrtbl_slots,
+        "populated_chars_total": populated_base_chars + populated_extra_chars,
+        "populated_chars_pak3br3": populated_base_chars,
+        "populated_chars_pak3br4": populated_extra_chars,
+        "model_paks_pak3br3": model_paks_p3,
+        "model_paks_pak3br4": model_paks_p4,
+        "max_costumes_per_char": max_costumes,
+        "stage_pak_count": stage_count,
+        "max_stage_pak_bytes": max_stage_bytes,
+        "bgm_adx_count": bgm_count,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1006,8 +1160,9 @@ def run_audit(mod_path: pathlib.Path, bt3_path: Optional[pathlib.Path], bt4_path
         (out_dir / "iso_tree.txt").write_text("\n".join(tree_lines) + "\n", encoding="utf-8")
 
         mod_afs = audit_afs_tables(mod_disc)
-        mod_dbzp = mod_disc.find("BIN/DBZP.BIN")
-        mod_dbz4 = mod_disc.find("BIN/DBZ4.BIN")
+        mod_beta5_tables = audit_beta5_content_tables(mod_disc)
+        mod_dbzp = mod_disc.find("BIN/DBZP.BIN") or mod_disc.find("BOOT/DBSP.BIN")
+        mod_dbz4 = mod_disc.find("BIN/DBZ4.BIN") or mod_disc.find("BOOT/BETA5.BIN")
         mod_dbzp_bytes = mod_disc.read_all(mod_dbzp) if mod_dbzp else None
         mod_dbz4_bytes = mod_disc.read_all(mod_dbz4) if mod_dbz4 else None
 
@@ -1163,6 +1318,7 @@ def run_audit(mod_path: pathlib.Path, bt3_path: Optional[pathlib.Path], bt4_path
             ],
             "mod_afs": [a.__dict__ for a in mod_afs],
             "base_afs": [a.__dict__ for a in winner_afs],
+            "beta5_tables": mod_beta5_tables,
         }
         (out_dir / "hooks_and_caves.json").write_text(json.dumps(json_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -1176,7 +1332,7 @@ def run_audit(mod_path: pathlib.Path, bt3_path: Optional[pathlib.Path], bt4_path
             f"- **Tamanho total:** `{mod_disc.total_size:,}` bytes ({format_size(mod_disc.total_size)})",
             f"- **Total de arquivos na ISO:** `{len(mod_disc.entries)}`",
             f"- **ELF principal:** `{mod_elf.name}` (`{mod_elf.size:,}` bytes, Entry `0x{mod_elf.entry:08X}`, SHA-1 `{mod_elf.sha1}`)",
-            f"- **BIN/DBZP.BIN:** `{format_size(mod_dbzp.size) if mod_dbzp else 'ausente'}` | **BIN/DBZ4.BIN:** `{format_size(mod_dbz4.size) if mod_dbz4 else 'ausente'}`",
+            f"- **Overlay de Menus (`{mod_dbzp.path if mod_dbzp else 'BIN/DBZP.BIN'}`):** `{format_size(mod_dbzp.size) if mod_dbzp else 'ausente'}` | **Índice/Patch (`{mod_dbz4.path if mod_dbz4 else 'BIN/DBZ4.BIN'}`):** `{format_size(mod_dbz4.size) if mod_dbz4 else 'ausente'}`",
             f"- **SYSTEM.CNF BOOT2:** `{mod_cnf.get('BOOT2', '(não encontrado)')}`",
             f"- **Árvore completa:** ver `iso_tree.txt`",
             "",
@@ -1209,9 +1365,23 @@ def run_audit(mod_path: pathlib.Path, bt3_path: Optional[pathlib.Path], bt4_path
         if dbzp_diff_summary:
             md.extend([
                 "",
-                f"### Overlay de Menus (`BIN/DBZP.BIN`) vs {winner_label}",
+                f"### Overlay de Menus (`{mod_dbzp.path if mod_dbzp else 'BIN/DBZP.BIN'}`) vs {winner_label} (`BIN/DBZP.BIN`)",
                 f"- Base: `{dbzp_diff_summary['base_size']:,}` bytes | Mod: `{dbzp_diff_summary['mod_size']:,}` bytes | "
                 f"Idênticos: **{dbzp_diff_summary['identical_pct']:.4f}%** ({dbzp_diff_summary['identical_bytes']:,} bytes)",
+            ])
+
+        if mod_beta5_tables:
+            md.extend([
+                "",
+                "### Contagens Reais de Tabelas da Beta 5 (`PAK3BR1/3/4` + `ChrTblFile`)",
+                f"- **Slots de Personagens (`ChrTblFile`):** `{mod_beta5_tables['chrtbl_slots']}` (BT3 base: 161)",
+                f"- **Personagens com modelos `.PAK` (`0xFC`) populados:** `{mod_beta5_tables['populated_chars_total']}` "
+                f"(`{mod_beta5_tables['populated_chars_pak3br3']}` em `PAK3BR3` [{mod_beta5_tables['model_paks_pak3br3']} PAKs] + "
+                f"`{mod_beta5_tables['populated_chars_pak3br4']}` em `PAK3BR4` [{mod_beta5_tables['model_paks_pak3br4']} PAKs])",
+                f"- **Máximo de trajes por personagem:** `{mod_beta5_tables['max_costumes_per_char']}` (BT3 base: 4)",
+                f"- **Arquivos de estágios/mapas (`0x19` >= 512 KB):** `{mod_beta5_tables['stage_pak_count']}` "
+                f"(maior mapa: `{format_size(mod_beta5_tables['max_stage_pak_bytes'])}` / `{mod_beta5_tables['max_stage_pak_bytes']:,}` B; BT3 base: 74)",
+                f"- **Músicas BGM (`ADX` em `PAK3BR1`):** `{mod_beta5_tables['bgm_adx_count']}` (BT3 base: ~80)",
             ])
 
         md.extend([

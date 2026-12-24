@@ -1,0 +1,4547 @@
+
+/tmp/tmpydxpnoff.elf:	file format elf32-mips
+
+Disassembly of section :
+
+003bf290 <>:
+  3bf290: 6e 70 75 74  	<unknown>
+  3bf294: 2f 64 63 5f  	<unknown>
+  3bf298: 6d 73 67 5f  	<unknown>
+  3bf29c: 4a 50 5f 50  	beql	$2, $ra, 0x3d33c8 <+0x14138>
+  3bf2a0: 53 32 5f 2e  	sltiu	$ra, $18, 0x3253
+  3bf2a4: 70 61 6b 00  	tge	$3, $11, 0x185
+  3bf2a8: 68 6f 73 74  	<unknown>
+  3bf2ac: 3a 64 61 74  	<unknown>
+  3bf2b0: 61 2f 70 73  	<unknown>
+  3bf2b4: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf2b8: 73 74 2f 64  	daddiu	$15, $1, 0x7473
+  3bf2bc: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bf2c0: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bf2c4: 72 2f 70 61  	daddi	$16, $11, 0x2f72
+  3bf2c8: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf2cc: 72 64 5f 69  	ldl	$ra, 0x6472($10)
+  3bf2d0: 6e 70 75 74  	<unknown>
+  3bf2d4: 2f 69 66 5f  	<unknown>
+  3bf2d8: 6d 73 67 5f  	<unknown>
+  3bf2dc: 77 69 6e 64  	daddiu	$14, $3, 0x6977
+  3bf2e0: 6f 77 5f 50  	beql	$2, $ra, 0x3dd0a0 <+0x1de10>
+  3bf2e4: 53 32 5f 2e  	sltiu	$ra, $18, 0x3253
+  3bf2e8: 70 61 6b 00  	tge	$3, $11, 0x185
+  3bf2ec: 00 00 00 00  	nop
+  3bf2f0: 68 6f 73 74  	<unknown>
+  3bf2f4: 3a 64 61 74  	<unknown>
+  3bf2f8: 61 2f 70 73  	<unknown>
+  3bf2fc: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf300: 73 74 2f 64  	daddiu	$15, $1, 0x7473
+  3bf304: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bf308: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bf30c: 72 2f 70 61  	daddi	$16, $11, 0x2f72
+  3bf310: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf314: 72 64 5f 69  	ldl	$ra, 0x6472($10)
+  3bf318: 6e 70 75 74  	<unknown>
+  3bf31c: 2f 66 6f 6e  	ldr	$15, 0x662f($19)
+  3bf320: 74 5f 64 61  	daddi	$4, $11, 0x5f74
+  3bf324: 74 61 63 65  	daddiu	$3, $11, 0x6174
+  3bf328: 6e 74 65 72  	<unknown>
+  3bf32c: 5f 4a 50 5f  	<unknown>
+  3bf330: 50 53 32 5f  	<unknown>
+  3bf334: 2e 70 61 6b  	ldl	$1, 0x702e($27)
+		...
+  3bf340: 68 6f 73 74  	<unknown>
+  3bf344: 3a 64 61 74  	<unknown>
+  3bf348: 61 2f 70 73  	<unknown>
+  3bf34c: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf350: 73 74 2f 64  	daddiu	$15, $1, 0x7473
+  3bf354: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bf358: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bf35c: 72 2f 70 61  	daddi	$16, $11, 0x2f72
+  3bf360: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf364: 72 64 5f 69  	ldl	$ra, 0x6472($10)
+  3bf368: 6e 70 75 74  	<unknown>
+  3bf36c: 2f 69 66 5f  	<unknown>
+  3bf370: 73 79 73 74  	<unknown>
+  3bf374: 65 6d 5f 77  	<unknown>
+  3bf378: 69 6e 64 6f  	ldr	$4, 0x6e69($27)
+  3bf37c: 77 5f 4a 50  	beql	$2, $10, 0x3d715c <+0x17ecc>
+  3bf380: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf384: 5f 2e 70 61  	daddi	$16, $11, 0x2e5f
+  3bf388: 6b 00 00 00  	<unknown>
+  3bf38c: 00 00 00 00  	nop
+  3bf390: 68 6f 73 74  	<unknown>
+  3bf394: 3a 64 61 74  	<unknown>
+  3bf398: 61 2f 70 73  	<unknown>
+  3bf39c: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf3a0: 73 74 2f 64  	daddiu	$15, $1, 0x7473
+  3bf3a4: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bf3a8: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bf3ac: 72 2f 70 61  	daddi	$16, $11, 0x2f72
+  3bf3b0: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf3b4: 72 64 5f 69  	ldl	$ra, 0x6472($10)
+  3bf3b8: 6e 70 75 74  	<unknown>
+  3bf3bc: 2f 7a 69 74  	<unknown>
+  3bf3c0: 65 6d 5f 70  	<unknown>
+  3bf3c4: 61 72 61 6d  	ldr	$1, 0x7261($11)
+  3bf3c8: 65 74 65 72  	<unknown>
+  3bf3cc: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf3d0: 5f 2e 64 61  	daddi	$4, $11, 0x2e5f
+  3bf3d4: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3bf3d8: 68 6f 73 74  	<unknown>
+  3bf3dc: 3a 64 61 74  	<unknown>
+  3bf3e0: 61 2f 70 73  	<unknown>
+  3bf3e4: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf3e8: 73 74 2f 64  	daddiu	$15, $1, 0x7473
+  3bf3ec: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bf3f0: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bf3f4: 72 2f 70 61  	daddi	$16, $11, 0x2f72
+  3bf3f8: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf3fc: 72 64 5f 69  	ldl	$ra, 0x6472($10)
+  3bf400: 6e 70 75 74  	<unknown>
+  3bf404: 2f 7a 69 74  	<unknown>
+  3bf408: 65 6d 5f 70  	<unknown>
+  3bf40c: 61 72 61 6d  	ldr	$1, 0x7261($11)
+  3bf410: 65 74 65 72  	<unknown>
+  3bf414: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf418: 5f 2e 70 61  	daddi	$16, $11, 0x2e5f
+  3bf41c: 6b 00 00 00  	<unknown>
+  3bf420: 68 6f 73 74  	<unknown>
+  3bf424: 3a 64 61 74  	<unknown>
+  3bf428: 61 2f 70 73  	<unknown>
+  3bf42c: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf430: 73 74 2f 64  	daddiu	$15, $1, 0x7473
+  3bf434: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bf438: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bf43c: 72 2f 70 61  	daddi	$16, $11, 0x2f72
+  3bf440: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf444: 72 64 5f 69  	ldl	$ra, 0x6472($10)
+  3bf448: 6e 70 75 74  	<unknown>
+  3bf44c: 2f 63 68 61  	daddi	$8, $11, 0x632f
+  3bf450: 72 61 63 74  	<unknown>
+  3bf454: 65 72 5f 73  	<unknown>
+  3bf458: 65 6c 65 63  	daddi	$5, $27, 0x6c65
+  3bf45c: 74 5f 6f 72  	<unknown>
+  3bf460: 64 65 72 5f  	<unknown>
+  3bf464: 50 53 32 5f  	<unknown>
+  3bf468: 2e 64 61 74  	<unknown>
+  3bf46c: 00 00 00 00  	nop
+  3bf470: 66 6c 5f 69  	ldl	$ra, 0x6c66($10)
+  3bf474: 6e 70 75 74  	<unknown>
+  3bf478: 5f 69 6e 00  	<unknown>
+  3bf47c: 00 00 00 00  	nop
+  3bf480: 66 6c 5f 6e  	ldr	$ra, 0x6c66($18)
+  3bf484: 65 77 5f 63  	daddi	$ra, $26, 0x7765
+  3bf488: 68 61 72 61  	daddi	$18, $11, 0x6168
+  3bf48c: 63 74 65 72  	<unknown>
+		...
+  3bf498: 66 6c 5f 69  	ldl	$ra, 0x6c66($10)
+  3bf49c: 6e 70 75 74  	<unknown>
+  3bf4a0: 5f 6f 75 74  	<unknown>
+  3bf4a4: 00 00 00 00  	nop
+  3bf4a8: 66 6c 5f 66  	daddiu	$ra, $18, 0x6c66
+  3bf4ac: 61 69 6c 75  	<unknown>
+  3bf4b0: 72 65 5f 69  	ldl	$ra, 0x6572($10)
+  3bf4b4: 6e 00 00 00  	<unknown>
+  3bf4b8: 66 6c 5f 66  	daddiu	$ra, $18, 0x6c66
+  3bf4bc: 61 69 6c 75  	<unknown>
+  3bf4c0: 72 65 5f 6f  	ldr	$ra, 0x6572($26)
+  3bf4c4: 75 74 00 00  	<unknown>
+  3bf4c8: 66 6c 5f 63  	daddi	$ra, $26, 0x6c66
+  3bf4cc: 68 61 72 61  	daddi	$18, $11, 0x6168
+  3bf4d0: 5f 6c 69 73  	<unknown>
+  3bf4d4: 74 5f 69 6e  	ldr	$9, 0x5f74($19)
+		...
+  3bf4e0: 66 6c 5f 63  	daddi	$ra, $26, 0x6c66
+  3bf4e4: 68 61 72 61  	daddi	$18, $11, 0x6168
+  3bf4e8: 5f 6c 69 73  	<unknown>
+  3bf4ec: 74 5f 64 6f  	ldr	$4, 0x5f74($27)
+  3bf4f0: 77 6e 00 00  	<unknown>
+  3bf4f4: 00 00 00 00  	nop
+  3bf4f8: 66 6c 5f 63  	daddi	$ra, $26, 0x6c66
+  3bf4fc: 68 61 72 61  	daddi	$18, $11, 0x6168
+  3bf500: 5f 6c 69 73  	<unknown>
+  3bf504: 74 5f 75 70  	<unknown>
+		...
+  3bf510: 66 6c 5f 63  	daddi	$ra, $26, 0x6c66
+  3bf514: 68 61 72 61  	daddi	$18, $11, 0x6168
+  3bf518: 5f 6c 69 73  	<unknown>
+  3bf51c: 74 5f 6f 75  	<unknown>
+  3bf520: 74 00 00 00  	teq	$zero, $zero, 0x1
+		...
+  3bf530: 60 da 3a 00  	<unknown>
+  3bf534: a8 de 3a 00  	<unknown>
+  3bf538: 20 df 3a 00  	<unknown>
+  3bf53c: 98 df 3a 00  	<unknown>
+  3bf540: d8 e2 3a 00  	<unknown>
+  3bf544: 50 e3 3a 00  	<unknown>
+  3bf548: f8 e3 3a 00  	<unknown>
+  3bf54c: 04 0e 3b 00  	<unknown>
+  3bf550: 80 dd 3a 00  	<unknown>
+  3bf554: e0 dc 3a 00  	<unknown>
+  3bf558: 00 dd 3a 00  	<unknown>
+  3bf55c: 70 dd 3a 00  	tge	$1, $26, 0x375
+  3bf560: e8 dd 3a 00  	<unknown>
+  3bf564: b0 dd 3a 00  	tge	$1, $26, 0x376
+  3bf568: c8 dd 3a 00  	<unknown>
+  3bf56c: 00 00 00 00  	nop
+  3bf570: 77 69 69 2f  	sltiu	$9, $27, 0x6977
+  3bf574: 74 65 73 74  	<unknown>
+  3bf578: 2f 6d 61 69  	ldl	$1, 0x6d2f($11)
+  3bf57c: 6e 2f 44 43  	<unknown>
+  3bf580: 2f 70 61 73  	<unknown>
+  3bf584: 73 77 6f 72  	<unknown>
+  3bf588: 64 2f 50 57  	bnel	$26, $16, 0x3cb31c <+0xc08c>
+  3bf58c: 44 5f 70 61  	daddi	$16, $11, 0x5f44
+  3bf590: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf594: 72 64 5f 57  	bnel	$26, $ra, 0x3d8760 <+0x194d0>
+  3bf598: 69 69 5f 2e  	sltiu	$ra, $18, 0x6969
+  3bf59c: 64 62 74 00  	<unknown>
+  3bf5a0: 77 69 69 2f  	sltiu	$9, $27, 0x6977
+  3bf5a4: 74 65 73 74  	<unknown>
+  3bf5a8: 2f 6d 61 69  	ldl	$1, 0x6d2f($11)
+  3bf5ac: 6e 2f 44 43  	<unknown>
+  3bf5b0: 2f 70 61 73  	<unknown>
+  3bf5b4: 73 77 6f 72  	<unknown>
+  3bf5b8: 64 2f 50 57  	bnel	$26, $16, 0x3cb34c <+0xc0bc>
+  3bf5bc: 44 5f 70 61  	daddi	$16, $11, 0x5f44
+  3bf5c0: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf5c4: 72 64 5f 74  	<unknown>
+  3bf5c8: 65 78 74 5f  	<unknown>
+  3bf5cc: 4a 50 5f 57  	bnel	$26, $ra, 0x3d36f8 <+0x14468>
+  3bf5d0: 69 69 5f 2e  	sltiu	$ra, $18, 0x6969
+  3bf5d4: 64 62 74 00  	<unknown>
+  3bf5d8: 77 69 69 2f  	sltiu	$9, $27, 0x6977
+  3bf5dc: 74 65 73 74  	<unknown>
+  3bf5e0: 2f 6d 61 69  	ldl	$1, 0x6d2f($11)
+  3bf5e4: 6e 2f 44 43  	<unknown>
+  3bf5e8: 2f 70 61 73  	<unknown>
+  3bf5ec: 73 77 6f 72  	<unknown>
+  3bf5f0: 64 2f 70 61  	daddi	$16, $11, 0x2f64
+  3bf5f4: 73 73 77 6f  	ldr	$23, 0x7373($27)
+  3bf5f8: 72 64 5f 57  	bnel	$26, $ra, 0x3d87c4 <+0x19534>
+  3bf5fc: 69 69 5f 2e  	sltiu	$ra, $18, 0x6969
+  3bf600: 66 6f 64 00  	<unknown>
+  3bf604: 00 00 00 00  	nop
+  3bf608: 6d 63 5f 69  	ldl	$ra, 0x636d($10)
+  3bf60c: 6e 70 75 74  	<unknown>
+  3bf610: 5f 70 61 73  	<unknown>
+  3bf614: 73 5f 25 64  	daddiu	$5, $1, 0x5f73
+  3bf618: 5f 25 30 32  	andi	$16, $17, 0x255f
+  3bf61c: 64 00 00 00  	<unknown>
+  3bf620: 66 6c 5f 70  	<unknown>
+  3bf624: 61 73 73 77  	<unknown>
+  3bf628: 6f 72 64 5f  	<unknown>
+  3bf62c: 69 6e 00 00  	<unknown>
+  3bf630: 66 6c 5f 70  	<unknown>
+  3bf634: 61 73 73 77  	<unknown>
+  3bf638: 6f 72 64 5f  	<unknown>
+  3bf63c: 6f 75 74 00  	<unknown>
+  3bf640: 68 6f 73 74  	<unknown>
+  3bf644: 3a 64 61 74  	<unknown>
+  3bf648: 61 2f 70 73  	<unknown>
+  3bf64c: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf650: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf654: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf658: 44 43 2f 50  	beql	$1, $15, 0x3d036c <+0x110dc>
+  3bf65c: 57 44 5f 49  	<unknown>
+  3bf660: 4e 50 55 54  	bnel	$2, $21, 0x3d379c <+0x1450c>
+  3bf664: 2f 70 61 73  	<unknown>
+  3bf668: 73 77 6f 72  	<unknown>
+  3bf66c: 64 5f 63 68  	ldl	$3, 0x5f64($3)
+  3bf670: 61 72 61 5f  	<unknown>
+  3bf674: 49 44 5f 4e  	<unknown>
+  3bf678: 65 6f 5f 50  	beql	$2, $ra, 0x3db410 <+0x1c180>
+  3bf67c: 53 32 5f 2e  	sltiu	$ra, $18, 0x3253
+  3bf680: 64 61 74 00  	<unknown>
+  3bf684: 00 00 00 00  	nop
+  3bf688: 68 6f 73 74  	<unknown>
+  3bf68c: 3a 64 61 74  	<unknown>
+  3bf690: 61 2f 70 73  	<unknown>
+  3bf694: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf698: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf69c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf6a0: 44 43 2f 50  	beql	$1, $15, 0x3d03b4 <+0x11124>
+  3bf6a4: 57 44 5f 49  	<unknown>
+  3bf6a8: 4e 50 55 54  	bnel	$2, $21, 0x3d37e4 <+0x14554>
+  3bf6ac: 2f 70 61 73  	<unknown>
+  3bf6b0: 73 77 6f 72  	<unknown>
+  3bf6b4: 64 5f 63 68  	ldl	$3, 0x5f64($3)
+  3bf6b8: 61 72 61 5f  	<unknown>
+  3bf6bc: 69 74 65 6d  	ldr	$5, 0x7469($11)
+  3bf6c0: 5f 4e 65 6f  	ldr	$5, 0x4e5f($27)
+  3bf6c4: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf6c8: 5f 2e 64 61  	daddi	$4, $11, 0x2e5f
+  3bf6cc: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3bf6d0: 68 6f 73 74  	<unknown>
+  3bf6d4: 3a 64 61 74  	<unknown>
+  3bf6d8: 61 2f 70 73  	<unknown>
+  3bf6dc: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf6e0: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf6e4: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf6e8: 44 43 2f 50  	beql	$1, $15, 0x3d03fc <+0x1116c>
+  3bf6ec: 57 44 5f 49  	<unknown>
+  3bf6f0: 4e 50 55 54  	bnel	$2, $21, 0x3d382c <+0x1459c>
+  3bf6f4: 2f 70 61 73  	<unknown>
+  3bf6f8: 73 77 6f 72  	<unknown>
+  3bf6fc: 64 5f 49 74  	<unknown>
+  3bf700: 65 6d 5f 74  	<unknown>
+  3bf704: 6f 5a 73 33  	andi	$19, $27, 0x5a6f
+  3bf708: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf70c: 5f 2e 64 61  	daddi	$4, $11, 0x2e5f
+  3bf710: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3bf714: 00 00 00 00  	nop
+  3bf718: 68 6f 73 74  	<unknown>
+  3bf71c: 3a 64 61 74  	<unknown>
+  3bf720: 61 2f 70 73  	<unknown>
+  3bf724: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf728: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf72c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf730: 44 43 2f 50  	beql	$1, $15, 0x3d0444 <+0x111b4>
+  3bf734: 57 44 5f 49  	<unknown>
+  3bf738: 4e 50 55 54  	bnel	$2, $21, 0x3d3874 <+0x145e4>
+  3bf73c: 2f 70 72 6f  	ldr	$18, 0x702f($27)
+  3bf740: 67 72 65 73  	<unknown>
+  3bf744: 73 5f 63 68  	ldl	$3, 0x5f73($3)
+  3bf748: 61 72 61 5f  	<unknown>
+  3bf74c: 70 61 72 61  	daddi	$18, $11, 0x6170
+  3bf750: 6d 5f 6e 65  	daddiu	$14, $11, 0x5f6d
+  3bf754: 6f 5f 50 53  	beql	$26, $16, 0x3d7514 <+0x18284>
+  3bf758: 32 5f 2e 64  	daddiu	$14, $1, 0x5f32
+  3bf75c: 61 74 00 00  	<unknown>
+  3bf760: 68 6f 73 74  	<unknown>
+  3bf764: 3a 64 61 74  	<unknown>
+  3bf768: 61 2f 70 73  	<unknown>
+  3bf76c: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf770: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf774: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf778: 44 43 2f 50  	beql	$1, $15, 0x3d048c <+0x111fc>
+  3bf77c: 57 44 5f 49  	<unknown>
+  3bf780: 4e 50 55 54  	bnel	$2, $21, 0x3d38bc <+0x1462c>
+  3bf784: 2f 7a 69 74  	<unknown>
+  3bf788: 65 6d 5f 70  	<unknown>
+  3bf78c: 61 72 61 6d  	ldr	$1, 0x7261($11)
+  3bf790: 65 74 65 72  	<unknown>
+  3bf794: 5f 6e 65 6f  	ldr	$5, 0x6e5f($27)
+  3bf798: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf79c: 5f 2e 64 61  	daddi	$4, $11, 0x2e5f
+  3bf7a0: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3bf7a4: 00 00 00 00  	nop
+  3bf7a8: 6d 63 5f 6e  	ldr	$ra, 0x636d($18)
+  3bf7ac: 6f 5f 64 61  	daddi	$4, $11, 0x5f6f
+  3bf7b0: 74 61 00 00  	teq	$zero, $zero, 0x185
+  3bf7b4: 00 00 00 00  	nop
+  3bf7b8: 6d 63 5f 63  	daddi	$ra, $26, 0x636d
+  3bf7bc: 68 61 72 61  	daddi	$18, $11, 0x6168
+  3bf7c0: 5f 62 61 73  	<unknown>
+  3bf7c4: 65 5f 25 64  	daddiu	$5, $1, 0x5f65
+		...
+  3bf7d0: 6d 63 5f 6d  	ldr	$ra, 0x636d($10)
+  3bf7d4: 65 6e 75 5f  	<unknown>
+  3bf7d8: 70 6c 61 79  	<unknown>
+  3bf7dc: 5f 70 6c 61  	daddi	$12, $11, 0x705f
+  3bf7e0: 74 65 00 00  	teq	$zero, $zero, 0x195
+  3bf7e4: 00 00 00 00  	nop
+  3bf7e8: 66 6c 5f 6f  	ldr	$ra, 0x6c66($26)
+  3bf7ec: 6b 00 00 00  	<unknown>
+  3bf7f0: 66 6c 5f 6f  	ldr	$ra, 0x6c66($26)
+  3bf7f4: 6e 5f 73 74  	<unknown>
+  3bf7f8: 61 72 74 00  	<unknown>
+  3bf7fc: 00 00 00 00  	nop
+  3bf800: 66 6c 5f 6f  	ldr	$ra, 0x6c66($26)
+  3bf804: 66 66 5f 73  	<unknown>
+  3bf808: 74 61 72 74  	<unknown>
+  3bf80c: 00 00 00 00  	nop
+  3bf810: 66 6c 5f 6e  	ldr	$ra, 0x6c66($18)
+  3bf814: 6f 5f 64 61  	daddi	$4, $11, 0x5f6f
+  3bf818: 74 61 5f 6f  	ldr	$ra, 0x6174($26)
+  3bf81c: 75 74 5f 69  	ldl	$ra, 0x7475($10)
+  3bf820: 6e 00 00 00  	<unknown>
+  3bf824: 00 00 00 00  	nop
+  3bf828: 66 6c 5f 6e  	ldr	$ra, 0x6c66($18)
+  3bf82c: 6f 5f 64 61  	daddi	$4, $11, 0x5f6f
+  3bf830: 74 61 5f 6f  	ldr	$ra, 0x6174($26)
+  3bf834: 75 74 00 00  	<unknown>
+  3bf838: 66 6c 5f 6e  	ldr	$ra, 0x6c66($18)
+  3bf83c: 6f 5f 64 61  	daddi	$4, $11, 0x5f6f
+  3bf840: 74 61 5f 69  	ldl	$ra, 0x6174($10)
+  3bf844: 6e 00 00 00  	<unknown>
+  3bf848: 68 6f 73 74  	<unknown>
+  3bf84c: 3a 64 61 74  	<unknown>
+  3bf850: 61 2f 70 73  	<unknown>
+  3bf854: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf858: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf85c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf860: 44 43 2f 52  	beql	$17, $15, 0x3d0574 <+0x112e4>
+  3bf864: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf868: 79 2f 64 63  	daddi	$4, $27, 0x2f79
+  3bf86c: 5f 73 65 6c  	ldr	$5, 0x735f($3)
+  3bf870: 65 63 74 5f  	<unknown>
+  3bf874: 62 67 5f 50  	beql	$2, $ra, 0x3d9600 <+0x1a370>
+  3bf878: 53 32 5f 2e  	sltiu	$ra, $18, 0x3253
+  3bf87c: 64 62 74 00  	<unknown>
+  3bf880: 68 6f 73 74  	<unknown>
+  3bf884: 3a 64 61 74  	<unknown>
+  3bf888: 61 2f 70 73  	<unknown>
+  3bf88c: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf890: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf894: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf898: 44 43 2f 52  	beql	$17, $15, 0x3d05ac <+0x1131c>
+  3bf89c: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf8a0: 79 2f 64 63  	daddi	$4, $27, 0x2f79
+  3bf8a4: 5f 63 6f 6d  	ldr	$15, 0x635f($11)
+  3bf8a8: 70 61 6e 65  	daddiu	$14, $11, 0x6170
+  3bf8ac: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf8b0: 5f 2e 64 62  	daddi	$4, $19, 0x2e5f
+  3bf8b4: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3bf8b8: 68 6f 73 74  	<unknown>
+  3bf8bc: 3a 64 61 74  	<unknown>
+  3bf8c0: 61 2f 70 73  	<unknown>
+  3bf8c4: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf8c8: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf8cc: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf8d0: 44 43 2f 52  	beql	$17, $15, 0x3d05e4 <+0x11354>
+  3bf8d4: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf8d8: 79 2f 64 63  	daddi	$4, $27, 0x2f79
+  3bf8dc: 5f 72 65 70  	<unknown>
+  3bf8e0: 6c 61 79 5f  	<unknown>
+  3bf8e4: 74 65 78 5f  	<unknown>
+  3bf8e8: 50 53 32 5f  	<unknown>
+  3bf8ec: 2e 64 62 74  	<unknown>
+		...
+  3bf8f8: 68 6f 73 74  	<unknown>
+  3bf8fc: 3a 64 61 74  	<unknown>
+  3bf900: 61 2f 70 73  	<unknown>
+  3bf904: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf908: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf90c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf910: 44 43 2f 52  	beql	$17, $15, 0x3d0624 <+0x11394>
+  3bf914: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf918: 79 2f 64 63  	daddi	$4, $27, 0x2f79
+  3bf91c: 5f 72 65 70  	<unknown>
+  3bf920: 6c 61 79 5f  	<unknown>
+  3bf924: 74 65 78 74  	<unknown>
+  3bf928: 5f 4a 50 5f  	<unknown>
+  3bf92c: 50 53 32 5f  	<unknown>
+  3bf930: 2e 64 62 74  	<unknown>
+  3bf934: 00 00 00 00  	nop
+  3bf938: 68 6f 73 74  	<unknown>
+  3bf93c: 3a 64 61 74  	<unknown>
+  3bf940: 61 2f 70 73  	<unknown>
+  3bf944: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf948: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf94c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf950: 44 43 2f 52  	beql	$17, $15, 0x3d0664 <+0x113d4>
+  3bf954: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf958: 79 2f 64 63  	daddi	$4, $27, 0x2f79
+  3bf95c: 5f 72 65 70  	<unknown>
+  3bf960: 6c 61 79 5f  	<unknown>
+  3bf964: 74 65 78 5f  	<unknown>
+  3bf968: 70 6c 61 74  	<unknown>
+  3bf96c: 65 5f 50 53  	beql	$26, $16, 0x3d7704 <+0x18474>
+  3bf970: 32 5f 2e 64  	daddiu	$14, $1, 0x5f32
+  3bf974: 62 74 00 00  	<unknown>
+  3bf978: 68 6f 73 74  	<unknown>
+  3bf97c: 3a 64 61 74  	<unknown>
+  3bf980: 61 2f 70 73  	<unknown>
+  3bf984: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf988: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf98c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf990: 44 43 2f 52  	beql	$17, $15, 0x3d06a4 <+0x11414>
+  3bf994: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf998: 79 2f 63 68  	ldl	$3, 0x2f79($3)
+  3bf99c: 61 72 61 5f  	<unknown>
+  3bf9a0: 63 68 69 70  	<unknown>
+  3bf9a4: 5f 50 53 32  	andi	$19, $18, 0x505f
+  3bf9a8: 5f 2e 70 61  	daddi	$16, $11, 0x2e5f
+  3bf9ac: 6b 00 00 00  	<unknown>
+  3bf9b0: 68 6f 73 74  	<unknown>
+  3bf9b4: 3a 64 61 74  	<unknown>
+  3bf9b8: 61 2f 70 73  	<unknown>
+  3bf9bc: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf9c0: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf9c4: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bf9c8: 44 43 2f 52  	beql	$17, $15, 0x3d06dc <+0x1144c>
+  3bf9cc: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bf9d0: 79 2f 72 65  	daddiu	$18, $11, 0x2f79
+  3bf9d4: 70 6c 61 79  	<unknown>
+  3bf9d8: 5f 64 61 74  	<unknown>
+  3bf9dc: 61 5f 50 53  	beql	$26, $16, 0x3d7764 <+0x184d4>
+  3bf9e0: 32 5f 2e 66  	daddiu	$14, $17, 0x5f32
+  3bf9e4: 6f 64 00 00  	<unknown>
+  3bf9e8: 68 6f 73 74  	<unknown>
+  3bf9ec: 3a 64 61 74  	<unknown>
+  3bf9f0: 61 2f 70 73  	<unknown>
+  3bf9f4: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bf9f8: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bf9fc: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bfa00: 44 43 2f 52  	beql	$17, $15, 0x3d0714 <+0x11484>
+  3bfa04: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bfa08: 79 2f 66 6f  	ldr	$6, 0x2f79($27)
+  3bfa0c: 6e 74 5f 64  	daddiu	$ra, $2, 0x746e
+  3bfa10: 61 74 61 63  	daddi	$1, $27, 0x7461
+  3bfa14: 65 6e 74 65  	daddiu	$20, $11, 0x6e65
+  3bfa18: 72 5f 50 53  	beql	$26, $16, 0x3d77e4 <+0x18554>
+  3bfa1c: 32 5f 2e 70  	<unknown>
+  3bfa20: 61 6b 00 00  	<unknown>
+  3bfa24: 00 00 00 00  	nop
+  3bfa28: 68 6f 73 74  	<unknown>
+  3bfa2c: 3a 64 61 74  	<unknown>
+  3bfa30: 61 2f 70 73  	<unknown>
+  3bfa34: 32 2f 74 65  	daddiu	$20, $11, 0x2f32
+  3bfa38: 73 74 2f 6d  	ldr	$15, 0x7473($9)
+  3bfa3c: 61 69 6e 2f  	sltiu	$14, $27, 0x6961
+  3bfa40: 44 43 2f 52  	beql	$17, $15, 0x3d0754 <+0x114c4>
+  3bfa44: 65 70 6c 61  	daddi	$12, $11, 0x7065
+  3bfa48: 79 2f 69 66  	daddiu	$9, $19, 0x2f79
+  3bfa4c: 5f 73 79 73  	<unknown>
+  3bfa50: 74 65 6d 5f  	<unknown>
+  3bfa54: 77 69 6e 64  	daddiu	$14, $3, 0x6977
+  3bfa58: 6f 77 5f 4a  	<unknown>
+  3bfa5c: 50 5f 50 53  	beql	$26, $16, 0x3d77a0 <+0x18510>
+  3bfa60: 32 5f 2e 70  	<unknown>
+  3bfa64: 61 6b 00 00  	<unknown>
+  3bfa68: 6d 63 5f 79  	<unknown>
+  3bfa6c: 61 6a 69 72  	<unknown>
+  3bfa70: 75 73 69 5f  	<unknown>
+  3bfa74: 75 70 00 00  	<unknown>
+  3bfa78: 6d 63 5f 79  	<unknown>
+  3bfa7c: 61 6a 69 72  	<unknown>
+  3bfa80: 75 73 69 5f  	<unknown>
+  3bfa84: 69 63 6f 6e  	ldr	$15, 0x6369($19)
+  3bfa88: 5f 75 70 00  	<unknown>
+  3bfa8c: 00 00 00 00  	nop
+  3bfa90: 6d 63 5f 79  	<unknown>
+  3bfa94: 61 6a 69 72  	<unknown>
+  3bfa98: 75 73 69 5f  	<unknown>
+  3bfa9c: 64 6f 77 6e  	ldr	$23, 0x6f64($19)
+		...
+  3bfaa8: 6d 63 5f 79  	<unknown>
+  3bfaac: 61 6a 69 72  	<unknown>
+  3bfab0: 75 73 69 5f  	<unknown>
+  3bfab4: 69 63 6f 6e  	ldr	$15, 0x6369($19)
+  3bfab8: 5f 64 6f 77  	<unknown>
+  3bfabc: 6e 00 00 00  	<unknown>
+  3bfac0: 6d 63 5f 6c  	ldr	$ra, 0x636d($2)
+  3bfac4: 69 73 74 5f  	<unknown>
+  3bfac8: 6e 75 6d 5f  	<unknown>
+  3bfacc: 25 64 00 00  	<unknown>
+  3bfad0: 6d 63 5f 6d  	ldr	$ra, 0x636d($10)
+  3bfad4: 65 6e 75 5f  	<unknown>
+  3bfad8: 74 65 78 74  	<unknown>
+  3bfadc: 31 5f 6f 6e  	ldr	$15, 0x5f31($19)
+		...
+  3bfae8: 6d 63 5f 6d  	ldr	$ra, 0x636d($10)
+  3bfaec: 65 6e 75 5f  	<unknown>
+  3bfaf0: 74 65 78 74  	<unknown>
+  3bfaf4: 31 5f 6f 66  	daddiu	$15, $19, 0x5f31
+  3bfaf8: 66 00 00 00  	<unknown>
+  3bfafc: 00 00 00 00  	nop
+  3bfb00: 66 6c 5f 6e  	ldr	$ra, 0x6c66($18)
+  3bfb04: 65 78 74 5f  	<unknown>
+  3bfb08: 66 69 6c 65  	daddiu	$12, $11, 0x6966
+  3bfb0c: 00 00 00 00  	nop
+  3bfb10: 66 6c 5f 6c  	ldr	$ra, 0x6c66($2)
+  3bfb14: 69 73 74 5f  	<unknown>
+  3bfb18: 6f 75 74 00  	<unknown>
+		...
+  3bfb28: ff 0f 03 ff  	sd	$3, 0xfff($24)
+  3bfb2c: ff ff ff ff  	sd	$ra, -0x1($ra)
+  3bfb30: 50 41 4b 33  	andi	$11, $26, 0x4150
+  3bfb34: 42 52 33 2e  	sltiu	$19, $17, 0x5242
+  3bfb38: 41 46 53 00  	<unknown>
+  3bfb3c: 00 00 00 00  	nop
+  3bfb40: 03 00 00 00  	sra	$zero, $zero, 0x0
+  3bfb44: 32 19 00 00  	tlt	$zero, $zero, 0x64
+  3bfb48: 50 41 4b 33  	andi	$11, $26, 0x4150
+  3bfb4c: 42 52 34 2e  	sltiu	$20, $17, 0x5242
+  3bfb50: 41 46 53 00  	<unknown>
+  3bfb54: 00 00 00 00  	nop
+  3bfb58: 04 00 00 00  	sllv	$zero, $zero, $zero
+  3bfb5c: 78 0f 00 00  	dsll	$1, $zero, 0x1d
+  3bfb60: 74 61 72 67  	daddiu	$18, $27, 0x6174
+  3bfb64: 65 74 28 2e  	sltiu	$8, $17, 0x7465
+  3bfb68: 2e 29 20 65  	daddiu	$zero, $9, 0x292e
+  3bfb6c: 72 72 6f 72  	<unknown>
+  3bfb70: 0a 00 00 00  	<unknown>
+  3bfb74: 00 00 00 00  	nop
+  3bfb78: 42 49 20 6e  	ldr	$zero, 0x4942($17)
+  3bfb7c: 6f 74 20 66  	daddiu	$zero, $17, 0x746f
+  3bfb80: 6f 75 6e 64  	daddiu	$14, $3, 0x756f
+  3bfb84: 0a 00 00 00  	<unknown>
+  3bfb88: 00 e0 0c 00  	sll	$gp, $12, 0x0
+  3bfb8c: ff ff ff ff  	sd	$ra, -0x1($ra)
+  3bfb90: 4f 00 00 00  	sync 0x1
+  3bfb94: 6d 00 00 00  	<unknown>
+  3bfb98: 80 00 00 00  	sll	$zero, $zero, 0x2
+		...
+  3bfbb0: 46 61 69 6c  	ldr	$9, 0x6146($3)
+  3bfbb4: 65 64 20 74  	<unknown>
+  3bfbb8: 6f 20 6c 6f  	ldr	$12, 0x206f($27)
+  3bfbbc: 61 64 20 25  	addiu	$zero, $9, 0x6461
+  3bfbc0: 64 0a 00 00  	<unknown>
+  3bfbc4: 00 00 00 00  	nop
+  3bfbc8: 50 41 4b 20  	addi	$11, $2, 0x4150
+  3bfbcc: 63 68 2e 20  	addi	$14, $1, 0x6863
+  3bfbd0: 66 6f 75 6e  	ldr	$21, 0x6f66($19)
+  3bfbd4: 64 3a 20 25  	addiu	$zero, $9, 0x3a64
+  3bfbd8: 64 0a 00 00  	<unknown>
+  3bfbdc: 00 00 00 00  	nop
+  3bfbe0: 41 66 73 20  	addi	$19, $3, 0x6641
+  3bfbe4: 25 73 20 6c  	ldr	$zero, 0x7325($1)
+  3bfbe8: 6f 61 64 65  	daddiu	$4, $11, 0x616f
+  3bfbec: 64 2e 20 46  	cvt.w.d	$f25, $f5
+  3bfbf0: 69 6c 65 20  	addi	$5, $3, 0x6c69
+  3bfbf4: 63 6f 75 6e  	ldr	$21, 0x6f63($19)
+  3bfbf8: 74 3a 20 25  	addiu	$zero, $9, 0x3a74
+  3bfbfc: 64 0a 00 00  	<unknown>
+		...
+  3bfc24: 42 45 54 41  	<unknown>
+  3bfc28: 35 2d 32 30  	andi	$18, $1, 0x2d35
+  3bfc2c: 32 36 32 31  	andi	$18, $9, 0x3632
+  3bfc30: 31 30 33 39  	xori	$19, $9, 0x3031
+  3bfc34: 39 20 43 6f  	ldr	$3, 0x2039($26)
+  3bfc38: 6d 70 69 6c  	ldr	$9, 0x706d($3)
+  3bfc3c: 65 64 20 4f  	<unknown>
+  3bfc40: 6e 20 4f 63  	daddi	$15, $26, 0x206e
+  3bfc44: 74 20 32 31  	andi	$18, $9, 0x2074
+  3bfc48: 00 00 00 00  	nop
+  3bfc4c: 28 63 29 20  	addi	$9, $1, 0x6328
+  3bfc50: 32 30 32 36  	ori	$18, $17, 0x3032
+  3bfc54: 20 4d 61 78  	<unknown>
+  3bfc58: 42 6f 75 6e  	ldr	$21, 0x6f42($19)
+  3bfc5c: 64 20 53 74  	<unknown>
+  3bfc60: 75 64 69 6f  	ldr	$9, 0x6475($27)
+  3bfc64: 73 0a 00 00  	tltu	$zero, $zero, 0x29
+		...
+  3bfc98: 66 6c 5f 66  	daddiu	$ra, $18, 0x6c66
+  3bfc9c: 6f 72 6d 00  	<unknown>
+  3bfca0: 6d 63 5f 6d  	ldr	$ra, 0x636d($10)
+  3bfca4: 61 70 5f 76  	<unknown>
+  3bfca8: 61 72 5f 25  	addiu	$ra, $10, 0x7261
+  3bfcac: 30 32 64 00  	tge	$3, $4, 0xc8
+  3bfcb0: 3c 00 08 3c  	lui	$8, 0x3c
+  3bfcb4: 84 f1 08 25  	addiu	$8, $8, -0xe7c <+0xffffffffffc3fef4>
+  3bfcb8: 2c 00 0b 8d  	lw	$11, 0x2c($8)
+  3bfcbc: 03 00 eb 13  	beq	$ra, $11, 0x3bfccc <+0xa3c>
+  3bfcc0: 00 00 00 00  	nop
+  3bfcc4: 3c 00 08 3c  	lui	$8, 0x3c
+  3bfcc8: 84 f6 08 25  	addiu	$8, $8, -0x97c <+0xffffffffffc403f4>
+  3bfccc: 00 00 09 8d  	lw	$9, 0x0($8)
+  3bfcd0: 00 00 29 8d  	lw	$9, 0x0($9)
+  3bfcd4: 70 00 20 11  	beqz	$9, 0x3bfe98 <+0xc08>
+  3bfcd8: 34 00 2b 25  	addiu	$11, $9, 0x34
+  3bfcdc: 6e 00 8b 14  	bne	$4, $11, 0x3bfe98 <+0xc08>
+  3bfce0: 00 00 00 00  	nop
+  3bfce4: 70 ff bd 27  	addiu	$sp, $sp, -0x90 <+0xffffffffffc40ce0>
+  3bfce8: 80 00 bf ff  	sd	$ra, 0x80($sp)
+  3bfcec: 30 00 b0 ff  	sd	$16, 0x30($sp)
+  3bfcf0: 38 00 b1 ff  	sd	$17, 0x38($sp)
+  3bfcf4: 40 00 b2 ff  	sd	$18, 0x40($sp)
+  3bfcf8: 48 00 b3 ff  	sd	$19, 0x48($sp)
+  3bfcfc: 50 00 b4 ff  	sd	$20, 0x50($sp)
+  3bfd00: 58 00 b5 ff  	sd	$21, 0x58($sp)
+  3bfd04: 60 00 b6 ff  	sd	$22, 0x60($sp)
+  3bfd08: 2c 00 a4 af  	sw	$4, 0x2c($sp)
+  3bfd0c: 25 b0 00 01  	move	$22, $8
+  3bfd10: 25 80 20 01  	move	$16, $9
+  3bfd14: 3c 00 01 3c  	lui	$1, 0x3c
+  3bfd18: 68 e8 35 8c  	lw	$21, -0x1798($1)
+  3bfd1c: 30 00 ca 8e  	lw	$10, 0x30($22)
+  3bfd20: 05 00 a0 12  	beqz	$21, 0x3bfd38 <+0xaa8>
+  3bfd24: 00 00 00 00  	nop
+  3bfd28: 03 00 40 15  	bnez	$10, 0x3bfd38 <+0xaa8>
+  3bfd2c: 00 00 00 00  	nop
+  3bfd30: b4 fa 0e 0c  	jal	0x3bead0
+  3bfd34: 25 20 00 02  	move	$4, $16
+  3bfd38: bc 35 04 0c  	jal	0x10d6f0
+  3bfd3c: 2c 00 a4 8f  	lw	$4, 0x2c($sp)
+  3bfd40: 10 00 a0 12  	beqz	$21, 0x3bfd84 <+0xaf4>
+  3bfd44: 25 90 00 00  	move	$18, $zero
+  3bfd48: 04 00 c2 8e  	lw	$2, 0x4($22)
+  3bfd4c: 21 10 02 02  	addu	$2, $16, $2
+  3bfd50: 00 00 51 8c  	lw	$17, 0x0($2)
+  3bfd54: 08 00 c2 8e  	lw	$2, 0x8($22)
+  3bfd58: 21 10 02 02  	addu	$2, $16, $2
+  3bfd5c: 00 00 42 8c  	lw	$2, 0x0($2)
+  3bfd60: 80 00 a3 26  	addiu	$3, $21, 0x80
+  3bfd64: 26 10 43 00  	xor	$2, $2, $3
+  3bfd68: 01 00 42 2c  	sltiu	$2, $2, 0x1
+  3bfd6c: 3c 00 01 3c  	lui	$1, 0x3c
+  3bfd70: 74 e8 22 ac  	sw	$2, -0x178c($1)
+  3bfd74: 44 00 22 8e  	lw	$2, 0x44($17)
+  3bfd78: 02 00 40 14  	bnez	$2, 0x3bfd84 <+0xaf4>
+  3bfd7c: 00 00 00 00  	nop
+  3bfd80: 78 e8 20 ac  	sw	$zero, -0x1788($1)
+  3bfd84: 23 00 a0 12  	beqz	$21, 0x3bfe14 <+0xb84>
+  3bfd88: 25 38 00 00  	move	$7, $zero
+  3bfd8c: 80 18 12 00  	sll	$3, $18, 0x2
+  3bfd90: 21 18 71 00  	addu	$3, $3, $17
+  3bfd94: 08 00 73 8c  	lw	$19, 0x8($3)
+  3bfd98: 3c 00 01 3c  	lui	$1, 0x3c
+  3bfd9c: 06 00 42 2a  	slti	$2, $18, 0x6
+  3bfda0: 74 e8 34 8c  	lw	$20, -0x178c($1)
+  3bfda4: 01 00 40 50  	beqzl	$2, 0x3bfdac <+0xb1c>
+  3bfda8: 78 e8 34 8c  	lw	$20, -0x1788($1)
+  3bfdac: 26 00 62 3a  	xori	$2, $19, 0x26
+  3bfdb0: 2b 10 02 00  	sltu	$2, $zero, $2
+  3bfdb4: 01 00 83 2e  	sltiu	$3, $20, 0x1
+  3bfdb8: 25 10 43 00  	or	$2, $2, $3
+  3bfdbc: 28 00 a2 af  	sw	$2, 0x28($sp)
+  3bfdc0: 10 00 a4 27  	addiu	$4, $sp, 0x10
+  3bfdc4: 3b 00 05 3c  	lui	$5, 0x3b
+  3bfdc8: 20 3a a5 24  	addiu	$5, $5, 0x3a20
+  3bfdcc: 48 a8 0a 0c  	jal	0x2aa120
+  3bfdd0: 25 30 40 02  	move	$6, $18
+  3bfdd4: 34 00 04 26  	addiu	$4, $16, 0x34
+  3bfdd8: 25 28 00 00  	move	$5, $zero
+  3bfddc: 10 00 a6 27  	addiu	$6, $sp, 0x10
+  3bfde0: 2c 36 04 0c  	jal	0x10d8b0
+  3bfde4: 20 00 a7 27  	addiu	$7, $sp, 0x20
+  3bfde8: 34 00 04 26  	addiu	$4, $16, 0x34
+  3bfdec: 20 00 a5 27  	addiu	$5, $sp, 0x20
+  3bfdf0: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3bfdf4: 76 36 04 0c  	jal	0x10d9d8
+  3bfdf8: 28 00 a7 8f  	lw	$7, 0x28($sp)
+  3bfdfc: 25 38 00 00  	move	$7, $zero
+  3bfe00: 04 00 80 16  	bnez	$20, 0x3bfe14 <+0xb84>
+  3bfe04: 80 00 62 2e  	sltiu	$2, $19, 0x80
+  3bfe08: 02 00 40 10  	beqz	$2, 0x3bfe14 <+0xb84>
+  3bfe0c: 21 10 b3 02  	addu	$2, $21, $19
+  3bfe10: 00 00 47 90  	lbu	$7, 0x0($2)
+  3bfe14: 28 00 a7 af  	sw	$7, 0x28($sp)
+  3bfe18: 10 00 a4 27  	addiu	$4, $sp, 0x10
+  3bfe1c: 3c 00 05 3c  	lui	$5, 0x3c
+  3bfe20: a0 e8 a5 24  	addiu	$5, $5, -0x1760 <+0xffffffffffc3f610>
+  3bfe24: 48 a8 0a 0c  	jal	0x2aa120
+  3bfe28: 25 30 40 02  	move	$6, $18
+  3bfe2c: 34 00 04 26  	addiu	$4, $16, 0x34
+  3bfe30: 25 28 00 00  	move	$5, $zero
+  3bfe34: 10 00 a6 27  	addiu	$6, $sp, 0x10
+  3bfe38: 2c 36 04 0c  	jal	0x10d8b0
+  3bfe3c: 20 00 a7 27  	addiu	$7, $sp, 0x20
+  3bfe40: 34 00 04 26  	addiu	$4, $16, 0x34
+  3bfe44: 20 00 a5 27  	addiu	$5, $sp, 0x20
+  3bfe48: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3bfe4c: 76 36 04 0c  	jal	0x10d9d8
+  3bfe50: 28 00 a7 8f  	lw	$7, 0x28($sp)
+  3bfe54: 01 00 52 26  	addiu	$18, $18, 0x1
+  3bfe58: 0c 00 42 2a  	slti	$2, $18, 0xc
+  3bfe5c: c9 ff 40 14  	bnez	$2, 0x3bfd84 <+0xaf4>
+  3bfe60: 00 00 00 00  	nop
+  3bfe64: 30 00 c5 8e  	lw	$5, 0x30($22)
+  3bfe68: 41 13 0d 0c  	jal	0x344d04
+  3bfe6c: 25 20 00 02  	move	$4, $16
+  3bfe70: 80 00 bf df  	ld	$ra, 0x80($sp)
+  3bfe74: 30 00 b0 df  	ld	$16, 0x30($sp)
+  3bfe78: 38 00 b1 df  	ld	$17, 0x38($sp)
+  3bfe7c: 40 00 b2 df  	ld	$18, 0x40($sp)
+  3bfe80: 48 00 b3 df  	ld	$19, 0x48($sp)
+  3bfe84: 50 00 b4 df  	ld	$20, 0x50($sp)
+  3bfe88: 58 00 b5 df  	ld	$21, 0x58($sp)
+  3bfe8c: 60 00 b6 df  	ld	$22, 0x60($sp)
+  3bfe90: 08 00 e0 03  	jr	$ra
+  3bfe94: 90 00 bd 27  	addiu	$sp, $sp, 0x90
+  3bfe98: bc 35 04 08  	j	0x10d6f0
+  3bfe9c: 00 00 00 00  	nop
+  3bfea0: 3c 00 01 3c  	lui	$1, 0x3c
+  3bfea4: 74 e8 21 8c  	lw	$1, -0x178c($1)
+  3bfea8: 05 00 20 14  	bnez	$1, 0x3bfec0 <+0xc30>
+  3bfeac: 00 00 00 00  	nop
+  3bfeb0: 03 00 62 10  	beq	$3, $2, 0x3bfec0 <+0xc30>
+  3bfeb4: 00 00 00 00  	nop
+  3bfeb8: b3 35 0d 08  	j	0x34d6cc
+  3bfebc: 3b 00 05 3c  	lui	$5, 0x3b
+  3bfec0: e0 35 0d 08  	j	0x34d780
+  3bfec4: 3b 00 05 3c  	lui	$5, 0x3b
+		...
+  3bfed0: 3c 00 01 3c  	lui	$1, 0x3c
+  3bfed4: 68 e8 29 8c  	lw	$9, -0x1798($1)
+  3bfed8: 0d 00 20 11  	beqz	$9, 0x3bff10 <+0xc80>
+  3bfedc: a0 00 2a 25  	addiu	$10, $9, 0xa0
+  3bfee0: 18 01 8b 24  	addiu	$11, $4, 0x118
+  3bfee4: dc 01 8c 24  	addiu	$12, $4, 0x1dc
+  3bfee8: 00 00 62 8d  	lw	$2, 0x0($11)
+  3bfeec: 04 00 6b 25  	addiu	$11, $11, 0x4
+  3bfef0: 00 00 42 ad  	sw	$2, 0x0($10)
+  3bfef4: 04 00 4a 25  	addiu	$10, $10, 0x4
+  3bfef8: fb ff 6c 15  	bne	$11, $12, 0x3bfee8 <+0xc58>
+  3bfefc: 00 00 00 00  	nop
+  3bff00: 8c e8 22 8c  	lw	$2, -0x1774($1)
+  3bff04: 00 00 42 ad  	sw	$2, 0x0($10)
+  3bff08: a0 00 2a 25  	addiu	$10, $9, 0xa0
+  3bff0c: 38 00 8a ac  	sw	$10, 0x38($4)
+  3bff10: 08 00 e0 03  	jr	$ra
+  3bff14: 00 00 00 00  	nop
+  3bff18: 80 00 82 2c  	sltiu	$2, $4, 0x80
+  3bff1c: 03 00 40 10  	beqz	$2, 0x3bff2c <+0xc9c>
+  3bff20: dc ff 88 24  	addiu	$8, $4, -0x24 <+0xffffffffffc40d4c>
+  3bff24: 03 00 08 2d  	sltiu	$8, $8, 0x3
+  3bff28: 01 00 02 39  	xori	$2, $8, 0x1
+  3bff2c: 08 00 e0 03  	jr	$ra
+  3bff30: 00 00 00 00  	nop
+  3bff34: d0 ff bd 27  	addiu	$sp, $sp, -0x30 <+0xffffffffffc40d40>
+  3bff38: 28 00 bf ff  	sd	$ra, 0x28($sp)
+  3bff3c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3bff40: 08 00 b1 ff  	sd	$17, 0x8($sp)
+  3bff44: 10 00 b2 ff  	sd	$18, 0x10($sp)
+  3bff48: 18 00 b3 ff  	sd	$19, 0x18($sp)
+  3bff4c: 25 80 a0 00  	move	$16, $5
+  3bff50: 25 98 a0 00  	move	$19, $5
+  3bff54: 04 00 91 8c  	lw	$17, 0x4($4)
+  3bff58: 08 00 92 24  	addiu	$18, $4, 0x8
+  3bff5c: 08 00 22 2a  	slti	$2, $17, 0x8
+  3bff60: 01 00 40 50  	beqzl	$2, 0x3bff68 <+0xcd8>
+  3bff64: 07 00 11 24  	addiu	$17, $zero, 0x7
+  3bff68: 0e 00 20 1a  	blez	$17, 0x3bffa4 <+0xd14>
+  3bff6c: 00 00 00 00  	nop
+  3bff70: c6 fa 0e 0c  	jal	0x3beb18
+  3bff74: 00 00 44 8e  	lw	$4, 0x0($18)
+  3bff78: 07 00 40 10  	beqz	$2, 0x3bff98 <+0xd08>
+  3bff7c: 00 00 44 8e  	lw	$4, 0x0($18)
+  3bff80: 00 00 04 ae  	sw	$4, 0x0($16)
+  3bff84: 04 00 10 26  	addiu	$16, $16, 0x4
+  3bff88: 23 10 13 02  	subu	$2, $16, $19
+  3bff8c: 18 00 42 2c  	sltiu	$2, $2, 0x18
+  3bff90: 04 00 40 10  	beqz	$2, 0x3bffa4 <+0xd14>
+  3bff94: 00 00 00 00  	nop
+  3bff98: 04 00 52 26  	addiu	$18, $18, 0x4
+  3bff9c: f2 ff 00 10  	b	0x3bff68 <+0xcd8>
+  3bffa0: ff ff 31 26  	addiu	$17, $17, -0x1 <+0xffffffffffc40d6f>
+  3bffa4: 23 10 13 02  	subu	$2, $16, $19
+  3bffa8: 82 10 02 00  	srl	$2, $2, 0x2
+  3bffac: 28 00 bf df  	ld	$ra, 0x28($sp)
+  3bffb0: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3bffb4: 08 00 b1 df  	ld	$17, 0x8($sp)
+  3bffb8: 10 00 b2 df  	ld	$18, 0x10($sp)
+  3bffbc: 18 00 b3 df  	ld	$19, 0x18($sp)
+  3bffc0: 08 00 e0 03  	jr	$ra
+  3bffc4: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  3bffc8: a0 ff bd 27  	addiu	$sp, $sp, -0x60 <+0xffffffffffc40d10>
+  3bffcc: 50 00 bf ff  	sd	$ra, 0x50($sp)
+  3bffd0: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3bffd4: 08 00 b1 ff  	sd	$17, 0x8($sp)
+  3bffd8: 10 00 b2 ff  	sd	$18, 0x10($sp)
+  3bffdc: 18 00 b3 ff  	sd	$19, 0x18($sp)
+  3bffe0: 20 00 b4 ff  	sd	$20, 0x20($sp)
+  3bffe4: 28 00 b5 ff  	sd	$21, 0x28($sp)
+  3bffe8: 30 00 b6 ff  	sd	$22, 0x30($sp)
+  3bffec: 38 00 b7 ff  	sd	$23, 0x38($sp)
+  3bfff0: 25 80 80 00  	move	$16, $4
+  3bfff4: 25 b0 a0 00  	move	$22, $5
+  3bfff8: 3c 00 01 3c  	lui	$1, 0x3c
+  3bfffc: 90 e8 25 ac  	sw	$5, -0x1770($1)
+  3c0000: 74 e8 20 ac  	sw	$zero, -0x178c($1)
+  3c0004: 78 e8 20 ac  	sw	$zero, -0x1788($1)
+  3c0008: 68 e8 20 ac  	sw	$zero, -0x1798($1)
+  3c000c: 04 00 02 8e  	lw	$2, 0x4($16)
+  3c0010: 9c 00 43 8c  	lw	$3, 0x9c($2)
+  3c0014: 82 18 03 00  	srl	$3, $3, 0x2
+  3c0018: 80 18 03 00  	sll	$3, $3, 0x2
+  3c001c: 21 88 43 00  	addu	$17, $2, $3
+  3c0020: 08 00 c8 8e  	lw	$8, 0x8($22)
+  3c0024: 21 a8 08 02  	addu	$21, $16, $8
+  3c0028: 00 00 23 8e  	lw	$3, 0x0($17)
+  3c002c: 10 00 33 26  	addiu	$19, $17, 0x10
+  3c0030: 00 00 b3 ae  	sw	$19, 0x0($21)
+  3c0034: 08 00 a3 ae  	sw	$3, 0x8($21)
+  3c0038: 25 28 60 02  	move	$5, $19
+  3c003c: 14 7f 09 0c  	jal	0x25fc50
+  3c0040: 08 00 a4 26  	addiu	$4, $21, 0x8
+  3c0044: 04 00 32 8e  	lw	$18, 0x4($17)
+  3c0048: 0c 00 c8 8e  	lw	$8, 0xc($22)
+  3c004c: 05 00 40 12  	beqz	$18, 0x3c0064 <+0xdd4>
+  3c0050: 0b 00 02 24  	addiu	$2, $zero, 0xb
+  3c0054: 70 fc 0e 0c  	jal	0x3bf1c0
+  3c0058: 06 00 03 24  	addiu	$3, $zero, 0x6
+  3c005c: 1a 00 43 00  	div	$zero, $2, $3
+  3c0060: 12 10 00 00  	mflo	$2
+  3c0064: 02 00 00 11  	beqz	$8, 0x3c0070 <+0xde0>
+  3c0068: 21 40 10 01  	addu	$8, $8, $16
+  3c006c: 00 00 02 ad  	sw	$2, 0x0($8)
+  3c0070: 57 00 40 12  	beqz	$18, 0x3c01d0 <+0xf40>
+  3c0074: 21 90 32 02  	addu	$18, $17, $18
+  3c0078: 00 00 54 8e  	lw	$20, 0x0($18)
+  3c007c: 10 00 52 26  	addiu	$18, $18, 0x10
+  3c0080: 08 00 33 8e  	lw	$19, 0x8($17)
+  3c0084: 21 98 33 02  	addu	$19, $17, $19
+  3c0088: 3c 00 01 3c  	lui	$1, 0x3c
+  3c008c: 68 e8 33 ac  	sw	$19, -0x1798($1)
+  3c0090: 6c e8 32 ac  	sw	$18, -0x1794($1)
+  3c0094: 70 e8 34 ac  	sw	$20, -0x1790($1)
+  3c0098: 25 10 60 02  	move	$2, $19
+  3c009c: 80 00 63 26  	addiu	$3, $19, 0x80
+  3c00a0: 00 00 40 ac  	sw	$zero, 0x0($2)
+  3c00a4: 04 00 42 24  	addiu	$2, $2, 0x4
+  3c00a8: fd ff 43 14  	bne	$2, $3, 0x3c00a0 <+0xe10>
+  3c00ac: 00 00 00 00  	nop
+  3c00b0: 1b 00 80 1a  	blez	$20, 0x3c0120 <+0xe90>
+  3c00b4: 00 00 00 00  	nop
+  3c00b8: 25 20 40 02  	move	$4, $18
+  3c00bc: cd fa 0e 0c  	jal	0x3beb34
+  3c00c0: 80 00 65 26  	addiu	$5, $19, 0x80
+  3c00c4: 02 00 42 28  	slti	$2, $2, 0x2
+  3c00c8: 12 00 40 14  	bnez	$2, 0x3c0114 <+0xe84>
+  3c00cc: 04 00 43 8e  	lw	$3, 0x4($18)
+  3c00d0: 08 00 62 28  	slti	$2, $3, 0x8
+  3c00d4: 01 00 40 50  	beqzl	$2, 0x3c00dc <+0xe4c>
+  3c00d8: 07 00 03 24  	addiu	$3, $zero, 0x7
+  3c00dc: 25 40 40 02  	move	$8, $18
+  3c00e0: 01 00 63 24  	addiu	$3, $3, 0x1
+  3c00e4: 01 00 09 24  	addiu	$9, $zero, 0x1
+  3c00e8: 00 00 02 8d  	lw	$2, 0x0($8)
+  3c00ec: 80 00 4a 2c  	sltiu	$10, $2, 0x80
+  3c00f0: 02 00 40 11  	beqz	$10, 0x3c00fc <+0xe6c>
+  3c00f4: 21 10 53 00  	addu	$2, $2, $19
+  3c00f8: 00 00 49 a0  	sb	$9, 0x0($2)
+  3c00fc: 02 00 12 11  	beq	$8, $18, 0x3c0108 <+0xe78>
+  3c0100: 08 00 08 25  	addiu	$8, $8, 0x8
+  3c0104: fc ff 08 25  	addiu	$8, $8, -0x4 <+0xffffffffffc40d6c>
+  3c0108: ff ff 63 24  	addiu	$3, $3, -0x1 <+0xffffffffffc40d6f>
+  3c010c: f6 ff 60 1c  	bgtz	$3, 0x3c00e8 <+0xe58>
+  3c0110: 00 00 00 00  	nop
+  3c0114: 24 00 52 26  	addiu	$18, $18, 0x24
+  3c0118: e5 ff 00 10  	b	0x3c00b0 <+0xe20>
+  3c011c: ff ff 94 26  	addiu	$20, $20, -0x1 <+0xffffffffffc40d6f>
+  3c0120: fc 9b 04 0c  	jal	0x126ff0
+  3c0124: 00 00 00 00  	nop
+  3c0128: 28 00 52 8c  	lw	$18, 0x28($2)
+  3c012c: 3c 00 01 3c  	lui	$1, 0x3c
+  3c0130: 14 00 00 10  	b	0x3c0184 <+0xef4>
+  3c0134: 94 e8 32 ac  	sw	$18, -0x176c($1)
+  3c0138: 2e fc 0e 0c  	jal	0x3bf0b8
+  3c013c: 25 20 40 02  	move	$4, $18
+  3c0140: 10 00 40 10  	beqz	$2, 0x3c0184 <+0xef4>
+  3c0144: 25 a0 40 00  	move	$20, $2
+  3c0148: c6 fa 0e 0c  	jal	0x3beb18
+  3c014c: 25 20 40 02  	move	$4, $18
+  3c0150: 0c 00 40 10  	beqz	$2, 0x3c0184 <+0xef4>
+  3c0154: 00 00 b3 8e  	lw	$19, 0x0($21)
+  3c0158: 08 00 b7 8e  	lw	$23, 0x8($21)
+  3c015c: 09 00 e0 1a  	blez	$23, 0x3c0184 <+0xef4>
+  3c0160: 00 00 00 00  	nop
+  3c0164: 2e fc 0e 0c  	jal	0x3bf0b8
+  3c0168: 00 00 64 8e  	lw	$4, 0x0($19)
+  3c016c: 02 00 54 14  	bne	$2, $20, 0x3c0178 <+0xee8>
+  3c0170: 00 00 00 00  	nop
+  3c0174: 00 00 72 ae  	sw	$18, 0x0($19)
+  3c0178: 04 00 73 26  	addiu	$19, $19, 0x4
+  3c017c: f7 ff 00 10  	b	0x3c015c <+0xecc>
+  3c0180: ff ff f7 26  	addiu	$23, $23, -0x1 <+0xffffffffffc40d6f>
+  3c0184: 30 00 c8 8e  	lw	$8, 0x30($22)
+  3c0188: 11 00 00 15  	bnez	$8, 0x3c01d0 <+0xf40>
+  3c018c: 00 00 00 00  	nop
+  3c0190: 0c 00 26 8e  	lw	$6, 0xc($17)
+  3c0194: 07 00 c0 10  	beqz	$6, 0x3c01b4 <+0xf24>
+  3c0198: 40 01 02 8e  	lw	$2, 0x140($16)
+  3c019c: 21 30 26 02  	addu	$6, $17, $6
+  3c01a0: 40 00 a4 27  	addiu	$4, $sp, 0x40
+  3c01a4: 0a 28 04 0c  	jal	0x10a028
+  3c01a8: 25 28 c0 00  	move	$5, $6
+  3c01ac: 40 00 a3 8f  	lw	$3, 0x40($sp)
+  3c01b0: 10 00 62 8c  	lw	$2, 0x10($3)
+  3c01b4: 3c 00 01 3c  	lui	$1, 0x3c
+  3c01b8: 8c e8 22 ac  	sw	$2, -0x1774($1)
+  3c01bc: b4 fa 0e 0c  	jal	0x3bead0
+  3c01c0: 25 20 00 02  	move	$4, $16
+  3c01c4: 25 20 00 02  	move	$4, $16
+  3c01c8: 41 13 0d 0c  	jal	0x344d04
+  3c01cc: 25 28 00 00  	move	$5, $zero
+  3c01d0: 50 00 bf df  	ld	$ra, 0x50($sp)
+  3c01d4: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c01d8: 08 00 b1 df  	ld	$17, 0x8($sp)
+  3c01dc: 10 00 b2 df  	ld	$18, 0x10($sp)
+  3c01e0: 18 00 b3 df  	ld	$19, 0x18($sp)
+  3c01e4: 20 00 b4 df  	ld	$20, 0x20($sp)
+  3c01e8: 28 00 b5 df  	ld	$21, 0x28($sp)
+  3c01ec: 30 00 b6 df  	ld	$22, 0x30($sp)
+  3c01f0: 38 00 b7 df  	ld	$23, 0x38($sp)
+  3c01f4: 08 00 e0 03  	jr	$ra
+  3c01f8: 60 00 bd 27  	addiu	$sp, $sp, 0x60
+  3c01fc: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c0200: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c0204: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c0208: 08 00 b1 ff  	sd	$17, 0x8($sp)
+  3c020c: 10 00 b2 ff  	sd	$18, 0x10($sp)
+  3c0210: 18 00 b3 ff  	sd	$19, 0x18($sp)
+  3c0214: 20 00 b4 ff  	sd	$20, 0x20($sp)
+  3c0218: 28 00 b5 ff  	sd	$21, 0x28($sp)
+  3c021c: 30 00 b6 ff  	sd	$22, 0x30($sp)
+  3c0220: 38 00 a9 af  	sw	$9, 0x38($sp)
+  3c0224: 25 80 80 00  	move	$16, $4
+  3c0228: 3c 00 01 3c  	lui	$1, 0x3c
+  3c022c: 90 e8 36 8c  	lw	$22, -0x1770($1)
+  3c0230: 04 00 c2 8e  	lw	$2, 0x4($22)
+  3c0234: 21 10 02 02  	addu	$2, $16, $2
+  3c0238: 00 00 51 8c  	lw	$17, 0x0($2)
+  3c023c: 25 90 a0 00  	move	$18, $5
+  3c0240: 25 98 c0 00  	move	$19, $6
+  3c0244: 25 a0 e0 00  	move	$20, $7
+  3c0248: 25 a8 00 01  	move	$21, $8
+  3c024c: 10 00 d9 8e  	lw	$25, 0x10($22)
+  3c0250: 14 00 c6 8e  	lw	$6, 0x14($22)
+  3c0254: 34 00 c7 8e  	lw	$7, 0x34($22)
+  3c0258: 25 20 00 00  	move	$4, $zero
+  3c025c: 09 f8 20 03  	jalr	$25
+  3c0260: 25 28 00 00  	move	$5, $zero
+  3c0264: 08 00 c2 8e  	lw	$2, 0x8($22)
+  3c0268: 21 10 02 02  	addu	$2, $16, $2
+  3c026c: 00 00 52 ac  	sw	$18, 0x0($2)
+  3c0270: 04 00 33 ae  	sw	$19, 0x4($17)
+  3c0274: 0c 00 c2 8e  	lw	$2, 0xc($22)
+  3c0278: 02 00 40 10  	beqz	$2, 0x3c0284 <+0xff4>
+  3c027c: 21 10 02 02  	addu	$2, $16, $2
+  3c0280: 00 00 54 ac  	sw	$20, 0x0($2)
+  3c0284: 18 00 d9 8e  	lw	$25, 0x18($22)
+  3c0288: 09 f8 20 03  	jalr	$25
+  3c028c: 00 00 35 ae  	sw	$21, 0x0($17)
+  3c0290: 34 00 04 26  	addiu	$4, $16, 0x34
+  3c0294: 3c 00 05 3c  	lui	$5, 0x3c
+  3c0298: 98 e8 a5 24  	addiu	$5, $5, -0x1768 <+0xffffffffffc3f608>
+  3c029c: 1e 36 04 0c  	jal	0x10d878
+  3c02a0: 01 00 06 24  	addiu	$6, $zero, 0x1
+  3c02a4: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c02a8: 44 00 22 ae  	sw	$2, 0x44($17)
+  3c02ac: 10 00 d9 8e  	lw	$25, 0x10($22)
+  3c02b0: 14 00 c6 8e  	lw	$6, 0x14($22)
+  3c02b4: 38 00 c7 8e  	lw	$7, 0x38($22)
+  3c02b8: 25 20 00 00  	move	$4, $zero
+  3c02bc: 09 f8 20 03  	jalr	$25
+  3c02c0: 25 28 00 00  	move	$5, $zero
+  3c02c4: 40 10 13 00  	sll	$2, $19, 0x1
+  3c02c8: 21 10 53 00  	addu	$2, $2, $19
+  3c02cc: 40 10 02 00  	sll	$2, $2, 0x1
+  3c02d0: 21 10 55 00  	addu	$2, $2, $21
+  3c02d4: 80 10 02 00  	sll	$2, $2, 0x2
+  3c02d8: 21 10 52 00  	addu	$2, $2, $18
+  3c02dc: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c02e0: 1c 00 d9 8e  	lw	$25, 0x1c($22)
+  3c02e4: 09 f8 20 03  	jalr	$25
+  3c02e8: 3c 00 22 ae  	sw	$2, 0x3c($17)
+  3c02ec: 38 00 a9 8f  	lw	$9, 0x38($sp)
+  3c02f0: 3c 00 01 3c  	lui	$1, 0x3c
+  3c02f4: 74 e8 29 ac  	sw	$9, -0x178c($1)
+  3c02f8: 01 00 22 39  	xori	$2, $9, 0x1
+  3c02fc: 78 e8 22 ac  	sw	$2, -0x1788($1)
+  3c0300: 01 00 04 24  	addiu	$4, $zero, 0x1
+  3c0304: da 93 04 0c  	jal	0x124f68
+  3c0308: 01 00 45 24  	addiu	$5, $2, 0x1
+  3c030c: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c0310: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c0314: 08 00 b1 df  	ld	$17, 0x8($sp)
+  3c0318: 10 00 b2 df  	ld	$18, 0x10($sp)
+  3c031c: 18 00 b3 df  	ld	$19, 0x18($sp)
+  3c0320: 20 00 b4 df  	ld	$20, 0x20($sp)
+  3c0324: 28 00 b5 df  	ld	$21, 0x28($sp)
+  3c0328: 30 00 b6 df  	ld	$22, 0x30($sp)
+  3c032c: 08 00 e0 03  	jr	$ra
+  3c0330: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c0334: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c0338: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c033c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c0340: 08 00 b1 ff  	sd	$17, 0x8($sp)
+  3c0344: 10 00 b2 ff  	sd	$18, 0x10($sp)
+  3c0348: 18 00 b3 ff  	sd	$19, 0x18($sp)
+  3c034c: 25 80 80 00  	move	$16, $4
+  3c0350: 3c 00 01 3c  	lui	$1, 0x3c
+  3c0354: 90 e8 39 8c  	lw	$25, -0x1770($1)
+  3c0358: 04 00 22 8f  	lw	$2, 0x4($25)
+  3c035c: 21 10 02 02  	addu	$2, $16, $2
+  3c0360: 00 00 51 8c  	lw	$17, 0x0($2)
+  3c0364: 3c 00 24 8e  	lw	$4, 0x3c($17)
+  3c0368: 2e fc 0e 0c  	jal	0x3bf0b8
+  3c036c: 28 00 a4 af  	sw	$4, 0x28($sp)
+  3c0370: 21 00 40 10  	beqz	$2, 0x3c03f8 <+0x1168>
+  3c0374: 25 20 40 00  	move	$4, $2
+  3c0378: 3c 00 01 3c  	lui	$1, 0x3c
+  3c037c: 68 e8 32 8c  	lw	$18, -0x1798($1)
+  3c0380: 80 00 52 26  	addiu	$18, $18, 0x80
+  3c0384: cd fa 0e 0c  	jal	0x3beb34
+  3c0388: 25 28 40 02  	move	$5, $18
+  3c038c: 02 00 43 28  	slti	$3, $2, 0x2
+  3c0390: 19 00 60 14  	bnez	$3, 0x3c03f8 <+0x1168>
+  3c0394: 25 98 40 00  	move	$19, $2
+  3c0398: 3c 00 01 3c  	lui	$1, 0x3c
+  3c039c: 94 e8 2a 8c  	lw	$10, -0x176c($1)
+  3c03a0: 28 00 a5 8f  	lw	$5, 0x28($sp)
+  3c03a4: 25 48 00 00  	move	$9, $zero
+  3c03a8: 25 40 00 00  	move	$8, $zero
+  3c03ac: 2a 18 13 01  	slt	$3, $8, $19
+  3c03b0: 05 00 60 10  	beqz	$3, 0x3c03c8 <+0x1138>
+  3c03b4: 80 18 08 00  	sll	$3, $8, 0x2
+  3c03b8: 21 18 72 00  	addu	$3, $3, $18
+  3c03bc: 20 fc 0e 08  	j	0x3bf080
+  3c03c0: 00 00 63 8c  	lw	$3, 0x0($3)
+  3c03c4: 00 00 00 00  	nop
+  3c03c8: 2c 00 a9 af  	sw	$9, 0x2c($sp)
+  3c03cc: 80 18 13 00  	sll	$3, $19, 0x2
+  3c03d0: 21 18 72 00  	addu	$3, $3, $18
+  3c03d4: 25 00 04 24  	addiu	$4, $zero, 0x25
+  3c03d8: 20 00 45 26  	addiu	$5, $18, 0x20
+  3c03dc: 00 00 64 ac  	sw	$4, 0x0($3)
+  3c03e0: 04 00 63 24  	addiu	$3, $3, 0x4
+  3c03e4: 2b 10 65 00  	sltu	$2, $3, $5
+  3c03e8: fc ff 40 14  	bnez	$2, 0x3c03dc <+0x114c>
+  3c03ec: 00 00 00 00  	nop
+  3c03f0: 06 fc 0e 08  	j	0x3bf018
+  3c03f4: 00 00 00 00  	nop
+  3c03f8: 25 10 00 00  	move	$2, $zero
+  3c03fc: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c0400: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c0404: 08 00 b1 df  	ld	$17, 0x8($sp)
+  3c0408: 10 00 b2 df  	ld	$18, 0x10($sp)
+  3c040c: 18 00 b3 df  	ld	$19, 0x18($sp)
+  3c0410: 08 00 e0 03  	jr	$ra
+  3c0414: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c0418: 3c 00 01 3c  	lui	$1, 0x3c
+  3c041c: 90 e8 39 8c  	lw	$25, -0x1770($1)
+  3c0420: 08 00 22 8f  	lw	$2, 0x8($25)
+  3c0424: 21 10 02 02  	addu	$2, $16, $2
+  3c0428: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c042c: 7c e8 22 ac  	sw	$2, -0x1784($1)
+  3c0430: 04 00 22 8e  	lw	$2, 0x4($17)
+  3c0434: 80 e8 22 ac  	sw	$2, -0x1780($1)
+  3c0438: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c043c: 84 e8 22 ac  	sw	$2, -0x177c($1)
+  3c0440: 0c 00 23 8f  	lw	$3, 0xc($25)
+  3c0444: 03 00 60 10  	beqz	$3, 0x3c0454 <+0x11c4>
+  3c0448: 21 18 03 02  	addu	$3, $16, $3
+  3c044c: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c0450: 88 e8 22 ac  	sw	$2, -0x1778($1)
+  3c0454: 10 75 09 0c  	jal	0x25d440
+  3c0458: 02 00 04 24  	addiu	$4, $zero, 0x2
+  3c045c: 25 20 00 02  	move	$4, $16
+  3c0460: 25 28 40 02  	move	$5, $18
+  3c0464: 25 30 00 00  	move	$6, $zero
+  3c0468: 01 00 07 24  	addiu	$7, $zero, 0x1
+  3c046c: 2c 00 a8 8f  	lw	$8, 0x2c($sp)
+  3c0470: 7f fb 0e 0c  	jal	0x3bedfc
+  3c0474: 01 00 09 24  	addiu	$9, $zero, 0x1
+  3c0478: ff fb 0e 08  	j	0x3beffc
+  3c047c: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c0480: 05 00 6a 10  	beq	$3, $10, 0x3c0498 <+0x1208>
+  3c0484: 00 00 00 00  	nop
+  3c0488: 01 00 65 50  	beql	$3, $5, 0x3c0490 <+0x1200>
+  3c048c: 25 48 00 01  	move	$9, $8
+  3c0490: eb fb 0e 08  	j	0x3befac
+  3c0494: 01 00 08 25  	addiu	$8, $8, 0x1
+  3c0498: f2 fb 0e 08  	j	0x3befc8
+  3c049c: 25 48 00 01  	move	$9, $8
+  3c04a0: 3c 00 04 3c  	lui	$4, 0x3c
+  3c04a4: 74 e8 84 8c  	lw	$4, -0x178c($4)
+  3c04a8: 10 75 09 08  	j	0x25d440
+  3c04ac: 40 20 04 00  	sll	$4, $4, 0x1
+		...
+  3c04b8: 3c 00 01 3c  	lui	$1, 0x3c
+  3c04bc: 6c e8 28 8c  	lw	$8, -0x1794($1)
+  3c04c0: 70 e8 29 8c  	lw	$9, -0x1790($1)
+  3c04c4: 13 00 00 11  	beqz	$8, 0x3c0514 <+0x1284>
+  3c04c8: 25 10 00 00  	move	$2, $zero
+  3c04cc: 11 00 20 19  	blez	$9, 0x3c0514 <+0x1284>
+  3c04d0: 04 00 0b 8d  	lw	$11, 0x4($8)
+  3c04d4: 00 00 0a 8d  	lw	$10, 0x0($8)
+  3c04d8: 0d 00 44 11  	beq	$10, $4, 0x3c0510 <+0x1280>
+  3c04dc: 08 00 6a 29  	slti	$10, $11, 0x8
+  3c04e0: 01 00 40 51  	beqzl	$10, 0x3c04e8 <+0x1258>
+  3c04e4: 07 00 0b 24  	addiu	$11, $zero, 0x7
+  3c04e8: 08 00 0c 25  	addiu	$12, $8, 0x8
+  3c04ec: 05 00 60 19  	blez	$11, 0x3c0504 <+0x1274>
+  3c04f0: 00 00 8a 8d  	lw	$10, 0x0($12)
+  3c04f4: 06 00 44 11  	beq	$10, $4, 0x3c0510 <+0x1280>
+  3c04f8: 04 00 8c 25  	addiu	$12, $12, 0x4
+  3c04fc: fb ff 00 10  	b	0x3c04ec <+0x125c>
+  3c0500: ff ff 6b 25  	addiu	$11, $11, -0x1 <+0xffffffffffc40d6f>
+  3c0504: ff ff 29 25  	addiu	$9, $9, -0x1 <+0xffffffffffc40d6f>
+  3c0508: f0 ff 00 10  	b	0x3c04cc <+0x123c>
+  3c050c: 24 00 08 25  	addiu	$8, $8, 0x24
+  3c0510: 25 10 00 01  	move	$2, $8
+  3c0514: 08 00 e0 03  	jr	$ra
+  3c0518: 00 00 00 00  	nop
+  3c051c: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c0520: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c0524: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c0528: 25 80 80 00  	move	$16, $4
+  3c052c: 10 75 09 0c  	jal	0x25d440
+  3c0530: 25 20 00 00  	move	$4, $zero
+  3c0534: 3c 00 01 3c  	lui	$1, 0x3c
+  3c0538: 25 20 00 02  	move	$4, $16
+  3c053c: 7c e8 25 8c  	lw	$5, -0x1784($1)
+  3c0540: 80 e8 26 8c  	lw	$6, -0x1780($1)
+  3c0544: 88 e8 27 8c  	lw	$7, -0x1778($1)
+  3c0548: 84 e8 28 8c  	lw	$8, -0x177c($1)
+  3c054c: 7f fb 0e 0c  	jal	0x3bedfc
+  3c0550: 25 48 00 00  	move	$9, $zero
+  3c0554: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c0558: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c055c: 08 00 e0 03  	jr	$ra
+  3c0560: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+		...
+  3c056c: 00 38 2a 8d  	lw	$10, 0x3800($9)
+  3c0570: 80 50 0a 00  	sll	$10, $10, 0x2
+  3c0574: 21 50 2a 01  	addu	$10, $9, $10
+  3c0578: f8 04 45 8d  	lw	$5, 0x4f8($10)
+  3c057c: 21 fd 0e 08  	j	0x3bf484 <+0x1f4>
+  3c0580: 00 00 00 00  	nop
+  3c0584: d4 38 3b 00  	<unknown>
+  3c0588: 54 05 00 00  	<unknown>
+  3c058c: 04 38 00 00  	sllv	$7, $zero, $zero
+  3c0590: e8 37 00 00  	<unknown>
+  3c0594: a0 2d 34 00  	<unknown>
+  3c0598: 08 00 00 00  	jr	$zero
+  3c059c: 90 21 34 00  	<unknown>
+  3c05a0: 28 2d 34 00  	<unknown>
+  3c05a4: d4 5a 34 00  	<unknown>
+  3c05a8: c8 5b 34 00  	<unknown>
+  3c05ac: e0 86 34 00  	<unknown>
+  3c05b0: e4 55 34 00  	<unknown>
+  3c05b4: 00 00 00 00  	nop
+  3c05b8: 40 3c 3b 00  	<unknown>
+  3c05bc: 30 3c 3b 00  	tge	$1, $27, 0xf0
+  3c05c0: 08 00 a2 8e  	lw	$2, 0x8($21)
+  3c05c4: 08 00 e0 03  	jr	$ra
+  3c05c8: 06 00 42 24  	addiu	$2, $2, 0x6
+  3c05cc: 00 00 00 00  	nop
+  3c05d0: 5a 4d 58 20  	addi	$24, $2, 0x4d5a
+  3c05d4: 20 20 20 20  	addi	$zero, $1, 0x2020
+  3c05d8: fd ff 03 26  	addiu	$3, $16, -0x3 <+0xffffffffffc40d6d>
+  3c05dc: 33 06 60 14  	bnez	$3, 0x3c1eac <+0x2c1c>
+  3c05e0: 1c b0 83 8f  	lw	$3, -0x4fe4($gp)
+  3c05e4: 0b 00 63 90  	lbu	$3, 0xb($3)
+  3c05e8: 40 00 63 30  	andi	$3, $3, 0x40
+  3c05ec: 2f 06 60 50  	beqzl	$3, 0x3c1eac <+0x2c1c>
+  3c05f0: 04 00 11 24  	addiu	$17, $zero, 0x4
+  3c05f4: 2d 06 00 10  	b	0x3c1eac <+0x2c1c>
+  3c05f8: 00 00 00 00  	nop
+  3c05fc: d0 f1 8e dd  	ld	$14, -0xe30($12)
+  3c0600: 71 01 2e 15  	bne	$9, $14, 0x3c0bc8 <+0x1938>
+  3c0604: 13 00 0d 34  	ori	$13, $zero, 0x13
+  3c0608: 1c b0 8a 8f  	lw	$10, -0x4fe4($gp)
+  3c060c: 0b 00 4d 91  	lbu	$13, 0xb($10)
+  3c0610: 40 00 ad 35  	ori	$13, $13, 0x40
+  3c0614: c8 05 0b 34  	ori	$11, $zero, 0x5c8
+  3c0618: 66 01 00 10  	b	0x3c0bb4 <+0x1924>
+  3c061c: 0b 00 4d a1  	sb	$13, 0xb($10)
+  3c0620: 00 00 00 00  	nop
+  3c0624: 08 00 83 24  	addiu	$3, $4, 0x8
+  3c0628: c6 04 0f 08  	j	0x3c1318 <+0x2088>
+  3c062c: 00 00 00 00  	nop
+  3c0630: 08 00 08 8d  	lw	$8, 0x8($8)
+  3c0634: 0c 06 00 05  	bltz	$8, 0x3c1e68 <+0x2bd8>
+  3c0638: fc 00 82 38  	xori	$2, $4, 0xfc
+  3c063c: 0a 06 40 14  	bnez	$2, 0x3c1e68 <+0x2bd8>
+  3c0640: 00 00 00 00  	nop
+  3c0644: 08 00 e0 03  	jr	$ra
+  3c0648: 00 00 00 00  	nop
+  3c064c: 26 00 02 2a  	slti	$2, $16, 0x26
+  3c0650: 03 00 40 10  	beqz	$2, 0x3c0660 <+0x13d0>
+  3c0654: 00 00 00 00  	nop
+  3c0658: 0d 00 00 10  	b	0x3c0690 <+0x1400>
+  3c065c: 00 00 00 00  	nop
+  3c0660: 45 00 02 2a  	slti	$2, $16, 0x45
+  3c0664: 07 00 40 10  	beqz	$2, 0x3c0684 <+0x13f4>
+		...
+  3c0674: 09 f8 40 02  	jalr	$18
+  3c0678: 87 05 11 26  	addiu	$17, $16, 0x587
+  3c067c: 04 00 00 10  	b	0x3c0690 <+0x1400>
+  3c0680: 69 05 03 26  	addiu	$3, $16, 0x569
+  3c0684: 09 f8 40 02  	jalr	$18
+  3c0688: a1 03 11 26  	addiu	$17, $16, 0x3a1
+  3c068c: 9f 03 03 26  	addiu	$3, $16, 0x39f
+  3c0690: a9 04 0f 08  	j	0x3c12a4 <+0x2014>
+  3c0694: 0a 88 62 00  	<unknown>
+  3c0698: fe ff 02 3c  	lui	$2, 0xfffe
+  3c069c: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c06a0: f2 fa 42 34  	ori	$2, $2, 0xfaf2
+  3c06a4: 21 20 82 00  	addu	$4, $4, $2
+  3c06a8: 59 06 08 24  	addiu	$8, $zero, 0x659
+  3c06ac: 2a 08 88 00  	slt	$1, $4, $8
+  3c06b0: 03 00 20 10  	beqz	$1, 0x3c06c0 <+0x1430>
+  3c06b4: 40 00 05 24  	addiu	$5, $zero, 0x40
+  3c06b8: 02 00 00 10  	b	0x3c06c4 <+0x1434>
+  3c06bc: 00 00 00 00  	nop
+  3c06c0: 75 fd 84 24  	addiu	$4, $4, -0x28b <+0xffffffffffc40ae5>
+  3c06c4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c06c8: 26 97 09 0c  	jal	0x265c98
+  3c06cc: 2d 30 00 00  	move	$6, $zero
+  3c06d0: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c06d4: 08 00 e0 03  	jr	$ra
+  3c06d8: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c06dc: d8 38 0d 25  	addiu	$13, $8, 0x38d8
+  3c06e0: 00 00 a9 8d  	lw	$9, 0x0($13)
+  3c06e4: 03 00 20 15  	bnez	$9, 0x3c06f4 <+0x1464>
+  3c06e8: 00 00 00 00  	nop
+  3c06ec: 07 00 00 10  	b	0x3c070c <+0x147c>
+  3c06f0: 00 00 00 00  	nop
+  3c06f4: 00 38 2a 8d  	lw	$10, 0x3800($9)
+  3c06f8: 80 50 0a 00  	sll	$10, $10, 0x2
+  3c06fc: 21 50 2a 01  	addu	$10, $9, $10
+  3c0700: c0 09 45 25  	addiu	$5, $10, 0x9c0
+  3c0704: 61 00 00 10  	b	0x3c088c <+0x15fc>
+  3c0708: 00 00 00 00  	nop
+  3c070c: 10 59 0d 25  	addiu	$13, $8, 0x5910
+  3c0710: 00 00 a9 8d  	lw	$9, 0x0($13)
+  3c0714: 03 00 20 55  	bnezl	$9, 0x3c0724 <+0x1494>
+  3c0718: 00 00 00 00  	nop
+  3c071c: 04 00 00 10  	b	0x3c0730 <+0x14a0>
+  3c0720: 00 00 00 00  	nop
+  3c0724: cc 03 25 8d  	lw	$5, 0x3cc($9)
+  3c0728: 58 00 00 10  	b	0x3c088c <+0x15fc>
+  3c072c: 00 00 00 00  	nop
+  3c0730: 48 73 0d 25  	addiu	$13, $8, 0x7348
+  3c0734: 00 00 a9 8d  	lw	$9, 0x0($13)
+  3c0738: 03 00 20 55  	bnezl	$9, 0x3c0748 <+0x14b8>
+  3c073c: 00 00 00 00  	nop
+  3c0740: 04 00 00 10  	b	0x3c0754 <+0x14c4>
+  3c0744: 00 00 00 00  	nop
+  3c0748: 24 02 25 8d  	lw	$5, 0x224($9)
+  3c074c: 4f 00 00 10  	b	0x3c088c <+0x15fc>
+  3c0750: 00 00 00 00  	nop
+  3c0754: 4c 73 0d 25  	addiu	$13, $8, 0x734c
+  3c0758: 00 00 a9 8d  	lw	$9, 0x0($13)
+  3c075c: 03 00 20 55  	bnezl	$9, 0x3c076c <+0x14dc>
+  3c0760: 00 00 00 00  	nop
+  3c0764: 51 00 00 10  	b	0x3c08ac <+0x161c>
+  3c0768: 00 00 00 00  	nop
+  3c076c: 7c 03 25 8d  	lw	$5, 0x37c($9)
+  3c0770: 46 00 00 10  	b	0x3c088c <+0x15fc>
+		...
+  3c0794: c4 aa 04 0c  	jal	0x12ab10
+  3c0798: 00 00 00 00  	nop
+  3c079c: 2d 20 20 02  	move	$4, $17
+  3c07a0: 0b 00 40 14  	bnez	$2, 0x3c07d0 <+0x1540>
+  3c07a4: 00 00 00 00  	nop
+  3c07a8: 78 12 22 8e  	lw	$2, 0x1278($17)
+  3c07ac: 08 00 40 18  	blez	$2, 0x3c07d0 <+0x1540>
+  3c07b0: 00 00 00 00  	nop
+  3c07b4: 33 00 05 24  	addiu	$5, $zero, 0x33
+  3c07b8: cc 53 07 0c  	jal	0x1d4f30
+  3c07bc: 01 00 06 24  	addiu	$6, $zero, 0x1
+  3c07c0: 15 00 40 10  	beqz	$2, 0x3c0818 <+0x1588>
+  3c07c4: 00 00 00 00  	nop
+  3c07c8: 71 d2 07 08  	j	0x1f49c4
+  3c07cc: 00 00 00 00  	nop
+  3c07d0: 50 0e 24 8e  	lw	$4, 0xe50($17)
+  3c07d4: 02 00 02 24  	addiu	$2, $zero, 0x2
+  3c07d8: 02 00 40 14  	bnez	$2, 0x3c07e4 <+0x1554>
+  3c07dc: 1a 00 82 00  	div	$zero, $4, $2
+  3c07e0: cd 01 00 00  	break	0x0, 0x7
+  3c07e4: ff ff 01 24  	addiu	$1, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c07e8: 04 00 41 14  	bne	$2, $1, 0x3c07fc <+0x156c>
+  3c07ec: 00 80 01 3c  	lui	$1, 0x8000
+  3c07f0: 02 00 81 14  	bne	$4, $1, 0x3c07fc <+0x156c>
+  3c07f4: 00 00 00 00  	nop
+  3c07f8: 8d 01 00 00  	break	0x0, 0x6
+  3c07fc: 12 20 00 00  	mflo	$4
+  3c0800: 10 40 00 00  	mfhi	$8
+  3c0804: 06 00 00 15  	bnez	$8, 0x3c0820 <+0x1590>
+  3c0808: 2d 20 20 02  	move	$4, $17
+  3c080c: 74 84 07 0c  	jal	0x1e11d0
+  3c0810: 2d 20 20 02  	move	$4, $17
+  3c0814: 2d 20 20 02  	move	$4, $17
+  3c0818: 52 d2 07 08  	j	0x1f4948
+  3c081c: 00 00 00 00  	nop
+  3c0820: 83 02 04 08  	j	0x100a0c
+  3c0824: 21 00 05 24  	addiu	$5, $zero, 0x21
+  3c0828: 00 00 00 00  	nop
+  3c082c: 06 ab 04 0c  	jal	0x12ac18
+  3c0830: 00 00 00 00  	nop
+  3c0834: 23 00 08 24  	addiu	$8, $zero, 0x23
+  3c0838: 1a 00 48 00  	div	$zero, $2, $8
+  3c083c: 10 10 00 00  	mfhi	$2
+  3c0840: ab 47 08 08  	j	0x211eac
+  3c0844: 00 00 00 00  	nop
+  3c0848: d8 ff bd 27  	addiu	$sp, $sp, -0x28 <+0xffffffffffc40d48>
+  3c084c: 00 00 a2 ff  	sd	$2, 0x0($sp)
+  3c0850: 08 00 a3 ff  	sd	$3, 0x8($sp)
+  3c0854: 10 00 a4 ff  	sd	$4, 0x10($sp)
+  3c0858: 18 00 a5 ff  	sd	$5, 0x18($sp)
+  3c085c: 20 00 bf ff  	sd	$ra, 0x20($sp)
+  3c0860: 3b 00 08 3c  	lui	$8, 0x3b
+  3c0864: d4 38 0d 25  	addiu	$13, $8, 0x38d4
+  3c0868: 00 00 a9 8d  	lw	$9, 0x0($13)
+  3c086c: 03 00 20 15  	bnez	$9, 0x3c087c <+0x15ec>
+  3c0870: 00 00 00 00  	nop
+  3c0874: 99 ff 00 10  	b	0x3c06dc <+0x144c>
+  3c0878: 00 00 00 00  	nop
+  3c087c: 5b fc 0e 08  	j	0x3bf16c
+  3c0880: 00 00 00 00  	nop
+  3c0884: 70 02 a5 24  	addiu	$5, $5, 0x270
+  3c0888: 00 00 00 00  	nop
+  3c088c: 9a 02 0f 0c  	jal	0x3c0a68 <+0x17d8>
+  3c0890: 18 00 a5 24  	addiu	$5, $5, 0x18
+  3c0894: 18 00 a8 df  	ld	$8, 0x18($sp)
+  3c0898: 2a 58 02 01  	slt	$11, $8, $2
+  3c089c: 03 00 60 55  	bnezl	$11, 0x3c08ac <+0x161c>
+  3c08a0: 00 00 00 00  	nop
+  3c08a4: 02 00 00 10  	b	0x3c08b0 <+0x1620>
+  3c08a8: 25 28 00 00  	move	$5, $zero
+  3c08ac: 18 00 a5 df  	ld	$5, 0x18($sp)
+  3c08b0: 00 00 a2 df  	ld	$2, 0x0($sp)
+  3c08b4: 08 00 a3 df  	ld	$3, 0x8($sp)
+  3c08b8: 10 00 a4 df  	ld	$4, 0x10($sp)
+  3c08bc: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c08c0: 28 00 bd 27  	addiu	$sp, $sp, 0x28
+  3c08c4: 4f 00 08 24  	addiu	$8, $zero, 0x4f
+  3c08c8: 04 00 04 15  	bne	$8, $4, 0x3c08dc <+0x164c>
+  3c08cc: f8 ff 69 24  	addiu	$9, $3, -0x8 <+0xffffffffffc40d68>
+  3c08d0: 0a 00 63 24  	addiu	$3, $3, 0xa
+  3c08d4: 09 00 00 10  	b	0x3c08fc <+0x166c>
+  3c08d8: f2 fc 29 25  	addiu	$9, $9, -0x30e <+0xffffffffffc40a62>
+  3c08dc: 2a 58 88 00  	slt	$11, $4, $8
+  3c08e0: 02 00 60 15  	bnez	$11, 0x3c08ec <+0x165c>
+  3c08e4: 3c 00 0d 3c  	lui	$13, 0x3c
+  3c08e8: 0a 00 29 25  	addiu	$9, $9, 0xa
+  3c08ec: 08 00 aa 28  	slti	$10, $5, 0x8
+  3c08f0: 02 00 40 55  	bnezl	$10, 0x3c08fc <+0x166c>
+  3c08f4: d4 23 a5 ad  	sw	$5, 0x23d4($13)
+  3c08f8: 25 28 00 00  	move	$5, $zero
+  3c08fc: 50 00 b5 ff  	sd	$21, 0x50($sp)
+  3c0900: 3c 00 08 3c  	lui	$8, 0x3c
+  3c0904: 9c 10 08 35  	ori	$8, $8, 0x109c
+  3c0908: 21 40 0c 01  	addu	$8, $8, $12
+  3c090c: 08 00 00 01  	jr	$8
+  3c0910: 18 10 83 00  	<unknown>
+  3c0914: 0a 00 c0 14  	bnez	$6, 0x3c0940 <+0x16b0>
+  3c0918: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c091c: 1a 07 48 28  	slti	$8, $2, 0x71a
+  3c0920: 07 00 00 15  	bnez	$8, 0x3c0940 <+0x16b0>
+  3c0924: 00 00 00 00  	nop
+  3c0928: 26 07 48 28  	slti	$8, $2, 0x726
+  3c092c: 01 00 08 39  	xori	$8, $8, 0x1
+  3c0930: 03 00 00 15  	bnez	$8, 0x3c0940 <+0x16b0>
+  3c0934: 00 00 00 00  	nop
+  3c0938: 8b 00 0f 08  	j	0x3c022c <+0xf9c>
+  3c093c: 00 00 00 00  	nop
+  3c0940: dc cd 82 24  	addiu	$2, $4, -0x3224 <+0xffffffffffc3db4c>
+  3c0944: 3b 00 42 2c  	sltiu	$2, $2, 0x3b
+  3c0948: fa ff 0e 08  	j	0x3bffe8 <+0xd58>
+  3c094c: 00 00 00 00  	nop
+  3c0950: a0 00 49 2a  	slti	$9, $18, 0xa0
+  3c0954: 02 00 20 15  	bnez	$9, 0x3c0960 <+0x16d0>
+  3c0958: 25 50 00 00  	move	$10, $zero
+  3c095c: 60 ff 4a 26  	addiu	$10, $18, -0xa0 <+0xffffffffffc40cd0>
+  3c0960: 3c 00 0b 3c  	lui	$11, 0x3c
+  3c0964: d4 23 6b 8d  	lw	$11, 0x23d4($11)
+  3c0968: a5 00 4c 2a  	slti	$12, $18, 0xa5
+  3c096c: 01 00 8c 39  	xori	$12, $12, 0x1
+  3c0970: 06 00 80 55  	bnezl	$12, 0x3c098c <+0x16fc>
+  3c0974: 00 00 00 00  	nop
+  3c0978: a0 00 4c 2a  	slti	$12, $18, 0xa0
+  3c097c: 03 00 80 55  	bnezl	$12, 0x3c098c <+0x16fc>
+  3c0980: 00 00 00 00  	nop
+  3c0984: 03 00 00 10  	b	0x3c0994 <+0x1704>
+  3c0988: 00 00 00 00  	nop
+  3c098c: 05 00 60 55  	bnezl	$11, 0x3c09a4 <+0x1714>
+  3c0990: 00 00 00 00  	nop
+  3c0994: 70 94 09 0c  	jal	0x2651c0
+  3c0998: 21 20 44 01  	addu	$4, $10, $4
+  3c099c: 05 00 00 10  	b	0x3c09b4 <+0x1724>
+  3c09a0: 00 00 00 00  	nop
+  3c09a4: 22 28 0b 02  	sub	$5, $16, $11
+  3c09a8: 25 20 20 02  	move	$4, $17
+  3c09ac: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c09b0: 25 30 a0 02  	move	$6, $21
+  3c09b4: 45 04 0f 08  	j	0x3c1114 <+0x1e84>
+  3c09b8: 60 00 bf df  	ld	$ra, 0x60($sp)
+  3c09bc: a0 00 49 2a  	slti	$9, $18, 0xa0
+  3c09c0: 02 00 20 15  	bnez	$9, 0x3c09cc <+0x173c>
+  3c09c4: 25 50 00 00  	move	$10, $zero
+  3c09c8: 60 ff 4a 26  	addiu	$10, $18, -0xa0 <+0xffffffffffc40cd0>
+  3c09cc: 3c 00 0b 3c  	lui	$11, 0x3c
+  3c09d0: d4 23 6b 8d  	lw	$11, 0x23d4($11)
+  3c09d4: a5 00 4c 2a  	slti	$12, $18, 0xa5
+  3c09d8: 01 00 8c 39  	xori	$12, $12, 0x1
+  3c09dc: 06 00 80 55  	bnezl	$12, 0x3c09f8 <+0x1768>
+  3c09e0: 00 00 00 00  	nop
+  3c09e4: a0 00 4c 2a  	slti	$12, $18, 0xa0
+  3c09e8: 03 00 80 55  	bnezl	$12, 0x3c09f8 <+0x1768>
+  3c09ec: 00 00 00 00  	nop
+  3c09f0: 03 00 00 10  	b	0x3c0a00 <+0x1770>
+  3c09f4: 00 00 00 00  	nop
+  3c09f8: 05 00 60 55  	bnezl	$11, 0x3c0a10 <+0x1780>
+  3c09fc: 00 00 00 00  	nop
+  3c0a00: 28 95 09 0c  	jal	0x2654a0
+  3c0a04: 21 20 44 01  	addu	$4, $10, $4
+  3c0a08: 05 00 00 10  	b	0x3c0a20 <+0x1790>
+  3c0a0c: 00 00 00 00  	nop
+  3c0a10: 22 28 0b 02  	sub	$5, $16, $11
+  3c0a14: 25 20 20 02  	move	$4, $17
+  3c0a18: aa 08 0f 0c  	jal	0x3c22a8 <+0x3018>
+  3c0a1c: 25 30 a0 02  	move	$6, $21
+  3c0a20: 81 04 0f 08  	j	0x3c1204 <+0x1f74>
+  3c0a24: 60 00 bf df  	ld	$ra, 0x60($sp)
+  3c0a28: 3b 00 08 3c  	lui	$8, 0x3b
+  3c0a2c: 54 48 09 8d  	lw	$9, 0x4854($8)
+  3c0a30: 02 00 40 51  	beqzl	$10, 0x3c0a3c <+0x17ac>
+  3c0a34: e8 15 2a 8d  	lw	$10, 0x15e8($9)
+  3c0a38: e8 15 20 ad  	sw	$zero, 0x15e8($9)
+  3c0a3c: 28 60 0d 08  	j	0x3580a0
+  3c0a40: 01 00 63 24  	addiu	$3, $3, 0x1
+  3c0a44: 3b 00 08 3c  	lui	$8, 0x3b
+  3c0a48: 54 48 09 8d  	lw	$9, 0x4854($8)
+  3c0a4c: 02 00 40 51  	beqzl	$10, 0x3c0a58 <+0x17c8>
+  3c0a50: e8 15 2a 8d  	lw	$10, 0x15e8($9)
+  3c0a54: e8 15 20 ad  	sw	$zero, 0x15e8($9)
+  3c0a58: 13 60 0d 08  	j	0x35804c
+  3c0a5c: ff ff 42 24  	addiu	$2, $2, -0x1 <+0xffffffffffc40d6f>
+  3c0a60: 54 48 29 8e  	lw	$9, 0x4854($17)
+  3c0a64: e8 15 28 8d  	lw	$8, 0x15e8($9)
+  3c0a68: 02 00 00 51  	beqzl	$8, 0x3c0a74 <+0x17e4>
+  3c0a6c: 00 00 00 00  	nop
+  3c0a70: e8 15 20 ad  	sw	$zero, 0x15e8($9)
+  3c0a74: aa 62 0d 0c  	jal	0x358aa8
+  3c0a78: 00 00 00 00  	nop
+  3c0a7c: 7d 5f 0d 08  	j	0x357df4
+  3c0a80: 00 00 00 00  	nop
+  3c0a84: d8 38 3b 00  	<unknown>
+  3c0a88: a4 09 00 00  	<unknown>
+  3c0a8c: 5c 3c 00 00  	<unknown>
+  3c0a90: 00 00 00 00  	nop
+  3c0a94: e0 9f 34 00  	<unknown>
+  3c0a98: 09 00 00 00  	jr	$zero
+  3c0a9c: b8 91 34 00  	<unknown>
+  3c0aa0: 68 9f 34 00  	<unknown>
+  3c0aa4: 74 d8 34 00  	teq	$1, $20, 0x361
+  3c0aa8: 68 d9 34 00  	<unknown>
+  3c0aac: d8 14 35 00  	<unknown>
+  3c0ab0: a4 d3 34 00  	<unknown>
+  3c0ab4: 01 00 00 00  	<unknown>
+  3c0ab8: 98 41 3b 00  	<unknown>
+  3c0abc: 88 41 3b 00  	<unknown>
+		...
+  3c0ac8: 3c 00 08 3c  	lui	$8, 0x3c
+  3c0acc: 78 24 08 8d  	lw	$8, 0x2478($8)
+  3c0ad0: 50 00 09 24  	addiu	$9, $zero, 0x50
+  3c0ad4: 03 00 09 55  	bnel	$8, $9, 0x3c0ae4 <+0x1854>
+  3c0ad8: 00 00 00 00  	nop
+  3c0adc: 07 00 00 10  	b	0x3c0afc <+0x186c>
+  3c0ae0: 09 00 42 30  	andi	$2, $2, 0x9
+  3c0ae4: 4f 00 09 24  	addiu	$9, $zero, 0x4f
+  3c0ae8: 03 00 09 55  	bnel	$8, $9, 0x3c0af8 <+0x1868>
+  3c0aec: 00 00 00 00  	nop
+  3c0af0: 02 00 00 10  	b	0x3c0afc <+0x186c>
+  3c0af4: 09 00 42 30  	andi	$2, $2, 0x9
+  3c0af8: 07 00 42 30  	andi	$2, $2, 0x7
+  3c0afc: 20 00 0f 08  	j	0x3c0080 <+0xdf0>
+  3c0b00: 8c e7 02 ae  	sw	$2, -0x1874($16)
+  3c0b04: 00 00 00 00  	nop
+  3c0b08: 40 48 02 00  	sll	$9, $2, 0x1
+  3c0b0c: 10 00 08 24  	addiu	$8, $zero, 0x10
+  3c0b10: 07 00 24 15  	bne	$9, $4, 0x3c0b30 <+0x18a0>
+  3c0b14: 3c 00 12 3c  	lui	$18, 0x3c
+  3c0b18: dc ff 08 25  	addiu	$8, $8, -0x24 <+0xffffffffffc40d4c>
+  3c0b1c: 50 00 0b 24  	addiu	$11, $zero, 0x50
+  3c0b20: 78 24 4a 8e  	lw	$10, 0x2478($18)
+  3c0b24: 02 00 4b 55  	bnel	$10, $11, 0x3c0b30 <+0x18a0>
+  3c0b28: 00 00 00 00  	nop
+  3c0b2c: 08 00 08 25  	addiu	$8, $8, 0x8
+  3c0b30: 51 00 89 28  	slti	$9, $4, 0x51
+  3c0b34: 02 00 20 55  	bnezl	$9, 0x3c0b40 <+0x18b0>
+  3c0b38: 00 00 00 00  	nop
+  3c0b3c: 0a 00 08 21  	addi	$8, $8, 0xa
+  3c0b40: 29 03 0f 08  	j	0x3c0ca4 <+0x1a14>
+  3c0b44: 18 20 82 00  	<unknown>
+  3c0b48: 08 00 bf ff  	sd	$ra, 0x8($sp)
+  3c0b4c: 00 00 89 dc  	ld	$9, 0x0($4)
+  3c0b50: 2f 00 0c 3c  	lui	$12, 0x2f
+  3c0b54: 30 bd 8d dd  	ld	$13, -0x42d0($12)
+  3c0b58: 38 bd 8e dd  	ld	$14, -0x42c8($12)
+  3c0b5c: 0a 00 2d 11  	beq	$9, $13, 0x3c0b88 <+0x18f8>
+  3c0b60: 40 bd 8f dd  	ld	$15, -0x42c0($12)
+  3c0b64: 0c 00 2e 11  	beq	$9, $14, 0x3c0b98 <+0x1908>
+  3c0b68: c7 05 0b 34  	ori	$11, $zero, 0x5c7
+  3c0b6c: 0f 00 2f 11  	beq	$9, $15, 0x3c0bac <+0x191c>
+  3c0b70: c6 05 0b 34  	ori	$11, $zero, 0x5c6
+  3c0b74: 05 34 0b 3c  	lui	$11, 0x3405
+  3c0b78: 98 83 6b 35  	ori	$11, $11, 0x8398
+  3c0b7c: 25 50 00 00  	move	$10, $zero
+  3c0b80: 7f fc 0e 08  	j	0x3bf1fc
+  3c0b84: 3c 00 0c 3c  	lui	$12, 0x3c
+  3c0b88: 22 98 09 0c  	jal	0x266088
+  3c0b8c: 1c b0 84 8f  	lw	$4, -0x4fe4($gp)
+  3c0b90: 08 00 00 10  	b	0x3c0bb4 <+0x1924>
+  3c0b94: c5 05 0b 34  	ori	$11, $zero, 0x5c5
+  3c0b98: 1c b0 8a 8f  	lw	$10, -0x4fe4($gp)
+  3c0b9c: 0b 00 4d 91  	lbu	$13, 0xb($10)
+  3c0ba0: 80 00 ad 35  	ori	$13, $13, 0x80
+  3c0ba4: 03 00 00 10  	b	0x3c0bb4 <+0x1924>
+  3c0ba8: 0b 00 4d a1  	sb	$13, 0xb($10)
+  3c0bac: a8 99 09 0c  	jal	0x2666a0
+  3c0bb0: 0a 00 04 34  	ori	$4, $zero, 0xa
+  3c0bb4: 57 fa 6d 25  	addiu	$13, $11, -0x5a9 <+0xffffffffffc407c7>
+  3c0bb8: a5 34 0a 3c  	lui	$10, 0x34a5
+  3c0bbc: bc 05 4b 35  	ori	$11, $10, 0x5bc
+  3c0bc0: 09 08 0a 3c  	lui	$10, 0x809
+  3c0bc4: 25 27 4a 35  	ori	$10, $10, 0x2725
+  3c0bc8: 3b 00 08 3c  	lui	$8, 0x3b
+  3c0bcc: 24 dd 0a ad  	sw	$10, -0x22dc($8)
+  3c0bd0: 52 af 0b 08  	j	0x2ebd48
+  3c0bd4: 2c dd 0b ad  	sw	$11, -0x22d4($8)
+  3c0bd8: 3c 40 08 00  	dsll32	$8, $8, 0x0
+  3c0bdc: 08 00 4c ac  	sw	$12, 0x8($2)
+  3c0be0: 01 00 08 35  	ori	$8, $8, 0x1
+  3c0be4: 00 00 17 8e  	lw	$23, 0x0($16)
+  3c0be8: fc 15 e8 ae  	sw	$8, 0x15fc($23)
+  3c0bec: 4b 5b 0d 08  	j	0x356d2c
+  3c0bf0: 3f 40 08 00  	dsra32	$8, $8, 0x0
+  3c0bf4: 00 fe bd 27  	addiu	$sp, $sp, -0x200 <+0xffffffffffc40b70>
+  3c0bf8: 58 13 42 24  	addiu	$2, $2, 0x1358
+  3c0bfc: e0 01 be ff  	sd	$fp, 0x1e0($sp)
+  3c0c00: f0 01 bf ff  	sd	$ra, 0x1f0($sp)
+  3c0c04: 3c 00 08 3c  	lui	$8, 0x3c
+  3c0c08: 00 08 1e 3c  	lui	$fp, 0x800
+  3c0c0c: d0 01 b7 ff  	sd	$23, 0x1d0($sp)
+  3c0c10: c0 01 b6 ff  	sd	$22, 0x1c0($sp)
+  3c0c14: 3c 00 07 3c  	lui	$7, 0x3c
+  3c0c18: b0 01 b5 ff  	sd	$21, 0x1b0($sp)
+  3c0c1c: 3c 00 05 3c  	lui	$5, 0x3c
+  3c0c20: a0 01 b4 ff  	sd	$20, 0x1a0($sp)
+  3c0c24: 3c 00 06 3c  	lui	$6, 0x3c
+  3c0c28: 90 01 b3 ff  	sd	$19, 0x190($sp)
+  3c0c2c: 3c 00 04 3c  	lui	$4, 0x3c
+  3c0c30: 80 01 b2 ff  	sd	$18, 0x180($sp)
+  3c0c34: 82 10 02 00  	srl	$2, $2, 0x2
+  3c0c38: 70 01 b1 ff  	sd	$17, 0x170($sp)
+  3c0c3c: 3c 00 03 3c  	lui	$3, 0x3c
+  3c0c40: 60 01 b0 ff  	sd	$16, 0x160($sp)
+  3c0c44: 25 10 5e 00  	or	$2, $2, $fp
+  3c0c48: 74 15 08 25  	addiu	$8, $8, 0x1574
+  3c0c4c: 60 12 e7 24  	addiu	$7, $7, 0x1260
+  3c0c50: e0 12 a5 24  	addiu	$5, $5, 0x12e0
+  3c0c54: 08 13 c6 24  	addiu	$6, $6, 0x1308
+  3c0c58: 30 13 84 24  	addiu	$4, $4, 0x1330
+  3c0c5c: 84 13 63 24  	addiu	$3, $3, 0x1384
+  3c0c60: 00 0c 19 3c  	lui	$25, 0xc00
+  3c0c64: 82 40 08 00  	srl	$8, $8, 0x2
+  3c0c68: 82 38 07 00  	srl	$7, $7, 0x2
+  3c0c6c: 82 28 05 00  	srl	$5, $5, 0x2
+  3c0c70: 82 30 06 00  	srl	$6, $6, 0x2
+  3c0c74: 82 20 04 00  	srl	$4, $4, 0x2
+  3c0c78: 82 18 03 00  	srl	$3, $3, 0x2
+  3c0c7c: 25 38 f9 00  	or	$7, $7, $25
+  3c0c80: 25 28 b9 00  	or	$5, $5, $25
+  3c0c84: 25 30 d9 00  	or	$6, $6, $25
+  3c0c88: 25 20 99 00  	or	$4, $4, $25
+  3c0c8c: 25 18 79 00  	or	$3, $3, $25
+  3c0c90: 25 40 1e 01  	or	$8, $8, $fp
+  3c0c94: 12 00 01 3c  	lui	$1, 0x12
+  3c0c98: 2c 00 02 3c  	lui	$2, 0x2c
+  3c0c9c: 08 34 42 8c  	lw	$2, 0x3408($2)
+  3c0ca0: 3a 00 40 10  	beqz	$2, 0x3c0d8c <+0x1afc>
+  3c0ca4: 3c 00 03 3c  	lui	$3, 0x3c
+  3c0ca8: 6c 21 63 24  	addiu	$3, $3, 0x216c
+  3c0cac: 82 18 03 00  	srl	$3, $3, 0x2
+  3c0cb0: 25 18 7e 00  	or	$3, $3, $fp
+  3c0cb4: e0 01 02 24  	addiu	$2, $zero, 0x1e0
+  3c0cb8: 26 00 01 3c  	lui	$1, 0x26
+  3c0cbc: 2c 00 07 3c  	lui	$7, 0x2c
+  3c0cc0: 2c 00 01 3c  	lui	$1, 0x2c
+  3c0cc4: 88 33 22 a4  	sh	$2, 0x3388($1)
+  3c0cc8: 08 34 e2 8c  	lw	$2, 0x3408($7)
+  3c0ccc: 26 00 01 3c  	lui	$1, 0x26
+  3c0cd0: d8 54 23 ac  	sw	$3, 0x54d8($1)
+  3c0cd4: e8 7c 09 08  	j	0x25f3a0
+  3c0cd8: 3c 00 04 3c  	lui	$4, 0x3c
+  3c0cdc: 2c 00 10 3c  	lui	$16, 0x2c
+  3c0ce0: 0c 34 02 8e  	lw	$2, 0x340c($16)
+  3c0ce4: e4 a8 09 08  	j	0x26a390
+  3c0ce8: 3c 00 04 3c  	lui	$4, 0x3c
+  3c0cec: 2d 88 00 00  	move	$17, $zero
+  3c0cf0: a5 00 10 24  	addiu	$16, $zero, 0xa5
+  3c0cf4: 2d 20 00 02  	move	$4, $16
+  3c0cf8: 9a 02 0f 0c  	jal	0x3c0a68 <+0x17d8>
+  3c0cfc: 2d 28 00 00  	move	$5, $zero
+  3c0d00: 2d 20 00 02  	move	$4, $16
+  3c0d04: 14 00 40 14  	bnez	$2, 0x3c0d58 <+0x1ac8>
+  3c0d08: 01 00 10 26  	addiu	$16, $16, 0x1
+  3c0d0c: fd 00 02 2e  	sltiu	$2, $16, 0xfd
+  3c0d10: f9 ff 40 54  	bnezl	$2, 0x3c0cf8 <+0x1a68>
+  3c0d14: 2d 20 00 02  	move	$4, $16
+  3c0d18: 3b 00 04 3c  	lui	$4, 0x3b
+  3c0d1c: 5c ba 09 0c  	jal	0x26e970
+  3c0d20: 4c e8 84 34  	ori	$4, $4, 0xe84c
+  3c0d24: 00 00 00 00  	nop
+  3c0d28: 60 01 b0 df  	ld	$16, 0x160($sp)
+  3c0d2c: f0 01 bf df  	ld	$ra, 0x1f0($sp)
+  3c0d30: e0 01 be df  	ld	$fp, 0x1e0($sp)
+  3c0d34: d0 01 b7 df  	ld	$23, 0x1d0($sp)
+  3c0d38: c0 01 b6 df  	ld	$22, 0x1c0($sp)
+  3c0d3c: b0 01 b5 df  	ld	$21, 0x1b0($sp)
+  3c0d40: a0 01 b4 df  	ld	$20, 0x1a0($sp)
+  3c0d44: 90 01 b3 df  	ld	$19, 0x190($sp)
+  3c0d48: 80 01 b2 df  	ld	$18, 0x180($sp)
+  3c0d4c: 70 01 b1 df  	ld	$17, 0x170($sp)
+  3c0d50: 08 00 e0 03  	jr	$ra
+  3c0d54: 00 02 bd 27  	addiu	$sp, $sp, 0x200
+  3c0d58: 00 00 00 00  	nop
+  3c0d5c: 01 00 31 26  	addiu	$17, $17, 0x1
+  3c0d60: eb ff 00 10  	b	0x3c0d10 <+0x1a80>
+  3c0d64: fd 00 02 2e  	sltiu	$2, $16, 0xfd
+  3c0d68: 25 08 0f 0c  	jal	0x3c2094 <+0x2e04>
+  3c0d6c: 30 e7 84 24  	addiu	$4, $4, -0x18d0 <+0xffffffffffc3f4a0>
+  3c0d70: cf a7 09 08  	j	0x269f3c
+  3c0d74: 0c 34 02 ae  	sw	$2, 0x340c($16)
+  3c0d78: 2c 00 13 3c  	lui	$19, 0x2c
+  3c0d7c: 25 08 0f 0c  	jal	0x3c2094 <+0x2e04>
+  3c0d80: 48 e7 84 24  	addiu	$4, $4, -0x18b8 <+0xffffffffffc3f4b8>
+  3c0d84: cc a7 09 08  	j	0x269f30
+  3c0d88: 08 34 62 ae  	sw	$2, 0x3408($19)
+  3c0d8c: 30 00 04 3c  	lui	$4, 0x30
+  3c0d90: 8c f2 84 8c  	lw	$4, -0xd74($4)
+  3c0d94: aa 98 09 0c  	jal	0x2662a8
+  3c0d98: 50 01 b9 7f  	<unknown>
+  3c0d9c: 5d 05 0f 0c  	jal	0x3c1574 <+0x22e4>
+  3c0da0: 00 00 00 00  	nop
+  3c0da4: bf ff 00 10  	b	0x3c0ca4 <+0x1a14>
+		...
+  3c0dbc: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0dc0: 80 20 04 00  	sll	$4, $4, 0x2
+  3c0dc4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0dc8: 2d 30 a0 00  	move	$6, $5
+  3c0dcc: 3b 00 02 3c  	lui	$2, 0x3b
+  3c0dd0: d4 38 42 8c  	lw	$2, 0x38d4($2)
+  3c0dd4: 21 20 82 00  	addu	$4, $4, $2
+  3c0dd8: f8 04 82 8c  	lw	$2, 0x4f8($4)
+  3c0ddc: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c0de0: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c0de4: 6c 00 44 8c  	lw	$4, 0x6c($2)
+  3c0de8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0dec: 08 00 e0 03  	jr	$ra
+  3c0df0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0df4: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0df8: 80 20 04 00  	sll	$4, $4, 0x2
+  3c0dfc: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0e00: 2d 30 a0 00  	move	$6, $5
+  3c0e04: 3b 00 02 3c  	lui	$2, 0x3b
+  3c0e08: d4 38 42 8c  	lw	$2, 0x38d4($2)
+  3c0e0c: 21 20 82 00  	addu	$4, $4, $2
+  3c0e10: f8 04 82 8c  	lw	$2, 0x4f8($4)
+  3c0e14: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c0e18: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c0e1c: 6c 00 44 8c  	lw	$4, 0x6c($2)
+  3c0e20: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0e24: 08 00 e0 03  	jr	$ra
+  3c0e28: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0e2c: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0e30: 80 20 04 00  	sll	$4, $4, 0x2
+  3c0e34: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0e38: 2d 30 a0 00  	move	$6, $5
+  3c0e3c: 3b 00 02 3c  	lui	$2, 0x3b
+  3c0e40: d8 38 42 8c  	lw	$2, 0x38d8($2)
+  3c0e44: 21 20 82 00  	addu	$4, $4, $2
+  3c0e48: e8 08 87 8c  	lw	$7, 0x8e8($4)
+  3c0e4c: 2c 01 e2 8c  	lw	$2, 0x12c($7)
+  3c0e50: 38 01 e4 8c  	lw	$4, 0x138($7)
+  3c0e54: 05 00 43 2c  	sltiu	$3, $2, 0x5
+  3c0e58: 0a 10 03 00  	<unknown>
+  3c0e5c: 30 00 03 24  	addiu	$3, $zero, 0x30
+  3c0e60: 18 28 43 00  	<unknown>
+  3c0e64: 21 10 a7 00  	addu	$2, $5, $7
+  3c0e68: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c0e6c: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c0e70: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0e74: 08 00 e0 03  	jr	$ra
+  3c0e78: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0e7c: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0e80: 80 20 04 00  	sll	$4, $4, 0x2
+  3c0e84: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0e88: 2d 30 a0 00  	move	$6, $5
+  3c0e8c: 3b 00 02 3c  	lui	$2, 0x3b
+  3c0e90: d8 38 42 8c  	lw	$2, 0x38d8($2)
+  3c0e94: 21 20 82 00  	addu	$4, $4, $2
+  3c0e98: e8 08 87 8c  	lw	$7, 0x8e8($4)
+  3c0e9c: 2c 01 e2 8c  	lw	$2, 0x12c($7)
+  3c0ea0: 38 01 e4 8c  	lw	$4, 0x138($7)
+  3c0ea4: 05 00 43 2c  	sltiu	$3, $2, 0x5
+  3c0ea8: 0a 10 03 00  	<unknown>
+  3c0eac: 30 00 03 24  	addiu	$3, $zero, 0x30
+  3c0eb0: 18 28 43 00  	<unknown>
+  3c0eb4: 21 10 a7 00  	addu	$2, $5, $7
+  3c0eb8: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c0ebc: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c0ec0: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0ec4: 08 00 e0 03  	jr	$ra
+  3c0ec8: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0ecc: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0ed0: 2d 30 a0 00  	move	$6, $5
+  3c0ed4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0ed8: 3b 00 02 3c  	lui	$2, 0x3b
+  3c0edc: 10 59 42 8c  	lw	$2, 0x5910($2)
+  3c0ee0: c4 03 43 8c  	lw	$3, 0x3c4($2)
+  3c0ee4: 30 00 02 24  	addiu	$2, $zero, 0x30
+  3c0ee8: c0 01 65 8c  	lw	$5, 0x1c0($3)
+  3c0eec: bc 01 64 8c  	lw	$4, 0x1bc($3)
+  3c0ef0: 18 38 a2 00  	<unknown>
+  3c0ef4: 21 28 e3 00  	addu	$5, $7, $3
+  3c0ef8: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c0efc: 18 00 a5 8c  	lw	$5, 0x18($5)
+  3c0f00: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0f04: 08 00 e0 03  	jr	$ra
+  3c0f08: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0f0c: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0f10: 2d 30 a0 00  	move	$6, $5
+  3c0f14: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0f18: 3b 00 02 3c  	lui	$2, 0x3b
+  3c0f1c: 10 59 42 8c  	lw	$2, 0x5910($2)
+  3c0f20: c4 03 43 8c  	lw	$3, 0x3c4($2)
+  3c0f24: 30 00 02 24  	addiu	$2, $zero, 0x30
+  3c0f28: c0 01 65 8c  	lw	$5, 0x1c0($3)
+  3c0f2c: bc 01 64 8c  	lw	$4, 0x1bc($3)
+  3c0f30: 18 38 a2 00  	<unknown>
+  3c0f34: 21 28 e3 00  	addu	$5, $7, $3
+  3c0f38: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c0f3c: 18 00 a5 8c  	lw	$5, 0x18($5)
+  3c0f40: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0f44: 08 00 e0 03  	jr	$ra
+  3c0f48: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0f4c: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0f50: 40 20 04 00  	sll	$4, $4, 0x1
+  3c0f54: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0f58: 2d 30 a0 00  	move	$6, $5
+  3c0f5c: 3b 00 03 3c  	lui	$3, 0x3b
+  3c0f60: 18 59 63 8c  	lw	$3, 0x5918($3)
+  3c0f64: 48 1a 62 8c  	lw	$2, 0x1a48($3)
+  3c0f68: 0c 00 67 24  	addiu	$7, $3, 0xc
+  3c0f6c: 00 11 02 00  	sll	$2, $2, 0x4
+  3c0f70: 21 10 43 00  	addu	$2, $2, $3
+  3c0f74: 28 00 03 24  	addiu	$3, $zero, 0x28
+  3c0f78: 21 20 82 00  	addu	$4, $4, $2
+  3c0f7c: 12 1d 82 94  	lhu	$2, 0x1d12($4)
+  3c0f80: 18 20 43 00  	<unknown>
+  3c0f84: 21 10 87 00  	addu	$2, $4, $7
+  3c0f88: 64 1a 45 8c  	lw	$5, 0x1a64($2)
+  3c0f8c: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c0f90: 60 1a 44 8c  	lw	$4, 0x1a60($2)
+  3c0f94: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0f98: 08 00 e0 03  	jr	$ra
+  3c0f9c: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0fa0: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0fa4: 40 20 04 00  	sll	$4, $4, 0x1
+  3c0fa8: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c0fac: 2d 30 a0 00  	move	$6, $5
+  3c0fb0: 3b 00 03 3c  	lui	$3, 0x3b
+  3c0fb4: 18 59 63 8c  	lw	$3, 0x5918($3)
+  3c0fb8: 48 1a 62 8c  	lw	$2, 0x1a48($3)
+  3c0fbc: 0c 00 67 24  	addiu	$7, $3, 0xc
+  3c0fc0: 00 11 02 00  	sll	$2, $2, 0x4
+  3c0fc4: 21 10 43 00  	addu	$2, $2, $3
+  3c0fc8: 28 00 03 24  	addiu	$3, $zero, 0x28
+  3c0fcc: 21 20 82 00  	addu	$4, $4, $2
+  3c0fd0: 12 1d 82 94  	lhu	$2, 0x1d12($4)
+  3c0fd4: 18 20 43 00  	<unknown>
+  3c0fd8: 21 10 87 00  	addu	$2, $4, $7
+  3c0fdc: 64 1a 45 8c  	lw	$5, 0x1a64($2)
+  3c0fe0: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c0fe4: 60 1a 44 8c  	lw	$4, 0x1a60($2)
+  3c0fe8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c0fec: 08 00 e0 03  	jr	$ra
+  3c0ff0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c0ff4: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c0ff8: 2d 30 a0 00  	move	$6, $5
+  3c0ffc: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1000: 3b 00 02 3c  	lui	$2, 0x3b
+  3c1004: 4c 73 42 8c  	lw	$2, 0x734c($2)
+  3c1008: 44 03 47 8c  	lw	$7, 0x344($2)
+  3c100c: 2c 01 e2 8c  	lw	$2, 0x12c($7)
+  3c1010: 38 01 e4 8c  	lw	$4, 0x138($7)
+  3c1014: 05 00 43 2c  	sltiu	$3, $2, 0x5
+  3c1018: 0a 10 03 00  	<unknown>
+  3c101c: 30 00 03 24  	addiu	$3, $zero, 0x30
+  3c1020: 18 28 43 00  	<unknown>
+  3c1024: 21 10 a7 00  	addu	$2, $5, $7
+  3c1028: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c102c: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c1030: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c1034: 08 00 e0 03  	jr	$ra
+  3c1038: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c103c: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1040: 2d 30 a0 00  	move	$6, $5
+  3c1044: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1048: 3b 00 02 3c  	lui	$2, 0x3b
+  3c104c: 4c 73 42 8c  	lw	$2, 0x734c($2)
+  3c1050: 44 03 47 8c  	lw	$7, 0x344($2)
+  3c1054: 2c 01 e2 8c  	lw	$2, 0x12c($7)
+  3c1058: 38 01 e4 8c  	lw	$4, 0x138($7)
+  3c105c: 05 00 43 2c  	sltiu	$3, $2, 0x5
+  3c1060: 0a 10 03 00  	<unknown>
+  3c1064: 30 00 03 24  	addiu	$3, $zero, 0x30
+  3c1068: 18 28 43 00  	<unknown>
+  3c106c: 21 10 a7 00  	addu	$2, $5, $7
+  3c1070: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c1074: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c1078: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c107c: 08 00 e0 03  	jr	$ra
+  3c1080: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1084: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1088: 2d 30 a0 00  	move	$6, $5
+  3c108c: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1090: 3b 00 02 3c  	lui	$2, 0x3b
+  3c1094: 48 73 42 8c  	lw	$2, 0x7348($2)
+  3c1098: 1c 02 42 8c  	lw	$2, 0x21c($2)
+  3c109c: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c10a0: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c10a4: 6c 00 44 8c  	lw	$4, 0x6c($2)
+  3c10a8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c10ac: 08 00 e0 03  	jr	$ra
+  3c10b0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c10b4: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c10b8: 2d 30 a0 00  	move	$6, $5
+  3c10bc: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c10c0: 3b 00 02 3c  	lui	$2, 0x3b
+  3c10c4: 48 73 42 8c  	lw	$2, 0x7348($2)
+  3c10c8: 1c 02 42 8c  	lw	$2, 0x21c($2)
+  3c10cc: 18 00 45 8c  	lw	$5, 0x18($2)
+  3c10d0: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c10d4: 6c 00 44 8c  	lw	$4, 0x6c($2)
+  3c10d8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c10dc: 08 00 e0 03  	jr	$ra
+  3c10e0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c10e4: d0 ff bd 27  	addiu	$sp, $sp, -0x30 <+0xffffffffffc40d40>
+  3c10e8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c10ec: 2d 88 a0 00  	move	$17, $5
+  3c10f0: 20 00 bf ff  	sd	$ra, 0x20($sp)
+  3c10f4: 13 00 80 10  	beqz	$4, 0x3c1144 <+0x1eb4>
+  3c10f8: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c10fc: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c1100: 0a 00 82 10  	beq	$4, $2, 0x3c112c <+0x1e9c>
+  3c1104: 00 00 00 00  	nop
+  3c1108: 2d 20 00 02  	move	$4, $16
+  3c110c: 2d 28 c0 00  	move	$5, $6
+  3c1110: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c1114: 2d 30 20 02  	move	$6, $17
+  3c1118: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c111c: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c1120: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1124: 08 00 e0 03  	jr	$ra
+  3c1128: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  3c112c: 3b 00 02 3c  	lui	$2, 0x3b
+  3c1130: 54 73 42 8c  	lw	$2, 0x7354($2)
+  3c1134: 70 05 42 8c  	lw	$2, 0x570($2)
+  3c1138: 04 00 46 8c  	lw	$6, 0x4($2)
+  3c113c: f2 ff 00 10  	b	0x3c1108 <+0x1e78>
+  3c1140: 00 00 50 8c  	lw	$16, 0x0($2)
+  3c1144: de ff 0e 0c  	jal	0x3bff78 <+0xce8>
+  3c1148: 2d 28 00 00  	move	$5, $zero
+  3c114c: 2d 20 00 00  	move	$4, $zero
+  3c1150: 2d 28 00 00  	move	$5, $zero
+  3c1154: e8 ff 0e 0c  	jal	0x3bffa0 <+0xd10>
+  3c1158: 2d 80 40 00  	move	$16, $2
+  3c115c: ea ff 00 10  	b	0x3c1108 <+0x1e78>
+  3c1160: 2d 30 40 00  	move	$6, $2
+  3c1164: d0 ff bd 27  	addiu	$sp, $sp, -0x30 <+0xffffffffffc40d40>
+  3c1168: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c116c: 2d 88 a0 00  	move	$17, $5
+  3c1170: 20 00 bf ff  	sd	$ra, 0x20($sp)
+  3c1174: 22 00 80 10  	beqz	$4, 0x3c1200 <+0x1f70>
+  3c1178: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c117c: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c1180: 0a 00 82 10  	beq	$4, $2, 0x3c11ac <+0x1f1c>
+  3c1184: 0a 00 05 24  	addiu	$5, $zero, 0xa
+  3c1188: 2d 20 00 02  	move	$4, $16
+  3c118c: 2d 28 c0 00  	move	$5, $6
+  3c1190: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c1194: 2d 30 20 02  	move	$6, $17
+  3c1198: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c119c: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c11a0: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c11a4: 08 00 e0 03  	jr	$ra
+  3c11a8: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  3c11ac: 01 00 a0 50  	beqzl	$5, 0x3c11b4 <+0x1f24>
+  3c11b0: cd 01 00 00  	break	0x0, 0x7
+  3c11b4: 30 00 02 3c  	lui	$2, 0x30
+  3c11b8: 0c f1 42 8c  	lw	$2, -0xef4($2)
+  3c11bc: 3b 00 03 3c  	lui	$3, 0x3b
+  3c11c0: 84 73 63 8c  	lw	$3, 0x7384($3)
+  3c11c4: 74 06 42 8c  	lw	$2, 0x674($2)
+  3c11c8: 4c 0b 64 8c  	lw	$4, 0xb4c($3)
+  3c11cc: 1a 00 45 00  	div	$zero, $2, $5
+  3c11d0: 54 0b 65 8c  	lw	$5, 0xb54($3)
+  3c11d4: 1c 00 03 24  	addiu	$3, $zero, 0x1c
+  3c11d8: 12 10 00 00  	mflo	$2
+  3c11dc: 18 30 43 00  	<unknown>
+  3c11e0: 2c 00 03 24  	addiu	$3, $zero, 0x2c
+  3c11e4: 21 10 c4 00  	addu	$2, $6, $4
+  3c11e8: 18 00 42 8c  	lw	$2, 0x18($2)
+  3c11ec: 18 20 43 00  	<unknown>
+  3c11f0: 21 10 85 00  	addu	$2, $4, $5
+  3c11f4: 04 00 46 8c  	lw	$6, 0x4($2)
+  3c11f8: e3 ff 00 10  	b	0x3c1188 <+0x1ef8>
+  3c11fc: 00 00 50 8c  	lw	$16, 0x0($2)
+  3c1200: de ff 0e 0c  	jal	0x3bff78 <+0xce8>
+  3c1204: 2d 28 00 00  	move	$5, $zero
+  3c1208: 2d 20 00 00  	move	$4, $zero
+  3c120c: 2d 28 00 00  	move	$5, $zero
+  3c1210: e8 ff 0e 0c  	jal	0x3bffa0 <+0xd10>
+  3c1214: 2d 80 40 00  	move	$16, $2
+  3c1218: db ff 00 10  	b	0x3c1188 <+0x1ef8>
+  3c121c: 2d 30 40 00  	move	$6, $2
+  3c1220: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1224: 2d 30 a0 00  	move	$6, $5
+  3c1228: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c122c: 2d 28 00 00  	move	$5, $zero
+  3c1230: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1234: 40 b1 42 8c  	lw	$2, -0x4ec0($2)
+  3c1238: 14 03 42 8c  	lw	$2, 0x314($2)
+  3c123c: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c1240: 6c 00 44 8c  	lw	$4, 0x6c($2)
+  3c1244: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c1248: 08 00 e0 03  	jr	$ra
+  3c124c: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1250: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1254: 2d 30 a0 00  	move	$6, $5
+  3c1258: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c125c: 2d 28 00 00  	move	$5, $zero
+  3c1260: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1264: 40 b1 42 8c  	lw	$2, -0x4ec0($2)
+  3c1268: 14 03 42 8c  	lw	$2, 0x314($2)
+  3c126c: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c1270: 6c 00 44 8c  	lw	$4, 0x6c($2)
+  3c1274: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c1278: 08 00 e0 03  	jr	$ra
+  3c127c: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1280: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1284: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1288: 3b 00 02 3c  	lui	$2, 0x3b
+  3c128c: 54 48 42 8c  	lw	$2, 0x4854($2)
+  3c1290: dc 15 43 8c  	lw	$3, 0x15dc($2)
+  3c1294: 09 00 60 10  	beqz	$3, 0x3c12bc <+0x202c>
+  3c1298: 8c 01 42 8c  	lw	$2, 0x18c($2)
+  3c129c: ff ff 63 24  	addiu	$3, $3, -0x1 <+0xffffffffffc40d6f>
+		...
+  3c12b4: f9 ff 60 14  	bnez	$3, 0x3c129c <+0x200c>
+  3c12b8: 04 00 42 8c  	lw	$2, 0x4($2)
+  3c12bc: 08 00 44 8c  	lw	$4, 0x8($2)
+  3c12c0: 2d 30 a0 00  	move	$6, $5
+  3c12c4: 3b 00 02 3c  	lui	$2, 0x3b
+  3c12c8: 54 48 42 8c  	lw	$2, 0x4854($2)
+  3c12cc: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c12d0: e8 15 45 8c  	lw	$5, 0x15e8($2)
+  3c12d4: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c12d8: 08 00 e0 03  	jr	$ra
+  3c12dc: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c12e0: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c12e4: 2d 30 a0 00  	move	$6, $5
+  3c12e8: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c12ec: 2d 28 00 00  	move	$5, $zero
+  3c12f0: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c12f4: 24 09 84 8c  	lw	$4, 0x924($4)
+  3c12f8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c12fc: 08 00 e0 03  	jr	$ra
+  3c1300: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1304: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1308: 2d 30 a0 00  	move	$6, $5
+  3c130c: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1310: 2d 28 00 00  	move	$5, $zero
+  3c1314: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c1318: 24 09 84 8c  	lw	$4, 0x924($4)
+  3c131c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c1320: 08 00 e0 03  	jr	$ra
+  3c1324: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1328: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c132c: 2d 30 a0 00  	move	$6, $5
+  3c1330: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1334: 2d 28 00 00  	move	$5, $zero
+  3c1338: b4 0c 82 8c  	lw	$2, 0xcb4($4)
+  3c133c: b0 0c 84 8c  	lw	$4, 0xcb0($4)
+  3c1340: 5c 04 0f 0c  	jal	0x3c1170 <+0x1ee0>
+  3c1344: 21 20 82 00  	addu	$4, $4, $2
+  3c1348: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c134c: 08 00 e0 03  	jr	$ra
+  3c1350: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1354: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1358: 2d 30 a0 00  	move	$6, $5
+  3c135c: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1360: 2d 28 00 00  	move	$5, $zero
+  3c1364: 20 04 0f 0c  	jal	0x3c1080 <+0x1df0>
+  3c1368: 78 0e 84 8c  	lw	$4, 0xe78($4)
+  3c136c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c1370: 08 00 e0 03  	jr	$ra
+  3c1374: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1378: 30 00 02 24  	addiu	$2, $zero, 0x30
+  3c137c: 18 28 a2 00  	<unknown>
+  3c1380: f0 00 02 24  	addiu	$2, $zero, 0xf0
+  3c1384: 18 18 82 00  	<unknown>
+  3c1388: 30 00 02 3c  	lui	$2, 0x30
+  3c138c: 0c f1 42 8c  	lw	$2, -0xef4($2)
+  3c1390: 21 20 65 00  	addu	$4, $3, $5
+  3c1394: 21 10 44 00  	addu	$2, $2, $4
+  3c1398: 08 00 e0 03  	jr	$ra
+  3c139c: 5c 04 42 8c  	lw	$2, 0x45c($2)
+  3c13a0: 30 00 02 24  	addiu	$2, $zero, 0x30
+  3c13a4: 18 28 a2 00  	<unknown>
+  3c13a8: f0 00 02 24  	addiu	$2, $zero, 0xf0
+  3c13ac: 18 18 82 00  	<unknown>
+  3c13b0: 30 00 02 3c  	lui	$2, 0x30
+  3c13b4: 0c f1 42 8c  	lw	$2, -0xef4($2)
+  3c13b8: 21 20 65 00  	addu	$4, $3, $5
+  3c13bc: 21 10 44 00  	addu	$2, $2, $4
+  3c13c0: 08 00 e0 03  	jr	$ra
+  3c13c4: 58 04 42 8c  	lw	$2, 0x458($2)
+  3c13c8: 00 00 00 00  	nop
+  3c13cc: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c13d0: 00 00 00 00  	nop
+  3c13d4: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c13d8: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c13dc: 2d 88 a0 00  	move	$17, $5
+  3c13e0: 45 fd 0e 08  	j	0x3bf514 <+0x284>
+  3c13e4: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c13e8: b2 00 40 14  	bnez	$2, 0x3c16b4 <+0x2424>
+  3c13ec: 00 00 00 00  	nop
+  3c13f0: 12 00 03 24  	addiu	$3, $zero, 0x12
+  3c13f4: 70 fa 82 24  	addiu	$2, $4, -0x590 <+0xffffffffffc407e0>
+  3c13f8: 1a 00 43 00  	div	$zero, $2, $3
+  3c13fc: 01 00 60 50  	beqzl	$3, 0x3c1404 <+0x2174>
+  3c1400: cd 01 00 00  	break	0x0, 0x7
+  3c1404: 12 80 00 00  	mflo	$16
+  3c1408: 10 38 00 00  	mfhi	$7
+  3c140c: a5 00 02 2e  	sltiu	$2, $16, 0xa5
+  3c1410: 63 00 40 14  	bnez	$2, 0x3c15a0 <+0x2310>
+  3c1414: 1a 00 83 00  	div	$zero, $4, $3
+  3c1418: 01 00 60 50  	beqzl	$3, 0x3c1420 <+0x2190>
+  3c141c: cd 01 00 00  	break	0x0, 0x7
+  3c1420: 10 10 00 00  	mfhi	$2
+  3c1424: 02 00 42 2c  	sltiu	$2, $2, 0x2
+  3c1428: 04 00 40 14  	bnez	$2, 0x3c143c <+0x21ac>
+  3c142c: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c1430: 90 05 82 28  	slti	$2, $4, 0x590
+  3c1434: 46 00 40 10  	beqz	$2, 0x3c1550 <+0x22c0>
+  3c1438: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c143c: 1a 00 82 00  	div	$zero, $4, $2
+  3c1440: 01 00 40 50  	beqzl	$2, 0x3c1448 <+0x21b8>
+  3c1444: cd 01 00 00  	break	0x0, 0x7
+  3c1448: 10 18 00 00  	mfhi	$3
+  3c144c: 1f 00 60 14  	bnez	$3, 0x3c14cc <+0x223c>
+  3c1450: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c1454: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1458: 8c e7 45 8c  	lw	$5, -0x1874($2)
+  3c145c: ff ff 02 24  	addiu	$2, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c1460: 1a 00 a2 10  	beq	$5, $2, 0x3c14cc <+0x223c>
+  3c1464: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c1468: 2d 20 00 02  	move	$4, $16
+  3c146c: 89 03 0f 0c  	jal	0x3c0e24 <+0x1b94>
+  3c1470: 2d 30 20 02  	move	$6, $17
+  3c1474: 0a 00 40 10  	beqz	$2, 0x3c14a0 <+0x2210>
+  3c1478: 2d 20 00 02  	move	$4, $16
+  3c147c: 2d 28 20 02  	move	$5, $17
+  3c1480: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1484: 2d 10 a0 00  	move	$2, $5
+  3c1488: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c148c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1490: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1494: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1498: 08 00 e0 03  	jr	$ra
+  3c149c: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c14a0: 2d 28 00 00  	move	$5, $zero
+  3c14a4: 89 03 0f 0c  	jal	0x3c0e24 <+0x1b94>
+  3c14a8: 2d 30 20 02  	move	$6, $17
+  3c14ac: f4 ff 40 54  	bnezl	$2, 0x3c1480 <+0x21f0>
+  3c14b0: 2d 28 20 02  	move	$5, $17
+  3c14b4: 2d 20 00 02  	move	$4, $16
+  3c14b8: 2d 28 00 00  	move	$5, $zero
+  3c14bc: 23 03 0f 0c  	jal	0x3c0c8c <+0x19fc>
+  3c14c0: 2d 30 20 02  	move	$6, $17
+  3c14c4: ee ff 00 10  	b	0x3c1480 <+0x21f0>
+  3c14c8: 2d 28 20 02  	move	$5, $17
+  3c14cc: 1a 00 82 00  	div	$zero, $4, $2
+  3c14d0: 01 00 40 50  	beqzl	$2, 0x3c14d8 <+0x2248>
+  3c14d4: cd 01 00 00  	break	0x0, 0x7
+  3c14d8: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c14dc: 10 18 00 00  	mfhi	$3
+  3c14e0: 03 00 62 10  	beq	$3, $2, 0x3c14f0 <+0x2260>
+  3c14e4: 3c 00 02 3c  	lui	$2, 0x3c
+  3c14e8: e5 ff 00 10  	b	0x3c1480 <+0x21f0>
+  3c14ec: 2d 28 00 00  	move	$5, $zero
+  3c14f0: 8c e7 45 8c  	lw	$5, -0x1874($2)
+  3c14f4: ff ff 02 24  	addiu	$2, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c14f8: fb ff a2 10  	beq	$5, $2, 0x3c14e8 <+0x2258>
+  3c14fc: 2d 20 00 02  	move	$4, $16
+  3c1500: ab 03 0f 0c  	jal	0x3c0eac <+0x1c1c>
+  3c1504: 2d 30 20 02  	move	$6, $17
+  3c1508: 06 00 40 10  	beqz	$2, 0x3c1524 <+0x2294>
+  3c150c: 2d 20 00 02  	move	$4, $16
+  3c1510: ff ff 03 24  	addiu	$3, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c1514: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1518: 2d 28 20 02  	move	$5, $17
+  3c151c: d8 ff 00 10  	b	0x3c1480 <+0x21f0>
+  3c1520: 8c e7 43 ac  	sw	$3, -0x1874($2)
+  3c1524: 2d 28 00 00  	move	$5, $zero
+  3c1528: ab 03 0f 0c  	jal	0x3c0eac <+0x1c1c>
+  3c152c: 2d 30 20 02  	move	$6, $17
+  3c1530: f8 ff 40 54  	bnezl	$2, 0x3c1514 <+0x2284>
+  3c1534: ff ff 03 24  	addiu	$3, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c1538: 2d 20 00 02  	move	$4, $16
+  3c153c: 2d 28 00 00  	move	$5, $zero
+  3c1540: 45 03 0f 0c  	jal	0x3c0d14 <+0x1a84>
+  3c1544: 2d 30 20 02  	move	$6, $17
+  3c1548: f2 ff 00 10  	b	0x3c1514 <+0x2284>
+  3c154c: ff ff 03 24  	addiu	$3, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c1550: 3c 00 12 3c  	lui	$18, 0x3c
+  3c1554: 2d 28 e0 00  	move	$5, $7
+  3c1558: 2d 20 00 02  	move	$4, $16
+  3c155c: 2d 30 20 02  	move	$6, $17
+  3c1560: 01 00 40 50  	beqzl	$2, 0x3c1568 <+0x22d8>
+  3c1564: cd 01 00 00  	break	0x0, 0x7
+  3c1568: 67 03 0f 0c  	jal	0x3c0d9c <+0x1b0c>
+  3c156c: 8c e7 47 ae  	sw	$7, -0x1874($18)
+  3c1570: 06 00 40 10  	beqz	$2, 0x3c158c <+0x22fc>
+  3c1574: 2d 20 00 02  	move	$4, $16
+  3c1578: 8c e7 43 8e  	lw	$3, -0x1874($18)
+  3c157c: 2d 28 40 00  	move	$5, $2
+  3c1580: 07 00 63 30  	andi	$3, $3, 0x7
+  3c1584: be ff 00 10  	b	0x3c1480 <+0x21f0>
+  3c1588: 8c e7 43 ae  	sw	$3, -0x1874($18)
+  3c158c: 2d 28 00 00  	move	$5, $zero
+  3c1590: 02 03 0f 0c  	jal	0x3c0c08 <+0x1978>
+  3c1594: 2d 30 20 02  	move	$6, $17
+  3c1598: f8 ff 00 10  	b	0x3c157c <+0x22ec>
+  3c159c: 8c e7 43 8e  	lw	$3, -0x1874($18)
+  3c15a0: 12 00 03 24  	addiu	$3, $zero, 0x12
+  3c15a4: 01 00 60 50  	beqzl	$3, 0x3c15ac <+0x231c>
+  3c15a8: cd 01 00 00  	break	0x0, 0x7
+  3c15ac: 33 09 0f 08  	j	0x3c24cc <+0x323c>
+  3c15b0: 00 00 00 00  	nop
+  3c15b4: 04 00 40 14  	bnez	$2, 0x3c15c8 <+0x2338>
+  3c15b8: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c15bc: 90 05 82 28  	slti	$2, $4, 0x590
+  3c15c0: 2f 00 40 10  	beqz	$2, 0x3c1680 <+0x23f0>
+  3c15c4: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c15c8: 1a 00 82 00  	div	$zero, $4, $2
+  3c15cc: 01 00 40 50  	beqzl	$2, 0x3c15d4 <+0x2344>
+  3c15d0: cd 01 00 00  	break	0x0, 0x7
+  3c15d4: 10 18 00 00  	mfhi	$3
+  3c15d8: 0b 00 60 14  	bnez	$3, 0x3c1608 <+0x2378>
+  3c15dc: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c15e0: 3c 00 02 3c  	lui	$2, 0x3c
+  3c15e4: 8c e7 45 8c  	lw	$5, -0x1874($2)
+  3c15e8: ff ff 02 24  	addiu	$2, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c15ec: 06 00 a2 50  	beql	$5, $2, 0x3c1608 <+0x2378>
+  3c15f0: 12 00 02 24  	addiu	$2, $zero, 0x12
+  3c15f4: 2d 20 00 02  	move	$4, $16
+  3c15f8: 23 03 0f 0c  	jal	0x3c0c8c <+0x19fc>
+  3c15fc: 2d 30 20 02  	move	$6, $17
+  3c1600: aa ff 00 10  	b	0x3c14ac <+0x221c>
+  3c1604: 00 00 00 00  	nop
+  3c1608: 1a 00 82 00  	div	$zero, $4, $2
+  3c160c: 01 00 40 50  	beqzl	$2, 0x3c1614 <+0x2384>
+  3c1610: cd 01 00 00  	break	0x0, 0x7
+  3c1614: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c1618: 10 18 00 00  	mfhi	$3
+  3c161c: 07 00 62 10  	beq	$3, $2, 0x3c163c <+0x23ac>
+  3c1620: 3c 00 13 3c  	lui	$19, 0x3c
+  3c1624: b6 f9 84 24  	addiu	$4, $4, -0x64a <+0xffffffffffc40726>
+  3c1628: 2d 28 20 02  	move	$5, $17
+  3c162c: 70 94 09 0c  	jal	0x2651c0
+  3c1630: 00 00 00 00  	nop
+  3c1634: 92 ff 00 10  	b	0x3c1480 <+0x21f0>
+  3c1638: 2d 28 40 00  	move	$5, $2
+  3c163c: ff ff 12 24  	addiu	$18, $zero, -0x1 <+0xffffffffffc40d6f>
+  3c1640: 8c e7 65 8e  	lw	$5, -0x1874($19)
+  3c1644: f8 ff b2 10  	beq	$5, $18, 0x3c1628 <+0x2398>
+  3c1648: b6 f9 84 24  	addiu	$4, $4, -0x64a <+0xffffffffffc40726>
+  3c164c: 2d 20 00 02  	move	$4, $16
+  3c1650: 45 03 0f 0c  	jal	0x3c0d14 <+0x1a84>
+  3c1654: 2d 30 20 02  	move	$6, $17
+  3c1658: 04 00 40 10  	beqz	$2, 0x3c166c <+0x23dc>
+  3c165c: 2d 20 00 02  	move	$4, $16
+  3c1660: 2d 28 20 02  	move	$5, $17
+  3c1664: 86 ff 00 10  	b	0x3c1480 <+0x21f0>
+  3c1668: 8c e7 72 ae  	sw	$18, -0x1874($19)
+  3c166c: 2d 28 00 00  	move	$5, $zero
+  3c1670: 45 03 0f 0c  	jal	0x3c0d14 <+0x1a84>
+  3c1674: 2d 30 20 02  	move	$6, $17
+  3c1678: fa ff 00 10  	b	0x3c1664 <+0x23d4>
+  3c167c: 2d 28 20 02  	move	$5, $17
+  3c1680: 2d 20 00 02  	move	$4, $16
+  3c1684: 2d 28 e0 00  	move	$5, $7
+  3c1688: 3c 00 10 3c  	lui	$16, 0x3c
+  3c168c: 2d 30 20 02  	move	$6, $17
+  3c1690: 01 00 40 50  	beqzl	$2, 0x3c1698 <+0x2408>
+  3c1694: cd 01 00 00  	break	0x0, 0x7
+  3c1698: 02 03 0f 0c  	jal	0x3c0c08 <+0x1978>
+  3c169c: 8c e7 07 ae  	sw	$7, -0x1874($16)
+  3c16a0: 21 28 40 00  	move	$5, $2
+  3c16a4: 8c e7 02 8e  	lw	$2, -0x1874($16)
+  3c16a8: b2 fd 0e 08  	j	0x3bf6c8 <+0x438>
+		...
+  3c16b4: dd ff 00 10  	b	0x3c162c <+0x239c>
+  3c16b8: d6 d4 84 24  	addiu	$4, $4, -0x2b2a <+0xffffffffffc3e246>
+  3c16bc: 85 f3 82 24  	addiu	$2, $4, -0xc7b <+0xffffffffffc400f5>
+  3c16c0: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c16c4: de f9 83 24  	addiu	$3, $4, -0x622 <+0xffffffffffc4074e>
+  3c16c8: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c16cc: 2d 20 40 00  	move	$4, $2
+  3c16d0: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c16d4: a5 00 42 28  	slti	$2, $2, 0xa5
+  3c16d8: 2d 80 a0 00  	move	$16, $5
+  3c16dc: 0a 00 40 10  	beqz	$2, 0x3c1708 <+0x2478>
+  3c16e0: 2d 30 a0 00  	move	$6, $5
+  3c16e4: 2d 20 60 00  	move	$4, $3
+  3c16e8: 70 94 09 0c  	jal	0x2651c0
+  3c16ec: 00 00 00 00  	nop
+  3c16f0: 2d 18 40 00  	move	$3, $2
+  3c16f4: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c16f8: 2d 10 60 00  	move	$2, $3
+  3c16fc: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1700: 08 00 e0 03  	jr	$ra
+  3c1704: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c1708: cd 03 0f 0c  	jal	0x3c0f34 <+0x1ca4>
+  3c170c: 01 00 05 24  	addiu	$5, $zero, 0x1
+  3c1710: f8 ff 40 14  	bnez	$2, 0x3c16f4 <+0x2464>
+  3c1714: 2d 18 40 00  	move	$3, $2
+  3c1718: 2d 28 00 02  	move	$5, $16
+  3c171c: f2 ff 00 10  	b	0x3c16e8 <+0x2458>
+  3c1720: 31 06 04 24  	addiu	$4, $zero, 0x631
+  3c1724: f8 ff 83 24  	addiu	$3, $4, -0x8 <+0xffffffffffc40d68>
+  3c1728: d0 ff bd 27  	addiu	$sp, $sp, -0x30 <+0xffffffffffc40d40>
+  3c172c: c2 17 03 00  	srl	$2, $3, 0x1f
+  3c1730: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1734: 21 10 62 00  	addu	$2, $3, $2
+  3c1738: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c173c: 43 40 02 00  	sra	$8, $2, 0x1
+  3c1740: 20 00 bf ff  	sd	$ra, 0x20($sp)
+  3c1744: 40 10 08 00  	sll	$2, $8, 0x1
+  3c1748: a5 00 07 29  	slti	$7, $8, 0xa5
+  3c174c: 2d 80 a0 00  	move	$16, $5
+  3c1750: 2d 30 a0 00  	move	$6, $5
+  3c1754: 0e 00 e0 14  	bnez	$7, 0x3c1790 <+0x2500>
+  3c1758: 23 88 62 00  	subu	$17, $3, $2
+  3c175c: 2d 20 00 01  	move	$4, $8
+  3c1760: fe 03 0f 0c  	jal	0x3c0ff8 <+0x1d68>
+  3c1764: 2d 28 20 02  	move	$5, $17
+  3c1768: 2d 30 00 02  	move	$6, $16
+  3c176c: 2d 28 00 02  	move	$5, $16
+  3c1770: 07 00 40 10  	beqz	$2, 0x3c1790 <+0x2500>
+  3c1774: 08 00 24 26  	addiu	$4, $17, 0x8
+  3c1778: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c177c: 2d 10 c0 00  	move	$2, $6
+  3c1780: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1784: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1788: 08 00 e0 03  	jr	$ra
+  3c178c: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  3c1790: 70 94 09 0c  	jal	0x2651c0
+  3c1794: 00 00 00 00  	nop
+  3c1798: f7 ff 00 10  	b	0x3c1778 <+0x24e8>
+  3c179c: 2d 30 40 00  	move	$6, $2
+  3c17a0: 00 00 a7 8c  	lw	$7, 0x0($5)
+  3c17a4: 2d 18 e0 00  	move	$3, $7
+  3c17a8: 01 00 62 24  	addiu	$2, $3, 0x1
+  3c17ac: 07 00 43 28  	slti	$3, $2, 0x7
+  3c17b0: 02 00 60 14  	bnez	$3, 0x3c17bc <+0x252c>
+  3c17b4: 00 00 a2 ac  	sw	$2, 0x0($5)
+  3c17b8: 00 00 a0 ac  	sw	$zero, 0x0($5)
+  3c17bc: 00 00 a3 8c  	lw	$3, 0x0($5)
+  3c17c0: 80 10 03 00  	sll	$2, $3, 0x2
+  3c17c4: 21 10 44 00  	addu	$2, $2, $4
+  3c17c8: 07 00 e3 10  	beq	$7, $3, 0x3c17e8 <+0x2558>
+  3c17cc: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c17d0: a5 00 46 28  	slti	$6, $2, 0xa5
+  3c17d4: a1 00 42 28  	slti	$2, $2, 0xa1
+  3c17d8: 03 00 40 14  	bnez	$2, 0x3c17e8 <+0x2558>
+  3c17dc: 00 00 00 00  	nop
+  3c17e0: f2 ff c0 14  	bnez	$6, 0x3c17ac <+0x251c>
+  3c17e4: 01 00 62 24  	addiu	$2, $3, 0x1
+  3c17e8: 08 00 e0 03  	jr	$ra
+  3c17ec: 00 00 00 00  	nop
+  3c17f0: 00 00 a7 8c  	lw	$7, 0x0($5)
+  3c17f4: 2d 30 e0 00  	move	$6, $7
+  3c17f8: ff ff c6 24  	addiu	$6, $6, -0x1 <+0xffffffffffc40d6f>
+  3c17fc: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c1800: 00 00 c3 28  	slti	$3, $6, 0x0
+  3c1804: 0b 30 43 00  	<unknown>
+  3c1808: 00 00 a6 ac  	sw	$6, 0x0($5)
+  3c180c: 80 10 06 00  	sll	$2, $6, 0x2
+  3c1810: 21 10 44 00  	addu	$2, $2, $4
+  3c1814: 07 00 e6 10  	beq	$7, $6, 0x3c1834 <+0x25a4>
+  3c1818: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c181c: a5 00 43 28  	slti	$3, $2, 0xa5
+  3c1820: a1 00 42 28  	slti	$2, $2, 0xa1
+  3c1824: 03 00 40 14  	bnez	$2, 0x3c1834 <+0x25a4>
+  3c1828: 00 00 00 00  	nop
+  3c182c: f3 ff 60 54  	bnezl	$3, 0x3c17fc <+0x256c>
+  3c1830: ff ff c6 24  	addiu	$6, $6, -0x1 <+0xffffffffffc40d6f>
+  3c1834: 08 00 e0 03  	jr	$ra
+  3c1838: 00 00 00 00  	nop
+  3c183c: 00 00 a7 8c  	lw	$7, 0x0($5)
+  3c1840: 2d 48 e0 00  	move	$9, $7
+  3c1844: 01 00 e2 24  	addiu	$2, $7, 0x1
+  3c1848: 2d 40 00 00  	move	$8, $zero
+  3c184c: 07 00 43 28  	slti	$3, $2, 0x7
+  3c1850: 02 00 60 14  	bnez	$3, 0x3c185c <+0x25cc>
+  3c1854: 00 00 a2 ac  	sw	$2, 0x0($5)
+  3c1858: 00 00 a0 ac  	sw	$zero, 0x0($5)
+  3c185c: 00 00 a7 8c  	lw	$7, 0x0($5)
+  3c1860: 10 00 27 11  	beq	$9, $7, 0x3c18a4 <+0x2614>
+  3c1864: 24 00 03 24  	addiu	$3, $zero, 0x24
+  3c1868: c0 10 06 00  	sll	$2, $6, 0x3
+  3c186c: 23 10 46 00  	subu	$2, $2, $6
+  3c1870: 21 10 47 00  	addu	$2, $2, $7
+  3c1874: 18 40 43 00  	<unknown>
+  3c1878: 21 10 04 01  	addu	$2, $8, $4
+  3c187c: 00 00 43 8c  	lw	$3, 0x0($2)
+  3c1880: a2 00 62 28  	slti	$2, $3, 0xa2
+  3c1884: 06 00 40 14  	bnez	$2, 0x3c18a0 <+0x2610>
+  3c1888: a5 00 68 28  	slti	$8, $3, 0xa5
+  3c188c: a3 00 02 24  	addiu	$2, $zero, 0xa3
+  3c1890: 04 00 62 50  	beql	$3, $2, 0x3c18a4 <+0x2614>
+  3c1894: 01 00 08 24  	addiu	$8, $zero, 0x1
+  3c1898: eb ff 00 55  	bnezl	$8, 0x3c1848 <+0x25b8>
+  3c189c: 01 00 e2 24  	addiu	$2, $7, 0x1
+  3c18a0: 01 00 08 24  	addiu	$8, $zero, 0x1
+  3c18a4: 08 00 e0 03  	jr	$ra
+  3c18a8: 2d 10 00 01  	move	$2, $8
+  3c18ac: 00 00 a7 8c  	lw	$7, 0x0($5)
+  3c18b0: 2d 48 e0 00  	move	$9, $7
+  3c18b4: ff ff e7 24  	addiu	$7, $7, -0x1 <+0xffffffffffc40d6f>
+  3c18b8: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c18bc: 00 00 e3 28  	slti	$3, $7, 0x0
+  3c18c0: 2d 40 00 00  	move	$8, $zero
+  3c18c4: 0b 38 43 00  	<unknown>
+  3c18c8: 11 00 27 11  	beq	$9, $7, 0x3c1910 <+0x2680>
+  3c18cc: 00 00 a7 ac  	sw	$7, 0x0($5)
+  3c18d0: c0 10 06 00  	sll	$2, $6, 0x3
+  3c18d4: 24 00 03 24  	addiu	$3, $zero, 0x24
+  3c18d8: 23 10 46 00  	subu	$2, $2, $6
+  3c18dc: 21 10 47 00  	addu	$2, $2, $7
+  3c18e0: 18 40 43 00  	<unknown>
+  3c18e4: 21 10 04 01  	addu	$2, $8, $4
+  3c18e8: 00 00 43 8c  	lw	$3, 0x0($2)
+  3c18ec: a2 00 62 28  	slti	$2, $3, 0xa2
+  3c18f0: 06 00 40 14  	bnez	$2, 0x3c190c <+0x267c>
+  3c18f4: a5 00 68 28  	slti	$8, $3, 0xa5
+  3c18f8: a3 00 02 24  	addiu	$2, $zero, 0xa3
+  3c18fc: 04 00 62 50  	beql	$3, $2, 0x3c1910 <+0x2680>
+  3c1900: 01 00 08 24  	addiu	$8, $zero, 0x1
+  3c1904: ec ff 00 55  	bnezl	$8, 0x3c18b8 <+0x2628>
+  3c1908: ff ff e7 24  	addiu	$7, $7, -0x1 <+0xffffffffffc40d6f>
+  3c190c: 01 00 08 24  	addiu	$8, $zero, 0x1
+  3c1910: 08 00 e0 03  	jr	$ra
+  3c1914: 2d 10 00 01  	move	$2, $8
+  3c1918: a0 ff bd 27  	addiu	$sp, $sp, -0x60 <+0xffffffffffc40d10>
+  3c191c: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c1920: 2d a0 e0 00  	move	$20, $7
+  3c1924: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c1928: 2d 98 c0 00  	move	$19, $6
+  3c192c: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1930: 2d 90 80 00  	move	$18, $4
+  3c1934: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1938: 2d 88 a0 00  	move	$17, $5
+  3c193c: 50 00 bf ff  	sd	$ra, 0x50($sp)
+  3c1940: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1944: 00 00 d0 8c  	lw	$16, 0x0($6)
+  3c1948: 01 00 10 26  	addiu	$16, $16, 0x1
+  3c194c: ff ff 82 26  	addiu	$2, $20, -0x1 <+0xffffffffffc40d6f>
+  3c1950: 2a 10 50 00  	slt	$2, $2, $16
+  3c1954: 2d 20 40 02  	move	$4, $18
+  3c1958: 0b 80 02 00  	<unknown>
+  3c195c: 2d 28 20 02  	move	$5, $17
+  3c1960: 00 00 70 ae  	sw	$16, 0x0($19)
+  3c1964: c0 10 10 00  	sll	$2, $16, 0x3
+  3c1968: 23 10 50 00  	subu	$2, $2, $16
+  3c196c: 2d 30 00 02  	move	$6, $16
+  3c1970: 00 00 23 8e  	lw	$3, 0x0($17)
+  3c1974: 21 10 43 00  	addu	$2, $2, $3
+  3c1978: 24 00 03 24  	addiu	$3, $zero, 0x24
+  3c197c: 18 38 43 00  	<unknown>
+  3c1980: 21 10 f2 00  	addu	$2, $7, $18
+  3c1984: 00 00 43 8c  	lw	$3, 0x0($2)
+  3c1988: a2 00 62 2c  	sltiu	$2, $3, 0xa2
+  3c198c: 0a 00 40 14  	bnez	$2, 0x3c19b8 <+0x2728>
+  3c1990: a5 00 67 2c  	sltiu	$7, $3, 0xa5
+  3c1994: a3 00 02 24  	addiu	$2, $zero, 0xa3
+  3c1998: 08 00 62 10  	beq	$3, $2, 0x3c19bc <+0x272c>
+  3c199c: 50 00 bf df  	ld	$ra, 0x50($sp)
+  3c19a0: 07 00 e0 50  	beqzl	$7, 0x3c19c0 <+0x2730>
+  3c19a4: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c19a8: 0f 01 0f 0c  	jal	0x3c043c <+0x11ac>
+  3c19ac: 00 00 00 00  	nop
+  3c19b0: e6 ff 40 10  	beqz	$2, 0x3c194c <+0x26bc>
+  3c19b4: 01 00 10 26  	addiu	$16, $16, 0x1
+  3c19b8: 50 00 bf df  	ld	$ra, 0x50($sp)
+  3c19bc: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c19c0: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c19c4: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c19c8: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c19cc: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c19d0: 08 00 e0 03  	jr	$ra
+  3c19d4: 60 00 bd 27  	addiu	$sp, $sp, 0x60
+  3c19d8: a0 ff bd 27  	addiu	$sp, $sp, -0x60 <+0xffffffffffc40d10>
+  3c19dc: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c19e0: 2d a0 e0 00  	move	$20, $7
+  3c19e4: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c19e8: 2d 98 c0 00  	move	$19, $6
+  3c19ec: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c19f0: 2d 90 80 00  	move	$18, $4
+  3c19f4: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c19f8: 2d 88 a0 00  	move	$17, $5
+  3c19fc: 50 00 bf ff  	sd	$ra, 0x50($sp)
+  3c1a00: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1a04: 00 00 d0 8c  	lw	$16, 0x0($6)
+  3c1a08: ff ff 10 26  	addiu	$16, $16, -0x1 <+0xffffffffffc40d6f>
+  3c1a0c: ff ff 83 26  	addiu	$3, $20, -0x1 <+0xffffffffffc40d6f>
+  3c1a10: 00 00 02 2a  	slti	$2, $16, 0x0
+  3c1a14: 2d 20 40 02  	move	$4, $18
+  3c1a18: 0b 80 62 00  	<unknown>
+  3c1a1c: 2d 28 20 02  	move	$5, $17
+  3c1a20: 00 00 70 ae  	sw	$16, 0x0($19)
+  3c1a24: c0 10 10 00  	sll	$2, $16, 0x3
+  3c1a28: 23 10 50 00  	subu	$2, $2, $16
+  3c1a2c: 2d 30 00 02  	move	$6, $16
+  3c1a30: 00 00 23 8e  	lw	$3, 0x0($17)
+  3c1a34: 21 10 43 00  	addu	$2, $2, $3
+  3c1a38: 24 00 03 24  	addiu	$3, $zero, 0x24
+  3c1a3c: 18 38 43 00  	<unknown>
+  3c1a40: 21 10 f2 00  	addu	$2, $7, $18
+  3c1a44: 00 00 43 8c  	lw	$3, 0x0($2)
+  3c1a48: a2 00 62 2c  	sltiu	$2, $3, 0xa2
+  3c1a4c: 0a 00 40 14  	bnez	$2, 0x3c1a78 <+0x27e8>
+  3c1a50: a5 00 67 2c  	sltiu	$7, $3, 0xa5
+  3c1a54: a3 00 02 24  	addiu	$2, $zero, 0xa3
+  3c1a58: 08 00 62 10  	beq	$3, $2, 0x3c1a7c <+0x27ec>
+  3c1a5c: 50 00 bf df  	ld	$ra, 0x50($sp)
+  3c1a60: 07 00 e0 50  	beqzl	$7, 0x3c1a80 <+0x27f0>
+  3c1a64: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c1a68: 0f 01 0f 0c  	jal	0x3c043c <+0x11ac>
+  3c1a6c: 00 00 00 00  	nop
+  3c1a70: e6 ff 40 10  	beqz	$2, 0x3c1a0c <+0x277c>
+  3c1a74: ff ff 10 26  	addiu	$16, $16, -0x1 <+0xffffffffffc40d6f>
+  3c1a78: 50 00 bf df  	ld	$ra, 0x50($sp)
+  3c1a7c: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c1a80: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c1a84: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1a88: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1a8c: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1a90: 08 00 e0 03  	jr	$ra
+  3c1a94: 60 00 bd 27  	addiu	$sp, $sp, 0x60
+  3c1a98: 80 28 05 00  	sll	$5, $5, 0x2
+  3c1a9c: 21 28 a4 00  	addu	$5, $5, $4
+  3c1aa0: 00 00 a2 8c  	lw	$2, 0x0($5)
+  3c1aa4: dc ff 42 24  	addiu	$2, $2, -0x24 <+0xffffffffffc40d4c>
+  3c1aa8: 02 00 42 2c  	sltiu	$2, $2, 0x2
+  3c1aac: 08 00 e0 03  	jr	$ra
+  3c1ab0: 01 00 42 38  	xori	$2, $2, 0x1
+  3c1ab4: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c1ab8: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c1abc: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1ac0: 2d 90 80 00  	move	$18, $4
+  3c1ac4: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1ac8: 2d 88 c0 00  	move	$17, $6
+  3c1acc: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1ad0: 2d 80 a0 00  	move	$16, $5
+  3c1ad4: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1ad8: 06 00 06 24  	addiu	$6, $zero, 0x6
+  3c1adc: 2d 20 40 02  	move	$4, $18
+  3c1ae0: 01 00 42 24  	addiu	$2, $2, 0x1
+  3c1ae4: 07 00 43 28  	slti	$3, $2, 0x7
+  3c1ae8: 09 00 46 10  	beq	$2, $6, 0x3c1b10 <+0x2880>
+  3c1aec: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c1af0: 01 00 60 50  	beqzl	$3, 0x3c1af8 <+0x2868>
+  3c1af4: 00 00 00 ae  	sw	$zero, 0x0($16)
+  3c1af8: 18 10 26 02  	<unknown>
+  3c1afc: 00 00 05 8e  	lw	$5, 0x0($16)
+  3c1b00: a6 01 0f 0c  	jal	0x3c0698 <+0x1408>
+  3c1b04: 21 28 45 00  	addu	$5, $2, $5
+  3c1b08: f3 ff 40 50  	beqzl	$2, 0x3c1ad8 <+0x2848>
+  3c1b0c: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1b10: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c1b14: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1b18: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1b1c: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1b20: 08 00 e0 03  	jr	$ra
+  3c1b24: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c1b28: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c1b2c: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c1b30: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1b34: 2d 90 80 00  	move	$18, $4
+  3c1b38: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1b3c: 2d 88 c0 00  	move	$17, $6
+  3c1b40: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1b44: 2d 80 a0 00  	move	$16, $5
+  3c1b48: 06 00 03 24  	addiu	$3, $zero, 0x6
+  3c1b4c: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1b50: 18 30 23 02  	<unknown>
+  3c1b54: 2d 20 40 02  	move	$4, $18
+  3c1b58: ff ff 42 24  	addiu	$2, $2, -0x1 <+0xffffffffffc40d6f>
+  3c1b5c: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c1b60: 0b 00 40 04  	bltz	$2, 0x3c1b90 <+0x2900>
+  3c1b64: 21 28 c2 00  	addu	$5, $6, $2
+  3c1b68: a6 01 0f 0c  	jal	0x3c0698 <+0x1408>
+  3c1b6c: 00 00 00 00  	nop
+  3c1b70: f6 ff 40 10  	beqz	$2, 0x3c1b4c <+0x28bc>
+  3c1b74: 06 00 03 24  	addiu	$3, $zero, 0x6
+  3c1b78: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c1b7c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1b80: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1b84: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1b88: 08 00 e0 03  	jr	$ra
+  3c1b8c: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c1b90: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c1b94: f8 ff 00 10  	b	0x3c1b78 <+0x28e8>
+  3c1b98: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c1b9c: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c1ba0: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c1ba4: 2d 98 80 00  	move	$19, $4
+  3c1ba8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1bac: 2d 88 c0 00  	move	$17, $6
+  3c1bb0: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1bb4: 2d 80 a0 00  	move	$16, $5
+  3c1bb8: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c1bbc: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1bc0: 00 00 b2 8c  	lw	$18, 0x0($5)
+  3c1bc4: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1bc8: 2d 20 60 02  	move	$4, $19
+  3c1bcc: 01 00 42 24  	addiu	$2, $2, 0x1
+  3c1bd0: 06 00 43 28  	slti	$3, $2, 0x6
+  3c1bd4: 02 00 60 14  	bnez	$3, 0x3c1be0 <+0x2950>
+  3c1bd8: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c1bdc: 00 00 00 ae  	sw	$zero, 0x0($16)
+  3c1be0: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c1be4: 00 00 03 8e  	lw	$3, 0x0($16)
+  3c1be8: 18 30 22 02  	<unknown>
+  3c1bec: 0d 00 43 12  	beq	$18, $3, 0x3c1c24 <+0x2994>
+  3c1bf0: 21 28 c3 00  	addu	$5, $6, $3
+  3c1bf4: a6 01 0f 0c  	jal	0x3c0698 <+0x1408>
+  3c1bf8: 00 00 00 00  	nop
+  3c1bfc: f1 ff 40 10  	beqz	$2, 0x3c1bc4 <+0x2934>
+  3c1c00: 01 00 03 24  	addiu	$3, $zero, 0x1
+  3c1c04: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1c08: 2d 10 60 00  	move	$2, $3
+  3c1c0c: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c1c10: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1c14: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1c18: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1c1c: 08 00 e0 03  	jr	$ra
+  3c1c20: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c1c24: f7 ff 00 10  	b	0x3c1c04 <+0x2974>
+  3c1c28: 2d 18 00 00  	move	$3, $zero
+  3c1c2c: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c1c30: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c1c34: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c1c38: 2d 98 e0 00  	move	$19, $7
+  3c1c3c: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1c40: 2d 90 80 00  	move	$18, $4
+  3c1c44: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1c48: 2d 88 a0 00  	move	$17, $5
+  3c1c4c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1c50: 2d 80 c0 00  	move	$16, $6
+  3c1c54: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1c58: 2d 20 40 02  	move	$4, $18
+  3c1c5c: 01 00 42 24  	addiu	$2, $2, 0x1
+  3c1c60: 2a 18 53 00  	slt	$3, $2, $19
+  3c1c64: 02 00 60 14  	bnez	$3, 0x3c1c70 <+0x29e0>
+  3c1c68: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c1c6c: 00 00 00 ae  	sw	$zero, 0x0($16)
+  3c1c70: 00 00 05 8e  	lw	$5, 0x0($16)
+  3c1c74: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c1c78: 00 00 23 8e  	lw	$3, 0x0($17)
+  3c1c7c: 18 30 a2 00  	<unknown>
+  3c1c80: a6 01 0f 0c  	jal	0x3c0698 <+0x1408>
+  3c1c84: 21 28 c3 00  	addu	$5, $6, $3
+  3c1c88: 2d 20 40 02  	move	$4, $18
+  3c1c8c: 05 00 40 14  	bnez	$2, 0x3c1ca4 <+0x2a14>
+  3c1c90: 2d 28 20 02  	move	$5, $17
+  3c1c94: e7 01 0f 0c  	jal	0x3c079c <+0x150c>
+  3c1c98: 00 00 06 8e  	lw	$6, 0x0($16)
+  3c1c9c: ee ff 40 50  	beqzl	$2, 0x3c1c58 <+0x29c8>
+  3c1ca0: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1ca4: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1ca8: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c1cac: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1cb0: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1cb4: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1cb8: 08 00 e0 03  	jr	$ra
+  3c1cbc: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c1cc0: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c1cc4: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c1cc8: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c1ccc: 2d 98 e0 00  	move	$19, $7
+  3c1cd0: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1cd4: 2d 90 80 00  	move	$18, $4
+  3c1cd8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1cdc: 2d 88 a0 00  	move	$17, $5
+  3c1ce0: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1ce4: 2d 80 c0 00  	move	$16, $6
+  3c1ce8: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1cec: 2d 20 40 02  	move	$4, $18
+  3c1cf0: ff ff 63 26  	addiu	$3, $19, -0x1 <+0xffffffffffc40d6f>
+  3c1cf4: ff ff 42 24  	addiu	$2, $2, -0x1 <+0xffffffffffc40d6f>
+  3c1cf8: 15 00 40 04  	bltz	$2, 0x3c1d50 <+0x2ac0>
+  3c1cfc: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c1d00: 00 00 05 8e  	lw	$5, 0x0($16)
+  3c1d04: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c1d08: 00 00 23 8e  	lw	$3, 0x0($17)
+  3c1d0c: 18 30 a2 00  	<unknown>
+  3c1d10: a6 01 0f 0c  	jal	0x3c0698 <+0x1408>
+  3c1d14: 21 28 c3 00  	addu	$5, $6, $3
+  3c1d18: 2d 20 40 02  	move	$4, $18
+  3c1d1c: 05 00 40 14  	bnez	$2, 0x3c1d34 <+0x2aa4>
+  3c1d20: 2d 28 20 02  	move	$5, $17
+  3c1d24: e7 01 0f 0c  	jal	0x3c079c <+0x150c>
+  3c1d28: 00 00 06 8e  	lw	$6, 0x0($16)
+  3c1d2c: ef ff 40 50  	beqzl	$2, 0x3c1cec <+0x2a5c>
+  3c1d30: 00 00 02 8e  	lw	$2, 0x0($16)
+  3c1d34: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1d38: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c1d3c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1d40: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1d44: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1d48: 08 00 e0 03  	jr	$ra
+  3c1d4c: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c1d50: eb ff 00 10  	b	0x3c1d00 <+0x2a70>
+  3c1d54: 00 00 03 ae  	sw	$3, 0x0($16)
+  3c1d58: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c1d5c: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c1d60: 2d 98 80 00  	move	$19, $4
+  3c1d64: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1d68: 2d 90 a0 00  	move	$18, $5
+  3c1d6c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1d70: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c1d74: 3f 09 0f 0c  	jal	0x3c24fc <+0x326c>
+  3c1d78: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1d7c: 2d 88 40 00  	move	$17, $2
+  3c1d80: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1d84: 21 e7 42 90  	lbu	$2, -0x18df($2)
+  3c1d88: 05 00 40 10  	beqz	$2, 0x3c1da0 <+0x2b10>
+  3c1d8c: 2d 28 00 00  	move	$5, $zero
+  3c1d90: 00 00 23 8e  	lw	$3, 0x0($17)
+  3c1d94: 03 00 02 24  	addiu	$2, $zero, 0x3
+  3c1d98: 26 00 62 50  	beql	$3, $2, 0x3c1e34 <+0x2ba4>
+  3c1d9c: 0c 00 22 8e  	lw	$2, 0xc($17)
+  3c1da0: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1da4: 80 18 05 00  	sll	$3, $5, 0x2
+  3c1da8: 90 e7 42 24  	addiu	$2, $2, -0x1870 <+0xffffffffffc3f500>
+  3c1dac: 01 00 a5 24  	addiu	$5, $5, 0x1
+  3c1db0: 21 18 62 00  	addu	$3, $3, $2
+  3c1db4: 00 00 63 8c  	lw	$3, 0x0($3)
+  3c1db8: 14 00 63 12  	beq	$19, $3, 0x3c1e0c <+0x2b7c>
+  3c1dbc: 03 00 a2 2c  	sltiu	$2, $5, 0x3
+  3c1dc0: 13 00 43 52  	beql	$18, $3, 0x3c1e10 <+0x2b80>
+  3c1dc4: 2d 10 00 00  	move	$2, $zero
+  3c1dc8: f6 ff 40 14  	bnez	$2, 0x3c1da4 <+0x2b14>
+  3c1dcc: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1dd0: 0f 00 72 12  	beq	$19, $18, 0x3c1e10 <+0x2b80>
+  3c1dd4: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c1dd8: 04 00 22 8e  	lw	$2, 0x4($17)
+  3c1ddc: 2d 28 00 00  	move	$5, $zero
+  3c1de0: 21 18 22 02  	addu	$3, $17, $2
+  3c1de4: 3c 00 02 24  	addiu	$2, $zero, 0x3c
+  3c1de8: 18 20 62 02  	<unknown>
+  3c1dec: 21 10 83 00  	addu	$2, $4, $3
+  3c1df0: 21 10 a2 00  	addu	$2, $5, $2
+  3c1df4: 01 00 a5 24  	addiu	$5, $5, 0x1
+  3c1df8: 2c 00 42 90  	lbu	$2, 0x2c($2)
+  3c1dfc: 0b 00 52 10  	beq	$2, $18, 0x3c1e2c <+0x2b9c>
+  3c1e00: 04 00 a4 2c  	sltiu	$4, $5, 0x4
+  3c1e04: f8 ff 80 14  	bnez	$4, 0x3c1de8 <+0x2b58>
+  3c1e08: 3c 00 02 24  	addiu	$2, $zero, 0x3c
+  3c1e0c: 2d 10 00 00  	move	$2, $zero
+  3c1e10: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1e14: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c1e18: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1e1c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1e20: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1e24: 08 00 e0 03  	jr	$ra
+  3c1e28: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c1e2c: f8 ff 00 10  	b	0x3c1e10 <+0x2b80>
+  3c1e30: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c1e34: 2d 28 60 02  	move	$5, $19
+  3c1e38: 21 80 22 02  	addu	$16, $17, $2
+  3c1e3c: 86 07 0f 0c  	jal	0x3c1e18 <+0x2b88>
+  3c1e40: 2d 20 00 02  	move	$4, $16
+  3c1e44: f2 ff 40 14  	bnez	$2, 0x3c1e10 <+0x2b80>
+  3c1e48: 2d 10 00 00  	move	$2, $zero
+  3c1e4c: 2d 20 00 02  	move	$4, $16
+  3c1e50: 86 07 0f 0c  	jal	0x3c1e18 <+0x2b88>
+  3c1e54: 2d 28 40 02  	move	$5, $18
+  3c1e58: dd ff 40 10  	beqz	$2, 0x3c1dd0 <+0x2b40>
+  3c1e5c: 2d 10 00 00  	move	$2, $zero
+  3c1e60: ec ff 00 10  	b	0x3c1e14 <+0x2b84>
+  3c1e64: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1e68: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c1e6c: ff 00 82 2c  	sltiu	$2, $4, 0xff
+  3c1e70: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c1e74: 2d 90 a0 00  	move	$18, $5
+  3c1e78: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c1e7c: 2d 80 80 00  	move	$16, $4
+  3c1e80: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c1e84: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c1e88: 24 00 40 14  	bnez	$2, 0x3c1f1c <+0x2c8c>
+  3c1e8c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c1e90: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c1e94: 18 10 82 00  	<unknown>
+  3c1e98: ff e2 50 24  	addiu	$16, $2, -0x1d01 <+0xffffffffffc3f06f>
+  3c1e9c: 07 e3 43 24  	addiu	$3, $2, -0x1cf9 <+0xffffffffffc3f077>
+  3c1ea0: 2b 18 03 02  	sltu	$3, $16, $3
+  3c1ea4: 10 00 60 14  	bnez	$3, 0x3c1ee8 <+0x2c58>
+  3c1ea8: 2d 98 00 02  	move	$19, $16
+  3c1eac: 07 00 40 12  	beqz	$18, 0x3c1ecc <+0x2c3c>
+  3c1eb0: 2d 10 20 02  	move	$2, $17
+  3c1eb4: 00 00 42 8e  	lw	$2, 0x0($18)
+  3c1eb8: 00 00 00 00  	nop
+  3c1ebc: 2a 10 51 00  	slt	$2, $2, $17
+  3c1ec0: 01 00 40 50  	beqzl	$2, 0x3c1ec8 <+0x2c38>
+  3c1ec4: 00 00 40 ae  	sw	$zero, 0x0($18)
+  3c1ec8: 2d 10 20 02  	move	$2, $17
+  3c1ecc: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c1ed0: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c1ed4: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c1ed8: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c1edc: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c1ee0: 08 00 e0 03  	jr	$ra
+  3c1ee4: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c1ee8: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1eec: 2d 28 00 02  	move	$5, $16
+  3c1ef0: 9c e7 44 8c  	lw	$4, -0x1864($2)
+  3c1ef4: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c1ef8: 01 00 10 26  	addiu	$16, $16, 0x1
+  3c1efc: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c1f00: ea ff 43 10  	beq	$2, $3, 0x3c1eac <+0x2c1c>
+  3c1f04: 08 00 64 26  	addiu	$4, $19, 0x8
+  3c1f08: 2b 10 04 02  	sltu	$2, $16, $4
+  3c1f0c: f6 ff 40 14  	bnez	$2, 0x3c1ee8 <+0x2c58>
+  3c1f10: 01 00 31 26  	addiu	$17, $17, 0x1
+  3c1f14: e5 ff 00 10  	b	0x3c1eac <+0x2c1c>
+  3c1f18: 00 00 00 00  	nop
+  3c1f1c: 3f 09 0f 0c  	jal	0x3c24fc <+0x326c>
+  3c1f20: 00 00 00 00  	nop
+  3c1f24: 04 00 43 8c  	lw	$3, 0x4($2)
+  3c1f28: 21 10 43 00  	addu	$2, $2, $3
+  3c1f2c: 3c 00 03 24  	addiu	$3, $zero, 0x3c
+  3c1f30: 18 20 03 02  	<unknown>
+  3c1f34: 21 18 82 00  	addu	$3, $4, $2
+  3c1f38: 0b 00 62 90  	lbu	$2, 0xb($3)
+  3c1f3c: 0a 00 63 90  	lbu	$3, 0xa($3)
+  3c1f40: 38 12 02 00  	dsll	$2, $2, 0x8
+  3c1f44: 25 10 43 00  	or	$2, $2, $3
+  3c1f48: 76 fc 0e 08  	j	0x3bf1d8
+  3c1f4c: ff ff 51 30  	andi	$17, $2, 0xffff
+  3c1f50: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c1f54: 3c 00 02 3c  	lui	$2, 0x3c
+  3c1f58: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c1f5c: a4 e7 46 8c  	lw	$6, -0x185c($2)
+  3c1f60: 08 00 c0 10  	beqz	$6, 0x3c1f84 <+0x2cf4>
+  3c1f64: 14 00 03 24  	addiu	$3, $zero, 0x14
+  3c1f68: 3b 00 02 3c  	lui	$2, 0x3b
+  3c1f6c: 54 48 42 8c  	lw	$2, 0x4854($2)
+  3c1f70: dc 15 42 8c  	lw	$2, 0x15dc($2)
+  3c1f74: 18 20 43 00  	<unknown>
+  3c1f78: 21 10 86 00  	addu	$2, $4, $6
+  3c1f7c: 0b 00 44 88  	lwl	$4, 0xb($2)
+  3c1f80: 08 00 44 98  	lwr	$4, 0x8($2)
+  3c1f84: 9a 02 0f 0c  	jal	0x3c0a68 <+0x17d8>
+  3c1f88: 00 00 00 00  	nop
+  3c1f8c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c1f90: 2d 18 40 00  	move	$3, $2
+  3c1f94: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c1f98: 0b 10 63 00  	<unknown>
+  3c1f9c: 08 00 e0 03  	jr	$ra
+  3c1fa0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c1fa4: a5 00 2c 2e  	sltiu	$12, $17, 0xa5
+  3c1fa8: a1 00 2d 2e  	sltiu	$13, $17, 0xa1
+  3c1fac: 23 a0 8d 01  	subu	$20, $12, $13
+  3c1fb0: 04 00 80 16  	bnez	$20, 0x3c1fc4 <+0x2d34>
+		...
+  3c1fbc: ed c0 0d 08  	j	0x3703b4
+  3c1fc0: 00 00 00 00  	nop
+  3c1fc4: f0 c0 0d 08  	j	0x3703c0
+  3c1fc8: 00 00 00 00  	nop
+  3c1fcc: a1 00 02 24  	addiu	$2, $zero, 0xa1
+  3c1fd0: 6c 00 a2 ac  	sw	$2, 0x6c($5)
+  3c1fd4: cc 0a 0d 0c  	jal	0x342b30
+  3c1fd8: 21 20 44 02  	addu	$4, $18, $4
+  3c1fdc: 3b 00 07 3c  	lui	$7, 0x3b
+  3c1fe0: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3c1fe4: 00 00 28 8e  	lw	$8, 0x0($17)
+  3c1fe8: 41 19 0d 08  	j	0x346504
+  3c1fec: 00 38 04 8d  	lw	$4, 0x3800($8)
+  3c1ff0: 03 00 60 10  	beqz	$3, 0x3c2000 <+0x2d70>
+  3c1ff4: 00 00 00 00  	nop
+  3c1ff8: 63 3f 0d 08  	j	0x34fd8c
+  3c1ffc: a1 00 a3 28  	slti	$3, $5, 0xa1
+  3c2000: 65 3f 0d 08  	j	0x34fd94
+  3c2004: 00 00 00 00  	nop
+  3c2008: 28 00 02 24  	addiu	$2, $zero, 0x28
+  3c200c: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c2010: 18 18 82 00  	<unknown>
+  3c2014: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c2018: 0a 09 0f 08  	j	0x3c2428 <+0x3198>
+  3c201c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c2020: a0 e7 44 8e  	lw	$4, -0x1860($18)
+  3c2024: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2028: 2d 80 c0 00  	move	$16, $6
+  3c202c: 21 88 65 00  	addu	$17, $3, $5
+  3c2030: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c2034: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c2038: 2d 28 20 02  	move	$5, $17
+  3c203c: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c2040: 3c 00 04 3c  	lui	$4, 0x3c
+  3c2044: 2d 28 20 02  	move	$5, $17
+  3c2048: 2d 30 00 02  	move	$6, $16
+  3c204c: 0b 00 43 10  	beq	$2, $3, 0x3c207c <+0x2dec>
+  3c2050: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c2054: a0 e7 44 8e  	lw	$4, -0x1860($18)
+  3c2058: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c205c: 2d 28 20 02  	move	$5, $17
+  3c2060: 00 00 00 00  	nop
+  3c2064: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c2068: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c206c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2070: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2074: 08 00 e0 03  	jr	$ra
+  3c2078: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c207c: 5c ba 09 0c  	jal	0x26e970
+  3c2080: 00 00 00 00  	nop
+  3c2084: f7 ff 00 10  	b	0x3c2064 <+0x2dd4>
+  3c2088: 2d 10 00 00  	move	$2, $zero
+  3c208c: 28 00 02 24  	addiu	$2, $zero, 0x28
+  3c2090: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c2094: 00 00 00 00  	nop
+  3c2098: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c209c: c2 fd 0e 08  	j	0x3bf708 <+0x478>
+  3c20a0: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c20a4: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c20a8: 2d 80 c0 00  	move	$16, $6
+  3c20ac: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c20b0: 21 18 85 00  	addu	$3, $4, $5
+  3c20b4: a0 e7 44 8e  	lw	$4, -0x1860($18)
+  3c20b8: 21 88 68 00  	addu	$17, $3, $8
+  3c20bc: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c20c0: 2d 28 20 02  	move	$5, $17
+  3c20c4: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c20c8: 3c 00 04 3c  	lui	$4, 0x3c
+  3c20cc: 2d 28 20 02  	move	$5, $17
+  3c20d0: 2d 30 00 02  	move	$6, $16
+  3c20d4: 0b 00 43 10  	beq	$2, $3, 0x3c2104 <+0x2e74>
+  3c20d8: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c20dc: a0 e7 44 8e  	lw	$4, -0x1860($18)
+  3c20e0: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c20e4: 2d 28 20 02  	move	$5, $17
+  3c20e8: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c20ec: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c20f0: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c20f4: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c20f8: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c20fc: 08 00 e0 03  	jr	$ra
+  3c2100: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c2104: 5c ba 09 0c  	jal	0x26e970
+  3c2108: 00 00 00 00  	nop
+  3c210c: f7 ff 00 10  	b	0x3c20ec <+0x2e5c>
+  3c2110: 2d 10 00 00  	move	$2, $zero
+  3c2114: 28 00 02 24  	addiu	$2, $zero, 0x28
+  3c2118: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c211c: 00 00 00 00  	nop
+  3c2120: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c2124: 20 09 0f 08  	j	0x3c2480 <+0x31f0>
+  3c2128: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c212c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2130: 2d 80 c0 00  	move	$16, $6
+  3c2134: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c2138: 21 18 85 00  	addu	$3, $4, $5
+  3c213c: a0 e7 44 8e  	lw	$4, -0x1860($18)
+  3c2140: 21 88 68 00  	addu	$17, $3, $8
+  3c2144: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c2148: 2d 28 20 02  	move	$5, $17
+  3c214c: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c2150: 3c 00 04 3c  	lui	$4, 0x3c
+  3c2154: 2d 28 20 02  	move	$5, $17
+  3c2158: 2d 30 00 02  	move	$6, $16
+  3c215c: 0b 00 43 10  	beq	$2, $3, 0x3c218c <+0x2efc>
+  3c2160: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c2164: a0 e7 44 8e  	lw	$4, -0x1860($18)
+  3c2168: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c216c: 2d 28 20 02  	move	$5, $17
+  3c2170: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2174: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c2178: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c217c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2180: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2184: 08 00 e0 03  	jr	$ra
+  3c2188: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c218c: 5c ba 09 0c  	jal	0x26e970
+  3c2190: 00 00 00 00  	nop
+  3c2194: f7 ff 00 10  	b	0x3c2174 <+0x2ee4>
+  3c2198: 2d 10 00 00  	move	$2, $zero
+  3c219c: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c21a0: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c21a4: 18 20 82 00  	<unknown>
+  3c21a8: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c21ac: 3c 00 12 3c  	lui	$18, 0x3c
+  3c21b0: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c21b4: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c21b8: 2d 80 c0 00  	move	$16, $6
+  3c21bc: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c21c0: 21 18 85 00  	addu	$3, $4, $5
+  3c21c4: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c21c8: ff e2 71 24  	addiu	$17, $3, -0x1d01 <+0xffffffffffc3f06f>
+  3c21cc: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c21d0: 2d 28 20 02  	move	$5, $17
+  3c21d4: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c21d8: 3c 00 04 3c  	lui	$4, 0x3c
+  3c21dc: 2d 28 20 02  	move	$5, $17
+  3c21e0: 2d 30 00 02  	move	$6, $16
+  3c21e4: 0b 00 43 10  	beq	$2, $3, 0x3c2214 <+0x2f84>
+  3c21e8: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c21ec: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c21f0: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c21f4: 2d 28 20 02  	move	$5, $17
+  3c21f8: 00 00 00 00  	nop
+  3c21fc: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c2200: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c2204: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2208: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c220c: 08 00 e0 03  	jr	$ra
+  3c2210: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c2214: 5c ba 09 0c  	jal	0x26e970
+  3c2218: 00 00 00 00  	nop
+  3c221c: f7 ff 00 10  	b	0x3c21fc <+0x2f6c>
+  3c2220: 2d 10 00 00  	move	$2, $zero
+  3c2224: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c2228: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c222c: 18 20 82 00  	<unknown>
+  3c2230: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c2234: 3c 00 12 3c  	lui	$18, 0x3c
+  3c2238: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c223c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2240: 2d 80 c0 00  	move	$16, $6
+  3c2244: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c2248: 21 18 85 00  	addu	$3, $4, $5
+  3c224c: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c2250: 0f e3 71 24  	addiu	$17, $3, -0x1cf1 <+0xffffffffffc3f07f>
+  3c2254: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c2258: 2d 28 20 02  	move	$5, $17
+  3c225c: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c2260: 3c 00 04 3c  	lui	$4, 0x3c
+  3c2264: 2d 28 20 02  	move	$5, $17
+  3c2268: 2d 30 00 02  	move	$6, $16
+  3c226c: 0b 00 43 10  	beq	$2, $3, 0x3c229c <+0x300c>
+  3c2270: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c2274: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c2278: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c227c: 2d 28 20 02  	move	$5, $17
+  3c2280: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2284: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c2288: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c228c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2290: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2294: 08 00 e0 03  	jr	$ra
+  3c2298: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c229c: 5c ba 09 0c  	jal	0x26e970
+  3c22a0: 00 00 00 00  	nop
+  3c22a4: f7 ff 00 10  	b	0x3c2284 <+0x2ff4>
+  3c22a8: 2d 10 00 00  	move	$2, $zero
+  3c22ac: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c22b0: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c22b4: 18 20 82 00  	<unknown>
+  3c22b8: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c22bc: 3c 00 12 3c  	lui	$18, 0x3c
+  3c22c0: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c22c4: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c22c8: 2d 80 c0 00  	move	$16, $6
+  3c22cc: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c22d0: 21 18 85 00  	addu	$3, $4, $5
+  3c22d4: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c22d8: 17 e3 71 24  	addiu	$17, $3, -0x1ce9 <+0xffffffffffc3f087>
+  3c22dc: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c22e0: 2d 28 20 02  	move	$5, $17
+  3c22e4: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c22e8: 3c 00 04 3c  	lui	$4, 0x3c
+  3c22ec: 2d 28 20 02  	move	$5, $17
+  3c22f0: 2d 30 00 02  	move	$6, $16
+  3c22f4: 0b 00 43 10  	beq	$2, $3, 0x3c2324 <+0x3094>
+  3c22f8: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c22fc: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c2300: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c2304: 2d 28 20 02  	move	$5, $17
+  3c2308: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c230c: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c2310: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c2314: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2318: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c231c: 08 00 e0 03  	jr	$ra
+  3c2320: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c2324: 5c ba 09 0c  	jal	0x26e970
+  3c2328: 00 00 00 00  	nop
+  3c232c: f7 ff 00 10  	b	0x3c230c <+0x307c>
+  3c2330: 2d 10 00 00  	move	$2, $zero
+  3c2334: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c2338: d0 ff bd 27  	addiu	$sp, $sp, -0x30 <+0xffffffffffc40d40>
+  3c233c: 18 20 82 00  	<unknown>
+  3c2340: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c2344: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2348: 3c 00 02 3c  	lui	$2, 0x3c
+  3c234c: 20 00 bf ff  	sd	$ra, 0x20($sp)
+  3c2350: 2d 80 c0 00  	move	$16, $6
+  3c2354: 21 18 80 00  	move	$3, $4
+  3c2358: 9c e7 44 8c  	lw	$4, -0x1864($2)
+  3c235c: 29 e3 71 24  	addiu	$17, $3, -0x1cd7 <+0xffffffffffc3f099>
+  3c2360: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c2364: 2d 28 20 02  	move	$5, $17
+  3c2368: 3c 00 04 3c  	lui	$4, 0x3c
+  3c236c: 10 00 09 3c  	lui	$9, 0x10
+  3c2370: 2d 18 40 00  	move	$3, $2
+  3c2374: 2b 40 22 01  	sltu	$8, $9, $2
+  3c2378: 2d 28 20 02  	move	$5, $17
+  3c237c: 00 08 02 24  	addiu	$2, $zero, 0x800
+  3c2380: 19 00 62 10  	beq	$3, $2, 0x3c23e8 <+0x3158>
+  3c2384: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c2388: 0b 18 28 01  	<unknown>
+  3c238c: 40 00 05 24  	addiu	$5, $zero, 0x40
+  3c2390: 2d 30 00 00  	move	$6, $zero
+  3c2394: 02 00 07 24  	addiu	$7, $zero, 0x2
+  3c2398: 0c 00 00 12  	beqz	$16, 0x3c23cc <+0x313c>
+  3c239c: 2d 20 60 00  	move	$4, $3
+  3c23a0: 3c 00 02 3c  	lui	$2, 0x3c
+  3c23a4: 2d 28 20 02  	move	$5, $17
+  3c23a8: 9c e7 44 8c  	lw	$4, -0x1864($2)
+  3c23ac: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c23b0: 2d 30 00 02  	move	$6, $16
+  3c23b4: 2d 10 00 02  	move	$2, $16
+  3c23b8: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c23bc: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c23c0: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c23c4: 08 00 e0 03  	jr	$ra
+  3c23c8: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  3c23cc: 36 55 09 0c  	jal	0x2554d8
+  3c23d0: 00 00 00 00  	nop
+  3c23d4: 2d 80 40 00  	move	$16, $2
+  3c23d8: f1 ff 00 16  	bnez	$16, 0x3c23a0 <+0x3110>
+  3c23dc: 2d 10 00 00  	move	$2, $zero
+  3c23e0: f6 ff 00 10  	b	0x3c23bc <+0x312c>
+  3c23e4: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c23e8: 5c ba 09 0c  	jal	0x26e970
+  3c23ec: 00 00 00 00  	nop
+  3c23f0: f1 ff 00 10  	b	0x3c23b8 <+0x3128>
+  3c23f4: 2d 10 00 00  	move	$2, $zero
+  3c23f8: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c23fc: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c2400: 18 20 82 00  	<unknown>
+  3c2404: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c2408: 3c 00 12 3c  	lui	$18, 0x3c
+  3c240c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c2410: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2414: 2d 80 c0 00  	move	$16, $6
+  3c2418: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c241c: 21 18 85 00  	addu	$3, $4, $5
+  3c2420: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c2424: 27 e3 71 24  	addiu	$17, $3, -0x1cd9 <+0xffffffffffc3f097>
+  3c2428: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c242c: 2d 28 20 02  	move	$5, $17
+  3c2430: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c2434: 3c 00 04 3c  	lui	$4, 0x3c
+  3c2438: 2d 28 20 02  	move	$5, $17
+  3c243c: 2d 30 00 02  	move	$6, $16
+  3c2440: 0b 00 43 10  	beq	$2, $3, 0x3c2470 <+0x31e0>
+  3c2444: b0 e7 84 24  	addiu	$4, $4, -0x1850 <+0xffffffffffc3f520>
+  3c2448: 9c e7 44 8e  	lw	$4, -0x1864($18)
+  3c244c: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c2450: 2d 28 20 02  	move	$5, $17
+  3c2454: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2458: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c245c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c2460: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2464: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2468: 08 00 e0 03  	jr	$ra
+  3c246c: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c2470: 5c ba 09 0c  	jal	0x26e970
+  3c2474: 00 00 00 00  	nop
+  3c2478: f7 ff 00 10  	b	0x3c2458 <+0x31c8>
+  3c247c: 2d 10 00 00  	move	$2, $zero
+  3c2480: 90 ff bd 27  	addiu	$sp, $sp, -0x70 <+0xffffffffffc40d00>
+  3c2484: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c2488: 28 00 03 24  	addiu	$3, $zero, 0x28
+  3c248c: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c2490: 18 98 82 00  	<unknown>
+  3c2494: 12 fd 0e 08  	j	0x3bf448 <+0x1b8>
+  3c2498: 25 60 00 00  	move	$12, $zero
+  3c249c: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c24a0: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c24a4: a5 00 94 2c  	sltiu	$20, $4, 0xa5
+  3c24a8: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c24ac: 2d 90 80 00  	move	$18, $4
+  3c24b0: 60 00 bf ff  	sd	$ra, 0x60($sp)
+  3c24b4: 2d a8 c0 00  	move	$21, $6
+  3c24b8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c24bc: 21 18 45 00  	addu	$3, $2, $5
+  3c24c0: 3c 00 02 3c  	lui	$2, 0x3c
+  3c24c4: 20 20 65 02  	add	$4, $19, $5
+  3c24c8: a0 e7 51 8c  	lw	$17, -0x1860($2)
+  3c24cc: 1e 00 80 12  	beqz	$20, 0x3c2548 <+0x32b8>
+  3c24d0: 21 80 69 00  	addu	$16, $3, $9
+  3c24d4: 5f ff 42 26  	addiu	$2, $18, -0xa1 <+0xffffffffffc40ccf>
+  3c24d8: 05 00 42 2c  	sltiu	$2, $2, 0x5
+  3c24dc: 15 00 40 14  	bnez	$2, 0x3c2534 <+0x32a4>
+  3c24e0: 2d 20 20 02  	move	$4, $17
+  3c24e4: 07 00 80 12  	beqz	$20, 0x3c2504 <+0x3274>
+  3c24e8: 2d 28 00 02  	move	$5, $16
+  3c24ec: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c24f0: 00 00 00 00  	nop
+  3c24f4: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c24f8: 0f 00 43 10  	beq	$2, $3, 0x3c2538 <+0x32a8>
+  3c24fc: 99 03 04 24  	addiu	$4, $zero, 0x399
+  3c2500: 2d 20 20 02  	move	$4, $17
+  3c2504: 2d 28 00 02  	move	$5, $16
+  3c2508: 76 08 0f 0c  	jal	0x3c21d8 <+0x2f48>
+  3c250c: 2d 30 a0 02  	move	$6, $21
+  3c2510: 60 00 bf df  	ld	$ra, 0x60($sp)
+  3c2514: 50 00 b5 df  	ld	$21, 0x50($sp)
+  3c2518: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c251c: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c2520: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c2524: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2528: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c252c: 08 00 e0 03  	jr	$ra
+  3c2530: 70 00 bd 27  	addiu	$sp, $sp, 0x70
+  3c2534: 99 03 04 24  	addiu	$4, $zero, 0x399
+  3c2538: 54 fd 0e 08  	j	0x3bf550 <+0x2c0>
+  3c253c: 2d 28 a0 02  	move	$5, $21
+  3c2540: 00 00 00 00  	nop
+  3c2544: 60 00 bf df  	ld	$ra, 0x60($sp)
+  3c2548: 3c 00 02 3c  	lui	$2, 0x3c
+  3c254c: 1f e3 90 24  	addiu	$16, $4, -0x1ce1 <+0xffffffffffc3f08f>
+  3c2550: 9c e7 51 8c  	lw	$17, -0x1864($2)
+  3c2554: 2d 28 00 02  	move	$5, $16
+  3c2558: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c255c: 2d 20 20 02  	move	$4, $17
+  3c2560: 1f e3 63 26  	addiu	$3, $19, -0x1ce1 <+0xffffffffffc3f08f>
+  3c2564: 00 08 42 38  	xori	$2, $2, 0x800
+  3c2568: da ff 00 10  	b	0x3c24d4 <+0x3244>
+  3c256c: 0a 80 62 00  	<unknown>
+  3c2570: 90 ff bd 27  	addiu	$sp, $sp, -0x70 <+0xffffffffffc40d00>
+  3c2574: 2d 00 02 24  	addiu	$2, $zero, 0x2d
+  3c2578: 28 00 03 24  	addiu	$3, $zero, 0x28
+  3c257c: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c2580: 18 98 82 00  	<unknown>
+  3c2584: 12 fd 0e 08  	j	0x3bf448 <+0x1b8>
+  3c2588: f0 00 0c 24  	addiu	$12, $zero, 0xf0
+  3c258c: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c2590: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c2594: a5 00 94 2c  	sltiu	$20, $4, 0xa5
+  3c2598: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c259c: 2d 90 80 00  	move	$18, $4
+  3c25a0: 60 00 bf ff  	sd	$ra, 0x60($sp)
+  3c25a4: 2d a8 c0 00  	move	$21, $6
+  3c25a8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c25ac: 21 18 45 00  	addu	$3, $2, $5
+  3c25b0: 3c 00 02 3c  	lui	$2, 0x3c
+  3c25b4: 21 20 65 02  	addu	$4, $19, $5
+  3c25b8: a0 e7 51 8c  	lw	$17, -0x1860($2)
+  3c25bc: 1e 00 80 12  	beqz	$20, 0x3c2638 <+0x33a8>
+  3c25c0: 21 80 69 00  	addu	$16, $3, $9
+  3c25c4: 5f ff 42 26  	addiu	$2, $18, -0xa1 <+0xffffffffffc40ccf>
+  3c25c8: 05 00 42 2c  	sltiu	$2, $2, 0x5
+  3c25cc: 15 00 40 14  	bnez	$2, 0x3c2624 <+0x3394>
+  3c25d0: 2d 20 20 02  	move	$4, $17
+  3c25d4: 07 00 80 12  	beqz	$20, 0x3c25f4 <+0x3364>
+  3c25d8: 2d 28 00 02  	move	$5, $16
+  3c25dc: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c25e0: 00 00 00 00  	nop
+  3c25e4: 00 08 03 24  	addiu	$3, $zero, 0x800
+  3c25e8: 0f 00 43 10  	beq	$2, $3, 0x3c2628 <+0x3398>
+  3c25ec: 99 03 04 24  	addiu	$4, $zero, 0x399
+  3c25f0: 2d 20 20 02  	move	$4, $17
+  3c25f4: 2d 28 00 02  	move	$5, $16
+  3c25f8: aa 08 0f 0c  	jal	0x3c22a8 <+0x3018>
+  3c25fc: 2d 30 a0 02  	move	$6, $21
+  3c2600: 60 00 bf df  	ld	$ra, 0x60($sp)
+  3c2604: 50 00 b5 df  	ld	$21, 0x50($sp)
+  3c2608: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c260c: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c2610: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c2614: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2618: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c261c: 08 00 e0 03  	jr	$ra
+  3c2620: 70 00 bd 27  	addiu	$sp, $sp, 0x70
+  3c2624: 99 03 04 24  	addiu	$4, $zero, 0x399
+  3c2628: 6f fd 0e 08  	j	0x3bf5bc <+0x32c>
+  3c262c: 2d 28 a0 02  	move	$5, $21
+		...
+  3c2638: 3c 00 02 3c  	lui	$2, 0x3c
+  3c263c: 1f e3 90 24  	addiu	$16, $4, -0x1ce1 <+0xffffffffffc3f08f>
+  3c2640: 9c e7 51 8c  	lw	$17, -0x1864($2)
+  3c2644: 2d 28 00 02  	move	$5, $16
+  3c2648: da 08 0f 0c  	jal	0x3c2368 <+0x30d8>
+  3c264c: 2d 20 20 02  	move	$4, $17
+  3c2650: 1f e3 63 26  	addiu	$3, $19, -0x1ce1 <+0xffffffffffc3f08f>
+  3c2654: 00 08 42 38  	xori	$2, $2, 0x800
+  3c2658: da ff 00 10  	b	0x3c25c4 <+0x3334>
+  3c265c: 0a 80 62 00  	<unknown>
+  3c2660: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c2664: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c2668: 08 00 a4 ff  	sd	$4, 0x8($sp)
+  3c266c: 10 00 a5 ff  	sd	$5, 0x10($sp)
+  3c2670: 18 00 a6 ff  	sd	$6, 0x18($sp)
+  3c2674: 12 00 19 3c  	lui	$25, 0x12
+  3c2678: 10 ab 39 37  	ori	$25, $25, 0xab10
+  3c267c: 09 f8 20 03  	jalr	$25
+  3c2680: 00 00 00 00  	nop
+  3c2684: 08 00 a4 df  	ld	$4, 0x8($sp)
+  3c2688: 10 00 a5 df  	ld	$5, 0x10($sp)
+  3c268c: 18 00 a6 df  	ld	$6, 0x18($sp)
+  3c2690: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c2694: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c2698: 2b 10 02 00  	sltu	$2, $zero, $2
+  3c269c: c0 10 02 00  	sll	$2, $2, 0x3
+  3c26a0: 3c 00 08 3c  	lui	$8, 0x3c
+  3c26a4: e0 12 08 25  	addiu	$8, $8, 0x12e0
+  3c26a8: 21 40 02 01  	addu	$8, $8, $2
+  3c26ac: 26 00 0b 3c  	lui	$11, 0x26
+  3c26b0: d1 04 0f 08  	j	0x3c1344 <+0x20b4>
+  3c26b4: c0 51 6b 35  	ori	$11, $11, 0x51c0
+		...
+  3c26cc: 3c 00 08 3c  	lui	$8, 0x3c
+  3c26d0: f0 12 08 25  	addiu	$8, $8, 0x12f0
+  3c26d4: 26 00 0b 3c  	lui	$11, 0x26
+  3c26d8: d1 04 0f 08  	j	0x3c1344 <+0x20b4>
+  3c26dc: c0 51 6b 35  	ori	$11, $11, 0x51c0
+  3c26e0: 71 01 69 05  	tgeiu	$11, 0x171
+  3c26e4: 9f 03 a5 03  	<unknown>
+  3c26e8: 98 01 87 05  	<unknown>
+  3c26ec: a1 03 a9 03  	<unknown>
+  3c26f0: 4e 01 a5 05  	<unknown>
+  3c26f4: a3 03 ad 03  	<unknown>
+  3c26f8: 9d 03 c3 05  	bgezl	$14, 0x3c3570 <+0x42e0>
+  3c26fc: a5 03 b1 03  	<unknown>
+		...
+  3c2708: 3c 00 08 3c  	lui	$8, 0x3c
+  3c270c: f8 12 08 25  	addiu	$8, $8, 0x12f8
+  3c2710: 26 00 0b 3c  	lui	$11, 0x26
+  3c2714: d1 04 0f 08  	j	0x3c1344 <+0x20b4>
+  3c2718: c0 51 6b 35  	ori	$11, $11, 0x51c0
+		...
+  3c2730: 3c 00 08 3c  	lui	$8, 0x3c
+  3c2734: f8 12 08 25  	addiu	$8, $8, 0x12f8
+  3c2738: 26 00 0b 3c  	lui	$11, 0x26
+  3c273c: d1 04 0f 08  	j	0x3c1344 <+0x20b4>
+  3c2740: a0 54 6b 35  	ori	$11, $11, 0x54a0
+  3c2744: 00 00 09 85  	lh	$9, 0x0($8)
+  3c2748: 23 20 89 00  	subu	$4, $4, $9
+  3c274c: 26 00 8a 28  	slti	$10, $4, 0x26
+  3c2750: 01 00 4a 39  	xori	$10, $10, 0x1
+  3c2754: 45 00 89 28  	slti	$9, $4, 0x45
+  3c2758: 01 00 29 39  	xori	$9, $9, 0x1
+  3c275c: 21 50 49 01  	addu	$10, $10, $9
+  3c2760: 47 00 89 28  	slti	$9, $4, 0x47
+  3c2764: 01 00 29 39  	xori	$9, $9, 0x1
+  3c2768: 21 50 49 01  	addu	$10, $10, $9
+  3c276c: 40 50 0a 00  	sll	$10, $10, 0x1
+  3c2770: 21 50 0a 01  	addu	$10, $8, $10
+  3c2774: 00 00 49 85  	lh	$9, 0x0($10)
+  3c2778: 08 00 60 01  	jr	$11
+  3c277c: 21 20 89 00  	addu	$4, $4, $9
+  3c2780: 00 00 00 00  	nop
+  3c2784: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c2788: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c278c: 2d 80 80 00  	move	$16, $4
+  3c2790: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c2794: 7a 53 09 0c  	jal	0x254de8
+  3c2798: 2d 20 a0 00  	move	$4, $5
+  3c279c: fe ff 03 3c  	lui	$3, 0xfffe
+  3c27a0: 80 10 02 00  	sll	$2, $2, 0x2
+  3c27a4: ca fa 63 34  	ori	$3, $3, 0xfaca
+  3c27a8: 21 10 50 00  	addu	$2, $2, $16
+  3c27ac: 00 00 44 8c  	lw	$4, 0x0($2)
+  3c27b0: a6 fc 0e 0c  	jal	0x3bf298 <+0x8>
+  3c27b4: 21 20 83 00  	addu	$4, $4, $3
+  3c27b8: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c27bc: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c27c0: 08 00 e0 03  	jr	$ra
+  3c27c4: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c27c8: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c27cc: 2d 00 05 24  	addiu	$5, $zero, 0x2d
+  3c27d0: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c27d4: 18 28 85 00  	<unknown>
+  3c27d8: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c27dc: 3c 00 02 3c  	lui	$2, 0x3c
+  3c27e0: 00 19 04 00  	sll	$3, $4, 0x4
+  3c27e4: 01 00 07 3c  	lui	$7, 0x1
+  3c27e8: 9c e7 44 8c  	lw	$4, -0x1864($2)
+  3c27ec: c0 11 e7 34  	ori	$7, $7, 0x11c0
+  3c27f0: ba a5 09 08  	j	0x2696e8
+  3c27f4: 30 00 02 3c  	lui	$2, 0x30
+  3c27f8: 2a e3 a5 24  	addiu	$5, $5, -0x1cd6 <+0xffffffffffc3f09a>
+  3c27fc: 2d 30 00 00  	move	$6, $zero
+  3c2800: 21 10 43 00  	addu	$2, $2, $3
+  3c2804: aa 08 0f 0c  	jal	0x3c22a8 <+0x3018>
+  3c2808: 21 80 40 00  	move	$16, $2
+  3c280c: 2d 18 40 00  	move	$3, $2
+  3c2810: 03 00 62 88  	lwl	$2, 0x3($3)
+  3c2814: 00 00 62 98  	lwr	$2, 0x0($3)
+  3c2818: 13 00 40 10  	beqz	$2, 0x3c2868 <+0x35d8>
+  3c281c: 40 9c 04 34  	ori	$4, $zero, 0x9c40
+  3c2820: 03 00 02 aa  	swl	$2, 0x3($16)
+  3c2824: 00 00 02 ba  	swr	$2, 0x0($16)
+  3c2828: 07 00 62 88  	lwl	$2, 0x7($3)
+  3c282c: 04 00 62 98  	lwr	$2, 0x4($3)
+  3c2830: 07 00 02 aa  	swl	$2, 0x7($16)
+  3c2834: 04 00 02 ba  	swr	$2, 0x4($16)
+  3c2838: 0b 00 62 88  	lwl	$2, 0xb($3)
+  3c283c: 08 00 62 98  	lwr	$2, 0x8($3)
+  3c2840: 0b 00 02 aa  	swl	$2, 0xb($16)
+  3c2844: 08 00 02 ba  	swr	$2, 0x8($16)
+  3c2848: 0f 00 62 88  	lwl	$2, 0xf($3)
+  3c284c: 0c 00 62 98  	lwr	$2, 0xc($3)
+  3c2850: 01 03 04 08  	j	0x100c04
+  3c2854: 0f 00 02 aa  	swl	$2, 0xf($16)
+  3c2858: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c285c: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2860: 08 00 e0 03  	jr	$ra
+  3c2864: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c2868: 01 00 02 3c  	lui	$2, 0x1
+  3c286c: a0 86 42 34  	ori	$2, $2, 0x86a0
+  3c2870: 03 00 04 aa  	swl	$4, 0x3($16)
+  3c2874: 00 00 04 ba  	swr	$4, 0x0($16)
+  3c2878: 07 00 04 aa  	swl	$4, 0x7($16)
+  3c287c: 04 00 04 ba  	swr	$4, 0x4($16)
+  3c2880: 0b 00 02 aa  	swl	$2, 0xb($16)
+  3c2884: 08 00 02 ba  	swr	$2, 0x8($16)
+  3c2888: f1 ff 00 10  	b	0x3c2850 <+0x35c0>
+  3c288c: 07 00 02 24  	addiu	$2, $zero, 0x7
+  3c2890: 30 00 02 3c  	lui	$2, 0x30
+  3c2894: 8c f2 42 8c  	lw	$2, -0xd74($2)
+  3c2898: 70 00 42 8c  	lw	$2, 0x70($2)
+  3c289c: 01 00 42 30  	andi	$2, $2, 0x1
+  3c28a0: 2d 00 40 10  	beqz	$2, 0x3c2958 <+0x36c8>
+  3c28a4: 08 00 09 24  	addiu	$9, $zero, 0x8
+  3c28a8: 3b 00 02 3c  	lui	$2, 0x3b
+  3c28ac: fc 12 42 8c  	lw	$2, 0x12fc($2)
+  3c28b0: 2d 30 00 00  	move	$6, $zero
+  3c28b4: d4 01 43 8c  	lw	$3, 0x1d4($2)
+  3c28b8: f4 01 44 24  	addiu	$4, $2, 0x1f4
+  3c28bc: f4 01 45 8c  	lw	$5, 0x1f4($2)
+  3c28c0: d4 01 47 24  	addiu	$7, $2, 0x1d4
+  3c28c4: 80 18 03 00  	sll	$3, $3, 0x2
+  3c28c8: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c28cc: 21 18 64 00  	addu	$3, $3, $4
+  3c28d0: 0b 00 a2 10  	beq	$5, $2, 0x3c2900 <+0x3670>
+  3c28d4: 00 00 68 8c  	lw	$8, 0x0($3)
+  3c28d8: 04 00 84 24  	addiu	$4, $4, 0x4
+  3c28dc: 01 00 c6 24  	addiu	$6, $6, 0x1
+  3c28e0: 00 00 82 8c  	lw	$2, 0x0($4)
+  3c28e4: 00 00 85 ac  	sw	$5, 0x0($4)
+  3c28e8: 2d 28 40 00  	move	$5, $2
+  3c28ec: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c28f0: 03 00 a2 10  	beq	$5, $2, 0x3c2900 <+0x3670>
+  3c28f4: 09 00 c3 28  	slti	$3, $6, 0x9
+  3c28f8: f8 ff 60 54  	bnezl	$3, 0x3c28dc <+0x364c>
+  3c28fc: 04 00 84 24  	addiu	$4, $4, 0x4
+  3c2900: 3b 00 03 3c  	lui	$3, 0x3b
+  3c2904: fc 12 63 8c  	lw	$3, 0x12fc($3)
+  3c2908: 06 00 02 24  	addiu	$2, $zero, 0x6
+  3c290c: 2d 30 00 00  	move	$6, $zero
+  3c2910: f4 01 62 ac  	sw	$2, 0x1f4($3)
+  3c2914: f4 01 63 24  	addiu	$3, $3, 0x1f4
+  3c2918: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c291c: 13 00 48 10  	beq	$2, $8, 0x3c296c <+0x36dc>
+  3c2920: 04 00 63 24  	addiu	$3, $3, 0x4
+  3c2924: 01 00 c6 24  	addiu	$6, $6, 0x1
+  3c2928: 09 00 c2 28  	slti	$2, $6, 0x9
+  3c292c: fb ff 40 54  	bnezl	$2, 0x3c291c <+0x368c>
+  3c2930: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c2934: 00 00 e2 8c  	lw	$2, 0x0($7)
+  3c2938: 3b 00 03 3c  	lui	$3, 0x3b
+  3c293c: fc 12 63 8c  	lw	$3, 0x12fc($3)
+  3c2940: ff ff 44 24  	addiu	$4, $2, -0x1 <+0xffffffffffc40d6f>
+  3c2944: 1c 02 69 ac  	sw	$9, 0x21c($3)
+  3c2948: 00 00 e2 8c  	lw	$2, 0x0($7)
+  3c294c: ff ff 42 24  	addiu	$2, $2, -0x1 <+0xffffffffffc40d6f>
+  3c2950: 03 00 42 04  	bltzl	$2, 0x3c2960 <+0x36d0>
+  3c2954: 18 02 62 8c  	lw	$2, 0x218($3)
+  3c2958: 08 00 e0 03  	jr	$ra
+  3c295c: 00 00 00 00  	nop
+  3c2960: 21 10 82 00  	addu	$2, $4, $2
+  3c2964: 08 00 e0 03  	jr	$ra
+  3c2968: 1c 02 62 ac  	sw	$2, 0x21c($3)
+  3c296c: f1 ff 00 10  	b	0x3c2934 <+0x36a4>
+  3c2970: 00 00 e0 ac  	sw	$zero, 0x0($7)
+  3c2974: 30 00 02 3c  	lui	$2, 0x30
+  3c2978: 8c f2 42 8c  	lw	$2, -0xd74($2)
+  3c297c: 70 00 42 8c  	lw	$2, 0x70($2)
+  3c2980: 01 00 42 30  	andi	$2, $2, 0x1
+  3c2984: 04 00 40 10  	beqz	$2, 0x3c2998 <+0x3708>
+  3c2988: 06 00 03 24  	addiu	$3, $zero, 0x6
+  3c298c: 30 00 02 3c  	lui	$2, 0x30
+  3c2990: 0c f1 42 8c  	lw	$2, -0xef4($2)
+  3c2994: 34 00 43 ac  	sw	$3, 0x34($2)
+  3c2998: 08 00 e0 03  	jr	$ra
+  3c299c: 00 00 00 00  	nop
+  3c29a0: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c29a4: 01 00 05 24  	addiu	$5, $zero, 0x1
+  3c29a8: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c29ac: 78 00 06 24  	addiu	$6, $zero, 0x78
+  3c29b0: 2d 80 80 00  	move	$16, $4
+  3c29b4: 3c 00 07 24  	addiu	$7, $zero, 0x3c
+  3c29b8: 2d 40 00 00  	move	$8, $zero
+  3c29bc: 01 00 09 24  	addiu	$9, $zero, 0x1
+  3c29c0: 01 00 0a 24  	addiu	$10, $zero, 0x1
+  3c29c4: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c29c8: 90 76 0d 0c  	jal	0x35da40
+  3c29cc: 2d 58 00 00  	move	$11, $zero
+  3c29d0: 5a 77 0d 0c  	jal	0x35dd68
+  3c29d4: 2d 20 00 02  	move	$4, $16
+  3c29d8: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c29dc: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c29e0: 08 00 e0 03  	jr	$ra
+  3c29e4: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c29e8: f0 fe bd 27  	addiu	$sp, $sp, -0x110 <+0xffffffffffc40c60>
+  3c29ec: 00 01 bf ff  	sd	$ra, 0x100($sp)
+  3c29f0: e0 00 b7 ff  	sd	$23, 0xe0($sp)
+  3c29f4: c0 00 b5 ff  	sd	$21, 0xc0($sp)
+  3c29f8: 80 00 b1 ff  	sd	$17, 0x80($sp)
+  3c29fc: 60 00 a5 af  	sw	$5, 0x60($sp)
+  3c2a00: f0 00 be ff  	sd	$fp, 0xf0($sp)
+  3c2a04: 2d f0 c0 00  	move	$fp, $6
+  3c2a08: d0 00 b6 ff  	sd	$22, 0xd0($sp)
+  3c2a0c: 2d b0 20 01  	move	$22, $9
+  3c2a10: b0 00 b4 ff  	sd	$20, 0xb0($sp)
+  3c2a14: 2d a0 e0 00  	move	$20, $7
+  3c2a18: a0 00 b3 ff  	sd	$19, 0xa0($sp)
+  3c2a1c: 2d 98 00 01  	move	$19, $8
+  3c2a20: 90 00 b2 ff  	sd	$18, 0x90($sp)
+  3c2a24: 2d 90 00 00  	move	$18, $zero
+  3c2a28: 70 00 b0 ff  	sd	$16, 0x70($sp)
+  3c2a2c: 2d 80 80 00  	move	$16, $4
+  3c2a30: c2 17 12 00  	srl	$2, $18, 0x1f
+  3c2a34: 10 00 b5 27  	addiu	$21, $sp, 0x10
+  3c2a38: 21 10 42 02  	addu	$2, $18, $2
+  3c2a3c: 01 00 57 26  	addiu	$23, $18, 0x1
+  3c2a40: 43 10 02 00  	sra	$2, $2, 0x1
+  3c2a44: 3c 00 05 3c  	lui	$5, 0x3c
+  3c2a48: 40 18 02 00  	sll	$3, $2, 0x1
+  3c2a4c: 08 26 a5 24  	addiu	$5, $5, 0x2608
+  3c2a50: 23 18 43 02  	subu	$3, $18, $3
+  3c2a54: 40 11 02 00  	sll	$2, $2, 0x5
+  3c2a58: 80 19 03 00  	sll	$3, $3, 0x6
+  3c2a5c: 20 00 48 24  	addiu	$8, $2, 0x20
+  3c2a60: 40 00 67 24  	addiu	$7, $3, 0x40
+  3c2a64: 2d 20 a0 02  	move	$4, $21
+  3c2a68: 2d 30 e0 02  	move	$6, $23
+  3c2a6c: 50 00 b1 27  	addiu	$17, $sp, 0x50
+  3c2a70: 0c 00 a8 af  	sw	$8, 0xc($sp)
+  3c2a74: 00 00 a3 af  	sw	$3, 0x0($sp)
+  3c2a78: 04 00 a2 af  	sw	$2, 0x4($sp)
+  3c2a7c: 48 a8 0a 0c  	jal	0x2aa120
+  3c2a80: 08 00 a7 af  	sw	$7, 0x8($sp)
+  3c2a84: 2d 20 00 02  	move	$4, $16
+  3c2a88: 2d 30 a0 02  	move	$6, $21
+  3c2a8c: 2d 38 20 02  	move	$7, $17
+  3c2a90: 2c 36 04 0c  	jal	0x10d8b0
+  3c2a94: 2d 28 00 00  	move	$5, $zero
+  3c2a98: 2d 40 00 00  	move	$8, $zero
+  3c2a9c: 00 00 62 2a  	slti	$2, $19, 0x0
+  3c2aa0: 03 00 63 26  	addiu	$3, $19, 0x3
+  3c2aa4: 0a 18 62 02  	<unknown>
+  3c2aa8: 00 00 84 2a  	slti	$4, $20, 0x0
+  3c2aac: 83 18 03 00  	sra	$3, $3, 0x2
+  3c2ab0: 03 00 82 26  	addiu	$2, $20, 0x3
+  3c2ab4: 0a 10 84 02  	<unknown>
+  3c2ab8: 80 20 03 00  	sll	$4, $3, 0x2
+  3c2abc: 60 00 a3 8f  	lw	$3, 0x60($sp)
+  3c2ac0: 83 10 02 00  	sra	$2, $2, 0x2
+  3c2ac4: 21 10 43 00  	addu	$2, $2, $3
+  3c2ac8: 80 10 02 00  	sll	$2, $2, 0x2
+  3c2acc: 21 10 5e 00  	addu	$2, $2, $fp
+  3c2ad0: 03 00 60 12  	beqz	$19, 0x3c2ae0 <+0x3850>
+  3c2ad4: 00 00 43 8c  	lw	$3, 0x0($2)
+  3c2ad8: 21 10 83 00  	addu	$2, $4, $3
+  3c2adc: 00 00 48 8c  	lw	$8, 0x0($2)
+  3c2ae0: 30 00 02 24  	addiu	$2, $zero, 0x30
+  3c2ae4: 2d 20 00 02  	move	$4, $16
+  3c2ae8: 18 48 02 01  	<unknown>
+  3c2aec: 2d 28 20 02  	move	$5, $17
+  3c2af0: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3c2af4: 21 10 23 01  	addu	$2, $9, $3
+  3c2af8: 18 00 42 8c  	lw	$2, 0x18($2)
+  3c2afc: 46 00 52 10  	beq	$2, $18, 0x3c2c18 <+0x3988>
+  3c2b00: 01 00 07 24  	addiu	$7, $zero, 0x1
+  3c2b04: 2d 28 20 02  	move	$5, $17
+  3c2b08: 2d 20 00 02  	move	$4, $16
+  3c2b0c: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3c2b10: 76 36 04 0c  	jal	0x10d9d8
+  3c2b14: 2d 38 00 00  	move	$7, $zero
+  3c2b18: 0a 00 e2 2a  	slti	$2, $23, 0xa
+  3c2b1c: c4 ff 40 14  	bnez	$2, 0x3c2a30 <+0x37a0>
+  3c2b20: 2d 90 e0 02  	move	$18, $23
+  3c2b24: 2d 90 00 00  	move	$18, $zero
+  3c2b28: 3c 00 02 3c  	lui	$2, 0x3c
+  3c2b2c: 03 00 40 12  	beqz	$18, 0x3c2b3c <+0x38ac>
+  3c2b30: 20 26 46 24  	addiu	$6, $2, 0x2620
+  3c2b34: 3c 00 02 3c  	lui	$2, 0x3c
+  3c2b38: 38 26 46 24  	addiu	$6, $2, 0x2638
+  3c2b3c: 3c 00 02 3c  	lui	$2, 0x3c
+  3c2b40: 03 00 40 12  	beqz	$18, 0x3c2b50 <+0x38c0>
+  3c2b44: 50 26 45 24  	addiu	$5, $2, 0x2650
+  3c2b48: 3c 00 02 3c  	lui	$2, 0x3c
+  3c2b4c: 68 26 45 24  	addiu	$5, $2, 0x2668
+  3c2b50: 50 00 b1 27  	addiu	$17, $sp, 0x50
+  3c2b54: 2d 20 00 02  	move	$4, $16
+  3c2b58: 2c 36 04 0c  	jal	0x10d8b0
+  3c2b5c: 2d 38 20 02  	move	$7, $17
+  3c2b60: 2d 38 00 00  	move	$7, $zero
+  3c2b64: 00 00 c3 2a  	slti	$3, $22, 0x0
+  3c2b68: 03 00 c2 26  	addiu	$2, $22, 0x3
+  3c2b6c: 0a 10 c3 02  	<unknown>
+  3c2b70: 60 00 a4 8f  	lw	$4, 0x60($sp)
+  3c2b74: 83 10 02 00  	sra	$2, $2, 0x2
+  3c2b78: 40 41 12 00  	sll	$8, $18, 0x5
+  3c2b7c: 21 10 44 00  	addu	$2, $2, $4
+  3c2b80: 20 00 03 25  	addiu	$3, $8, 0x20
+  3c2b84: 80 10 02 00  	sll	$2, $2, 0x2
+  3c2b88: 2d 28 20 02  	move	$5, $17
+  3c2b8c: 21 10 5e 00  	addu	$2, $2, $fp
+  3c2b90: 2d 30 a0 03  	move	$6, $sp
+  3c2b94: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c2b98: 02 00 42 28  	slti	$2, $2, 0x2
+  3c2b9c: 0c 00 40 14  	bnez	$2, 0x3c2bd0 <+0x3940>
+  3c2ba0: 2d 20 00 02  	move	$4, $16
+  3c2ba4: 2d 20 00 02  	move	$4, $16
+  3c2ba8: 2d 28 20 02  	move	$5, $17
+  3c2bac: 20 00 02 24  	addiu	$2, $zero, 0x20
+  3c2bb0: 08 00 a3 af  	sw	$3, 0x8($sp)
+  3c2bb4: 0c 00 a2 af  	sw	$2, 0xc($sp)
+  3c2bb8: 00 00 a8 af  	sw	$8, 0x0($sp)
+  3c2bbc: 28 37 04 0c  	jal	0x10dca0
+  3c2bc0: 04 00 a0 af  	sw	$zero, 0x4($sp)
+  3c2bc4: 2d 20 00 02  	move	$4, $16
+  3c2bc8: 2d 28 20 02  	move	$5, $17
+  3c2bcc: 01 00 07 24  	addiu	$7, $zero, 0x1
+  3c2bd0: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3c2bd4: 76 36 04 0c  	jal	0x10d9d8
+  3c2bd8: 01 00 52 26  	addiu	$18, $18, 0x1
+  3c2bdc: 02 00 42 2a  	slti	$2, $18, 0x2
+  3c2be0: d2 ff 40 54  	bnezl	$2, 0x3c2b2c <+0x389c>
+  3c2be4: 3c 00 02 3c  	lui	$2, 0x3c
+  3c2be8: 00 01 bf df  	ld	$ra, 0x100($sp)
+  3c2bec: f0 00 be df  	ld	$fp, 0xf0($sp)
+  3c2bf0: e0 00 b7 df  	ld	$23, 0xe0($sp)
+  3c2bf4: d0 00 b6 df  	ld	$22, 0xd0($sp)
+  3c2bf8: c0 00 b5 df  	ld	$21, 0xc0($sp)
+  3c2bfc: b0 00 b4 df  	ld	$20, 0xb0($sp)
+  3c2c00: a0 00 b3 df  	ld	$19, 0xa0($sp)
+  3c2c04: 90 00 b2 df  	ld	$18, 0x90($sp)
+  3c2c08: 80 00 b1 df  	ld	$17, 0x80($sp)
+  3c2c0c: 70 00 b0 df  	ld	$16, 0x70($sp)
+  3c2c10: 08 00 e0 03  	jr	$ra
+  3c2c14: 10 01 bd 27  	addiu	$sp, $sp, 0x110
+  3c2c18: 76 36 04 0c  	jal	0x10d9d8
+  3c2c1c: 00 00 00 00  	nop
+  3c2c20: 2d 28 a0 02  	move	$5, $21
+  3c2c24: 3c 00 06 3c  	lui	$6, 0x3c
+  3c2c28: 2d 38 20 02  	move	$7, $17
+  3c2c2c: 2d 20 00 02  	move	$4, $16
+  3c2c30: 2c 36 04 0c  	jal	0x10d8b0
+  3c2c34: 80 26 c6 24  	addiu	$6, $6, 0x2680
+  3c2c38: 2d 30 a0 03  	move	$6, $sp
+  3c2c3c: 2d 20 00 02  	move	$4, $16
+  3c2c40: 28 37 04 0c  	jal	0x10dca0
+  3c2c44: 2d 28 20 02  	move	$5, $17
+  3c2c48: 2d 20 00 02  	move	$4, $16
+  3c2c4c: 3c 00 06 3c  	lui	$6, 0x3c
+  3c2c50: 2d 28 a0 02  	move	$5, $21
+  3c2c54: 2d 38 20 02  	move	$7, $17
+  3c2c58: 2c 36 04 0c  	jal	0x10d8b0
+  3c2c5c: 98 26 c6 24  	addiu	$6, $6, 0x2698
+  3c2c60: 2d 30 a0 03  	move	$6, $sp
+  3c2c64: 2d 20 00 02  	move	$4, $16
+  3c2c68: 28 37 04 0c  	jal	0x10dca0
+  3c2c6c: 2d 28 20 02  	move	$5, $17
+  3c2c70: aa ff 00 10  	b	0x3c2b1c <+0x388c>
+  3c2c74: 0a 00 e2 2a  	slti	$2, $23, 0xa
+  3c2c78: 80 ff bd 27  	addiu	$sp, $sp, -0x80 <+0xffffffffffc40cf0>
+  3c2c7c: 70 00 bf ff  	sd	$ra, 0x70($sp)
+  3c2c80: 60 00 b6 ff  	sd	$22, 0x60($sp)
+  3c2c84: 26 00 16 3c  	lui	$22, 0x26
+  3c2c88: 50 00 b5 ff  	sd	$21, 0x50($sp)
+  3c2c8c: c8 7a d6 36  	ori	$22, $22, 0x7ac8
+  3c2c90: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c2c94: 2a 00 15 3c  	lui	$21, 0x2a
+  3c2c98: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c2c9c: 78 9c b5 36  	ori	$21, $21, 0x9c78
+  3c2ca0: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c2ca4: 2d 98 80 00  	move	$19, $4
+  3c2ca8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c2cac: 2d 20 00 00  	move	$4, $zero
+  3c2cb0: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2cb4: 24 00 11 3c  	lui	$17, 0x24
+  3c2cb8: 12 00 10 3c  	lui	$16, 0x12
+  3c2cbc: d0 b1 10 36  	ori	$16, $16, 0xb1d0
+  3c2cc0: 09 f8 00 02  	jalr	$16
+  3c2cc4: b0 99 31 36  	ori	$17, $17, 0x99b0
+  3c2cc8: 3c 20 02 00  	dsll32	$4, $2, 0x0
+  3c2ccc: 09 f8 20 02  	jalr	$17
+  3c2cd0: 3f 20 04 00  	dsra32	$4, $4, 0x0
+  3c2cd4: 01 00 04 24  	addiu	$4, $zero, 0x1
+  3c2cd8: 2d 90 40 00  	move	$18, $2
+  3c2cdc: 09 f8 00 02  	jalr	$16
+  3c2ce0: 3c 09 54 8c  	lw	$20, 0x93c($2)
+  3c2ce4: 3c 20 02 00  	dsll32	$4, $2, 0x0
+  3c2ce8: 09 f8 20 02  	jalr	$17
+  3c2cec: 3f 20 04 00  	dsra32	$4, $4, 0x0
+  3c2cf0: 0c 00 46 8e  	lw	$6, 0xc($18)
+  3c2cf4: 0c 00 47 8c  	lw	$7, 0xc($2)
+  3c2cf8: 2d 50 00 00  	move	$10, $zero
+  3c2cfc: 3c 09 48 8c  	lw	$8, 0x93c($2)
+  3c2d00: 80 48 07 00  	sll	$9, $7, 0x2
+  3c2d04: 03 00 80 12  	beqz	$20, 0x3c2d14 <+0x3a84>
+  3c2d08: 21 58 34 01  	addu	$11, $9, $20
+  3c2d0c: 48 00 00 15  	bnez	$8, 0x3c2e30 <+0x3ba0>
+  3c2d10: 00 00 00 00  	nop
+  3c2d14: 01 00 0a 24  	addiu	$10, $zero, 0x1
+  3c2d18: 31 00 40 15  	bnez	$10, 0x3c2de0 <+0x3b50>
+  3c2d1c: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2d20: 00 00 63 91  	lbu	$3, 0x0($11)
+  3c2d24: ff 00 02 24  	addiu	$2, $zero, 0xff
+  3c2d28: 2d 00 62 10  	beq	$3, $2, 0x3c2de0 <+0x3b50>
+  3c2d2c: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2d30: 01 00 62 91  	lbu	$2, 0x1($11)
+  3c2d34: 21 00 40 14  	bnez	$2, 0x3c2dbc <+0x3b2c>
+  3c2d38: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2d3c: 1c 00 67 ae  	sw	$7, 0x1c($19)
+  3c2d40: 0c 00 62 ae  	sw	$2, 0xc($19)
+  3c2d44: 21 18 34 01  	addu	$3, $9, $20
+  3c2d48: 08 00 60 ae  	sw	$zero, 0x8($19)
+  3c2d4c: 80 10 06 00  	sll	$2, $6, 0x2
+  3c2d50: 18 00 66 ae  	sw	$6, 0x18($19)
+  3c2d54: 21 20 48 00  	addu	$4, $2, $8
+  3c2d58: 00 00 62 90  	lbu	$2, 0x0($3)
+  3c2d5c: 06 00 42 24  	addiu	$2, $2, 0x6
+  3c2d60: 10 00 62 ae  	sw	$2, 0x10($19)
+  3c2d64: 00 00 82 90  	lbu	$2, 0x0($4)
+  3c2d68: 06 00 42 24  	addiu	$2, $2, 0x6
+  3c2d6c: 14 00 62 ae  	sw	$2, 0x14($19)
+  3c2d70: 20 00 64 26  	addiu	$4, $19, 0x20
+  3c2d74: 20 41 01 3c  	lui	$1, 0x4120
+  3c2d78: 00 60 81 44  	mtc1	$1, $f12
+  3c2d7c: 00 68 80 44  	mtc1	$zero, $f13
+  3c2d80: 80 3f 01 3c  	lui	$1, 0x3f80
+  3c2d84: 00 70 81 44  	mtc1	$1, $f14
+  3c2d88: 09 f8 c0 02  	jalr	$22
+  3c2d8c: 04 00 60 ae  	sw	$zero, 0x4($19)
+  3c2d90: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2d94: 70 00 bf df  	ld	$ra, 0x70($sp)
+  3c2d98: 01 00 02 24  	addiu	$2, $zero, 0x1
+  3c2d9c: 60 00 b6 df  	ld	$22, 0x60($sp)
+  3c2da0: 50 00 b5 df  	ld	$21, 0x50($sp)
+  3c2da4: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c2da8: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c2dac: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c2db0: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2db4: 08 00 e0 03  	jr	$ra
+  3c2db8: 80 00 bd 27  	addiu	$sp, $sp, 0x80
+  3c2dbc: 18 00 67 ae  	sw	$7, 0x18($19)
+  3c2dc0: 08 00 62 ae  	sw	$2, 0x8($19)
+  3c2dc4: 21 20 34 01  	addu	$4, $9, $20
+  3c2dc8: 80 10 06 00  	sll	$2, $6, 0x2
+  3c2dcc: 0c 00 60 ae  	sw	$zero, 0xc($19)
+  3c2dd0: 1c 00 66 ae  	sw	$6, 0x1c($19)
+  3c2dd4: 21 10 48 00  	addu	$2, $2, $8
+  3c2dd8: e0 ff 00 10  	b	0x3c2d5c <+0x3acc>
+  3c2ddc: 00 00 42 90  	lbu	$2, 0x0($2)
+  3c2de0: 18 00 66 ae  	sw	$6, 0x18($19)
+  3c2de4: 1c 00 67 ae  	sw	$7, 0x1c($19)
+  3c2de8: 0c 00 62 ae  	sw	$2, 0xc($19)
+  3c2dec: 09 f8 a0 02  	jalr	$21
+  3c2df0: 08 00 60 ae  	sw	$zero, 0x8($19)
+  3c2df4: 2d a0 40 00  	move	$20, $2
+  3c2df8: c2 17 02 00  	srl	$2, $2, 0x1f
+  3c2dfc: 21 10 82 02  	addu	$2, $20, $2
+  3c2e00: 43 10 02 00  	sra	$2, $2, 0x1
+  3c2e04: 40 10 02 00  	sll	$2, $2, 0x1
+  3c2e08: 23 10 82 02  	subu	$2, $20, $2
+  3c2e0c: 09 f8 a0 02  	jalr	$21
+  3c2e10: 10 00 62 ae  	sw	$2, 0x10($19)
+  3c2e14: 2d a0 40 00  	move	$20, $2
+  3c2e18: c2 17 02 00  	srl	$2, $2, 0x1f
+  3c2e1c: 21 10 82 02  	addu	$2, $20, $2
+  3c2e20: 43 10 02 00  	sra	$2, $2, 0x1
+  3c2e24: 40 10 02 00  	sll	$2, $2, 0x1
+  3c2e28: d0 ff 00 10  	b	0x3c2d6c <+0x3adc>
+  3c2e2c: 23 10 82 02  	subu	$2, $20, $2
+  3c2e30: 09 00 e0 10  	beqz	$7, 0x3c2e58 <+0x3bc8>
+  3c2e34: 2d 20 00 00  	move	$4, $zero
+  3c2e38: 2d 18 80 02  	move	$3, $20
+  3c2e3c: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c2e40: 01 00 84 24  	addiu	$4, $4, 0x1
+  3c2e44: 2b 28 87 00  	sltu	$5, $4, $7
+  3c2e48: 0f 00 40 10  	beqz	$2, 0x3c2e88 <+0x3bf8>
+  3c2e4c: 04 00 63 24  	addiu	$3, $3, 0x4
+  3c2e50: fb ff a0 54  	bnezl	$5, 0x3c2e40 <+0x3bb0>
+  3c2e54: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c2e58: af ff c0 10  	beqz	$6, 0x3c2d18 <+0x3a88>
+  3c2e5c: 2d 20 00 00  	move	$4, $zero
+  3c2e60: 2d 18 00 01  	move	$3, $8
+  3c2e64: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c2e68: 01 00 84 24  	addiu	$4, $4, 0x1
+  3c2e6c: 2b 28 86 00  	sltu	$5, $4, $6
+  3c2e70: a8 ff 40 10  	beqz	$2, 0x3c2d14 <+0x3a84>
+  3c2e74: 04 00 63 24  	addiu	$3, $3, 0x4
+  3c2e78: fb ff a0 54  	bnezl	$5, 0x3c2e68 <+0x3bd8>
+  3c2e7c: 00 00 62 8c  	lw	$2, 0x0($3)
+  3c2e80: a5 ff 00 10  	b	0x3c2d18 <+0x3a88>
+  3c2e84: 00 00 00 00  	nop
+  3c2e88: f3 ff 00 10  	b	0x3c2e58 <+0x3bc8>
+  3c2e8c: 01 00 0a 24  	addiu	$10, $zero, 0x1
+  3c2e90: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c2e94: a5 00 a2 2c  	sltiu	$2, $5, 0xa5
+  3c2e98: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c2e9c: 05 00 40 14  	bnez	$2, 0x3c2eb4 <+0x3c24>
+  3c2ea0: 01 00 03 24  	addiu	$3, $zero, 0x1
+  3c2ea4: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c2ea8: 2d 10 60 00  	move	$2, $3
+  3c2eac: 08 00 e0 03  	jr	$ra
+  3c2eb0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c2eb4: 3c ad 04 0c  	jal	0x12b4f0
+  3c2eb8: 00 00 00 00  	nop
+  3c2ebc: f9 ff 00 10  	b	0x3c2ea4 <+0x3c14>
+  3c2ec0: 2d 18 40 00  	move	$3, $2
+  3c2ec4: d0 ff bd 27  	addiu	$sp, $sp, -0x30 <+0xffffffffffc40d40>
+  3c2ec8: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c2ecc: 2d 80 e0 00  	move	$16, $7
+  3c2ed0: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c2ed4: 20 00 bf ff  	sd	$ra, 0x20($sp)
+  3c2ed8: 84 7d 09 0c  	jal	0x25f610
+  3c2edc: 2d 88 a0 00  	move	$17, $5
+  3c2ee0: f0 ff 08 8e  	lw	$8, -0x10($16)
+  3c2ee4: 3c 00 00 11  	beqz	$8, 0x3c2fd8 <+0x3d48>
+  3c2ee8: 2d 38 00 00  	move	$7, $zero
+  3c2eec: 24 00 02 24  	addiu	$2, $zero, 0x24
+  3c2ef0: 18 20 e2 00  	<unknown>
+  3c2ef4: 21 18 90 00  	addu	$3, $4, $16
+  3c2ef8: 03 00 62 88  	lwl	$2, 0x3($3)
+  3c2efc: 00 00 62 98  	lwr	$2, 0x0($3)
+  3c2f00: a5 00 42 2c  	sltiu	$2, $2, 0xa5
+  3c2f04: 01 00 44 38  	xori	$4, $2, 0x1
+  3c2f08: 18 00 80 14  	bnez	$4, 0x3c2f6c <+0x3cdc>
+  3c2f0c: 24 00 02 24  	addiu	$2, $zero, 0x24
+  3c2f10: 07 00 62 88  	lwl	$2, 0x7($3)
+  3c2f14: 04 00 62 98  	lwr	$2, 0x4($3)
+  3c2f18: 2b 10 82 00  	sltu	$2, $4, $2
+  3c2f1c: 10 00 40 10  	beqz	$2, 0x3c2f60 <+0x3cd0>
+  3c2f20: 2d 30 00 00  	move	$6, $zero
+  3c2f24: 24 00 02 24  	addiu	$2, $zero, 0x24
+  3c2f28: 80 18 06 00  	sll	$3, $6, 0x2
+  3c2f2c: 18 48 e2 00  	<unknown>
+  3c2f30: 21 28 30 01  	addu	$5, $9, $16
+  3c2f34: 21 18 65 00  	addu	$3, $3, $5
+  3c2f38: 0b 00 62 88  	lwl	$2, 0xb($3)
+  3c2f3c: 08 00 62 98  	lwr	$2, 0x8($3)
+  3c2f40: a5 00 42 2c  	sltiu	$2, $2, 0xa5
+  3c2f44: 29 00 40 10  	beqz	$2, 0x3c2fec <+0x3d5c>
+  3c2f48: 01 00 c6 24  	addiu	$6, $6, 0x1
+  3c2f4c: 07 00 a2 88  	lwl	$2, 0x7($5)
+  3c2f50: 04 00 a2 98  	lwr	$2, 0x4($5)
+  3c2f54: 2b 10 c2 00  	sltu	$2, $6, $2
+  3c2f58: f3 ff 40 14  	bnez	$2, 0x3c2f28 <+0x3c98>
+  3c2f5c: 24 00 02 24  	addiu	$2, $zero, 0x24
+  3c2f60: 1a 00 80 50  	beqzl	$4, 0x3c2fcc <+0x3d3c>
+  3c2f64: 01 00 e7 24  	addiu	$7, $7, 0x1
+  3c2f68: 24 00 02 24  	addiu	$2, $zero, 0x24
+  3c2f6c: 62 14 04 08  	j	0x105188
+  3c2f70: 00 00 00 00  	nop
+  3c2f74: 21 10 51 00  	addu	$2, $2, $17
+  3c2f78: 07 00 64 68  	ldl	$4, 0x7($3)
+  3c2f7c: 00 00 64 6c  	ldr	$4, 0x0($3)
+  3c2f80: 0f 00 65 68  	ldl	$5, 0xf($3)
+  3c2f84: 08 00 65 6c  	ldr	$5, 0x8($3)
+  3c2f88: 17 00 66 68  	ldl	$6, 0x17($3)
+  3c2f8c: 10 00 66 6c  	ldr	$6, 0x10($3)
+  3c2f90: 1f 00 69 68  	ldl	$9, 0x1f($3)
+  3c2f94: 18 00 69 6c  	ldr	$9, 0x18($3)
+  3c2f98: 07 00 44 b0  	sdl	$4, 0x7($2)
+  3c2f9c: 00 00 44 b4  	sdr	$4, 0x0($2)
+  3c2fa0: 0f 00 45 b0  	sdl	$5, 0xf($2)
+  3c2fa4: 08 00 45 b4  	sdr	$5, 0x8($2)
+  3c2fa8: 17 00 46 b0  	sdl	$6, 0x17($2)
+  3c2fac: 10 00 46 b4  	sdr	$6, 0x10($2)
+  3c2fb0: 1f 00 49 b0  	sdl	$9, 0x1f($2)
+  3c2fb4: 18 00 49 b4  	sdr	$9, 0x18($2)
+  3c2fb8: 23 00 64 88  	lwl	$4, 0x23($3)
+  3c2fbc: 20 00 64 98  	lwr	$4, 0x20($3)
+  3c2fc0: 23 00 44 a8  	swl	$4, 0x23($2)
+  3c2fc4: 20 00 44 b8  	swr	$4, 0x20($2)
+  3c2fc8: 01 00 e7 24  	addiu	$7, $7, 0x1
+  3c2fcc: 2b 10 e8 00  	sltu	$2, $7, $8
+  3c2fd0: c7 ff 40 14  	bnez	$2, 0x3c2ef0 <+0x3c60>
+  3c2fd4: 24 00 02 24  	addiu	$2, $zero, 0x24
+  3c2fd8: 20 00 bf df  	ld	$ra, 0x20($sp)
+  3c2fdc: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c2fe0: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c2fe4: 08 00 e0 03  	jr	$ra
+  3c2fe8: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  3c2fec: dc ff 00 10  	b	0x3c2f60 <+0x3cd0>
+  3c2ff0: 01 00 04 24  	addiu	$4, $zero, 0x1
+  3c2ff4: 70 ff bd 27  	addiu	$sp, $sp, -0x90 <+0xffffffffffc40ce0>
+  3c2ff8: 80 00 bf ff  	sd	$ra, 0x80($sp)
+  3c2ffc: 70 00 b7 ff  	sd	$23, 0x70($sp)
+  3c3000: 60 00 b6 ff  	sd	$22, 0x60($sp)
+  3c3004: 50 00 b5 ff  	sd	$21, 0x50($sp)
+  3c3008: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c300c: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c3010: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c3014: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c3018: e2 62 0d 0c  	jal	0x358b88
+  3c301c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c3020: c4 13 04 24  	addiu	$4, $zero, 0x13c4
+  3c3024: 20 00 05 24  	addiu	$5, $zero, 0x20
+  3c3028: 2d 30 00 00  	move	$6, $zero
+  3c302c: 36 55 09 0c  	jal	0x2554d8
+  3c3030: 02 00 07 24  	addiu	$7, $zero, 0x2
+  3c3034: 3c 00 03 3c  	lui	$3, 0x3c
+  3c3038: 0e 00 40 14  	bnez	$2, 0x3c3074 <+0x3de4>
+  3c303c: a4 e7 62 ac  	sw	$2, -0x185c($3)
+  3c3040: 3c 00 02 3c  	lui	$2, 0x3c
+  3c3044: a8 e7 40 ac  	sw	$zero, -0x1858($2)
+  3c3048: 80 00 bf df  	ld	$ra, 0x80($sp)
+  3c304c: 70 00 b7 df  	ld	$23, 0x70($sp)
+  3c3050: 60 00 b6 df  	ld	$22, 0x60($sp)
+  3c3054: 50 00 b5 df  	ld	$21, 0x50($sp)
+  3c3058: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c305c: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c3060: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c3064: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c3068: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c306c: 08 00 e0 03  	jr	$ra
+  3c3070: 90 00 bd 27  	addiu	$sp, $sp, 0x90
+  3c3074: 3b 00 12 3c  	lui	$18, 0x3b
+  3c3078: 54 48 52 8e  	lw	$18, 0x4854($18)
+  3c307c: 2d a0 00 00  	move	$20, $zero
+  3c3080: e0 15 40 ae  	sw	$zero, 0x15e0($18)
+  3c3084: e0 15 51 26  	addiu	$17, $18, 0x15e0
+  3c3088: 24 0e 57 8e  	lw	$23, 0xe24($18)
+  3c308c: 2c 0e 56 8e  	lw	$22, 0xe2c($18)
+  3c3090: 28 0e 55 8e  	lw	$21, 0xe28($18)
+  3c3094: 80 80 14 00  	sll	$16, $20, 0x2
+  3c3098: 2d 28 00 00  	move	$5, $zero
+  3c309c: 21 98 17 02  	addu	$19, $16, $23
+  3c30a0: 00 00 62 8e  	lw	$2, 0x0($19)
+  3c30a4: 2d 20 40 00  	move	$4, $2
+  3c30a8: 5f ff 42 24  	addiu	$2, $2, -0xa1 <+0xffffffffffc40ccf>
+  3c30ac: 04 00 42 2c  	sltiu	$2, $2, 0x4
+  3c30b0: 19 00 40 10  	beqz	$2, 0x3c3118 <+0x3e88>
+  3c30b4: 01 00 94 26  	addiu	$20, $20, 0x1
+  3c30b8: fd 00 82 2e  	sltiu	$2, $20, 0xfd
+  3c30bc: f6 ff 40 14  	bnez	$2, 0x3c3098 <+0x3e08>
+  3c30c0: 80 80 14 00  	sll	$16, $20, 0x2
+  3c30c4: 3c 00 05 3c  	lui	$5, 0x3c
+  3c30c8: 2d 30 00 00  	move	$6, $zero
+  3c30cc: a4 e7 a2 8c  	lw	$2, -0x185c($5)
+  3c30d0: 14 00 03 24  	addiu	$3, $zero, 0x14
+  3c30d4: 03 00 46 a8  	swl	$6, 0x3($2)
+  3c30d8: 00 00 46 b8  	swr	$6, 0x0($2)
+  3c30dc: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c30e0: a4 e7 a4 8c  	lw	$4, -0x185c($5)
+  3c30e4: 18 38 43 00  	<unknown>
+  3c30e8: 3c 00 03 3c  	lui	$3, 0x3c
+  3c30ec: 21 10 e4 00  	addu	$2, $7, $4
+  3c30f0: f3 ff 46 a8  	swl	$6, -0xd($2)
+  3c30f4: f0 ff 46 b8  	swr	$6, -0x10($2)
+  3c30f8: fd 00 02 24  	addiu	$2, $zero, 0xfd
+  3c30fc: e4 15 42 ae  	sw	$2, 0x15e4($18)
+  3c3100: a4 e7 a4 8c  	lw	$4, -0x185c($5)
+  3c3104: 23 10 92 00  	subu	$2, $4, $18
+  3c3108: 70 fe 42 24  	addiu	$2, $2, -0x190 <+0xffffffffffc40be0>
+  3c310c: a8 e7 62 ac  	sw	$2, -0x1858($3)
+  3c3110: cd ff 00 10  	b	0x3c3048 <+0x3db8>
+  3c3114: 8c 01 44 ae  	sw	$4, 0x18c($18)
+  3c3118: 8c fc 0e 0c  	jal	0x3bf230
+  3c311c: 1c b0 88 8f  	lw	$8, -0x4fe4($gp)
+  3c3120: 21 40 16 02  	addu	$8, $16, $22
+  3c3124: 14 00 06 24  	addiu	$6, $zero, 0x14
+  3c3128: 3c 00 05 3c  	lui	$5, 0x3c
+  3c312c: e2 ff 40 10  	beqz	$2, 0x3c30b8 <+0x3e28>
+  3c3130: 21 38 15 02  	addu	$7, $16, $21
+  3c3134: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c3138: a4 e7 a3 8c  	lw	$3, -0x185c($5)
+  3c313c: 18 48 46 00  	<unknown>
+  3c3140: 00 00 64 8e  	lw	$4, 0x0($19)
+  3c3144: 21 10 23 01  	addu	$2, $9, $3
+  3c3148: 0b 00 44 a8  	swl	$4, 0xb($2)
+  3c314c: 08 00 44 b8  	swr	$4, 0x8($2)
+  3c3150: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c3154: 00 00 e4 8c  	lw	$4, 0x0($7)
+  3c3158: 18 38 46 00  	<unknown>
+  3c315c: a4 e7 a3 8c  	lw	$3, -0x185c($5)
+  3c3160: 21 10 e3 00  	addu	$2, $7, $3
+  3c3164: 0f 00 44 a8  	swl	$4, 0xf($2)
+  3c3168: 0c 00 44 b8  	swr	$4, 0xc($2)
+  3c316c: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c3170: a4 e7 a3 8c  	lw	$3, -0x185c($5)
+  3c3174: 18 38 46 00  	<unknown>
+  3c3178: 00 00 04 8d  	lw	$4, 0x0($8)
+  3c317c: 21 10 e3 00  	addu	$2, $7, $3
+  3c3180: 13 00 44 a8  	swl	$4, 0x13($2)
+  3c3184: 10 00 44 b8  	swr	$4, 0x10($2)
+  3c3188: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c318c: a4 e7 a3 8c  	lw	$3, -0x185c($5)
+  3c3190: 18 20 46 00  	<unknown>
+  3c3194: 21 10 83 00  	addu	$2, $4, $3
+  3c3198: ec ff 43 24  	addiu	$3, $2, -0x14 <+0xffffffffffc40d5c>
+  3c319c: 03 00 43 a8  	swl	$3, 0x3($2)
+  3c31a0: 00 00 43 b8  	swr	$3, 0x0($2)
+  3c31a4: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c31a8: a4 e7 a3 8c  	lw	$3, -0x185c($5)
+  3c31ac: 18 20 46 00  	<unknown>
+  3c31b0: 21 10 83 00  	addu	$2, $4, $3
+  3c31b4: 14 00 43 24  	addiu	$3, $2, 0x14
+  3c31b8: 07 00 43 a8  	swl	$3, 0x7($2)
+  3c31bc: 04 00 43 b8  	swr	$3, 0x4($2)
+  3c31c0: 00 00 22 8e  	lw	$2, 0x0($17)
+  3c31c4: 01 00 42 24  	addiu	$2, $2, 0x1
+  3c31c8: bb ff 00 10  	b	0x3c30b8 <+0x3e28>
+  3c31cc: 00 00 22 ae  	sw	$2, 0x0($17)
+  3c31d0: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c31d4: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c31d8: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c31dc: 42 55 09 0c  	jal	0x255508
+  3c31e0: 3c 00 10 3c  	lui	$16, 0x3c
+  3c31e4: a4 e7 02 8e  	lw	$2, -0x185c($16)
+  3c31e8: 07 00 40 14  	bnez	$2, 0x3c3208 <+0x3f78>
+  3c31ec: 2d 20 40 00  	move	$4, $2
+  3c31f0: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c31f4: 3c 00 02 3c  	lui	$2, 0x3c
+  3c31f8: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c31fc: a8 e7 40 ac  	sw	$zero, -0x1858($2)
+  3c3200: 08 00 e0 03  	jr	$ra
+  3c3204: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c3208: 42 55 09 0c  	jal	0x255508
+  3c320c: 00 00 00 00  	nop
+  3c3210: f7 ff 00 10  	b	0x3c31f0 <+0x3f60>
+  3c3214: a4 e7 00 ae  	sw	$zero, -0x185c($16)
+  3c3218: c2 10 05 00  	srl	$2, $5, 0x3
+  3c321c: 07 00 a5 30  	andi	$5, $5, 0x7
+  3c3220: 21 20 82 00  	addu	$4, $4, $2
+  3c3224: 00 00 82 90  	lbu	$2, 0x0($4)
+  3c3228: 07 10 a2 00  	srav	$2, $2, $5
+  3c322c: 08 00 e0 03  	jr	$ra
+  3c3230: 01 00 42 30  	andi	$2, $2, 0x1
+  3c3234: 08 00 e0 03  	jr	$ra
+  3c3238: 00 00 00 00  	nop
+  3c323c: 08 00 e0 03  	jr	$ra
+  3c3240: 2d 10 60 00  	move	$2, $3
+  3c3244: fd fd 0e 0c  	jal	0x3bf7f4 <+0x564>
+  3c3248: 00 00 00 00  	nop
+  3c324c: 10 00 1f 3c  	lui	$ra, 0x10
+  3c3250: 38 06 ff 37  	ori	$ra, $ra, 0x638
+  3c3254: 30 00 1c 3c  	lui	$gp, 0x30
+  3c3258: a4 da 0c 08  	j	0x336a90
+  3c325c: 70 42 9c 37  	ori	$gp, $gp, 0x4270
+  3c3260: 70 a9 83 8f  	lw	$3, -0x5690($gp)
+  3c3264: 04 00 64 8c  	lw	$4, 0x4($3)
+  3c3268: 14 00 85 8c  	lw	$5, 0x14($4)
+  3c326c: 08 00 e0 03  	jr	$ra
+  3c3270: 0c 00 a2 8c  	lw	$2, 0xc($5)
+  3c3274: 51 80 02 24  	addiu	$2, $zero, -0x7faf <+0xffffffffffc38dc1>
+  3c3278: 51 80 42 20  	addi	$2, $2, -0x7faf <+0xffffffffffc38dc1>
+  3c327c: 20 10 a2 00  	add	$2, $5, $2
+  3c3280: 03 00 41 04  	bgez	$2, 0x3c3290 <+0x4000>
+  3c3284: 00 00 00 00  	nop
+  3c3288: b8 ae 09 08  	j	0x26bae0
+  3c328c: 00 00 00 00  	nop
+  3c3290: b8 ae 09 08  	j	0x26bae0
+  3c3294: a8 80 a5 20  	addi	$5, $5, -0x7f58 <+0xffffffffffc38e18>
+  3c3298: 3c 00 03 3c  	lui	$3, 0x3c
+  3c329c: a8 e7 63 8c  	lw	$3, -0x1858($3)
+  3c32a0: 90 01 31 22  	addi	$17, $17, 0x190
+  3c32a4: d4 5c 0d 08  	j	0x357350
+  3c32a8: 20 88 23 02  	add	$17, $17, $3
+  3c32ac: 3c 00 03 3c  	lui	$3, 0x3c
+  3c32b0: a8 e7 63 8c  	lw	$3, -0x1858($3)
+  3c32b4: 90 01 10 22  	addi	$16, $16, 0x190
+  3c32b8: 15 5d 0d 08  	j	0x357454
+  3c32bc: 20 80 03 02  	add	$16, $16, $3
+  3c32c0: 21 10 47 00  	addu	$2, $2, $7
+  3c32c4: 3c 00 03 3c  	lui	$3, 0x3c
+  3c32c8: a8 e7 63 8c  	lw	$3, -0x1858($3)
+  3c32cc: 21 10 43 00  	addu	$2, $2, $3
+  3c32d0: 44 5e 0d 08  	j	0x357910
+  3c32d4: 2a 18 05 02  	slt	$3, $16, $5
+  3c32d8: 3c 00 08 3c  	lui	$8, 0x3c
+  3c32dc: a8 e7 08 8d  	lw	$8, -0x1858($8)
+  3c32e0: 21 10 48 00  	addu	$2, $2, $8
+  3c32e4: 27 5e 0d 08  	j	0x35789c
+  3c32e8: 98 01 48 8c  	lw	$8, 0x198($2)
+  3c32ec: 80 10 02 00  	sll	$2, $2, 0x2
+  3c32f0: 21 10 43 00  	addu	$2, $2, $3
+  3c32f4: 3c 00 08 3c  	lui	$8, 0x3c
+  3c32f8: a8 e7 08 8d  	lw	$8, -0x1858($8)
+  3c32fc: d4 5b 0d 08  	j	0x356f50
+  3c3300: 21 10 48 00  	addu	$2, $2, $8
+  3c3304: 80 10 02 00  	sll	$2, $2, 0x2
+  3c3308: 21 10 43 00  	addu	$2, $2, $3
+  3c330c: 3c 00 08 3c  	lui	$8, 0x3c
+  3c3310: a8 e7 08 8d  	lw	$8, -0x1858($8)
+  3c3314: 4e 62 0d 08  	j	0x358938
+  3c3318: 21 10 48 00  	addu	$2, $2, $8
+  3c331c: 3c 00 03 3c  	lui	$3, 0x3c
+  3c3320: a8 e7 63 8c  	lw	$3, -0x1858($3)
+  3c3324: 21 10 43 00  	addu	$2, $2, $3
+  3c3328: 9c 01 43 8c  	lw	$3, 0x19c($2)
+  3c332c: 83 60 0d 08  	j	0x35820c
+  3c3330: 21 28 a3 00  	addu	$5, $5, $3
+  3c3334: 3c 00 02 3c  	lui	$2, 0x3c
+  3c3338: a8 e7 42 8c  	lw	$2, -0x1858($2)
+  3c333c: 21 18 62 00  	addu	$3, $3, $2
+  3c3340: a0 01 62 8c  	lw	$2, 0x1a0($3)
+  3c3344: 76 61 0d 08  	j	0x3585d8
+  3c3348: ff ff 42 24  	addiu	$2, $2, -0x1 <+0xffffffffffc40d6f>
+  3c334c: 80 18 03 00  	sll	$3, $3, 0x2
+  3c3350: 21 18 67 00  	addu	$3, $3, $7
+  3c3354: 3c 00 05 3c  	lui	$5, 0x3c
+  3c3358: a8 e7 a5 8c  	lw	$5, -0x1858($5)
+  3c335c: 64 60 0d 08  	j	0x358190
+  3c3360: 21 18 65 00  	addu	$3, $3, $5
+  3c3364: 80 18 03 00  	sll	$3, $3, 0x2
+  3c3368: 21 18 67 00  	addu	$3, $3, $7
+  3c336c: 3c 00 05 3c  	lui	$5, 0x3c
+  3c3370: a8 e7 a5 8c  	lw	$5, -0x1858($5)
+  3c3374: 40 61 0d 08  	j	0x358500
+  3c3378: 21 18 65 00  	addu	$3, $3, $5
+  3c337c: 00 00 03 8e  	lw	$3, 0x0($16)
+  3c3380: 00 38 64 8c  	lw	$4, 0x3800($3)
+  3c3384: cc 0a 0d 0c  	jal	0x342b30
+  3c3388: 21 20 44 02  	addu	$4, $18, $4
+  3c338c: 94 1f 0d 08  	j	0x347e50
+  3c3390: 01 00 04 24  	addiu	$4, $zero, 0x1
+  3c3394: 00 00 03 8e  	lw	$3, 0x0($16)
+  3c3398: 58 3c 64 8c  	lw	$4, 0x3c58($3)
+  3c339c: 52 27 0d 0c  	jal	0x349d48
+  3c33a0: 21 20 84 02  	addu	$4, $20, $4
+  3c33a4: d3 42 0d 08  	j	0x350b4c
+  3c33a8: 01 00 04 24  	addiu	$4, $zero, 0x1
+  3c33ac: 66 79 0d 0c  	jal	0x35e598
+  3c33b0: 00 00 00 00  	nop
+  3c33b4: 02 00 04 24  	addiu	$4, $zero, 0x2
+  3c33b8: 05 00 05 24  	addiu	$5, $zero, 0x5
+  3c33bc: 4e 85 0d 08  	j	0x361538
+  3c33c0: 3b 00 06 3c  	lui	$6, 0x3b
+  3c33c4: 54 ba 0d 0c  	jal	0x36e950
+  3c33c8: 00 00 00 00  	nop
+  3c33cc: 64 c7 0d 08  	j	0x371d90
+  3c33d0: 01 00 05 24  	addiu	$5, $zero, 0x1
+  3c33d4: ec ad 0d 0c  	jal	0x36b7b0
+  3c33d8: 00 00 00 00  	nop
+  3c33dc: 02 00 04 24  	addiu	$4, $zero, 0x2
+  3c33e0: 05 00 05 24  	addiu	$5, $zero, 0x5
+  3c33e4: 54 b6 0d 08  	j	0x36d950
+  3c33e8: 3b 00 06 3c  	lui	$6, 0x3b
+  3c33ec: d6 63 0d 0c  	jal	0x358f58
+  3c33f0: 2d 80 c0 00  	move	$16, $6
+  3c33f4: e8 15 c2 8c  	lw	$2, 0x15e8($6)
+  3c33f8: 15 62 0d 08  	j	0x358854
+  3c33fc: ff ff 42 24  	addiu	$2, $2, -0x1 <+0xffffffffffc40d6f>
+  3c3400: d6 63 0d 0c  	jal	0x358f58
+  3c3404: 2a 80 50 00  	slt	$16, $2, $16
+  3c3408: 33 62 0d 08  	j	0x3588cc
+  3c340c: 2d 10 00 02  	move	$2, $16
+  3c3410: 30 00 a4 27  	addiu	$4, $sp, 0x30
+  3c3414: 3c 00 05 3c  	lui	$5, 0x3c
+  3c3418: 40 c5 a5 24  	addiu	$5, $5, -0x3ac0 <+0xffffffffffc3d2b0>
+  3c341c: 48 a8 0a 0c  	jal	0x2aa120
+  3c3420: 04 00 06 24  	addiu	$6, $zero, 0x4
+  3c3424: 2d 20 e0 02  	move	$4, $23
+  3c3428: 30 00 a6 27  	addiu	$6, $sp, 0x30
+  3c342c: 2d 28 00 00  	move	$5, $zero
+  3c3430: 2c 36 04 0c  	jal	0x10d8b0
+  3c3434: 2d 38 a0 03  	move	$7, $sp
+  3c3438: 2d 20 e0 02  	move	$4, $23
+  3c343c: 2d 28 a0 03  	move	$5, $sp
+  3c3440: 02 00 06 24  	addiu	$6, $zero, 0x2
+  3c3444: 76 36 04 0c  	jal	0x10d9d8
+  3c3448: 2d 38 00 00  	move	$7, $zero
+  3c344c: f3 90 0e 08  	j	0x3a43cc
+  3c3450: 2d a8 00 00  	move	$21, $zero
+  3c3454: 04 01 62 8c  	lw	$2, 0x104($3)
+  3c3458: 0f 00 06 24  	addiu	$6, $zero, 0xf
+  3c345c: 03 00 c2 14  	bne	$6, $2, 0x3c346c <+0x41dc>
+  3c3460: 00 00 00 00  	nop
+  3c3464: 10 00 02 24  	addiu	$2, $zero, 0x10
+  3c3468: 04 01 62 ac  	sw	$2, 0x104($3)
+  3c346c: ff 85 0e 08  	j	0x3a17fc
+  3c3470: 00 00 00 00  	nop
+  3c3474: 04 01 62 8c  	lw	$2, 0x104($3)
+  3c3478: 0f 00 06 24  	addiu	$6, $zero, 0xf
+  3c347c: 03 00 c2 14  	bne	$6, $2, 0x3c348c <+0x41fc>
+  3c3480: 00 00 00 00  	nop
+  3c3484: 0e 00 02 24  	addiu	$2, $zero, 0xe
+  3c3488: 04 01 62 ac  	sw	$2, 0x104($3)
+  3c348c: bd 85 0e 08  	j	0x3a16f4
+  3c3490: 00 00 00 00  	nop
+  3c3494: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c3498: 20 00 05 24  	addiu	$5, $zero, 0x20
+  3c349c: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c34a0: 2d 30 00 00  	move	$6, $zero
+  3c34a4: 2d 90 80 00  	move	$18, $4
+  3c34a8: 02 00 07 24  	addiu	$7, $zero, 0x2
+  3c34ac: 0c 00 04 24  	addiu	$4, $zero, 0xc
+  3c34b0: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c34b4: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c34b8: 36 55 09 0c  	jal	0x2554d8
+  3c34bc: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c34c0: 2d 80 40 00  	move	$16, $2
+  3c34c4: 14 00 51 8e  	lw	$17, 0x14($18)
+  3c34c8: 10 00 42 8e  	lw	$2, 0x10($18)
+  3c34cc: 02 00 07 24  	addiu	$7, $zero, 0x2
+  3c34d0: 04 00 11 ae  	sw	$17, 0x4($16)
+  3c34d4: 40 20 11 00  	sll	$4, $17, 0x1
+  3c34d8: 00 00 02 ae  	sw	$2, 0x0($16)
+  3c34dc: 20 00 05 24  	addiu	$5, $zero, 0x20
+  3c34e0: 2d 30 00 00  	move	$6, $zero
+  3c34e4: 36 55 09 0c  	jal	0x2554d8
+  3c34e8: 1a 01 84 24  	addiu	$4, $4, 0x11a
+  3c34ec: 2d 28 40 02  	move	$5, $18
+  3c34f0: 00 00 04 8e  	lw	$4, 0x0($16)
+  3c34f4: 2d 38 40 00  	move	$7, $2
+  3c34f8: 08 00 02 ae  	sw	$2, 0x8($16)
+  3c34fc: 30 a5 09 0c  	jal	0x2694c0
+  3c3500: 2d 30 00 00  	move	$6, $zero
+  3c3504: c6 92 09 0c  	jal	0x264b18
+  3c3508: 00 00 04 8e  	lw	$4, 0x0($16)
+  3c350c: 3c 00 04 3c  	lui	$4, 0x3c
+  3c3510: 2d 30 20 02  	move	$6, $17
+  3c3514: 2d 28 40 02  	move	$5, $18
+  3c3518: 00 00 00 00  	nop
+  3c351c: e0 e7 84 24  	addiu	$4, $4, -0x1820 <+0xffffffffffc3f550>
+  3c3520: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c3524: 2d 10 00 02  	move	$2, $16
+  3c3528: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c352c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c3530: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c3534: 08 00 e0 03  	jr	$ra
+  3c3538: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c353c: e0 ff bd 27  	addiu	$sp, $sp, -0x20 <+0xffffffffffc40d50>
+  3c3540: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  3c3544: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c3548: 2d 80 80 00  	move	$16, $4
+  3c354c: 42 55 09 0c  	jal	0x255508
+  3c3550: 08 00 84 8c  	lw	$4, 0x8($4)
+  3c3554: 42 55 09 0c  	jal	0x255508
+  3c3558: 2d 20 00 02  	move	$4, $16
+  3c355c: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c3560: 10 00 bf df  	ld	$ra, 0x10($sp)
+  3c3564: 08 00 e0 03  	jr	$ra
+  3c3568: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  3c356c: ff 00 03 3c  	lui	$3, 0xff
+  3c3570: 00 ff 02 3c  	lui	$2, 0xff00
+  3c3574: f0 ff bd 27  	addiu	$sp, $sp, -0x10 <+0xffffffffffc40d60>
+  3c3578: ff ff 63 34  	ori	$3, $3, 0xffff
+  3c357c: 24 10 82 00  	and	$2, $4, $2
+  3c3580: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  3c3584: 03 36 04 00  	sra	$6, $4, 0x18
+  3c3588: 0e 00 40 14  	bnez	$2, 0x3c35c4 <+0x4334>
+  3c358c: 24 28 83 00  	and	$5, $4, $3
+  3c3590: 05 00 80 18  	blez	$4, 0x3c35a8 <+0x4318>
+  3c3594: 2d 30 00 00  	move	$6, $zero
+  3c3598: 4a 0d 83 28  	slti	$3, $4, 0xd4a
+  3c359c: 01 00 06 24  	addiu	$6, $zero, 0x1
+  3c35a0: 02 00 02 24  	addiu	$2, $zero, 0x2
+  3c35a4: 0a 30 43 00  	<unknown>
+  3c35a8: 4a 0d 82 28  	slti	$2, $4, 0xd4a
+  3c35ac: b6 f2 83 24  	addiu	$3, $4, -0xd4a <+0xffffffffffc40026>
+  3c35b0: 00 00 42 38  	xori	$2, $2, 0x0
+  3c35b4: 03 00 80 18  	blez	$4, 0x3c35c4 <+0x4334>
+  3c35b8: 2d 28 80 00  	move	$5, $4
+  3c35bc: ff ff 85 24  	addiu	$5, $4, -0x1 <+0xffffffffffc40d6f>
+  3c35c0: 0a 28 62 00  	<unknown>
+  3c35c4: 3a aa 09 0c  	jal	0x26a8e8
+  3c35c8: 2d 20 c0 00  	move	$4, $6
+  3c35cc: 00 00 bf df  	ld	$ra, 0x0($sp)
+  3c35d0: 08 00 e0 03  	jr	$ra
+  3c35d4: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  3c35d8: a0 ff bd 27  	addiu	$sp, $sp, -0x60 <+0xffffffffffc40d10>
+  3c35dc: 50 00 bf ff  	sd	$ra, 0x50($sp)
+  3c35e0: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c35e4: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c35e8: 40 00 b4 ff  	sd	$20, 0x40($sp)
+  3c35ec: 2d a0 a0 00  	move	$20, $5
+  3c35f0: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c35f4: 2d 98 80 00  	move	$19, $4
+  3c35f8: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c35fc: 2d 88 c0 00  	move	$17, $6
+  3c3600: 00 00 64 8e  	lw	$4, 0x0($19)
+  3c3604: 3a aa 09 0c  	jal	0x26a8e8
+  3c3608: 2d 28 80 02  	move	$5, $20
+  3c360c: fc ff 40 10  	beqz	$2, 0x3c3600 <+0x4370>
+  3c3610: 2d 80 40 00  	move	$16, $2
+  3c3614: 7a ad 09 0c  	jal	0x26b5e8
+  3c3618: 2d 20 40 00  	move	$4, $2
+  3c361c: 1b 00 20 12  	beqz	$17, 0x3c368c <+0x43fc>
+  3c3620: 2d 90 40 00  	move	$18, $2
+  3c3624: 90 aa 09 0c  	jal	0x26aa40
+  3c3628: 2d 20 00 02  	move	$4, $16
+  3c362c: 31 00 04 3c  	lui	$4, 0x31
+  3c3630: f6 56 09 0c  	jal	0x255bd8
+  3c3634: 68 e7 84 34  	ori	$4, $4, 0xe768
+  3c3638: 01 00 23 2e  	sltiu	$3, $17, 0x1
+  3c363c: 08 00 43 ac  	sw	$3, 0x8($2)
+  3c3640: 31 00 04 3c  	lui	$4, 0x31
+  3c3644: 14 00 51 ac  	sw	$17, 0x14($2)
+  3c3648: 2d 28 40 00  	move	$5, $2
+  3c364c: 00 00 63 8e  	lw	$3, 0x0($19)
+  3c3650: 74 e7 84 34  	ori	$4, $4, 0xe774
+  3c3654: 10 00 52 ac  	sw	$18, 0x10($2)
+  3c3658: 00 1e 03 00  	sll	$3, $3, 0x18
+  3c365c: 25 18 83 02  	or	$3, $20, $3
+  3c3660: 5e 56 09 0c  	jal	0x255978
+  3c3664: 0c 00 43 ac  	sw	$3, 0xc($2)
+  3c3668: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c366c: 2d 10 20 02  	move	$2, $17
+  3c3670: 50 00 bf df  	ld	$ra, 0x50($sp)
+  3c3674: 40 00 b4 df  	ld	$20, 0x40($sp)
+  3c3678: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c367c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c3680: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c3684: 08 00 e0 03  	jr	$ra
+  3c3688: 60 00 bd 27  	addiu	$sp, $sp, 0x60
+  3c368c: c0 22 02 00  	sll	$4, $2, 0xb
+  3c3690: 40 00 05 24  	addiu	$5, $zero, 0x40
+  3c3694: 2d 30 00 00  	move	$6, $zero
+  3c3698: 36 55 09 0c  	jal	0x2554d8
+  3c369c: 02 00 07 24  	addiu	$7, $zero, 0x2
+  3c36a0: e0 ff 00 10  	b	0x3c3624 <+0x4394>
+  3c36a4: 2d 88 40 00  	move	$17, $2
+  3c36a8: b0 ff bd 27  	addiu	$sp, $sp, -0x50 <+0xffffffffffc40d20>
+  3c36ac: 40 00 bf ff  	sd	$ra, 0x40($sp)
+  3c36b0: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c36b4: 30 00 b3 ff  	sd	$19, 0x30($sp)
+  3c36b8: 2d 98 80 00  	move	$19, $4
+  3c36bc: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c36c0: 2d 90 c0 00  	move	$18, $6
+  3c36c4: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c36c8: 2d 80 a0 00  	move	$16, $5
+  3c36cc: 00 00 64 8e  	lw	$4, 0x0($19)
+  3c36d0: 3a aa 09 0c  	jal	0x26a8e8
+  3c36d4: 2d 28 00 02  	move	$5, $16
+  3c36d8: fc ff 40 10  	beqz	$2, 0x3c36cc <+0x443c>
+  3c36dc: 2d 88 40 00  	move	$17, $2
+  3c36e0: 7a ad 09 0c  	jal	0x26b5e8
+  3c36e4: 2d 20 40 00  	move	$4, $2
+  3c36e8: 18 00 40 12  	beqz	$18, 0x3c374c <+0x44bc>
+  3c36ec: 2d 80 40 00  	move	$16, $2
+  3c36f0: 2d 20 20 02  	move	$4, $17
+  3c36f4: 2d 28 00 02  	move	$5, $16
+  3c36f8: 00 ac 09 0c  	jal	0x26b000
+  3c36fc: 2d 30 40 02  	move	$6, $18
+  3c3700: fc ff 50 14  	bne	$2, $16, 0x3c36f4 <+0x4464>
+  3c3704: 2d 20 20 02  	move	$4, $17
+  3c3708: 52 b8 09 0c  	jal	0x26e148
+  3c370c: 00 00 00 00  	nop
+  3c3710: 32 ae 09 0c  	jal	0x26b8c8
+  3c3714: 2d 20 20 02  	move	$4, $17
+  3c3718: 03 00 03 24  	addiu	$3, $zero, 0x3
+  3c371c: fa ff 43 14  	bne	$2, $3, 0x3c3708 <+0x4478>
+  3c3720: 00 00 00 00  	nop
+  3c3724: 90 aa 09 0c  	jal	0x26aa40
+  3c3728: 2d 20 20 02  	move	$4, $17
+  3c372c: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c3730: 2d 10 40 02  	move	$2, $18
+  3c3734: 40 00 bf df  	ld	$ra, 0x40($sp)
+  3c3738: 30 00 b3 df  	ld	$19, 0x30($sp)
+  3c373c: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c3740: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c3744: 08 00 e0 03  	jr	$ra
+  3c3748: 50 00 bd 27  	addiu	$sp, $sp, 0x50
+  3c374c: c0 22 02 00  	sll	$4, $2, 0xb
+  3c3750: 40 00 05 24  	addiu	$5, $zero, 0x40
+  3c3754: 2d 30 00 00  	move	$6, $zero
+  3c3758: 36 55 09 0c  	jal	0x2554d8
+  3c375c: 02 00 07 24  	addiu	$7, $zero, 0x2
+  3c3760: e3 ff 00 10  	b	0x3c36f0 <+0x4460>
+  3c3764: 2d 90 40 00  	move	$18, $2
+  3c3768: c0 ff bd 27  	addiu	$sp, $sp, -0x40 <+0xffffffffffc40d30>
+  3c376c: 30 00 bf ff  	sd	$ra, 0x30($sp)
+  3c3770: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  3c3774: 20 00 b2 ff  	sd	$18, 0x20($sp)
+  3c3778: 2d 90 80 00  	move	$18, $4
+  3c377c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  3c3780: 2d 80 a0 00  	move	$16, $5
+  3c3784: 00 00 44 8e  	lw	$4, 0x0($18)
+  3c3788: 3a aa 09 0c  	jal	0x26a8e8
+  3c378c: 2d 28 00 02  	move	$5, $16
+  3c3790: fc ff 40 10  	beqz	$2, 0x3c3784 <+0x44f4>
+  3c3794: 2d 88 40 00  	move	$17, $2
+  3c3798: 7a ad 09 0c  	jal	0x26b5e8
+  3c379c: 2d 20 40 00  	move	$4, $2
+  3c37a0: 2d 20 20 02  	move	$4, $17
+  3c37a4: 90 aa 09 0c  	jal	0x26aa40
+  3c37a8: 2d 80 40 00  	move	$16, $2
+  3c37ac: c0 82 10 00  	sll	$16, $16, 0xb
+  3c37b0: 30 00 bf df  	ld	$ra, 0x30($sp)
+  3c37b4: 2d 10 00 02  	move	$2, $16
+  3c37b8: 20 00 b2 df  	ld	$18, 0x20($sp)
+  3c37bc: 10 00 b1 df  	ld	$17, 0x10($sp)
+  3c37c0: 00 00 b0 df  	ld	$16, 0x0($sp)
+  3c37c4: 08 00 e0 03  	jr	$ra
+  3c37c8: 40 00 bd 27  	addiu	$sp, $sp, 0x40
+  3c37cc: 08 00 e0 03  	jr	$ra
+  3c37d0: 04 00 82 8c  	lw	$2, 0x4($4)
+  3c37d4: ff ff ff ff  	sd	$ra, -0x1($ra)
+  3c37d8: 00 00 a3 8c  	lw	$3, 0x0($5)
+  3c37dc: 21 18 68 00  	addu	$3, $3, $8
+  3c37e0: 07 00 62 2c  	sltiu	$2, $3, 0x7
+  3c37e4: 04 00 40 14  	bnez	$2, 0x3c37f8 <+0x4568>
+  3c37e8: 00 00 00 00  	nop
+  3c37ec: 02 00 02 05  	bltzl	$8, 0x3c37f8 <+0x4568>
+  3c37f0: 06 00 03 24  	addiu	$3, $zero, 0x6
+  3c37f4: 25 18 00 00  	move	$3, $zero
+  3c37f8: 07 00 69 10  	beq	$3, $9, 0x3c3818 <+0x4588>
+  3c37fc: 80 10 03 00  	sll	$2, $3, 0x2
+  3c3800: 21 10 44 00  	addu	$2, $2, $4
+  3c3804: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3808: dc ff 42 24  	addiu	$2, $2, -0x24 <+0xffffffffffc40d4c>
+  3c380c: 02 00 42 2c  	sltiu	$2, $2, 0x2
+  3c3810: f3 ff 40 54  	bnezl	$2, 0x3c37e0 <+0x4550>
+  3c3814: 21 18 68 00  	addu	$3, $3, $8
+  3c3818: 08 00 e0 03  	jr	$ra
+  3c381c: 00 00 a3 ac  	sw	$3, 0x0($5)
+		...
+  3c3828: 40 48 02 00  	sll	$9, $2, 0x1
+  3c382c: 2a 40 89 00  	slt	$8, $4, $9
+  3c3830: 09 00 00 55  	bnezl	$8, 0x3c3858 <+0x45c8>
+  3c3834: 00 00 00 00  	nop
+  3c3838: 21 50 42 00  	addu	$10, $2, $2
+  3c383c: 05 00 44 55  	bnel	$10, $4, 0x3c3854 <+0x45c4>
+  3c3840: 00 00 00 00  	nop
+  3c3844: 79 0c 69 28  	slti	$9, $3, 0xc79
+  3c3848: 03 00 20 55  	bnezl	$9, 0x3c3858 <+0x45c8>
+  3c384c: 00 00 00 00  	nop
+  3c3850: e0 ff 63 24  	addiu	$3, $3, -0x20 <+0xffffffffffc40d50>
+  3c3854: 0a 00 63 20  	addi	$3, $3, 0xa
+  3c3858: 3c 00 12 3c  	lui	$18, 0x3c
+		...
+  3c3870: 08 03 0f 08  	j	0x3c0c20 <+0x1990>
+  3c3874: 78 24 44 ae  	sw	$4, 0x2478($18)
+  3c3878: ff ff ff ff  	sd	$ra, -0x1($ra)
+  3c387c: 00 00 00 00  	nop
+  3c3880: 18 00 08 24  	addiu	$8, $zero, 0x18
+  3c3884: 38 00 09 25  	addiu	$9, $8, 0x38
+  3c3888: 0a 00 24 15  	bne	$9, $4, 0x3c38b4 <+0x4624>
+  3c388c: 3c 00 12 3c  	lui	$18, 0x3c
+  3c3890: de ff 08 25  	addiu	$8, $8, -0x22 <+0xffffffffffc40d4e>
+  3c3894: 78 24 49 8e  	lw	$9, 0x2478($18)
+  3c3898: 06 00 24 15  	bne	$9, $4, 0x3c38b4 <+0x4624>
+  3c389c: 78 02 4a 26  	addiu	$10, $18, 0x278
+  3c38a0: 04 00 5f 15  	bne	$10, $ra, 0x3c38b4 <+0x4624>
+  3c38a4: 08 00 a5 24  	addiu	$5, $5, 0x8
+  3c38a8: 25 28 00 00  	move	$5, $zero
+  3c38ac: 05 00 00 10  	b	0x3c38c4 <+0x4634>
+  3c38b0: 00 00 00 00  	nop
+  3c38b4: 51 00 89 28  	slti	$9, $4, 0x51
+  3c38b8: 02 00 20 55  	bnezl	$9, 0x3c38c4 <+0x4634>
+  3c38bc: 00 00 00 00  	nop
+  3c38c0: 0a 00 08 25  	addiu	$8, $8, 0xa
+  3c38c4: 4b 03 0f 08  	j	0x3c0d2c <+0x1a9c>
+  3c38c8: 18 20 82 00  	<unknown>
+  3c38cc: 1c 0b 68 24  	addiu	$8, $3, 0xb1c
+  3c38d0: 01 00 09 25  	addiu	$9, $8, 0x1
+  3c38d4: 07 00 04 51  	beql	$8, $4, 0x3c38f4 <+0x4664>
+  3c38d8: 00 00 00 00  	nop
+  3c38dc: 05 00 24 51  	beql	$9, $4, 0x3c38f4 <+0x4664>
+  3c38e0: 00 00 00 00  	nop
+  3c38e4: 10 10 00 00  	mfhi	$2
+  3c38e8: 02 00 42 2c  	sltiu	$2, $2, 0x2
+  3c38ec: 6d 00 0f 08  	j	0x3c01b4 <+0xf24>
+  3c38f0: 00 00 00 00  	nop
+  3c38f4: 6f 00 0f 08  	j	0x3c01bc <+0xf2c>
+  3c38f8: 00 00 00 00  	nop
+  3c38fc: 2f 00 02 3c  	lui	$2, 0x2f
+  3c3900: 1c f1 42 34  	ori	$2, $2, 0xf11c
+  3c3904: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3908: 0c 00 42 20  	addi	$2, $2, 0xc
+  3c390c: 08 00 e0 03  	jr	$ra
+  3c3910: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3914: 3b 00 02 3c  	lui	$2, 0x3b
+  3c3918: d4 38 42 34  	ori	$2, $2, 0x38d4
+  3c391c: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3920: 10 00 42 20  	addi	$2, $2, 0x10
+  3c3924: 08 00 e0 03  	jr	$ra
+  3c3928: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c392c: 3b 00 02 3c  	lui	$2, 0x3b
+  3c3930: d4 38 42 34  	ori	$2, $2, 0x38d4
+  3c3934: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3938: 14 00 42 20  	addi	$2, $2, 0x14
+  3c393c: 08 00 e0 03  	jr	$ra
+  3c3940: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3944: 3b 00 02 3c  	lui	$2, 0x3b
+  3c3948: d8 38 42 34  	ori	$2, $2, 0x38d8
+  3c394c: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3950: 10 00 42 20  	addi	$2, $2, 0x10
+  3c3954: 08 00 e0 03  	jr	$ra
+  3c3958: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c395c: 3b 00 02 3c  	lui	$2, 0x3b
+  3c3960: d8 38 42 34  	ori	$2, $2, 0x38d8
+  3c3964: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3968: 14 00 42 20  	addi	$2, $2, 0x14
+  3c396c: 08 00 e0 03  	jr	$ra
+  3c3970: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3974: 3b 00 02 3c  	lui	$2, 0x3b
+  3c3978: 10 59 42 34  	ori	$2, $2, 0x5910
+  3c397c: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3980: 0c 00 42 20  	addi	$2, $2, 0xc
+  3c3984: 08 00 e0 03  	jr	$ra
+  3c3988: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c398c: 3b 00 02 3c  	lui	$2, 0x3b
+  3c3990: 4c 73 42 34  	ori	$2, $2, 0x734c
+  3c3994: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3998: 0c 00 42 20  	addi	$2, $2, 0xc
+  3c399c: 08 00 e0 03  	jr	$ra
+  3c39a0: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39a4: 3b 00 02 3c  	lui	$2, 0x3b
+  3c39a8: 48 73 42 34  	ori	$2, $2, 0x7348
+  3c39ac: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39b0: 0c 00 42 20  	addi	$2, $2, 0xc
+  3c39b4: 08 00 e0 03  	jr	$ra
+  3c39b8: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39bc: 3b 00 02 3c  	lui	$2, 0x3b
+  3c39c0: 54 48 42 34  	ori	$2, $2, 0x4854
+  3c39c4: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39c8: 08 00 42 20  	addi	$2, $2, 0x8
+  3c39cc: 08 00 e0 03  	jr	$ra
+  3c39d0: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39d4: 2f 00 02 3c  	lui	$2, 0x2f
+  3c39d8: 8c f2 42 34  	ori	$2, $2, 0xf28c
+  3c39dc: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39e0: 08 16 42 20  	addi	$2, $2, 0x1608
+  3c39e4: 08 00 e0 03  	jr	$ra
+  3c39e8: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39ec: 2f 00 02 3c  	lui	$2, 0x2f
+  3c39f0: 1c f1 42 34  	ori	$2, $2, 0xf11c
+  3c39f4: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c39f8: 0c 00 42 20  	addi	$2, $2, 0xc
+  3c39fc: 08 00 e0 03  	jr	$ra
+  3c3a00: 00 00 42 8c  	lw	$2, 0x0($2)
+  3c3a04: 00 00 00 00  	nop
+  3c3a08: 6d 63 5f 63  	daddi	$ra, $26, 0x636d
+  3c3a0c: 6f 6c 6f 72  	<unknown>
+  3c3a10: 5f 70 6c 61  	daddi	$12, $11, 0x705f
+  3c3a14: 74 65 5f 25  	addiu	$ra, $10, 0x6574
+  3c3a18: 64 00 00 00  	<unknown>
+  3c3a1c: 00 00 00 00  	nop
+  3c3a20: 6d 63 5f 79  	<unknown>
+  3c3a24: 61 6a 69 72  	<unknown>
+  3c3a28: 75 73 69 5f  	<unknown>
+  3c3a2c: 69 63 6f 6e  	ldr	$15, 0x6369($19)
+  3c3a30: 5f 6c 65 66  	daddiu	$5, $19, 0x6c5f
+  3c3a34: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3c3a38: 6d 63 5f 79  	<unknown>
+  3c3a3c: 61 6a 69 72  	<unknown>
+  3c3a40: 75 73 69 5f  	<unknown>
+  3c3a44: 69 63 6f 6e  	ldr	$15, 0x6369($19)
+  3c3a48: 5f 72 69 67  	daddiu	$9, $27, 0x725f
+  3c3a4c: 68 74 00 00  	<unknown>
+  3c3a50: 6d 63 5f 79  	<unknown>
+  3c3a54: 61 6a 69 72  	<unknown>
+  3c3a58: 75 73 69 5f  	<unknown>
+  3c3a5c: 6c 65 66 74  	<unknown>
+		...
+  3c3a68: 6d 63 5f 79  	<unknown>
+  3c3a6c: 61 6a 69 72  	<unknown>
+  3c3a70: 75 73 69 5f  	<unknown>
+  3c3a74: 72 69 67 68  	ldl	$7, 0x6972($3)
+  3c3a78: 74 00 00 00  	teq	$zero, $zero, 0x1
+  3c3a7c: 00 00 00 00  	nop
+  3c3a80: 6d 63 5f 63  	daddi	$ra, $26, 0x636d
+  3c3a84: 6f 6c 6f 72  	<unknown>
+  3c3a88: 5f 74 65 78  	<unknown>
+  3c3a8c: 74 5f 6f 66  	daddiu	$15, $19, 0x5f74
+  3c3a90: 66 00 00 00  	<unknown>
+  3c3a94: 00 00 00 00  	nop
+  3c3a98: 6d 63 5f 63  	daddi	$ra, $26, 0x636d
+  3c3a9c: 6f 6c 6f 72  	<unknown>
+  3c3aa0: 5f 74 65 78  	<unknown>
+  3c3aa4: 74 5f 6f 6e  	ldr	$15, 0x5f74($19)
+		...

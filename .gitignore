@@ -1,5 +1,7 @@
 *.iso
+*.rar
 *.rvz
+/reports/*/elfs/
 /.env
 /.env.*
 !/.env.example
