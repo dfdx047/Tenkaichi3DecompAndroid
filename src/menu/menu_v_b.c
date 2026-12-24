@@ -747,7 +747,12 @@ void EvoZ_UpdateFace(EvoZ *ez) {
         break;
     case 1:
         File_CancelRequests();
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(ez->side->chara, 0), ez->faceFile, 0x20000);
+        }
+#elif defined(PORT)
         File_Request(ez->side->chara + (PortGame_IsBT4() ? 0x71C : 0x2F9), ez->faceFile, 0x16800);
 #else
         File_Request(ez->side->chara + 0x2F9, ez->faceFile, 0x16800);

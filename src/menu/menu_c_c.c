@@ -20,6 +20,11 @@ HistResult *gHistResult = NULL; /* 0x3B1300 */
 
 /* Splits an episode number counted through all sub menus into sub menu and item (the inverse of ModeMenu_GetLine). */
 void HistResult_SplitEpisode(s32 id, s32 *menu, s32 *item) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact BOOT/DBSP.BIN @ 0x003B3DA0 & 0x00340C74 (83 episodes, rotation removed). */
+    s32 count[8] = { 6, 8, 9, 10, 16, 10, 8, 16 };
+    s32 i;
+#else
     s32 count[8] = { 3, 4, 7, 5, 16, 5, 4, 4 };
     s32 i;
 
@@ -37,6 +42,7 @@ void HistResult_SplitEpisode(s32 id, s32 *menu, s32 *item) {
         id = 22;
         break;
     }
+#endif
     *menu = 0;
     *item = 0;
     for (i = 0; i < 8; i++) {
@@ -108,14 +114,22 @@ void HistResult_BuildRewards(void) {
     }
     for (i = 0; i < 3; i++) {
         id = rw->chara[i];
+#ifdef DRAGONRAGE_BTBR
+        if (id >= 0 && id < (SAVE_CHARA_WORDS * 64) && !(s32)((MSAVE->charaBits[id >> 6] >> (id - ((id >> 6) << 6))) & 1)) {
+#else
         if (id >= 0 && !(s32)((MSAVE->charaBits[id >> 6] >> (id - ((id >> 6) << 6))) & 1)) {
+#endif
             HR_ADD(0, id);
             MSAVE->charaBits[id >> 6] |= 1LL << (id - ((id >> 6) << 6));
         }
     }
     for (i = 0; i < 3; i++) {
         id = rw->stage[i];
+#ifdef DRAGONRAGE_BTBR
+        if (id >= 0 && id < 64 && !(s32)((MSAVE->stageBits >> id) & 1)) {
+#else
         if (id >= 0 && !(s32)((MSAVE->stageBits >> id) & 1)) {
+#endif
             HR_ADD(1, id);
             MSAVE->stageBits |= 1LL << id;
         }
@@ -150,7 +164,12 @@ void HistResult_BuildRewards(void) {
 
 /* Whether every episode of the current sub menu has its "cleared" bit. */
 s32 HistResult_IsMenuCleared(void) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact BOOT/DBSP.BIN @ 0x003B3DA0 (actual episode counts per saga for outro trigger). */
+    s32 count[8] = { 3, 4, 7, 5, 16, 5, 4, 16 };
+#else
     s32 count[8] = { 3, 4, 7, 5, 16, 5, 4, 4 };
+#endif
     s32 result = 1;
     s32 i;
 

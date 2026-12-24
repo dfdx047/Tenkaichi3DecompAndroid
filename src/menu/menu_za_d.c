@@ -289,7 +289,7 @@ void ReplayMenu_Init(s32 section) {
     gReplayMenu->tex[19] = MTEX(res, 0);
     gReplayMenu->chips = (u32 *)ReplayMenu_Section(8, REPLAY_HOST "chara_chip_PS2_.pak");
     #ifdef PORT
-    for (i = 0; i < gReplayMenu->chips[0] && i < 250; i++) {
+    for (i = 0; i < gReplayMenu->chips[0] && i < PortGame_CharacterCount(); i++) {
 #else
     for (i = 0; i < 0xA5; i++) {
 #endif

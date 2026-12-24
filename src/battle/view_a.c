@@ -298,6 +298,26 @@ void GetWin_Setup(s32 kind, s32 value) {
     } else if (kind == 8) {
         gGetWin->se = 8;
         gGetWin->line1 = gGetWin->line2;
+#ifdef DRAGONRAGE_BTBR
+        /* Exact SLBR_220.78 @ 0x0025CDC8..0x0025CE70: 83 expanded story episodes across 8 sagas. */
+        if (gGetWin->line1 < 6) {
+            gGetWin->line1 = 0;
+        } else if (gGetWin->line1 < 10) {
+            gGetWin->line1 = 1;
+        } else if (gGetWin->line1 < 21) {
+            gGetWin->line1 = 2;
+        } else if (gGetWin->line1 < 28) {
+            gGetWin->line1 = 3;
+        } else if (gGetWin->line1 < 49) {
+            gGetWin->line1 = 4;
+        } else if (gGetWin->line1 < 54) {
+            gGetWin->line1 = 5;
+        } else if (gGetWin->line1 < 63) {
+            gGetWin->line1 = 6;
+        } else if (gGetWin->line1 < 83) {
+            gGetWin->line1 = 7;
+        }
+#else
         if (gGetWin->line1 < 3) {
             gGetWin->line1 = 0;
         } else if (gGetWin->line1 >= 3 && gGetWin->line1 < 7) {
@@ -315,6 +335,7 @@ void GetWin_Setup(s32 kind, s32 value) {
         } else if (gGetWin->line1 >= 44 && gGetWin->line1 < 48) {
             gGetWin->line1 = 7;
         }
+#endif
         gGetWin->box1 = 3;
         gGetWin->box2 = 4;
         gGetWin->line2 += 8;
@@ -329,11 +350,21 @@ void GetWin_Setup(s32 kind, s32 value) {
     } else if (kind == 6) {
         gGetWin->se = 6;
     } else if (kind == 1) {
+#ifdef DRAGONRAGE_BTBR
+        /* Exact SLBR_220.78 @ 0x0025CF5C (+0x5B for 83 episodes). */
+        gGetWin->line2 += 0x5B;
+#else
         gGetWin->line2 += 0x38;
+#endif
         gGetWin->box2 = 3;
         gGetWin->se = 7;
     } else if (kind == 9) {
+#ifdef DRAGONRAGE_BTBR
+        /* Exact SLBR_220.78 @ 0x0025CF8C (+0x7E for 83 episodes). */
+        gGetWin->line2 += 0x7E;
+#else
         gGetWin->line2 += 0x5B;
+#endif
         gGetWin->box2 = 4;
         gGetWin->se = 8;
     }

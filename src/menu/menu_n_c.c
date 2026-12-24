@@ -138,10 +138,17 @@ void UbRank_Init(void) {
     memset(gUbRank, 0, sizeof(UbRank));
     gUbRank->file = File_LoadSync(gProgress->baseFile + 0x1B, NULL, 0);
     gUbRank->res = Sprite_Unpack(gUbRank->file, NULL, NULL);
+#ifdef DRAGONRAGE_BTBR
+    gUbRank->faceFile[0] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gUbRank->faceFile[1] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gUbRank->faceRes[0] = Heap_Alloc(0x28000, 0x20, 0, 2);
+    gUbRank->faceRes[1] = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gUbRank->faceFile[0] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gUbRank->faceFile[1] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gUbRank->faceRes[0] = Heap_Alloc(0x20800, 0x20, 0, 2);
     gUbRank->faceRes[1] = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gUbRank->rule = (NRankRule *)MPACK_AT(gUbRank->res, 8);
     gUbRank->intruderRule = (NRankRule *)MPACK_AT(gUbRank->res, 9);
     gUbRank->foe = (NFoe *)MPACK_AT(gUbRank->res, 10);
@@ -705,8 +712,16 @@ void UbRank_UpdateFaceLoad(void) {
         chara[0] = NPROG->chara;
         chara[1] = gUbRank->curFoe->chara;
         File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(chara[0], 0), gUbRank->faceFile[0], 0x20000);
+            File_Request(Btbr_PortraitFile(chara[1], 0), gUbRank->faceFile[1], 0x20000);
+        }
+#else
         File_Request(chara[0] + N_FACE_FILE, gUbRank->faceFile[0], 0x16800);
         File_Request(chara[1] + N_FACE_FILE, gUbRank->faceFile[1], 0x16800);
+#endif
         gUbRank->loadState = UBRANK_LOAD_READ;
         break;
     case UBRANK_LOAD_READ:

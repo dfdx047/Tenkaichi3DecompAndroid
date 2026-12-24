@@ -37,7 +37,13 @@ extern int Btbr_PortraitFile(int chara, int costume);
 #define CHARREF_IMAGE_FILE DISC_RESOURCE(0x2F9, 0x71C)     /* file id of character 0's large picture */
 #define CHARREF_IMAGE_FILE_FOR(chara) ((chara) + CHARREF_IMAGE_FILE)
 #endif
+#ifdef DRAGONRAGE_BTBR
+#define CHARREF_IMAGE_SIZE 0x20000
+#define CHARREF_RES_SIZE   0x28000
+#else
 #define CHARREF_IMAGE_SIZE 0x16800
+#define CHARREF_RES_SIZE   0x20800
+#endif
 
 #define CR_RES(n) \
     res = (MTexRes *)MPACK_AT(gCharRef->res, n); \
@@ -120,7 +126,7 @@ void CharRef_Init(s32 section) {
     gCharRef->total = DISC_RESOURCE(161, 227);
     gCharRef->charaTbl = table;
     gCharRef->imageFile = Heap_Alloc(CHARREF_IMAGE_SIZE, 0x40, 0, 2);
-    gCharRef->imageRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+    gCharRef->imageRes = Heap_Alloc(CHARREF_RES_SIZE, 0x20, 0, 2);
     File_LoadSync(CHARREF_IMAGE_FILE_FOR(0), gCharRef->imageFile, CHARREF_IMAGE_SIZE);
     Sprite_Unpack(gCharRef->imageFile, gCharRef->imageRes, NULL);
     res = gCharRef->imageRes;

@@ -898,10 +898,17 @@ void SimDay_Init(s32 section) {
     check = gSimDay->pack;
     gSimDay->res = Sprite_Unpack(gSimDay->pack, NULL, NULL);
     check = gSimDay->res;
+#ifdef DRAGONRAGE_BTBR
+    gSimDay->faceFile[0] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gSimDay->faceFile[1] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gSimDay->faceRes[0] = Heap_Alloc(0x28000, 0x20, 0, 2);
+    gSimDay->faceRes[1] = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gSimDay->faceFile[0] = Heap_Alloc(SIMDAY_FACE_SIZE, 0x40, 0, 2);
     gSimDay->faceFile[1] = Heap_Alloc(SIMDAY_FACE_SIZE, 0x40, 0, 2);
     gSimDay->faceRes[0] = Heap_Alloc(SIMDAY_FACE_RES_SIZE, 0x20, 0, 2);
     gSimDay->faceRes[1] = Heap_Alloc(SIMDAY_FACE_RES_SIZE, 0x20, 0, 2);
+#endif
     SD_RES(4);
     gSimDay->bg = res;
     SD_RES(3);
@@ -1957,8 +1964,16 @@ void SimDay_UpdateFaceLoad(void) {
         chara[0] = QPROG->member.chara;
         chara[1] = gSimDay->enemyChara;
         File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(chara[0], 0), gSimDay->faceFile[0], 0x20000);
+            File_Request(Btbr_PortraitFile(chara[1], 0), gSimDay->faceFile[1], 0x20000);
+        }
+#else
         File_Request(chara[0] + SIMDAY_FACE_FILE, gSimDay->faceFile[0], SIMDAY_FACE_SIZE);
         File_Request(chara[1] + SIMDAY_FACE_FILE, gSimDay->faceFile[1], SIMDAY_FACE_SIZE);
+#endif
         gSimDay->loadState = SIMDAY_LOAD_READ;
         break;
     case SIMDAY_LOAD_READ:

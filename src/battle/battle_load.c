@@ -722,7 +722,13 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
         BtlJob_Free(job);
         return 1;
     case 0x5A:
+#ifdef DRAGONRAGE_BTBR
+        /* Exact SLBR_220.78 @ 0x001280D8: Beta 5 relocates all 83 Story Mode .gsc scripts
+           from 0x1FF..0x230 to 0x1E0..0x232 (6+8+9+10+16+10+8+16 = 83 slots). */
+        res->script = File_Request3(job->kind + 0x1E0, NULL, 0);
+#else
         res->script = File_Request3(job->kind + BTL_FILE_SCRIPT, NULL, 0);
+#endif
         job->state++;
         return 0;
     case 0x5B:

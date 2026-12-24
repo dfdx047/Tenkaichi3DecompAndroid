@@ -264,7 +264,18 @@ int PortGame_Voice(int c,int jp) {
     return c+(jp?0x1D10C:0x1D012);
 }
 int PortGame_VoiceLine(int c,int line,int jp) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact SLBR_220.78 @ 0x00265E68: Beta 5 always forces PT-BR voice bank (0xCC32),
+       since JP voice slots (0x8D4E..) were cleared in PAK3BR2. Clamp extra PAK3BR4 chars
+       to prevent indexing past PAK3BR2 end (0x10BF8). */
+    (void)jp;
+    if (c < 0 || c >= 161) {
+        return 0xCC32 + line;
+    }
+    return 0xCC32 + 100 * c + line;
+#else
     return (PortGame_IsBT4()?(jp?0x16E6A:0x10CC2):(jp?0xCC32:0x8D4E))+100*c+line;
+#endif
 }
 int PortGame_Member(int c,int side) {
 #ifdef DRAGONRAGE_BTBR

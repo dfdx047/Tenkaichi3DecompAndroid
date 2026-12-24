@@ -523,7 +523,14 @@ void DcPass_UpdateFace(DcPass *pass) {
 
     if (pass->flags & DCPASS_FACE_CHANGE) {
         File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(pass->status.chara, 0), pass->faceFile, 0x20000);
+        }
+#else
         File_Request(pass->status.chara + DCPASS_FACE_FILE, pass->faceFile, DCPASS_FACE_SIZE);
+#endif
         DCPASS_FLAG_OFF(pass->flags, DCPASS_FACE_CHANGE);
         pass->flags |= DCPASS_FACE_LOADING;
         pass->faceAlpha = 0.0f;
@@ -1054,9 +1061,18 @@ void DcPass_Init(DcPass *pass, s32 section) {
     TextBox_Init(&pass->view.formBoxL, pass->view.formText, 1);
     TextBox_Init(&pass->view.nameBoxR, pass->view.nameText, 2);
     TextBox_Init(&pass->view.formBoxR, pass->view.formText, 2);
+#ifdef DRAGONRAGE_BTBR
+    pass->faceFile = Heap_Alloc(0x20000, 0x40, 0, 2);
+    pass->faceRes = Heap_Alloc(0x28000, 0x20, 0, 2);
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(pass->status.chara, 0), pass->faceFile, 0x20000);
+    }
+#else
     pass->faceFile = Heap_Alloc(DCPASS_FACE_SIZE, 0x40, 0, 2);
     pass->faceRes = Heap_Alloc(0x20800, 0x20, 0, 2);
     File_LoadSync(pass->status.chara + DCPASS_FACE_FILE, pass->faceFile, DCPASS_FACE_SIZE);
+#endif
     pass->view.subtitles = DcPass_Section(pass, 9, DP_HOST "dcenter_lips_PS2_.pak");
     pass->view.msgText = DcPass_Section(pass, 8, DP_HOST "dc_msg_JP_PS2_.pak");
     MsgWin_Init(DcPass_Section(pass, 6, DP_HOST "if_msg_window_PS2_.pak"), pass->view.msgText, 0, (s32)pass->view.unk17C);

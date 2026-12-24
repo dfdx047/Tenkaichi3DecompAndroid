@@ -148,7 +148,14 @@ static ZbPic *Zb_Pic(s32 chara) {
     sZbLoads++;
     p = &sZbPic[old];
     Zb_PicFree(p);
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        file = File_LoadSync(Btbr_PortraitFile(chara, 0), NULL, 0);
+    }
+#else
     file = File_LoadSync(ZB_FACE_FILE + chara, NULL, 0);
+#endif
     if (file == NULL) {
         return NULL;
     }

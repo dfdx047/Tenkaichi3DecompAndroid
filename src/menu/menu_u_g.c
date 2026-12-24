@@ -26,8 +26,13 @@ void EvoZ_Init(s32 section) {
     if (gEvoZ->gridCount % 7 != 0) {
         gEvoZ->rows++;
     }
+#ifdef DRAGONRAGE_BTBR
+    gEvoZ->faceFile = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gEvoZ->faceRes = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gEvoZ->faceFile = Heap_Alloc(0x16800, 0x40, 0, 2);
     gEvoZ->faceRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gEvoZ->side = &gEvoZ->sideRec;
     gEvoZ->side->pick = UPROG->pick;
     if (!ChrGrid_IsSelectable(gEvoZ->grid, gEvoZ->side->pick.col + gEvoZ->side->pick.row * 7)) {
@@ -56,7 +61,12 @@ void EvoZ_Init(s32 section) {
         gEvoZ->list.top[i] = gEvoZ->list.cur[i];
         gEvoZ->list.bottom[i] = gEvoZ->list.cur[i] + gEvoZ->list.rows - 1;
     }
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(gEvoZ->side->chara, 0), gEvoZ->faceFile, 0x20000);
+    }
+#elif defined(PORT)
     File_LoadSync(gEvoZ->side->chara + (PortGame_IsBT4() ? 0x71C : 0x2F9), gEvoZ->faceFile, 0x16800);
 #else
     File_LoadSync(gEvoZ->side->chara + 0x2F9, gEvoZ->faceFile, 0x16800);

@@ -1,3 +1,22 @@
+# Dragon Rage 1.2.3
+
+**Hotfix for DBSBT: Versão Brasileira (Beta 5 — MaxBound Studios): definitive Story Mode crash fix (all 83 episodes including the Dragon Ball Super Saga), complete Beta 5 file-addressing audit, HD portrait buffer fixes across all menus, and full custom-grid icons.**
+Installs cleanly over **1.2.2**, **1.2.1**, **1.2.0**, and earlier versions without uninstalling: all saves, settings, controls, mods, HD texture packs, and imported games stay intact.
+
+## Fixes — DBSBT: Versão Brasileira (Beta 5 — `libbtbr.so`)
+- **Dragon History (Story Mode) fully fixed (zero crash)**:
+  - Fixed addressing for all **83 Beta 5 story slots** (including the **16 new Dragon Ball Super episodes** in Saga 7), porting exact offsets from `SLBR_220.78` and `BOOT/DBSP.BIN`: `.gsc` scripts (`0x1E0..0x232`), PT-BR dialogue text (`0x233..0x285`), lip-sync data (`0x286..0x2D8`), large episode images (`0x2D9..0x32B`), and PT-BR voice lines (`0x0D48`).
+  - Updated per-saga episode counts (`{6, 8, 9, 10, 16, 10, 8, 16}`), saga outros (`HistOutro`), reward splitting (`HistResult`), and unlock popups (`GetWin_Setup`), with bounds checks on `charaBits`/`stageBits` in save data.
+- **File-ID collision removed & HD portrait buffers expanded across all menus**:
+  - Removed the legacy `0x2F9..0x398` intercept in `btbr_patches.c` that collided with Saga 4–7 episode images (`0x2FA..0x32B`).
+  - All 13 portrait menus (Duel, Team, Tournaments, Survival, Ultimate Battle, Sim Dragon, Evolution Z, Data Center, Character Reference, and Selection Bar) now call `Btbr_PortraitFile()` directly with expanded `0x20000`/`0x28000` buffers for Beta 5 HD portraits up to `0x18000` bytes.
+- **PT-BR character voices & full `PAK3BR4` roster icons**:
+  - `PortGame_VoiceLine` now always routes to the PT-BR dubbed bank (`0xCC32`, avoiding zeroed JP slots at `0x8D4E`) with safe `PAK3BR2` bounds.
+  - Unlocked roster chip icons for all 74 extra `PAK3BR4` characters in the custom character select (`port_charsel.c`) and Replay menu (`menu_za_d.c`).
+- **Zero regressions in BT3, BT4 Online, or BT2**: all changes are strictly isolated behind `#ifdef DRAGONRAGE_BTBR`.
+
+---
+
 # Dragon Rage 1.2.2
 
 **New 4th official slot: _Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5 — MaxBound Studios)_, full MPEG-2 P-frame movie decoder, Mesa Turnip driver fix (Adreno 610–830 / Android 15+), locked 30 FPS on Adreno 610, and critical touch-control fixes.**

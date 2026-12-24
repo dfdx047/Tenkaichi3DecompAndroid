@@ -934,7 +934,14 @@ void DcList_InputDeleted(DcList *list) {
 /* Asks for the large picture of a character (the file is read in the background). */
 static inline void DcList_RequestFace(DcList *list, DcStatus *status) {
     File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_Request(Btbr_PortraitFile(status->rec.chara, 0), list->faceFile, 0x20000);
+    }
+#else
     File_Request(status->rec.chara + DCLIST_FACE_FILE, list->faceFile, DCLIST_FACE_SIZE);
+#endif
 }
 
 /* Loads the large picture of the character under the cursor in the background and fades it in. */
@@ -1000,11 +1007,23 @@ void DcList_Init(DcList *list) {
 
     list->pack = MPACK_AT(gMenuArc8, list->section);
     list->res = Sprite_Unpack(list->pack, NULL, NULL);
+#ifdef DRAGONRAGE_BTBR
+    list->faceFile = Heap_Alloc(0x20000, 0x40, 0, 2);
+    list->faceRes = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     list->faceFile = Heap_Alloc(DCLIST_FACE_SIZE, 0x40, 0, 2);
     list->faceRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     DCLIST_RES(1, DCLIST_HOST "chara_list_bg_PS2_.dbt");
     list->view.bg = res;
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(DcChars_GetCursor(&list->chars), 0), list->faceFile, 0x20000);
+    }
+#else
     File_LoadSync(DcChars_GetCursor(&list->chars) + DCLIST_FACE_FILE, list->faceFile, DCLIST_FACE_SIZE);
+#endif
     Sprite_Unpack(list->faceFile, list->faceRes, NULL);
     DCLIST_RES(19, DCLIST_HOST "dc_compane_PS2_.dbt");
     list->view.tex0[0] = MTEX(res, 0);

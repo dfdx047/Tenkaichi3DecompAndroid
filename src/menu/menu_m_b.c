@@ -171,7 +171,14 @@ void UbTeamSel_UpdateFaceLoad(void) {
             gUbTeamSel->sel->flags |= UBTEAM_SEL_FACE_READY;
             gUbTeamSel->loadState = UBSEL_LOAD_IDLE;
         } else {
+#ifdef DRAGONRAGE_BTBR
+            {
+                extern int Btbr_PortraitFile(int chara, int costume);
+                File_Request(Btbr_PortraitFile(gUbTeamSel->sel->chara, 0), gUbTeamSel->faceFile, 0x20000);
+            }
+#else
             File_Request(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
+#endif
             gUbTeamSel->loadState = UBSEL_LOAD_READ;
         }
         break;
@@ -398,8 +405,13 @@ void UbTeamSel_Init(s32 section) {
             gUbTeamSel->rows++;
         }
     }
+#ifdef DRAGONRAGE_BTBR
+    gUbTeamSel->faceFile = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gUbTeamSel->faceRes = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gUbTeamSel->faceFile = Heap_Alloc(0x16800, 0x40, 0, 2);
     gUbTeamSel->faceRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gUbTeamSel->sel = &gUbTeamSel->state;
     gUbTeamSel->sel->team = UB_PROG->team;
     gUbTeamSel->loadState = UBSEL_LOAD_IDLE;
@@ -421,7 +433,14 @@ void UbTeamSel_Init(s32 section) {
         gUbTeamSel->blink[i] = Rand_Range(0x20);
     }
     gUbTeamSel->voiceLine = -1;
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(gUbTeamSel->sel->chara, 0), gUbTeamSel->faceFile, 0x20000);
+    }
+#else
     File_LoadSync(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
+#endif
     Sprite_Unpack(gUbTeamSel->faceFile, gUbTeamSel->faceRes, NULL);
     res = gUbTeamSel->faceRes;
     Res_RelocateOffsets(&res, res, res);

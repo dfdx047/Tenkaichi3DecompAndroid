@@ -458,17 +458,17 @@ BTBR_API int Btbr_MusicFile(int rawBgmId) {
 }
 
 /*
- * Remaps legacy BT3 PZS3US1 file IDs (portraits, voices, scene/ultimate/dragon objects,
+ * Remaps legacy BT3 PZS3US1 file IDs (voices, scene/ultimate/dragon objects,
  * and out-of-range legacy character file IDs) into Beta 5 PAK3BR1/3/4 IDs.
  * Verified against BOOT/DBSP.BIN @ 0x003C02BC (-0x622) and PAK3BR1[1785..1843] (0x06FA..0x0734).
+ *
+ * NOTE: Do NOT intercept 0x2F9..0x398 here! In Beta 5, PAK3BR1[0x2D9..0x32B] holds the 83
+ * Story Mode episode images (0x2FA..0x32B are Sagas 4..7 including Dragon Ball Super).
+ * All character portrait callers in libbtbr.so call Btbr_PortraitFile() directly.
  */
 static int btbr_remap_id(int id) {
     if (id >= BTBR_PT3_BASE_ID) {
         return id;
-    }
-    if (id >= 0x2F9 && id < 0x399) {
-        /* Legacy BT3 character portrait ID -> PAK3BR3 portrait slot */
-        return Btbr_PortraitFile(id - 0x2F9, 0);
     }
     if (id >= 0x735 && id < 0xBDA) {
         /* Legacy BT3 character model/anim/combat ID beyond PAK3BR1 end (0x0734) */

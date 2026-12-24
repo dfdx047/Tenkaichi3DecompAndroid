@@ -397,12 +397,18 @@ s32 BtlScript_IsTriggered(s32 trigger, s32 range) {
 
 /* Returns the id of the streamed voice file of a line: 300 lines per story, two language sets. */
 s32 BtlScript_GetVoiceFile(s32 line) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact SLBR_220.78 @ 0x0025969C..0x002596A4: Beta 5 uses a single PT-BR story voice table
+       at 0x0D48 (83 stories * 300 lines = 24,900 slots in PAK3BR2[0..24899]). */
+    return 0xD48 + BtlScript_GetStory() * 300 + line;
+#else
     s32 base = DISC_RESOURCE(0xD48, 0x20000);
 
     if (gSaveData->flags & SAVE_FLAG_VOICE) {
         base = DISC_RESOURCE(0x47E0, 0x23A98);
     }
     return base + BtlScript_GetStory() * DISC_RESOURCE(300, 200) + line;
+#endif
 }
 
 /* Registers "say this line when the trigger fires"; once = the line is switched off after it was said. */

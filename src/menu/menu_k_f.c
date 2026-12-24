@@ -809,8 +809,16 @@ void Bracket_UpdateImages(LBracket *b) {
         chara[0] = b->entrant[b->match_[b->match].ent[0]].chara;
         chara[1] = b->entrant[b->match_[b->match].ent[1]].chara;
         File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(chara[0], 0), b->imageFile[0], 0x20000);
+            File_Request(Btbr_PortraitFile(chara[1], 0), b->imageFile[1], 0x20000);
+        }
+#else
         File_Request(chara[0] + BRACKET_FACE_FILE, b->imageFile[0], 0x16800);
         File_Request(chara[1] + BRACKET_FACE_FILE, b->imageFile[1], 0x16800);
+#endif
         b->loadState = LBRK_LOAD_READ;
         break;
     case LBRK_LOAD_READ:
@@ -842,8 +850,16 @@ void Bracket_LoadImages(LBracket *b) {
     memset(p, 0, 8);
     chara[0] = b->entrant[b->match_[b->match].ent[0]].chara;
     chara[1] = b->entrant[b->match_[b->match].ent[1]].chara;
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(chara[0], 0), b->imageFile[0], 0x20000);
+        File_LoadSync(Btbr_PortraitFile(chara[1], 0), b->imageFile[1], 0x20000);
+    }
+#else
     File_LoadSync(chara[0] + BRACKET_FACE_FILE, b->imageFile[0], 0x16800);
     File_LoadSync(chara[1] + BRACKET_FACE_FILE, b->imageFile[1], 0x16800);
+#endif
     Sprite_Unpack(b->imageFile[0], b->imageRes[0], NULL);
     Sprite_Unpack(b->imageFile[1], b->imageRes[1], NULL);
     res = b->imageRes[0];

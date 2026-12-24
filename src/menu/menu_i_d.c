@@ -191,7 +191,12 @@ void EntrySel_UpdateImage(void) {
         break;
     case ESEL_LOAD_REQUEST:
         File_CancelRequests();
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(gEntrySel->sel->image, 0), gEntrySel->imageFile, 0x20000);
+        }
+#elif defined(PORT)
         {
             s32 sk = gEntrySel->sel->step == PORT_ES_ZW ? sEsZwHover : sEsZwPick;
             s32 file = PortGame_IsBT4() ? gEntrySel->sel->image + 0x71C
@@ -430,8 +435,13 @@ void EntrySel_Init(s32 section) {
             gEntrySel->rows++;
         }
     }
+#ifdef DRAGONRAGE_BTBR
+    gEntrySel->imageFile = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gEntrySel->imageRes = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gEntrySel->imageFile = Heap_Alloc(0x16800, 0x40, 0, 2);
     gEntrySel->imageRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gEntrySel->sel = &gEntrySel->state;
     gEntrySel->sel->entry[0] = TOUR_PROG->lastEntry;
     gEntrySel->loadState = ESEL_LOAD_SHOWN;
@@ -454,7 +464,11 @@ void EntrySel_Init(s32 section) {
 
             while (1) {
                 n = Rand_Range(gEntrySel->gridCount);
+#ifdef DRAGONRAGE_BTBR
+                if (PortGame_IsCharacter(gEntrySel->grid[n].id)) {
+#else
                 if (gEntrySel->grid[n].id <= 0xA0) {
+#endif
                     gEntrySel->sel->entry[i].col = n % cols;
                     gEntrySel->sel->entry[i].row = n / cols;
                     gEntrySel->sel->entry[i].custom = Rand_Range(4);
@@ -474,7 +488,14 @@ void EntrySel_Init(s32 section) {
     for (i = 0; i < 2; i++) {
         gEntrySel->blink[i] = Rand_Range(0x20);
     }
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(gEntrySel->sel->image, 0), gEntrySel->imageFile, 0x20000);
+    }
+#else
     File_LoadSync(gEntrySel->sel->image + DISC_RESOURCE(0x2F9, 0x71C), gEntrySel->imageFile, 0x16800);
+#endif
     Sprite_Unpack(gEntrySel->imageFile, gEntrySel->imageRes, NULL);
     res = gEntrySel->imageRes;
     Res_RelocateOffsets(&res, res, res);

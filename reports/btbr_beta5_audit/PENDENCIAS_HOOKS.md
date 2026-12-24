@@ -18,6 +18,8 @@ Base auditada: `SLBR_220.78` (vs `SLUS_216.78`) + `BOOT/DBSP.BIN` (vs `BIN/DBZP.
 | 88 BGMs ADX em `PAK3BR1` (`1543..1623` + `973..979`) | `0x003BF298`, `0x003C1384` | ✅ Portado (`Btbr_MusicFile`) |
 | Dublagem PT-BR (`PAK3BR1[1624..1784]` + `PAK3BR4[+42]`) e dados de membro (`PAK3BR4[+40/+41]`) | `0x003C02BC`, `0x003C0324` | ✅ Portado (`Btbr_VoiceBankFile`, `Btbr_MemberFile`) |
 | Grades expandidas de seleção (`ChrGrid` 253 slots, `StgGrid` 76 estágios, `ChrTbl_WrapCostume`, `ChrTbl_IsRelated`) | `0x003C03A0..0x003C0B50` | ✅ Portado (`view_a_e.c`, `view_b_b.c`, `view_b_c.c`, `menu_c_e.c`, `menu_e_b.c`) |
+| Scripts, textos, lip-sync, imagens e vozes PT-BR dos 83 episódios do Modo História (incl. 16 episódios de Dragon Ball Super) + `GetWin_Setup` | `0x001280D8` (`0x1E0`), `0x0025AA6C` (`0x233`), `0x0025AAC0` (`0x286`), `0x0025969C` (`0xD48`), `0x00265E68` (`0xCC32`), `0x0025CDC8`, `DBSP.BIN @ 0x00338F58` (`0x2D9..0x31C`) | ✅ Portado (`battle_load.c`, `btl_script.c`, `btl_script_cmd.c`, `view_a.c`, `menu_a_d.c`, `menu_b_c.c`, `menu_c_c.c`, `plat_game.c`) |
+| Retratos HD (buffers `0x20000`/`0x28000` > `0x18704`) e remoção do conflito `0x2F9..0x398` em todos os 13 menus + ícones `PAK3BR4` na grade customizada | `DBSP.BIN` (`ori 0x6800 -> 0x8704`, `Btbr_PortraitFile`) | ✅ Portado (`btbr_patches.c`, `menu_c_e.c`, `menu_e_b.c`, `menu_h_b.c`, `menu_i_d.c`, `menu_k_b.c`, `menu_k_f.c`, `menu_l_b.c`, `menu_m_b.c`, `menu_n_c.c`, `menu_q_b.c`, `menu_u_g.c`, `menu_v_b.c`, `menu_y_b.c`, `menu_z_d.c`, `port_charsel.c`, `port_zw_bar.inc`) |
 
 ---
 
@@ -39,7 +41,7 @@ Estes *code caves* ficam nos segmentos extras `0x000D0000..0x000FFFE0` e `0x0040
 | `0x000E06B0..0x000E3000` / `0x000FAA00` | `Shen_DrawList`, `Shen_BuildList`, `ShenScene_StepSeq/Load/Update` | Super Shenlong e desejos adicionais | Baixa (modos extras) |
 | `0x000E6048..0x000E9040` | `Load_BuildSprites`, `Load_UpdateScreen`, `Load_DrawScreen` | Minigames de tela de loading / telas customizadas | Baixa |
 | `0x000EA000..0x000EB1F0` | `McCard_WriteSave`, `McCardFile_SetNames`, `McFlow_SetupRequest` | Nome/slot customizado de save no Memory Card PS2 (no DragonRage já isolado em `btbr/saves/`) | Não necessário (já isolado) |
-| `0x000FE6DC..0x000FF7E4` | `BtlScriptCmd_PlaceChar/MoveChar/Talk`, `BtlLoad_StepInitial` (`Gsc_StepTask`) | Scripts `.gsc` de cenário/eventos do Modo História (`BTL_FILE_SCRIPT` realocado na Beta 5). O menu de sagas (`Hist_Main` / Saga Saiyajin) abre normalmente, mas iniciar batalha de História exige portar o remapeamento de IDs `.gsc` da Beta 5 (Modo Duelo, Batalha Única, Batalha em Equipe, Sim Dragon e Demo funcionam 100%). | Alta (Modo História) |
+| `0x000FE6DC..0x000FF7E4` | `BtlScriptCmd_PlaceChar/MoveChar/Talk` | Hook opcional de "3º ator em cutscene" (só ativa quando flag em `0x000FFECC != 0`; o Modo História completo e seus 83 episódios já funcionam 100% com o remapeamento portado acima). | Baixa (extra cutscene) |
 
 ---
 

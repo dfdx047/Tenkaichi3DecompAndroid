@@ -71,7 +71,14 @@ void SoloSel_UpdateImage(void) {
         break;
     case SOLOSEL_LOAD_REQUEST:
         File_CancelRequests();
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern int Btbr_PortraitFile(int chara, int costume);
+            File_Request(Btbr_PortraitFile(gSoloSel->sel->image, 0), gSoloSel->imageFile, 0x20000);
+        }
+#else
         File_Request(gSoloSel->sel->image + DISC_RESOURCE(0x2F9, 0x71C), gSoloSel->imageFile, 0x16800);
+#endif
         gSoloSel->loadState = SOLOSEL_LOAD_READ;
         break;
     case SOLOSEL_LOAD_READ:
@@ -238,8 +245,13 @@ void SoloSel_Init(s32 section) {
             gSoloSel->rows++;
         }
     }
+#ifdef DRAGONRAGE_BTBR
+    gSoloSel->imageFile = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gSoloSel->imageRes = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gSoloSel->imageFile = Heap_Alloc(0x16800, 0x40, 0, 2);
     gSoloSel->imageRes = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gSoloSel->sel = &gSoloSel->state;
     gSoloSel->sel->entry = SOLO_PROG->lastEntry;
     gSoloSel->loadState = SOLOSEL_LOAD_SHOWN;
@@ -254,7 +266,14 @@ void SoloSel_Init(s32 section) {
         gSoloSel->blink[i] = Rand_Range(0x20);
     }
     gSoloSel->voiceLine = -1;
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        File_LoadSync(Btbr_PortraitFile(gSoloSel->sel->image, 0), gSoloSel->imageFile, 0x20000);
+    }
+#else
     File_LoadSync(gSoloSel->sel->image + DISC_RESOURCE(0x2F9, 0x71C), gSoloSel->imageFile, 0x16800);
+#endif
     Sprite_Unpack(gSoloSel->imageFile, gSoloSel->imageRes, NULL);
     res = gSoloSel->imageRes;
     Res_RelocateOffsets(&res, res, res);

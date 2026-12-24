@@ -85,7 +85,15 @@ static void load_stage(s32 id) {
 static void load_face(s32 id) {
     void *file;if(id==faceId)return;
     sceGsSyncPath(0,0);if(faceData)Heap_Free(faceData);faceData=NULL;facePic=NULL;faceId=id;
-    file=File_LoadSync(TS_FACE_FILE+id,NULL,0);if(!file)return;
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_PortraitFile(int chara, int costume);
+        file = File_LoadSync(Btbr_PortraitFile(id, 0), NULL, 0);
+    }
+#else
+    file=File_LoadSync(TS_FACE_FILE+id,NULL,0);
+#endif
+    if(!file)return;
     faceData=Sprite_Unpack(file,NULL,NULL);Heap_Free(file);
     facePic=(MTexRes *)faceData;Res_RelocateOffsets(&facePic,facePic,facePic);
 }

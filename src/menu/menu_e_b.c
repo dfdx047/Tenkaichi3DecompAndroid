@@ -1369,7 +1369,14 @@ static void TeamSel_PortStageFrame(void) {
                 if (chara < 0) {
                     continue;
                 }
+#ifdef DRAGONRAGE_BTBR
+                {
+                    extern int Btbr_PortraitFile(int chara, int costume);
+                    s.team[k][m].file = chara >= TS_RANDOM ? -1 : Btbr_PortraitFile(chara, 0);
+                }
+#else
                 s.team[k][m].file = chara >= TS_RANDOM ? -1 : sk >= 0 ? Port_SkinFile(chara, code, 10, 0) : chara + TS_FACE_FILE;
+#endif
                 PortCharSel_Name(s.team[k][m].name, sizeof(s.team[k][m].name), gTeamSel->nameText, chara, code, k);
                 m++;
             }

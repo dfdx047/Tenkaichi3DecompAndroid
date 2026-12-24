@@ -91,16 +91,28 @@ void HistOutro_Init(s32 section) {
         OUTRO_SETUP(5, 0x83DB, 10, 5);
         break;
     case 4:
+#ifdef DRAGONRAGE_BTBR
+        OUTRO_SETUP(20, 0x8484, 9, 1);
+#else
         OUTRO_SETUP(16, 0x8484, 9, 8);
+#endif
         break;
     case 5:
         OUTRO_SETUP(5, 0x8440, 10, 6);
         break;
     case 6:
+#ifdef DRAGONRAGE_BTBR
+        OUTRO_SETUP(4, 0x8402, 6, 1);
+#else
         OUTRO_SETUP(4, 0x8402, 6, 8);
+#endif
         break;
     case 7:
+#ifdef DRAGONRAGE_BTBR
+        OUTRO_SETUP(16, 0x84A8, 0, 8);
+#else
         OUTRO_SETUP(4, 0x8466, 8, 8);
+#endif
         break;
     }
     gHistOutro->file = File_LoadSync(gProgress->baseFile + gProgress->subMenu + 0x10, NULL, 0);

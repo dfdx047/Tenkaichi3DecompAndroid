@@ -433,9 +433,15 @@ static void Cs_Tex(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, s32 u0, s32 v0,
 
 /* A roster chip: the disc's chips hold their picture in 48 x 41 of their 64 x 64 (x 8..55, y 11..51). */
 static void Cs_ChipAlpha(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey, s32 alpha) {
+#ifdef DRAGONRAGE_BTBR
+    if (id < 0 || sV.chipPack == NULL || (u32)(id + 1) >= *(u32 *)sV.chipPack) {
+        return;
+    }
+#else
     if (id < 0 || id >= 0xA5) { /* (MCHR_ZW, menu/menu_d.h, and past it) */
         return;
     }
+#endif
     Cs_Tex((MTexRes *)MPACK_AT(sV.chipPack, id + 1), x0, y0, x1, y1, 8, 11, 56, 52, grey, alpha);
 }
 

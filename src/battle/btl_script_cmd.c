@@ -459,6 +459,10 @@ s32 BtlScriptCmd_LoadText(u32 phase, void *taskWork) {
     if (phase == GSC_PHASE_BEGIN || phase == GSC_PHASE_BEGIN_ABORT) {
         s32 base;
 
+#ifdef DRAGONRAGE_BTBR
+        /* Exact SLBR_220.78 @ 0x0025AA6C..0x0025AA78: 83 PT-BR story text files in PAK3BR1[0x233..0x285]. */
+        base = 0x233;
+#else
         base = -1;
         switch (gProgress->unk0) {
         case 0:
@@ -468,6 +472,7 @@ s32 BtlScriptCmd_LoadText(u32 phase, void *taskWork) {
             base = DISC_RESOURCE(0x263, 0x26F);
             break;
         }
+#endif
         BtlScript_RequestTextFile(base + BtlScript_GetStory());
     }
     return 1;
@@ -478,11 +483,16 @@ s32 BtlScriptCmd_LoadFile8(u32 phase, void *taskWork) {
     if (phase == GSC_PHASE_BEGIN || phase == GSC_PHASE_BEGIN_ABORT) {
         s32 base;
 
+#ifdef DRAGONRAGE_BTBR
+        /* Exact SLBR_220.78 @ 0x0025AAC0..0x0025AAD4: 83 story lip-sync files in PAK3BR1[0x286..0x2D8]. */
+        base = 0x286;
+#else
         if (gSaveData->flags & SAVE_FLAG_VOICE) {
             base = DISC_RESOURCE(0x2C7, 0x34E);
         } else {
             base = DISC_RESOURCE(0x295, 0x2DE);
         }
+#endif
         BtlScript_RequestFile8(base + BtlScript_GetStory());
     }
     return 1;

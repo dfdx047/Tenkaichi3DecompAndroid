@@ -23,6 +23,18 @@ extern void TextBox_AttachLine(MFlash *flash, MFlashRef *ref, s32 x, s32 y, s32 
 /* Index of an item's first line in a text shared by the sub menus: items are numbered through all of them, and
    lines 20..23 are rotated by one. */
 s32 ModeMenu_GetLine(s32 menu, s32 item) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact BOOT/DBSP.BIN @ 0x003B1990 & 0x00338718..0x00338774 (83 slots, rotation removed). */
+    s32 count[8] = { 6, 8, 9, 10, 16, 10, 8, 16 };
+    s32 line = 0;
+    s32 i;
+
+    for (i = 0; i < menu; i++) {
+        line += count[i];
+    }
+    line += item;
+    return line;
+#else
     s32 count[8] = { 3, 4, 7, 5, 16, 5, 4, 4 };
     s32 line = 0;
     s32 i;
@@ -46,6 +58,7 @@ s32 ModeMenu_GetLine(s32 menu, s32 item) {
         break;
     }
     return line;
+#endif
 }
 
 /* One step of the background loader of the current item's large picture. */
@@ -198,6 +211,34 @@ void ModeMenu_Init(s32 section) {
     gModeMenu->text = MPACK_AT(gModeMenu->res, 6);
 
     switch (gProgress->subMenu) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact BOOT/DBSP.BIN @ 0x00338F38..0x00339038: Story episode images relocated to PAK3BR1[0x2D9..0x32B],
+       Saga 4 expanded to 20 slots, Saga 7 (Dragon Ball Super) expanded to 16 episodes (voice 0x84A8). */
+    case 0:
+        MD_SETUP(3, 0x8537, 0x13, 0x2D9);
+        break;
+    case 1:
+        MD_SETUP(4, 0x8423, 0xC, 0x2DF);
+        break;
+    case 2:
+        MD_SETUP(7, 0x83B4, 0x12, 0x2E7);
+        break;
+    case 3:
+        MD_SETUP(5, 0x83DB, 0x15, 0x2F0);
+        break;
+    case 4:
+        MD_SETUP(20, 0x8484, 0x13, 0x2FA);
+        break;
+    case 5:
+        MD_SETUP(5, 0x8440, 0x14, 0x30A);
+        break;
+    case 6:
+        MD_SETUP(4, 0x8402, 0x10, 0x314);
+        break;
+    case 7:
+        MD_SETUP(16, 0x84A8, 0xE, 0x31C);
+        break;
+#else
     case 0:
         MD_SETUP(3, 0x8537, 0x13, 0x3CE);
         break;
@@ -222,6 +263,7 @@ void ModeMenu_Init(s32 section) {
     case 7:
         MD_SETUP(4, 0x8466, 0xE, 0x3FA);
         break;
+#endif
     }
 
     for (i = 0; i < gModeMenu->itemMax; i++) {

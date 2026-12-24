@@ -1,3 +1,22 @@
+# Dragon Rage 1.2.3
+
+**Hotfix para DBSBT: Versão Brasileira (Beta 5 — MaxBound Studios): corrección definitiva del cierre en el Modo Historia (los 83 episodios incluida la Saga Dragon Ball Super), auditoría completa de direccionamiento de archivos de Beta 5, buffers de retratos HD en todos los menús e iconos completos en la selección.**
+Se instala directamente encima de **1.2.2**, **1.2.1**, **1.2.0** y anteriores sin desinstalar: se conservan todas las partidas guardadas, ajustes, controles, mods, packs de texturas HD y juegos importados.
+
+## Correcciones — DBSBT: Versão Brasileira (Beta 5 — `libbtbr.so`)
+- **Modo Historia Dragon Ball 100 % funcional (cero cierres)**:
+  - Corregido el direccionamiento de los **83 espacios de episodios** de Beta 5 (incluidos los **16 nuevos episodios de Dragon Ball Super** en la Saga 7), portando los desplazamientos exactos de `SLBR_220.78` y `BOOT/DBSP.BIN`: scripts `.gsc` (`0x1E0..0x232`), textos/subtítulos (`0x233..0x285`), sincronización labial (`0x286..0x2D8`), imágenes grandes de episodios (`0x2D9..0x32B`) y voces (`0x0D48`).
+  - Actualizados los conteos por saga (`{6, 8, 9, 10, 16, 10, 8, 16}`), escenas finales (`HistOutro`), reparto de recompensas (`HistResult`) y ventanas de desbloqueo (`GetWin_Setup`), con validación de límites en `charaBits`/`stageBits` del guardado.
+- **Eliminación de colisión de IDs y buffers de retratos HD corregidos en todos los menús**:
+  - Eliminada la intercepción genérica `0x2F9..0x398` en `btbr_patches.c` que chocaba con las imágenes de las Sagas 4–7 (`0x2FA..0x32B`).
+  - Los 13 menús de retratos (Duelo, Equipo, Torneos, Supervivencia, Batalla Definitiva, Sim Dragon, Evolución Z, Centro de Datos, Referencia de Personajes y Barra de Selección) llaman ahora directamente a `Btbr_PortraitFile()` con buffers ampliados (`0x20000`/`0x28000`) para retratos HD de hasta `0x18000` bytes.
+- **Voces PT-BR e iconos completos del plantel extra (`PAK3BR4`)**:
+  - `PortGame_VoiceLine` fuerza el banco doblado (`0xCC32`, evitando los espacios japoneses vacíos en `0x8D4E`) con límites seguros en `PAK3BR2`.
+  - Habilitados los iconos pequeños de los 74 personajes extra de `PAK3BR4` en la selección personalizada (`port_charsel.c`) y el menú de Repeticiones (`menu_za_d.c`).
+- **Cero regresiones en BT3, BT4 Online y BT2**: todos los cambios permanecen aislados bajo `#ifdef DRAGONRAGE_BTBR`.
+
+---
+
 # Dragon Rage 1.2.2
 
 **Nuevo 4.º espacio oficial: _Dragon Ball Super: Budokai Tenkaichi — Versão Brasileira (Beta 5 — MaxBound Studios)_, decodificador MPEG-2 completo (P-frames), corrección de drivers Mesa Turnip (Adreno 610–830 / Android 15+), 30 FPS estables en Adreno 610 y mejoras clave en controles táctiles.**

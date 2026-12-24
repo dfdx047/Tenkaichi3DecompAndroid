@@ -42,10 +42,17 @@ void Bracket_Init(void) {
     ChrGrid_Build(&gBracket->gridOutCount, gBracket->gridBuf, &gBracket->gridCount, gBracket->grid, NULL, NULL);
     gBracket->gridCount = gBracket->gridOutCount;
     gBracket->grid = gBracket->gridBuf;
+#ifdef DRAGONRAGE_BTBR
+    gBracket->imageFile[0] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gBracket->imageFile[1] = Heap_Alloc(0x20000, 0x40, 0, 2);
+    gBracket->imageRes[0] = Heap_Alloc(0x28000, 0x20, 0, 2);
+    gBracket->imageRes[1] = Heap_Alloc(0x28000, 0x20, 0, 2);
+#else
     gBracket->imageFile[0] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gBracket->imageFile[1] = Heap_Alloc(0x16800, 0x40, 0, 2);
     gBracket->imageRes[0] = Heap_Alloc(0x20800, 0x20, 0, 2);
     gBracket->imageRes[1] = Heap_Alloc(0x20800, 0x20, 0, 2);
+#endif
     gBracket->ents = TOUR_PROG2->ents;
     if (!(gProgress->flags & MPROG_TOUR_RUNNING)) {
         /* a new tournament */
