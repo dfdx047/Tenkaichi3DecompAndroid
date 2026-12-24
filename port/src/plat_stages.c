@@ -297,6 +297,11 @@ int Port_StageBufSize(void) {
     if (size < PORT_STAGE_BUF_GAME) {
         size = PORT_STAGE_BUF_GAME;
     }
+#ifdef DRAGONRAGE_BTBR
+    if (size < 0x1000000) {
+        size = 0x1000000; /* 16 MB via Port_GameBigAlloc (largest Beta 5 map is 7.65 MB) */
+    }
+#endif
     if (size > PORT_STAGE_BUF_MAX) {
         size = PORT_STAGE_BUF_MAX;
     }
@@ -307,6 +312,14 @@ int Port_StageBufSize(void) {
    would overrun the buffer and corrupt the game's heap, which showed as a crash seconds later). */
 int Port_StageFits(const char *rel, long size) {
     int index = -1;
+#ifdef DRAGONRAGE_BTBR
+    if (strncmp(rel, "pak3br1/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1) {
+        if ((index >= 368 && index <= 442) || (index >= 995 && index <= 1009) || (index >= 1422 && index <= 1483)) {
+            return size <= Port_StageBufSize();
+        }
+        return 1;
+    }
+#endif
     if (strncmp(rel, "pzs3us2/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1 && index >= PORT_STAGE_FILE_INDEX) {
         return size <= Port_StageBufSize(); /* an added stage */
     }

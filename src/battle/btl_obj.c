@@ -482,7 +482,9 @@ void BtlObj_Setup(BtlObj *obj, s32 type, BtlResSlot *res, s32 id, s32 active) {
     BtlObjMdl_Create(type, obj, res);
     obj->active = active;
     obj->id = id;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    obj->chara = PortGame_ModelCharacter(res->file[0].id);
+#elif defined(PORT)
     obj->chara = PortGame_IsBT4() ? PortGame_ModelCharacter(res->file[0].id) : Port_CharaOfFile(res->file[0].id);
     /* Z Warriors: the transformations set for a new fighter go into the parameter block (object + 0x91C) */
     if (!PortGame_IsBT4()) {
@@ -626,7 +628,15 @@ s32 BtlObj_PortModel(s32 chara, s32 model) {
 /* Requests a character's model and its two animation files; returns the resource slot number. */
 s32 BtlObj_RequestCharaModel(s32 side, s32 chara, s32 costume, s32 variant) {
     s32 model;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_ModelFile(int chara, int costume, int damaged);
+        extern int Btbr_AnimationFile(int chara, int costume);
+        extern int Btbr_CombatFile(int chara, int costume);
+        model = Btbr_ModelFile(chara, costume, variant != 0);
+        return BtlRes_Request(1, model, Btbr_AnimationFile(chara, costume), Btbr_CombatFile(chara, costume));
+    }
+#elif defined(PORT)
     { extern void Port_ModelRequestTrace(s32,s32,s32,s32,s32);
       Port_ModelRequestTrace(side,-1,chara,costume,variant); }
     {

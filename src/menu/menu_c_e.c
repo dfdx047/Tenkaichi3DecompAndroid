@@ -23,8 +23,13 @@ extern int PortCharSel_UsesNew(void); /* menu/port_charsel.c */
 /* include/battle/view_a.h holds these, but pulling it in clashes with menu_d.h (MsgWin_Init); the values are
    fixed, so they are repeated here for the stage list of the PC build. */
 #define STGGRID_COLS 6
+#ifdef DRAGONRAGE_BTBR
+#define STGGRID_ID_LOCKED 0x24
+#define STGGRID_ID_EMPTY 0x25
+#else
 #define STGGRID_ID_LOCKED (PortGame_IsBT4() ? 0xFE : 0x3E)
 #define STGGRID_ID_EMPTY (PortGame_IsBT4() ? 0xFF : 0x3F)
+#endif
 static s32 sPortStagesAdded; /* this stage select shows stages from outside the disc */
 static s32 sPortSongsAdded;  /* ... and its music list songs from outside the disc */
 static s32 sPortSongNameHidden, sPortStageNameHidden;
@@ -2733,7 +2738,14 @@ s32 CharSel_Run(s32 section) {
         s32 flag[2] = { 1, 1 };
         s32 mode;
 
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        if (gCharSel->stage->stage == CHARSEL_STAGE_RANDOM) {
+            extern int Btbr_StageSelectable(int id);
+            do {
+                gCharSel->stage->stage = gCharSel->stageIds[Rand_Range(gCharSel->stageCount)];
+            } while (gCharSel->stage->stage == CHARSEL_STAGE_RANDOM || !Btbr_StageSelectable(gCharSel->stage->stage));
+        }
+#elif defined(PORT)
         /* PC build: "random" also draws the stages added from outside the disc. The game's own draw leaves out the
            list's last entry (its "random") and anything numbered from "random" up, which is every added stage; with
            stages added the whole list is drawn from, and only "random" itself and the locked / empty markers are

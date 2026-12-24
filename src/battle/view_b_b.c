@@ -20,6 +20,12 @@ extern void *memset(void *dst, s32 c, u32 n);
 s32 ChrTbl_WrapCostume(s32 chara, s32 *costume) {
     ChrTblFile *file = CHRTBL_FILE;
     ChrTblEntry *table = (ChrTblEntry *)CHRTBL_SECTION(file, charaOffset);
+#ifdef DRAGONRAGE_BTBR
+    if (chara < 0 || chara >= 253) {
+        if (costume != NULL) *costume = 0;
+        return 1;
+    }
+#endif
 
     if (costume != NULL && !(*costume < table[chara].costumes)) {
         *costume = 0;

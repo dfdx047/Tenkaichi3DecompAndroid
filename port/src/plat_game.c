@@ -1,5 +1,8 @@
 /* Native BT4 B14 REV2 resource profile. No game assets are embedded here. */
 #include "plat_game.h"
+#ifdef DRAGONRAGE_BTBR
+#include "btbr_patches.h"
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,21 +100,43 @@ int PortGame_IsBT4(void) { init(); return bt4; }
 int PortGame_Region(void) { init(); return region; }
 const char *PortGame_DefaultLanguage(void) { init(); return spanish?"es":"en"; }
 int PortGame_VolumeCount(int volume) {
+#ifdef DRAGONRAGE_BTBR
+    static const int btbrCounts[] = {1, 1844, 65201, 6450, 3960};
+    return (volume >= 0 && volume < 5) ? btbrCounts[volume] : 0;
+#endif
     static const int bt3Counts[]={1,3399,65201};
     static const int bt4Counts[]={50503,3400,32775,30000};
     init();
     if(volume<0 || volume>=(bt4?4:3))return 0;
     return bt4?bt4Counts[volume]-(spanish && volume==2):bt3Counts[volume];
 }
-int PortGame_CharacterCount(void) { return PortGame_IsBT4() ? 250 : 161; }
+int PortGame_CharacterCount(void) {
+#ifdef DRAGONRAGE_BTBR
+    return BTBR_TARGET_MAX_CHARS;
+#endif
+    return PortGame_IsBT4() ? 250 : 161;
+}
 int PortGame_IsCharacter(int c) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_IsCharacter(c);
+#endif
     return PortGame_IsBT4() ? c>=0 && c<250 && (c<161 || c>164) && costumes[c]!=0 : c>=0 && c<161;
 }
-int PortGame_StageCount(void) { return PortGame_IsBT4()?99:36; }
+int PortGame_StageCount(void) {
+#ifdef DRAGONRAGE_BTBR
+    return BTBR_TARGET_MAX_STAGES;
+#endif
+    return PortGame_IsBT4()?99:36;
+}
 const char *PortGame_CharacterName(int c) {
     return PortGame_IsBT4() && c>=0 && c<250 && names[c][0]?names[c]:NULL;
 }
-int PortGame_MusicFile(int track) { return (PortGame_IsBT4()?2070:0x10B16)+track; }
+int PortGame_MusicFile(int track) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_MusicFile(0x10B16 + track);
+#endif
+    return (PortGame_IsBT4()?2070:0x10B16)+track;
+}
 int PortGame_StreamFile(int id) {
     if(!PortGame_IsBT4()) return id;
     if(id>=0x10BC7 && id<=0x10BCA) return 0x14E + id - 0x10BC7;
@@ -119,6 +144,9 @@ int PortGame_StreamFile(int id) {
     return id;
 }
 int PortGame_Costumes(int c) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_Costumes(c);
+#endif
     if(PortGame_IsBT4())return c>=0 && c<250 ? costumes[c] : 0;
     if(c>=0 && c<161) {
         static int loaded;
@@ -140,6 +168,9 @@ int PortGame_Costumes(int c) {
     return 0;
 }
 int PortGame_Model(int c, int outfit, int damaged) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_ModelFile(c, outfit, damaged);
+#endif
     if (!PortGame_IsBT4()) return 1424+c*10+outfit+(damaged?4:0);
     if (c<0 || c>=250 || !costumes[c] || outfit<0 || outfit>=costumes[c]) {
         fprintf(stderr,"native disc: model request fighter=%d costume=%d damaged=%d\n",c,outfit,damaged);
@@ -165,6 +196,9 @@ static int damaged_available(int c,int outfit) {
 }
 int PortGame_ModelCharacter(int id) {
     int i;
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_ModelCharacter(id);
+#endif
     if (!PortGame_IsBT4()) return (id-1424)/10;
     for (i=0; i<250; ++i) if (id>=models[i] && id<models[i+1]) return i;
     return -1;
@@ -181,8 +215,18 @@ void PortGame_RepairModelBody(void *body,int size,int model) {
     for(i=0;i<0x314/4;i++)words[i]-=0x1e450u;
     words[0x314/4]=words[0x2b4/4]^0x80000000u;
 }
-int PortGame_Animation(int c) { return PortGame_IsBT4()?5150+c:1432+c*10; }
-int PortGame_Combat(int c) { return PortGame_IsBT4()?5400+c:1433+c*10; }
+int PortGame_Animation(int c) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_AnimationFile(c, 0);
+#endif
+    return PortGame_IsBT4()?5150+c:1432+c*10;
+}
+int PortGame_Combat(int c) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_CombatFile(c, 0);
+#endif
+    return PortGame_IsBT4()?5400+c:1433+c*10;
+}
 static int voice_bank_available(int c,int jp) {
     if(!voiceBanks[jp][c]) {
         unsigned char header[20];char path[128];FILE *f;long size;unsigned i,prev;
@@ -205,6 +249,9 @@ static int voice_bank_available(int c,int jp) {
     return voiceBanks[jp][c]>0;
 }
 int PortGame_Voice(int c,int jp) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_VoiceBankFile(c, jp);
+#endif
     if(!PortGame_IsBT4()) return c+(jp?3195:3034);
     if(c<0 || c>=250) fail("Invalid BT4 voice character.");
     jp=jp!=0;
@@ -219,12 +266,23 @@ int PortGame_Voice(int c,int jp) {
 int PortGame_VoiceLine(int c,int line,int jp) {
     return (PortGame_IsBT4()?(jp?0x16E6A:0x10CC2):(jp?0xCC32:0x8D4E))+100*c+line;
 }
-int PortGame_Member(int c,int side) { return (PortGame_IsBT4()?0xD48:8)+c*2+side; }
+int PortGame_Member(int c,int side) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_MemberFile(c, side);
+#endif
+    return (PortGame_IsBT4()?0xD48:8)+c*2+side;
+}
 int PortGame_Partition(int id) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_Partition(id);
+#endif
     if (PortGame_IsBT4()) return id>=0x20000?3:id>=0x10CC0?0:id>=0xD48?2:id>0?1:0;
     return id<=0?0:id<0xD48?1:2;
 }
 int PortGame_FileIndex(int id) {
+#ifdef DRAGONRAGE_BTBR
+    return Btbr_FileIndex(id);
+#endif
     if (PortGame_IsBT4()) return id>=0x20000?id-0x20000:id>=0x10CC0?id-0x10CC0:id>=0xD48?id-0xD48:id>0?id-1:id;
     return id<=0?id:id<0xD48?id-1:id-0xD48;
 }
@@ -320,10 +378,17 @@ int PortGame_SaveCustom(void) {
 static struct { void *key,*data; } animationBuffers[64];
 static int animationBufferCount;
 void PortGame_ResetAnimations(void) { animationBufferCount=0; }
-int PortGame_AnimationCapacity(void) { return PortGame_IsBT4()?0x10000:0xC000; }
+int PortGame_AnimationCapacity(void) {
+#ifdef DRAGONRAGE_BTBR
+    return 0x10000;
+#endif
+    return PortGame_IsBT4()?0x10000:0xC000;
+}
 void *PortGame_AnimationBuffer(void *original) {
     int i;
+#ifndef DRAGONRAGE_BTBR
     if(!PortGame_IsBT4()) return original;
+#endif
     for(i=0;i<animationBufferCount;i++) if(animationBuffers[i].key==original)
         return animationBuffers[i].data;
     if(i>=64) fail("Too many native animation layers.");

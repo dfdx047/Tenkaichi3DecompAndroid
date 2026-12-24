@@ -547,7 +547,10 @@ void Num_DrawEx(Flash *flash, NumStyle *style, char *a, char *b, s32 value) {
 /* Non-zero if the cursor may rest on a cell: a character, the custom cell or the random cell. */
 s32 ChrGrid_IsSelectable(ChrGridCell *cells, s32 index) {
     s32 ok = 1;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    return PortGame_IsCharacter(cells[index].id) ||
+        cells[index].id == CHRGRID_ID_RANDOM || cells[index].id == CHRGRID_ID_CUSTOM;
+#elif defined(PORT)
     if (PortGame_IsBT4()) return PortGame_IsCharacter(cells[index].id) ||
         cells[index].id==CHRGRID_ID_RANDOM || cells[index].id==CHRGRID_ID_CUSTOM;
 #endif
@@ -708,7 +711,12 @@ s32 ChrGrid_FixCursor(ChrGridCell *cells, s32 *col, s32 *row, s32 rows) {
 
 /* Non-zero if the stage cell is an unlocked stage. */
 s32 StgGrid_IsSelectable(s32 *ids, s32 index) {
+#ifdef DRAGONRAGE_BTBR
+    extern int Btbr_StageSelectable(int id);
+    return Btbr_StageSelectable(ids[index]);
+#else
     return ids[index] < STGGRID_ID_LOCKED;
+#endif
 }
 
 /* Moves the stage cursor right to the next unlocked stage; it stops in column 6 (the column past the grid). */
@@ -720,7 +728,11 @@ void StgGrid_MoveRight(s32 *ids, s32 *col, s32 row) {
         } else if (*col == STGGRID_COLS) {
             break;
         }
+#ifdef DRAGONRAGE_BTBR
+    } while (!StgGrid_IsSelectable(ids, row * STGGRID_COLS + *col));
+#else
     } while (ids[row * STGGRID_COLS + *col] >= STGGRID_ID_LOCKED);
+#endif
 }
 
 /* Moves the stage cursor left to the next unlocked stage; from column 0 it goes to column 6. */
@@ -731,7 +743,11 @@ void StgGrid_MoveLeft(s32 *ids, s32 *col, s32 row) {
             *col = STGGRID_COLS;
             return;
         }
+#ifdef DRAGONRAGE_BTBR
+        if (StgGrid_IsSelectable(ids, row * STGGRID_COLS + *col)) {
+#else
         if (ids[row * STGGRID_COLS + *col] < STGGRID_ID_LOCKED) {
+#endif
             return;
         }
     }
@@ -751,7 +767,11 @@ s32 StgGrid_MoveRightWrap(s32 *ids, s32 *col, s32 row) {
             ok = 0;
             break;
         }
+#ifdef DRAGONRAGE_BTBR
+    } while (!StgGrid_IsSelectable(ids, row * STGGRID_COLS + *col));
+#else
     } while (ids[row * STGGRID_COLS + *col] >= STGGRID_ID_LOCKED);
+#endif
     return ok;
 }
 
@@ -763,7 +783,11 @@ void StgGrid_MoveDown(s32 *ids, s32 *col, s32 *row, s32 rows) {
         if (*row > rows - 1) {
             *row = 0;
         }
+#ifdef DRAGONRAGE_BTBR
+        if (StgGrid_IsSelectable(ids, *row * STGGRID_COLS + *col)) {
+#else
         if (ids[*row * STGGRID_COLS + *col] < STGGRID_ID_LOCKED) {
+#endif
             break;
         }
         if (StgGrid_MoveRightWrap(ids, col, *row) != 0) {
@@ -780,7 +804,11 @@ void StgGrid_MoveUp(s32 *ids, s32 *col, s32 *row, s32 rows) {
         if (*row < 0) {
             *row = rows - 1;
         }
+#ifdef DRAGONRAGE_BTBR
+        if (StgGrid_IsSelectable(ids, *row * STGGRID_COLS + *col)) {
+#else
         if (ids[*row * STGGRID_COLS + *col] < STGGRID_ID_LOCKED) {
+#endif
             break;
         }
         if (StgGrid_MoveRightWrap(ids, col, *row) != 0) {
@@ -789,7 +817,10 @@ void StgGrid_MoveUp(s32 *ids, s32 *col, s32 *row, s32 rows) {
     }
 }
 
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+/* Beta 5 has 253 roster slots (235 populated); keep all valid fighters available without indexing past BT3's 192-bit unlock mask. */
+#define CHARA_UNLOCKED(id) PortGame_IsCharacter(id)
+#elif defined(PORT)
 /* BT4's extra roster does not fit the original save's three unlock words.
    Its roster is available from the disc; never index past the BT3 save. */
 #define CHARA_UNLOCKED(id) (PortGame_IsBT4() ? PortGame_IsCharacter(id) : ((s32)((SAVE_CHARA_WORD(gSaveData, id) >> ((id) % 64)) & 1)))
@@ -932,7 +963,15 @@ INCLUDE_ASM("asm/nonmatchings/battle/view_a_e", ChrGrid_Build);
 void StgGrid_ApplyUnlocks(s32 *count, s32 *ids) {
     s32 flags = 0;
     s32 i;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    /* Beta 5 has 76 stage slots (0..75); keep all valid disc stages unlocked (matches 0x00100BD8). */
+    for (i = 0; i < *count; i++) {
+        if ((u32)ids[i] >= 76u && ids[i] != STGGRID_ID_LOCKED && ids[i] != STGGRID_ID_EMPTY) {
+            ids[i] = STGGRID_ID_EMPTY;
+        }
+    }
+    return;
+#elif defined(PORT)
     if (PortGame_IsBT4()) {
         for (i=0;i<*count;i++) if ((u32)ids[i]>=99) ids[i]=STGGRID_ID_EMPTY;
         return;

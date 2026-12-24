@@ -86,6 +86,11 @@ s32 ChrTbl_IsRelated(s32 a, s32 b) {
         b == CHRTBL_ID_80) {
         return 0;
     }
+#ifdef DRAGONRAGE_BTBR
+    if (a < 0 || a >= 253 || b < 0 || b >= 253) {
+        return 0;
+    }
+#endif
     file = (ChrTblFile *)gCommonRes->data[2];
     table = (ChrTblEntry *)((u8 *)file + ((file->charaOffset >> 2) << 2));
     if (a == b) {

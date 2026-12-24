@@ -510,9 +510,12 @@ s32 File_GetSize(s32 id) {
    (the character selects' viewer, in its own world). Returns the bytes read. */
 s32 File_PortReadRaw(s32 id, void *buf, s32 cap) {
     extern int Port_FileReadRaw(int ptid, int flid, void *buf, int cap);
-
+#ifdef DRAGONRAGE_BTBR
+    return Port_FileReadRaw(PortGame_Partition(id), PortGame_FileIndex(id), buf, cap);
+#else
     return Port_FileReadRaw(id <= 0 ? 0 : id < FILE_PT2_FIRST_ID ? 1 : 2,
                             id <= 0 ? id : id < FILE_PT2_FIRST_ID ? id - FILE_PT1_FIRST_ID : id - FILE_PT2_FIRST_ID, buf, cap);
+#endif
 }
 
 /* The same, read on a thread of the port's while the frames go on (port/src/plat_fcache.c): its number (1..), or 0 when
@@ -520,17 +523,23 @@ s32 File_PortReadRaw(s32 id, void *buf, s32 cap) {
    File_PortReadRawCancel: every one dropped, none writes into its buffer any more. */
 s32 File_PortReadRawStart(s32 id, void *buf, s32 cap) {
     extern int Port_FileReadRawStart(int ptid, int flid, void *buf, int cap);
-
+#ifdef DRAGONRAGE_BTBR
+    return Port_FileReadRawStart(PortGame_Partition(id), PortGame_FileIndex(id), buf, cap);
+#else
     return Port_FileReadRawStart(id <= 0 ? 0 : id < FILE_PT2_FIRST_ID ? 1 : 2,
                                  id <= 0 ? id : id < FILE_PT2_FIRST_ID ? id - FILE_PT1_FIRST_ID : id - FILE_PT2_FIRST_ID, buf, cap);
+#endif
 }
 
 /* The size of file `id` as the port's file layer has it (a mod's first): -1 if there is none. */
 s32 File_PortSize(s32 id) {
     extern int Port_FileSizeRaw(int ptid, int flid);
-
+#ifdef DRAGONRAGE_BTBR
+    return Port_FileSizeRaw(PortGame_Partition(id), PortGame_FileIndex(id));
+#else
     return Port_FileSizeRaw(id <= 0 ? 0 : id < FILE_PT2_FIRST_ID ? 1 : 2,
                             id <= 0 ? id : id < FILE_PT2_FIRST_ID ? id - FILE_PT1_FIRST_ID : id - FILE_PT2_FIRST_ID);
+#endif
 }
 
 s32 File_PortReadRawPoll(s32 job) {

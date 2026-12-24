@@ -71,11 +71,18 @@ static s32 sPortSongsAdded;  /* ... and its music list songs from outside the di
 static s32 sPortStageRows = TS_STAGE_COLS; /* rows of the stage reel: the game's 6, more with stages added */
 /* The picture behind the reel: a disc stage's own (0x39D + id); an added stage borrows one (its id past 0x23
    would fall on the loading screens' files), as in the duel's select. */
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_StageFile(int kind, int stage);
+#define TS_STAGE_PICTURE(id) Btbr_StageFile(3, (id))
+#define STGGRID_ID_LOCKED 0x24
+#define STGGRID_ID_EMPTY 0x25
+#else
 #define TS_STAGE_PICTURE(id) (TS_STAGE_FILE + ((id) < 0x24 || PortGame_IsBT4() ? (id) : (id) - 0x24))
 /* include/battle/view_a.h holds these; repeated here (pulling it in clashes with the menu headers). The PC build
    moves the locked / empty markers up so added stages keep their own ids. */
 #define STGGRID_ID_LOCKED (PortGame_IsBT4() ? 0xFE : 0x3E)
 #define STGGRID_ID_EMPTY (PortGame_IsBT4() ? 0xFF : 0x3F)
+#endif
 #endif
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
@@ -3216,7 +3223,14 @@ s32 TeamSel_Run(s32 section) {
     if (result != 0) {
         s32 handicap[2] = { 1, 1 };
 
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        if (gTeamSel->stage->stage == TS_STAGE_RANDOM) {
+            extern int Btbr_StageSelectable(int id);
+            do {
+                gTeamSel->stage->stage = gTeamSel->stageIds[Rand_Range(gTeamSel->stageCount)];
+            } while (gTeamSel->stage->stage == TS_STAGE_RANDOM || !Btbr_StageSelectable(gTeamSel->stage->stage));
+        }
+#elif defined(PORT)
         /* PC build: "random" also draws the added stages, as in the duel's select (menu_c_e.c has the note). */
         if (gTeamSel->stage->stage == TS_STAGE_RANDOM && sPortStagesAdded) {
             do {

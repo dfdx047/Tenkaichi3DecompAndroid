@@ -34,6 +34,10 @@ extern size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t by
 
 static char sPartDir[8][64];
 static const char *partition_dir(int ptid) {
+#ifdef DRAGONRAGE_BTBR
+    static const char *btbr[] = {"pak3br0", "pak3br1", "pak3br2", "pak3br3", "pak3br4"};
+    if (ptid >= 0 && ptid < 5) return btbr[ptid];
+#endif
     static const char *bt4[] = {"pzs4us0", "pzs4us1", "pzs4us2", "pzs4us3"};
     if (PortGame_IsBT4() && ptid >= 0 && ptid < 4) return bt4[ptid];
     return sPartDir[ptid & 7];
@@ -210,6 +214,7 @@ int ADXF_LoadPartitionNw(int ptid, char *fname, void *dir, void *ptinfo) {
     /* BT3's three archives are PZS3US0 / 1 / 2. A modified disc whose data moved gives this table another string
        (a phone's log, 2026-11-27: "pzs3us", and the game asked for its files for ever, a black screen): the
        archive's own name then, as the disc is installed. */
+#ifndef DRAGONRAGE_BTBR
     if (!PortGame_IsBT4() && (ptid & 7) < 3) {
         char want[16];
         int k;
@@ -223,6 +228,7 @@ int ADXF_LoadPartitionNw(int ptid, char *fname, void *dir, void *ptinfo) {
             snprintf(sPartDir[ptid & 7], sizeof(sPartDir[0]), "%s", want);
         }
     }
+#endif
     return 0;
 }
 
@@ -234,7 +240,7 @@ int ADXF_GetPtStat(int ptid) {
 int Port_FileReadRaw(int ptid, int flid, void *buf, int cap) {
     char rel[128];
 
-    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", partition_dir(ptid), flid);
     if (Port_FileSize(rel) < 0) {
         return 0;
     }
@@ -247,7 +253,7 @@ int Port_FileSizeRaw(int ptid, int flid) {
     char rel[128];
     long size;
 
-    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", partition_dir(ptid), flid);
     size = Port_FileSize(rel);
     return size < 0 ? -1 : size > 0x7FFFFFFF ? 0x7FFFFFFF : (int)size;
 }
@@ -258,7 +264,7 @@ int Port_FileReadRawStart(int ptid, int flid, void *buf, int cap) {
     extern int Port_FcacheReadStart(const char *rel, void *buf, int cap);
     char rel[128];
 
-    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", partition_dir(ptid), flid);
     return Port_FcacheReadStart(rel, buf, cap);
 }
 
@@ -280,6 +286,19 @@ void *ADXF_Open(char *fname, void *atr) {
         rel[n++] = *fname == '\\' ? '/' : (char)toupper((unsigned char)*fname);
     }
     rel[n] = '\0';
+#ifdef DRAGONRAGE_BTBR
+    /* Beta 5 renames opening/ending movies to ZS3BROP.* and ZS3BRED.* */
+    if (strcmp(rel, "disc/DATA/ZS3OP.PSS") == 0 && Port_FileSize(rel) < 0) {
+        snprintf(rel, sizeof(rel), "disc/DATA/ZS3BROP.PSS");
+    } else if (strcmp(rel, "disc/DATA/ZS3OP.ADX") == 0 && Port_FileSize(rel) < 0) {
+        snprintf(rel, sizeof(rel), "disc/DATA/ZS3BROP.ADX");
+    } else if (strcmp(rel, "disc/DATA/ZS3ED.PSS") == 0 && Port_FileSize(rel) < 0) {
+        snprintf(rel, sizeof(rel), "disc/DATA/ZS3BRED.PSS");
+    } else if (strcmp(rel, "disc/DATA/ZS3ED.ADX") == 0 && Port_FileSize(rel) < 0) {
+        snprintf(rel, sizeof(rel), "disc/DATA/ZS3BRED.ADX");
+    }
+    n = (int)strlen(rel);
+#endif
     if (n > 4 && strcmp(&rel[n - 4], ".PSS") == 0) { /* a movie: its decoder (plat_movie.c) needs the path */
         Port_FilePath(0, 0, &rel[10], gPortMoviePath, sizeof(gPortMoviePath));
     }

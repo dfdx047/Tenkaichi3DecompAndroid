@@ -218,7 +218,10 @@ typedef struct CharSel {
 #else
 #define CHARSEL_STAGE_FILE 0x39D  /* + stage id */
 #endif
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_StageFile(int kind, int stage);
+#define CHARSEL_STAGE_FILE_ID(id) Btbr_StageFile(3, (id))
+#elif defined(PORT)
 /* The stage thumbnails are 0x39D..0x3C0 (one per stage of the disc); the loading screen files start right after,
    at 0x3C1. A stage added from outside the disc has an id past 0x23, so its thumbnail would fall on a loading
    screen: it reuses an existing thumbnail instead. */

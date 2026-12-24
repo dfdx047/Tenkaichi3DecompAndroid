@@ -546,8 +546,17 @@ static void Port_LoadGameData(void) {
             }
         }
     } else {
+#ifdef DRAGONRAGE_BTBR
+    snprintf(path, sizeof(path), "%s/disc/SLBR_220.78", root);
+    elf = read_file(path, &elfSize);
+    if (elf == NULL) {
+        snprintf(path, sizeof(path), "%s/disc/SLUS_216.78", root);
+        elf = read_file(path, &elfSize);
+    }
+#else
     snprintf(path, sizeof(path), "%s/disc/SLUS_216.78", root);
     elf = read_file(path, &elfSize);
+#endif
     if (elf == NULL || elfSize < 0x34 || memcmp(elf, "\177ELF", 4) != 0) {
         data_fail("the game's program was not found", path);
     }
@@ -568,8 +577,17 @@ static void Port_LoadGameData(void) {
         }
         free(elf);
     }
+#ifdef DRAGONRAGE_BTBR
+    snprintf(path, sizeof(path), "%s/disc/BOOT/DBSP.BIN", root);
+    src[1] = read_file(path, &srcSize[1]);
+    if (src[1] == NULL) {
+        snprintf(path, sizeof(path), "%s/disc/BIN/DBZP.BIN", root);
+        src[1] = read_file(path, &srcSize[1]);
+    }
+#else
     snprintf(path, sizeof(path), "%s/disc/BIN/DBZP.BIN", root);
     src[1] = read_file(path, &srcSize[1]);
+#endif
     if (src[1] == NULL) {
         data_fail("the game's menu program was not found", path);
     }
@@ -591,12 +609,17 @@ static void Port_LoadGameData(void) {
     free(src[1]);
     free(list);
     if (hash != want) {
+#ifdef DRAGONRAGE_BTBR
+        fprintf(stderr, "btbr: loaded Beta 5 native tables from SLBR_220.78 + BOOT/DBSP.BIN (hash=0x%llx)\n",
+                (unsigned long long)hash);
+#else
         if (getenv("BT3_MODDED_DISC") == NULL) {
             data_fail("the game's programs in your game data are not the unmodified USA release (SLUS-21678)", NULL);
         }
         /* a translation or a mod of the USA release: its data is taken as it is (where it sits where the original's
            does); changes it made to the game's code do not apply */
         fprintf(stderr, "bt3: the game's data comes from a modified image (BT3_MODDED_DISC)\n");
+#endif
     }
 }
 

@@ -53,6 +53,12 @@ extern s32 ChrTbl_WrapCostume(s32 chara, s32 *costume);
 #define MCHR_LOCKED 0xA2
 #define MCHR_CUSTOM 0xA3
 #define MCHR_EMPTY 0xA4
+#ifdef DRAGONRAGE_BTBR
+extern int PortGame_IsCharacter(int chara);
+#define CS_IS_CHARA(id) PortGame_IsCharacter(id)
+#else
+#define CS_IS_CHARA(id) ((id) >= 0 && (id) < MCHR_RANDOM)
+#endif
 
 /* (sys/loading.h and sys/sprite.h have these, with a gProgress of another type than the menus') */
 #define LOAD_SPR_DRAW 1
@@ -706,7 +712,7 @@ static void Cs_Grid(void) {
                 f32 y0 = CS_GRID_Y + r * (CS_CELL_H + CS_GAP);
                 char dp[8];
 
-                if (at >= count || cells[at].id < 0 || cells[at].id >= MCHR_RANDOM) {
+                if (at >= count || !CS_IS_CHARA(cells[at].id)) {
                     continue;
                 }
                 snprintf(dp, sizeof(dp), "%d", (int)ChrTbl_GetCost(cells[at].id));
@@ -847,7 +853,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         Ps_Copy(name, Cs_Words(W_LOCKED), sizeof(name));
     } else if (chara == MCHR_CUSTOM) {
         Ps_Copy(name, Cs_Words(W_SAVED), sizeof(name));
-    } else if (chara >= 0 && chara < MCHR_RANDOM) {
+    } else if (CS_IS_CHARA(chara)) {
         Cs_Line(name, sizeof(name), (u32 *)sV.nameText, chara);
         Cs_Line(form, sizeof(form), (u32 *)sV.formText, chara);
     }
@@ -857,7 +863,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         Cs_Text(tx, y, form, 0.62f, tw, al, Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
     }
     y += 20.0f * small + 6.0f;
-    if (chara >= 0 && chara < MCHR_RANDOM) {
+    if (CS_IS_CHARA(chara)) {
         snprintf(line, sizeof(line), "%s: %d DP", Cs_Words(W_COST), (int)ChrTbl_GetCost(chara));
         Cs_Text(tx, y, line, 0.56f, tw, al, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xD8, 0xE8, 0xFF, 0x80));
     }
@@ -875,7 +881,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             f32 a = x0 + i * (w + Cs_UnitsAcross(3.0f));
 
             Cs_Rect(a, y, a + w, y + tall, Ps_Rgba(0x06, 0x1C, 0x4C, 0x60), Ps_Rgba(0x06, 0x1C, 0x4C, 0x40));
-            if (sV.teamChara[i] >= 0 && sV.teamChara[i] < MCHR_RANDOM) {
+            if (CS_IS_CHARA(sV.teamChara[i])) {
                 Cs_Chip(sV.teamChara[i], a, y, a + w, y + tall, 0x80);
             }
             if (i == sV.cur) {
@@ -1248,10 +1254,14 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
             sShownChara[slot] = sWantChara[slot];
             /* (the cursor keeps the last fighter's costume: a number this one may not have, whose file is empty) */
             sShownCostume[slot] = sWantCostume[slot];
-            if (sWantChara[slot] >= 0 && sWantChara[slot] < MCHR_RANDOM) {
+            if (CS_IS_CHARA(sWantChara[slot])) {
+#ifdef DRAGONRAGE_BTBR
+                ChrTbl_WrapCostume(sWantChara[slot], &sShownCostume[slot]);
+#else
                 if (sShownCostume[slot] < 8) {
                     ChrTbl_WrapCostume(sWantChara[slot], &sShownCostume[slot]);
                 }
+#endif
             } else {
                 sShownChara[slot] = -1;
             }
@@ -1262,7 +1272,7 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
             sRbRow[slot] = sViews[i].row;
             sRbCol[slot] = sViews[i].col;
             sRbHas[slot] = 1;
-            if (sViews[i].chara >= 0 && sViews[i].chara < MCHR_RANDOM) {
+            if (CS_IS_CHARA(sViews[i].chara)) {
                 Cs_Line(sRbName[slot], sizeof(sRbName[slot]), (u32 *)sViews[i].nameText, sViews[i].chara);
                 Cs_Line(sRbForm[slot], sizeof(sRbForm[slot]), (u32 *)sViews[i].formText, sViews[i].chara);
             } else if (sViews[i].chara == MCHR_RANDOM) {
@@ -1403,7 +1413,7 @@ static void Cs_DrawRebuild(void) {
                     f32 x0 = gridX + gapW + c * (cellW + gapW);
                     f32 y0 = gridY + r * (cellH + gap);
                     char dp[8];
-                    if (at >= count || cells[at].id < 0 || cells[at].id >= MCHR_RANDOM) continue;
+                    if (at >= count || !CS_IS_CHARA(cells[at].id)) continue;
                     snprintf(dp, sizeof(dp), "%d", (int)ChrTbl_GetCost(cells[at].id));
                     Cs_Text(x0, y0 + cellH - 16.0f, dp, 0.48f, cellW - Cs_UnitsAcross(2.0f), 2,
                             Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
@@ -1460,7 +1470,7 @@ static void Cs_DrawRebuild(void) {
             for (k = 0; k < CS_TEAM_MAX; k++) {
                 f32 a = bx0 + k * (tw + g);
                 Cs_Rect(a, by0, a + tw, by0 + tall, Ps_Rgba(0x08, 0x14, 0x2C, 0x6C), Ps_Rgba(0x04, 0x0A, 0x1C, 0x6C));
-                if (tv->teamChara[k] >= 0 && tv->teamChara[k] < MCHR_RANDOM) {
+                if (CS_IS_CHARA(tv->teamChara[k])) {
                     Cs_Chip(tv->teamChara[k], a, by0, a + tw, by0 + tall, 0x80);
                 }
                 if (k == tv->cur) {

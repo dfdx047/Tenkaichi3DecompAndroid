@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <SDL3/SDL.h>
+#ifdef DRAGONRAGE_BTBR
+#include "btbr_patches.h"
+#endif
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 extern const char *Port_FileRoot(void); /* plat_file.c: BT3_DATA or "gamedata" */
@@ -74,6 +77,15 @@ int Port_AfsSpan(const char *rel, char *path, unsigned n, long *base, long *size
                 }
                 free(raw);
             }
+#ifdef DRAGONRAGE_BTBR
+            else if (strncmp(part, "pak3br", 6) == 0 && part[6] >= '0' && part[6] <= '4' && part[7] == '\0') {
+                char beta5Path[512];
+                snprintf(beta5Path, sizeof(beta5Path), "%s/disc/BOOT/BETA5.BIN", Port_FileRoot());
+                if (Btbr_DecodePtinfo(part[6] - '0', head, beta5Path, &sAfs[i].toc, &sAfs[i].count)) {
+                    fprintf(stderr, "btbr: archive %s: %u files (BETA5-PTINFO)\n", sAfs[i].path, sAfs[i].count);
+                }
+            }
+#endif
             fclose(fp);
         }
     }

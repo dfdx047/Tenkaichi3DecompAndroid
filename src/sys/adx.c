@@ -227,7 +227,12 @@ void Adx_SetMono(s32 mono) {
 
 /* Plays music file `id` on the BGM player. */
 void Bgm_PlayEx(s32 id, s32 vol, s32 pan) {
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_MusicFile(int rawBgmId);
+        id = Btbr_MusicFile(id);
+    }
+#elif defined(PORT)
     /* Original game code and scripts pass the USA music constants. BT4's
        selection menu already passes the new disc file IDs. */
     if (PortGame_IsBT4() && id>=0x10B16 && id<0x10B16+250)

@@ -20,11 +20,21 @@
 /* (70000: past the end of the second archive, which has 65,201 files. It was 30000, taken for free; those are
    the training mode's guide voice lines, and with n stages added the first n of them were replaced by stage
    files. Found 2026-10-08 while listing the file ids for added characters.) */
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_StageFile(int kind, int stage);
+extern int Btbr_ModelFile(int chara, int costume, int damaged);
+extern int Btbr_AnimationFile(int chara, int costume);
+extern int Btbr_CombatFile(int chara, int costume);
+#define BTL_STAGE_MODEL(stage) Btbr_StageFile(0, (stage))
+#define BTL_STAGE_MODEL_SPLIT(stage) Btbr_StageFile(1, (stage))
+#define BTL_STAGE_BANK(stage) Btbr_StageFile(2, (stage))
+#else
 #define PORT_ADDED_STAGE_FILE(stage) (0xD48 + 70000 + ((stage) - 0x24))
 #define BTL_STAGE_MODEL(stage) (PortGame_IsBT4() ? 1523+(stage) : (stage) >= 0x24 ? PORT_ADDED_STAGE_FILE(stage) : (stage) + BTL_FILE_STAGE)
 /* The final two native stage packages also have no matching sound bank:
    0x14E+34/35 are already model files, not SND containers. */
 #define BTL_STAGE_BANK(stage) (PortGame_IsBT4()?1424+(stage):((stage)>=0x22?0:(stage))+BTL_FILE_SND_STAGE)
+#endif
 #else
 #define BTL_STAGE_MODEL(stage) ((stage) + BTL_FILE_STAGE)
 #define BTL_STAGE_BANK(stage) ((stage) + BTL_FILE_SND_STAGE)
@@ -209,6 +219,9 @@ s32 BtlLoad_StepStageReload(BtlJob *job) {
         break;
     case 1:
         BtlLoad_BeginStageSwap();
+#ifdef DRAGONRAGE_BTBR
+        id = Battle_IsSplitScreen() ? BTL_STAGE_MODEL_SPLIT(Battle_GetStage()) : BTL_STAGE_MODEL(Battle_GetStage());
+#else
 #ifdef PORT
         /* The last two native arenas have empty split packages. They, and
            stages added from outside the disc (id 0x24 on), use one model, and the file id an added stage's
@@ -223,6 +236,7 @@ s32 BtlLoad_StepStageReload(BtlJob *job) {
         } else {
             id = Battle_GetStage() + BTL_FILE_STAGE;
         }
+#endif
         res->stage = File_Request3(id, res->stage, res->stageSize);
         res->bank = File_Request3(BTL_STAGE_BANK(Battle_GetStage()), res->bank, res->bankSize);
         job->state++;
@@ -423,6 +437,9 @@ s32 BtlLoad_StepChara(BtlJob *job) {
             model = job->chara * 10 + job->costume + BTL_FILE_CHARA;
         }
         {
+#ifdef DRAGONRAGE_BTBR
+            model = Btbr_ModelFile(job->chara, job->costume, job->variant != 0);
+#else
             extern s32 PortGame_IsBT4(void);
             extern s32 BtlObj_PortModel(s32 chara, s32 model); /* btl_obj.c: an empty model file falls back */
             if (!PortGame_IsBT4()) {
@@ -432,14 +449,22 @@ s32 BtlLoad_StepChara(BtlJob *job) {
             } else {
                 model = PortGame_Model(job->chara,job->costume,job->variant);
             }
+#endif
         }
         if (job->modelOnly == 0) {
+#ifdef DRAGONRAGE_BTBR
+            s32 jp = (gSaveData->flags & SAVE_FLAG_VOICE)!=0;
+            file8 = Btbr_AnimationFile(job->animChara, job->costume);
+            file9 = Btbr_CombatFile(job->unk1C, job->costume);
+            voice = PortGame_Voice(job->voiceChara, jp);
+#else
             s32 mod = !PortGame_IsBT4();
             s32 jp = (gSaveData->flags & SAVE_FLAG_VOICE)!=0;
             file8 = mod ? Port_SkinFile(job->animChara, job->costume, 8, 0) : PortGame_Animation(job->animChara);
             file9 = mod ? Port_SkinFile(job->unk1C, job->costume, 9, 0) : PortGame_Combat(job->unk1C);
             voice = PortGame_Voice(mod ? Port_SkinVoice(job->voiceChara, job->costume) : job->voiceChara, jp);
             if (mod) Port_SkinVoiceSet(job->side, job->chara, job->costume);
+#endif
             BtlRes_Reload(BattleSide_GetModelSlot(job->side), model, file8, file9);
             res->bank = File_Request3(voice, res->bank, res->bankSize);
             if (!BtlCtrl_IsSwitching(job->side)) {
@@ -450,7 +475,11 @@ s32 BtlLoad_StepChara(BtlJob *job) {
                     member = BtlSide_GetActiveMember(job->side);
                 }
                 next = BattleSide_GetMember(job->side, member);
+#ifdef DRAGONRAGE_BTBR
+                next->buf[1] = File_Request3(PortGame_Member(job->chara, TagTeam_NativeSide(job->side)), next->buf[1], BTL_MEMBER_BUF_SIZE);
+#else
                 next->buf[1] = File_Request3(PortGame_IsBT4() ? PortGame_Member(job->chara,TagTeam_NativeSide(job->side)) : Port_SkinFile(job->chara, job->costume, 11 + TagTeam_NativeSide(job->side), 0), next->buf[1], BTL_MEMBER_BUF_SIZE);
+#endif
             }
         } else {
             BtlRes_Reload(BattleSide_GetModelSlot(job->side), model, -1, -1);
@@ -622,6 +651,9 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
                 memset(m->buf[1], 0, BTL_MEMBER_BUF_SIZE);
             }
         }
+#ifdef DRAGONRAGE_BTBR
+        id = Battle_IsSplitScreen() ? BTL_STAGE_MODEL_SPLIT(Battle_GetStartStage()) : BTL_STAGE_MODEL(Battle_GetStartStage());
+#else
 #ifdef PORT
         /* PC build: see the note in the stage-swap job: an added stage has one model, for split screen too. */
         if (PortGame_IsBT4() || Battle_GetStartStage() >= 0x22) {
@@ -633,11 +665,16 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
         } else {
             id = Battle_GetStartStage() + BTL_FILE_STAGE;
         }
+#endif
         res->stage = File_Request3(id, res->stage, res->stageSize);
         for (side = 0; side < TagTeam_Count(); side++) {
             for (i = 0; (u32)i < (u32)BattleSide_GetMemberCount(side); i++) {
                 m = BattleSide_GetMember(side, i);
+#ifdef DRAGONRAGE_BTBR
+                m->buf[0] = File_Request3(PortGame_Member(m->chara, TagTeam_NativeSide(side)), m->buf[0], BTL_MEMBER_BUF_SIZE);
+#else
                 m->buf[0] = File_Request3(PortGame_IsBT4() ? PortGame_Member(m->chara,TagTeam_NativeSide(side)) : Port_SkinFile(m->chara, m->costume, 11 + TagTeam_NativeSide(side), 0), m->buf[0], BTL_MEMBER_BUF_SIZE);
+#endif
             }
         }
         res->unk8 = File_Request3(gProgress->unk0[0] + 6, NULL, 0);
