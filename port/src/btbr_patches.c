@@ -418,6 +418,12 @@ BTBR_API int Btbr_StageFile(int kind, int stage) {
     if (stage < 0) {
         stage = 0;
     }
+    if (stage >= 0x4C) {
+        /* Creation Studio / added external stage on BTBR Beta 5 (above native 0x00..0x4B) */
+        if (kind == BTBR_STAGE_KIND_BANK) return 0x014E;
+        if (kind == BTBR_STAGE_KIND_ICON) return 0x039D;
+        return 0xD48 + 70000 + (stage - 0x4C);
+    }
     bucket = (stage >= 0x26 ? 1 : 0) + (stage >= 0x45 ? 1 : 0) + (stage >= 0x47 ? 1 : 0);
     id = stage + (int)kStageMap[kind][bucket];
     /* Guard sound banks against stage PAKs (>700 KB) or missing files */

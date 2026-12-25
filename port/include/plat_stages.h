@@ -5,7 +5,11 @@
 #ifndef PORT_PLAT_STAGES_H
 #define PORT_PLAT_STAGES_H
 
+#ifdef DRAGONRAGE_BTBR
+#define PORT_STAGE_FIRST 0x4C /* BTBR Beta 5 native stages are 0x00..0x4B */
+#else
 #define PORT_STAGE_FIRST 0x24 /* first added stage id: the disc's stages are 0x00..0x23 */
+#endif
 #define PORT_STAGE_MAX 26     /* ids 0x24..0x3D (the stage-list bit field is 64 bits) */
 
 void PortStages_Init(void); /* reads the manifest (or the BT3_EXTRA_STAGES fallback); once */

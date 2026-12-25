@@ -1495,6 +1495,7 @@ typedef struct WarriorSpec {
                                          camera (-1 the technique's own) */
     int32_t labSet[5], lab[5][16];    /* lab_blast1_1= .. lab_ultimate=: the Technique Lab (warrior_lab_apply) */
     int32_t texShade[16][2];          /* shade_tex=: shading by texture (wp_txKey) */
+    uint32_t studioHairRgb, studioOutfitRgb, studioAccentRgb;
     int damage;       /* damage=: <= 0 the fighters' own damaged textures, 1 scuffed, 2 battle-torn (painted over the clean
                          ones: warrior_damage_file), 3 clean */
 } WarriorSpec;
@@ -3618,6 +3619,7 @@ static const WarriorPak *warrior_parts_face(const WarriorParts *wp) {
 }
 
 #include "plat_warrior_paint.inc"
+#include "../../../port/src/plat_studio_paint.inc"
 
 #define WARRIOR_W_BODY 36 /* (PortWarrior's fields, in words: checked where it is defined) */
 #define WARRIOR_W_PART 153 /* (57 + 2 * WARRIOR_COLOURS: the colours' keys and values before it) */
@@ -4980,6 +4982,30 @@ static int warrior_model(const WarriorSpec *ws, const WarriorDonors *dn, int k, 
             free(orig);
         }
     }
+    if ((ws->studioHairRgb || ws->studioOutfitRgb || ws->studioAccentRgb) && size[11] > 0) {
+        if (own[11] == NULL && (own[11] = malloc(size[11])) != NULL) {
+            memcpy(own[11], part[11], size[11]);
+        }
+        if (own[11] != NULL) {
+            uint8_t *orig = malloc(size[11]);
+            if (orig != NULL) {
+                memcpy(orig, own[11], size[11]);
+            }
+            warrior_studio_paint(own[11], size[11], part[2], size[2], ws->studioHairRgb, ws->studioOutfitRgb, ws->studioAccentRgb);
+            part[11] = own[11];
+            for (i = 12; orig != NULL && i <= 16; i++) {
+                if (size[i] < 0x20) continue;
+                if (own[i] == NULL && (own[i] = malloc(size[i])) != NULL) {
+                    memcpy(own[i], part[i], size[i]);
+                }
+                if (own[i] != NULL) {
+                    warrior_recolour_follow(own[i], size[i], orig, own[11], size[11]);
+                    part[i] = own[i];
+                }
+            }
+            free(orig);
+        }
+    }
     if (shapeRef && size[2] > 0x90) { /* the mouth's shapes onto the face as it is now (a head on another body, sized,
                                          moved: the expressions jumped back to where the face's fighter had it) */
         float lo[3], hi[3];
@@ -6260,6 +6286,12 @@ static void warrior_build(const char *dir, const char *name) {
             ws.skillColour[line[7] - '1'] = warrior_hex_colour(v);
         } else if (strcmp(line, "bodyscale") == 0) {
             ws.bodyScale = atoi(v) >= 50 && atoi(v) <= 250 ? atoi(v) : 0;
+        } else if (strcmp(line, "studio_hair_rgb") == 0) {
+            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioHairRgb = c & 0xFFFFFFu;
+        } else if (strcmp(line, "studio_outfit_rgb") == 0) {
+            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioOutfitRgb = c & 0xFFFFFFu;
+        } else if (strcmp(line, "studio_accent_rgb") == 0) {
+            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioAccentRgb = c & 0xFFFFFFu;
         } else if (warrior_lab_of(line, v, ws.labSet, ws.lab)) {
             /* (the Technique Lab) */
         } else if (strcmp(line, "shade_tex") == 0) {
@@ -9507,6 +9539,20 @@ void Port_ModGetInfo(int i, uint32_t outAddr) {
     }
     fill_info(&sMod[i], out, i);
 }
+
+/* Finds a mod index by its folder name (used by Creation Studio direct Training launch). */
+int Port_ModFindByName(const char *folderName) {
+    int i;
+    if (folderName == NULL || folderName[0] == '\0') return -1;
+    ensure();
+    for (i = 0; i < sModCount; i++) {
+        if (strcmp(sMod[i].name, folderName) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 
 /* Switches mod i on or off. One switched on goes first in the order, and the mods that are on and want the same
    files of the same fighter are switched off. Returns the first of those, -1 none. */
@@ -16101,4 +16147,73 @@ int Port_WarriorImportPath(const char *path) {
     if (!ok) return -1;
     Port_ModRescan();
     return warrior_index(folder);
+}
+
+
+/* ---- Creation Studio direct-to-Training launch bridge (Etapa 4, zero Press START) ---- */
+extern int PortStages_FindBySlug(const char *slug);
+
+int Port_StudioActive(void) {
+    const char *a = getenv("BT3_STUDIO_ACTIVE");
+    if (a != NULL && a[0] == '1') return 1;
+    const char *c = getenv("BT3_STUDIO_CHAR");
+    const char *s = getenv("BT3_STUDIO_STAGE");
+    return (c != NULL && c[0] != '\0') || (s != NULL && s[0] != '\0');
+}
+
+/* Returns packed (costume << 16) | (chara & 0xFFFF). Costume >= 8 for Studio Addon (mode=new). */
+int Port_StudioCharPacked(void) {
+    const char *slug = getenv("BT3_STUDIO_CHAR");
+    int idx = -1;
+    ensure();
+    if (slug != NULL && slug[0] != '\0') {
+        idx = Port_ModFindByName(slug);
+    }
+    if (idx >= 0 && idx < sModCount) {
+        int chara = target_of(&sMod[idx]);
+        int skin = -1, k;
+        if (chara < 0) chara = 1;
+        if (sMod[idx].isNew) {
+            for (k = 0; k < sSkinCount; k++) {
+                if (sSkin[k] == idx) { skin = k; break; }
+            }
+        }
+        int costume = (sMod[idx].isNew && skin >= 0) ? (8 + skin * 4) : 0;
+        fprintf(stderr, "bt3: studio launch char '%s' -> mod=%d chara=%d skin=%d costume=%d\n",
+                slug, idx, chara, skin, costume);
+        fflush(stderr);
+        return (costume << 16) | (chara & 0xFFFF);
+    }
+    fprintf(stderr, "bt3: studio launch char fallback (slug='%s') -> Goku Mid (1)\n", slug ? slug : "");
+    fflush(stderr);
+    return 1;
+}
+
+int Port_StudioStageId(void) {
+    const char *slug = getenv("BT3_STUDIO_STAGE");
+    if (slug != NULL && slug[0] != '\0') {
+        int id = PortStages_FindBySlug(slug);
+        if (id >= 0) {
+            fprintf(stderr, "bt3: studio launch stage '%s' -> id=0x%x\n", slug, id);
+            fflush(stderr);
+            return id;
+        }
+    }
+    return 0; /* Wasteland default */
+}
+
+int Port_StudioDummyMode(void) {
+    const char *d = getenv("BT3_STUDIO_DUMMY");
+    return (d != NULL && d[0] != '\0') ? atoi(d) : 0;
+}
+
+int Port_StudioInfKi(void) {
+    const char *k = getenv("BT3_STUDIO_INF_KI");
+    return (k != NULL && k[0] == '1') ? 1 : 0;
+}
+
+void Port_StudioExit(void) {
+    fprintf(stderr, "bt3: studio test finished - returning to Creation Studio\n");
+    fflush(stderr);
+    exit(0);
 }

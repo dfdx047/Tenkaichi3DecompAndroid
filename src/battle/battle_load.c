@@ -459,7 +459,11 @@ s32 BtlLoad_StepChara(BtlJob *job) {
             }
             {
 #ifdef DRAGONRAGE_BTBR
-                model = Btbr_ModelFile(job->chara, job->costume, effVar);
+                if (job->costume >= 8) {
+                    model = Port_SkinFile(job->chara, job->costume, 0, effVar);
+                } else {
+                    model = Btbr_ModelFile(job->chara, job->costume, effVar);
+                }
 #else
                 extern s32 PortGame_IsBT4(void);
                 extern s32 BtlObj_PortModel(s32 chara, s32 model); /* btl_obj.c: an empty model file falls back */
@@ -476,9 +480,16 @@ s32 BtlLoad_StepChara(BtlJob *job) {
         if (job->modelOnly == 0) {
 #ifdef DRAGONRAGE_BTBR
             s32 jp = (gSaveData->flags & SAVE_FLAG_VOICE)!=0;
-            file8 = Btbr_AnimationFile(job->animChara, job->costume);
-            file9 = Btbr_CombatFile(job->unk1C, job->costume);
-            voice = PortGame_Voice(job->voiceChara, jp);
+            if (job->costume >= 8) {
+                file8 = Port_SkinFile(job->animChara, job->costume, 8, 0);
+                file9 = Port_SkinFile(job->unk1C, job->costume, 9, 0);
+                voice = PortGame_Voice(Port_SkinVoice(job->voiceChara, job->costume), jp);
+                Port_SkinVoiceSet(job->side, job->chara, job->costume);
+            } else {
+                file8 = Btbr_AnimationFile(job->animChara, job->costume);
+                file9 = Btbr_CombatFile(job->unk1C, job->costume);
+                voice = PortGame_Voice(job->voiceChara, jp);
+            }
 #else
             s32 mod = !PortGame_IsBT4();
             s32 jp = (gSaveData->flags & SAVE_FLAG_VOICE)!=0;

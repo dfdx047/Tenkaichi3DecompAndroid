@@ -101,6 +101,7 @@ class StudioStorage(private val context: Context, val game: Game) {
 
         val lines = mutableListOf(
             "name=${spec.name.trim().ifEmpty { slug }}",
+            "title=Studio Addon",
             "body=${body.bt3Id}",
             "moves=${base.bt3Id}",
             "stance=${stance.bt3Id}",
@@ -128,6 +129,19 @@ class StudioStorage(private val context: Context, val game: Game) {
             "lab_ultimate=0:$ultDmg,1:$ultCost,4:$fxScale",
             "studio_addon=1",
         )
+        if (spec.hairFighterId.isNotBlank()) {
+            val hair = StudioCatalog.fighterById(spec.hairFighterId)
+            lines += "hair=${hair.bt3Id}"
+        }
+        if (spec.hairColorHex.isNotBlank()) {
+            lines += "studio_hair_rgb=${spec.hairColorHex.removePrefix("#")}"
+        }
+        if (spec.outfitColorHex.isNotBlank()) {
+            lines += "studio_outfit_rgb=${spec.outfitColorHex.removePrefix("#")}"
+        }
+        if (spec.accentColorHex.isNotBlank()) {
+            lines += "studio_accent_rgb=${spec.accentColorHex.removePrefix("#")}"
+        }
         spec.transformForms.take(4).forEachIndexed { idx, fId ->
             val target = StudioCatalog.fighterById(fId)
             lines += "form${idx + 1}=1,0,${target.bt3Id}"
@@ -149,10 +163,15 @@ class StudioStorage(private val context: Context, val game: Game) {
             }
         }
 
-        // Write mod.txt (enabled Addon, never overwrites original slots)
+        // Write mod.txt in exact plat_mods.c Addon format (mode=new + template=<bt3Id> + white/yellow + enabled.txt!)
+        val displayName = spec.name.trim().ifEmpty { slug }
         val modTxt = File(dir, "mod.txt")
         val modProps = LinkedHashMap(AddonManager.readKeyValues(modTxt))
-        modProps["name"] = spec.name.trim().ifEmpty { slug }
+        modProps["mode"] = "new"
+        modProps["template"] = base.bt3Id.toString()
+        modProps["white"] = displayName
+        modProps["yellow"] = "Studio Addon"
+        modProps["name"] = displayName
         modProps["on"] = "1"
         modProps["addon"] = "1"
         modProps["studio"] = "1"
@@ -161,6 +180,7 @@ class StudioStorage(private val context: Context, val game: Game) {
             modProps["art"] = "0,0,100,100"
         }
         AddonManager.writeKeyValues(modTxt, modProps)
+        syncEnabledTxt(slug, enable = true)
 
         // Write studio_voice.txt & studio_anim.txt sidecars for C-side Studio hooks (BT3, BT4, BTBR)
         writeVoiceSidecar(dir, spec)
@@ -248,6 +268,7 @@ class StudioStorage(private val context: Context, val game: Game) {
 
     fun deleteCharacter(id: String) {
         if (id.isBlank()) return
+        syncEnabledTxt(id, enable = false)
         File(paths.mods, id).deleteRecursively()
     }
 
@@ -378,7 +399,7 @@ class StudioStorage(private val context: Context, val game: Game) {
         return Triple(clean, hex, desc)
     }
 
-    /** Temporarily disables all Studio Character Addons (sets mod.txt on=0) for clean Ranked play without deleting them. */
+    /** Temporarily disables all Studio Character Addons (sets mod.txt on=0 & removes from enabled.txt) for clean Ranked play. */
     fun disableAllCharsForRanked(): Int {
         var count = 0
         listCharacters().forEach { c ->
@@ -389,8 +410,49 @@ class StudioStorage(private val context: Context, val game: Game) {
                 AddonManager.writeKeyValues(modTxt, props)
                 count++
             }
+            syncEnabledTxt(c.id, enable = false)
         }
         return count
+    }
+
+    /** Keeps `<gameData>/mods/enabled.txt` synchronized so plat_mods.c loads Studio Addon characters into Character Select! */
+    fun syncEnabledTxt(slug: String, enable: Boolean) {
+        paths.mods.mkdirs()
+        val enabledFile = File(paths.mods, "enabled.txt")
+        val existing = if (enabledFile.isFile) {
+            enabledFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        } else {
+            mutableListOf()
+        }
+        existing.removeAll { it == slug }
+        if (enable) {
+            existing.add(slug)
+        }
+        // Remove stale entries whose folder no longer exists
+        val cleaned = existing.filter { File(paths.mods, it).isDirectory }.distinct()
+        enabledFile.writeText(if (cleaned.isEmpty()) "" else cleaned.joinToString("\n", postfix = "\n"))
+    }
+
+    /** Repairs any older Studio Addon folders missing mode=new / template= / enabled.txt registration. */
+    fun repairAllStudioMods() {
+        listCharacters().forEach { spec ->
+            runCatching {
+                val dir = File(paths.mods, spec.id)
+                val props = AddonManager.readKeyValues(File(dir, "mod.txt"))
+                val enabled = props["on"]?.trim() != "0"
+                if (props["mode"] != "new" || props["template"].isNullOrBlank()) {
+                    saveCharacter(spec)
+                    if (!enabled) {
+                        val m = LinkedHashMap(AddonManager.readKeyValues(File(dir, "mod.txt")))
+                        m["on"] = "0"
+                        AddonManager.writeKeyValues(File(dir, "mod.txt"), m)
+                        syncEnabledTxt(spec.id, enable = false)
+                    }
+                } else if (enabled) {
+                    syncEnabledTxt(spec.id, enable = true)
+                }
+            }
+        }
     }
 
     /** Writes a 1-tap "Testar no Jogo" launch request consumed by the native engine & GameActivity. */

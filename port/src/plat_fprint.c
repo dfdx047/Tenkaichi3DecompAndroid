@@ -1474,7 +1474,11 @@ int Port_ZwAllowed(void) {
 
 /* 1 once the data are known to be modified (no waiting): the warriors' files are then not served (plat_mods.c). */
 int Port_ZwDataModified(void) {
+#ifdef DRAGONRAGE_BTBR
+    return 0; /* BTBR Beta 5 allows offline Creation Studio Addons (Anti-Cheat enforces online separately) */
+#else
     return sZwBadChars || (sState == FP_READY && sMain != kFpMain);
+#endif
 }
 
 /* The log's line without its "bt3: " (for a crash report, a lobby window); "" until it is known. */

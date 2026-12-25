@@ -629,6 +629,10 @@ s32 BtlObj_PortModel(s32 chara, s32 model) {
 s32 BtlObj_RequestCharaModel(s32 side, s32 chara, s32 costume, s32 variant) {
     s32 model;
 #ifdef DRAGONRAGE_BTBR
+    if (costume >= 8) {
+        model = Port_SkinFile(chara, costume, 0, variant != 0);
+        return BtlRes_Request(1, model, Port_SkinFile(chara, costume, 8, 0), Port_SkinFile(chara, costume, 9, 0));
+    }
     {
         extern int Btbr_ModelFile(int chara, int costume, int damaged);
         extern int Btbr_AnimationFile(int chara, int costume);
