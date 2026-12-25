@@ -63,6 +63,10 @@ extern void Pad_Update(void);
 
 #define SPRITE_END(p) SPRITE(p, LOAD_SPR_END, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
+#ifdef DRAGONRAGE_BTBR
+#include "loading_btbr.inc"
+#endif
+
 /* Shows the loading screen and runs the queued jobs until they are done and the fade-out has finished. */
 void Load_RunBlocking(void) {
     s32 busy = 1;
@@ -121,6 +125,11 @@ void Load_BuildSprites(void) {
 
     gLoadScreen.sprites = gProgress->loadSprites;
     memset(gLoadScreen.sprites, 0, LOAD_SPRITE_COUNT * sizeof(LoadSprite));
+#ifdef DRAGONRAGE_BTBR
+    if (BtbrLoad_BuildSprites()) {
+        return;
+    }
+#endif
     switch (gLoadScreen.type) {
     case LOAD_TYPE_0:
         spr = gLoadScreen.sprites;
@@ -206,6 +215,12 @@ void Load_InitScreen(void) {
 
 /* Advances the animation of the current screen type by one frame and keeps the score. */
 void Load_UpdateScreen(void) {
+#ifdef DRAGONRAGE_BTBR
+    if (BtbrLoad_UpdateScreen()) {
+        gLoadScreen.timer++;
+        return;
+    }
+#endif
     switch (gLoadScreen.type) {
     case LOAD_TYPE_0:
         if (gLoadScreen.period < gLoadScreen.timer || gLoadScreen.presses == 0) {
@@ -322,6 +337,14 @@ void Load_DrawScreen(void) {
 #ifdef PORT
     /* Preserve sprite proportions and the left margin, independently of the battle HUD layout. */
     Port_GsMarker(PORT_2D_LOADING);
+#endif
+#ifdef DRAGONRAGE_BTBR
+    if (BtbrLoad_DrawScreen()) {
+#ifdef PORT
+        Port_GsMarker(PORT_2D_END);
+#endif
+        return;
+    }
 #endif
     switch (gLoadScreen.type) {
     case LOAD_TYPE_0:
