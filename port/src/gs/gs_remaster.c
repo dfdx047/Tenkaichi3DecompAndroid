@@ -385,25 +385,10 @@ int Remaster_EffectiveEnergy(void) {
 }
 
 void Remaster_TrackBurst(float peakX, float peakY, float peakRad, float totalW) {
-    int tier = 0;
-    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !gDrRemaster.destruct) {
-        sBurstDecay = 0.0f;
-        sBurstTier = 0;
-        return;
-    }
-    if (peakRad >= 76.0f || totalW >= 150.0f) {
-        tier = 3; /* Ultimate massive explosion */
-    } else if (peakRad >= 38.0f || totalW >= 68.0f) {
-        tier = 2; /* Blast 2 / Super explosion */
-    } else if (peakRad >= 18.0f && totalW >= 24.0f) {
-        tier = 1; /* Quick Ki Blast impact */
-    }
-    if (tier >= sBurstTier && tier > 0) {
-        sBurstX = peakX;
-        sBurstY = peakY;
-        sBurstTier = tier;
-        sBurstDecay = 1.0f;
-    }
+    /* Etapa 1: 2D screen-space burst overlays removed — native PS2 effects enhanced purely via shader/textures. */
+    (void)peakX; (void)peakY; (void)peakRad; (void)totalW;
+    sBurstDecay = 0.0f;
+    sBurstTier = 0;
 }
 
 int Remaster_EffectiveEnergyLight(void) {
@@ -496,24 +481,17 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
     r0[0] = (float)gDrRemaster.style;
     r0[1] = gDrRemaster.night_remaster ? 1.0f : 0.0f;
     r0[2] = gDrRemaster.water ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.75f) : 0.0f;
-    r0[3] = gDrRemaster.wind ? (windStr * windDir) : 0.0f;
+    r0[3] = 0.0f; /* Etapa 1: ZERO 2D screen-space wind streaks (real 3D grass wind lands in Etapa 3!) */
 
     r1[0] = timeSec;
-    /* Fase 4: Surgical Emissive-Only HDR Bloom (0.55 Leve, 0.85 Ultra) */
+    /* Surgical Emissive-Only HDR Bloom anchored strictly to native scene luminance */
     r1[1] = gDrRemaster.bloom ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 0.85f : 0.55f) : 0.0f;
-    /* Fase 4: Packed VFX & Destruction + CAS flag: integer part = (tier*10 + casFlag), frac = burstDecay*0.95 */
+    /* Sky storm dimming allow flag (wired to Max Power storm toggle in Etapa 2; default 1.0) */
+    r1[2] = 1.0f;
     {
-        float vfxScale = gDrRemaster.vfx ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.70f) : 0.0f;
-        int packedFlags = (gDrRemaster.cas ? 1 : 0) | ((sBurstTier & 3) << 1) | (gDrRemaster.destruct ? 8 : 0);
-        /* r1.z: negative when vfx off, or (0.01..1.0) vfx strength; encode burstDecay + flags cleanly in r1.w high bits */
-        r1[2] = vfxScale;
-        /* r1.w: bits 0..7 = envMask, bits 8..9 = preset, bits 10..13 = packedFlags (cas, tier, destruct), bits 14..18 = decay(0..31) */
-        uint32_t decayQ = (uint32_t)(sBurstDecay * 31.0f + 0.5f);
-        if (decayQ > 31u) decayQ = 31u;
         uint32_t wBits = (env & 0xFFu) |
                          ((uint32_t)(gDrRemaster.preset & 3) << 8) |
-                         ((uint32_t)(packedFlags & 15) << 10) |
-                         ((decayQ & 31u) << 14);
+                         ((uint32_t)(gDrRemaster.cas ? 1u : 0u) << 10);
         r1[3] = (float)wBits;
     }
     memcpy(gDrGradeR0, r0, sizeof(gDrGradeR0));

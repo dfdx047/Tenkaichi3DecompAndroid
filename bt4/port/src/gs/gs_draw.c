@@ -3277,14 +3277,17 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
                     light_add(x0, y0, x1, y1, z / nv * gsZMax / 65536.0f, r * 2.0f, g * 2.0f, b * 2.0f);
                 }
             }
-            if (effEnergy > 0) { /* livelier and stronger: it feeds the glow more too */
-                float m = 1.0f + 0.55f * effEnergy / 100.0f, sat = 1.0f + 0.35f * effEnergy / 100.0f;
+            if (effEnergy > 0) { /* Etapa 1: pure native VFX enhancement (soft-knee HDR saturation & glow, zero harsh clipping) */
+                float m = 1.0f + 0.42f * effEnergy / 100.0f, sat = 1.0f + 0.32f * effEnergy / 100.0f;
                 for (k = d.first; k < gsVertCount; k++) {
                     float r = gsVerts[k].r, g = gsVerts[k].g, b = gsVerts[k].b, l = (r + g + b) / 3.0f;
-                    r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
-                    gsVerts[k].r = (uint8_t)fminf(255.0f, fmaxf(0.0f, r * m));
-                    gsVerts[k].g = (uint8_t)fminf(255.0f, fmaxf(0.0f, g * m));
-                    gsVerts[k].b = (uint8_t)fminf(255.0f, fmaxf(0.0f, b * m));
+                    r = (l + (r - l) * sat) * m; g = (l + (g - l) * sat) * m; b = (l + (b - l) * sat) * m;
+                    if (r > 215.0f) r = 215.0f + (r - 215.0f) * 40.0f / (40.0f + (r - 215.0f));
+                    if (g > 215.0f) g = 215.0f + (g - 215.0f) * 40.0f / (40.0f + (g - 215.0f));
+                    if (b > 215.0f) b = 215.0f + (b - 215.0f) * 40.0f / (40.0f + (b - 215.0f));
+                    gsVerts[k].r = (uint8_t)fminf(255.0f, fmaxf(0.0f, r));
+                    gsVerts[k].g = (uint8_t)fminf(255.0f, fmaxf(0.0f, g));
+                    gsVerts[k].b = (uint8_t)fminf(255.0f, fmaxf(0.0f, b));
                 }
             }
         }
@@ -3852,16 +3855,6 @@ static void grade_add(void) {
     g.rect[3] = (float)Port_PageAspectMilli() / 1000.0f * 448.0f / 512.0f; /* a GS pixel's width over its height */
     g.mode[0] = lk->vivid / 2;  /* the balance: half of the scene's colour cast out, with the vivid colours */
     g.mode[1] = lk->energy_light;
-    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && sLightFrame == gGsFrame && sLightCount > 0) {
-        float px = 256.0f, py = 224.0f, prad = 0.0f, totW = 0.0f;
-        for (int li = 0; li < sLightCount; li++) {
-            totW += sLights[li].w;
-            if (sLights[li].rad > prad) {
-                prad = sLights[li].rad; px = sLights[li].x; py = sLights[li].y;
-            }
-        }
-        Remaster_TrackBurst(px, py, prad, totW);
-    }
     remNeed = Remaster_GradeParams(g.misc, g.rect, &g.orig[0], &g.mode[0], &g.mode[1], r0, r1);
     if (!remNeed && lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0) {
         return;
