@@ -1,0 +1,383 @@
+package com.dfdx047.dragonrage.ui.components
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.opengl.GLSurfaceView
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.dfdx047.dragonrage.ui.theme.Dbz
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
+
+/**
+ * JNI bridge to libstudiopreview.so (OpenGL ES 3.0 real PS2 .pak 3D preview renderer).
+ */
+object StudioPreviewNative {
+    @Volatile
+    var loaded: Boolean = false
+        private set
+
+    init {
+        loaded = runCatching {
+            System.loadLibrary("studiopreview")
+            true
+        }.getOrDefault(false)
+    }
+
+    @JvmStatic external fun nativeOnSurfaceCreated()
+    @JvmStatic external fun nativeOnSurfaceChanged(width: Int, height: Int)
+    @JvmStatic external fun nativeOnDrawFrame()
+
+    @JvmStatic external fun nativeSetCharacter(
+        gameDataDir: String,
+        gameId: String,
+        bodyId: Int,
+        hairId: Int,
+        damaged: Boolean,
+        hairRgb: Int,
+        outfitRgb: Int,
+        accentRgb: Int,
+        auraRgb: Int,
+        auraIntensity: Float,
+        bodyScale: Float,
+        poseIdx: Int,
+    )
+
+    @JvmStatic external fun nativeSetStage(
+        gameDataDir: String,
+        gameId: String,
+        stageId: Int,
+        customPakPath: String,
+        skyMode: Int,
+        ambientRgb: Int,
+        weatherMode: Int,
+        arenaScale: Float,
+    )
+
+    @JvmStatic external fun nativeOrbit(dYaw: Float, dPitch: Float)
+    @JvmStatic external fun nativeSetCamera(yawDeg: Float, pitchDeg: Float, zoom: Float)
+    @JvmStatic external fun nativeAddZoom(delta: Float)
+}
+
+@SuppressLint("ViewConstructor")
+private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context) {
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+    private val scaleDetector = ScaleGestureDetector(
+        context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (StudioPreviewNative.loaded) {
+                    StudioPreviewNative.nativeAddZoom((detector.scaleFactor - 1f) * 1.45f)
+                }
+                return true
+            }
+        },
+    )
+
+    init {
+        setEGLContextClientVersion(3)
+        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        preserveEGLContextOnPause = true
+        setRenderer(
+            object : Renderer {
+                override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnSurfaceCreated()
+                }
+
+                override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnSurfaceChanged(width, height)
+                }
+
+                override fun onDrawFrame(gl: GL10?) {
+                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnDrawFrame()
+                }
+            },
+        )
+        renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        scaleDetector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                lastX = event.x
+                lastY = event.y
+                dragging = true
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging && !scaleDetector.isInProgress && event.pointerCount == 1) {
+                    val dx = event.x - lastX
+                    val dy = event.y - lastY
+                    lastX = event.x
+                    lastY = event.y
+                    if (StudioPreviewNative.loaded) {
+                        StudioPreviewNative.nativeOrbit(dx * 0.48f, dy * 0.34f)
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            event.action == MotionEvent.ACTION_MOVE
+        ) {
+            val rx = event.getAxisValue(MotionEvent.AXIS_Z)
+            val ry = event.getAxisValue(MotionEvent.AXIS_RZ)
+            if ((abs(rx) > 0.15f || abs(ry) > 0.15f) && StudioPreviewNative.loaded) {
+                StudioPreviewNative.nativeOrbit(rx * 4.5f, ry * 3.0f)
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+}
+
+private fun parseRgbInt(hex: String, defaultVal: Int = 0): Int {
+    if (hex.isBlank()) return defaultVal
+    return runCatching { AndroidColor.parseColor(hex) and 0x00FFFFFF }.getOrDefault(defaultVal)
+}
+
+private fun skyPresetToIndex(preset: String): Int = when {
+    preset.contains("Pôr", ignoreCase = true) || preset.contains("Entardecer", ignoreCase = true) -> 1
+    preset.contains("Noite", ignoreCase = true) -> 2
+    preset.contains("Cósmico", ignoreCase = true) || preset.contains("Espaço", ignoreCase = true) -> 3
+    preset.contains("Tempestade", ignoreCase = true) || preset.contains("Tormenta", ignoreCase = true) -> 4
+    else -> 0
+}
+
+private fun weatherPresetToIndex(preset: String): Int = when {
+    preset.contains("Chuva", ignoreCase = true) -> 1
+    preset.contains("Neve", ignoreCase = true) || preset.contains("Neblina", ignoreCase = true) -> 2
+    preset.contains("Poeira", ignoreCase = true) || preset.contains("Areia", ignoreCase = true) -> 3
+    preset.contains("Raios", ignoreCase = true) || preset.contains("Brasas", ignoreCase = true) -> 4
+    else -> 0
+}
+
+@Composable
+fun Studio3DPreviewBox(
+    isStageMode: Boolean,
+    gameDataDir: String,
+    gameId: String,
+    // Character parameters
+    bodyId: Int,
+    hairId: Int,
+    damaged: Boolean,
+    hairColorHex: String,
+    outfitColorHex: String,
+    accentColorHex: String,
+    auraColorHex: String,
+    auraIntensityPct: Int,
+    bodyScalePct: Int,
+    poseIdx: Int,
+    // Stage parameters
+    stageDiscIndex: Int,
+    stageCustomPak: String,
+    skyPreset: String,
+    lightingHex: String,
+    weatherPreset: String,
+    arenaBoundsPct: Int,
+    // External camera yaw (from AntiTrapSlider)
+    sliderYawDeg: Int,
+    accentColor: Color,
+    heightDp: Int = 236,
+    modifier: Modifier = Modifier,
+) {
+    var zoomLevel by remember { mutableFloatStateOf(1.0f) }
+
+    LaunchedEffect(
+        isStageMode, gameDataDir, gameId,
+        bodyId, hairId, damaged, hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraIntensityPct, bodyScalePct, poseIdx,
+        stageDiscIndex, stageCustomPak, skyPreset, lightingHex, weatherPreset, arenaBoundsPct,
+    ) {
+        if (!StudioPreviewNative.loaded) return@LaunchedEffect
+        if (isStageMode) {
+            StudioPreviewNative.nativeSetStage(
+                gameDataDir = gameDataDir,
+                gameId = gameId,
+                stageId = stageDiscIndex,
+                customPakPath = stageCustomPak,
+                skyMode = skyPresetToIndex(skyPreset),
+                ambientRgb = parseRgbInt(lightingHex, 0xFFFFFF),
+                weatherMode = weatherPresetToIndex(weatherPreset),
+                arenaScale = arenaBoundsPct / 100f,
+            )
+        } else {
+            StudioPreviewNative.nativeSetCharacter(
+                gameDataDir = gameDataDir,
+                gameId = gameId,
+                bodyId = bodyId,
+                hairId = hairId,
+                damaged = damaged,
+                hairRgb = parseRgbInt(hairColorHex, 0),
+                outfitRgb = parseRgbInt(outfitColorHex, 0),
+                accentRgb = parseRgbInt(accentColorHex, 0),
+                auraRgb = parseRgbInt(auraColorHex, 0xFACC15),
+                auraIntensity = auraIntensityPct / 100f,
+                bodyScale = bodyScalePct / 100f,
+                poseIdx = poseIdx,
+            )
+        }
+    }
+
+    LaunchedEffect(sliderYawDeg, isStageMode) {
+        if (StudioPreviewNative.loaded) {
+            StudioPreviewNative.nativeSetCamera(
+                yawDeg = sliderYawDeg.toFloat(),
+                pitchDeg = if (isStageMode) 22f else 10f,
+                zoom = zoomLevel,
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0A0E18))
+            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+    ) {
+        if (StudioPreviewNative.loaded) {
+            AndroidView(
+                factory = { ctx -> InteractiveStudioGLView(ctx) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Preview 3D indisponível nesta arquitetura",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.7f),
+                )
+            }
+        }
+
+        // Top-left interactive 3D badge
+        Surface(
+            color = Color.Black.copy(alpha = 0.58f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Rounded.Public, null, tint = accentColor, modifier = Modifier.size(14.dp))
+                Text(
+                    if (isStageMode) "Arena 3D · Arraste 360°" else "Modelo 3D · Arraste 360°",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+            }
+        }
+
+        // Bottom-right Zoom - / + / Reset camera buttons (touch + controller focusable!)
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.62f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            ) {
+                IconButton(
+                    onClick = {
+                        zoomLevel = (zoomLevel - 0.22f).coerceIn(0.5f, 2.5f)
+                        if (StudioPreviewNative.loaded) StudioPreviewNative.nativeAddZoom(-0.22f)
+                    },
+                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+                ) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "Afastar zoom", tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+            Surface(
+                color = Color.Black.copy(alpha = 0.62f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            ) {
+                IconButton(
+                    onClick = {
+                        zoomLevel = (zoomLevel + 0.22f).coerceIn(0.5f, 2.5f)
+                        if (StudioPreviewNative.loaded) StudioPreviewNative.nativeAddZoom(0.22f)
+                    },
+                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Aproximar zoom", tint = Dbz.SaiyanGold, modifier = Modifier.size(18.dp))
+                }
+            }
+            Surface(
+                color = Color.Black.copy(alpha = 0.62f),
+                shape = CircleShape,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            ) {
+                IconButton(
+                    onClick = {
+                        zoomLevel = 1.0f
+                        if (StudioPreviewNative.loaded) {
+                            StudioPreviewNative.nativeSetCamera(if (isStageMode) 35f else 20f, if (isStageMode) 22f else 10f, 1.0f)
+                        }
+                    },
+                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Resetar câmera", tint = Dbz.KiBlue, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}

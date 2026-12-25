@@ -56,6 +56,11 @@ data class StudioCharacterSpec(
     val name: String = "Guerreiro Custom",
     val baseFighterId: String = "goku_mid",
     val bodyFighterId: String = "goku_mid",
+    val hairFighterId: String = "",        // "" = original hair of bodyFighterId
+    val hairColorHex: String = "",         // "" = original hair color, else #RRGGBB live texture paint
+    val outfitColorHex: String = "",       // "" = original gi/armor color, else #RRGGBB live texture paint
+    val accentColorHex: String = "",       // "" = original secondary/boots/belt color
+    val previewPose: Int = 0,              // 0=Combate, 1=Carregar Ki, 2=Ataque, 3=Especial, 4=Vitória
     val portraitPath: String = "",
     val battleDamaged: Boolean = false,
     val damageLevel: Int = 0, // 0 normal, 1 leve, 2 médio, 3 severo
@@ -112,6 +117,11 @@ data class StudioCharacterSpec(
         put("name", name)
         put("baseFighterId", baseFighterId)
         put("bodyFighterId", bodyFighterId)
+        put("hairFighterId", hairFighterId)
+        put("hairColorHex", hairColorHex)
+        put("outfitColorHex", outfitColorHex)
+        put("accentColorHex", accentColorHex)
+        put("previewPose", previewPose)
         put("portraitPath", portraitPath)
         put("battleDamaged", battleDamaged)
         put("damageLevel", damageLevel)
@@ -197,6 +207,11 @@ data class StudioCharacterSpec(
                 name = o.optString("name", "Guerreiro Custom"),
                 baseFighterId = o.optString("baseFighterId", "goku_mid"),
                 bodyFighterId = o.optString("bodyFighterId", o.optString("baseFighterId", "goku_mid")),
+                hairFighterId = o.optString("hairFighterId", ""),
+                hairColorHex = o.optString("hairColorHex", ""),
+                outfitColorHex = o.optString("outfitColorHex", ""),
+                accentColorHex = o.optString("accentColorHex", ""),
+                previewPose = o.optInt("previewPose", 0),
                 portraitPath = o.optString("portraitPath", ""),
                 battleDamaged = o.optBoolean("battleDamaged", false),
                 damageLevel = o.optInt("damageLevel", 0),
@@ -357,6 +372,20 @@ object StudioCatalog {
         StudioColorOption("ui_silver", "Prata Instinto", "#E2E8F0", Color(0xFFE2E8F0)),
         StudioColorOption("flame_orange", "Laranja Solar", "#F97316", Color(0xFFF97316)),
     )
+
+    val appearanceColors: List<StudioColorOption> = listOf(
+        StudioColorOption("orig", "Original", "", Color(0xFF64748B)),
+        StudioColorOption("ssj_gold", "Dourado", "#FACC15", Color(0xFFFACC15)),
+        StudioColorOption("blue_god", "Azul Divino", "#2563EB", Color(0xFF2563EB)),
+        StudioColorOption("crimson", "Vermelho", "#DC2626", Color(0xFFDC2626)),
+        StudioColorOption("rose", "Rosé", "#EC4899", Color(0xFFEC4899)),
+        StudioColorOption("emerald", "Verde", "#16A34A", Color(0xFF16A34A)),
+        StudioColorOption("violet", "Roxo", "#9333EA", Color(0xFF9333EA)),
+        StudioColorOption("silver", "Prata", "#E2E8F0", Color(0xFFE2E8F0)),
+        StudioColorOption("obsidian", "Preto", "#1E293B", Color(0xFF1E293B)),
+    )
+
+    val previewPoses = listOf("Combate", "Carregar Ki", "Ataque", "Especial", "Vitória")
 
     val auraStyles = listOf("Clássica", "Super Saiyajin", "Kaioken", "Deus / Blue", "Instinto Superior", "Lendário Verde", "Energia Negra")
     val rushSequences = listOf("Padrão (□×5)", "Combo Rápido (□×4+△)", "Sequência Pesada (□×3+△△)", "Pressão Saiyajin (□×5+Vanish)")

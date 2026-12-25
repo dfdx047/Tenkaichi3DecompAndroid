@@ -108,6 +108,7 @@ import com.dfdx047.dragonrage.ui.components.AntiTrapSlider
 import com.dfdx047.dragonrage.ui.components.LocalLauncherController
 import com.dfdx047.dragonrage.ui.components.ScreenTitle
 import com.dfdx047.dragonrage.ui.components.SectionCard
+import com.dfdx047.dragonrage.ui.components.Studio3DPreviewBox
 import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
 import com.dfdx047.dragonrage.ui.theme.Dbz
 import kotlinx.coroutines.launch
@@ -370,6 +371,8 @@ fun CreationStudioScreen(vm: AppViewModel) {
                 ) {
                     StudioPreviewCard(
                         isStageMode = isStageMode,
+                        gameDataDir = storage.paths.gameData.absolutePath,
+                        gameId = vm.game.id,
                         charSpec = charSpec,
                         stageSpec = stageSpec,
                         previewAngle = previewAngle,
@@ -381,6 +384,7 @@ fun CreationStudioScreen(vm: AppViewModel) {
                                 damageLevel = if (!charSpec.battleDamaged && charSpec.damageLevel == 0) 2 else charSpec.damageLevel,
                             )
                         },
+                        onPoseChange = { charSpec = charSpec.copy(previewPose = it) },
                     )
                     StudioQuickActionsCard(
                         isStageMode = isStageMode,
@@ -454,6 +458,8 @@ fun CreationStudioScreen(vm: AppViewModel) {
                 item(key = "preview_compact") {
                     StudioPreviewCard(
                         isStageMode = isStageMode,
+                        gameDataDir = storage.paths.gameData.absolutePath,
+                        gameId = vm.game.id,
                         charSpec = charSpec,
                         stageSpec = stageSpec,
                         previewAngle = previewAngle,
@@ -465,6 +471,7 @@ fun CreationStudioScreen(vm: AppViewModel) {
                                 damageLevel = if (!charSpec.battleDamaged && charSpec.damageLevel == 0) 2 else charSpec.damageLevel,
                             )
                         },
+                        onPoseChange = { charSpec = charSpec.copy(previewPose = it) },
                     )
                 }
                 item(key = "actions_compact") {
@@ -538,23 +545,23 @@ fun CreationStudioScreen(vm: AppViewModel) {
 @Composable
 private fun StudioPreviewCard(
     isStageMode: Boolean,
+    gameDataDir: String,
+    gameId: String,
     charSpec: StudioCharacterSpec,
     stageSpec: StudioStageSpec,
     previewAngle: Int,
     previewFrame: Int,
     onAngleChange: (Int) -> Unit,
     onToggleDamaged: () -> Unit,
+    onPoseChange: (Int) -> Unit,
 ) {
-    val pulse = rememberInfiniteTransition(label = "aura").animateFloat(
-        initialValue = 0.78f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Reverse),
-        label = "auraPulse",
-    )
     val auraColor = StudioCatalog.parseColor(charSpec.auraColorHex, Dbz.SaiyanGold)
     val beamAColor = StudioCatalog.parseColor(charSpec.blast2AColorHex, Dbz.KiBlue)
     val ultColor = StudioCatalog.parseColor(charSpec.ultimateColorHex, Color(0xFFA855F7))
     val stageLight = StudioCatalog.parseColor(stageSpec.lightingHex, Color(0xFFFFF3D6))
+    val bodyFighter = StudioCatalog.fighterById(charSpec.bodyFighterId)
+    val hairFighterId = if (charSpec.hairFighterId.isNotBlank()) StudioCatalog.fighterById(charSpec.hairFighterId).bt3Id else -1
+    val stageBase = StudioCatalog.stageBaseById(stageSpec.baseStageId)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -562,150 +569,115 @@ private fun StudioPreviewCard(
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = if (isStageMode) "Prévia ao Vivo do Mapa" else "Prévia ao Vivo do Guerreiro",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isStageMode) Dbz.KiBlue else Dbz.SaiyanGold,
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (isStageMode) "Prévia 3D Real do Mapa" else "Prévia 3D Real do Guerreiro",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isStageMode) Dbz.KiBlue else Dbz.SaiyanGold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (isStageMode) stageSpec.name else charSpec.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+
+            // REAL Native OpenGL ES 3.0 3D Viewport (PS2 .pak mesh + live texture paint + aura/sky + 360° drag + zoom)
+            Studio3DPreviewBox(
+                isStageMode = isStageMode,
+                gameDataDir = gameDataDir,
+                gameId = gameId,
+                bodyId = bodyFighter.bt3Id,
+                hairId = hairFighterId,
+                damaged = charSpec.battleDamaged,
+                hairColorHex = charSpec.hairColorHex,
+                outfitColorHex = charSpec.outfitColorHex,
+                accentColorHex = charSpec.accentColorHex,
+                auraColorHex = charSpec.auraColorHex,
+                auraIntensityPct = charSpec.auraIntensityPct,
+                bodyScalePct = charSpec.bodyScale,
+                poseIdx = charSpec.previewPose,
+                stageDiscIndex = stageBase.discStageIndex,
+                stageCustomPak = stageSpec.importedPakPath,
+                skyPreset = stageSpec.skyPreset,
+                lightingHex = stageSpec.lightingHex,
+                weatherPreset = stageSpec.weatherPreset,
+                arenaBoundsPct = stageSpec.arenaBoundsPct,
+                sliderYawDeg = previewAngle,
+                accentColor = if (isStageMode) Dbz.KiBlue else auraColor,
+                heightDp = 212,
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 168.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            if (isStageMode) {
-                                listOf(stageLight.copy(alpha = 0.32f), Color(0xFF0E1525), Color(0xFF090D16))
-                            } else {
-                                listOf(auraColor.copy(alpha = 0.22f), Color(0xFF101726), Color(0xFF080C14))
-                            },
-                        ),
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isStageMode) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        val boundsFrac = (stageSpec.arenaBoundsPct / 180f).coerceIn(0.35f, 0.92f)
-                        drawCircle(
-                            color = stageLight.copy(alpha = 0.25f * pulse.value),
-                            radius = h * 0.32f,
-                            center = Offset(w * 0.78f, h * 0.26f),
-                        )
-                        drawLine(
-                            color = stageLight.copy(alpha = 0.55f),
-                            start = Offset(w * (0.5f - boundsFrac / 2f), h * 0.74f),
-                            end = Offset(w * (0.5f + boundsFrac / 2f), h * 0.74f),
-                            strokeWidth = 4f,
-                        )
-                        drawCircle(
-                            color = Dbz.KiBlue.copy(alpha = 0.4f),
-                            radius = (w * boundsFrac) * 0.34f,
-                            center = Offset(w * 0.5f, h * 0.74f),
-                            style = Stroke(width = 3f),
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stageSpec.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text(
-                            "Base: ${StudioCatalog.stageBaseById(stageSpec.baseStageId).displayName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
-                        Text(
-                            "${stageSpec.skyPreset} · ${stageSpec.weatherPreset} · Limites ${stageSpec.arenaBoundsPct}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = stageLight,
-                        )
-                    }
-                } else {
-                    // Animated Aura Glow + Optional Imported Portrait
+            // Compact live metadata + badges below 3D viewport
+            if (isStageMode) {
+                Text(
+                    "Base: ${stageBase.displayName} · ${stageSpec.skyPreset} · ${stageSpec.weatherPreset} · Limites ${stageSpec.arenaBoundsPct}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = stageLight,
+                )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     val portraitBmp = remember(charSpec.portraitPath) {
                         charSpec.portraitPath.takeIf { it.isNotBlank() && File(it).isFile }?.let {
                             runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull()
                         }
                     }
-                    Canvas(Modifier.fillMaxSize()) {
-                        val intensity = (charSpec.auraIntensityPct / 100f).coerceIn(0.2f, 2f)
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                listOf(
-                                    auraColor.copy(alpha = (0.42f * intensity).coerceAtMost(0.85f)),
-                                    Color.Transparent,
-                                ),
-                            ),
-                            radius = (size.minDimension * 0.44f) * pulse.value,
+                    if (portraitBmp != null) {
+                        Image(
+                            bitmap = portraitBmp,
+                            contentDescription = charSpec.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, auraColor.copy(alpha = 0.75f), RoundedCornerShape(8.dp)),
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(88.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .border(2.dp, auraColor.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (portraitBmp != null) {
-                                Image(
-                                    bitmap = portraitBmp,
-                                    contentDescription = charSpec.name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize().padding(4.dp),
-                                )
-                            } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Rounded.Person, null, tint = auraColor, modifier = Modifier.size(44.dp))
-                                    Text("${previewAngle}°", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                                }
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(charSpec.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text(
-                                "Base: ${StudioCatalog.fighterById(charSpec.baseFighterId).displayName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f),
-                            )
-                            Text(
-                                "Aura: ${charSpec.auraStyle} (${charSpec.auraIntensityPct}%) · Escala ${charSpec.bodyScale}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = auraColor,
-                            )
-                            Text(
-                                "Traje: ${if (charSpec.battleDamaged) "Danificado Nv.${charSpec.damageLevel.coerceAtLeast(1)}" else "Normal"} · Frame #$previewFrame",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.75f),
-                            )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                ColorDotBadge("L2+△", beamAColor)
-                                ColorDotBadge("Ult", ultColor)
-                                ColorDotBadge("Dano ${charSpec.damageMultiplierPct}%", Dbz.SaiyanGold)
-                            }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "${bodyFighter.displayName} · ${if (charSpec.battleDamaged) "Danificado Nv.${charSpec.damageLevel.coerceAtLeast(1)}" else "Normal"} · Escala ${charSpec.bodyScale}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ColorDotBadge("L2+△", beamAColor)
+                            ColorDotBadge("Ult", ultColor)
+                            ColorDotBadge("Dano ${charSpec.damageMultiplierPct}%", Dbz.SaiyanGold)
+                            ColorDotBadge("Frame #$previewFrame", Dbz.KiBlue)
                         }
                     }
                 }
             }
 
+            AntiTrapSlider(
+                label = if (isStageMode) "Girar Câmera 360°" else "Girar Guerreiro 360°",
+                format = { "${it}°" },
+                value = previewAngle,
+                range = 0..360,
+                step = 15,
+                accent = if (isStageMode) Dbz.KiBlue else auraColor,
+                onChange = onAngleChange,
+            )
+
             if (!isStageMode) {
-                AntiTrapSlider(
-                    label = "Girar Prévia 3D",
-                    format = { "${it}°" },
-                    value = previewAngle,
-                    range = 0..360,
-                    step = 15,
-                    accent = auraColor,
-                    onChange = onAngleChange,
-                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StudioCatalog.previewPoses.forEachIndexed { idx, poseName ->
+                        FilterChip(
+                            selected = charSpec.previewPose == idx,
+                            onClick = { onPoseChange(idx) },
+                            label = { Text(poseName) },
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        )
+                    }
+                }
                 OutlinedButton(
                     onClick = onToggleDamaged,
                     modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(12.dp)),
@@ -950,6 +922,60 @@ private fun StudioTabContentInline(
                             if (charSpec.portraitPath.isNotBlank()) "Trocar Retrato PNG/JPG (Alpha Preservado ✓)"
                             else "Importar Retrato PNG/JPG (Seleção + HUD)",
                         )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Text("Trocar Cabelo 3D (Atualiza no Preview e no Jogo)", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = charSpec.hairFighterId.isBlank(),
+                            onClick = { onCharChange(charSpec.copy(hairFighterId = "")) },
+                            label = { Text("Original") },
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        )
+                        StudioCatalog.fighters.filter { !it.isGiant }.take(10).forEach { f ->
+                            FilterChip(
+                                selected = charSpec.hairFighterId == f.canonicalId,
+                                onClick = { onCharChange(charSpec.copy(hairFighterId = f.canonicalId)) },
+                                label = { Text(f.displayName) },
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                            )
+                        }
+                    }
+                    Text("Cor do Cabelo (Recoloração Real das Texturas)", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StudioCatalog.appearanceColors.forEach { c ->
+                            FilterChip(
+                                selected = charSpec.hairColorHex.equals(c.hex, ignoreCase = true),
+                                onClick = { onCharChange(charSpec.copy(hairColorHex = c.hex)) },
+                                label = { Text(c.label) },
+                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                            )
+                        }
+                    }
+                    Text("Cor da Roupa / Gi / Armadura (Recoloração Real)", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StudioCatalog.appearanceColors.forEach { c ->
+                            FilterChip(
+                                selected = charSpec.outfitColorHex.equals(c.hex, ignoreCase = true),
+                                onClick = { onCharChange(charSpec.copy(outfitColorHex = c.hex)) },
+                                label = { Text(c.label) },
+                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                            )
+                        }
+                    }
+                    Text("Cor Secundária (Botas / Cinto / Detalhes)", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StudioCatalog.appearanceColors.forEach { c ->
+                            FilterChip(
+                                selected = charSpec.accentColorHex.equals(c.hex, ignoreCase = true),
+                                onClick = { onCharChange(charSpec.copy(accentColorHex = c.hex)) },
+                                label = { Text(c.label) },
+                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                            )
+                        }
                     }
                     AntiTrapSlider(
                         label = "Escala Corporal do Modelo",
