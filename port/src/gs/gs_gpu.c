@@ -50,7 +50,7 @@ static unsigned sPassN, sCopyN; /* render passes and copies of the frames since 
 static unsigned sPassWhy[8];
 /* (BT3_GS_VERBOSE) passes whose draws, up to the next native step, never use the depth buffer / never write alpha */
 static unsigned sPassNoDepth, sPassNoAlpha, sPassNoBoth;
-static SDL_GPUShader *sVs, *sFs, *sFsNd, *sFsNz, *sFsNzNd, *sFsWb; /* Nd: gs.frag without its discards (key bit 27); Nz: without its depth output (bit 23); Wb: that and the glow chain's sampling (bit 25) */
+static SDL_GPUShader *sVs, *sFs, *sFsNd, *sFsNz, *sFsNzNd, *sFsWb, *sFsFast; /* Nd: no discard (bit 27); Nz: no frag-depth (bit 23); Wb: work-buffer block filter (bit 25); Fast: FP16 fast-path (bit 30) */
 static SDL_GPUTextureFormat sDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 static int sShadowStencil;
 static SDL_GPUBuffer *sVbuf;
@@ -662,10 +662,10 @@ static int pipeline_create(uint32_t key, int remember) {
     }
     ci.vertex_shader = vu == 3 ? sVu6Vs : vu == 2 ? sVu4Vs : vu ? sVu0Vs : sVs;
     {   /* bit 23: without the depth output (gsnz.frag); bit 25: the glow chain's sampling (gswb.frag, no depth output
-           either); bit 27: without the discards (where those were made) */
+           either); bit 27: without the discards; bit 30: Passada 2 specialized FP16 fast-path (gsfast.frag) */
         int nz = (int)((key >> 23) & 1), nd = (int)((key >> 27) & 1);
         SDL_GPUShader *fs = nz ? sFsNz : sFs, *fsNd = nz ? sFsNzNd : sFsNd;
-        ci.fragment_shader = (key >> 25) & 1 ? sFsWb : nd && fsNd != NULL ? fsNd : fs;
+        ci.fragment_shader = ((key >> 30) & 1) && sFsFast != NULL ? sFsFast : (key >> 25) & 1 ? sFsWb : nd && fsNd != NULL ? fsNd : fs;
     }
     ci.vertex_input_state.vertex_buffer_descriptions = &vb;
     ci.vertex_input_state.num_vertex_buffers = 1;
@@ -759,7 +759,7 @@ static void pipelines_preload(void) {
         if (!sShadowStencil) { key &= ~(1u << 24); }
         for (i = 0; i < sPipeCount && sPipes[i].key != key; i++) {
         }
-        if (i == sPipeCount && (key & ~0x3FFF7FFFu) == 0) {
+        if (i == sPipeCount && (key & ~0x7FFF7FFFu) == 0) {
             pipeline_create(key, 0);
             n++;
         }
@@ -943,7 +943,7 @@ static void init_failed(void) {
         DROP(SDL_ReleaseGPUTexture, sBalance);
         DROP(SDL_ReleaseGPUShader, sVs); DROP(SDL_ReleaseGPUShader, sFs);
         DROP(SDL_ReleaseGPUShader, sFsNz); DROP(SDL_ReleaseGPUShader, sFsWb);
-        DROP(SDL_ReleaseGPUShader, sFsNd); DROP(SDL_ReleaseGPUShader, sFsNzNd);
+        DROP(SDL_ReleaseGPUShader, sFsNd); DROP(SDL_ReleaseGPUShader, sFsNzNd); DROP(SDL_ReleaseGPUShader, sFsFast);
         DROP(SDL_ReleaseGPUShader, sVu0Vs); DROP(SDL_ReleaseGPUShader, sVu4Vs); DROP(SDL_ReleaseGPUShader, sVu6Vs);
         DROP(SDL_ReleaseGPUShader, sFxVs); DROP(SDL_ReleaseGPUShader, sDclutFs);
         DROP(SDL_ReleaseGPUBuffer, sVbuf); DROP(SDL_ReleaseGPUBuffer, sVuVbuf); DROP(SDL_ReleaseGPUBuffer, sVuIbuf);
@@ -1045,6 +1045,7 @@ static int vk_init(void) {
 #ifndef __APPLE__
     sFsNd = shader(SHADER_CODE(kGsNdFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
     sFsNzNd = shader(SHADER_CODE(kGsnzNdFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+    sFsFast = shader(SHADER_CODE(kGsfastFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
 #endif
     if (sVs == NULL || sFs == NULL || sFsNz == NULL || sFsWb == NULL) {
         fprintf(stderr, "bt3: shaders: %s\n", SDL_GetError());
@@ -2432,8 +2433,8 @@ static void vk_frame_end(void) {
         static uint64_t lastNs;
         static unsigned lastBlank;
         uint64_t nowNs = SDL_GetTicksNS();
-        fprintf(stderr, "bt3: alive: frame %u, game blank %u, %u draws, %u vertices, %d targets, %d textures\n", gGsFrame, gPortVBlanks,
-                gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount);
+        fprintf(stderr, "bt3: alive: frame %u, game blank %u, %u draws (%u merged), %u vertices, %d targets, %d textures, scale4 %d\n", gGsFrame, gPortVBlanks,
+                gsDrawCount, gGsMergedDraws, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount, gsScale4);
         /* how fast the game runs (60 game blanks a second is full speed) and where a frame's end spends its time, over
            the last 300 frames: the numbers a report about slowness needs, without BT3_GS_VERBOSE. Counted in the blanks
            the game went through in real time (gPortLiveBlanks, as the meter): gPortVBlanks is part of the game's state,
@@ -2679,6 +2680,34 @@ static void vk_frame_end(void) {
     lastPipe = lastUni = lastSampler = -1;
     if (aux_plan_on()) {
         aux_plan();
+    }
+    /* Passada 2: compute last depth/aux consumer per target so final passes can use STORE_OP_DONT_CARE,
+       avoiding full-screen depth+aux DRAM writeback on Adreno GMEM and Mali tile memory. */
+    int lastDepthUse[MAX_TARGETS], lastAuxUse[MAX_TARGETS];
+    {
+        int ti;
+        for (ti = 0; ti < MAX_TARGETS; ti++) { lastDepthUse[ti] = -1; lastAuxUse[ti] = -1; }
+        for (n = 0; n < gsDrawCount; n++) {
+            const GsDraw *dd = &gsDraws[n];
+            if (dd->target < 0 || dd->target >= MAX_TARGETS) { continue; }
+            if (dd->native == 3 || dd->native == 6) {
+                lastDepthUse[dd->target] = (int)n;
+            } else if (dd->native == 4 || dd->native == 5) {
+                lastAuxUse[dd->target] = (int)n;
+            } else if (!dd->native && dd->pipeline >= 0 && dd->pipeline < sPipeCount) {
+                uint32_t dk = sPipes[dd->pipeline].key;
+                if (((dk >> 10) & 3) != 1 || ((dk >> 12) & 1) != 0 || (dk & (1u << 24)) != 0) {
+                    lastDepthUse[dd->target] = (int)n;
+                }
+            }
+        }
+        /* Targets that do NOT begin with a clear may preserve depth/aux across frames: force STORE for safety. */
+        for (ti = 0; ti < MAX_TARGETS; ti++) {
+            if (!sAuxBegan[ti]) {
+                lastDepthUse[ti] = (int)gsDrawCount;
+                lastAuxUse[ti] = (int)gsDrawCount;
+            }
+        }
     }
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
@@ -3021,6 +3050,13 @@ static void vk_frame_end(void) {
                         }
                     }
                 }
+                /* Passada 2: drop depth/aux DRAM writeback when no later draw in this frame reads them. */
+                {
+                    uint32_t pe = n + 1;
+                    while (pe < gsDrawCount && !gsDraws[pe].native && gsDraws[pe].target == d->target) { pe++; }
+                    if ((int)(pe - 1) >= lastDepthUse[d->target]) { dt.store_op = SDL_GPU_STOREOP_DONT_CARE; }
+                    if ((int)(pe - 1) >= lastAuxUse[d->target]) { cts[1].store_op = SDL_GPU_STOREOP_DONT_CARE; }
+                }
                 dt.stencil_load_op = passStencil ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
                 dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 gsTargets[d->target].cleared = 1;
@@ -3090,9 +3126,10 @@ static void vk_frame_end(void) {
             }
             dt.stencil_load_op = passStencil ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
             {   /* what the pass's draws use, up to the next native step on this target */
-                uint32_t j;
+                uint32_t j, passEnd = n;
                 int useDepth = 0, useAlpha = 0, ap = aux_plan_on();
                 for (j = n; j < gsDrawCount && !gsDraws[j].native && gsDraws[j].target == d->target; j++) {
+                    passEnd = j + 1;
                     uint32_t k = sPipes[gsDraws[j].pipeline].key;
                     useDepth |= ((k >> 10) & 3) != 1 || ((k >> 12) & 1) != 0 || (k & (1u << 24)) != 0;
                     if (((k >> 16) & SDL_GPU_COLORCOMPONENT_A) != 0) {
@@ -3100,10 +3137,9 @@ static void vk_frame_end(void) {
                             useAlpha = 1;
                         }
                     }
-                    if (useDepth && useAlpha) {
-                        break;
-                    }
                 }
+                if ((int)(passEnd - 1) >= lastDepthUse[d->target]) { dt.store_op = SDL_GPU_STOREOP_DONT_CARE; }
+                if ((int)(passEnd - 1) >= lastAuxUse[d->target]) { cts[1].store_op = SDL_GPU_STOREOP_DONT_CARE; }
                 /* (a target's first pass clears its depth and aux: that one keeps both) */
                 passNoDepth = depthless && !useDepth && !passStencil && gsTargets[d->target].cleared;
                 passNoAlpha = auxless && !useAlpha && gsTargets[d->target].cleared;
@@ -3245,7 +3281,27 @@ static void vk_frame_end(void) {
             continue;
         }
         if (d->vu) {
-            SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, 0);
+            /* Passada 2: replay-time draw-call coalescing for contiguous compatible VU indexed draws. */
+            uint32_t totalCount = d->count;
+            while (n + 1 < gsDrawCount) {
+                const GsDraw *nx = &gsDraws[n + 1];
+                if (nx->native || nx->target != d->target || nx->vu != d->vu || nx->pipeline != d->pipeline ||
+                    nx->uniform != d->uniform || nx->tex != d->tex || nx->sampler != d->sampler ||
+                    nx->blendc != d->blendc || nx->first != d->first + totalCount ||
+                    nx->first + nx->count > fitI ||
+                    memcmp(nx->mode, d->mode, sizeof(d->mode)) != 0 ||
+                    memcmp(nx->misc, d->misc, sizeof(d->misc)) != 0 ||
+                    memcmp(nx->rect, d->rect, sizeof(d->rect)) != 0 ||
+                    memcmp(nx->orig, d->orig, sizeof(d->orig)) != 0 ||
+                    memcmp(nx->scissor, d->scissor, sizeof(d->scissor)) != 0) {
+                    break;
+                }
+                if ((sPipes[nx->pipeline].key & (1u << 24)) != 0) { break; }
+                totalCount += nx->count;
+                gGsMergedDraws++;
+                n++;
+            }
+            SDL_DrawGPUIndexedPrimitives(pass, totalCount, 1, d->first, 0, 0);
         } else if (split) {
             /* inside the part read later with the byte, the rest of its scissor without: four bands around it */
             const int16_t *r = sAuxNeed[n];
@@ -3273,7 +3329,33 @@ static void vk_frame_end(void) {
             }
             haveScissor = 0;
         } else {
-            SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
+            /* Passada 2: replay-time draw-call coalescing for contiguous compatible GS vertex draws. */
+            uint32_t totalCount = d->count;
+            while (n + 1 < gsDrawCount) {
+                const GsDraw *nx = &gsDraws[n + 1];
+                if (nx->native || nx->target != d->target || nx->vu != 0 || nx->pipeline != d->pipeline ||
+                    nx->tex != d->tex || nx->sampler != d->sampler ||
+                    nx->blendc != d->blendc || nx->first != d->first + totalCount ||
+                    nx->first + nx->count > fitV ||
+                    memcmp(nx->mode, d->mode, sizeof(d->mode)) != 0 ||
+                    memcmp(nx->misc, d->misc, sizeof(d->misc)) != 0 ||
+                    memcmp(nx->rect, d->rect, sizeof(d->rect)) != 0 ||
+                    memcmp(nx->orig, d->orig, sizeof(d->orig)) != 0 ||
+                    memcmp(nx->scissor, d->scissor, sizeof(d->scissor)) != 0) {
+                    break;
+                }
+                if ((sPipes[nx->pipeline].key & (1u << 24)) != 0) { break; }
+                if (!passNoAlpha && aux_plan_on() && (sPipes[nx->pipeline].key >> 16 & SDL_GPU_COLORCOMPONENT_A)) {
+                    const int16_t *r0 = sAuxNeed[n], *r1 = sAuxNeed[n + 1];
+                    if ((r0[2] <= r0[0]) != (r1[2] <= r1[0])) { break; }
+                    if (r1[2] > r1[0] && (r1[0] > nx->scissor[0] || r1[1] > nx->scissor[1] ||
+                        r1[2] < nx->scissor[0] + nx->scissor[2] || r1[3] < nx->scissor[1] + nx->scissor[3])) { break; }
+                }
+                totalCount += nx->count;
+                gGsMergedDraws++;
+                n++;
+            }
+            SDL_DrawGPUPrimitives(pass, totalCount, 1, d->first, 0);
         }
     }
     if (pass != NULL) {
@@ -3512,9 +3594,14 @@ static void vk_frame_end(void) {
         targets_refill(gDrawStartNs != 0 ? gpu_now() - gDrawStartNs : ~0ull); /* (and spare render targets) */
     }
     {   /* BT3_GS_VERBOSE: once a second, where the end of the frame spends its time */
-        static uint64_t sum[6];
+        static uint64_t sum[6], prevFrameNs;
         static int count;
         uint64_t now = gpu_now();
+        if (prevFrameNs != 0) {
+            GsGpu_DrsTick((double)(now - prevFrameNs) / 1e6);
+        }
+        prevFrameNs = now;
+        gGsMergedDraws = 0;
         sum[0] += sEndT[1] - sEndT[0];
         sum[1] += sEndT[2] - sEndT[1];
         sum[5] += sEndT[5] - sEndT[2];

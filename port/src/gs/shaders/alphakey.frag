@@ -4,8 +4,8 @@
 // the frame's alpha. The PS2 pass copies that byte into the depth buffer's spare byte and draws it over the
 // screen through a table: eleven fixed colours with alpha 0x30 (of 0x80), everything else transparent.
 // Here: the same table read from the exact copy of the alpha byte; the pipeline blends by the output alpha.
-layout(location = 0) in vec2 vUv;
-layout(location = 0) out vec4 outColor;
+layout(location = 0) in highp vec2 vUv;
+layout(location = 0) out mediump vec4 outColor;
 layout(set = 2, binding = 0) uniform sampler2D aux; // .r = the GS alpha byte / 255
 const vec3 kTable[11] = vec3[11]( // GfxAlphaKey_BuildClut
     vec3(0x3F, 0x3F, 0xFF), vec3(0x80, 0x00, 0xFF), vec3(0xFF, 0xFF, 0x20), vec3(0xFF, 0x00, 0x00),

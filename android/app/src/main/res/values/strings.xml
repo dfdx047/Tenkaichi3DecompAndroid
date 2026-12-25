@@ -624,4 +624,8 @@
     <string name="start_damaged_desc">Start fights in torn/battle-damaged outfit from frame 0 (BT3, BT4, BTBR · online-safe).</string>
     <string name="online_lobby_mute_title">Mute online lobby music</string>
     <string name="online_lobby_mute_desc">Silence the instrumental online lobby/waiting theme (battle music stays on).</string>
+    <string name="fast_postfx">Fast Post-FX (0.5x glow/blur)</string>
+    <string name="help_fast_postfx">Renders glow and blur work buffers at half resolution with fast bilinear sampling while keeping anime shading and outlines crisp. Auto-ON for Adreno 600–619 and Mali-G57.</string>
+    <string name="drs_title">Dynamic Resolution (DRS 0.75x–1.0x)</string>
+    <string name="help_drs">Automatically scales internal resolution down to 75% during heavy effects to hold 60 FPS on mid/low GPUs, then restores full resolution when frame time drops.</string>
 </resources>

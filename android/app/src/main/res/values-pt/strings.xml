@@ -623,4 +623,8 @@
     <string name="start_damaged_desc">Inicia a luta com o traje rasgado/danificado de batalha desde o 1º frame (BT3, BT4, BTBR · seguro no online).</string>
     <string name="online_lobby_mute_title">Silenciar música do lobby online</string>
     <string name="online_lobby_mute_desc">Desliga a música instrumental de espera no lobby online (a música das lutas continua normal).</string>
+    <string name="fast_postfx">Fast Post-FX (brilho/blur 0.5x)</string>
+    <string name="help_fast_postfx">Renderiza os buffers de brilho e blur em meia resolução com filtragem rápida mantendo o visual anime e contornos limpos. Automático em Adreno 600–619 e Mali-G57.</string>
+    <string name="drs_title">Resolução Dinâmica (DRS 0.75x–1.0x)</string>
+    <string name="help_drs">Ajusta automaticamente a resolução interna até 75% em explosões pesadas para segurar 60 FPS em GPUs de entrada/médias, retornando ao normal quando alivia.</string>
 </resources>

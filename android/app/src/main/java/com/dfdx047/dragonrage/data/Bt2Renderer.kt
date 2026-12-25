@@ -129,6 +129,10 @@ class Bt2Renderer(paths: GamePaths) {
                     bt3 = true, scale4 = 8, preciseDepth = true, smoothMotion = 1, zeroFg = 0,
                     fxOff = 0, glow = 60, filter = 0, frameSkip = false, renderThread = true,
                 )
+                GpuProfiles.Preset.LOW_END_60 -> base.copy(
+                    bt3 = true, scale4 = 4, preciseDepth = false, smoothMotion = 1, zeroFg = 0,
+                    fxOff = 32, glow = 30, filter = 0, frameSkip = false, renderThread = true,
+                )
             }
             return out.copy(preset = preset.ordinal)
         }
@@ -156,6 +160,11 @@ class Bt2Renderer(paths: GamePaths) {
                     superSampling = 2, outputScale = 100, blendDemote = false, noMipmaps = false,
                     unsyncedReadbacks = true, screenEffects = true, fog = true, sixtyFps = false,
                     hdOutline = true, lightDepthOfField = false,
+                )
+                GpuProfiles.Preset.LOW_END_60 -> base.copy(
+                    superSampling = 1, outputScale = 75, blendDemote = true, noMipmaps = false,
+                    unsyncedReadbacks = true, screenEffects = true, fog = false, sixtyFps = false,
+                    hdOutline = true, lightDepthOfField = true,
                 )
             }
         }

@@ -24,6 +24,8 @@ object GpuBenchmark {
         val recommendedScale4: Int,
         val recommendedPreset: GpuProfiles.Preset,
         val recommendedLite: Boolean,
+        val recommendedFastPostFx: Boolean = false,
+        val recommendedDrs: Boolean = false,
         val error: String? = null,
     )
 
@@ -144,12 +146,14 @@ void main() {
             val knownProfile = GpuProfiles.profile(gpuName)
             // Pick scale4 & preset combining real benchmark throughput with known device tuning
             val (scale4, preset, lite) = when {
-                avgMs <= 3.5 -> Triple(12, GpuProfiles.Preset.QUALITY, false)   // 3x (flagship Adreno 740/830, Immortalis)
-                avgMs <= 6.5 -> Triple(8, GpuProfiles.Preset.QUALITY, false)    // 2x (Adreno 650/730, Mali-G710/G720)
-                avgMs <= 11.5 -> Triple(6, GpuProfiles.Preset.BALANCED, false)  // 1.5x (Mali-G57 MC4 / G615 / Adreno 630)
-                avgMs <= 18.0 -> Triple(4, GpuProfiles.Preset.BALANCED, false)  // 1x (Mali-G68 / Adreno 619)
-                else -> Triple(4, GpuProfiles.Preset.ULTRA_LITE, true)          // 1x Lite (Mali-G52 / weak GPU)
+                avgMs <= 3.5 -> Triple(12, GpuProfiles.Preset.QUALITY, false)    // 3x (flagship Adreno 740/830, Immortalis)
+                avgMs <= 6.5 -> Triple(8, GpuProfiles.Preset.QUALITY, false)     // 2x (Adreno 650/730, Mali-G710/G720)
+                avgMs <= 11.5 -> Triple(6, GpuProfiles.Preset.BALANCED, false)   // 1.5x (Mali-G57 MC4 / G615 / Adreno 630)
+                avgMs <= 18.0 -> Triple(4, GpuProfiles.Preset.LOW_END_60, false) // 1x 60 FPS Low-End (Adreno 610-619 / SD665 / Mali-G57/G68)
+                else -> Triple(4, GpuProfiles.Preset.ULTRA_LITE, true)           // 1x Lite (Mali-G52 / weak GPU)
             }
+            val fastPost = avgMs > 6.5 || GpuProfiles.wantsFastPostFx(gpuName)
+            val useDrs = preset == GpuProfiles.Preset.LOW_END_60
             // Vulkan is faster on Adreno, Xclipse, and modern Mali with our tile/auxless/area opts;
             // keep OpenGL ES recommendation only on known weak Mali-G52 / Midgard chips if Vulkan is slower.
             val lower = gpuName.lowercase()
@@ -165,6 +169,8 @@ void main() {
                 recommendedScale4 = finalScale4,
                 recommendedPreset = preset,
                 recommendedLite = lite,
+                recommendedFastPostFx = fastPost,
+                recommendedDrs = useDrs,
             )
         } finally {
             EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)

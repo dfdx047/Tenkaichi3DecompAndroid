@@ -1491,14 +1491,16 @@ static GsTex texture_get(int ctx) {
            value worked out last time: most primitives use the texture of the one before. (BT3_TEX_MEMO=0: always
            worked out, as before.) */
         extern uint32_t gGsPageEpoch;
-        static uint64_t memoT0;
-        static uint32_t memoEpoch, memoGen;
-        static int memoOk, memoOn = -1;
+        /* Passada 2: 256-entry direct-mapped (TEX0, pageEpoch) -> gen dirty cache (replaces 1-entry memo).
+           Skips redundant Gs_PageHash + clut_hash loops across alternating fighter/stage textures within a frame. */
+        static struct { uint64_t t0; uint32_t epoch, gen; uint8_t ok; } memo[256];
+        static int memoOn = -1;
         if (memoOn < 0) {
             memoOn = getenv("BT3_TEX_MEMO") == NULL || atoi(getenv("BT3_TEX_MEMO")) != 0;
         }
-        if (memoOn && memoOk && memoT0 == t0 && memoEpoch == gGsPageEpoch) {
-            gen = memoGen;
+        uint32_t mslot = (uint32_t)(t0 ^ (t0 >> 17) ^ (t0 >> 35)) & 255u;
+        if (memoOn && memo[mslot].ok && memo[mslot].t0 == t0 && memo[mslot].epoch == gGsPageEpoch) {
+            gen = memo[mslot].gen;
         } else {
             for (i = 0; i <= pages; i++) {
                 gen = (gen ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
@@ -1506,10 +1508,10 @@ static GsTex texture_get(int ctx) {
             if (bits <= 8) {
                 gen = (gen ^ clut_hash(cbp, cpsm, bits == 8 ? 256 : 16)) * 16777619u;
             }
-            memoT0 = t0;
-            memoEpoch = gGsPageEpoch;
-            memoGen = gen;
-            memoOk = 1;
+            memo[mslot].t0 = t0;
+            memo[mslot].epoch = gGsPageEpoch;
+            memo[mslot].gen = gen;
+            memo[mslot].ok = 1;
         }
     }
     /* Font replacements follow their settings and resolution. A new label catalog also refreshes cached Battle
@@ -1823,6 +1825,46 @@ static uint32_t blend_key(uint64_t alpha, int abe) {
    shading them. (26 and 28 are the back end's: gs_gpu.c.)
    flags: 1 the flat-shadow stencil mask, 2 never discards. */
 int gGsFragDepth = 1; /* 0: no draw writes depth from the fragment shader (Android, weak GPUs: setting "frag_depth") */
+int gGsFastPostFx = 0; /* Passada 2: 0.5x half-res glow/blur work buffers & fast bilinear (no 16-tap block filter) */
+int gGsDrs = 0;        /* Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x) */
+uint32_t gGsMergedDraws = 0;
+static int sDrsBaseScale4 = 0;
+
+void GsGpu_DrsTick(double frameMs) {
+    extern int gPortInMenus;
+    extern int gsInterp;
+    extern int Ui_Pauses(void);
+    static double avgMs = 16.0;
+    static int highCnt = 0, lowCnt = 0, cooldown = 0;
+    if (!gGsDrs || sDrsBaseScale4 < 4 || gPortInMenus || Ui_Pauses() || frameMs <= 0.5 || frameMs > 250.0) {
+        highCnt = lowCnt = 0;
+        return;
+    }
+    avgMs = avgMs * 0.90 + frameMs * 0.10;
+    if (cooldown > 0) { cooldown--; return; }
+    double budget = gsInterp >= 1 ? 16.2 : 32.5;
+    int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
+    if (minS4 < 3) minS4 = 3;
+    if (avgMs > budget * 1.08 && gsScale4 > minS4) {
+        lowCnt = 0;
+        if (++highCnt >= 24) {
+            gsPendingScale4 = gsScale4 - 1;
+            highCnt = 0;
+            cooldown = 60;
+        }
+    } else if (avgMs < budget * 0.78 && gsScale4 < sDrsBaseScale4) {
+        highCnt = 0;
+        if (++lowCnt >= 96) {
+            gsPendingScale4 = gsScale4 + 1;
+            lowCnt = 0;
+            cooldown = 60;
+        }
+    } else {
+        highCnt = 0;
+        lowCnt = 0;
+    }
+}
+
 static int pipeline_get(int ctx, int topo, int vu, int flags) {
     uint64_t test = gGs.test[ctx], zb = gGs.zbuf[ctx];
     int zte = (test >> 16) & 1, ztst = (test >> 17) & 3, zwrite = !((zb >> 32) & 1);
@@ -1856,6 +1898,10 @@ static int pipeline_get(int ctx, int topo, int vu, int flags) {
                work buffers) write no depth and test "always", so they always qualify for 23. */
             if (sBlockSample && vu == 0) {
                 key |= 1u << 25;
+            } else if ((flags & 4) && !(bkey & (1u << 9))) {
+                /* Bit 30: Passada 2 specialized FP16 fast-path shader (gsfast.frag): 3D modulated textured,
+                   no discard, no frag-depth, no sprite snapping, no FBA, no >0x80 premultiply. */
+                key |= 1u << 30;
             }
         }
     }
@@ -1890,10 +1936,14 @@ static int pipeline_get(int ctx, int topo, int vu, int flags) {
    texture coordinates scaled down), the filter is the GS's own, and those passes have SCALE x SCALE fewer pixels
    than at the internal resolution. The picture they come from and go back to stays at it. BT3_GLOW_NATIVE=0: at
    the internal resolution, as before (the glow's sampling in gswb.frag then). */
+static float lowres_scale(void) {
+    /* Passada 2 Fast Post-FX: run glow/blur work buffers at 0.5x half PS2 resolution (4x-16x fewer pixels). */
+    return (gGsFastPostFx && SCALE >= 1.0f) ? 0.5f : 1.0f;
+}
 static int target_lowres(uint32_t fbp) {
     static int on = -1;
     if (on < 0) { on = getenv("BT3_GLOW_NATIVE") != NULL ? atoi(getenv("BT3_GLOW_NATIVE")) : 1; }
-    return on && SCALE > 1 && (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
+    return on && (SCALE > 1.0f || (gGsFastPostFx && SCALE >= 1.0f)) && (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
 }
 /* Only while the glow chain runs: GfxPost_DrawGlow marks its start and end in the display list (markers 0x20 and
    0x21, GsGpu_Native). The same pages hold other things between two glows, at the internal resolution as ever:
@@ -2140,7 +2190,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                GS pixel's worth of it at 6x, the leaves' detail came through as hard dots and the copy stretched back
                showed them as squares. Read as the GS reads it at 1x, each GS texel the average of its block. */
             int shrink = lowres_now(d->target) && gsTargets[src].fbp == (uint32_t)gGsMainFbp;
-            if (block && SCALE > 1 && ((gGs.tex1[ctx] >> 5) & 1) &&
+            if (!gGsFastPostFx && block && SCALE > 1 && ((gGs.tex1[ctx] >> 5) & 1) &&
                 (shrink || (!(gsSharpBlur && !sInGlowChain) && gsTargets[src].fbp != (uint32_t)gGsMainFbp &&
                             (uint32_t)(gGs.frame[ctx] & 0x1FF) != (uint32_t)gGsMainFbp))) {
                 d->orig[0] = (float)SCALE;
@@ -2163,13 +2213,14 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
             }
             *us = tw / (float)gsTargetW;
             *vs = th / (float)gsTargetH;
-            if (lowres_now(src)) { /* (its picture is in the corner: one texel per GS pixel) */
+            if (lowres_now(src)) { /* (its picture is in the corner: lowres_scale() texels per GS pixel) */
+                float lrs = lowres_scale() / (float)SCALE;
                 int k;
                 for (k = 0; k < 4; k++) {
-                    d->rect[k] /= (float)SCALE;
+                    d->rect[k] *= lrs;
                 }
-                *us /= (float)SCALE;
-                *vs /= (float)SCALE;
+                *us *= lrs;
+                *vs *= lrs;
                 d->orig[0] = 0.0f;
                 sBlockSample = 0;
             }
@@ -2199,23 +2250,29 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
     d->mode[1] = (int32_t)((t0 >> 35) & 3);
     d->mode[2] = (int32_t)((t0 >> 34) & 1);
     d->mode[3] = (test & 1) && ((test >> 12) & 3) == 0 ? (int32_t)((test >> 1) & 7) + 1 : 0;
-    d->misc[0] = (float)((test >> 4) & 0xFF);
+    /* Passada 2: normalize unused AREF / blend constant so consecutive draws coalesce cleanly in same_state(). */
+    d->misc[0] = d->mode[3] != 0 ? (float)((test >> 4) & 0xFF) : 0.0f;
     d->misc[1] = ((test >> 14) & 1) ? (float)(1 + (int)((test >> 15) & 1)) : 0.0f; /* DATE, DATM */
     d->misc[2] = (float)(gGs.fba[ctx] & 1);
     {   /* alpha test off or "always", no destination alpha test: nothing this draw draws is ever discarded
             (BT3_GPU_DISCARD=1: the shader with discard for every draw, as before) */
         static int always = -1;
+        int pflags;
         if (always < 0) {
             always = getenv("BT3_GPU_DISCARD") != NULL;
         }
-        d->pipeline = pipeline_get(ctx, topo, vu, !always && (d->mode[3] == 0 || d->mode[3] == 2) && d->misc[1] == 0.0f ? 2 : 0);
+        pflags = (!always && (d->mode[3] == 0 || d->mode[3] == 2) && d->misc[1] == 0.0f) ? 2 : 0;
+        if ((pflags & 2) && d->mode[0] == 1 && d->mode[1] == 0 && d->misc[2] == 0.0f && !sprite && !sBlockSample) {
+            pflags |= 4; /* Passada 2: qualifies for specialized FP16 fast-path shader (gsfast.frag) */
+        }
+        d->pipeline = pipeline_get(ctx, topo, vu, pflags);
         sBlockSample = 0;
     }
-    d->blendc = (float)((gGs.alpha[ctx] >> 32) & 0xFF) / 128.0f;
+    d->blendc = ((prim >> 6) & 1) && (((gGs.alpha[ctx] >> 4) & 3) == 2) ? (float)((gGs.alpha[ctx] >> 32) & 0xFF) / 128.0f : 0.0f;
     {
         /* (a float: SCALE is 1.25, 1.5, 1.75 too, and as an int it was 1 there: every draw cut to the 1x corner of the
            picture, which then filled a part of the screen) */
-        float ts = lowres_now(d->target) ? 1.0f : SCALE; /* (a work buffer at the PS2's resolution: target_lowres) */
+        float ts = lowres_now(d->target) ? lowres_scale() : SCALE; /* (a work buffer at lowres_scale(): target_lowres) */
         d->scissor[0] = (int)floorf((float)(sc & 0x7FF) * ts);
         d->scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * ts);
         d->scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * ts) - d->scissor[0];
@@ -2745,14 +2802,15 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         d.scissor[2]=r[2]*SCALE; d.scissor[3]=r[3]*SCALE;
     }
     d.count = gsVertCount - d.first;
-    if (lowres_now(d.target)) { /* into a work buffer at the PS2's resolution: its corner (target_lowres) */
+    if (lowres_now(d.target)) { /* into a work buffer at lowres_scale(): its corner (target_lowres) */
+        float lrs = lowres_scale() / (float)SCALE;
         uint32_t k;
         for (k = d.first; k < gsVertCount; k++) {
-            gsVerts[k].x /= (float)SCALE;
-            gsVerts[k].y /= (float)SCALE;
+            gsVerts[k].x *= lrs;
+            gsVerts[k].y *= lrs;
         }
         if (d.misc[3] > 0.0f) {
-            d.misc[3] = 1.0f; /* (one output pixel per GS pixel there) */
+            d.misc[3] = lowres_scale();
         }
     }
     gsTargets[d.target].draws++;
@@ -2760,6 +2818,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d)) {
         last->count += d.count; /* same state as the previous primitive: one draw call */
+        gGsMergedDraws++;
     } else {
         gsDraws[gsDrawCount++] = d;
     }
@@ -2819,10 +2878,11 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     }
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
-    u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         last->count += d.count;
+        gGsMergedDraws++;
         return;
     }
     d.uniform = (int)gsVuUniCount;
@@ -2867,10 +2927,11 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
-    u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         last->count += d.count;
+        gGsMergedDraws++;
         return;
     }
     d.uniform = (int)gsVuUniCount;
@@ -2945,10 +3006,11 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
-    u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         last->count += d.count;
+        gGsMergedDraws++;
         return;
     }
     d.uniform = (int)gsVuUniCount;
@@ -3618,6 +3680,12 @@ int GsGpu_Init(void) {
     MenuText_SetSharedFontId(Port_Setting("text_font_id", 0));
     gGsAstcOn = getenv("BT3_ASTC") != NULL ? atoi(getenv("BT3_ASTC")) != 0 : Port_Setting("astc", 0) != 0;
     gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 1) != 0;
+    gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
+    gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
+    sDrsBaseScale4 = gsScale4;
+    if (gGsFastPostFx || gGsDrs) {
+        fprintf(stderr, "bt3: gpu passada 2: fast_postfx=%d drs=%d base_scale4=%d\n", gGsFastPostFx, gGsDrs, sDrsBaseScale4);
+    }
     sTexPackOn = Port_Setting("texture_pack", 1) != 0;
     sSmooth2d = getenv("BT3_2D_SMOOTH") != NULL ? atoi(getenv("BT3_2D_SMOOTH")) != 0 : Port_Setting("smooth_2d", 1) != 0;
     gPortMusicPercent = Port_Setting("music", 100);

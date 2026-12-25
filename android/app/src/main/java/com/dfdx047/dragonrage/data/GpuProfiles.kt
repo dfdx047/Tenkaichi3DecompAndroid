@@ -24,6 +24,8 @@ object GpuProfiles {
         val fxOffAdd: Int,      // PS2 effects switched off (bits: 16 distance blur, 32 movement blur)
         val filter: Int,        // screen filter: 0 bilinear
         val lite: Boolean = false, // Lite mode (render thread, glow and glare at 0 and left out): weakChip
+        val fastPostFx: Boolean = false, // Passada 2: half-res glow/blur work buffers (auto-ON for Adreno 600-619 & Mali-G57)
+        val drs: Boolean = false,        // Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x)
     )
 
     /** [family]: a regular expression over the lower-case name; [from]..[to]: its three-digit model number (0..0: any). */
@@ -93,7 +95,15 @@ object GpuProfiles {
         return !(Regex("mali-g57(?!\\d)").containsMatchIn(n) && maliCores(gpu) !in 1..2)
     }
 
-    enum class Preset { AUTO, ULTRA_LITE, BALANCED, QUALITY }
+    /** Low/mid mobile GPUs (Adreno 600-619 / SD665, Mali-G57, Mali-G52, Mali-G68) that benefit strongly from Fast Post-FX. */
+    fun wantsFastPostFx(gpu: String): Boolean {
+        val t = tierOf(gpu)
+        if (t in 0..1) return true
+        val n = gpu.lowercase()
+        return n.contains("mali-g57") || Regex("adreno.*6(0\\d|1\\d)").containsMatchIn(n)
+    }
+
+    enum class Preset { AUTO, ULTRA_LITE, BALANCED, QUALITY, LOW_END_60 }
 
     /** Exact settings bundle applied by a graphics preset (shared by launcher and in-game side menu). */
     data class PresetSpec(
@@ -107,18 +117,20 @@ object GpuProfiles {
         val filter: Int,
         val lite: Int,
         val tagLite: Int,
+        val fastPostFx: Int = 0,
+        val drs: Int = 0,
     )
 
     /** Settings keys that belong to a graphics preset; editing any of them re-evaluates the active preset. */
     val PRESET_KEYS = setOf(
         EngineSettings.SCALE4, EngineSettings.SCALE, EngineSettings.INTERP, EngineSettings.ZERO_FG,
         EngineSettings.FRAG_DEPTH, EngineSettings.FX_OFF, EngineSettings.GLOW, EngineSettings.GLARE,
-        EngineSettings.FILTER, EngineSettings.LITE,
+        EngineSettings.FILTER, EngineSettings.LITE, EngineSettings.FAST_POSTFX, EngineSettings.DRS,
     )
 
     fun specFor(preset: Preset, gpu: String): PresetSpec = when (preset) {
         Preset.AUTO -> {
-            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0, fastPostFx = true)
             val glowVal = if (p.lite) 0 else if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT
             PresetSpec(
                 scale4 = p.scale4,
@@ -131,19 +143,32 @@ object GpuProfiles {
                 filter = p.filter,
                 lite = if (p.lite) 1 else 0,
                 tagLite = if (p.lite || p.tier <= 1) 1 else 0,
+                fastPostFx = if (p.fastPostFx) 1 else 0,
+                drs = if (p.drs) 1 else 0,
             )
         }
         Preset.ULTRA_LITE -> PresetSpec(
             scale4 = 3, interp = 0, zeroFg = 0, fragDepth = 0,
             fxOff = 1 or 2 or 4 or 8 or 16 or 32, glow = 0, glare = 0, filter = 0, lite = 1, tagLite = 1,
+            fastPostFx = 1, drs = 0,
         )
         Preset.BALANCED -> PresetSpec(
             scale4 = 6, interp = 0, zeroFg = 0, fragDepth = 0,
             fxOff = 32, glow = 50, glare = 50, filter = 0, lite = 0, tagLite = 0,
+            fastPostFx = if (wantsFastPostFx(gpu)) 1 else 0, drs = 0,
         )
         Preset.QUALITY -> PresetSpec(
             scale4 = 8, interp = 1, zeroFg = 0, fragDepth = 1,
             fxOff = 0, glow = 60, glare = 60, filter = 0, lite = 0, tagLite = 0,
+            fastPostFx = 0, drs = 0,
+        )
+        Preset.LOW_END_60 -> PresetSpec(
+            // Passada 2 Auto Profile "60 FPS Low-End (Adreno 600-619 / SD665 & Mali-G57)":
+            // 1.0x base with optional DRS 0.75x-1.0x, 60 FPS smooth motion, Fast Post-FX 0.5x glow/blur,
+            // frag_depth off (Early-Z), anime outlines & shading preserved cleanly.
+            scale4 = 4, interp = 1, zeroFg = 0, fragDepth = 0,
+            fxOff = 32, glow = 30, glare = 30, filter = 0, lite = 0, tagLite = 1,
+            fastPostFx = 1, drs = 1,
         )
     }
 
@@ -162,6 +187,8 @@ object GpuProfiles {
         val curGlow = map[EngineSettings.GLOW] ?: EngineSettings.GLOW_DEFAULT
         val curFilter = map[EngineSettings.FILTER] ?: 0
         val curLite = if ((map[EngineSettings.LITE] ?: 0) != 0) 1 else 0
+        val curFastPost = if ((map[EngineSettings.FAST_POSTFX] ?: 0) != 0) 1 else 0
+        val curDrs = if ((map[EngineSettings.DRS] ?: 0) != 0) 1 else 0
         return curScale4 == spec.scale4 &&
             (keepsInterp(preset) || curInterp == spec.interp) &&
             curZeroFg == spec.zeroFg &&
@@ -169,7 +196,9 @@ object GpuProfiles {
             curFxOff == spec.fxOff &&
             curGlow == spec.glow &&
             curFilter == spec.filter &&
-            curLite == spec.lite
+            curLite == spec.lite &&
+            curFastPost == spec.fastPostFx &&
+            curDrs == spec.drs
     }
 
     /** Returns the active preset ordinal (0..3), or -1 if customized. Honors saved [EngineSettings.GPU_PRESET] when tied (e.g. Auto == Quality on Tier 3/4). */
@@ -194,7 +223,9 @@ object GpuProfiles {
             else -> null
         }?.let { p ->
             val n = gpu.lowercase().replace(Regex("\\s+"), " ")
-            (measured.firstOrNull { n.contains(it.first) }?.let { p.copy(scale4 = it.second) } ?: p).copy(lite = weakChip(gpu))
+            val fast = wantsFastPostFx(gpu)
+            (measured.firstOrNull { n.contains(it.first) }?.let { p.copy(scale4 = it.second) } ?: p)
+                .copy(lite = weakChip(gpu), fastPostFx = fast, drs = false)
         }
     }
 
@@ -207,6 +238,8 @@ object GpuProfiles {
         s.set(EngineSettings.FRAG_DEPTH, p.fragDepth)
         s.set(EngineSettings.FX_OFF, p.fxOffAdd)
         s.set(EngineSettings.FILTER, p.filter)
+        s.set(EngineSettings.FAST_POSTFX, if (p.fastPostFx) 1 else 0)
+        s.set(EngineSettings.DRS, if (p.drs) 1 else 0)
         // (ADPF is left as the player set it, on when never set: a preset turned it back on for players who had
         // switched it off because the phone got hot, 1.1.0)
         if (p.lite) {
@@ -243,6 +276,8 @@ object GpuProfiles {
         s.set(EngineSettings.FILTER, spec.filter)
         s.set(EngineSettings.LITE, spec.lite)
         s.set(EngineSettings.TAG_LITE, spec.tagLite)
+        s.set(EngineSettings.FAST_POSTFX, spec.fastPostFx)
+        s.set(EngineSettings.DRS, spec.drs)
         s.set(EngineSettings.GPU_PRESET, preset.ordinal)
     }
 }

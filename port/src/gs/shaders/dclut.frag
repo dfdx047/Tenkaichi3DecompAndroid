@@ -10,9 +10,9 @@
 // Here the byte is computed from this target's depth texture, or read from the copy of the alpha bytes; the table
 // arrives as a 256 x 1 texture. Output as gs.frag: colour with alpha rescaled (1.0 = 0x80), and the exact alpha.
 // The pipeline carries the game's own blend mode and write mask.
-layout(location = 0) in vec2 vUv;
-layout(location = 0) out vec4 outColor;
-layout(location = 1) out vec4 outAux;
+layout(location = 0) in highp vec2 vUv;
+layout(location = 0) out mediump vec4 outColor;
+layout(location = 1) out mediump vec4 outAux;
 layout(set = 2, binding = 0) uniform sampler2D depthTex;
 layout(set = 2, binding = 1) uniform sampler2D auxTex;
 layout(set = 2, binding = 2) uniform sampler2D clutTex;
@@ -27,7 +27,7 @@ void main() {
     } else {
         idx = int(texture(auxTex, vUv).r * 255.0 + 0.5);
     }
-    vec4 c = texelFetch(clutTex, ivec2(idx, 0), 0);
-    outColor = vec4(c.rgb, clamp(c.a * 255.0 / 128.0, 0.0, 1.0));
+    mediump vec4 c = texelFetch(clutTex, ivec2(idx, 0), 0);
+    outColor = vec4(c.rgb, clamp(c.a * (255.0 / 128.0), 0.0, 1.0));
     outAux = vec4(c.a, 0.0, 0.0, 1.0);
 }

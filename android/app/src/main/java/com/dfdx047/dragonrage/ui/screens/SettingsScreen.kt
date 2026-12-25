@@ -108,6 +108,7 @@ fun GraphicsScreen(vm: AppViewModel) {
             ChipRow(
                 options = listOf(
                     lt("Auto (Best)", "Auto (Ideal)", "Auto (Ideal)") to 0,
+                    lt("60 FPS Low-End", "60 FPS Low-End", "60 FPS Gama Baja") to 4,
                     lt("Ultra Light", "Ultra Leve", "Ultra Ligero") to 1,
                     lt("Balanced", "Equilibrado", "Equilibrado") to 2,
                     lt("Quality", "Qualidade", "Calidad") to 3,
@@ -120,6 +121,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                         1 -> GpuProfiles.Preset.ULTRA_LITE
                         2 -> GpuProfiles.Preset.BALANCED
                         3 -> GpuProfiles.Preset.QUALITY
+                        4 -> GpuProfiles.Preset.LOW_END_60
                         else -> GpuProfiles.Preset.AUTO
                     }
                     vm.applyGraphicsPreset(preset)
@@ -162,6 +164,8 @@ fun GraphicsScreen(vm: AppViewModel) {
                             vm.setRenderer(res.recommendedRenderer)
                             vm.setting(EngineSettings.SCALE4, res.recommendedScale4)
                             vm.setting(EngineSettings.SCALE, (res.recommendedScale4 + 2) / 4)
+                            vm.setting(EngineSettings.FAST_POSTFX, if (res.recommendedFastPostFx) 1 else 0)
+                            vm.setting(EngineSettings.DRS, if (res.recommendedDrs) 1 else 0)
                             vm.setLite(res.recommendedLite)
                         },
                         modifier = Modifier.gamepadFocusRing(),
@@ -179,6 +183,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                     GpuProfiles.Preset.ULTRA_LITE -> lt("Ultra Light", "Ultra Leve", "Ultra Ligero")
                     GpuProfiles.Preset.BALANCED -> lt("Balanced", "Equilibrado", "Equilibrado")
                     GpuProfiles.Preset.QUALITY -> lt("Quality", "Qualidade", "Calidad")
+                    GpuProfiles.Preset.LOW_END_60 -> lt("60 FPS Low-End", "60 FPS Low-End", "60 FPS Gama Baja")
                     GpuProfiles.Preset.AUTO -> "Auto"
                 }
                 val summary = if (res.error == null) {
@@ -360,6 +365,12 @@ fun GraphicsScreen(vm: AppViewModel) {
             }
             ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.help_frag_depth), get(EngineSettings.FRAG_DEPTH, 1) != 0) {
                 vm.setting(EngineSettings.FRAG_DEPTH, if (it) 1 else 0)
+            }
+            ToggleRow(stringResource(R.string.fast_postfx), stringResource(R.string.help_fast_postfx), get(EngineSettings.FAST_POSTFX, 0) != 0) {
+                vm.setting(EngineSettings.FAST_POSTFX, if (it) 1 else 0)
+            }
+            ToggleRow(stringResource(R.string.drs_title), stringResource(R.string.help_drs), get(EngineSettings.DRS, 0) != 0) {
+                vm.setting(EngineSettings.DRS, if (it) 1 else 0)
             }
             ToggleRow(stringResource(R.string.astc), stringResource(R.string.help_astc), get(EngineSettings.ASTC, 0) != 0) {
                 vm.setting(EngineSettings.ASTC, if (it) 1 else 0)

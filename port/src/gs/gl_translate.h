@@ -61,8 +61,8 @@ static char *gl_translate(const char *src, int is_vertex, int es, int nodiscard,
     }
     out[len] = 0;
     if (!is_vertex && (nodiscard & 2)) { /* framebuffer fetch: the alpha bytes are read where they are */
-        static const char *const from[2] = {"layout(location = 1) out vec4 outAux;", "texelFetch(dateTex, ivec2(gl_FragCoord.xy), 0).r"};
-        static const char *const to[2] = {"layout(location = 1) inout highp vec4 outAux;", "outAux.r"};
+        static const char *const from[2] = {"layout(location = 1) out mediump vec4 outAux;", "texelFetch(dateTex, ivec2(gl_FragCoord.xy), 0).r"};
+        static const char *const to[2] = {"layout(location = 1) inout mediump vec4 outAux;", "outAux.r"};
         int k;
         for (k = 0; k < 2; k++) {
             char *at = strstr(out, from[k]);

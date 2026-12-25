@@ -242,6 +242,14 @@ GL_FUNCS(GL_DECL)
 
 static void (*glClipControl)(GLenum, GLenum); /* optional: GL 4.5 / ARB_clip_control */
 static void (*glInvalidateFramebuffer_)(GLenum, GLsizei, const GLenum *); /* ES 3.0+ / GL 4.3 */
+/* Passada 2: persistent GLES 3.2 program binary disk cache (GL_OES_get_program_binary / ES 3.0 core). */
+#define GL_PROGRAM_BINARY_LENGTH 0x8741
+#define GL_NUM_PROGRAM_BINARY_FORMATS 0x87FE
+#define GL_PROGRAM_BINARY_RETRIEVABLE_HINT 0x8257
+static void (*glGetProgramBinary_)(GLuint, GLsizei, GLsizei *, GLenum *, void *);
+static void (*glProgramBinary_)(GLuint, GLenum, const void *, GLsizei);
+static void (*glProgramParameteri_)(GLuint, GLenum, GLint);
+static int sHasProgBin, sProgCacheHits, sProgCacheMisses;
 static int sHasClipControl;
 
 static int load_gl(void) {
@@ -288,32 +296,122 @@ static GLuint compile(GLenum stage, const char *src, const char *tag) {
     return sh;
 }
 
+static uint64_t gl_fnv64(uint64_t h, const void *data, size_t n) {
+    const uint8_t *b = (const uint8_t *)data;
+    for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 1099511628211ull; }
+    return h;
+}
+static uint64_t gl_prog_hash(const char *vt, const char *ft, const char *tag) {
+    uint64_t h = 14695981039346656037ull;
+    const char *ren = (const char *)glGetString(GL_RENDERER);
+    const char *ver = (const char *)glGetString(GL_VERSION);
+    if (ren) h = gl_fnv64(h, ren, strlen(ren));
+    if (ver) h = gl_fnv64(h, ver, strlen(ver));
+    h = gl_fnv64(h, tag, strlen(tag));
+    h = gl_fnv64(h, vt, strlen(vt));
+    h = gl_fnv64(h, ft, strlen(ft));
+    return h;
+}
+static int gl_prog_cache_load(GLuint p, uint64_t key) {
+    FILE *fp;
+    uint32_t magic;
+    if (!sHasProgBin) return 0;
+    fp = fopen("bt3_gl_progcache.bin", "rb");
+    if (!fp) return 0;
+    if (fread(&magic, 4, 1, fp) != 1 || magic != 0x32504C47u) { fclose(fp); return 0; }
+    for (;;) {
+        uint64_t ek; uint32_t fmt, len;
+        if (fread(&ek, 8, 1, fp) != 1 || fread(&fmt, 4, 1, fp) != 1 || fread(&len, 4, 1, fp) != 1) break;
+        if (len == 0 || len > (8u << 20)) break;
+        if (ek == key) {
+            void *buf = malloc(len);
+            int ok = 0;
+            if (buf && fread(buf, 1, len, fp) == len) {
+                GLint linked = 0;
+                glProgramBinary_(p, (GLenum)fmt, buf, (GLsizei)len);
+                glGetProgramiv(p, GL_LINK_STATUS, &linked);
+                ok = linked != 0;
+            }
+            free(buf);
+            fclose(fp);
+            return ok;
+        }
+        if (fseek(fp, (long)len, SEEK_CUR) != 0) break;
+    }
+    fclose(fp);
+    return 0;
+}
+static void gl_prog_cache_save(GLuint p, uint64_t key) {
+    GLint len = 0;
+    GLsizei outLen = 0;
+    GLenum fmt = 0;
+    void *buf;
+    FILE *fp;
+    if (!sHasProgBin) return;
+    glGetProgramiv(p, GL_PROGRAM_BINARY_LENGTH, &len);
+    if (len <= 0 || len > (8 << 20)) return;
+    buf = malloc((size_t)len);
+    if (!buf) return;
+    glGetProgramBinary_(p, len, &outLen, &fmt, buf);
+    if (outLen > 0) {
+        fp = fopen("bt3_gl_progcache.bin", "r+b");
+        if (!fp) {
+            fp = fopen("bt3_gl_progcache.bin", "wb");
+            if (fp) { uint32_t magic = 0x32504C47u; fwrite(&magic, 4, 1, fp); }
+        } else {
+            fseek(fp, 0, SEEK_END);
+        }
+        if (fp) {
+            uint32_t ufmt = (uint32_t)fmt, ulen = (uint32_t)outLen;
+            fwrite(&key, 8, 1, fp);
+            fwrite(&ufmt, 4, 1, fp);
+            fwrite(&ulen, 4, 1, fp);
+            fwrite(buf, 1, (size_t)outLen, fp);
+            fclose(fp);
+        }
+    }
+    free(buf);
+}
+
 static GLuint make_program(const unsigned char *vsrc, const unsigned char *fsrc, const char *tag, const char *const *samplers, int ns, int nodiscard) {
     char *vt = gl_translate((const char *)vsrc, 1, GL_ES || sAngleApi, 0, sHasClipControl), *ft = gl_translate((const char *)fsrc, 0, GL_ES || sAngleApi, nodiscard, sHasClipControl);
-    GLuint v = compile(GL_VERTEX_SHADER, vt, tag), f = compile(GL_FRAGMENT_SHADER, ft, tag), p;
+    GLuint p = glCreateProgram();
     GLint ok = 0, i;
-    free(vt); free(ft);
-    p = glCreateProgram();
-    glAttachShader(p, v);
-    glAttachShader(p, f);
-    glLinkProgram(p);
-    glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        GLint n = 0;
-        glGetProgramiv(p, GL_INFO_LOG_LENGTH, &n);
-        char *log = malloc((size_t)n + 1);
-        glGetProgramInfoLog(p, n, NULL, log);
-        fprintf(stderr, "bt3: gl: %s link FAILED\n%s\n", tag, log);
-        free(log);
+    uint64_t pkey = sHasProgBin ? gl_prog_hash(vt, ft, tag) : 0;
+    if (sHasProgBin && gl_prog_cache_load(p, pkey)) {
+        sProgCacheHits++;
+        free(vt); free(ft);
+    } else {
+        GLuint v = compile(GL_VERTEX_SHADER, vt, tag), f = compile(GL_FRAGMENT_SHADER, ft, tag);
+        free(vt); free(ft);
+        if (sHasProgBin && glProgramParameteri_ != NULL) {
+            glProgramParameteri_(p, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+        }
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        glGetProgramiv(p, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            GLint n = 0;
+            glGetProgramiv(p, GL_INFO_LOG_LENGTH, &n);
+            char *log = malloc((size_t)n + 1);
+            glGetProgramInfoLog(p, n, NULL, log);
+            fprintf(stderr, "bt3: gl: %s link FAILED\n%s\n", tag, log);
+            free(log);
 #if GL_ES
-        sGlFailed = 1;
-        return 0;
+            sGlFailed = 1;
+            return 0;
 #else
-        exit(1);
+            exit(1);
 #endif
+        }
+        glDeleteShader(v);
+        glDeleteShader(f);
+        if (sHasProgBin) {
+            sProgCacheMisses++;
+            gl_prog_cache_save(p, pkey);
+        }
     }
-    glDeleteShader(v);
-    glDeleteShader(f);
     glUseProgram(p);
     for (i = 0; i < ns; i++) {
         glUniform1i(glGetUniformLocation(p, samplers[i]), i);
@@ -375,6 +473,7 @@ static GLuint sMainProgFetch[8]; /* the same for the draws that test the destina
 static int sHasFetch;     /* EXT_shader_framebuffer_fetch: no copy of the alpha bytes for TEST.DATE (tile-based GPUs keep their pass) */
 static int sWantFetch;    /* the draw being set up tests the destination alpha */
 static GLuint sMainProgNd[8]; /* the same with the fragment shader without its discards (pipeline key bit 27, as the Vulkan back end) */
+static GLuint sMainProgFast[4]; /* Passada 2: specialized FP16 fast-path shader (gsfast.frag, key bit 30) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
 #if GL_ES
 #define GL_VBO_SLOTS 3
@@ -404,7 +503,7 @@ static const char *sGsSamplers[2] = {"tex", "dateTex"};
 static const char *sOneSampler[1] = {"aux"};
 static const char *sDclutSamplers[3] = {"depthTex", "auxTex", "clutTex"};
 
-typedef struct Pipe { uint32_t key, bkey, wmask; int ztst, zwrite, topo, vu, fx, nd, nz, wb, shadow; } Pipe;
+typedef struct Pipe { uint32_t key, bkey, wmask; int ztst, zwrite, topo, vu, fx, nd, nz, wb, shadow, fast; } Pipe;
 static Pipe sPipes[1024];
 static int sPipeCount;
 
@@ -567,6 +666,7 @@ static void pipe_decode(Pipe *p, uint32_t key) {
     p->fx = (int)((key >> 22) & 1);
     p->wmask = (key >> 16) & 15;
     p->nd = (int)((key >> 27) & 1);
+    p->fast = (int)((key >> 30) & 1);
 }
 
 static int pipe_get(uint32_t key) {
@@ -801,7 +901,8 @@ static void set_pipe(int pipe) {
     p = &sPipes[pipe];
     {
         int pi = p->vu + (p->nz ? 4 : 0);
-        GLuint prog = p->fx ? sDclutProg : p->wb ? sMainProg[8] : sWantFetch && sMainProgFetch[pi] != 0 ? sMainProgFetch[pi] :
+        GLuint prog = p->fx ? sDclutProg : p->fast && sMainProgFast[p->vu] != 0 ? sMainProgFast[p->vu] :
+                      p->wb ? sMainProg[8] : sWantFetch && sMainProgFetch[pi] != 0 ? sMainProgFetch[pi] :
                       p->nd && sMainProgNd[pi] != 0 ? sMainProgNd[pi] : sMainProg[pi];
         if (sCurProgram != prog) { sCurProgram = prog; glUseProgram(prog); }
     }
@@ -1198,6 +1299,16 @@ static int gl_init_api(int api) {
     }
     sHasIndexed = glEnablei != NULL && glColorMaski != NULL;
     sConservativeDepth = api && SDL_GL_ExtensionSupported("GL_EXT_conservative_depth");
+    glGetProgramBinary_ = (void (*)(GLuint, GLsizei, GLsizei *, GLenum *, void *))SDL_GL_GetProcAddress("glGetProgramBinary");
+    glProgramBinary_ = (void (*)(GLuint, GLenum, const void *, GLsizei))SDL_GL_GetProcAddress("glProgramBinary");
+    glProgramParameteri_ = (void (*)(GLuint, GLenum, GLint))SDL_GL_GetProcAddress("glProgramParameteri");
+    {
+        GLint nfmt = 0;
+        if (glGetProgramBinary_ != NULL && glProgramBinary_ != NULL && getenv("BT3_GL_NOCACHE") == NULL) {
+            glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &nfmt);
+            sHasProgBin = nfmt > 0;
+        }
+    }
 #if GL_ES
     glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &sUboAlign);
     if (sUboAlign <= 0 || sUboAlign > 4096) { sUboAlign = 256; }
@@ -1259,6 +1370,13 @@ static int gl_init_api(int api) {
         sMainProgNd[5] = make_program(kVu0VertGlsl, kGsnzFragGlsl, "vu0 nz-nd", sGsSamplers, 2, 1);
         sMainProgNd[6] = make_program(kVu4VertGlsl, kGsnzFragGlsl, "vu4 nz-nd", sGsSamplers, 2, 1);
         sMainProgNd[7] = make_program(kVu6VertGlsl, kGsnzFragGlsl, "vu6 nz-nd", sGsSamplers, 2, 1);
+        sMainProgFast[0] = make_program(kGsVertGlsl, kGsfastFragGlsl, "gs-fast", sGsSamplers, 2, 1);
+        sMainProgFast[1] = make_program(kVu0VertGlsl, kGsfastFragGlsl, "vu0-fast", sGsSamplers, 2, 1);
+        sMainProgFast[2] = make_program(kVu4VertGlsl, kGsfastFragGlsl, "vu4-fast", sGsSamplers, 2, 1);
+        sMainProgFast[3] = make_program(kVu6VertGlsl, kGsfastFragGlsl, "vu6-fast", sGsSamplers, 2, 1);
+    }
+    if (sHasProgBin) {
+        fprintf(stderr, "bt3: gl: program binary cache: %d loaded, %d compiled\n", sProgCacheHits, sProgCacheMisses);
     }
 #if GL_ES
     /* The destination alpha test (TEST.DATE: the HUD's bars, some of a stage's layers) read a copy of the alpha bytes,
@@ -1522,6 +1640,15 @@ int GsGl_PauseFrame(void) {
     present_picture(sLastBest);
     Ui_DrawGL();
     SDL_GL_SwapWindow(sWindow);
+    {
+        static uint64_t sGlPrevFrameNs;
+        uint64_t nowNs = SDL_GetTicksNS();
+        if (sGlPrevFrameNs != 0) {
+            GsGpu_DrsTick((double)(nowNs - sGlPrevFrameNs) / 1e6);
+        }
+        sGlPrevFrameNs = nowNs;
+        gGsMergedDraws = 0;
+    }
     SDL_Delay(8); /* (nothing moves behind the window: about 100 pictures a second are plenty, and spare the battery) */
     return 1;
 }
@@ -1686,11 +1813,12 @@ static void frame_end(void) {
         auxless = e != NULL ? atoi(e) != 0 : 1;
     }
     static uint8_t sGlAuxEverRead[MAX_TARGETS];
-    int lastAuxRead[MAX_TARGETS];
+    int lastAuxRead[MAX_TARGETS], lastDepthRead[MAX_TARGETS];
+    int curNoDepth = 0, curNoAux = 0;
     {
         int firstOrd[MAX_TARGETS];
         float ztmp;
-        for (i = 0; i < MAX_TARGETS; i++) { lastAuxRead[i] = -1; firstOrd[i] = -1; }
+        for (i = 0; i < MAX_TARGETS; i++) { lastAuxRead[i] = -1; lastDepthRead[i] = -1; firstOrd[i] = -1; }
         for (n = 0; n < gsDrawCount; n++) {
             const GsDraw *dd = &gsDraws[n];
             if (dd->target < 0 || dd->target >= MAX_TARGETS) { continue; }
@@ -1698,15 +1826,33 @@ static void frame_end(void) {
             if (dd->native == 4 || dd->native == 5) {
                 lastAuxRead[dd->target] = (int)n;
                 sGlAuxEverRead[dd->target] = 1;
+            } else if (dd->native == 3 || dd->native == 6) {
+                lastDepthRead[dd->target] = (int)n;
+            } else if (!dd->native && dd->pipeline >= 0 && dd->pipeline < sPipeCount) {
+                const Pipe *pq = &sPipes[dd->pipeline];
+                if (!pq->fx && (pq->ztst != 1 || pq->zwrite || pq->shadow)) {
+                    lastDepthRead[dd->target] = (int)n;
+                }
             }
         }
         for (i = 0; i < MAX_TARGETS; i++) {
             if (firstOrd[i] < 0) { continue; }
             int began = gl_clear_draw(&gsDraws[firstOrd[i]], &ztmp);
-            if (!(began && sGlAuxBegan[i]) && sGlAuxEverRead[i]) { lastAuxRead[i] = (int)gsDrawCount; }
+            if (!(began && sGlAuxBegan[i])) {
+                if (sGlAuxEverRead[i]) { lastAuxRead[i] = (int)gsDrawCount; }
+                lastDepthRead[i] = (int)gsDrawCount;
+            }
             sGlAuxBegan[i] = (uint8_t)began;
         }
     }
+#define GL_DISCARD_TRANSIENT(tIdx, atDraw) do { \
+    if (glInvalidateFramebuffer_ != NULL && (tIdx) >= 0 && (tIdx) < MAX_TARGETS) { \
+        GLenum _inv[2]; GLsizei _ni = 0; \
+        if (!curNoDepth && (int)(atDraw) >= lastDepthRead[(tIdx)]) { _inv[_ni++] = GL_DEPTH_STENCIL_ATTACHMENT; } \
+        if (!curNoAux && (int)(atDraw) >= lastAuxRead[(tIdx)]) { _inv[_ni++] = GL_COLOR_ATTACHMENT1; } \
+        if (_ni > 0) { glInvalidateFramebuffer_(GL_FRAMEBUFFER, _ni, _inv); } \
+    } \
+} while (0)
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
         if (d->native) drawVao = 0;
@@ -1807,8 +1953,11 @@ static void frame_end(void) {
                     }
                 }
             }
+            if (cur >= 0) { GL_DISCARD_TRANSIENT(cur, (int)n - 1); }
             sNoDepthN += nodepth;
             sNoAuxN += noaux;
+            curNoDepth = gsTargets[d->target].cleared ? nodepth : 0;
+            curNoAux = gsTargets[d->target].cleared ? noaux : 0;
             bind_target(d->target, !gsTargets[d->target].cleared, nodepth, noaux);
             gsTargets[d->target].cleared = 1;
             cur = d->target;
@@ -1849,11 +1998,51 @@ static void frame_end(void) {
         if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
         set_scissor(d->scissor);
         if (d->vu) {
-            glDrawElements(GL_TRIANGLES, (GLsizei)d->count, GL_UNSIGNED_INT, (const void *)(uintptr_t)(d->first * sizeof(uint32_t)));
+            uint32_t totalCount = d->count;
+            while (n + 1 < gsDrawCount) {
+                const GsDraw *nx = &gsDraws[n + 1];
+                if (nx->native || nx->target != d->target || nx->vu != d->vu || nx->pipeline != d->pipeline ||
+                    nx->uniform != d->uniform || nx->tex != d->tex || nx->sampler != d->sampler ||
+                    nx->blendc != d->blendc || nx->first != d->first + totalCount ||
+                    nx->portrait[0] != d->portrait[0] || nx->portrait[1] != d->portrait[1] ||
+                    sPipes[nx->pipeline].shadow ||
+                    memcmp(nx->mode, d->mode, sizeof(d->mode)) != 0 ||
+                    memcmp(nx->misc, d->misc, sizeof(d->misc)) != 0 ||
+                    memcmp(nx->rect, d->rect, sizeof(d->rect)) != 0 ||
+                    memcmp(nx->orig, d->orig, sizeof(d->orig)) != 0 ||
+                    memcmp(nx->scissor, d->scissor, sizeof(d->scissor)) != 0) {
+                    break;
+                }
+                totalCount += nx->count;
+                gGsMergedDraws++;
+                n++;
+            }
+            glDrawElements(GL_TRIANGLES, (GLsizei)totalCount, GL_UNSIGNED_INT, (const void *)(uintptr_t)(d->first * sizeof(uint32_t)));
         } else {
-            glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)d->count);
+            uint32_t totalCount = d->count;
+            while (n + 1 < gsDrawCount) {
+                const GsDraw *nx = &gsDraws[n + 1];
+                if (nx->native || nx->target != d->target || nx->vu != 0 || nx->pipeline != d->pipeline ||
+                    nx->tex != d->tex || nx->sampler != d->sampler ||
+                    nx->blendc != d->blendc || nx->first != d->first + totalCount ||
+                    nx->portrait[0] != d->portrait[0] || nx->portrait[1] != d->portrait[1] ||
+                    sPipes[nx->pipeline].shadow ||
+                    memcmp(nx->mode, d->mode, sizeof(d->mode)) != 0 ||
+                    memcmp(nx->misc, d->misc, sizeof(d->misc)) != 0 ||
+                    memcmp(nx->rect, d->rect, sizeof(d->rect)) != 0 ||
+                    memcmp(nx->orig, d->orig, sizeof(d->orig)) != 0 ||
+                    memcmp(nx->scissor, d->scissor, sizeof(d->scissor)) != 0) {
+                    break;
+                }
+                totalCount += nx->count;
+                gGsMergedDraws++;
+                n++;
+            }
+            glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)totalCount);
         }
     }
+    if (cur >= 0) { GL_DISCARD_TRANSIENT(cur, (int)gsDrawCount); }
+#undef GL_DISCARD_TRANSIENT
 
     /* the shown buffer: the one sceGsSwapDBuff set up for this frame, else the first target */
     best = gGsMainFbp >= 0 ? GsDraw_TargetGet((uint32_t)gGsMainFbp, 0) : -1;

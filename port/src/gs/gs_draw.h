@@ -138,6 +138,10 @@ extern unsigned gsNative;       /* native effect markers seen this frame */
 extern unsigned gsSkipped;      /* primitives of PS2-only passes dropped this frame */
 extern int gGsMainFbp;          /* the frame buffer the game shows (gs_sony.c), -1 before the first swap */
 extern int gGsOtherFbp;         /* BT4: the other frame buffer, where the picture is being drawn (bt4_shim.c); BT3: -1 */
+extern int gGsFastPostFx;       /* Passada 2: 0.5x half-res glow/blur work buffers & fast bilinear (setting "fast_postfx") */
+extern int gGsDrs;              /* Passada 2: optional Dynamic Resolution Scaling 0.75x..1.0x (setting "drs") */
+extern uint32_t gGsMergedDraws; /* Passada 2: draws coalesced per frame */
+void GsGpu_DrsTick(double frameMs);
 /* created / spent since the front end last cleared them (gs_core.c's slow-frame report) */
 extern unsigned gGpuNewTex, gGpuNewTexPixels, gGpuNewPipes;
 extern unsigned gGpuTexReplaced; /* textures taken from a texture pack so far */

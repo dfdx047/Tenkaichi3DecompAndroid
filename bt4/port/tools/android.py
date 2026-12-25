@@ -203,7 +203,7 @@ def shaders():
         stage = src.suffix[1:]
         name = "k" + src.stem.capitalize() + stage.capitalize() + "Spv"
         spv = gen / (src.name + ".spv")
-        r = run([GLSLC, f"-fshader-stage={stage}", str(src), "-o", str(spv)])
+        r = run([GLSLC, "-O", f"-fshader-stage={stage}", str(src), "-o", str(spv)])
         if r.returncode:
             print("FAILED shader", src.name, r.stderr[:300])
             continue
@@ -211,7 +211,7 @@ def shaders():
     # gs.frag and gsnz.frag a second time without their discards (the draws that never discard; gs_gpu.c, key bit 27)
     for src, out, arr in ((ROOT / "port/src/gs/shaders/gs.frag", "gs_nd.frag.spv", "kGsNdFragSpv"), (nz, "gsnz_nd.frag.spv", "kGsnzNdFragSpv")):
         spv = gen / out
-        r = run([GLSLC, "-fshader-stage=frag", "-DGS_NO_DISCARD=1", str(src), "-o", str(spv)])
+        r = run([GLSLC, "-O", "-fshader-stage=frag", "-DGS_NO_DISCARD=1", str(src), "-o", str(spv)])
         if r.returncode:
             print("FAILED shader", out, "(no discard)", r.stderr[:300])
         else:
