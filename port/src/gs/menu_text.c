@@ -1362,8 +1362,8 @@ static int menu_text_codes(const Face *face, const char *text, int *glyphs) {
             if ((*p & 0xC0) != 0x80) { return 0; }
             c = (c << 6) | (*p++ & 63);
         }
-        if (c < minimum || c < 32 || (c >= 0x7F && c <= 0x9F) || c > 0x10FFFF ||
-            (c >= 0xD800 && c <= 0xDFFF)) { return 0; }
+        if (c < minimum || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) { return 0; }
+        if (c < 32 || (c >= 0x7F && c <= 0x9F)) { continue; }
         g = face_glyph(face, c);
         if (g == 0) { continue; }
         glyphs[count++] = g;

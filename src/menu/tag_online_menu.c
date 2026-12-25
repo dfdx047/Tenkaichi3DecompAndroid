@@ -66,7 +66,9 @@ static void texture(MTexRes *pic,f32 x,f32 y,f32 w,f32 h) {
     sprite(pic,0,x,y,w,h,0,0,1<<((tex>>26)&15),1<<((tex>>30)&15),128);
 }
 static void portrait(s32 id,f32 x,f32 y,f32 w,f32 h) {
-    MTexRes *pic;if(id<0||id>=PortGame_CharacterCount())return;
+    MTexRes *pic;u32 chipN = chipPack ? *(u32 *)chipPack : 0;
+    if(id<0||id>=PortGame_CharacterCount()||chipN==0)return;
+    if((u32)(id+1)>=chipN) id = (chipN > 0xA2) ? 0xA1 : 0;
     pic=(MTexRes *)MPACK_AT(chipPack,id+1);texture(pic,x,y,w,h);
 }
 static void stage_preview(f32 x,f32 y,f32 w,f32 h) {
@@ -78,7 +80,15 @@ static void stage_preview(f32 x,f32 y,f32 w,f32 h) {
 static void load_stage(s32 id) {
     void *file;if(id==stageId)return;
     sceGsSyncPath(0,0);if(stageData)Heap_Free(stageData);stageData=NULL;stagePic=NULL;stageId=id;
-    file=File_LoadSync(TS_STAGE_FILE+id,NULL,0);if(!file)return;
+#ifdef DRAGONRAGE_BTBR
+    {
+        extern int Btbr_StageFile(int kind, int stage);
+        file=File_LoadSync(Btbr_StageFile(3, id),NULL,0);
+    }
+#else
+    file=File_LoadSync(TS_STAGE_FILE+id,NULL,0);
+#endif
+    if(!file)return;
     stageData=Sprite_Unpack(file,NULL,NULL);Heap_Free(file);
     stagePic=(MTexRes *)stageData;Res_RelocateOffsets(&stagePic,stagePic,stagePic);
 }
@@ -504,8 +514,10 @@ static void stages(void) {
     heading("CHOOSE STAGE",room.host?"HOST'S BATTLEFIELD SELECTION":"THE HOST CHOOSES THE BATTLEFIELD");load_stage(choice);
     plate(18,90,249,221,0,0);stage_preview(23,95,239,209);
     for(i=start;i<last;i++)if(i!=35) {
-        f32 x=279+73*((i-start)%3),y=91+70*((i-start)/3);MTexRes *pic=(MTexRes *)MPACK_AT(stagePack,i+1);
-        button(100+i,x,y,67,63,"",1);texture(pic,x+3,y+4,61,54);
+        u32 stgN = stagePack ? *(u32 *)stagePack : 0;
+        s32 sidx = (stgN > 1 && (u32)(i+1) < stgN) ? (i+1) : (stgN > 1 ? 1 + (i % (s32)(stgN - 1)) : 1);
+        f32 x=279+73*((i-start)%3),y=91+70*((i-start)/3);MTexRes *pic=stgN>1?(MTexRes *)MPACK_AT(stagePack,sidx):NULL;
+        button(100+i,x,y,67,63,"",1);if(pic)texture(pic,x+3,y+4,61,54);
     }
     name(1,choice,label,sizeof(label));text(141,320,label,0.91f,246,1);
     button(0,279,309,57,28,"<",1);sprintf(label,"%d / %d",choice/9+1,(PortGame_StageCount()+8)/9);text(383,314,label,0.7f,70,3);button(1,432,309,60,28,">",1);
@@ -654,8 +666,14 @@ void TagOnlineMenu_Open(void) {
     background=(MTexRes *)MPACK_AT(duelArt,1);Res_RelocateOffsets(&background,background,background);
     icons=MPACK_AT(duelArt,24);Res_RelocateOffsets(&icons,icons,icons);IconWin_Init(MPACK_AT(duelArt,23),icons);IconWin_PortHideWords();IconWin_Open();
     selectArt=Sprite_Unpack(MPACK_AT(gMenuArc5,2),NULL,NULL);chipPack=MPACK_AT(selectArt,45);stagePack=MPACK_AT(selectArt,46);
-    for(i=0;i<PortGame_CharacterCount();i++)if(PortGame_IsCharacter(i)){pic=(MTexRes *)MPACK_AT(chipPack,i+1);Res_RelocateOffsets(&pic,pic,pic);}
-    for(i=0;i<PortGame_StageCount();i++)if(i!=35){pic=(MTexRes *)MPACK_AT(stagePack,i+1);Res_RelocateOffsets(&pic,pic,pic);}
+    {
+        s32 chipLim = (s32)*(u32 *)chipPack;
+        s32 stgLim = (s32)*(u32 *)stagePack;
+        if(chipLim > 256) chipLim = 256;
+        if(stgLim > 128) stgLim = 128;
+        for(i=0;i<chipLim;i++){pic=(MTexRes *)MPACK_AT(chipPack,i+1);Res_RelocateOffsets(&pic,pic,pic);}
+        for(i=0;i<stgLim;i++){pic=(MTexRes *)MPACK_AT(stagePack,i+1);Res_RelocateOffsets(&pic,pic,pic);}
+    }
     Pad_SetRepeat(20,5);Bgm_Play(0x10B16+2);ColorFade_StartIn(0,0,0,12);
 }
 s32 TagOnlineMenu_Frame(void) {

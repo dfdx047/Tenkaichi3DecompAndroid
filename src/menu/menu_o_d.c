@@ -190,7 +190,7 @@ void MisSel_Init(s32 section) {
     gMisSel->tex[27] = NULL;
     gMisSel->chips = (u32 *)MPACK_AT(gMisSel->res, 15);
     #ifdef PORT
-    for (i = 0; i < gMisSel->chips[0] && i < 250; i++) {
+    for (i = 0; i < gMisSel->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < MISSEL_CHIP_NUM; i++) {
 #endif
@@ -291,7 +291,9 @@ void MisSel_Draw(void) {
         if (gMisSel->opps[gMisSel->missions[cur].opp[i]].chara == MISSEL_NONE) {
             chip = (MTexRes *)MPACK_AT(gMisSel->chips, MISSEL_CHIP_NUM);
         } else {
-            chip = (MTexRes *)MPACK_AT(gMisSel->chips, gMisSel->opps[gMisSel->missions[cur].opp[i]].chara + 1);
+            s32 cid = gMisSel->opps[gMisSel->missions[cur].opp[i]].chara;
+            if (cid < 0 || (u32)(cid + 1) >= gMisSel->chips[0]) cid = 0xA1;
+            chip = (MTexRes *)MPACK_AT(gMisSel->chips, cid + 1);
         }
         gMisSel->tex[gMisSelFaceTex[i]] = chip->tex;
     }

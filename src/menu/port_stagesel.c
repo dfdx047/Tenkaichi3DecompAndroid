@@ -538,7 +538,7 @@ static s32 Ss_IsoAsk(s32 stage) {
     return 1;
 }
 
-/* Draw UV subrect [u0..u1] x [v0..v1] of an ISO stage MTexRes (8 tiles of 128x256 forming 512x512). */
+/* Draw UV subrect [u0..u1] x [v0..v1] of an ISO stage MTexRes (8 tiles of 128x256 forming 512x512, or 1-tile extra BTBR preview). */
 static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
     f32 su0 = u0 * 512.0f, sv0 = v0 * 512.0f, su1 = u1 * 512.0f, sv1 = v1 * 512.0f;
     f32 du = su1 - su0, dv = sv1 - sv0;
@@ -546,6 +546,30 @@ static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0,
     s32 row, col;
 
     if (pic == NULL || du <= 0.001f || dv <= 0.001f || x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    if (*(u32 *)pic < 8 && pic->tex != NULL) {
+        u64 tex0 = *(u64 *)(pic->tex + 0x30);
+        f32 tw = (f32)(1 << (s32)((tex0 >> 26) & 0xF));
+        f32 th = (f32)(1 << (s32)((tex0 >> 30) & 0xF));
+        SsLoadSprite list[2];
+        memset(list, 0, sizeof(list));
+        list[0].flags = 1;
+        list[0].tex = 0;
+        list[0].x0 = (s32)(Ps_X(x0) * 16.0f);
+        list[0].y0 = (s32)(Ps_Y(y0) * 16.0f);
+        list[0].x1 = (s32)(Ps_X(x1) * 16.0f);
+        list[0].y1 = (s32)(Ps_Y(y1) * 16.0f);
+        list[0].u0 = (s32)(u0 * tw);
+        list[0].v0 = (s32)(v0 * th);
+        list[0].u1 = (s32)(u1 * tw);
+        list[0].v1 = (s32)(v1 * th);
+        list[0].r = r;
+        list[0].g = g;
+        list[0].b = b;
+        list[0].a = alpha;
+        list[1].flags = 2;
+        Sprite_DrawListFine(pic, list);
         return;
     }
     for (row = 0; row < 2; row++) {

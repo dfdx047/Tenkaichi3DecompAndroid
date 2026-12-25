@@ -415,6 +415,16 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     if (slot < 0 || muted(slot, id, handle) || !sBanks[slot].set || !lookup(&sBanks[slot], id, &start, &rate)) {
         return;
     }
+    /* Fighter voice banks (slots 4+ = P1 0x10, P2 0x20, extra tag slots) are monophonic per fighter:
+       fade out any prior vocal clip on the same fighter bank so long PT-BR phrases never stack over
+       each other during rapid combos/blasts, while SFX banks 0..3 remain fully polyphonic. */
+    if (slot >= 4) {
+        for (k = 0; k < VOICES; k++) {
+            if (sVoices[k].on && sVoices[k].bank == slot) {
+                sVoices[k].stopping = 1;
+            }
+        }
+    }
     for (k = 0; k < VOICES; k++) {
         if (!sVoices[k].on) {
             pick = k;

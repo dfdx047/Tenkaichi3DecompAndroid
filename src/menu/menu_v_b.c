@@ -725,7 +725,10 @@ void EvoZ_SetRowChips(EvoZ *ez) {
 
         ez->side->prevChip[i] = ez->side->chip[i];
         ez->side->chip[i] = id;
-        res = (MTexRes *)MPACK_AT(ez->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < ez->chipPack[0]) ? id : 0xA1;
+            res = (MTexRes *)MPACK_AT(ez->chipPack, cid + 1);
+        }
         ez->tex1[18 + i] = ez->tex1[order[i]];
         ez->tex1[order[i]] = res->tex;
     }

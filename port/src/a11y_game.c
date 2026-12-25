@@ -477,6 +477,14 @@ static int text_line(char *out, int cap, uint32_t GAME_PTR file, int n) {
     }
     str = (uint16_t GAME_PTR)((uint8_t GAME_PTR)file + ofs);
     if (str[0] != 0xFEFF) {
+        const uint8_t *b = (const uint8_t *)str;
+        if (b[0] == 0 && b[1] == 0) {
+            return 0;
+        }
+        /* Accept BOM-less UTF-16LE (BTBR PT-BR text tables) */
+        if (b[0] >= 0x20 && b[1] == 0) {
+            return PortA11y_Utf8(out, cap, (const uint16_t *)str);
+        }
         return 0;
     }
     return PortA11y_Utf8(out, cap, (const uint16_t *)str);

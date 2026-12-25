@@ -123,7 +123,16 @@ void CharRef_Init(s32 section) {
     table = (s32 *)MPACK_AT(gCharRef->res, 27);
     gCharRef->poseTbl = table;
     table = (s32 *)MPACK_AT(gCharRef->res, 17);
+#ifdef DRAGONRAGE_BTBR
+    {
+        s32 secBytes = (s32)(gCharRef->res[18] - gCharRef->res[17]);
+        s32 tblCount = secBytes > 0 ? secBytes / 4 : 161;
+        if (tblCount > CHARREF_CHARA_MAX) tblCount = CHARREF_CHARA_MAX;
+        gCharRef->total = tblCount;
+    }
+#else
     gCharRef->total = DISC_RESOURCE(161, 227);
+#endif
     gCharRef->charaTbl = table;
     gCharRef->imageFile = Heap_Alloc(CHARREF_IMAGE_SIZE, 0x40, 0, 2);
     gCharRef->imageRes = Heap_Alloc(CHARREF_RES_SIZE, 0x20, 0, 2);
@@ -798,7 +807,9 @@ void CharRef_BuildList(void) {
         }
         /* The quotient is never used: only the divide-by-zero check of the division is left in the code, once
            in each arm (dividend and operator are a guess; the divisor is a variable holding 3). */
-        #ifdef PORT
+        #ifdef DRAGONRAGE_BTBR
+        if (!PortGame_IsCharacter(chara)) {
+#elif defined(PORT)
         if (PortGame_IsBT4() ? !PortGame_IsCharacter(chara) :
             !(s32)((gSaveData->charaBits[chara >> 6] >> (chara & 63)) & 1)) {
 #else

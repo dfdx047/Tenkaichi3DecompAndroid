@@ -15,6 +15,7 @@ extern void ADXT_SetOutputMono(s32 flag);
 /* game */
 extern f32 Mathf_Sin(f32 angle);          /* sinf of the angle wrapped to [-pi, pi] */
 extern s32 BtlScript_IsSlotBusy(s32 voice, s32 kind); /* D_00334788[voice][kind] != 0: the voice channel is reserved */
+extern void Snd_StopBank(u32 mask);
 
 #define ADX_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -130,6 +131,9 @@ void Adx_Play(s32 ch, s32 id, s32 vol, s32 pan) {
         if (BtlScript_IsSlotBusy(0, 1)) {
             return;
         }
+#ifdef DRAGONRAGE_BTBR
+        Snd_StopBank(0x10); /* cut fighter 0 SPU2 vocal bank before playing ADX dialogue/special line */
+#endif
         break;
     case ADX_CH_VOICE1:
         if (BtlScript_IsSlotBusy(1, 0)) {
@@ -138,6 +142,9 @@ void Adx_Play(s32 ch, s32 id, s32 vol, s32 pan) {
         if (BtlScript_IsSlotBusy(1, 1)) {
             return;
         }
+#ifdef DRAGONRAGE_BTBR
+        Snd_StopBank(0x20); /* cut fighter 1 SPU2 vocal bank before playing ADX dialogue/special line */
+#endif
         break;
     }
     Adx_SetPan(ch, pan, pan);
@@ -320,7 +327,9 @@ void Voice_PlayCharaEx(s32 voice, s32 chara, s32 line, s32 vol, s32 pan) {
     s32 id;
 
 #ifdef PORT
+#ifndef DRAGONRAGE_BTBR
     if (!PortGame_IsBT4()) chara = Port_SkinVoiceOf(voice, chara); /* Z Warriors */
+#endif
     id = PortGame_VoiceLine(chara,line,(gSaveData->flags & SAVE_FLAG_ALT_VOICE)!=0);
 #else
     if (gSaveData->flags & SAVE_FLAG_ALT_VOICE) {

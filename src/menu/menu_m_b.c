@@ -93,7 +93,10 @@ void UbTeamSel_SetChips(void) {
 
         gUbTeamSel->sel->chip[1][i] = gUbTeamSel->sel->chip[0][i];
         gUbTeamSel->sel->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gUbTeamSel->chips, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gUbTeamSel->chips[0]) ? id : 0xA1;
+            res = (MTexRes *)MPACK_AT(gUbTeamSel->chips, cid + 1);
+        }
         gUbTeamSel->texC[18 + i] = gUbTeamSel->texC[slot[i]];
         gUbTeamSel->texC[slot[i]] = res->tex;
     }
@@ -115,7 +118,10 @@ void UbTeamSel_SetFormChips(void) {
         }
         gUbTeamSel->sel->chip[1][i] = gUbTeamSel->sel->chip[0][i];
         gUbTeamSel->sel->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gUbTeamSel->chips, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gUbTeamSel->chips[0]) ? id : 0xA1;
+            res = (MTexRes *)MPACK_AT(gUbTeamSel->chips, cid + 1);
+        }
         gUbTeamSel->texC[18 + i] = gUbTeamSel->texC[slot[i]];
         gUbTeamSel->texC[slot[i]] = res->tex;
     }
@@ -136,7 +142,8 @@ void UbTeamSel_SetTeamTex(void) {
         gUbTeamSel->texB[slot[i]] = NULL;
         if (i < gUbTeamSel->sel->memberCount) {
             s32 id = gUbTeamSel->sel->team.member[i].chara;
-            MTexRes *res = (MTexRes *)MPACK_AT(gUbTeamSel->chips, id + 1);
+            s32 cid = (id >= 0 && (u32)(id + 1) < gUbTeamSel->chips[0]) ? id : 0xA1;
+            MTexRes *res = (MTexRes *)MPACK_AT(gUbTeamSel->chips, cid + 1);
 
             gUbTeamSel->texB[slot[i]] = res->tex;
             if (gUbTeamSel->flags & UBSEL_DP) {
@@ -174,7 +181,7 @@ void UbTeamSel_UpdateFaceLoad(void) {
 #ifdef DRAGONRAGE_BTBR
             {
                 extern int Btbr_PortraitFile(int chara, int costume);
-                File_Request(Btbr_PortraitFile(gUbTeamSel->sel->chara, 0), gUbTeamSel->faceFile, 0x20000);
+                File_Request(Btbr_PortraitFile(gUbTeamSel->sel->chara, UT_CUR.color), gUbTeamSel->faceFile, 0x20000);
             }
 #else
             File_Request(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
@@ -384,7 +391,7 @@ void UbTeamSel_Init(s32 section) {
     gUbTeamSel->formText = MPACK_AT(gUbTeamSel->res, 29);
     gUbTeamSel->chips = (u32 *)MPACK_AT(gUbTeamSel->res, 27);
     #ifdef PORT
-    for (i = 0; i < gUbTeamSel->chips[0] && i < 250; i++) {
+    for (i = 0; i < gUbTeamSel->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < UB_CELL_MAX; i++) {
 #endif
@@ -436,7 +443,7 @@ void UbTeamSel_Init(s32 section) {
 #ifdef DRAGONRAGE_BTBR
     {
         extern int Btbr_PortraitFile(int chara, int costume);
-        File_LoadSync(Btbr_PortraitFile(gUbTeamSel->sel->chara, 0), gUbTeamSel->faceFile, 0x20000);
+        File_LoadSync(Btbr_PortraitFile(gUbTeamSel->sel->chara, UT_CUR.color), gUbTeamSel->faceFile, 0x20000);
     }
 #else
     File_LoadSync(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);

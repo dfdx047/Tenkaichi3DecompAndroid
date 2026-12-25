@@ -449,6 +449,23 @@ s32 BtlScript_IsLineVoiceStopped(BtlScriptLine *line) {
 }
 
 /* Says a line: plays its voice file on the speaker's side and shows its text, unless the slot is busy. */
+#ifdef DRAGONRAGE_BTBR
+void BtlScript_ClearVoiceSlots(void) {
+    BtlScriptWork *work = &gBtlScript;
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        if (work->voice[i] != NULL) {
+            BtlScript_ClearText(work->voice[i]->id);
+            work->voice[i]->timer = 0;
+            if (work->voice[i]->once) {
+                work->voice[i]->enabled = 0;
+            }
+            work->voice[i] = NULL;
+        }
+    }
+}
+#endif
+
 void BtlScript_PlayLine(BtlScriptLine *line) {
     BtlScriptWork *work = &gBtlScript;
     BtlScriptSpeaker *speaker;
@@ -460,6 +477,27 @@ void BtlScript_PlayLine(BtlScriptLine *line) {
     file = BtlScript_GetVoiceFile(line->id);
     BtlScript_GetSpeakerSlot(&side, &window, speaker);
     if (work->voice[side * 2 + window] == NULL) {
+#ifdef DRAGONRAGE_BTBR
+        /* Prevent Story Mode mid-battle voices from overlapping across P1/P2 channels */
+        {
+            s32 other = side ^ 1;
+            if (!Voice_IsStopped(other)) {
+                Voice_Stop(other);
+            }
+            if (work->voice[other * 2] != NULL) {
+                BtlScript_ClearText(work->voice[other * 2]->id);
+                work->voice[other * 2]->timer = 0;
+                if (work->voice[other * 2]->once) work->voice[other * 2]->enabled = 0;
+                work->voice[other * 2] = NULL;
+            }
+            if (work->voice[other * 2 + 1] != NULL) {
+                BtlScript_ClearText(work->voice[other * 2 + 1]->id);
+                work->voice[other * 2 + 1]->timer = 0;
+                if (work->voice[other * 2 + 1]->once) work->voice[other * 2 + 1]->enabled = 0;
+                work->voice[other * 2 + 1] = NULL;
+            }
+        }
+#endif
         Voice_PlayDefault(side, file);
         work->voice[side * 2 + window] = line;
         BtlScript_SetText(window, line->id);

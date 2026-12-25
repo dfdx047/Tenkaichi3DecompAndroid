@@ -542,7 +542,14 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
     s32 id;
 
     str=(char *)Port_TagText(str);
-    if (str[0] == 0 || (id = PortTbo_TextId(str, 2)) < 0) {
+    if (str[0] == 0) {
+        return;
+    }
+    if ((id = PortTbo_TextId(str, 2)) < 0) {
+        /* Fallback to outlined gradient text if beveled heading rasterization is unavailable */
+        Ps_TextExOuter(x, y, str, scale, width,
+                       Ps_Rgba(0xFF, 0xCC, 0x38, alpha), Ps_Rgba(0xFF, 0x30, 0x24, alpha),
+                       Ps_Rgba(0x64, 0x18, 0x0C, alpha), Ps_Rgba(0xFF, 0xEE, 0xD8, alpha), 2.0f);
         return;
     }
     w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * cap * PS_UNIT_X;

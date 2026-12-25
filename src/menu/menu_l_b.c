@@ -27,7 +27,10 @@ void SoloSel_SwapRowTex(void) {
 
         gSoloSel->sel->prevRowChara[i] = gSoloSel->sel->rowChara[i];
         gSoloSel->sel->rowChara[i] = chara;
-        res = (MTexRes *)MPACK_AT(gSoloSel->chips, chara + 1);
+        {
+            s32 cid = (chara >= 0 && (u32)(chara + 1) < gSoloSel->chips[0]) ? chara : 0xA1;
+            res = (MTexRes *)MPACK_AT(gSoloSel->chips, cid + 1);
+        }
         gSoloSel->texB[18 + i] = gSoloSel->texB[tbl[i]];
         gSoloSel->texB[tbl[i]] = MTEX(res, 0);
     }
@@ -49,7 +52,10 @@ void SoloSel_SetRowTex(void) {
         }
         gSoloSel->sel->prevRowChara[i] = gSoloSel->sel->rowChara[i];
         gSoloSel->sel->rowChara[i] = chara;
-        res = (MTexRes *)MPACK_AT(gSoloSel->chips, chara + 1);
+        {
+            s32 cid = (chara >= 0 && (u32)(chara + 1) < gSoloSel->chips[0]) ? chara : 0xA1;
+            res = (MTexRes *)MPACK_AT(gSoloSel->chips, cid + 1);
+        }
         gSoloSel->texB[18 + i] = gSoloSel->texB[tbl[i]];
         gSoloSel->texB[tbl[i]] = MTEX(res, 0);
     }
@@ -74,7 +80,7 @@ void SoloSel_UpdateImage(void) {
 #ifdef DRAGONRAGE_BTBR
         {
             extern int Btbr_PortraitFile(int chara, int costume);
-            File_Request(Btbr_PortraitFile(gSoloSel->sel->image, 0), gSoloSel->imageFile, 0x20000);
+            File_Request(Btbr_PortraitFile(gSoloSel->sel->image, SS_CUR.costume), gSoloSel->imageFile, 0x20000);
         }
 #else
         File_Request(gSoloSel->sel->image + DISC_RESOURCE(0x2F9, 0x71C), gSoloSel->imageFile, 0x16800);
@@ -224,7 +230,7 @@ void SoloSel_Init(s32 section) {
     gSoloSel->formText = MPACK_AT(gSoloSel->res, 29);
     gSoloSel->chips = (u32 *)MPACK_AT(gSoloSel->res, 27);
     #ifdef PORT
-    for (i = 0; i < gSoloSel->chips[0] && i < 250; i++) {
+    for (i = 0; i < gSoloSel->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < LCHR_CELL_MAX; i++) {
 #endif
@@ -269,7 +275,7 @@ void SoloSel_Init(s32 section) {
 #ifdef DRAGONRAGE_BTBR
     {
         extern int Btbr_PortraitFile(int chara, int costume);
-        File_LoadSync(Btbr_PortraitFile(gSoloSel->sel->image, 0), gSoloSel->imageFile, 0x20000);
+        File_LoadSync(Btbr_PortraitFile(gSoloSel->sel->image, SS_CUR.costume), gSoloSel->imageFile, 0x20000);
     }
 #else
     File_LoadSync(gSoloSel->sel->image + DISC_RESOURCE(0x2F9, 0x71C), gSoloSel->imageFile, 0x16800);

@@ -201,7 +201,7 @@ void Bracket_Load(LBracket *b) {
     /* Section 23 has its own count and offset table: 165 texture entries
        on BT3, 250 on BT4. It is separate from the 165-cell gridBuf (the
        BT4 grid has 155 base-form cells). Relocate every portrait texture. */
-    for (i = 0; i < b->chips[0] && i < 250; i++) {
+    for (i = 0; i < b->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < LCHR_CELL_MAX; i++) {
 #endif
@@ -650,7 +650,9 @@ void Bracket_SetChipTex(LBracket *b) {
     s32 i;
 
     for (i = 0; i < LTOUR_ENTRANT_MAX; i++) {
-        b->texTree[tbl[i]] = MTEX((MTexRes *)MPACK_AT(b->chips, b->entrant[i].chara + 1), 0);
+        s32 cid = b->entrant[i].chara;
+        if (cid < 0 || (u32)(cid + 1) >= b->chips[0]) cid = (b->chips[0] > 0xA2) ? 0xA1 : 0;
+        b->texTree[tbl[i]] = MTEX((MTexRes *)MPACK_AT(b->chips, cid + 1), 0);
     }
 }
 
@@ -762,10 +764,16 @@ void Bracket_StartVs(LBracket *b) {
 
     b->loadState = LBRK_LOAD_REQUEST;
     b->flags |= LBRK_MOVE_A;
-    res = (MTexRes *)MPACK_AT(b->chips, b->entrant[b->match_[b->match].ent[0]].chara + 1);
-    b->texMoveA[1] = MTEX(res, 0);
-    res = (MTexRes *)MPACK_AT(b->chips, b->entrant[b->match_[b->match].ent[1]].chara + 1);
-    b->texMoveA[4] = MTEX(res, 0);
+    {
+        s32 c0 = b->entrant[b->match_[b->match].ent[0]].chara;
+        s32 c1 = b->entrant[b->match_[b->match].ent[1]].chara;
+        if (c0 < 0 || (u32)(c0 + 1) >= b->chips[0]) c0 = (b->chips[0] > 0xA2) ? 0xA1 : 0;
+        if (c1 < 0 || (u32)(c1 + 1) >= b->chips[0]) c1 = (b->chips[0] > 0xA2) ? 0xA1 : 0;
+        res = (MTexRes *)MPACK_AT(b->chips, c0 + 1);
+        b->texMoveA[1] = MTEX(res, 0);
+        res = (MTexRes *)MPACK_AT(b->chips, c1 + 1);
+        b->texMoveA[4] = MTEX(res, 0);
+    }
     b->scroll = -(f32)Bracket_GetViewX(b->match_[b->match].view);
     Flash_SetOffset(&b->flash[0], b->scroll, 0);
     b->entrant[b->match_[b->match].ent[0]].flags |= LTOUR_ENT_HIDDEN;
@@ -782,10 +790,16 @@ void Bracket_StartWin(LBracket *b) {
     MTexRes *res;
 
     b->flags |= LBRK_MOVE_B;
-    res = (MTexRes *)MPACK_AT(b->chips, b->entrant[b->match_[b->match].ent[0]].chara + 1);
-    b->texMoveB[1] = MTEX(res, 0);
-    res = (MTexRes *)MPACK_AT(b->chips, b->entrant[b->match_[b->match].ent[1]].chara + 1);
-    b->texMoveB[4] = MTEX(res, 0);
+    {
+        s32 c0 = b->entrant[b->match_[b->match].ent[0]].chara;
+        s32 c1 = b->entrant[b->match_[b->match].ent[1]].chara;
+        if (c0 < 0 || (u32)(c0 + 1) >= b->chips[0]) c0 = (b->chips[0] > 0xA2) ? 0xA1 : 0;
+        if (c1 < 0 || (u32)(c1 + 1) >= b->chips[0]) c1 = (b->chips[0] > 0xA2) ? 0xA1 : 0;
+        res = (MTexRes *)MPACK_AT(b->chips, c0 + 1);
+        b->texMoveB[1] = MTEX(res, 0);
+        res = (MTexRes *)MPACK_AT(b->chips, c1 + 1);
+        b->texMoveB[4] = MTEX(res, 0);
+    }
     b->scroll = -(f32)Bracket_GetViewX(b->match_[b->match].view);
     Flash_SetOffset(&b->flash[0], b->scroll, 0);
     b->entrant[b->match_[b->match].ent[0]].flags |= LTOUR_ENT_HIDDEN;

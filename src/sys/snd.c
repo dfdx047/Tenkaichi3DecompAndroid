@@ -686,6 +686,13 @@ s32 Snd_PlaySeEx(u32 mask, s32 id, s32 volume, s32 pan, s32 pitch) {
     if (BtlScript_IsSlotBusy(side, 0)) {
         return -1;
     }
+#ifdef DRAGONRAGE_BTBR
+    /* Suppress fighter SPU2 vocal bank while an ADX streamed voice line is playing on this side
+       (Story cutscenes, battle intros, specials/ultimates, win quotes) to prevent voice overlap. */
+    if (!Voice_IsStopped(side)) {
+        return -1;
+    }
+#endif
 play:
     volume = Snd_ScaleVolume(idx, volume);
     pan = Snd_ScalePan(pan);

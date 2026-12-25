@@ -263,6 +263,14 @@ static int decode(Player *p, int16_t *out, int frames) {
         gl[ch] = pan <= 0 ? 1.0f : (float)(15 - pan) / 15.0f;
         gr[ch] = pan >= 0 ? 1.0f : (float)(15 + pan) / 15.0f;
     }
+    if (p->channels == 2) {
+        /* CRI ADXT stereo pan normalization: when both channels are panned to centre (pan=0, e.g. BTBR
+           stereo PT-BR voices), summing gl[0]+gl[1]=2.0 doubled amplitude (+6 dB) and caused severe hard
+           clipping ("chiado"). Normalize per output channel so downmix stays at unity (0 dB) gain. */
+        float sumL = gl[0] + gl[1], sumR = gr[0] + gr[1];
+        if (sumL > 1.0f) { gl[0] /= sumL; gl[1] /= sumL; }
+        if (sumR > 1.0f) { gr[0] /= sumR; gr[1] /= sumR; }
+    }
     for (f = 0; f < frames; f++) {
         uint32_t end = p->loop ? p->loopEnd : p->total, index = p->pos / 32;
         int16_t pcm[2][32];
@@ -647,6 +655,10 @@ static void start(Player *p, const char *path) {
         p->loopStart = be32(p->file + 0x28);
         p->loopEnd = be32(p->file + 0x30);
         p->loop = p->loopEnd > p->loopStart && p->loopEnd <= p->total;
+    } else if (p->file[0x12] == 3 && header >= 0x2C && be32(p->file + 0x18) != 0) {
+        p->loopStart = be32(p->file + 0x1C);
+        p->loopEnd = be32(p->file + 0x24);
+        p->loop = p->loopEnd > p->loopStart && p->loopEnd <= p->total;
     }
     if (!p->loop && p->total >= 64) {
         /* A song added from outside the disc: the disc's music has its loop in the file and goes on for as long as
@@ -904,6 +916,13 @@ int ADXT_GetStat(void *adxt) {
         Player *p = adxt;
         if (p->ma != NULL && p->stat == ADXT_STAT_PLAYING && PortMa_AtEnd(p->ma)) {
             p->stat = ADXT_STAT_PLAYEND; /* a native file that is not looped has reached its end */
+        }
+        /* Wait until PCM already queued inside SDL_AudioStream finishes draining before reporting
+           ADXT_STAT_PLAYEND, otherwise Story Mode cutscenes & intro dialogues fire the next voice
+           300-600 ms early and cut off / overlap the previous line. */
+        if (p->stat == ADXT_STAT_PLAYEND && p->stream != NULL && !p->paused &&
+            SDL_GetAudioStreamAvailable(p->stream) > 0) {
+            return ADXT_STAT_PLAYING;
         }
         return p->stat;
     }

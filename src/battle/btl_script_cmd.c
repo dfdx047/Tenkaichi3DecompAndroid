@@ -601,6 +601,14 @@ s32 BtlScriptCmd_PlayVoice(u32 phase, void *taskWork) {
         }
         ret = Gsc_FindOption('w') == 0;
         work[0] = 0;
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern void BtlScript_ClearVoiceSlots(void);
+            BtlScript_ClearVoiceSlots();
+            Voice_Stop(1);
+            Snd_StopBank(0x30);
+        }
+#endif
         Voice_PlayDefault(0, BtlScript_GetVoiceFile(line));
         break;
     case GSC_PHASE_UPDATE:
@@ -653,6 +661,14 @@ s32 BtlScriptCmd_Talk(u32 phase, void *taskWork) {
         work->timer = 600;
         work->line = line;
         work->side = side;
+#ifdef DRAGONRAGE_BTBR
+        {
+            extern void BtlScript_ClearVoiceSlots(void);
+            BtlScript_ClearVoiceSlots();
+            Voice_Stop(channel ^ 1);
+            Snd_StopBank(0x30);
+        }
+#endif
         Voice_PlayDefault(channel, BtlScript_GetVoiceFile(line));
         work->lip = NULL;
         work->lipStarted = 0;

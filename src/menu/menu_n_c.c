@@ -26,7 +26,7 @@ static const s32 sUbRankChipTex[6] = { 13, 15, 16, 17, 18, 19 };
     Res_RelocateOffsets(&res, res, res)
 
 /* The texture list of a character's chip in the chip pack. */
-#define UR_CHIP_RES(chara) ((MTexRes *)MPACK_AT(gUbRank->chips, (chara) + 1))
+#define UR_CHIP_RES(chara) ((MTexRes *)MPACK_AT(gUbRank->chips, (((chara) >= 0 && (u32)((chara) + 1) < gUbRank->chips[0]) ? (chara) : 0xA1) + 1))
 
 /* The battle hand-off of the ladder: the player's fighter against the opponent chosen by UbRank_PickFoe. */
 void UbRank_SetupBattle(void) {
@@ -217,7 +217,7 @@ void UbRank_Init(void) {
     gUbRank->texC[12] = MTEX(res, 10);
     gUbRank->chips = (u32 *)MPACK_AT(gUbRank->res, 6);
     #ifdef PORT
-    for (i = 0; i < gUbRank->chips[0] && i < 250; i++) {
+    for (i = 0; i < gUbRank->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < N_CHIP_NUM; i++) {
 #endif

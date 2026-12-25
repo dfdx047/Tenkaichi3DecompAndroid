@@ -894,6 +894,15 @@ static void setup_extra_intro(BtlSeqTalkCtx *ctx,s32 slot,s32 actor) {
     for(j=0;j<TagTeam_Count();j++) if(!TagChallenge_Hidden(j) && TagTeam_IsEnemy(actor,j)) {
         BtlSeqObj *enemy=BtlObj_Get(BattleSide_GetObjId(j));
         if(!extra->talkTbl || !enemy || enemy->chara<0 || enemy->chara>=PortGame_CharacterCount())continue;
+#ifdef DRAGONRAGE_BTBR
+        {
+            s32 ok = 1, kk;
+            for (kk = 0; kk < enemy->chara; kk++) {
+                if (((u32 *)extra->talkTbl)[kk] == 0) { ok = 0; break; }
+            }
+            if (!ok) continue;
+        }
+#endif
         if(extra->talkTbl[enemy->chara*4]==0xFF)continue;
         for(k=0;k<count;k++)if(opponents[k]==enemy->chara)break;
         if(k==count)opponents[count++]=enemy->chara;
@@ -1116,7 +1125,16 @@ s32 BtlSeqWinTalk_Setup(BtlSeqTalkCtx *ctx) {
             ctx->line[0] = rand() % 2 + 3;
             ctx->step = 0;
         } else {
+#ifdef DRAGONRAGE_BTBR
+            s32 ok = 1;
+            s32 kk;
+            for (kk = 0; kk < loseObj->chara; kk++) {
+                if (((u32 *)winTbl)[kk] == 0) { ok = 0; break; }
+            }
+            if (ok && winTbl[loseObj->chara * 4 + 2] != 0xFF && (s32)winTbl[loseObj->chara * 4 + 2] + 0x1E < 100) {
+#else
             if (winTbl[loseObj->chara * 4 + 2] != 0xFF) {
+#endif
                 ctx->side[0] = winner;
                 ctx->chara[0] = winObj->chara;
                 ctx->line[0] = winTbl[loseObj->chara * 4 + 2] + 0x1E;

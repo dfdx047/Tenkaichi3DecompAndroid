@@ -584,10 +584,12 @@ s32 BtlLoad_StepInitial(BtlJob *job) {
         res->sndStage = File_Request3(BTL_STAGE_BANK(Battle_GetStartStage()), NULL, 0);
         for (side = 0; side < TagTeam_Count(); side++) {
             s32 chara = BattleSide_GetStartChara(side);
+#ifndef DRAGONRAGE_BTBR
             if (!PortGame_IsBT4() && side < 2) { /* Z Warriors: a new fighter's own voice */
                 Port_SkinVoiceSet(side, chara, BattleSide_GetStartCostume(side));
                 chara = Port_SkinVoice(chara, BattleSide_GetStartCostume(side));
             }
+#endif
             if (side < 2) res->sndChara[side] = File_Request3(PortGame_Voice(chara,(gSaveData->flags & SAVE_FLAG_VOICE)!=0), NULL, 0);
             else tagVoice[side] = File_Request3(PortGame_Voice(chara,(gSaveData->flags & SAVE_FLAG_VOICE)!=0), NULL, 0);
         }

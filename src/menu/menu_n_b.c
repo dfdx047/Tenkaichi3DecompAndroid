@@ -142,7 +142,7 @@ void UbzSel_Init(void) {
     gUbzSel->tex[24] = NULL;
     gUbzSel->chips = (u32 *)MPACK_AT(gUbzSel->res, 6);
     #ifdef PORT
-    for (i = 0; i < gUbzSel->chips[0] && i < 250; i++) {
+    for (i = 0; i < gUbzSel->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < N_CHIP_NUM; i++) {
 #endif
@@ -224,7 +224,8 @@ void UbzSel_Draw(void) {
         if (chara == N_NONE) {
             res = (MTexRes *)MPACK_AT(gUbzSel->chips, N_CHIP_NUM);
         } else {
-            res = (MTexRes *)MPACK_AT(gUbzSel->chips, chara + 1);
+            s32 cid = (chara >= 0 && (u32)(chara + 1) < gUbzSel->chips[0]) ? chara : 0xA1;
+            res = (MTexRes *)MPACK_AT(gUbzSel->chips, cid + 1);
         }
         gUbzSel->tex[sUbzFoeTex[i]] = MTEX(res, 0);
     }

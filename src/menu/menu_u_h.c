@@ -674,7 +674,7 @@ void EvoZ_Load(UEvoZ *ez, s32 section) {
 #ifdef PORT
     /* This pack contains 250 form portraits in BT4, although its selection
        grid still fits the original 165 base-character cells. */
-    for (i = 0; i < ez->chipPack[0] && i < 250; i++) {
+    for (i = 0; i < ez->chipPack[0] && i < 256; i++) {
 #else
     for (i = 0; i < 165; i++) {
 #endif

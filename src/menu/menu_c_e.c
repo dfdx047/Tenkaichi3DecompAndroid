@@ -343,7 +343,17 @@ void CharSel_SetStageChips(void) {
 
         gCharSel->stage->chip[1][i] = gCharSel->stage->chip[0][i];
         gCharSel->stage->chip[0][i] = id;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        {
+            u32 stgN = gCharSel->stagePack[0];
+            s32 icon;
+            if (id == STGGRID_ID_LOCKED) icon = stgN > 37 ? 37 : 1;
+            else if (id == STGGRID_ID_EMPTY) icon = stgN > 38 ? 38 : 1;
+            else if (id >= 0 && (u32)(id + 1) < stgN) icon = id + 1;
+            else icon = stgN > 1 ? 1 + (id >= 0 ? id : 0) % (s32)(stgN > 36 ? 36 : stgN - 1) : 1;
+            res = (MTexRes *)MPACK_AT(gCharSel->stagePack, icon);
+        }
+#elif defined(PORT)
         /* PC build: the icon pack holds one icon per stage plus the locked and empty ones (37, 38). A map added
            from outside the disc (id >= 0x24) borrows an icon; the markers keep theirs even though they moved up. */
         {
@@ -833,9 +843,19 @@ void CharSel_Init(s32 section) {
     PortMods_PatchSelect(gCharSel->nameText, gCharSel->formText, gCharSel->chipPack); /* the mods' names and faces (port_modmgr2.c) */
 #endif
     gCharSel->stagePack = (u32 *)MPACK_AT(gCharSel->res, 46);
+#ifdef DRAGONRAGE_BTBR
+    {
+        s32 stgLim = (s32)gCharSel->stagePack[0];
+        if (stgLim > 128) stgLim = 128;
+        for (i = 0; i < stgLim; i++) {
+            CS_RES(gCharSel->stagePack, i + 1);
+        }
+    }
+#else
     for (i = 0; i < (PortGame_IsBT4() ? 99 : 38); i++) {
         CS_RES(gCharSel->stagePack, i + 1);
     }
+#endif
 
     gCharSel->stageIds = (s32 *)(MPACK_AT(gCharSel->res, 39) + 0x10);
     gCharSel->stageCount = MPACK_WORD(gCharSel->res, 39);

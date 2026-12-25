@@ -38,7 +38,11 @@ void HistSel_PlayVoice(void) {
         Voice_PlayWithSubtitle(gHistSel->subtitles[gHistSel->guide], 0x8402, gHistSel->voiceLine);
         break;
     case 7:
+#ifdef DRAGONRAGE_BTBR
+        Voice_PlayWithSubtitle(gHistSel->subtitles[gHistSel->guide], 0x84A8, gHistSel->voiceLine);
+#else
         Voice_PlayWithSubtitle(gHistSel->subtitles[gHistSel->guide], 0x8466, gHistSel->voiceLine);
+#endif
         break;
     case 8:
         Voice_PlayWithSubtitle(gHistSel->subtitles[gHistSel->guide], 0x855B, gHistSel->voiceLine);
@@ -247,7 +251,11 @@ void HistSel_Init(s32 section) {
     MsgWin_Init(MPACK_AT(gHistSel->res, 14), NULL, 1, 0);
     MsgWin_Open();
     {
+#ifdef DRAGONRAGE_BTBR
+        s32 count[8] = { 3, 4, 7, 5, 16, 5, 4, 16 };
+#else
         s32 count[8] = { 3, 4, 7, 5, 16, 5, 4, 4 };
+#endif
 
         gHistSel->itemCount = 0;
         cleared = 0;
@@ -280,7 +288,11 @@ void HistSel_Init(s32 section) {
         gHistSel->items[i] = 9;
         gHistSel->itemCount++;
     }
+#ifdef DRAGONRAGE_BTBR
+    gHistSel->percent = (f32)cleared / 60.0f * 100.0f;
+#else
     gHistSel->percent = (f32)cleared / 48.0f * 100.0f;
+#endif
     if (cleared != 0 && gHistSel->percent == 0) {
         gHistSel->percent = 1;
     }

@@ -66,7 +66,9 @@ extern MCommonRes *gCommonRes;
 /* ---- CharRef (menu_h_b.c): the character reference with Chi-Chi's comments (mode 60) ---- */
 
 #define CHARREF_FLASH_NUM 1
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+#define CHARREF_CHARA_MAX 256
+#elif defined(PORT)
 #define CHARREF_CHARA_MAX 250
 #else
 #define CHARREF_CHARA_MAX 161

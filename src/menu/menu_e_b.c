@@ -226,7 +226,17 @@ void TeamSel_SetStageChips(void) {
 
         gTeamSel->stage->chip[1][i] = gTeamSel->stage->chip[0][i];
         gTeamSel->stage->chip[0][i] = id;
-#ifdef PORT
+#ifdef DRAGONRAGE_BTBR
+        {
+            u32 stgN = gTeamSel->stagePack[0];
+            s32 icon;
+            if (id == STGGRID_ID_LOCKED) icon = stgN > 37 ? 37 : 1;
+            else if (id == STGGRID_ID_EMPTY) icon = stgN > 38 ? 38 : 1;
+            else if (id >= 0 && (u32)(id + 1) < stgN) icon = id + 1;
+            else icon = stgN > 1 ? 1 + (id >= 0 ? id : 0) % (s32)(stgN > 36 ? 36 : stgN - 1) : 1;
+            res = (MTexRes *)MPACK_AT(gTeamSel->stagePack, icon);
+        }
+#elif defined(PORT)
         /* PC build: the markers moved up, so they keep the locked / empty icons (37, 38). */
         {
             /* (a stage added from outside the disc, id 0x24 on, borrows an icon as in the duel's select) */
@@ -1005,10 +1015,21 @@ void TeamSel_Init(s32 section) {
     }
 #endif
     gTeamSel->stagePack = (u32 *)MPACK_AT(gTeamSel->res, 46);
+#ifdef DRAGONRAGE_BTBR
+    {
+        s32 stgLim = (s32)gTeamSel->stagePack[0];
+        if (stgLim > 128) stgLim = 128;
+        for (i = 0; i < stgLim; i++) {
+            res = (MTexRes *)MPACK_AT(gTeamSel->stagePack, i + 1);
+            Res_RelocateOffsets(&res, res, res);
+        }
+    }
+#else
     for (i = 0; i < (PortGame_IsBT4() ? 99 : 38); i++) {
         res = (MTexRes *)MPACK_AT(gTeamSel->stagePack, i + 1);
         Res_RelocateOffsets(&res, res, res);
     }
+#endif
     gTeamSel->stageIds = (s32 *)(MPACK_AT(gTeamSel->res, 39) + 0x10);
     gTeamSel->stageCount = TS_PACK_WORD(gTeamSel->res, 39);
     StgGrid_ApplyUnlocks(&gTeamSel->stageCount, gTeamSel->stageIds);

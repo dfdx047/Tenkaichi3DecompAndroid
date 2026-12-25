@@ -94,10 +94,20 @@ void PortMapSel_Frame(const MsView *view, s32 mapPhase) {
 static MTexRes *MsStageIcon(s32 id, s32 *index) {
     s32 icon;
     if (sView.stagePack == NULL) return NULL;
+#ifdef DRAGONRAGE_BTBR
+    {
+        u32 stgN = sView.stagePack[0];
+        if (id == 0x24) icon = stgN > 37 ? 37 : 1;
+        else if (id == 0x25) icon = stgN > 38 ? 38 : 1;
+        else if (id >= 0 && (u32)(id + 1) < stgN) icon = id + 1;
+        else icon = stgN > 1 ? 1 + (id >= 0 ? id : 0) % (s32)(stgN > 36 ? 36 : stgN - 1) : 1;
+    }
+#else
     if (id == MS_LOCKED) icon = 37;
     else if (id == MS_EMPTY) icon = 38;
     else if (id >= 0x24 && !PortGame_IsBT4()) icon = 1 + (id - 0x24) % 36;
     else icon = id + 1;
+#endif
     *index = 0;
     return (MTexRes *)MPACK_AT(sView.stagePack, icon);
 }

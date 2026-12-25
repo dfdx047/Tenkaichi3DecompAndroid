@@ -81,7 +81,10 @@ static void PortEs_ZwSetChips(void) {
         }
         gEntrySel->sel->prevRowChara[i] = gEntrySel->sel->rowChara[i];
         gEntrySel->sel->rowChara[i] = id;
-        res = (MTexRes *)MPACK_AT(gEntrySel->chips, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gEntrySel->chips[0]) ? id : ESEL_ID_RANDOM;
+            res = (MTexRes *)MPACK_AT(gEntrySel->chips, cid + 1);
+        }
         gEntrySel->texB[18 + i] = gEntrySel->texB[tbl[i]];
         gEntrySel->texB[tbl[i]] = t != NULL ? t : MTEX(res, 0);
     }
@@ -117,7 +120,10 @@ void EntrySel_SwapRowTex(void) {
 
         gEntrySel->sel->prevRowChara[i] = gEntrySel->sel->rowChara[i];
         gEntrySel->sel->rowChara[i] = chara;
-        res = (MTexRes *)MPACK_AT(gEntrySel->chips, chara + 1);
+        {
+            s32 cid = (chara >= 0 && (u32)(chara + 1) < gEntrySel->chips[0]) ? chara : ESEL_ID_RANDOM;
+            res = (MTexRes *)MPACK_AT(gEntrySel->chips, cid + 1);
+        }
         gEntrySel->texB[18 + i] = gEntrySel->texB[tbl[i]];
         gEntrySel->texB[tbl[i]] = MTEX(res, 0);
 #ifdef PORT
@@ -144,7 +150,10 @@ void EntrySel_SetRowTex(void) {
         }
         gEntrySel->sel->prevRowChara[i] = gEntrySel->sel->rowChara[i];
         gEntrySel->sel->rowChara[i] = chara;
-        res = (MTexRes *)MPACK_AT(gEntrySel->chips, chara + 1);
+        {
+            s32 cid = (chara >= 0 && (u32)(chara + 1) < gEntrySel->chips[0]) ? chara : ESEL_ID_RANDOM;
+            res = (MTexRes *)MPACK_AT(gEntrySel->chips, cid + 1);
+        }
         gEntrySel->texB[18 + i] = gEntrySel->texB[tbl[i]];
         gEntrySel->texB[tbl[i]] = MTEX(res, 0);
     }
@@ -159,7 +168,9 @@ void EntrySel_SetMemberTex(void) {
         gEntrySel->texA[10 + i] = NULL;
     }
     for (i = 0; i < gEntrySel->sel->cur; i++) {
-        res = (MTexRes *)MPACK_AT(gEntrySel->chips, gEntrySel->sel->entry[i].chara + 1);
+        s32 cid = gEntrySel->sel->entry[i].chara;
+        if (cid < 0 || (u32)(cid + 1) >= gEntrySel->chips[0]) cid = ESEL_ID_RANDOM;
+        res = (MTexRes *)MPACK_AT(gEntrySel->chips, cid + 1);
         gEntrySel->texA[10 + i] = MTEX(res, 0);
 #ifdef PORT
         {
@@ -194,7 +205,7 @@ void EntrySel_UpdateImage(void) {
 #ifdef DRAGONRAGE_BTBR
         {
             extern int Btbr_PortraitFile(int chara, int costume);
-            File_Request(Btbr_PortraitFile(gEntrySel->sel->image, 0), gEntrySel->imageFile, 0x20000);
+            File_Request(Btbr_PortraitFile(gEntrySel->sel->image, ES_CUR.costume), gEntrySel->imageFile, 0x20000);
         }
 #elif defined(PORT)
         {
@@ -389,7 +400,7 @@ void EntrySel_Init(s32 section) {
     gEntrySel->formText = MPACK_AT(gEntrySel->res, 31);
     gEntrySel->chips = (u32 *)MPACK_AT(gEntrySel->res, 32);
     #ifdef PORT
-    for (i = 0; i < gEntrySel->chips[0] && i < 250; i++) {
+    for (i = 0; i < gEntrySel->chips[0] && i < 256; i++) {
 #else
     for (i = 0; i < ESEL_CELL_MAX; i++) {
 #endif
@@ -491,7 +502,7 @@ void EntrySel_Init(s32 section) {
 #ifdef DRAGONRAGE_BTBR
     {
         extern int Btbr_PortraitFile(int chara, int costume);
-        File_LoadSync(Btbr_PortraitFile(gEntrySel->sel->image, 0), gEntrySel->imageFile, 0x20000);
+        File_LoadSync(Btbr_PortraitFile(gEntrySel->sel->image, ES_CUR.costume), gEntrySel->imageFile, 0x20000);
     }
 #else
     File_LoadSync(gEntrySel->sel->image + DISC_RESOURCE(0x2F9, 0x71C), gEntrySel->imageFile, 0x16800);

@@ -117,7 +117,7 @@ static PORT_HOST CsRect4 sHitForm[7];
 static PORT_HOST s32 sHitFormCount;
 static PORT_HOST CsRect4 sHitPlate[4];
 static PORT_HOST s32 sHitPlateCount;
-static PORT_HOST CsRect4 sHitColor[4];
+static PORT_HOST CsRect4 sHitColor[10];
 static PORT_HOST s32 sHitColorCount;
 static PORT_HOST CsRect4 sHitItem[8];
 static PORT_HOST s32 sHitItemCount;
@@ -180,9 +180,18 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
     u16 *str;
     s32 len = 0;
     s32 tag = 0;
+    s32 swap = 0;
+    u32 limit;
 
     out[0] = 0;
-    if (file == NULL || n < 0 || (u32)n + 1 >= file[1] >> 2) {
+    if (file == NULL || n < 0) {
+        return;
+    }
+    limit = file[1] >> 2;
+    if (file[0] > 0 && file[0] < 0x10000 && file[0] < limit) {
+        limit = file[0];
+    }
+    if ((u32)n >= limit && (u32)n + 1 >= (file[1] >> 2)) {
         return;
     }
     ofs = file[n + 1] >> 2 << 2;
@@ -190,11 +199,46 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
         return;
     }
     str = (u16 *)((u8 *)file + ofs);
-    if (str[0] != 0xFEFF) {
-        return;
+    if (str[0] == 0xFEFF) {
+        str++;
+    } else if (str[0] == 0xFFFE) {
+        swap = 1;
+        str++;
+    } else {
+        /* Support BOM-less UTF-16LE (common in PT-BR/BTBR text packs) and raw 8-bit Latin-1/UTF-8 */
+        const u8 *b = (const u8 *)str;
+        if (b[0] == 0 && b[1] == 0) {
+            return;
+        }
+        if (b[0] >= 0x20 && b[1] >= 0x20 && b[1] < 0x80) {
+            /* Two consecutive printable ASCII bytes -> 8-bit text */
+            for (; *b != 0 && len < cap - 4; b++) {
+                u32 c = *b;
+                if (c == '<') {
+                    tag = 1;
+                } else if (c == '>') {
+                    tag = 0;
+                } else if (tag) {
+                } else if (c == '\n' || c == '\r') {
+                    out[len++] = ' ';
+                } else if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) {
+                    /* skip PS2 text control codes so menu_text_codes never rejects the line */
+                } else if (c < 0x80) {
+                    out[len++] = (char)c;
+                } else {
+                    out[len++] = (char)(0xC0 | (c >> 6));
+                    out[len++] = (char)(0x80 | (c & 0x3F));
+                }
+            }
+            out[len] = 0;
+            return;
+        }
     }
-    for (str++; *str != 0 && len < cap - 4; str++) {
+    for (; *str != 0 && len < cap - 4; str++) {
         u32 c = *str;
+        if (swap) {
+            c = ((c & 0xFFu) << 8) | ((c >> 8) & 0xFFu);
+        }
 
         if (c == '<') {
             tag = 1;
@@ -203,6 +247,8 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
         } else if (tag) {
         } else if (c == '\n' || c == '\r') {
             out[len++] = ' ';
+        } else if (c < 0x20 || (c >= 0x7F && c <= 0x9F) || c == 0xFEFF || c == 0xFFFE) {
+            /* skip control codes / stray BOMs */
         } else if (c < 0x80) {
             out[len++] = (char)c;
         } else if (c < 0x800) {
@@ -236,6 +282,8 @@ void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 
         if (c == 0xFEFF) {
         } else if (c == '\n' || c == '\r') {
             out[len++] = ' ';
+        } else if (c < 0x20 || (c >= 0x7F && c <= 0x9F) || c == 0xFEFF || c == 0xFFFE) {
+            /* skip control codes / stray BOMs */
         } else if (c < 0x80) {
             out[len++] = (char)c;
         } else if (c < 0x800) {
@@ -1158,18 +1206,28 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         }
         y += 3.0f;
         y = Cs_Heading(x0, x1, y, W_COSTUME);
-        if (sNow == 0) sHitColorCount = sV.colorCount < 4 ? sV.colorCount : 4;
-        for (i = 0; i < sV.colorCount && i < 4; i++) {
-            f32 w = (x1 - x0) / (f32)sV.colorCount;
-            char digit[2];
+        {
+            s32 cMax = sV.colorCount < 10 ? sV.colorCount : 10;
+            s32 perRow = cMax > 5 ? (cMax + 1) / 2 : (cMax > 0 ? cMax : 1);
+            f32 rowH = cMax > 5 ? 19.0f : 28.0f;
+            f32 rowStep = cMax > 5 ? 21.0f : 30.0f;
+            f32 tScale = cMax > 5 ? 0.56f : 0.72f;
+            if (sNow == 0) sHitColorCount = cMax;
+            for (i = 0; i < cMax; i++) {
+                s32 r = i / perRow;
+                s32 c = i % perRow;
+                s32 rowCols = (r == 0) ? perRow : (cMax - perRow);
+                f32 w = (x1 - x0) / (f32)(rowCols > 0 ? rowCols : 1);
+                f32 cy = y + (f32)r * rowStep;
+                char digit[4];
 
-            if (sNow == 0) {
-                sHitColor[i].x0 = x0 + w * i; sHitColor[i].y0 = y;
-                sHitColor[i].x1 = x0 + w * (i + 1) - Cs_UnitsAcross(3.0f); sHitColor[i].y1 = y + 28.0f;
+                if (sNow == 0) {
+                    sHitColor[i].x0 = x0 + w * c; sHitColor[i].y0 = cy;
+                    sHitColor[i].x1 = x0 + w * (c + 1) - Cs_UnitsAcross(3.0f); sHitColor[i].y1 = cy + rowH;
+                }
+                snprintf(digit, sizeof(digit), "%d", (int)(i + 1));
+                Cs_Choice(x0 + w * c, x0 + w * (c + 1) - Cs_UnitsAcross(3.0f), cy, rowH, digit, i == sV.color, sV.colorActive, tScale);
             }
-            digit[0] = (char)('1' + i);
-            digit[1] = 0;
-            Cs_Choice(x0 + w * i, x0 + w * (i + 1) - Cs_UnitsAcross(3.0f), y, 28.0f, digit, i == sV.color, sV.colorActive, 0.72f);
         }
         sShift = 0.0f;
         sAlpha = 1.0f;
@@ -1699,32 +1757,42 @@ static void Cs_DrawRebuild(void) {
             f32 tbx1 = 334.0f;
             f32 tby0 = 112.0f;
             f32 colY = tby0 + 26.0f;
-            f32 cCount = (f32)(cv->colorCount > 0 ? (cv->colorCount < 4 ? cv->colorCount : 4) : 1);
-            f32 cw = (tbx1 - tbx0 - 16.0f) / cCount;
+            s32 cMax = cv->colorCount > 0 ? (cv->colorCount < 10 ? cv->colorCount : 10) : 1;
+            s32 perRow = cMax > 5 ? (cMax + 1) / 2 : cMax;
+            s32 cRows = (cMax + perRow - 1) / perRow;
+            f32 rowH = cRows > 1 ? 22.0f : 26.0f;
+            f32 rowStep = cRows > 1 ? 24.0f : 28.0f;
+            f32 panelH = 34.0f + (f32)cRows * rowStep;
 
             /* Rounded dark navy Select Color panel with glowing cyan double border */
-            Cs_Glass(tbx0, tby0, tbx1, tby0 + 62.0f, 7.0f,
+            Cs_Glass(tbx0, tby0, tbx1, tby0 + panelH, 7.0f,
                      Ps_Rgba(0x0E, 0x22, 0x4A, 0x7A), Ps_Rgba(0x08, 0x14, 0x2E, 0x7E),
                      Ps_Rgba(0x48, 0xBA, 0xFF, 0x80));
             Cs_Text((tbx0 + tbx1) * 0.5f, tby0 + 2.0f, (char *)Cs_Words(W_COSTUME), 0.62f, tbx1 - tbx0 - 10.0f, 1,
                     Ps_Rgba(0xB8, 0xE4, 0xFF, 0x80), Ps_Rgba(0x50, 0xA8, 0xFF, 0x80));
 
-            if (i == 0) sHitColorCount = cv->colorCount < 4 ? cv->colorCount : 4;
-            for (k = 0; k < cv->colorCount && k < 4; k++) {
-                f32 cx0 = tbx0 + 8.0f + k * cw;
+            if (i == 0) sHitColorCount = cMax;
+            for (k = 0; k < cMax; k++) {
+                s32 rr = k / perRow;
+                s32 cc = k % perRow;
+                s32 rowCols = (rr == 0) ? perRow : (cMax - perRow);
+                f32 cw = (tbx1 - tbx0 - 16.0f) / (f32)(rowCols > 0 ? rowCols : 1);
+                f32 cx0 = tbx0 + 8.0f + (f32)cc * cw;
                 f32 cx1 = cx0 + cw - 3.0f;
-                char digit[2] = { (char)('1' + k), 0 };
+                f32 cy0 = colY + (f32)rr * rowStep;
+                char digit[4];
                 s32 lit = (k == cv->color);
 
+                snprintf(digit, sizeof(digit), "%d", (int)(k + 1));
                 if (i == 0) {
-                    sHitColor[k].x0 = cx0; sHitColor[k].y0 = colY; sHitColor[k].x1 = cx1; sHitColor[k].y1 = colY + 28.0f;
+                    sHitColor[k].x0 = cx0; sHitColor[k].y0 = cy0; sHitColor[k].x1 = cx1; sHitColor[k].y1 = cy0 + rowH + 2.0f;
                 }
                 if (lit) {
-                    Cs_Glass(cx0, colY, cx1, colY + 26.0f, 8.0f,
+                    Cs_Glass(cx0, cy0, cx1, cy0 + rowH, 8.0f,
                              Ps_Rgba(0x40, 0xC8, 0xE8, 0x7C), Ps_Rgba(0x1C, 0x78, 0xB8, 0x7C),
                              Ps_Rgba(0xB0, 0xF0, 0xFF, 0x80));
                 }
-                Cs_Text((cx0 + cx1) * 0.5f, colY + 1.0f, digit, 0.78f, cw, 1,
+                Cs_Text((cx0 + cx1) * 0.5f, cy0 + (cRows > 1 ? 0.0f : 1.0f), digit, cRows > 1 ? 0.62f : 0.78f, cw, 1,
                         lit ? Ps_Rgba(0xFF, 0xC0, 0x48, 0x80) : Ps_Rgba(0xE0, 0xD8, 0xF8, 0x80),
                         lit ? Ps_Rgba(0xFF, 0x78, 0x20, 0x80) : Ps_Rgba(0x98, 0x84, 0xD0, 0x80));
             }
@@ -1732,7 +1800,7 @@ static void Cs_DrawRebuild(void) {
             /* Customization pills underneath (golden-rimmed pills matching Battle-damaged / Custom) */
             if (i == 0) sHitPlateCount = cv->plateCount < 4 ? cv->plateCount : 4;
             for (k = 0; k < cv->plateCount && k < 4; k++) {
-                f32 py = tby0 + 68.0f + k * 23.0f;
+                f32 py = tby0 + panelH + 6.0f + k * 23.0f;
                 s32 lit = (k == cv->plate);
                 if (i == 0) {
                     sHitPlate[k].x0 = tbx0 + 6.0f; sHitPlate[k].y0 = py;
