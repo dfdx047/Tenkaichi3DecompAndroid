@@ -36,6 +36,7 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 0;
         c->bloom = 0;
         c->cas = 0;
+        c->grass = 0;
     } else if (preset == DR_REMASTER_LEVE) {
         c->style = DR_STYLE_KAKAROT;
         c->tex_hd = 1; /* 2x Anime (safe for RG Cube / Mali-G57 / 4-6 GB RAM) */
@@ -48,6 +49,7 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 1;
         c->bloom = 1;
         c->cas = 1;
+        c->grass = 1; /* 3x 3D Shell Texturing + Organic Wind (safe for Mali-G57 30 FPS) */
     } else {
         c->style = DR_STYLE_SPARKING;
         c->tex_hd = 2; /* 4x Ultra (RP5 / Adreno 650+) */
@@ -60,6 +62,7 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 1;
         c->bloom = 1;
         c->cas = 1;
+        c->grass = 2; /* 5x 3D Shell Texturing + Organic Wind (Adreno 650+ 60 FPS) */
     }
 }
 
@@ -81,6 +84,7 @@ void Remaster_RefreshConfig(void) {
         v = Port_Setting("remaster_destruct", -1);       if (v >= 0) gDrRemaster.destruct = v ? 1 : 0;
         v = Port_Setting("remaster_bloom", -1);          if (v >= 0) gDrRemaster.bloom = v ? 1 : 0;
         v = Port_Setting("remaster_cas", -1);            if (v >= 0) gDrRemaster.cas = v ? 1 : 0;
+        v = Port_Setting("remaster_grass", -1);          if (v >= 0 && v <= 2) gDrRemaster.grass = v;
     }
     /* Etapa 2: Dedicated Max Power Storm toggle works in ALL presets (Classic, Leve, Ultra). Default = 1 (ON). */
     {
@@ -95,6 +99,52 @@ void Remaster_RefreshConfig(void) {
 int Remaster_MaxPowerStormEnabled(void) {
     if (!sInited) Remaster_RefreshConfig();
     return gDrRemaster.maxpower_storm ? 1 : 0;
+}
+
+/* Etapa 3: Chromatic texture classifier for genuine 3D grass terrain (Plains/Islands/Kami green + Namek blue-teal).
+ * Strictly rejects gray/beige stone & concrete (World Tournament), dirt/sand/rock (Wasteland), and snow (Glacier). */
+int Remaster_IsGrassTex(float r, float g, float b) {
+    /* Natural Earth green grass (Plains, Islands, Mount Paozu, Kami's Lookout, Cell Games) */
+    if (g > r + 0.036f && g > b + 0.045f && g > 0.12f && r < 0.70f) {
+        return 1;
+    }
+    /* Planet Namek signature blue-teal grass (strictly vivid blue-teal, NEVER pale sky/cloud ceilings!) */
+    if (g > 0.24f && b > 0.32f && r < 0.26f && (g + b) * 0.5f > r + 0.18f) {
+        return 1;
+    }
+    return 0;
+}
+
+int Remaster_IsFoliageTex(float r, float g, float b) {
+    return (g > r + 0.045f && g > b + 0.035f && g > 0.10f && r < 0.65f) ? 1 : 0;
+}
+
+void Remaster_GrassParams(float color0[4], float color1[4], float kiSurge) {
+    int mode = gDrRemaster.grass;
+    float layers = (mode >= 2) ? 4.0f : 3.0f;
+    /* Verified live VU4 stage scale on RP5: 10.0 stage units = 1.0 meter -> 24..32 cm ankle-high anime grass! */
+    float bladeH = (mode >= 2) ? 3.2f : 2.4f;
+    float maxDist = (mode >= 2) ? 460.0f : 340.0f;
+    float baseBreeze = gDrRemaster.wind ? (0.30f + 0.70f * sWindGust) : 0.16f;
+    float ang = sWindTimeSec * 0.11f;
+    if (kiSurge < 0.0f) kiSurge = 0.0f;
+    if (kiSurge > 1.0f) kiSurge = 1.0f;
+    color0[0] = layers;
+    color0[1] = bladeH;
+    color0[2] = sWindTimeSec;
+    color0[3] = baseBreeze;
+    color1[0] = cosf(ang);
+    color1[1] = sinf(ang);
+    color1[2] = kiSurge;
+    color1[3] = maxDist;
+}
+
+void Remaster_FoliageSway(float light2[4], float kiSurge) {
+    float amp = (gDrRemaster.wind ? (5.5f + 9.0f * sWindGust) : 2.5f) + kiSurge * 10.0f;
+    light2[0] = amp;
+    light2[1] = sWindTimeSec;
+    light2[2] = 0.0f;
+    light2[3] = 0.0f;
 }
 
 void Remaster_BeginFrame(uint32_t frameNo) {

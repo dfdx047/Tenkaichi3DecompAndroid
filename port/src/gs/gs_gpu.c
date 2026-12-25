@@ -112,6 +112,8 @@ static SDL_GPUTransferBuffer *sVuXfer;
 static SDL_GPUBuffer *sVuIbuf;          /* gsVuIdx */
 static SDL_GPUTransferBuffer *sVuIXfer;
 static SDL_GPUShader *sVu0Vs, *sVu4Vs, *sVu6Vs;
+static SDL_GPUShader *sGrassVs, *sGrassFs;
+static SDL_GPUGraphicsPipeline *sGrassPipe, *sGrassPipeNoAux;
 
 /* The vertex and index buffers and their upload buffers. They were made at their largest when the device was made
    (MAX_VERTS and the others: 117 MB of the phone's memory in all, as GPU buffers and mapped upload buffers, which SDL
@@ -632,6 +634,51 @@ static const char *pipeline_file(void) {
     return getenv("BT3_PIPELINES") != NULL ? getenv("BT3_PIPELINES") : "bt3_pipelines2.txt";
 }
 
+/* Etapa 3: Lazy pipeline builder for genuine 3D Grass Shell Texturing (d->vu == 5). */
+static SDL_GPUGraphicsPipeline *grass_pipe_get(int noAux) {
+    SDL_GPUGraphicsPipeline **slot = noAux ? &sGrassPipeNoAux : &sGrassPipe;
+    SDL_GPUColorTargetDescription cds[2];
+    SDL_GPUGraphicsPipelineCreateInfo ci;
+    SDL_GPUVertexBufferDescription vb;
+    SDL_GPUVertexAttribute at[3];
+    if (*slot != NULL) return *slot;
+    if (sGrassVs == NULL) { sGrassVs = shader(SHADER_CODE(kGrassVert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1); }
+    if (sGrassFs == NULL) { sGrassFs = shader(SHADER_CODE(kGrassFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1); }
+    if (sGrassVs == NULL || sGrassFs == NULL) return NULL;
+    SDL_zero(ci); SDL_zero(vb); SDL_zero(at); SDL_zero(cds);
+    cds[0].format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    cds[0].blend_state.enable_blend = false;
+    cds[0].blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+    cds[0].blend_state.enable_color_write_mask = true;
+    cds[1].format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+    cds[1].blend_state.enable_blend = false;
+    cds[1].blend_state.color_write_mask = 0;
+    cds[1].blend_state.enable_color_write_mask = true;
+    vb.slot = 0; vb.pitch = 48; vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    at[0].location = 0; at[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[0].offset = 0;
+    at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[1].offset = 16;
+    at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[2].offset = 32;
+    ci.vertex_shader = sGrassVs;
+    ci.fragment_shader = sGrassFs;
+    ci.vertex_input_state.vertex_buffer_descriptions = &vb;
+    ci.vertex_input_state.num_vertex_buffers = 1;
+    ci.vertex_input_state.vertex_attributes = at;
+    ci.vertex_input_state.num_vertex_attributes = 3;
+    ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    ci.rasterizer_state.enable_depth_clip = sGpuLite;
+    ci.depth_stencil_state.enable_depth_test = true;
+    ci.depth_stencil_state.enable_depth_write = false;
+    ci.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+    ci.target_info.color_target_descriptions = cds;
+    ci.target_info.num_color_targets = noAux ? 1 : 2;
+    ci.target_info.depth_stencil_format = sDepthFormat;
+    ci.target_info.has_depth_stencil_target = true;
+    *slot = SDL_CreateGPUGraphicsPipeline(sDev, &ci);
+    return *slot;
+}
+
 /* The blend state of a key made by gs_draw.c's blend_key (bits 0..8: enabled, k source, k destination, C). */
 static void blend_from_key(uint32_t bkey, SDL_GPUColorTargetBlendState *b) {
     int k[2] = {(int)((bkey >> 1) & 7), (int)((bkey >> 4) & 7)}, C = (int)((bkey >> 7) & 3), i;
@@ -996,6 +1043,8 @@ static void init_failed(void) {
         DROP(SDL_ReleaseGPUGraphicsPipeline, sKeyPipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sGradePipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sAvgPipe);
+        DROP(SDL_ReleaseGPUGraphicsPipeline, sGrassPipe);
+        DROP(SDL_ReleaseGPUGraphicsPipeline, sGrassPipeNoAux);
         DROP(SDL_ReleaseGPUSampler, sGradeSampler);
         DROP(SDL_ReleaseGPUTexture, sBalance);
         DROP(SDL_ReleaseGPUTexture, sSmallAvg);
@@ -1003,6 +1052,7 @@ static void init_failed(void) {
         DROP(SDL_ReleaseGPUShader, sFsNz); DROP(SDL_ReleaseGPUShader, sFsWb);
         DROP(SDL_ReleaseGPUShader, sFsNd); DROP(SDL_ReleaseGPUShader, sFsNzNd); DROP(SDL_ReleaseGPUShader, sFsFast);
         DROP(SDL_ReleaseGPUShader, sVu0Vs); DROP(SDL_ReleaseGPUShader, sVu4Vs); DROP(SDL_ReleaseGPUShader, sVu6Vs);
+        DROP(SDL_ReleaseGPUShader, sGrassVs); DROP(SDL_ReleaseGPUShader, sGrassFs);
         DROP(SDL_ReleaseGPUShader, sFxVs); DROP(SDL_ReleaseGPUShader, sDclutFs);
         DROP(SDL_ReleaseGPUBuffer, sVbuf); DROP(SDL_ReleaseGPUBuffer, sVuVbuf); DROP(SDL_ReleaseGPUBuffer, sVuIbuf);
         DROP(SDL_ReleaseGPUTransferBuffer, sVxfer); DROP(SDL_ReleaseGPUTransferBuffer, sVuXfer); DROP(SDL_ReleaseGPUTransferBuffer, sVuIXfer);
@@ -3400,30 +3450,43 @@ static void vk_frame_end(void) {
         /* the alpha bytes: kept where they are read later, left alone elsewhere (aux_plan) */
         pipe = (int)d->pipeline;
         split = 0;
-        if (!passNoAlpha && aux_plan_on() && (sPipes[pipe].key >> 16 & SDL_GPU_COLORCOMPONENT_A)) {
-            const int16_t *r = sAuxNeed[n];
-            if (r[2] <= r[0]) {
-                pipe = pipe_no_aux(pipe);
-            } else if (!d->vu && (r[0] > d->scissor[0] || r[1] > d->scissor[1] || r[2] < d->scissor[0] + d->scissor[2] ||
-                                  r[3] < d->scissor[1] + d->scissor[3]) && pipe_no_aux(pipe) != pipe) {
-                split = 1; /* (a vertex program's draw is not split: its vertices would be worked out again) */
+        if (d->vu == 5) {
+            SDL_GPUGraphicsPipeline *gp;
+            int gTag;
+            if (passNoDepth) { continue; }
+            gp = grass_pipe_get(passNoAlpha);
+            if (gp == NULL) { continue; }
+            gTag = passNoAlpha ? -3 : -2;
+            if (lastPipe != gTag) {
+                lastPipe = gTag;
+                SDL_BindGPUGraphicsPipeline(pass, gp);
             }
-        }
-        {
-            int bindPipe;
-            if (pipe < 0 || pipe >= sPipeCount || sPipes[pipe].p == NULL) {
-                continue; /* a pipeline the driver would not make (pipeline_create): the draw is left out */
+        } else {
+            if (!passNoAlpha && aux_plan_on() && (sPipes[pipe].key >> 16 & SDL_GPU_COLORCOMPONENT_A)) {
+                const int16_t *r = sAuxNeed[n];
+                if (r[2] <= r[0]) {
+                    pipe = pipe_no_aux(pipe);
+                } else if (!d->vu && (r[0] > d->scissor[0] || r[1] > d->scissor[1] || r[2] < d->scissor[0] + d->scissor[2] ||
+                                      r[3] < d->scissor[1] + d->scissor[3]) && pipe_no_aux(pipe) != pipe) {
+                    split = 1; /* (a vertex program's draw is not split: its vertices would be worked out again) */
+                }
             }
-            bindPipe = passNoAlpha ? pipe_no_aux_target(pipe) : pipe;
-            if (passNoDepth) {
-                bindPipe = pipe_depthless(bindPipe);
-            }
-            if (bindPipe < 0 || bindPipe >= sPipeCount || sPipes[bindPipe].p == NULL) {
-                continue;
-            }
-            if (bindPipe != lastPipe) { /* (in a pass without depth / aux, its variant) */
-                lastPipe = bindPipe;
-                SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
+            {
+                int bindPipe;
+                if (pipe < 0 || pipe >= sPipeCount || sPipes[pipe].p == NULL) {
+                    continue; /* a pipeline the driver would not make (pipeline_create): the draw is left out */
+                }
+                bindPipe = passNoAlpha ? pipe_no_aux_target(pipe) : pipe;
+                if (passNoDepth) {
+                    bindPipe = pipe_depthless(bindPipe);
+                }
+                if (bindPipe < 0 || bindPipe >= sPipeCount || sPipes[bindPipe].p == NULL) {
+                    continue;
+                }
+                if (bindPipe != lastPipe) { /* (in a pass without depth / aux, its variant) */
+                    lastPipe = bindPipe;
+                    SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
+                }
             }
         }
         if ((SDL_GPUTexture *)(uintptr_t)d->tex != lastTex || (int)d->sampler != lastSampler) {
@@ -3488,7 +3551,12 @@ static void vk_frame_end(void) {
                 gGsMergedDraws++;
                 n++;
             }
-            SDL_DrawGPUIndexedPrimitives(pass, totalCount, 1, d->first, 0, 0);
+            uint32_t instCount = 1u;
+            if (d->vu == 5) {
+                int nl = (int)(gsVuUni[d->uniform].color0[0] + 0.5f);
+                instCount = (uint32_t)(nl < 1 ? 1 : nl > 6 ? 6 : nl);
+            }
+            SDL_DrawGPUIndexedPrimitives(pass, totalCount, instCount, d->first, 0, 0);
         } else if (split) {
             /* inside the part read later with the byte, the rest of its scissor without: four bands around it */
             const int16_t *r = sAuxNeed[n];

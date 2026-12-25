@@ -831,4 +831,7 @@
     <string name="remaster_cas">Nitidez Final CAS / SGSR</string>
     <string name="remaster_maxpower_storm">Efecto de Tormenta (Ki Máximo)</string>
     <string name="remaster_maxpower_storm_sub">Cielo oscuro, rayos y truenos al activar Ki Máximo (solo visual; mantiene aura y mejoras intactas).</string>
+    <string name="remaster_grass_title">Hierba 3D y Viento Orgánico</string>
+    <string name="remaster_grass_leve">Ligero (Relieve 3x + Viento)</string>
+    <string name="remaster_grass_alto">Alto (Hierba 3D 5x + Viento)</string>
 </resources>

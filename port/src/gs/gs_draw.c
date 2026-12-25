@@ -264,6 +264,7 @@ static int sInBattleHud = 0; /* Remaster Fase 1: set on GsGpu_Native(0x70) so al
 void GsGpu_ListStart(void) {
     gsNoToon = 0; /* (a list begins with the toon layer on, whatever a skipped picture left: GsGpu_Native returns early there) */
     sInBattleHud = 0;
+    { extern void grass_queue_reset(void); grass_queue_reset(); }
     Remaster_BeginFrame(gGsFrame);
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
@@ -350,6 +351,11 @@ static float sTexAvg[3] = {1.0f, 1.0f, 1.0f}; /* (texture_get: the average colou
 static GsLight sLights[GS_LIGHTS];
 static int sLightCount, sLightSet;
 static unsigned sLightFrame = ~0u, sGradeFrame = ~0u;
+static float sPrevFrameKiSurge = 0.0f;
+#define MAX_GRASS_QUEUE 128
+static GsDraw sGrassQueue[MAX_GRASS_QUEUE];
+static int sGrassQueueCount = 0;
+void grass_queue_reset(void) { sGrassQueueCount = 0; }
 GsLight gsGradeLights[GS_LIGHT_SETS][GS_LIGHTS];
 int gsGradeLightCount[GS_LIGHT_SETS];
 
@@ -3022,27 +3028,88 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.misc[2] = ((gGs.zbuf[ctx] >> 24) & 15) == 0 ? 4294967295.0f : ((gGs.zbuf[ctx] >> 24) & 15) == 1 ? 16777215.0f : 65535.0f;
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
-    d.first = gsVuIdxCount;
-    for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
+    {
+        uint32_t baseVert = gsVuVertCount;
+        int isGrassStrip = 0;
+        int isFoliageStrip = 0;
+        if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.grass > 0 && sBackend == &sVulkanBackend &&
+            gsTargets[d.target].fbp == (uint32_t)gGsMainFbp && (d.mode[0] == 1 || d.mode[0] == 3) &&
+            d.tex != 0 && sLast != NULL && sLast->tex == d.tex) {
+            int isAdd = ((gGs.prim >> 6) & 1) && (((gGs.alpha[ctx] >> 2) & 3) == 2) && (((gGs.alpha[ctx] >> 6) & 3) == 1);
+            int zWriteOn = ((gGs.zbuf[ctx] >> 32) & 1) == 0;
+            /* Solid PS2 stage terrain uses zWriteOn=1 (even with ABE=1 & GEQUAL AREF); normal filter |N.y|>0.80 isolates flat ground. */
+            if (!isAdd && zWriteOn &&
+                Remaster_IsGrassTex(sLast->avg[0], sLast->avg[1], sLast->avg[2])) {
+                isGrassStrip = 1;
+                Remaster_GrassParams(u.color0, u.color1, sPrevFrameKiSurge);
+            }
+        }
+        (void)isFoliageStrip;
+        d.first = gsVuIdxCount;
+        for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
+            for (k = 0; k < 3; k++) {
+                gsVuIdx[gsVuIdxCount++] = baseVert + i + k;
+            }
+        }
+        d.count = gsVuIdxCount - d.first;
+        memcpy(&gsVuVerts[baseVert * 12], vertices, count * 48);
+        gsVuVertCount += count;
+        gsTargets[d.target].draws++;
+        gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
+        u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
+        {
+            int uniIdx;
+            last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+            if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+                last->count += d.count;
+                uniIdx = last->uniform;
+                gGsMergedDraws++;
+            } else {
+                d.uniform = (int)gsVuUniCount;
+                uniIdx = d.uniform;
+                gsVuUni[gsVuUniCount++] = u;
+                gsDraws[gsDrawCount++] = d;
+            }
+
+            /* Etapa 3: Queue genuine 3D Grass Shell draw for single-batch flush (ZERO broken VU4 merging, 1 pipeline bind/frame!) */
+            if (isGrassStrip && sGrassQueueCount < MAX_GRASS_QUEUE && gsVuIdxCount + (count - 2) * 3 <= MAX_VU_IDX) {
+                uint32_t gFirst = gsVuIdxCount;
+                for (i = 0; i + 2 < count; i++) {
+                    const float *p0 = &vertices[i * 12];
+                    const float *p1 = &vertices[(i + 1) * 12];
+                    const float *p2 = &vertices[(i + 2) * 12];
+                    float e1x = p1[0] - p0[0], e1y = p1[1] - p0[1], e1z = p1[2] - p0[2];
+                    float e2x = p2[0] - p0[0], e2y = p2[1] - p0[1], e2z = p2[2] - p0[2];
+                    float nx = e1y * e2z - e1z * e2y;
+                    float ny = e1z * e2x - e1x * e2z;
+                    float nz = e1x * e2y - e1y * e2x;
+                    float len2 = nx * nx + ny * ny + nz * nz;
+                    /* |N.y| > 0.80 -> flat walkable ground only; reject sky/cloud ceilings far above ground (y < -650)! */
+                    float avgY = (p0[1] + p1[1] + p2[1]) * 0.3333f;
+                    if (len2 > 1e-4f && (ny * ny) > 0.64f * len2 && avgY > -650.0f) {
+                        gsVuIdx[gsVuIdxCount++] = baseVert + i;
+                        gsVuIdx[gsVuIdxCount++] = baseVert + i + 1;
+                        gsVuIdx[gsVuIdxCount++] = baseVert + i + 2;
+                    }
+                }
+                if (gsVuIdxCount > gFirst) {
+                    uint32_t gCount = gsVuIdxCount - gFirst;
+                    GsDraw *prevG = sGrassQueueCount > 0 ? &sGrassQueue[sGrassQueueCount - 1] : NULL;
+                    if (prevG != NULL && prevG->uniform == uniIdx && prevG->tex == d.tex &&
+                        prevG->sampler == d.sampler && prevG->first + prevG->count == gFirst) {
+                        prevG->count += gCount;
+                    } else {
+                        GsDraw gd = d;
+                        gd.vu = 5;
+                        gd.uniform = uniIdx;
+                        gd.first = gFirst;
+                        gd.count = gCount;
+                        sGrassQueue[sGrassQueueCount++] = gd;
+                    }
+                }
+            }
         }
     }
-    d.count = gsVuIdxCount - d.first;
-    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
-    gsVuVertCount += count;
-    gsTargets[d.target].draws++;
-    gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
-    u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
-    last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        last->count += d.count;
-        gGsMergedDraws++;
-        return;
-    }
-    d.uniform = (int)gsVuUniCount;
-    gsVuUni[gsVuUniCount++] = u;
-    gsDraws[gsDrawCount++] = d;
 }
 
 /* Vertex program 0 as a shader: one strip of the fighters' models (see shaders/vu0.vert and gs_vu1.c). The strip
@@ -3227,7 +3294,16 @@ void GsGpu_FbUpload(int second) {
 
 /* A script mod's vivid colours, ambient shadows and energy light (bt3.look): native effect 6, a pass over the fight's
    picture before its HUD (shaders/grade.frag); only the back end of SDL's GPU API draws it (gs_gpu.c). */
+static void grass_flush_queue(void) {
+    int i;
+    for (i = 0; i < sGrassQueueCount && gsDrawCount < MAX_DRAWS; i++) {
+        gsDraws[gsDrawCount++] = sGrassQueue[i];
+    }
+    sGrassQueueCount = 0;
+}
+
 static void grade_add(void) {
+    grass_flush_queue();
     const ModsLook *lk = Mods_Look();
     GsDraw g;
     float k = lk->vivid / 100.0f;
@@ -3270,6 +3346,15 @@ static void grade_add(void) {
     ls = sLightSet++ % GS_LIGHT_SETS; /* the frame's lights, as a set of their own for the pass */
     gsGradeLightCount[ls] = sLightFrame == gGsFrame ? sLightCount : 0;
     memcpy(gsGradeLights[ls], sLights, sizeof(sLights));
+    {
+        float maxW = 0.0f;
+        for (int li = 0; li < gsGradeLightCount[ls]; li++) {
+            if (sLights[li].w > maxW) maxW = sLights[li].w;
+        }
+        float targetSurge = maxW > 8.0f ? (maxW - 8.0f) / 48.0f : 0.0f;
+        if (targetSurge > 1.0f) targetSurge = 1.0f;
+        sPrevFrameKiSurge = sPrevFrameKiSurge * 0.86f + targetSurge * 0.14f;
+    }
     g.src = ls;
     sLightCount = 0;
     gsDraws[gsDrawCount++] = g;

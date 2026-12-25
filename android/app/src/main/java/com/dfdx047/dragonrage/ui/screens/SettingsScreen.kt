@@ -225,6 +225,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.REMASTER_DESTRUCT, 0)
                     vm.setting(EngineSettings.REMASTER_BLOOM, 0)
                     vm.setting(EngineSettings.REMASTER_CAS, 0)
+                    vm.setting(EngineSettings.REMASTER_GRASS, 0)
                 } else {
                     vm.setting(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
                     vm.setting(EngineSettings.REMASTER_TEX_HD, if (p >= 2) 2 else 1)
@@ -237,6 +238,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.REMASTER_DESTRUCT, 1)
                     vm.setting(EngineSettings.REMASTER_BLOOM, 1)
                     vm.setting(EngineSettings.REMASTER_CAS, 1)
+                    vm.setting(EngineSettings.REMASTER_GRASS, if (p >= 2) 2 else 1)
                 }
             }
             Text(
@@ -301,6 +303,17 @@ fun GraphicsScreen(vm: AppViewModel) {
                     stringResource(R.string.remaster_pack_prio),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(stringResource(R.string.remaster_grass_title), style = MaterialTheme.typography.titleSmall)
+                ChipRow(
+                    options = listOf(
+                        stringResource(R.string.off) to 0,
+                        stringResource(R.string.remaster_grass_leve) to 1,
+                        stringResource(R.string.remaster_grass_alto) to 2,
+                    ),
+                    selected = get(EngineSettings.REMASTER_GRASS, if (remPreset >= 2) 2 else 1).coerceIn(0, 2),
+                    exact = true,
+                    onSelect = { vm.setting(EngineSettings.REMASTER_GRASS, it) },
                 )
                 var showAdv by remember { mutableStateOf(false) }
                 OutlinedButton(

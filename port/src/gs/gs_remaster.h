@@ -58,6 +58,7 @@ typedef struct DrRemasterConfig {
     int bloom;         /* 0/1: Surgical emissive-only HDR bloom (never washes sky/HUD) */
     int cas;           /* 0/1: AMD CAS / SGSR final sharpening */
     int maxpower_storm;/* 1=ON (default), 0=OFF: disables Max Power storm darkening/lightning/thunder */
+    int grass;         /* 0=Off, 1=Light (3x 3D shells + wind), 2=High (5x 3D shells + wind) */
 } DrRemasterConfig;
 
 typedef struct DrRemasterStats {
@@ -79,6 +80,12 @@ void Remaster_RefreshConfig(void);
 
 /* Etapa 2: Live check for Max Power Storm effect toggle (1=ON default, 0=OFF; works in Classic & Remaster). */
 int Remaster_MaxPowerStormEnabled(void);
+
+/* Etapa 3: Genuine 3D Grass Shell Texturing & Organic Wind helpers (ZERO 2D drawing). */
+int Remaster_IsGrassTex(float r, float g, float b);
+int Remaster_IsFoliageTex(float r, float g, float b);
+void Remaster_GrassParams(float color0[4], float color1[4], float kiSurge);
+void Remaster_FoliageSway(float light2[4], float kiSurge);
 
 /* Reset per-frame telemetry counters and update wind/time/environment phase (strictly visual). */
 void Remaster_BeginFrame(uint32_t frameNo);

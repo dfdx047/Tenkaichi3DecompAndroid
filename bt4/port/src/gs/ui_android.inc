@@ -238,6 +238,7 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_style", 0);
                 save_setting("remaster_tex_hd", 0);
                 save_setting("remaster_aniso", 0);
+                save_setting("remaster_grass", 0);
             } else {
                 save_setting("remaster_style", rp >= 2 ? 2 : 1);
                 save_setting("remaster_tex_hd", rp >= 2 ? 2 : 1);
@@ -250,6 +251,7 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_destruct", 1);
                 save_setting("remaster_bloom", 1);
                 save_setting("remaster_cas", 1);
+                save_setting("remaster_grass", rp >= 2 ? 2 : 1);
             }
             Remaster_RefreshConfig();
         }
@@ -279,6 +281,19 @@ static void page_video(PortVideo &v) {
             if (achoice(T("Art Style", "Estilo de Arte", "Estilo de Arte"), NULL, &st, stNames, stVals, 4)) {
                 save_setting("remaster_style", st);
                 Remaster_RefreshConfig();
+            }
+            {
+                int gr = gDrRemaster.grass;
+                static const int grVals[] = {0, 1, 2};
+                const char *grNames[] = {
+                    T("Off", "Desligado", "Apagado"),
+                    T("Light (3x)", "Leve (3x)", "Ligero (3x)"),
+                    T("High (5x)", "Alto (5x)", "Alto (5x)"),
+                };
+                if (achoice(T("3D Grass & Wind", "Grama 3D & Vento", "Hierba 3D y Viento"), NULL, &gr, grNames, grVals, 3)) {
+                    save_setting("remaster_grass", gr);
+                    Remaster_RefreshConfig();
+                }
             }
             bool sh = gDrRemaster.shadows != 0;
             if (aswitch(T("Contact Shadows & SSAO", "Sombras de Contato e SSAO", "Sombras de Contacto y SSAO"), NULL, &sh)) {
@@ -990,6 +1005,7 @@ static void nm_snapshot(void) {
     nm_put("remaster_style", gDrRemaster.style);
     nm_put("remaster_maxpower_storm", gDrRemaster.maxpower_storm);
     nm_put("storm", gDrRemaster.maxpower_storm);
+    nm_put("remaster_grass", gDrRemaster.grass);
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0 || (Port_TagNetwork() && !Port_TagLocalBattle())); /* (as mods.c: the drawer's speed hides) */
     {
