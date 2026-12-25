@@ -488,7 +488,7 @@ private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
         composable(Dest.CONTROLS.route) { ControlsScreen(vm) }
         composable(Dest.DRIVERS.route) { DriversScreen(vm) }
         composable(Dest.MORE.route) { MoreScreen(pages) { nav.navigate(it.route) { launchSingleTop = true } } }
-        composable(Dest.STUDIO.route) { CreationStudioScreen(vm) }
+        composable(Dest.STUDIO.route) { CreationStudioScreen(vm, onBack = { nav.popBackStack() }) }
         composable(Dest.TEXTURES.route) { TexturesScreen(vm) }
         composable(Dest.MODS.route) { ModsScreen(vm, onOpenStudio = { nav.navigate(Dest.STUDIO.route) { launchSingleTop = true } }) }
         composable(Dest.ACHIEVEMENTS.route) { AchievementsScreen(vm.game) }
@@ -615,10 +615,13 @@ private fun GameShell(
     }
 
     val colors = MaterialTheme.colorScheme
+    val studioFull = current == Dest.STUDIO.route
     Box(Modifier.fillMaxSize().background(colors.background)) {
-        GameBackdrop(Modifier.fillMaxSize(), animate = current == Dest.HOME.route)
+        if (!studioFull) {
+            GameBackdrop(Modifier.fillMaxSize(), animate = current == Dest.HOME.route)
+        }
         Row(Modifier.fillMaxSize()) {
-            if (wide) {
+            if (wide && !studioFull) {
                 NavigationRail(containerColor = colors.surfaceContainer.copy(alpha = 0.55f), modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         mainPages.forEach { d ->
@@ -645,37 +648,44 @@ private fun GameShell(
                 contentColor = colors.onBackground,
                 snackbarHost = { SnackbarHost(snackbar) },
                 bottomBar = {
-                    Column {
-                        topOfBar()
-                        if (!wide) {
-                            Surface(color = colors.surfaceContainer.copy(alpha = 0.94f)) {
-                                Row(
-                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                        .windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 4.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                ) {
-                                    mainPages.forEach { d -> BarItem(d.icon, d.label, lit == d.route) { go(d) } }
-                                    BarItem(Icons.Rounded.SwapHoriz, R.string.nav_switch_game, false, onSwitchGame)
+                    if (!studioFull) {
+                        Column {
+                            topOfBar()
+                            if (!wide) {
+                                Surface(color = colors.surfaceContainer.copy(alpha = 0.94f)) {
+                                    Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                            .windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 4.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                    ) {
+                                        mainPages.forEach { d -> BarItem(d.icon, d.label, lit == d.route) { go(d) } }
+                                        BarItem(Icons.Rounded.SwapHoriz, R.string.nav_switch_game, false, onSwitchGame)
+                                    }
                                 }
                             }
                         }
                     }
                 },
             ) { pad ->
-                Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
+                Box(
+                    Modifier.fillMaxSize().let { if (studioFull) it else it.padding(pad) },
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     NavHost(
                         nav, startDestination = Dest.HOME.route,
-                        modifier = Modifier.widthIn(max = if (current == Dest.STUDIO.route) 1280.dp else 760.dp).fillMaxSize(),
+                        modifier = if (studioFull) Modifier.fillMaxSize() else Modifier.widthIn(max = 760.dp).fillMaxSize(),
                         builder = graph,
                     )
-                    AchievementCornerOverlay(Modifier.align(Alignment.TopEnd))
-                    GamepadHintBar(
-                        hints = hints,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(if (wide) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                    if (!studioFull) {
+                        AchievementCornerOverlay(Modifier.align(Alignment.TopEnd))
+                        GamepadHintBar(
+                            hints = hints,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .then(if (wide) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }

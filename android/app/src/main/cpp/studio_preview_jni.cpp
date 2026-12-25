@@ -1016,9 +1016,11 @@ struct PreviewState {
     float arenaScale = 1.0f;
 
     // Camera
-    float yawDeg = 22.0f;
-    float pitchDeg = 12.0f;
+    float yawDeg = 18.0f;
+    float pitchDeg = 10.0f;
     float zoom = 1.0f;
+    float viewOffsetX = 0.0f; // NDC horizontal shift (-0.30 centers model left of right floating drawer)
+    float viewOffsetY = 0.0f; // NDC vertical shift (+0.18 centers model above bottom compact drawer)
     float timeSec = 0.0f;
 
     ParsedScene scene;
@@ -1173,20 +1175,28 @@ void main() {
 
 static const char *kSkyFS = R"(#version 300 es
 precision highp float;
+precision highp int;
 in vec2 vUv;
 uniform vec3 uTopCol;
 uniform vec3 uMidCol;
 uniform vec3 uBotCol;
 uniform vec3 uGlowCol;
+uniform vec2 uCenterUv;
 uniform float uTime;
 out vec4 fragColor;
 void main() {
-    vec3 c = (vUv.y > 0.48)
-        ? mix(uMidCol, uTopCol, smoothstep(0.48, 1.0, vUv.y))
-        : mix(uBotCol, uMidCol, smoothstep(0.0, 0.48, vUv.y));
-    float d = length((vUv - vec2(0.5, 0.44)) * vec2(1.4, 1.0));
-    float halo = exp(-d * d * 4.5) * (0.22 + 0.06 * sin(uTime * 3.0));
-    c += uGlowCol * halo;
+    // Seamless studio cyclorama gradient (infinite curved wall -> soft studio floor)
+    vec3 c = (vUv.y > 0.42)
+        ? mix(uMidCol, uTopCol, smoothstep(0.42, 1.0, vUv.y))
+        : mix(uBotCol, uMidCol, smoothstep(0.0, 0.42, vUv.y));
+    // Soft radial spotlight centered behind the 3D subject
+    vec2 diff = (vUv - uCenterUv) * vec2(1.35, 1.0);
+    float d = length(diff);
+    float spot = exp(-d * d * 3.2) * (0.24 + 0.04 * sin(uTime * 2.4));
+    c += uGlowCol * spot;
+    // Gentle studio floor contact vignette near bottom
+    float floorFade = smoothstep(0.32, 0.0, vUv.y);
+    c *= (1.0 - 0.18 * floorFade);
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 )";
@@ -1459,6 +1469,7 @@ static void draw_sky(PreviewState &st) {
     glUniform3fv(glGetUniformLocation(st.progSky, "uMidCol"), 1, mid);
     glUniform3fv(glGetUniformLocation(st.progSky, "uBotCol"), 1, bot);
     glUniform3fv(glGetUniformLocation(st.progSky, "uGlowCol"), 1, glow);
+    glUniform2f(glGetUniformLocation(st.progSky, "uCenterUv"), 0.5f + st.viewOffsetX * 0.5f, 0.48f + st.viewOffsetY * 0.5f);
     glUniform1f(glGetUniformLocation(st.progSky, "uTime"), st.timeSec);
     static const float quad[12] = {-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1};
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -1510,7 +1521,10 @@ static void render_frame(PreviewState &st) {
 
     float zn = st.scene.isStage ? 1.0f : 0.05f;
     float zf = st.scene.isStage ? 8000.0f : 50.0f;
-    mat4_persp(proj, 40.0f * 0.01745329f, aspect, zn, zf);
+    mat4_persp(proj, 38.0f * 0.01745329f, aspect, zn, zf);
+    // Frustum shift so the 3D subject sits centered in the unobstructed area of the full-screen showroom
+    proj[8] -= st.viewOffsetX;
+    proj[9] -= st.viewOffsetY;
     mat4_lookat(view, ex, ey, ez, cx, cy, cz);
     mat4_mul(vp, proj, view);
     mat4_ident(model);
@@ -1787,6 +1801,19 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCamera(JN
     gPrev.yawDeg = (float)yawDeg;
     gPrev.pitchDeg = std::clamp((float)pitchDeg, -25.0f, 65.0f);
     gPrev.zoom = std::clamp((float)zoom, 0.45f, 2.8f);
+}
+
+JNIEXPORT void JNICALL
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetViewportOffset(JNIEnv *, jclass, jfloat offsetX, jfloat offsetY) {
+    std::lock_guard<std::mutex> lk(gPrev.mtx);
+    gPrev.viewOffsetX = std::clamp((float)offsetX, -0.55f, 0.55f);
+    gPrev.viewOffsetY = std::clamp((float)offsetY, -0.45f, 0.45f);
+}
+
+JNIEXPORT void JNICALL
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeZoomDelta(JNIEnv *, jclass, jfloat delta) {
+    std::lock_guard<std::mutex> lk(gPrev.mtx);
+    gPrev.zoom = std::clamp(gPrev.zoom + (float)delta, 0.45f, 2.8f);
 }
 
 JNIEXPORT void JNICALL

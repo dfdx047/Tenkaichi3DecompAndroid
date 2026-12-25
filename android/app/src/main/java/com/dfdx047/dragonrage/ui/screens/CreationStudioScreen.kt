@@ -40,12 +40,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Landscape
@@ -56,6 +59,8 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -105,30 +110,36 @@ import com.dfdx047.dragonrage.data.StudioColorOption
 import com.dfdx047.dragonrage.data.StudioStageSpec
 import com.dfdx047.dragonrage.data.StudioStorage
 import com.dfdx047.dragonrage.ui.components.AntiTrapSlider
+import com.dfdx047.dragonrage.ui.components.FullScreenStudio3DShowroom
 import com.dfdx047.dragonrage.ui.components.LocalLauncherController
-import com.dfdx047.dragonrage.ui.components.ScreenTitle
 import com.dfdx047.dragonrage.ui.components.SectionCard
-import com.dfdx047.dragonrage.ui.components.Studio3DPreviewBox
+import com.dfdx047.dragonrage.ui.components.Studio3DCameraHud
 import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
 import com.dfdx047.dragonrage.ui.theme.Dbz
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
-private data class StudioTabDef(val title: String, val icon: ImageVector)
+private data class StudioTabDef(val title: String, val icon: ImageVector, val tabIndex: Int)
 
-private val STUDIO_TABS = listOf(
-    StudioTabDef("Personagens", Icons.Rounded.Person),
-    StudioTabDef("Combos", Icons.Rounded.SportsMartialArts),
-    StudioTabDef("Poderes", Icons.Rounded.Bolt),
-    StudioTabDef("Vozes", Icons.Rounded.RecordVoiceOver),
-    StudioTabDef("Animações", Icons.Rounded.Animation),
-    StudioTabDef("Mapas", Icons.Rounded.Landscape),
-    StudioTabDef("Pacotes", Icons.Rounded.Inventory2),
+private val CHAR_DOCK_TABS = listOf(
+    StudioTabDef("Base & Cores", Icons.Rounded.Person, 0),
+    StudioTabDef("Combos", Icons.Rounded.SportsMartialArts, 1),
+    StudioTabDef("Poderes", Icons.Rounded.Bolt, 2),
+    StudioTabDef("Vozes", Icons.Rounded.RecordVoiceOver, 3),
+    StudioTabDef("Animação", Icons.Rounded.Animation, 4),
+    StudioTabDef("Pacotes", Icons.Rounded.Inventory2, 6),
+)
+
+private val STAGE_DOCK_TABS = listOf(
+    StudioTabDef("Maquete & Luz", Icons.Rounded.Landscape, 5),
+    StudioTabDef("Pacotes", Icons.Rounded.Inventory2, 6),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CreationStudioScreen(vm: AppViewModel) {
+fun CreationStudioScreen(vm: AppViewModel, onBack: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ctl = LocalLauncherController.current
@@ -137,25 +148,35 @@ fun CreationStudioScreen(vm: AppViewModel) {
 
     val storage = remember(vm.game) { StudioStorage(ctx, vm.game) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(vm.game) {
+        withContext(Dispatchers.IO) { storage.repairAllStudioMods() }
+        refreshTick++
+    }
     val savedChars = remember(vm.game, refreshTick) { storage.listCharacters() }
     val savedStages = remember(vm.game, refreshTick) { storage.listStages() }
 
+    var isStageMode by rememberSaveable(vm.game) { mutableStateOf(false) }
     var activeTab by rememberSaveable(vm.game) { mutableIntStateOf(0) }
+    var hideHud by rememberSaveable { mutableStateOf(false) }
+    var compactDrawerOpen by rememberSaveable { mutableStateOf(true) }
     var charSpec by remember(vm.game) { mutableStateOf(savedChars.firstOrNull() ?: StudioCharacterSpec()) }
     var stageSpec by remember(vm.game) { mutableStateOf(savedStages.firstOrNull() ?: StudioStageSpec()) }
     var notice by remember { mutableStateOf<String?>(null) }
 
     // Interactive Preview state
-    var previewAngle by rememberSaveable { mutableIntStateOf(25) }
     var previewTimelineFrame by rememberSaveable { mutableIntStateOf(14) }
     var testDummyMode by rememberSaveable { mutableIntStateOf(0) } // 0 parado, 1 defendendo, 2 atacando
     var testInfiniteKi by rememberSaveable { mutableStateOf(true) }
 
-    // Intercept L1 / R1 inside Creation Studio so physical controller cycles Studio's 7 tabs deterministically
-    DisposableEffect(ctl) {
+    val activeDockTabs = if (isStageMode) STAGE_DOCK_TABS else CHAR_DOCK_TABS
+
+    // Intercept L1 / R1 inside Creation Studio so physical controller cycles current mode's dock tabs cleanly
+    DisposableEffect(ctl, isStageMode) {
         ctl.subTabHandler = { delta ->
             LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
-            activeTab = (activeTab + delta + STUDIO_TABS.size) % STUDIO_TABS.size
+            val tabs = if (isStageMode) STAGE_DOCK_TABS else CHAR_DOCK_TABS
+            val curPos = tabs.indexOfFirst { it.tabIndex == activeTab }.coerceAtLeast(0)
+            activeTab = tabs[(curPos + delta + tabs.size) % tabs.size].tabIndex
             true
         }
         onDispose {
@@ -233,10 +254,10 @@ fun CreationStudioScreen(vm: AppViewModel) {
 
     fun doSaveActive() {
         runCatching {
-            if (activeTab == 5) {
+            if (isStageMode) {
                 stageSpec = storage.saveStage(stageSpec)
                 refreshTick++
-                "Mapa Addon salvo sem substituir mapas originais: ${stageSpec.name}"
+                "Mapa Addon salvo (${vm.game.id.uppercase()}): ${stageSpec.name}"
             } else {
                 charSpec = storage.saveCharacter(charSpec)
                 refreshTick++
@@ -249,7 +270,7 @@ fun CreationStudioScreen(vm: AppViewModel) {
         runCatching {
             val cSaved = storage.saveCharacter(charSpec)
             charSpec = cSaved
-            val sSaved = if (activeTab == 5) storage.saveStage(stageSpec).also { stageSpec = it } else null
+            val sSaved = if (isStageMode) storage.saveStage(stageSpec).also { stageSpec = it } else null
             refreshTick++
             storage.writeQuickTestRequest(
                 characterId = cSaved.id,
@@ -261,428 +282,450 @@ fun CreationStudioScreen(vm: AppViewModel) {
         }.onFailure { notice = "Não foi possível abrir o teste no jogo: ${it.message}" }
     }
 
-    val isStageMode = activeTab == 5
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = if (splitView) 16.dp else 10.dp),
-    ) {
-        // Header + Anti-cheat badge + zero-ellipsis subtitle
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                ScreenTitle(
-                    title = "Estúdio de Criação",
-                    subtitle = "Modo Addon (${vm.game.id.uppercase()}) · Nunca substitui personagens nem mapas originais",
-                    modifier = Modifier.padding(0.dp),
-                )
-            }
-            Surface(
-                color = Dbz.SaiyanGold.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, Dbz.SaiyanGold.copy(alpha = 0.45f)),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, null, tint = Dbz.SaiyanGold, modifier = Modifier.size(16.dp))
-                    Text(
-                        "${savedChars.size} Pers. · ${savedStages.size} Mapas",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Dbz.SaiyanGold,
-                    )
-                }
-            }
-        }
-
-    // Scrollable full-label tab strip (L1/R1 cycles cleanly & auto-scrolls into view, ZERO text cut)
-        val tabListState = rememberLazyListState()
-        LaunchedEffect(activeTab) {
-            tabListState.animateScrollToItem(activeTab)
-        }
-        LazyRow(
-            state = tabListState,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-        ) {
-            itemsIndexed(STUDIO_TABS) { idx, t ->
-                val selected = activeTab == idx
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
-                        activeTab = idx
-                    },
-                    label = {
-                        Text(
-                            text = t.title,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(t.icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(12.dp)),
-                )
-            }
-        }
-
-        notice?.let { msg ->
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Dbz.KiBlue.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            ) {
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-        }
-
-        if (splitView) {
-            // === LANDSCAPE SPLIT VIEW (Retroid Pocket 5 1920x1080) ===
-            Row(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(0.38f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    StudioPreviewCard(
-                        isStageMode = isStageMode,
-                        gameDataDir = storage.paths.gameData.absolutePath,
-                        gameId = vm.game.id,
-                        charSpec = charSpec,
-                        stageSpec = stageSpec,
-                        previewAngle = previewAngle,
-                        previewFrame = previewTimelineFrame,
-                        onAngleChange = { previewAngle = it },
-                        onToggleDamaged = {
-                            charSpec = charSpec.copy(
-                                battleDamaged = !charSpec.battleDamaged,
-                                damageLevel = if (!charSpec.battleDamaged && charSpec.damageLevel == 0) 2 else charSpec.damageLevel,
-                            )
-                        },
-                        onPoseChange = { charSpec = charSpec.copy(previewPose = it) },
-                    )
-                    StudioQuickActionsCard(
-                        isStageMode = isStageMode,
-                        dummyMode = testDummyMode,
-                        infiniteKi = testInfiniteKi,
-                        onDummyChange = { testDummyMode = it },
-                        onInfiniteKiChange = { testInfiniteKi = it },
-                        onSave = ::doSaveActive,
-                        onTestInGame = ::doTestInGame,
-                    )
-                }
-                Box(modifier = Modifier.weight(0.62f).fillMaxHeight()) {
-                    StudioTabContent(
-                        activeTab = activeTab,
-                        gameName = vm.game.id.uppercase(),
-                        charSpec = charSpec,
-                        stageSpec = stageSpec,
-                        savedChars = savedChars,
-                        savedStages = savedStages,
-                        previewFrame = previewTimelineFrame,
-                        onPreviewFrameChange = { previewTimelineFrame = it },
-                        onCharChange = { charSpec = it },
-                        onStageChange = { stageSpec = it },
-                        onNewChar = { charSpec = StudioCharacterSpec() },
-                        onDeleteChar = { id ->
-                            storage.deleteCharacter(id)
-                            refreshTick++
-                            if (charSpec.id == id) charSpec = StudioCharacterSpec()
-                            notice = "Personagem Addon removido."
-                        },
-                        onNewStage = { stageSpec = StudioStageSpec() },
-                        onDeleteStage = { id ->
-                            storage.deleteStage(id)
-                            refreshTick++
-                            if (stageSpec.id == id) stageSpec = StudioStageSpec()
-                            notice = "Mapa Addon removido."
-                        },
-                        onPickPortrait = { pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*")) },
-                        onPickVoice = { slot ->
-                            voicePickSlot = slot
-                            pickVoiceAudio.launch(arrayOf("audio/wav", "audio/ogg", "audio/*"))
-                        },
-                        onPickStagePak = { pickStagePak.launch(arrayOf("*/*")) },
-                        onExportChar = {
-                            runCatching { storage.exportCharacterPackage(charSpec) }
-                                .onSuccess { f -> notice = "Personagem exportado: ${f.name} (${f.length() / 1024} KB)" }
-                                .onFailure { notice = "Erro ao exportar: ${it.message}" }
-                        },
-                        onExportStage = {
-                            runCatching { storage.exportStagePackage(stageSpec) }
-                                .onSuccess { f -> notice = "Mapa exportado: ${f.name} (${f.length() / 1024} KB)" }
-                                .onFailure { notice = "Erro ao exportar mapa: ${it.message}" }
-                        },
-                        onImportPackage = { pickDrModImport.launch(arrayOf("*/*")) },
-                        antiCheatSummary = remember(vm.game, refreshTick) { storage.antiCheatSummary() },
-                        onDisableForRanked = {
-                            val n = storage.disableAllCharsForRanked()
-                            refreshTick++
-                            notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
-                        },
-                    )
-                }
-            }
-        } else {
-            // === COMPACT VERTICAL LAYOUT (RG Cube 720x720 1:1 & narrow phones) ===
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 76.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "preview_compact") {
-                    StudioPreviewCard(
-                        isStageMode = isStageMode,
-                        gameDataDir = storage.paths.gameData.absolutePath,
-                        gameId = vm.game.id,
-                        charSpec = charSpec,
-                        stageSpec = stageSpec,
-                        previewAngle = previewAngle,
-                        previewFrame = previewTimelineFrame,
-                        onAngleChange = { previewAngle = it },
-                        onToggleDamaged = {
-                            charSpec = charSpec.copy(
-                                battleDamaged = !charSpec.battleDamaged,
-                                damageLevel = if (!charSpec.battleDamaged && charSpec.damageLevel == 0) 2 else charSpec.damageLevel,
-                            )
-                        },
-                        onPoseChange = { charSpec = charSpec.copy(previewPose = it) },
-                    )
-                }
-                item(key = "actions_compact") {
-                    StudioQuickActionsCard(
-                        isStageMode = isStageMode,
-                        dummyMode = testDummyMode,
-                        infiniteKi = testInfiniteKi,
-                        onDummyChange = { testDummyMode = it },
-                        onInfiniteKiChange = { testInfiniteKi = it },
-                        onSave = ::doSaveActive,
-                        onTestInGame = ::doTestInGame,
-                    )
-                }
-                item(key = "editor_compact_$activeTab") {
-                    StudioTabContentInline(
-                        activeTab = activeTab,
-                        gameName = vm.game.id.uppercase(),
-                        charSpec = charSpec,
-                        stageSpec = stageSpec,
-                        savedChars = savedChars,
-                        savedStages = savedStages,
-                        previewFrame = previewTimelineFrame,
-                        onPreviewFrameChange = { previewTimelineFrame = it },
-                        onCharChange = { charSpec = it },
-                        onStageChange = { stageSpec = it },
-                        onNewChar = { charSpec = StudioCharacterSpec() },
-                        onDeleteChar = { id ->
-                            storage.deleteCharacter(id)
-                            refreshTick++
-                            if (charSpec.id == id) charSpec = StudioCharacterSpec()
-                            notice = "Personagem Addon removido."
-                        },
-                        onNewStage = { stageSpec = StudioStageSpec() },
-                        onDeleteStage = { id ->
-                            storage.deleteStage(id)
-                            refreshTick++
-                            if (stageSpec.id == id) stageSpec = StudioStageSpec()
-                            notice = "Mapa Addon removido."
-                        },
-                        onPickPortrait = { pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*")) },
-                        onPickVoice = { slot ->
-                            voicePickSlot = slot
-                            pickVoiceAudio.launch(arrayOf("audio/wav", "audio/ogg", "audio/*"))
-                        },
-                        onPickStagePak = { pickStagePak.launch(arrayOf("*/*")) },
-                        onExportChar = {
-                            runCatching { storage.exportCharacterPackage(charSpec) }
-                                .onSuccess { f -> notice = "Personagem exportado: ${f.name} (${f.length() / 1024} KB)" }
-                                .onFailure { notice = "Erro ao exportar: ${it.message}" }
-                        },
-                        onExportStage = {
-                            runCatching { storage.exportStagePackage(stageSpec) }
-                                .onSuccess { f -> notice = "Mapa exportado: ${f.name} (${f.length() / 1024} KB)" }
-                                .onFailure { notice = "Erro ao exportar mapa: ${it.message}" }
-                        },
-                        onImportPackage = { pickDrModImport.launch(arrayOf("*/*")) },
-                        antiCheatSummary = remember(vm.game, refreshTick) { storage.antiCheatSummary() },
-                        onDisableForRanked = {
-                            val n = storage.disableAllCharsForRanked()
-                            refreshTick++
-                            notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun StudioPreviewCard(
-    isStageMode: Boolean,
-    gameDataDir: String,
-    gameId: String,
-    charSpec: StudioCharacterSpec,
-    stageSpec: StudioStageSpec,
-    previewAngle: Int,
-    previewFrame: Int,
-    onAngleChange: (Int) -> Unit,
-    onToggleDamaged: () -> Unit,
-    onPoseChange: (Int) -> Unit,
-) {
     val auraColor = StudioCatalog.parseColor(charSpec.auraColorHex, Dbz.SaiyanGold)
-    val beamAColor = StudioCatalog.parseColor(charSpec.blast2AColorHex, Dbz.KiBlue)
-    val ultColor = StudioCatalog.parseColor(charSpec.ultimateColorHex, Color(0xFFA855F7))
-    val stageLight = StudioCatalog.parseColor(stageSpec.lightingHex, Color(0xFFFFF3D6))
+    val accentColor = if (isStageMode) Dbz.KiBlue else auraColor
     val bodyFighter = StudioCatalog.fighterById(charSpec.bodyFighterId)
     val hairFighterId = if (charSpec.hairFighterId.isNotBlank()) StudioCatalog.fighterById(charSpec.hairFighterId).bt3Id else -1
     val stageBase = StudioCatalog.stageBaseById(stageSpec.baseStageId)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, (if (isStageMode) Dbz.KiBlue else auraColor).copy(alpha = 0.55f)),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (isStageMode) "Prévia 3D Real do Mapa" else "Prévia 3D Real do Guerreiro",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isStageMode) Dbz.KiBlue else Dbz.SaiyanGold,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = if (isStageMode) stageSpec.name else charSpec.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
-            }
+    // Keep the 3D subject centered in the unobstructed showroom area (left 64% on RP5, top 54% on RG Cube)
+    val viewportOffX = if (!hideHud && splitView) -0.36f else 0.0f
+    val viewportOffY = if (!hideHud && !splitView && compactDrawerOpen) 0.24f else if (splitView && !hideHud) -0.05f else 0.0f
 
-            // REAL Native OpenGL ES 3.0 3D Viewport (PS2 .pak mesh + live texture paint + aura/sky + 360° drag + zoom)
-            Studio3DPreviewBox(
-                isStageMode = isStageMode,
-                gameDataDir = gameDataDir,
-                gameId = gameId,
-                bodyId = bodyFighter.bt3Id,
-                hairId = hairFighterId,
-                damaged = charSpec.battleDamaged,
-                hairColorHex = charSpec.hairColorHex,
-                outfitColorHex = charSpec.outfitColorHex,
-                accentColorHex = charSpec.accentColorHex,
-                auraColorHex = charSpec.auraColorHex,
-                auraIntensityPct = charSpec.auraIntensityPct,
-                bodyScalePct = charSpec.bodyScale,
-                poseIdx = charSpec.previewPose,
-                stageDiscIndex = stageBase.discStageIndex,
-                stageCustomPak = stageSpec.importedPakPath,
-                skyPreset = stageSpec.skyPreset,
-                lightingHex = stageSpec.lightingHex,
-                weatherPreset = stageSpec.weatherPreset,
-                arenaBoundsPct = stageSpec.arenaBoundsPct,
-                sliderYawDeg = previewAngle,
-                accentColor = if (isStageMode) Dbz.KiBlue else auraColor,
-                heightDp = 212,
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. FULL-SCREEN INFINITE CYCLORAMA 3D SHOWROOM (100% of screen behind floating Studio UI)
+        FullScreenStudio3DShowroom(
+            isStageMode = isStageMode,
+            gameDataDir = storage.paths.gameData.absolutePath,
+            gameId = vm.game.id,
+            bodyId = bodyFighter.bt3Id,
+            hairId = hairFighterId,
+            damaged = charSpec.battleDamaged,
+            hairColorHex = charSpec.hairColorHex,
+            outfitColorHex = charSpec.outfitColorHex,
+            accentColorHex = charSpec.accentColorHex,
+            auraColorHex = charSpec.auraColorHex,
+            auraIntensityPct = charSpec.auraIntensityPct,
+            bodyScalePct = charSpec.bodyScale,
+            poseIdx = charSpec.previewPose,
+            stageDiscIndex = stageBase.discStageIndex,
+            stageCustomPak = stageSpec.importedPakPath,
+            skyPreset = stageSpec.skyPreset,
+            lightingHex = stageSpec.lightingHex,
+            weatherPreset = stageSpec.weatherPreset,
+            arenaBoundsPct = stageSpec.arenaBoundsPct,
+            viewportOffsetX = viewportOffX,
+            viewportOffsetY = viewportOffY,
+            modifier = Modifier.fillMaxSize(),
+        )
 
-            // Compact live metadata + badges below 3D viewport
-            if (isStageMode) {
-                Text(
-                    "Base: ${stageBase.displayName} · ${stageSpec.skyPreset} · ${stageSpec.weatherPreset} · Limites ${stageSpec.arenaBoundsPct}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = stageLight,
-                )
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // 2. TOP FLOATING TRANSLUCENT BAR: [←] [Personagem | Mapa] [Projeto] [HUD] [Salvar] [Testar no Jogo]
+        Surface(
+            color = Color(0xCC0B101D),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .padding(horizontal = if (splitView) 14.dp else 8.dp, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
                 ) {
-                    val portraitBmp = remember(charSpec.portraitPath) {
-                        charSpec.portraitPath.takeIf { it.isNotBlank() && File(it).isFile }?.let {
-                            runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull()
-                        }
-                    }
-                    if (portraitBmp != null) {
-                        Image(
-                            bitmap = portraitBmp,
-                            contentDescription = charSpec.name,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, auraColor.copy(alpha = 0.75f), RoundedCornerShape(8.dp)),
-                        )
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+
+                FilterChip(
+                    selected = !isStageMode,
+                    onClick = {
+                        LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
+                        isStageMode = false
+                        if (activeTab == 5) activeTab = 0
+                    },
+                    label = { Text("Personagem", fontWeight = FontWeight.Bold) },
+                    leadingIcon = { Icon(Icons.Rounded.Person, null, Modifier.size(15.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Dbz.SaiyanGold,
+                        selectedLabelColor = Color.Black,
+                        selectedLeadingIconColor = Color.Black,
+                    ),
+                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                )
+                FilterChip(
+                    selected = isStageMode,
+                    onClick = {
+                        LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
+                        isStageMode = true
+                        activeTab = 5
+                    },
+                    label = { Text("Mapa", fontWeight = FontWeight.Bold) },
+                    leadingIcon = { Icon(Icons.Rounded.Landscape, null, Modifier.size(15.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Dbz.KiBlue,
+                        selectedLabelColor = Color.Black,
+                        selectedLeadingIconColor = Color.Black,
+                    ),
+                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                )
+
+                if (splitView) {
+                    Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                         Text(
-                            "${bodyFighter.displayName} · ${if (charSpec.battleDamaged) "Danificado Nv.${charSpec.damageLevel.coerceAtLeast(1)}" else "Normal"} · Escala ${charSpec.bodyScale}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            text = if (isStageMode) stageSpec.name else charSpec.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ColorDotBadge("L2+△", beamAColor)
-                            ColorDotBadge("Ult", ultColor)
-                            ColorDotBadge("Dano ${charSpec.damageMultiplierPct}%", Dbz.SaiyanGold)
-                            ColorDotBadge("Frame #$previewFrame", Dbz.KiBlue)
+                        Text(
+                            text = "Estúdio 3D (${vm.game.id.uppercase()}) · ${savedChars.size} Pers · ${savedStages.size} Mapas",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor.copy(alpha = 0.9f),
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+
+                IconButton(
+                    onClick = { hideHud = !hideHud },
+                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+                ) {
+                    Icon(
+                        imageVector = if (hideHud) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                        contentDescription = if (hideHud) "Mostrar Menus" else "Ocultar HUD",
+                        tint = if (hideHud) Dbz.SaiyanGold else Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = ::doSaveActive,
+                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+                ) {
+                    Icon(Icons.Rounded.Save, "Salvar", tint = Dbz.KiBlue, modifier = Modifier.size(20.dp))
+                }
+
+                Button(
+                    onClick = ::doTestInGame,
+                    contentPadding = PaddingValues(horizontal = if (splitView) 14.dp else 10.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Dbz.ShenronGreen, contentColor = Color.Black),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 34.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (splitView) "Testar no Jogo" else "Testar", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        // 3. FLOATING NOTICE TOAST
+        notice?.let { msg ->
+            Surface(
+                color = Color(0xE6101B30),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 66.dp, start = 14.dp, end = if (splitView && !hideHud) 370.dp else 14.dp),
+            ) {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+
+        // 4. FLOATING CAMERA HUD (- / + / Reset) + Quick Pose/Damaged pills on the open 3D stage
+        if (splitView) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!hideHud && !isStageMode) {
+                    Surface(
+                        color = Color(0xB80B101D),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf("Combate" to 0, "Ki" to 1, "Ataque" to 2, "Especial" to 3, "Vitória" to 4).forEach { (poseName, idx) ->
+                                FilterChip(
+                                    selected = charSpec.previewPose == idx,
+                                    onClick = { charSpec = charSpec.copy(previewPose = idx) },
+                                    label = { Text(poseName, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp)),
+                                )
+                            }
+                            FilterChip(
+                                selected = charSpec.battleDamaged,
+                                onClick = {
+                                    charSpec = charSpec.copy(
+                                        battleDamaged = !charSpec.battleDamaged,
+                                        damageLevel = if (!charSpec.battleDamaged && charSpec.damageLevel == 0) 2 else charSpec.damageLevel,
+                                    )
+                                },
+                                label = { Text(if (charSpec.battleDamaged) "Dano" else "Normal", style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp)),
+                            )
                         }
                     }
                 }
+                Studio3DCameraHud(isStageMode = isStageMode, accentColor = accentColor)
+            }
+        } else {
+            Studio3DCameraHud(
+                isStageMode = isStageMode,
+                accentColor = accentColor,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = if (hideHud) 10.dp else if (compactDrawerOpen) 292.dp else 58.dp),
+            )
+        }
+
+        // 5. FLOATING COMPACT CATEGORY DOCK + TRANSLUCENT EDITOR PANEL
+        if (!hideHud) {
+            val dockListState = rememberLazyListState()
+            LaunchedEffect(activeTab, isStageMode) {
+                val idx = activeDockTabs.indexOfFirst { it.tabIndex == activeTab }.coerceAtLeast(0)
+                dockListState.animateScrollToItem(idx)
             }
 
-            AntiTrapSlider(
-                label = if (isStageMode) "Girar Câmera 360°" else "Girar Guerreiro 360°",
-                format = { "${it}°" },
-                value = previewAngle,
-                range = 0..360,
-                step = 15,
-                accent = if (isStageMode) Dbz.KiBlue else auraColor,
-                onChange = onAngleChange,
-            )
+            if (splitView) {
+                // === RETROID POCKET 5 (1920x1080 16:9): RIGHT FLOATING TRANSLUCENT PANEL (~35% width, ~65% FREE FOR 3D!) ===
+                Surface(
+                    color = Color(0xDC0B101D),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(top = 64.dp, bottom = 12.dp, end = 12.dp)
+                        .width(348.dp)
+                        .fillMaxHeight(),
+                ) {
+                    Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(
+                            state = dockListState,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            itemsIndexed(activeDockTabs) { _, t ->
+                                val selected = activeTab == t.tabIndex
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
+                                        activeTab = t.tabIndex
+                                    },
+                                    label = { Text(t.title, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                                    leadingIcon = { Icon(t.icon, null, Modifier.size(14.dp)) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = accentColor,
+                                        selectedLabelColor = Color.Black,
+                                        selectedLeadingIconColor = Color.Black,
+                                    ),
+                                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                )
+                            }
+                        }
 
-            if (!isStageMode) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StudioCatalog.previewPoses.forEachIndexed { idx, poseName ->
-                        FilterChip(
-                            selected = charSpec.previewPose == idx,
-                            onClick = { onPoseChange(idx) },
-                            label = { Text(poseName) },
-                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf("Parado" to 0, "Defesa" to 1, "Ataca" to 2).forEach { (lbl, m) ->
+                                FilterChip(
+                                    selected = testDummyMode == m,
+                                    onClick = { testDummyMode = m },
+                                    label = { Text(lbl, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp)),
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            FilterChip(
+                                selected = testInfiniteKi,
+                                onClick = { testInfiniteKi = !testInfiniteKi },
+                                label = { Text("Ki ∞", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp)),
+                            )
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            StudioTabContent(
+                                activeTab = activeTab,
+                                gameName = vm.game.id.uppercase(),
+                                charSpec = charSpec,
+                                stageSpec = stageSpec,
+                                savedChars = savedChars,
+                                savedStages = savedStages,
+                                previewFrame = previewTimelineFrame,
+                                onPreviewFrameChange = { previewTimelineFrame = it },
+                                onCharChange = { charSpec = it },
+                                onStageChange = { stageSpec = it },
+                                onNewChar = { charSpec = StudioCharacterSpec() },
+                                onDeleteChar = { id ->
+                                    storage.deleteCharacter(id)
+                                    refreshTick++
+                                    if (charSpec.id == id) charSpec = StudioCharacterSpec()
+                                    notice = "Personagem Addon removido."
+                                },
+                                onNewStage = { stageSpec = StudioStageSpec() },
+                                onDeleteStage = { id ->
+                                    storage.deleteStage(id)
+                                    refreshTick++
+                                    if (stageSpec.id == id) stageSpec = StudioStageSpec()
+                                    notice = "Mapa Addon removido."
+                                },
+                                onPickPortrait = { pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*")) },
+                                onPickVoice = { slot ->
+                                    voicePickSlot = slot
+                                    pickVoiceAudio.launch(arrayOf("audio/wav", "audio/ogg", "audio/*"))
+                                },
+                                onPickStagePak = { pickStagePak.launch(arrayOf("*/*")) },
+                                onExportChar = {
+                                    runCatching { storage.exportCharacterPackage(charSpec) }
+                                        .onSuccess { f -> notice = "Personagem exportado: ${f.name} (${f.length() / 1024} KB)" }
+                                        .onFailure { notice = "Erro ao exportar: ${it.message}" }
+                                },
+                                onExportStage = {
+                                    runCatching { storage.exportStagePackage(stageSpec) }
+                                        .onSuccess { f -> notice = "Mapa exportado: ${f.name} (${f.length() / 1024} KB)" }
+                                        .onFailure { notice = "Erro ao exportar mapa: ${it.message}" }
+                                },
+                                onImportPackage = { pickDrModImport.launch(arrayOf("*/*")) },
+                                antiCheatSummary = remember(vm.game, refreshTick) { storage.antiCheatSummary() },
+                                onDisableForRanked = {
+                                    val n = storage.disableAllCharsForRanked()
+                                    refreshTick++
+                                    notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
+                                },
+                            )
+                        }
                     }
                 }
-                OutlinedButton(
-                    onClick = onToggleDamaged,
-                    modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(12.dp)),
+            } else {
+                // === ANBERNIC RG CUBE (720x720 1:1): COMPACT COLLAPSIBLE BOTTOM DRAWER (TOP HALF FREE FOR 3D!) ===
+                Surface(
+                    color = Color(0xE20B101D),
+                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(if (compactDrawerOpen) 286.dp else 52.dp),
                 ) {
-                    Text(if (charSpec.battleDamaged) "Alternar para Traje Normal" else "Alternar para Traje Danificado")
+                    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LazyRow(
+                                state = dockListState,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                itemsIndexed(activeDockTabs) { _, t ->
+                                    val selected = activeTab == t.tabIndex
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
+                                            activeTab = t.tabIndex
+                                            compactDrawerOpen = true
+                                        },
+                                        label = { Text(t.title, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                                        leadingIcon = { Icon(t.icon, null, Modifier.size(14.dp)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = accentColor,
+                                            selectedLabelColor = Color.Black,
+                                            selectedLeadingIconColor = Color.Black,
+                                        ),
+                                        modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { compactDrawerOpen = !compactDrawerOpen },
+                                modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector = if (compactDrawerOpen) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                                    contentDescription = if (compactDrawerOpen) "Recolher Painel" else "Expandir Painel",
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+
+                        if (compactDrawerOpen) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                StudioTabContent(
+                                    activeTab = activeTab,
+                                    gameName = vm.game.id.uppercase(),
+                                    charSpec = charSpec,
+                                    stageSpec = stageSpec,
+                                    savedChars = savedChars,
+                                    savedStages = savedStages,
+                                    previewFrame = previewTimelineFrame,
+                                    onPreviewFrameChange = { previewTimelineFrame = it },
+                                    onCharChange = { charSpec = it },
+                                    onStageChange = { stageSpec = it },
+                                    onNewChar = { charSpec = StudioCharacterSpec() },
+                                    onDeleteChar = { id ->
+                                        storage.deleteCharacter(id)
+                                        refreshTick++
+                                        if (charSpec.id == id) charSpec = StudioCharacterSpec()
+                                        notice = "Personagem Addon removido."
+                                    },
+                                    onNewStage = { stageSpec = StudioStageSpec() },
+                                    onDeleteStage = { id ->
+                                        storage.deleteStage(id)
+                                        refreshTick++
+                                        if (stageSpec.id == id) stageSpec = StudioStageSpec()
+                                        notice = "Mapa Addon removido."
+                                    },
+                                    onPickPortrait = { pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*")) },
+                                    onPickVoice = { slot ->
+                                        voicePickSlot = slot
+                                        pickVoiceAudio.launch(arrayOf("audio/wav", "audio/ogg", "audio/*"))
+                                    },
+                                    onPickStagePak = { pickStagePak.launch(arrayOf("*/*")) },
+                                    onExportChar = {
+                                        runCatching { storage.exportCharacterPackage(charSpec) }
+                                            .onSuccess { f -> notice = "Personagem exportado: ${f.name} (${f.length() / 1024} KB)" }
+                                            .onFailure { notice = "Erro ao exportar: ${it.message}" }
+                                    },
+                                    onExportStage = {
+                                        runCatching { storage.exportStagePackage(stageSpec) }
+                                            .onSuccess { f -> notice = "Mapa exportado: ${f.name} (${f.length() / 1024} KB)" }
+                                            .onFailure { notice = "Erro ao exportar mapa: ${it.message}" }
+                                    },
+                                    onImportPackage = { pickDrModImport.launch(arrayOf("*/*")) },
+                                    antiCheatSummary = remember(vm.game, refreshTick) { storage.antiCheatSummary() },
+                                    onDisableForRanked = {
+                                        val n = storage.disableAllCharsForRanked()
+                                        refreshTick++
+                                        notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

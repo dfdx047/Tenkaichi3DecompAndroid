@@ -5,26 +5,24 @@ import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.opengl.GLSurfaceView
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,7 +46,7 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 
 /**
- * JNI bridge to libstudiopreview.so (OpenGL ES 3.0 real PS2 .pak 3D preview renderer).
+ * JNI bridge to libstudiopreview.so (OpenGL ES 3.0 real PS2 .pak 3D showroom renderer).
  */
 object StudioPreviewNative {
     @Volatile
@@ -96,6 +93,8 @@ object StudioPreviewNative {
     @JvmStatic external fun nativeOrbit(dYaw: Float, dPitch: Float)
     @JvmStatic external fun nativeSetCamera(yawDeg: Float, pitchDeg: Float, zoom: Float)
     @JvmStatic external fun nativeAddZoom(delta: Float)
+    @JvmStatic external fun nativeSetViewportOffset(offsetX: Float, offsetY: Float)
+    @JvmStatic external fun nativeZoomDelta(delta: Float)
 }
 
 @SuppressLint("ViewConstructor")
@@ -108,7 +107,7 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 if (StudioPreviewNative.loaded) {
-                    StudioPreviewNative.nativeAddZoom((detector.scaleFactor - 1f) * 1.45f)
+                    StudioPreviewNative.nativeZoomDelta((detector.scaleFactor - 1f) * 1.55f)
                 }
                 return true
             }
@@ -155,7 +154,7 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                     lastX = event.x
                     lastY = event.y
                     if (StudioPreviewNative.loaded) {
-                        StudioPreviewNative.nativeOrbit(dx * 0.48f, dy * 0.34f)
+                        StudioPreviewNative.nativeOrbit(dx * 0.42f, dy * 0.30f)
                     }
                 }
                 return true
@@ -171,16 +170,48 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
-            event.action == MotionEvent.ACTION_MOVE
+            event.action == MotionEvent.ACTION_MOVE && StudioPreviewNative.loaded
         ) {
+            var handled = false
             val rx = event.getAxisValue(MotionEvent.AXIS_Z)
             val ry = event.getAxisValue(MotionEvent.AXIS_RZ)
-            if ((abs(rx) > 0.15f || abs(ry) > 0.15f) && StudioPreviewNative.loaded) {
+            if (abs(rx) > 0.14f || abs(ry) > 0.14f) {
                 StudioPreviewNative.nativeOrbit(rx * 4.5f, ry * 3.0f)
-                return true
+                handled = true
             }
+            val l2 = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+            val r2 = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
+            if (l2 > 0.15f) {
+                StudioPreviewNative.nativeZoomDelta(-l2 * 0.06f)
+                handled = true
+            }
+            if (r2 > 0.15f) {
+                StudioPreviewNative.nativeZoomDelta(r2 * 0.06f)
+                handled = true
+            }
+            if (handled) return true
         }
         return super.onGenericMotionEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (StudioPreviewNative.loaded) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_BUTTON_THUMBR -> { // R3 resets camera
+                    StudioPreviewNative.nativeSetCamera(20f, 12f, 1.0f)
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_L2 -> {
+                    StudioPreviewNative.nativeZoomDelta(-0.15f)
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_R2 -> {
+                    StudioPreviewNative.nativeZoomDelta(0.15f)
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 }
 
@@ -205,12 +236,15 @@ private fun weatherPresetToIndex(preset: String): Int = when {
     else -> 0
 }
 
+/**
+ * Full-Screen Infinite Cyclorama 3D Showroom (occupies 100% of screen behind floating Studio UI).
+ * Supports touch 360° orbit + 2-finger pinch zoom + right stick orbit + L2/R2 zoom + R3 reset.
+ */
 @Composable
-fun Studio3DPreviewBox(
+fun FullScreenStudio3DShowroom(
     isStageMode: Boolean,
     gameDataDir: String,
     gameId: String,
-    // Character parameters
     bodyId: Int,
     hairId: Int,
     damaged: Boolean,
@@ -221,21 +255,16 @@ fun Studio3DPreviewBox(
     auraIntensityPct: Int,
     bodyScalePct: Int,
     poseIdx: Int,
-    // Stage parameters
     stageDiscIndex: Int,
     stageCustomPak: String,
     skyPreset: String,
     lightingHex: String,
     weatherPreset: String,
     arenaBoundsPct: Int,
-    // External camera yaw (from AntiTrapSlider)
-    sliderYawDeg: Int,
-    accentColor: Color,
-    heightDp: Int = 236,
+    viewportOffsetX: Float,
+    viewportOffsetY: Float,
     modifier: Modifier = Modifier,
 ) {
-    var zoomLevel by remember { mutableFloatStateOf(1.0f) }
-
     LaunchedEffect(
         isStageMode, gameDataDir, gameId,
         bodyId, hairId, damaged, hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraIntensityPct, bodyScalePct, poseIdx,
@@ -271,24 +300,13 @@ fun Studio3DPreviewBox(
         }
     }
 
-    LaunchedEffect(sliderYawDeg, isStageMode) {
+    LaunchedEffect(viewportOffsetX, viewportOffsetY) {
         if (StudioPreviewNative.loaded) {
-            StudioPreviewNative.nativeSetCamera(
-                yawDeg = sliderYawDeg.toFloat(),
-                pitchDeg = if (isStageMode) 22f else 10f,
-                zoom = zoomLevel,
-            )
+            StudioPreviewNative.nativeSetViewportOffset(viewportOffsetX, viewportOffsetY)
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(heightDp.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0A0E18))
-            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
-    ) {
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0E18))) {
         if (StudioPreviewNative.loaded) {
             AndroidView(
                 factory = { ctx -> InteractiveStudioGLView(ctx) },
@@ -303,80 +321,74 @@ fun Studio3DPreviewBox(
                 )
             }
         }
+    }
+}
 
-        // Top-left interactive 3D badge
+/** Discreet floating camera controls (- / + / Reset) + 3D hint pill anchored over the free showroom space. */
+@Composable
+fun Studio3DCameraHud(
+    isStageMode: Boolean,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    var zoomLevel by remember { mutableFloatStateOf(1.0f) }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Surface(
-            color = Color.Black.copy(alpha = 0.58f),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            color = Color.Black.copy(alpha = 0.52f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
         ) {
             Row(
-                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(Icons.Rounded.Public, null, tint = accentColor, modifier = Modifier.size(14.dp))
                 Text(
-                    if (isStageMode) "Arena 3D · Arraste 360°" else "Modelo 3D · Arraste 360°",
+                    text = if (isStageMode) "Maquete 3D · Arraste 360° · Pinça/L2-R2" else "3D Livre · Arraste 360° · Pinça/L2-R2",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.92f),
                 )
             }
         }
-
-        // Bottom-right Zoom - / + / Reset camera buttons (touch + controller focusable!)
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.62f),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        Surface(color = Color.Black.copy(alpha = 0.56f), shape = CircleShape, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))) {
+            IconButton(
+                onClick = {
+                    zoomLevel = (zoomLevel - 0.18f).coerceIn(0.55f, 2.4f)
+                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeZoomDelta(-0.18f)
+                },
+                modifier = Modifier.size(34.dp),
             ) {
-                IconButton(
-                    onClick = {
-                        zoomLevel = (zoomLevel - 0.22f).coerceIn(0.5f, 2.5f)
-                        if (StudioPreviewNative.loaded) StudioPreviewNative.nativeAddZoom(-0.22f)
-                    },
-                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
-                ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Afastar zoom", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
+                Icon(Icons.Rounded.Remove, "Zoom Out", tint = Color.White, modifier = Modifier.size(17.dp))
             }
-            Surface(
-                color = Color.Black.copy(alpha = 0.62f),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        }
+        Surface(color = Color.Black.copy(alpha = 0.56f), shape = CircleShape, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))) {
+            IconButton(
+                onClick = {
+                    zoomLevel = (zoomLevel + 0.18f).coerceIn(0.55f, 2.4f)
+                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeZoomDelta(0.18f)
+                },
+                modifier = Modifier.size(34.dp),
             ) {
-                IconButton(
-                    onClick = {
-                        zoomLevel = (zoomLevel + 0.22f).coerceIn(0.5f, 2.5f)
-                        if (StudioPreviewNative.loaded) StudioPreviewNative.nativeAddZoom(0.22f)
-                    },
-                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Aproximar zoom", tint = Dbz.SaiyanGold, modifier = Modifier.size(18.dp))
-                }
+                Icon(Icons.Rounded.Add, "Zoom In", tint = Dbz.SaiyanGold, modifier = Modifier.size(17.dp))
             }
-            Surface(
-                color = Color.Black.copy(alpha = 0.62f),
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        }
+        Surface(color = Color.Black.copy(alpha = 0.56f), shape = CircleShape, border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))) {
+            IconButton(
+                onClick = {
+                    zoomLevel = 1.0f
+                    if (StudioPreviewNative.loaded) {
+                        StudioPreviewNative.nativeSetCamera(if (isStageMode) 35f else 20f, if (isStageMode) 20f else 10f, 1.0f)
+                    }
+                },
+                modifier = Modifier.size(34.dp),
             ) {
-                IconButton(
-                    onClick = {
-                        zoomLevel = 1.0f
-                        if (StudioPreviewNative.loaded) {
-                            StudioPreviewNative.nativeSetCamera(if (isStageMode) 35f else 20f, if (isStageMode) 22f else 10f, 1.0f)
-                        }
-                    },
-                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Resetar câmera", tint = Dbz.KiBlue, modifier = Modifier.size(18.dp))
-                }
+                Icon(Icons.Rounded.Refresh, "Resetar Câmera", tint = Dbz.KiBlue, modifier = Modifier.size(17.dp))
             }
         }
     }
