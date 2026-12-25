@@ -6,6 +6,7 @@
 
 extern "C" void GsGpu_InterpReset(void); /* gs_draw.c: smooth motion counts its cost again from the full count */
 #include <sys/system_properties.h>
+#include "gs_remaster.h"
 
 extern "C" int gGsFragDepth; // gs_draw.c: draws may write depth from the fragment shader (precise depth)
 
@@ -214,6 +215,89 @@ static void page_video(PortVideo &v) {
         } else {
             dim_text(T("Texture pack: none installed (the launcher's Textures page).", "Pacote de texturas: nenhum instalado (página Texturas do app).",
                        "Pack de texturas: ninguno instalado (página Texturas de la app)."));
+        }
+    }
+    card_end();
+
+    card_begin("remaster", T("Complete Remaster Mode", "Modo Remaster Completo", "Modo Remaster Completo"));
+    {
+        int rp = gDrRemaster.preset;
+        static const int rpVals[] = {0, 1, 2};
+        const char *rpNames[] = {
+            T("Classic PS2", "Clássico PS2", "Clásico PS2"),
+            T("Light", "Leve", "Ligero"),
+            T("Ultra", "Ultra", "Ultra"),
+        };
+        if (achoice(T("Remaster Preset", "Preset do Remaster", "Perfil Remaster"),
+                    T("100% visual & online-safe (0 desync). Texture Packs always keep 100% priority.",
+                      "100% visual e seguro no Online (0 desync). Texture Packs mantêm 100% de prioridade.",
+                      "100% visual y seguro en Online (0 desync). Packs de Texturas mantienen 100% prioridad."),
+                    &rp, rpNames, rpVals, 3)) {
+            save_setting("remaster_preset", rp);
+            if (rp == 0) {
+                save_setting("remaster_style", 0);
+                save_setting("remaster_tex_hd", 0);
+                save_setting("remaster_aniso", 0);
+            } else {
+                save_setting("remaster_style", rp >= 2 ? 2 : 1);
+                save_setting("remaster_tex_hd", rp >= 2 ? 2 : 1);
+                save_setting("remaster_aniso", rp >= 2 ? 16 : 8);
+                save_setting("remaster_shadows", 1);
+                save_setting("remaster_night", 1);
+                save_setting("remaster_water", 1);
+                save_setting("remaster_wind", 1);
+                save_setting("remaster_vfx", 1);
+                save_setting("remaster_destruct", 1);
+                save_setting("remaster_bloom", 1);
+                save_setting("remaster_cas", 1);
+            }
+            Remaster_RefreshConfig();
+        }
+        if (gDrRemaster.preset > 0) {
+            int st = gDrRemaster.style;
+            static const int stVals[] = {0, 1, 2, 3};
+            const char *stNames[] = {
+                T("Original", "Original", "Original"),
+                "Kakarot",
+                "Sparking! ZERO",
+                T("Manga", "Mangá", "Manga"),
+            };
+            if (achoice(T("Art Style", "Estilo de Arte", "Estilo de Arte"), NULL, &st, stNames, stVals, 4)) {
+                save_setting("remaster_style", st);
+                Remaster_RefreshConfig();
+            }
+            bool sh = gDrRemaster.shadows != 0;
+            if (aswitch(T("Contact Shadows & SSAO", "Sombras de Contato e SSAO", "Sombras de Contacto y SSAO"), NULL, &sh)) {
+                save_setting("remaster_shadows", sh ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool nt = gDrRemaster.night_remaster != 0;
+            if (aswitch(T("Night Map Remaster", "Remaster de Mapas Noturnos", "Remaster de Mapas Nocturnos"), NULL, &nt)) {
+                save_setting("remaster_night", nt ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool wt = gDrRemaster.water != 0;
+            if (aswitch(T("Living Water", "Água Viva", "Agua Viva"), NULL, &wt)) {
+                save_setting("remaster_water", wt ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool wn = gDrRemaster.wind != 0;
+            if (aswitch(T("Gusting Wind", "Vento em Rajadas", "Viento en Ráfagas"), NULL, &wn)) {
+                save_setting("remaster_wind", wn ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool vx = gDrRemaster.vfx != 0;
+            if (aswitch(T("Evolved Auras & VFX", "Auras e VFX Evoluídos", "Auras y VFX Evolucionados"), NULL, &vx)) {
+                save_setting("remaster_vfx", vx ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool ds = gDrRemaster.destruct != 0;
+            if (aswitch(T("Explosions & Debris", "Explosões e Detritos", "Explosiones y Escombros"), NULL, &ds)) {
+                save_setting("remaster_destruct", ds ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool bl = gDrRemaster.bloom != 0;
+            if (aswitch(T("Surgical HDR Bloom", "Bloom HDR Cirúrgico", "Bloom HDR Quirúrgico"), NULL, &bl)) {
+                save_setting("remaster_bloom", bl ? 1 : 0); Remaster_RefreshConfig();
+            }
+            bool cs = gDrRemaster.cas != 0;
+            if (aswitch(T("CAS / SGSR Sharpening", "Nitidez CAS / SGSR", "Nitidez CAS / SGSR"), NULL, &cs)) {
+                save_setting("remaster_cas", cs ? 1 : 0); Remaster_RefreshConfig();
+            }
         }
     }
     card_end();

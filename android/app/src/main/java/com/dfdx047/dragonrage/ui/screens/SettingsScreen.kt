@@ -203,6 +203,151 @@ fun GraphicsScreen(vm: AppViewModel) {
             }
         }
 
+        SectionCard(stringResource(R.string.remaster_title), Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
+            val remPreset = get(EngineSettings.REMASTER_PRESET, 0).coerceIn(0, 2)
+            val recPreset = GpuProfiles.recommendedRemasterPreset(gpu)
+            val recName = when (recPreset) {
+                2 -> stringResource(R.string.remaster_preset_ultra)
+                1 -> stringResource(R.string.remaster_preset_leve)
+                else -> stringResource(R.string.remaster_preset_classic)
+            }
+            fun applyRemasterPreset(p: Int) {
+                vm.setting(EngineSettings.REMASTER_PRESET, p)
+                if (p == 0) {
+                    vm.setting(EngineSettings.REMASTER_STYLE, 0)
+                    vm.setting(EngineSettings.REMASTER_TEX_HD, 0)
+                    vm.setting(EngineSettings.REMASTER_ANISO, 0)
+                    vm.setting(EngineSettings.REMASTER_SHADOWS, 0)
+                    vm.setting(EngineSettings.REMASTER_NIGHT, 0)
+                    vm.setting(EngineSettings.REMASTER_WATER, 0)
+                    vm.setting(EngineSettings.REMASTER_WIND, 0)
+                    vm.setting(EngineSettings.REMASTER_VFX, 0)
+                    vm.setting(EngineSettings.REMASTER_DESTRUCT, 0)
+                    vm.setting(EngineSettings.REMASTER_BLOOM, 0)
+                    vm.setting(EngineSettings.REMASTER_CAS, 0)
+                } else {
+                    vm.setting(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
+                    vm.setting(EngineSettings.REMASTER_TEX_HD, if (p >= 2) 2 else 1)
+                    vm.setting(EngineSettings.REMASTER_ANISO, if (p >= 2) 16 else 8)
+                    vm.setting(EngineSettings.REMASTER_SHADOWS, 1)
+                    vm.setting(EngineSettings.REMASTER_NIGHT, 1)
+                    vm.setting(EngineSettings.REMASTER_WATER, 1)
+                    vm.setting(EngineSettings.REMASTER_WIND, 1)
+                    vm.setting(EngineSettings.REMASTER_VFX, 1)
+                    vm.setting(EngineSettings.REMASTER_DESTRUCT, 1)
+                    vm.setting(EngineSettings.REMASTER_BLOOM, 1)
+                    vm.setting(EngineSettings.REMASTER_CAS, 1)
+                }
+            }
+            Text(
+                stringResource(R.string.remaster_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.remaster_rec_gpu, recName),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (remPreset != recPreset) {
+                    OutlinedButton(
+                        onClick = { applyRemasterPreset(recPreset) },
+                        modifier = Modifier.gamepadFocusRing(),
+                    ) {
+                        Text(stringResource(R.string.remaster_apply_rec))
+                    }
+                }
+            }
+            Text(stringResource(R.string.remaster_preset_title), style = MaterialTheme.typography.titleSmall)
+            ChipRow(
+                options = listOf(
+                    stringResource(R.string.remaster_preset_classic) to 0,
+                    stringResource(R.string.remaster_preset_leve) to 1,
+                    stringResource(R.string.remaster_preset_ultra) to 2,
+                ),
+                selected = remPreset,
+                exact = true,
+                showCheck = true,
+                onSelect = { applyRemasterPreset(it) },
+            )
+            if (remPreset > 0) {
+                Text(stringResource(R.string.remaster_style_title), style = MaterialTheme.typography.titleSmall)
+                ChipRow(
+                    options = listOf(
+                        stringResource(R.string.remaster_style_orig) to 0,
+                        stringResource(R.string.remaster_style_kakarot) to 1,
+                        stringResource(R.string.remaster_style_sparking) to 2,
+                        stringResource(R.string.remaster_style_manga) to 3,
+                    ),
+                    selected = get(EngineSettings.REMASTER_STYLE, if (remPreset >= 2) 2 else 1).coerceIn(0, 3),
+                    exact = true,
+                    onSelect = { vm.setting(EngineSettings.REMASTER_STYLE, it) },
+                )
+                Text(
+                    stringResource(R.string.remaster_pack_prio),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                var showAdv by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { showAdv = !showAdv },
+                    modifier = Modifier.fillMaxWidth().gamepadFocusRing(),
+                ) {
+                    Text(stringResource(R.string.remaster_adv_show) + if (showAdv) " ▲" else " ▼")
+                }
+                if (showAdv) {
+                    Text(stringResource(R.string.remaster_tex_hd), style = MaterialTheme.typography.titleSmall)
+                    ChipRow(
+                        options = listOf(
+                            stringResource(R.string.off) to 0,
+                            stringResource(R.string.remaster_tex_2x) to 1,
+                            stringResource(R.string.remaster_tex_4x) to 2,
+                        ),
+                        selected = get(EngineSettings.REMASTER_TEX_HD, if (remPreset >= 2) 2 else 1).coerceIn(0, 2),
+                        exact = true,
+                        onSelect = { vm.setting(EngineSettings.REMASTER_TEX_HD, it) },
+                    )
+                    Text(stringResource(R.string.remaster_aniso), style = MaterialTheme.typography.titleSmall)
+                    ChipRow(
+                        options = listOf(stringResource(R.string.off) to 0, "8x" to 8, "16x" to 16),
+                        selected = get(EngineSettings.REMASTER_ANISO, if (remPreset >= 2) 16 else 8),
+                        exact = true,
+                        onSelect = { vm.setting(EngineSettings.REMASTER_ANISO, it) },
+                    )
+                    ToggleRow(stringResource(R.string.remaster_shadows), "", get(EngineSettings.REMASTER_SHADOWS, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_SHADOWS, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_night), "", get(EngineSettings.REMASTER_NIGHT, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_NIGHT, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_water), "", get(EngineSettings.REMASTER_WATER, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_WATER, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_wind), "", get(EngineSettings.REMASTER_WIND, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_WIND, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_vfx), "", get(EngineSettings.REMASTER_VFX, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_VFX, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_destruct), "", get(EngineSettings.REMASTER_DESTRUCT, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_DESTRUCT, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_bloom), "", get(EngineSettings.REMASTER_BLOOM, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_BLOOM, if (it) 1 else 0)
+                    }
+                    ToggleRow(stringResource(R.string.remaster_cas), "", get(EngineSettings.REMASTER_CAS, 1) != 0) {
+                        vm.setting(EngineSettings.REMASTER_CAS, if (it) 1 else 0)
+                    }
+                }
+            }
+        }
+
         SectionCard(stringResource(R.string.zerofg_title), Icons.Rounded.Speed, accent = Dbz.KiBlue) {
             val curFg = get(EngineSettings.ZERO_FG, 0).let { if (it in listOf(0, 2, 3, 4)) it else 0 }
             Text(stringResource(R.string.zerofg_mult_title), style = MaterialTheme.typography.titleSmall)

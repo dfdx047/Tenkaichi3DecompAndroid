@@ -800,4 +800,33 @@
 
     <string name="guide_s7_title">Probar en el Juego en 1 Toque y Exportar</string>
     <string name="guide_s7_body">Pulsa \"Probar en el Juego\" para entrar directo a Entrenamiento con tu Addon (¡sin Press START!) y volver al Estudio desde Pausa. Exporta paquetes .drmod en Paquetes cuando quieras. ¡A jugar!</string>
+
+    <!-- Modo Remaster Completo (Fases 1..5) -->
+    <string name="remaster_title">Modo Remaster Completo</string>
+    <string name="remaster_sub">Texturas HD Anime, Luz Dinámica de Ki, Remaster Nocturno, Agua Viva, Viento en Ráfagas y VFX Evolucionados — 100% visual y seguro en Online (0 desync).</string>
+    <string name="remaster_preset_title">Perfil Remaster</string>
+    <string name="remaster_preset_classic">Clásico PS2</string>
+    <string name="remaster_preset_leve">Remaster Ligero</string>
+    <string name="remaster_preset_ultra">Remaster Ultra</string>
+    <string name="remaster_rec_gpu">Recomendado para tu GPU: %1$s</string>
+    <string name="remaster_apply_rec">Aplicar Recomendado</string>
+    <string name="remaster_style_title">Estilo de Arte</string>
+    <string name="remaster_style_orig">Original PS2</string>
+    <string name="remaster_style_kakarot">Kakarot</string>
+    <string name="remaster_style_sparking">Sparking! ZERO</string>
+    <string name="remaster_style_manga">Manga</string>
+    <string name="remaster_pack_prio">Los Packs de Texturas HD instalados siempre tienen 100% de prioridad sobre el reescalado automático.</string>
+    <string name="remaster_adv_show">Ajustes Individuales del Remaster</string>
+    <string name="remaster_tex_hd">Texturas HD Anime Automáticas</string>
+    <string name="remaster_tex_2x">2x Anime</string>
+    <string name="remaster_tex_4x">4x Ultra</string>
+    <string name="remaster_aniso">Filtrado Anisotrópico</string>
+    <string name="remaster_shadows">Sombras de Contacto y SSAO</string>
+    <string name="remaster_night">Remaster Dedicado de Mapas Nocturnos</string>
+    <string name="remaster_water">Agua Viva (Olas y Reflejos)</string>
+    <string name="remaster_wind">Viento Orgánico en Ráfagas</string>
+    <string name="remaster_vfx">Auras Evolucionadas, Rayos y Haces</string>
+    <string name="remaster_destruct">Explosiones Variadas, Escombros y Cráteres</string>
+    <string name="remaster_bloom">Bloom HDR Emisivo Quirúrgico</string>
+    <string name="remaster_cas">Nitidez Final CAS / SGSR</string>
 </resources>

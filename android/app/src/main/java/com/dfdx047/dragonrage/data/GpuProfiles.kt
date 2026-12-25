@@ -103,6 +103,17 @@ object GpuProfiles {
         return n.contains("mali-g57") || Regex("adreno.*6(0\\d|1\\d)").containsMatchIn(n)
     }
 
+    /** Auto-recommended Complete Remaster preset for the detected GPU:
+     *  2 = Remaster Ultra (Adreno 650+ / Tier 3-4), 1 = Remaster Leve (Mali-G57 MC4 / Tier 1-2), 0 = Classic PS2 (weak chips). */
+    fun recommendedRemasterPreset(gpu: String): Int {
+        val t = tierOf(gpu)
+        if (t >= 3) return 2
+        if (t >= 1) return 1
+        val n = gpu.lowercase()
+        if (n.contains("mali-g57") && maliCores(gpu) !in 1..2) return 1
+        return 0
+    }
+
     enum class Preset { AUTO, ULTRA_LITE, BALANCED, QUALITY, LOW_END_60 }
 
     /** Exact settings bundle applied by a graphics preset (shared by launcher and in-game side menu). */

@@ -801,4 +801,33 @@
 
     <string name="guide_s7_title">Test in Game in 1 Tap &amp; Share</string>
     <string name="guide_s7_body">Tap \"Test in Game\" to jump straight into Training with your Addon fighter or map (skipping Press START!) and return straight back via Pause. Export .drmod packages in Packs anytime. Have fun!</string>
+
+    <!-- Complete Remaster Mode (Fases 1..5) -->
+    <string name="remaster_title">Complete Remaster Mode</string>
+    <string name="remaster_sub">HD Anime Textures, Dynamic Ki Lighting, Night Remaster, Living Water, Gusting Wind &amp; Evolved VFX — 100% visual and online-safe (0 desync).</string>
+    <string name="remaster_preset_title">Remaster Preset</string>
+    <string name="remaster_preset_classic">Classic PS2</string>
+    <string name="remaster_preset_leve">Remaster Light</string>
+    <string name="remaster_preset_ultra">Remaster Ultra</string>
+    <string name="remaster_rec_gpu">Recommended for your GPU: %1$s</string>
+    <string name="remaster_apply_rec">Apply Recommended</string>
+    <string name="remaster_style_title">Art Style</string>
+    <string name="remaster_style_orig">Original PS2</string>
+    <string name="remaster_style_kakarot">Kakarot</string>
+    <string name="remaster_style_sparking">Sparking! ZERO</string>
+    <string name="remaster_style_manga">Manga</string>
+    <string name="remaster_pack_prio">Installed HD Texture Packs always have 100% priority over automatic upscaling.</string>
+    <string name="remaster_adv_show">Individual Remaster Toggles</string>
+    <string name="remaster_tex_hd">Auto Anime HD Textures</string>
+    <string name="remaster_tex_2x">2x Anime</string>
+    <string name="remaster_tex_4x">4x Ultra</string>
+    <string name="remaster_aniso">Anisotropic Filtering</string>
+    <string name="remaster_shadows">Enhanced Contact Shadows &amp; SSAO</string>
+    <string name="remaster_night">Dedicated Night Map Remaster</string>
+    <string name="remaster_water">Living Water (Ripples &amp; Reflections)</string>
+    <string name="remaster_wind">Organic Gusting Wind &amp; Particles</string>
+    <string name="remaster_vfx">Evolved Auras, Lightning Arcs &amp; Beams</string>
+    <string name="remaster_destruct">Varied Explosions, Debris &amp; Craters</string>
+    <string name="remaster_bloom">Surgical Emissive HDR Bloom</string>
+    <string name="remaster_cas">CAS / SGSR Final Sharpening</string>
 </resources>

@@ -130,6 +130,20 @@ class EngineSettings(private val file: File) {
         const val HK_TOUCH = "hk_touch"           // toggle on-screen touch pad visibility
         const val HK_QUIT = "hk_quit"             // double-press to exit to launcher
 
+        // DragonRage Complete Remaster (Fases 1..5, BT3 / BT4 / BTBR, 100% visual & online-safe)
+        const val REMASTER_PRESET = "remaster_preset"     // 0=Classic PS2, 1=Remaster Leve, 2=Remaster Ultra
+        const val REMASTER_STYLE = "remaster_style"       // 0=Original PS2, 1=Kakarot, 2=Sparking! ZERO, 3=Manga
+        const val REMASTER_TEX_HD = "remaster_tex_hd"     // 0=Off, 1=2x Anime, 2=4x Ultra (Texture Packs always win)
+        const val REMASTER_ANISO = "remaster_aniso"       // 0=Off, 8=8x, 16=16x
+        const val REMASTER_SHADOWS = "remaster_shadows"   // 0/1: Soft contact shadows + selective depth SSAO
+        const val REMASTER_NIGHT = "remaster_night"       // 0/1: Dedicated Night Map Remaster + moonlight + emissive
+        const val REMASTER_WATER = "remaster_water"       // 0/1: Living Water ripples, reflection, specular, shore foam
+        const val REMASTER_WIND = "remaster_wind"         // 0/1: Organic intermittent gusting wind & arena particles
+        const val REMASTER_VFX = "remaster_vfx"           // 0/1: Evolved auras, SSJ2/3 arcs, floating pebbles, beam halo
+        const val REMASTER_DESTRUCT = "remaster_destruct" // 0/1: 3-tier varied explosions, debris, dust & crater scorch
+        const val REMASTER_BLOOM = "remaster_bloom"       // 0/1: Surgical emissive-only HDR bloom
+        const val REMASTER_CAS = "remaster_cas"           // 0/1: Contrast-adaptive sharpening / Mali-hardened SGSR
+
         const val GLOW_DEFAULT = 60
         const val SCALE_DEFAULT = 2
         /** The internal resolutions offered, in quarters (0.5x and 0.75x help fillrate-bound entry GPUs). */

@@ -202,14 +202,14 @@ void main() {
                 }
             }
 
-            // 4) Delicate edge speedlines ONLY during massive bursts (strictly screen corners — center 100% clear!)
-            if (totalEnergy > 1.15) {
+            // 4) Delicate edge speedlines ONLY during massive bursts (soft periphery fade — zero banding stripes!)
+            if (totalEnergy > 1.35) {
                 vec2 ec = sUv - vec2(0.5);
                 float eRad = length(ec);
                 float eAng = atan(ec.y, ec.x + 1e-4);
-                float rays = smoothstep(0.78, 0.98, abs(sin(eAng * 32.0 + floor(t * 24.0) * 1.7)));
-                float edgeMask = smoothstep(0.42, 0.68, eRad) * clamp((totalEnergy - 1.15) * 0.75, 0.0, 1.0);
-                c = mix(c, vec3(0.95, 0.98, 1.0), rays * edgeMask * 0.24 * p.r1.z);
+                float rays = smoothstep(0.86, 0.99, abs(sin(eAng * 26.0 + floor(t * 18.0) * 1.7)));
+                float edgeMask = smoothstep(0.48, 0.72, eRad) * clamp((totalEnergy - 1.35) * 0.65, 0.0, 1.0);
+                c = mix(c, vec3(0.95, 0.98, 1.0), rays * edgeMask * 0.12 * p.r1.z);
             }
         }
     }
@@ -233,10 +233,10 @@ void main() {
                                             : vec3(0.62, 0.56, 0.48);
             c = mix(c, dustCol, ringMask * billow * burstDec * 0.28 * (1.0 - isSky * 0.4));
 
-            // Radial flying debris streaks (softened so close-up cinematics stay silky)
-            float streakAng = smoothstep(0.88, 0.99, abs(sin(angB * 19.0 + float(burstTier) * 3.1)));
-            float streakRad = smoothstep(expR * 1.3, expR * 0.75, distB) * smoothstep(expR * 0.35, expR * 0.72, distB);
-            c = mix(c, vec3(0.32, 0.28, 0.24), streakAng * streakRad * burstDec * 0.24);
+            // Subtle radial debris wisps (smooth, zero hard stripes on close-up supers)
+            float streakAng = smoothstep(0.90, 0.995, abs(sin(angB * 15.0 + float(burstTier) * 3.1)));
+            float streakRad = smoothstep(expR * 1.25, expR * 0.80, distB) * smoothstep(expR * 0.45, expR * 0.75, distB);
+            c = mix(c, vec3(0.32, 0.28, 0.24), streakAng * streakRad * burstDec * 0.12);
         }
 
         // Temporary ground crater scorch shadow under heavy Blast 2 / Ultimate impact (strictly on terrain)
