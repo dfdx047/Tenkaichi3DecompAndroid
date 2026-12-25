@@ -57,6 +57,7 @@ typedef struct DrRemasterConfig {
     int destruct;      /* 0/1: GPU debris, dust plumes, ground craters & varied explosion profiles */
     int bloom;         /* 0/1: Surgical emissive-only HDR bloom (never washes sky/HUD) */
     int cas;           /* 0/1: AMD CAS / SGSR final sharpening */
+    int maxpower_storm;/* 1=ON (default), 0=OFF: disables Max Power storm darkening/lightning/thunder */
 } DrRemasterConfig;
 
 typedef struct DrRemasterStats {
@@ -75,6 +76,9 @@ extern float gDrGradeR1[4];
 
 /* Load/refresh config from Port_Setting() (safe to call every frame or on settings change). */
 void Remaster_RefreshConfig(void);
+
+/* Etapa 2: Live check for Max Power Storm effect toggle (1=ON default, 0=OFF; works in Classic & Remaster). */
+int Remaster_MaxPowerStormEnabled(void);
 
 /* Reset per-frame telemetry counters and update wind/time/environment phase (strictly visual). */
 void Remaster_BeginFrame(uint32_t frameNo);

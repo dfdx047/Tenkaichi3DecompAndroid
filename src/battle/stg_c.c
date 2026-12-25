@@ -748,6 +748,7 @@ extern void PortThunder_Load(void);
 extern void PortThunder_Play(int which, float volume, float pan);
 extern void PortThunder_Hold(int held);
 extern void PortThunder_Stop(void);
+extern int Remaster_MaxPowerStormEnabled(void);
 
 #include "port_storm.h"
 #define STORM (*PortStorm_State())
@@ -811,10 +812,14 @@ static void PortStorm_Draw(void) {
     f32 f;
     u64 now;
 
-    if (STORM.on < 0) {
-        STORM.on = Port_Setting("storm", 1) != 0;
-    }
+    STORM.on = Remaster_MaxPowerStormEnabled();
     if (!STORM.on || TagTeam_Active() || TagNet_Enabled()) {
+        if (STORM.level > 0.0f || STORM.flash >= 0 || STORM.thunderIn >= 0) {
+            STORM.level = 0.0f;
+            STORM.flash = -1;
+            STORM.thunderIn = -1;
+            PortThunder_Stop();
+        }
         return;
     }
     now = SDL_GetTicks();

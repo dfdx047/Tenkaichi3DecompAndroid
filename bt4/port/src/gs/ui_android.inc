@@ -253,6 +253,20 @@ static void page_video(PortVideo &v) {
             }
             Remaster_RefreshConfig();
         }
+        {
+            bool mps = gDrRemaster.maxpower_storm != 0;
+            if (aswitch(T("Max Power Storm Effect",
+                          "Tempestade no Ki Máximo (Max Power)",
+                          "Efecto de Tormenta (Ki Máximo)"),
+                        T("Dark sky, lightning and thunder when a fighter enters Max Power (visual only).",
+                          "Escurecimento do céu, raios e trovões ao atingir Max Power (apenas visual).",
+                          "Cielo oscuro, rayos y truenos al activar Ki Máximo (solo visual)."),
+                        &mps)) {
+                save_setting("remaster_maxpower_storm", mps ? 1 : 0);
+                save_setting("storm", mps ? 1 : 0);
+                Remaster_RefreshConfig();
+            }
+        }
         if (gDrRemaster.preset > 0) {
             int st = gDrRemaster.style;
             static const int stVals[] = {0, 1, 2, 3};
@@ -972,6 +986,10 @@ static void nm_snapshot(void) {
     nm_put("dr_orient", Port_Setting("dr_orient", 0));
     nm_put("dr_gpu_preset", Port_Setting("dr_gpu_preset", -1));
     nm_put("glare", Port_Setting("glare", v.glow));
+    nm_put("remaster_preset", gDrRemaster.preset);
+    nm_put("remaster_style", gDrRemaster.style);
+    nm_put("remaster_maxpower_storm", gDrRemaster.maxpower_storm);
+    nm_put("storm", gDrRemaster.maxpower_storm);
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0 || (Port_TagNetwork() && !Port_TagLocalBattle())); /* (as mods.c: the drawer's speed hides) */
     {
@@ -1092,6 +1110,14 @@ static void nm_apply(const char *key, int value) {
         save_setting("zero_fg_profile", p);
     } else if (strcmp(key, "camera_style") == 0) {
         save_setting("camera_style", value != 0 ? 1 : 0);
+    } else if (strncmp(key, "remaster_", 9) == 0 || strcmp(key, "storm") == 0) {
+        save_setting(key, value);
+        if (strcmp(key, "remaster_maxpower_storm") == 0) {
+            save_setting("storm", value ? 1 : 0);
+        } else if (strcmp(key, "storm") == 0) {
+            save_setting("remaster_maxpower_storm", value ? 1 : 0);
+        }
+        Remaster_RefreshConfig();
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "select_classic") == 0 || strcmp(key, "hud_style") == 0 || strcmp(key, "dr_orient") == 0 ||

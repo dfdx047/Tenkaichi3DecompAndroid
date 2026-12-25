@@ -830,4 +830,6 @@
     <string name="remaster_destruct">Varied Explosions, Debris &amp; Craters</string>
     <string name="remaster_bloom">Surgical Emissive HDR Bloom</string>
     <string name="remaster_cas">CAS / SGSR Final Sharpening</string>
+    <string name="remaster_maxpower_storm">Max Power Storm Effect</string>
+    <string name="remaster_maxpower_storm_sub">Dark sky, lightning and thunder when a fighter enters Max Power (visual only; keeps aura &amp; buffs intact).</string>
 </resources>

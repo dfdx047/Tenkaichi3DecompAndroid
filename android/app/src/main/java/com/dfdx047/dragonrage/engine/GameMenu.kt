@@ -364,6 +364,56 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
         }
     }
 
+    CompactGroup(l.t("Complete Remaster", "Modo Remaster Completo", "Modo Remaster Completo")) {
+        val remPreset = v.get(EngineSettings.REMASTER_PRESET, 0).coerceIn(0, 2)
+        CompactChoice(
+            title = l.t("Remaster Preset", "Preset do Remaster", "Perfil Remaster"),
+            subtitle = l.t("100% visual & online-safe (0 desync).", "100% visual e seguro no Online (0 desync).", "100% visual y seguro en Online (0 desync)."),
+            options = listOf(
+                l.t("Classic PS2", "Clássico PS2", "Clásico PS2") to 0,
+                l.t("Light", "Leve", "Ligero") to 1,
+                "Ultra" to 2,
+            ),
+            selected = remPreset,
+        ) { p ->
+            v.set(EngineSettings.REMASTER_PRESET, p)
+            if (p == 0) {
+                v.set(EngineSettings.REMASTER_STYLE, 0)
+            } else {
+                v.set(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
+            }
+        }
+
+        if (remPreset > 0) {
+            CompactDivider()
+            CompactChoice(
+                title = l.t("Art Style", "Estilo de Arte", "Estilo de Arte"),
+                options = listOf(
+                    l.t("Original", "Original", "Original") to 0,
+                    "Kakarot" to 1,
+                    "Sparking! ZERO" to 2,
+                    l.t("Manga", "Mangá", "Manga") to 3,
+                ),
+                selected = v.get(EngineSettings.REMASTER_STYLE, if (remPreset >= 2) 2 else 1).coerceIn(0, 3),
+            ) { v.set(EngineSettings.REMASTER_STYLE, it) }
+        }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Max Power Storm Effect", "Tempestade no Ki Máximo (Max Power)", "Efecto de Tormenta (Ki Máximo)"),
+            subtitle = l.t(
+                "Dark sky, lightning & thunder in Max Power (visual only).",
+                "Escurecimento do céu, raios e trovões no Max Power (apenas visual).",
+                "Cielo oscuro, rayos y truenos en Ki Máximo (solo visual).",
+            ),
+            checked = v.get(EngineSettings.REMASTER_MAXPOWER_STORM, v.get(EngineSettings.STORM, 1)) != 0,
+        ) { enabled ->
+            val on = if (enabled) 1 else 0
+            v.set(EngineSettings.REMASTER_MAXPOWER_STORM, on)
+            v.set(EngineSettings.STORM, on)
+        }
+    }
+
     CompactGroup(l.t("Picture", "Imagem", "Imagen")) {
         CompactChoice(
             title = l.t("Resolution", "Resolução", "Resolución"),

@@ -829,4 +829,6 @@
     <string name="remaster_destruct">Explosões Variadas, Detritos e Crateras</string>
     <string name="remaster_bloom">Bloom HDR Emissivo Cirúrgico</string>
     <string name="remaster_cas">Nitidez Final CAS / SGSR</string>
+    <string name="remaster_maxpower_storm">Tempestade no Ki Máximo (Max Power)</string>
+    <string name="remaster_maxpower_storm_sub">Escurecimento do céu, raios e trovões ao atingir Max Power (apenas visual; mantém aura e buffs intactos).</string>
 </resources>

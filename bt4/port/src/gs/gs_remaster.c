@@ -82,8 +82,19 @@ void Remaster_RefreshConfig(void) {
         v = Port_Setting("remaster_bloom", -1);          if (v >= 0) gDrRemaster.bloom = v ? 1 : 0;
         v = Port_Setting("remaster_cas", -1);            if (v >= 0) gDrRemaster.cas = v ? 1 : 0;
     }
+    /* Etapa 2: Dedicated Max Power Storm toggle works in ALL presets (Classic, Leve, Ultra). Default = 1 (ON). */
+    {
+        int mp = Port_Setting("remaster_maxpower_storm", -1);
+        if (mp < 0) mp = Port_Setting("storm", 1);
+        gDrRemaster.maxpower_storm = mp ? 1 : 0;
+    }
     gDrRemasterStats.anisoActive = (uint32_t)(gDrRemaster.aniso > 1 ? gDrRemaster.aniso : 1);
     sInited = 1;
+}
+
+int Remaster_MaxPowerStormEnabled(void) {
+    if (!sInited) Remaster_RefreshConfig();
+    return gDrRemaster.maxpower_storm ? 1 : 0;
 }
 
 void Remaster_BeginFrame(uint32_t frameNo) {
@@ -486,8 +497,8 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
     r1[0] = timeSec;
     /* Surgical Emissive-Only HDR Bloom anchored strictly to native scene luminance */
     r1[1] = gDrRemaster.bloom ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 0.85f : 0.55f) : 0.0f;
-    /* Sky storm dimming allow flag (wired to Max Power storm toggle in Etapa 2; default 1.0) */
-    r1[2] = 1.0f;
+    /* Etapa 2: Sky storm dimming allow flag wired to Max Power storm toggle */
+    r1[2] = gDrRemaster.maxpower_storm ? 1.0f : 0.0f;
     {
         uint32_t wBits = (env & 0xFFu) |
                          ((uint32_t)(gDrRemaster.preset & 3) << 8) |

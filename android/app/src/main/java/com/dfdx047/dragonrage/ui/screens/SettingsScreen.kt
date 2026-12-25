@@ -276,6 +276,14 @@ fun GraphicsScreen(vm: AppViewModel) {
                 showCheck = true,
                 onSelect = { applyRemasterPreset(it) },
             )
+            ToggleRow(
+                stringResource(R.string.remaster_maxpower_storm),
+                stringResource(R.string.remaster_maxpower_storm_sub),
+                get(EngineSettings.REMASTER_MAXPOWER_STORM, get(EngineSettings.STORM, 1)) != 0,
+            ) { enabled ->
+                vm.setting(EngineSettings.REMASTER_MAXPOWER_STORM, if (enabled) 1 else 0)
+                vm.setting(EngineSettings.STORM, if (enabled) 1 else 0)
+            }
             if (remPreset > 0) {
                 Text(stringResource(R.string.remaster_style_title), style = MaterialTheme.typography.titleSmall)
                 ChipRow(

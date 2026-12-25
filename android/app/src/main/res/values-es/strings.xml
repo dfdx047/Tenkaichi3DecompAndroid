@@ -829,4 +829,6 @@
     <string name="remaster_destruct">Explosiones Variadas, Escombros y Cráteres</string>
     <string name="remaster_bloom">Bloom HDR Emisivo Quirúrgico</string>
     <string name="remaster_cas">Nitidez Final CAS / SGSR</string>
+    <string name="remaster_maxpower_storm">Efecto de Tormenta (Ki Máximo)</string>
+    <string name="remaster_maxpower_storm_sub">Cielo oscuro, rayos y truenos al activar Ki Máximo (solo visual; mantiene aura y mejoras intactas).</string>
 </resources>
