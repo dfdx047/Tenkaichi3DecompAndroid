@@ -58,7 +58,6 @@ typedef struct DrRemasterConfig {
     int bloom;         /* 0/1: Surgical emissive-only HDR bloom (never washes sky/HUD) */
     int cas;           /* 0/1: AMD CAS / SGSR final sharpening */
     int maxpower_storm;/* 1=ON (default), 0=OFF: disables Max Power storm darkening/lightning/thunder */
-    int grass;         /* 0=Off, 1=Light (3x 3D shells + wind), 2=High (4x 3D shells + wind) */
     int skybox;        /* 0/1: Real Skybox Remaster (debanding, horizon haze, 3D cloud drift, sun/moon/stars) */
 } DrRemasterConfig;
 
@@ -82,11 +81,18 @@ void Remaster_RefreshConfig(void);
 /* Etapa 2: Live check for Max Power Storm effect toggle (1=ON default, 0=OFF; works in Classic & Remaster). */
 int Remaster_MaxPowerStormEnabled(void);
 
-/* Etapa 3: Genuine 3D Grass Shell Texturing & Organic Wind helpers (ZERO 2D drawing). */
-int Remaster_IsGrassTex(float r, float g, float b);
-int Remaster_IsFoliageTex(float r, float g, float b);
-void Remaster_GrassParams(float color0[4], float color1[4], float kiSurge);
-void Remaster_FoliageSway(float light2[4], float kiSurge);
+/* Notify Remaster of the active arena stage ID (for auto-disabling wind in Outer Space / Time Chamber). */
+void Remaster_SetStageId(int stageId);
+
+/* Etapa 2 (Breeze): Build 6..8 independent 3D world-space curved white anime wind ribbons in 1 draw call.
+ * 100% independent of map geometry (never alters or touches any stage mesh); works in Vulkan & OpenGL ES 3.2.
+ * Auto-disables in Outer Space, Hyperbolic Time Chamber, and closed indoor arenas via sky dome telemetry.
+ * Returns number of indices emitted (0 when disabled, calm, or closed/space stage). */
+uint32_t Remaster_BuildWindBreeze(const float screenMtx[16], float groundY,
+                                  int skyCount, float skyR, float skyG, float skyB,
+                                  float *outVerts, uint32_t maxVerts,
+                                  uint32_t *outIdx, uint32_t baseVert, uint32_t maxIdx,
+                                  uint32_t *outVertCount);
 
 /* Reset per-frame telemetry counters and update wind/time/environment phase (strictly visual). */
 void Remaster_BeginFrame(uint32_t frameNo);

@@ -825,16 +825,14 @@
     <string name="remaster_shadows">Enhanced Contact Shadows &amp; SSAO</string>
     <string name="remaster_night">Dedicated Night Map Remaster</string>
     <string name="remaster_water">Living Water (Ripples &amp; Reflections)</string>
-    <string name="remaster_wind">Organic Gusting Wind &amp; Particles</string>
+    <string name="remaster_wind">Wind Breeze Effect</string>
+    <string name="remaster_wind_sub">Soft 3D anime white wind ribbons gliding organically over open arenas (auto-off in space/indoors).</string>
     <string name="remaster_vfx">Evolved Auras, Lightning Arcs &amp; Beams</string>
     <string name="remaster_destruct">Varied Explosions, Debris &amp; Craters</string>
     <string name="remaster_bloom">Surgical Emissive HDR Bloom</string>
     <string name="remaster_cas">CAS / SGSR Final Sharpening</string>
     <string name="remaster_maxpower_storm">Max Power Storm Effect</string>
     <string name="remaster_maxpower_storm_sub">Dark sky, lightning and thunder when a fighter enters Max Power (visual only; keeps aura &amp; buffs intact).</string>
-    <string name="remaster_grass_title">3D Grass &amp; Organic Wind</string>
-    <string name="remaster_grass_leve">Light (3x Relief + Wind)</string>
-    <string name="remaster_grass_alto">High (4x 3D Grass + Wind)</string>
     <string name="remaster_skybox">Remastered Skybox</string>
     <string name="remaster_skybox_sub">Sky debanding, atmospheric horizon haze, soft drifting clouds, sun halo, moonlight &amp; starfield.</string>
 </resources>

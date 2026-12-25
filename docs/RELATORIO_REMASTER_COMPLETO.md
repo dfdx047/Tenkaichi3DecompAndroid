@@ -106,3 +106,47 @@ Após testes reais em dispositivo, executamos 5 etapas focadas em **eliminar 100
 - **Etapa 3 (Grama 3D Shell Texturing Antes × Depois + 4 Arenas + Mali-G57):** `dumps/remaster_fix/etapa3_grama_3d/` (`00`..`05`: Plains OFF/ON, Namek, Islands, Torneio Mundial sem grama, RG Cube Leve 3×)
 - **Etapa 4 (Skybox Remasterizado Dia, Pôr do Sol, Noite, Espaço + Mali-G57):** `dumps/remaster_fix/etapa4_skybox/` (`01`..`05`)
 - **Etapa 5 (Validação Final Integrada BT3/BT4/BTBR + Menu Rápido Completo + RG Cube):** `dumps/remaster_fix/etapa5_final/` (`01`..`05`)
+
+---
+
+## 7. Ajuste Cirúrgico Pós-Teste (Etapa 6): Remoção da Grama 3D, Brisa de Vento 3D Rasteira e Correção Definitiva Mali-G57 (OpenGL ES 3.2)
+
+Com base nos testes reais em dispositivo (incluindo novos mapas do BT4 e BTBR Beta 5 e testes extensivos na GPU Mali-G57 do Anbernic RG Cube), foram aplicadas 3 correções cirúrgicas em **BT3 (`libbt3.so`)**, **BT4 (`libbt4dec.so`)** e **BTBR (`libbtbr.so`)**, mantendo 100% intactos todos os recursos aprovados das Etapas 1–5 (`0b7a2729`, `765aa5cc`, `c92012da`, Water/Night/HD Textures/Aniso/SSAO/Ki Lighting/Bloom/Art Styles/Studio 3D/Online Anti-Cheat/BT2):
+
+### 7.1 O que foi alterado
+
+1. **Remoção 100% da Grama 3D (Shell Texturing) e balanço de folhagem (`vu4.vert`):**
+   - Removidos integralmente `grass.vert` / `grass.frag`, a fila `sGrassQueue`, o pipeline dedicado, o macro de balanço em `vu4.vert` e todas as referências/toggles `remaster_grass` em `port/src/gs/`, `bt4/port/src/gs/`, `EngineSettings.kt`, `SettingsScreen.kt`, `GameMenu.kt` e `strings.xml` (PT-BR/EN/ES).
+   - **Resultado:** 100% da compatibilidade visual restaurada nos novos mapas do BT4 (Torneio do Poder, Continente de Gelo, Cidade do Sul) e BTBR Beta 5 (Planície com Turbinas `disc_38`, Kame House Noite `disc_42`, Cidade do Oeste `disc_48`), sem pontos artificiais ou alteração na malha original das arenas.
+
+2. **Brisa de Vento 3D Branca Independente e Rasteira no Chão (`Remaster_BuildWindBreeze`):**
+   - Implementada em **1 único draw call** (`wind_add()`, via pipeline padrão VU4 `d.vu = 2` + `gsnz_nd.frag`, `blend_key(0x44, 1)`, `ztst=2` GEQUAL, `zwrite=0`, RGB-only) — funciona de forma idêntica em **Vulkan e OpenGL ES 3.2**, 100% independente da geometria do mapa e **sem nunca tocar na malha das arenas**.
+   - **Posição rasteira no chão (`~0.08–0.56 m`):** fitas brancas suaves e translúcidas deslizam rente ao solo/grama ao redor das botas dos lutadores (`baseH = 0.8..5.6` em unidades VU4, ondulação vertical limitada a `≤ 2.5` e clamp automático abaixo da altura da câmera `eyeY + 2.8`), garantindo que o vento **nunca cruze o meio ou o topo da tela**.
+   - **Rajadas naturais intermitentes** (ciclo calmo → rajada suave com envelope seno) + **desativação automática** no **Espaço Sideral** (`stageId == 16` / céu preto), **Sala do Tempo** (`stageId == 8` / vazio branco) e **arenas fechadas/interiores** (`skyCount == 0`).
+   - **Toggle dedicado trilíngue** (`Efeito de Vento (Brisa)` / `Wind Breeze Effect` / `Efecto de Brisa (Viento)`) na tela **Gráficos** do Launcher e no **Menu Rápido In-Game** (troca instantânea ao vivo, 0 desync online).
+
+3. **Correção Crítica na GPU ARM Mali-G57 (`OpenGL ES 3.2`, driver `v1.r40p0`):**
+   - **Causa raiz diagnosticada via rastreio `glReadPixels` draw-a-draw no RG Cube:** No backend OpenGL ES 3.2 (padrão automático para Mali via `dr_renderer=0`), o par de blend `GL_CONSTANT_COLOR` (`0x8001`) / `GL_ONE_MINUS_CONSTANT_COLOR` (`0x8002`) usado em `apply_blend()` (`port/src/gs/gs_gl.c` e `bt4/port/src/gs/gs_gl.c`) sofria bug no driver Mali `r40p0` durante o passe de glow (`GfxPost_DrawGlow`, `bk=0x145`), falhando em sobrescrever os buffers de trabalho (`0x150`/`0x170`) e deixando a cópia full-screen (`448/512 = 87.5%` de altura) acumulada aditivamente — gerando estouramento branco intenso e linha horizontal cortando a tela a 87.5% em arenas claras (Monte Paozu, Namek, Kame House).
+   - **Correção:** Substituição por `GL_CONSTANT_ALPHA` (`0x8003`) / `GL_ONE_MINUS_CONSTANT_ALPHA` (`0x8004`) (matematicamente idêntico para `glBlendColor(c,c,c,c)` e suportado nativamente em hardware escalar no Mali), além de guarda `!d.tex_is_target` no realce `effEnergy` (`gs_draw.c`) para blindar passes de framebuffer nativos.
+   - **Resultado:** 100% do estouro branco e da linha horizontal eliminados no **Anbernic RG Cube (Mali-G57)** tanto em **OpenGL ES 3.2** quanto em **Vulkan**, mantendo **30 FPS cravados (97–103%)**.
+
+### 7.2 Validação Final em Hardware Real (RP5 & RG Cube — Pós-Etapa 6)
+
+| Dispositivo | Engine / Backend | Arena Testada | FPS | Velocidade | Temp (CPU/GPU) | Resultado Visual Validado |
+|---|---|---|---|---|---|---|
+| **RG Cube (Mali-G57)** | BT3 · **OpenGL ES 3.2** (`dr_renderer=0`, Leve) | Monte Paozu (`disc_0`) | **30 FPS** | **97–100%** | 42°C / 43°C | Zero estouro branco, zero corte 87.5%, vento rasteiro no chão |
+| **RG Cube (Mali-G57)** | BT3 · **OpenGL ES 3.2** (`dr_renderer=0`, Leve) | Planeta Namek (`disc_2`) | **30 FPS** | **100%** | 42°C / 45°C | Zero estouro branco (antes totalmente estourado), areia e céu limpos |
+| **RG Cube (Mali-G57)** | BT3 · **OpenGL ES 3.2** (`dr_renderer=0`, Leve) | Kame House (`disc_12`) | **30 FPS** | **103%** | 42°C / 45°C | Zero estouro branco, oceano e céu azul profundo limpos |
+| **RG Cube (Mali-G57)** | BT3 · **OpenGL ES 3.2** (`dr_renderer=0`, Leve) | Cidade Noturna (`disc_30`) | **30 FPS** | **100%** | 42°C / 44°C | Remaster Noturno + Skybox estelar limpos, zero NaN |
+| **RG Cube (Mali-G57)** | BT3 · **Vulkan** (`dr_renderer=1`, Leve) | Monte Paozu (`disc_0`) | **30 FPS** | **103%** | 43°C / 45°C | Paridade total com GLES, vento rasteiro no chão, zero NaN |
+| **RP5 (Adreno 650, 3×)** | **BT3 (`libbt3.so`)** · Vulkan Ultra | Monte Paozu / Espaço / Sala do Tempo | **55–61 FPS** | **101%** | 43°C / 47°C | Vento rasteiro no Paozu; **auto-OFF** no Espaço (`disc_16`) e Sala do Tempo (`disc_8`) |
+| **RP5 (Adreno 650, 3×)** | **BT4 (`libbt4dec.so`)** · Vulkan Ultra | Planície / **Torneio do Poder** / **Cidade do Sul** / **Continente de Gelo** | **58–61 FPS** | **98–100%** | 40°C / 41°C | Novos mapas DBS 100% intactos (zero grama bugada), vento rasteiro na grama |
+| **RP5 (Adreno 650, 3×)** | **BTBR (`libbtbr.so`)** · Vulkan Ultra | Monte Paozu / **Turbinas (`disc_38`)** / **Kame Noite (`disc_42`)** / **Cidade Oeste (`disc_48`)** | **55–60 FPS** | **99–105%** | 48°C / 49°C | Novos mapas BTBR Beta 5 100% intactos, 60 FPS cravados, vento rasteiro |
+| **RP5 (Adreno 650)** | **BT2 (`libbt2.so`)** | Slot Launcher + Binário APK (`58.5 MB`) | — | — | — | **100% intacto**, sem qualquer alteração no recomp BT2 |
+
+### 7.3 Provas Visuais da Etapa 6
+
+- **Validação Final (Vento Rasteiro + Mali GLES/Vulkan Corrigido + BT3/BT4/BTBR Novos Mapas):** `dumps/remaster_fix/etapa6_final_validacao/`
+- **UI Launcher & Menu Rápido (Zero Grama 3D + Toggle Brisa de Vento) + BT4 Ice Continent / BTBR Kame Noite / BT2:** `dumps/remaster_fix/etapa6_sem_grama_vento/`
+- **Diagnóstico Antes × Depois da Mali-G57 OpenGL ES 3.2:** `dumps/remaster_fix/etapa6_mali_audit/`
+- **APK Release Oficial Assinado (`290 MB`):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)

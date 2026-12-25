@@ -281,6 +281,10 @@ unsigned int PortStages_StudioLighting(int stageId) {
 int PortStages_FindBySlug(const char *slug) {
     int i;
     if (slug == NULL || slug[0] == '\0') return -1;
+    if (strncmp(slug, "disc_", 5) == 0) {
+        int id = atoi(slug + 5);
+        if (id >= 0 && id < PORT_STAGE_FIRST) return id;
+    }
     PortStages_Init();
     for (i = 0; i < gPortExtraStageCount; i++) {
         if (sStudioMeta[i].slug[0] != '\0' && strcmp(sStudioMeta[i].slug, slug) == 0) {
@@ -344,8 +348,10 @@ int Port_StageBufSize(void) {
 /* A stage file about to be read: 0 if it does not fit the buffer (the caller says so and stops; reading it
    would overrun the buffer and corrupt the game's heap, which showed as a crash seconds later). */
 int Port_StageFits(const char *rel, long size) {
+    extern void Remaster_SetStageId(int stageId);
     int index = -1;
     if (strncmp(rel, "pzs4us3/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1 && index >= PORT_STAGE_FILE_INDEX) {
+        Remaster_SetStageId(100);
         return size <= Port_StageBufSize(); /* an added stage */
     }
     if (strncmp(rel, "pzs3us1/", 8) != 0 || sscanf(rel + 8, "%d", &index) != 1) {
@@ -353,6 +359,7 @@ int Port_StageFits(const char *rel, long size) {
     }
     /* the disc's stage models: 368..402 for one screen, 407..441 split (a file in mods/ may stand in for one) */
     if ((index >= 368 && index <= 402) || (index >= 407 && index <= 441)) {
+        Remaster_SetStageId(index <= 402 ? (index - 368) : (index - 407));
         return size <= Port_StageBufSize();
     }
     return 1;
@@ -362,7 +369,14 @@ int Port_StageFits(const char *rel, long size) {
    session can then be played on any stage, an added one too: 0x24 is the first). -1 without it. */
 int Port_TestStage(void) {
     const char *e = getenv("BT3_TEST_STAGE");
-    return e != NULL ? (int)strtol(e, NULL, 0) : -1;
+    const char *st = getenv("BT3_STUDIO_STAGE");
+    if (e != NULL && e[0] != '\0') {
+        return (int)strtol(e, NULL, 0);
+    }
+    if (st != NULL && st[0] != '\0') {
+        return PortStages_FindBySlug(st);
+    }
+    return -1;
 }
 
 /* BT3_TEST_SCREEN=<mode>: the same for the screen mode (0 one screen, 1 split): a two-player recording then

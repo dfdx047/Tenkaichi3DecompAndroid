@@ -17,6 +17,11 @@ static uint32_t sLastRefreshFrame = 0xFFFFFFFFu;
 static float sWindTimeSec = 0.0f;
 static float sWindGust = 0.0f;
 static float sWindDirX = 1.0f;
+static int   sCurrentStageId = -1;
+
+void Remaster_SetStageId(int stageId) {
+    sCurrentStageId = stageId;
+}
 static float sBurstX = 256.0f;
 static float sBurstY = 224.0f;
 static float sBurstDecay = 0.0f;
@@ -36,7 +41,6 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 0;
         c->bloom = 0;
         c->cas = 0;
-        c->grass = 0;
         c->skybox = 0;
     } else if (preset == DR_REMASTER_LEVE) {
         c->style = DR_STYLE_KAKAROT;
@@ -50,7 +54,6 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 1;
         c->bloom = 1;
         c->cas = 1;
-        c->grass = 1; /* 3x 3D Shell Texturing + Organic Wind (safe for Mali-G57 30 FPS) */
         c->skybox = 1;
     } else {
         c->style = DR_STYLE_SPARKING;
@@ -64,7 +67,6 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 1;
         c->bloom = 1;
         c->cas = 1;
-        c->grass = 2; /* 4x 3D Shell Texturing + Organic Wind (Adreno 650+ 60 FPS) */
         c->skybox = 1;
     }
 }
@@ -87,7 +89,6 @@ void Remaster_RefreshConfig(void) {
         v = Port_Setting("remaster_destruct", -1);       if (v >= 0) gDrRemaster.destruct = v ? 1 : 0;
         v = Port_Setting("remaster_bloom", -1);          if (v >= 0) gDrRemaster.bloom = v ? 1 : 0;
         v = Port_Setting("remaster_cas", -1);            if (v >= 0) gDrRemaster.cas = v ? 1 : 0;
-        v = Port_Setting("remaster_grass", -1);          if (v >= 0 && v <= 2) gDrRemaster.grass = v;
         v = Port_Setting("remaster_skybox", -1);         if (v >= 0) gDrRemaster.skybox = v ? 1 : 0;
     }
     /* Etapa 2: Dedicated Max Power Storm toggle works in ALL presets (Classic, Leve, Ultra). Default = 1 (ON). */
@@ -105,50 +106,240 @@ int Remaster_MaxPowerStormEnabled(void) {
     return gDrRemaster.maxpower_storm ? 1 : 0;
 }
 
-/* Etapa 3: Chromatic texture classifier for genuine 3D grass terrain (Plains/Islands/Kami green + Namek blue-teal).
- * Strictly rejects gray/beige stone & concrete (World Tournament), dirt/sand/rock (Wasteland), and snow (Glacier). */
-int Remaster_IsGrassTex(float r, float g, float b) {
-    /* Natural Earth green grass (Plains, Islands, Mount Paozu, Kami's Lookout, Cell Games) */
-    if (g > r + 0.036f && g > b + 0.045f && g > 0.12f && r < 0.70f) {
-        return 1;
+/* Invert column-major 4x4 matrix; returns 1 on success, 0 if singular. */
+static int dr_mat4_inv(const float m[16], float inv[16]) {
+    float t[16], det;
+    int i;
+    t[0]  =  m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+    t[4]  = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+    t[8]  =  m[4]*m[9]*m[15]  - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+    t[12] = -m[4]*m[9]*m[14]  + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+    t[1]  = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+    t[5]  =  m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+    t[9]  = -m[0]*m[9]*m[15]  + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+    t[13] =  m[0]*m[9]*m[14]  - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+    t[2]  =  m[1]*m[6]*m[15]  - m[1]*m[7]*m[14]  - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7]  - m[13]*m[3]*m[6];
+    t[6]  = -m[0]*m[6]*m[15]  + m[0]*m[7]*m[14]  + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7]  + m[12]*m[3]*m[6];
+    t[10] =  m[0]*m[5]*m[15]  - m[0]*m[7]*m[13]  - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7]  - m[12]*m[3]*m[5];
+    t[14] = -m[0]*m[5]*m[14]  + m[0]*m[6]*m[13]  + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6]  + m[12]*m[2]*m[5];
+    t[3]  = -m[1]*m[6]*m[11]  + m[1]*m[7]*m[10]  + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7]   + m[9]*m[3]*m[6];
+    t[7]  =  m[0]*m[6]*m[11]  - m[0]*m[7]*m[10]  - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7]   - m[8]*m[3]*m[6];
+    t[11] = -m[0]*m[5]*m[11]  + m[0]*m[7]*m[9]   + m[4]*m[1]*m[11] - m[4]*m[3]*m[9]  - m[8]*m[1]*m[7]   + m[8]*m[3]*m[5];
+    t[15] =  m[0]*m[5]*m[10]  - m[0]*m[6]*m[9]   - m[4]*m[1]*m[10] + m[4]*m[2]*m[9]  + m[8]*m[1]*m[6]   - m[8]*m[2]*m[5];
+    det = m[0]*t[0] + m[1]*t[4] + m[2]*t[8] + m[3]*t[12];
+    if (fabsf(det) < 1e-12f) return 0;
+    det = 1.0f / det;
+    for (i = 0; i < 16; i++) inv[i] = t[i] * det;
+    return 1;
+}
+
+static float dr_smoothstep(float e0, float e1, float x) {
+    float t = (x - e0) / (e1 - e0);
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    return t * t * (3.0f - 2.0f * t);
+}
+
+/* Etapa 2 (Breeze): Independent 3D world-space white anime wind ribbons in 1 draw call (Vulkan & GLES 3.2).
+ * NEVER touches or modifies any stage geometry; auto-disables in Outer Space, Hyperbolic Time Chamber, and indoors. */
+uint32_t Remaster_BuildWindBreeze(const float screenMtx[16], float groundY,
+                                  int skyCount, float skyR, float skyG, float skyB,
+                                  float *outVerts, uint32_t maxVerts,
+                                  uint32_t *outIdx, uint32_t baseVert, uint32_t maxIdx,
+                                  uint32_t *outVertCount) {
+    enum { DR_WIND_RIBBONS = 8, DR_WIND_SEGS = 14, DR_WIND_PTS = DR_WIND_SEGS + 1 };
+    float inv[16];
+    float eyeX, eyeY, eyeZ, eyeW;
+    float fwdX, fwdY, fwdZ, fwdLen;
+    float zoneX, zoneZ, cellX, cellZ;
+    float windAngle, dirX, dirZ, perpX, perpZ;
+    float gustEnv, cycle;
+    float colR, colG, colB;
+    uint32_t vCount = 0, iCount = 0;
+    int r;
+
+    if (outVertCount) *outVertCount = 0;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !gDrRemaster.wind) {
+        return 0;
     }
-    /* Planet Namek signature blue-teal grass (strictly vivid blue-teal, NEVER pale sky/cloud ceilings!) */
-    if (g > 0.24f && b > 0.32f && r < 0.26f && (g + b) * 0.5f > r + 0.18f) {
-        return 1;
+    /* Explicit guard for Hyperbolic Time Chamber (8) & Outer Space (16), even with Texture Packs. */
+    if (sCurrentStageId == 8 || sCurrentStageId == 16) {
+        return 0;
     }
-    return 0;
-}
+    /* Auto-disable in closed indoor arenas (no sky dome), Outer Space (black sky), or Time Chamber (white void). */
+    if (skyCount <= 0) {
+        return 0;
+    }
+    {
+        float invS = 1.0f / (float)skyCount;
+        float sr = skyR * invS, sg = skyG * invS, sb = skyB * invS;
+        float sMax = fmaxf(sr, fmaxf(sg, sb));
+        float sMin = fminf(sr, fminf(sg, sb));
+        if (sMax < 0.14f || sMin > 0.82f) {
+            return 0;
+        }
+        /* Pure translucent anime white, softly harmonized to Sunset (warm ivory) or Night (silver-blue). */
+        if (sMax < 0.34f) {
+            colR = 214.0f; colG = 230.0f; colB = 255.0f;
+        } else if (sr > sb + 0.10f) {
+            colR = 255.0f; colG = 246.0f; colB = 232.0f;
+        } else {
+            colR = 252.0f; colG = 254.0f; colB = 255.0f;
+        }
+    }
 
-int Remaster_IsFoliageTex(float r, float g, float b) {
-    return (g > r + 0.045f && g > b + 0.035f && g > 0.10f && r < 0.65f) ? 1 : 0;
-}
+    /* Natural intermittent breeze cycle (~3.2s calm breather, ~8.8s smooth rolling anime wind wave). */
+    cycle = fmodf(sWindTimeSec + 2.5f, 12.0f);
+    if (cycle < 3.2f) {
+        return 0;
+    }
+    {
+        float u = (cycle - 3.2f) / 8.8f; /* 0..1 */
+        float env = sinf(u * 3.14159265f);
+        gustEnv = dr_smoothstep(0.0f, 0.22f, u) * dr_smoothstep(1.0f, 0.78f, u) * (0.76f + 0.24f * env);
+    }
+    if (gustEnv < 0.03f) {
+        return 0;
+    }
 
-void Remaster_GrassParams(float color0[4], float color1[4], float kiSurge) {
-    int mode = gDrRemaster.grass;
-    float layers = (mode >= 2) ? 4.0f : 3.0f;
-    /* Verified live VU4 stage scale on RP5: 10.0 stage units = 1.0 meter -> 24..32 cm ankle-high anime grass! */
-    float bladeH = (mode >= 2) ? 3.2f : 2.4f;
-    float maxDist = (mode >= 2) ? 460.0f : 340.0f;
-    float baseBreeze = gDrRemaster.wind ? (0.30f + 0.70f * sWindGust) : 0.16f;
-    float ang = sWindTimeSec * 0.11f;
-    if (kiSurge < 0.0f) kiSurge = 0.0f;
-    if (kiSurge > 1.0f) kiSurge = 1.0f;
-    color0[0] = layers;
-    color0[1] = bladeH;
-    color0[2] = sWindTimeSec;
-    color0[3] = baseBreeze;
-    color1[0] = cosf(ang);
-    color1[1] = sinf(ang);
-    color1[2] = kiSurge;
-    color1[3] = maxDist;
-}
+    if (!dr_mat4_inv(screenMtx, inv)) {
+        return 0;
+    }
+    /* Exact 3D world camera eye = inv(M) * (0, 0, 1, 0) in projective geometry! */
+    eyeW = inv[11];
+    if (fabsf(eyeW) < 1e-8f) {
+        return 0;
+    }
+    eyeX = inv[8]  / eyeW;
+    eyeY = inv[9]  / eyeW;
+    eyeZ = inv[10] / eyeW;
 
-void Remaster_FoliageSway(float light2[4], float kiSurge) {
-    float amp = (gDrRemaster.wind ? (5.5f + 9.0f * sWindGust) : 2.5f) + kiSurge * 10.0f;
-    light2[0] = amp;
-    light2[1] = sWindTimeSec;
-    light2[2] = 0.0f;
-    light2[3] = 0.0f;
+    /* Exact 3D world camera forward direction = row 3 of Projection*View matrix */
+    fwdX = screenMtx[3]; fwdY = screenMtx[7]; fwdZ = screenMtx[11];
+    fwdLen = sqrtf(fwdX * fwdX + fwdY * fwdY + fwdZ * fwdZ);
+    if (fwdLen < 1e-6f) {
+        return 0;
+    }
+    fwdX /= fwdLen; fwdY /= fwdLen; fwdZ /= fwdLen;
+
+    /* Combat zone center ~9.5 meters ahead of camera, snapped to a slow world grid so ribbons stay world-locked! */
+    zoneX = eyeX + fwdX * 95.0f;
+    zoneZ = eyeZ + fwdZ * 95.0f;
+    cellX = floorf(zoneX / 180.0f + 0.5f) * 180.0f;
+    cellZ = floorf(zoneZ / 180.0f + 0.5f) * 180.0f;
+
+    /* Gently drifting breeze direction in world XZ */
+    windAngle = 0.42f + 0.28f * sinf(sWindTimeSec * 0.07f);
+    dirX = cosf(windAngle);
+    dirZ = sinf(windAngle);
+    perpX = -dirZ;
+    perpZ = dirX;
+
+    for (r = 0; r < DR_WIND_RIBBONS; r++) {
+        float seed = (float)r * 1.6180339f;
+        float period = 3.4f + fmodf(seed * 1.73f, 1.5f);
+        float phase = fmodf(sWindTimeSec + seed * 3.1f, period);
+        float life = phase / period; /* 0..1 */
+        float rFade = dr_smoothstep(0.0f, 0.20f, life) * dr_smoothstep(1.0f, 0.74f, life) * gustEnv;
+        float baseSpan, baseLat, baseH, ribLen, baseHW, peakAlpha, curveAmp, swirlDir;
+        float spX[DR_WIND_PTS], spY[DR_WIND_PTS], spZ[DR_WIND_PTS];
+        uint32_t ribBaseV;
+        int k;
+
+        if (rFade < 0.04f) continue;
+        if (vCount + DR_WIND_PTS * 3u > maxVerts || iCount + DR_WIND_SEGS * 12u > maxIdx) break;
+
+        /* Low ground-skimming positions (rasteiro no chao: ~0.08m..0.56m above ground, NEVER floating in mid-screen!) */
+        baseLat = (fmodf(seed * 4.37f, 1.0f) - 0.5f) * 170.0f;
+        baseSpan = -110.0f + life * 220.0f + (fmodf(seed * 2.91f, 1.0f) - 0.5f) * 35.0f;
+        baseH = 0.8f + fmodf(seed * 5.13f, 1.0f) * 4.8f;
+        ribLen = 68.0f + fmodf(seed * 3.71f, 1.0f) * 42.0f;
+        baseHW = 1.10f + fmodf(seed * 2.27f, 1.0f) * 0.70f; /* ~11..18 cm slender silky anime breeze */
+        /* Soft translucent anime white alpha in PS2 0..128 units */
+        peakAlpha = (42.0f + fmodf(seed * 6.17f, 1.0f) * 16.0f) * rFade;
+        curveAmp = 5.5f + fmodf(seed * 3.19f, 1.0f) * 5.0f;
+        swirlDir = (r & 1) ? 1.0f : -1.0f;
+
+        /* Wrap ribbon center ONCE around combat zone so every ribbon stays an unbroken smooth 3D curve! */
+        {
+            float ribX = cellX + dirX * baseSpan + perpX * baseLat;
+            float ribZ = cellZ + dirZ * baseSpan + perpZ * baseLat;
+            float dx = ribX - zoneX, dz = ribZ - zoneZ;
+            if (dx > 115.0f) ribX -= 230.0f; else if (dx < -115.0f) ribX += 230.0f;
+            if (dz > 115.0f) ribZ -= 230.0f; else if (dz < -115.0f) ribZ += 230.0f;
+
+            /* Compute curved 3D spline spine points hugging the arena floor */
+            for (k = 0; k < DR_WIND_PTS; k++) {
+                float u = (float)k / (float)DR_WIND_SEGS; /* 0 tail .. 1 head */
+                float along = (u - 0.5f) * ribLen;
+                float wave = sinf(u * 6.2831853f + seed * 4.0f + sWindTimeSec * 1.4f) * curveAmp * swirlDir;
+                float curlUp = sinf(u * 3.14159265f) * 1.1f + (u * u) * 1.4f;
+                float py = groundY - baseH - curlUp; /* -Y is UP in BT3/BT4/BTBR! */
+                /* Keep strictly below ground-camera eye level so breeze hugs the ground instead of crossing mid-screen */
+                if ((groundY - eyeY) > 4.0f && (groundY - eyeY) < 40.0f && py < eyeY + 2.8f) {
+                    py = eyeY + 2.8f;
+                }
+                spX[k] = ribX + dirX * along + perpX * wave;
+                spY[k] = py;
+                spZ[k] = ribZ + dirZ * along + perpZ * wave;
+            }
+        }
+
+        ribBaseV = baseVert + vCount;
+        for (k = 0; k < DR_WIND_PTS; k++) {
+            float u = (float)k / (float)DR_WIND_SEGS;
+            int k0 = k > 0 ? k - 1 : 0;
+            int k1 = k + 1 < DR_WIND_PTS ? k + 1 : DR_WIND_PTS - 1;
+            float tx = spX[k1] - spX[k0], ty = spY[k1] - spY[k0], tz = spZ[k1] - spZ[k0];
+            float vx = eyeX - spX[k], vy = eyeY - spY[k], vz = eyeZ - spZ[k];
+            /* Camera-facing side vector = normalize(cross(tangent, viewDir)) */
+            float sx = ty * vz - tz * vy;
+            float sy = tz * vx - tx * vz;
+            float sz = tx * vy - ty * vx;
+            float sl = sqrtf(sx * sx + sy * sy + sz * sz);
+            float taper = sinf(u * 3.14159265f);
+            float hw = baseHW * taper;
+            /* Soft fade at both head and tail (taper^1.5 -> feather-fine vanishing tips!) */
+            float cAlpha = peakAlpha * taper * sqrtf(taper > 0.0f ? taper : 0.0f);
+            float *vL, *vC, *vR;
+
+            if (sl > 1e-5f) {
+                sx /= sl; sy /= sl; sz /= sl;
+            } else {
+                sx = 0.0f; sy = -1.0f; sz = 0.0f;
+            }
+            vL = &outVerts[(vCount + 0u) * 12u];
+            vC = &outVerts[(vCount + 1u) * 12u];
+            vR = &outVerts[(vCount + 2u) * 12u];
+
+            vL[0] = spX[k] - sx * hw; vL[1] = spY[k] - sy * hw; vL[2] = spZ[k] - sz * hw; vL[3] = 1.0f;
+            vL[4] = colR; vL[5] = colG; vL[6] = colB; vL[7] = 0.0f;
+            vL[8] = 0.0f; vL[9] = 0.0f; vL[10] = 0.0f; vL[11] = 1.0f;
+
+            vC[0] = spX[k];           vC[1] = spY[k];           vC[2] = spZ[k];           vC[3] = 1.0f;
+            vC[4] = colR; vC[5] = colG; vC[6] = colB; vC[7] = cAlpha;
+            vC[8] = 0.0f; vC[9] = 0.0f; vC[10] = 0.0f; vC[11] = 1.0f;
+
+            vR[0] = spX[k] + sx * hw; vR[1] = spY[k] + sy * hw; vR[2] = spZ[k] + sz * hw; vR[3] = 1.0f;
+            vR[4] = colR; vR[5] = colG; vR[6] = colB; vR[7] = 0.0f;
+            vR[8] = 0.0f; vR[9] = 0.0f; vR[10] = 0.0f; vR[11] = 1.0f;
+
+            vCount += 3u;
+        }
+        for (k = 0; k < DR_WIND_SEGS; k++) {
+            uint32_t a = ribBaseV + (uint32_t)(k * 3);
+            uint32_t b = a + 3u;
+            /* Left half (edge 0 -> center 1) */
+            outIdx[iCount++] = a + 0u; outIdx[iCount++] = a + 1u; outIdx[iCount++] = b + 0u;
+            outIdx[iCount++] = a + 1u; outIdx[iCount++] = b + 1u; outIdx[iCount++] = b + 0u;
+            /* Right half (center 1 -> edge 2) */
+            outIdx[iCount++] = a + 1u; outIdx[iCount++] = a + 2u; outIdx[iCount++] = b + 1u;
+            outIdx[iCount++] = a + 2u; outIdx[iCount++] = b + 2u; outIdx[iCount++] = b + 1u;
+        }
+    }
+
+    if (outVertCount) *outVertCount = vCount;
+    return iCount;
 }
 
 void Remaster_BeginFrame(uint32_t frameNo) {

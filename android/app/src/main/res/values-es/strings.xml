@@ -824,16 +824,14 @@
     <string name="remaster_shadows">Sombras de Contacto y SSAO</string>
     <string name="remaster_night">Remaster Dedicado de Mapas Nocturnos</string>
     <string name="remaster_water">Agua Viva (Olas y Reflejos)</string>
-    <string name="remaster_wind">Viento Orgánico en Ráfagas</string>
+    <string name="remaster_wind">Efecto de Brisa (Viento)</string>
+    <string name="remaster_wind_sub">Cintas suaves de brisa blanca en 3D cruzando orgánicamente arenas abiertas (se apaga en espacio/interiores).</string>
     <string name="remaster_vfx">Auras Evolucionadas, Rayos y Haces</string>
     <string name="remaster_destruct">Explosiones Variadas, Escombros y Cráteres</string>
     <string name="remaster_bloom">Bloom HDR Emisivo Quirúrgico</string>
     <string name="remaster_cas">Nitidez Final CAS / SGSR</string>
     <string name="remaster_maxpower_storm">Efecto de Tormenta (Ki Máximo)</string>
     <string name="remaster_maxpower_storm_sub">Cielo oscuro, rayos y truenos al activar Ki Máximo (solo visual; mantiene aura y mejoras intactas).</string>
-    <string name="remaster_grass_title">Hierba 3D y Viento Orgánico</string>
-    <string name="remaster_grass_leve">Ligero (Relieve 3x + Viento)</string>
-    <string name="remaster_grass_alto">Alto (Hierba 3D 4x + Viento)</string>
     <string name="remaster_skybox">Skybox Remasterizado</string>
     <string name="remaster_skybox_sub">Suavizado de cielo, niebla atmosférica en horizonte, nubes suaves en movimiento, halo solar, luna y estrellas.</string>
 </resources>

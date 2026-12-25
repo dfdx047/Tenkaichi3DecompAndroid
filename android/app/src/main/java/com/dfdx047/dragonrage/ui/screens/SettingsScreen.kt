@@ -225,7 +225,6 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.REMASTER_DESTRUCT, 0)
                     vm.setting(EngineSettings.REMASTER_BLOOM, 0)
                     vm.setting(EngineSettings.REMASTER_CAS, 0)
-                    vm.setting(EngineSettings.REMASTER_GRASS, 0)
                     vm.setting(EngineSettings.REMASTER_SKYBOX, 0)
                 } else {
                     vm.setting(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
@@ -239,7 +238,6 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.REMASTER_DESTRUCT, 1)
                     vm.setting(EngineSettings.REMASTER_BLOOM, 1)
                     vm.setting(EngineSettings.REMASTER_CAS, 1)
-                    vm.setting(EngineSettings.REMASTER_GRASS, if (p >= 2) 2 else 1)
                     vm.setting(EngineSettings.REMASTER_SKYBOX, 1)
                 }
             }
@@ -306,17 +304,11 @@ fun GraphicsScreen(vm: AppViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(stringResource(R.string.remaster_grass_title), style = MaterialTheme.typography.titleSmall)
-                ChipRow(
-                    options = listOf(
-                        stringResource(R.string.off) to 0,
-                        stringResource(R.string.remaster_grass_leve) to 1,
-                        stringResource(R.string.remaster_grass_alto) to 2,
-                    ),
-                    selected = get(EngineSettings.REMASTER_GRASS, if (remPreset >= 2) 2 else 1).coerceIn(0, 2),
-                    exact = true,
-                    onSelect = { vm.setting(EngineSettings.REMASTER_GRASS, it) },
-                )
+                ToggleRow(
+                    stringResource(R.string.remaster_wind),
+                    stringResource(R.string.remaster_wind_sub),
+                    get(EngineSettings.REMASTER_WIND, 1) != 0,
+                ) { vm.setting(EngineSettings.REMASTER_WIND, if (it) 1 else 0) }
                 ToggleRow(
                     stringResource(R.string.remaster_skybox),
                     stringResource(R.string.remaster_skybox_sub),
@@ -356,9 +348,6 @@ fun GraphicsScreen(vm: AppViewModel) {
                     }
                     ToggleRow(stringResource(R.string.remaster_water), "", get(EngineSettings.REMASTER_WATER, 1) != 0) {
                         vm.setting(EngineSettings.REMASTER_WATER, if (it) 1 else 0)
-                    }
-                    ToggleRow(stringResource(R.string.remaster_wind), "", get(EngineSettings.REMASTER_WIND, 1) != 0) {
-                        vm.setting(EngineSettings.REMASTER_WIND, if (it) 1 else 0)
                     }
                     ToggleRow(stringResource(R.string.remaster_vfx), "", get(EngineSettings.REMASTER_VFX, 1) != 0) {
                         vm.setting(EngineSettings.REMASTER_VFX, if (it) 1 else 0)

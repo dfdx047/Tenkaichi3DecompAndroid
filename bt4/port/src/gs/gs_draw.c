@@ -400,7 +400,6 @@ void GsGpu_ListStart(void) {
     menu_hd_trim(0);
     sMenuFree = 0;
     sInBattleHud = 0;
-    { extern void grass_queue_reset(void); grass_queue_reset(); }
     Remaster_BeginFrame(gGsFrame);
     gsNoToon = 0; /* (a list begins with the toon layer on, whatever a skipped picture left: GsGpu_Native returns early there) */
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
@@ -488,11 +487,16 @@ static float sTexAvg[3] = {1.0f, 1.0f, 1.0f}; /* (texture_get: the average colou
 static GsLight sLights[GS_LIGHTS];
 static int sLightCount, sLightSet;
 static unsigned sLightFrame = ~0u, sGradeFrame = ~0u;
-static float sPrevFrameKiSurge = 0.0f;
-#define MAX_GRASS_QUEUE 128
-static GsDraw sGrassQueue[MAX_GRASS_QUEUE];
-static int sGrassQueueCount = 0;
-void grass_queue_reset(void) { sGrassQueueCount = 0; }
+/* Etapa 2 (Breeze): Passive camera & sky telemetry captured read-only from VU4 (never alters map geometry!). */
+static unsigned sWindCamFrame = ~0u;
+static int sWindHaveSolid = 0;
+static Vu0Uniform sWindUni;
+static int sWindTarget = -1;
+static int sWindScissor[4];
+static float sWindGroundY = 0.0f;
+static int sWindGroundSamples = 0;
+static float sWindSkyR = 0.0f, sWindSkyG = 0.0f, sWindSkyB = 0.0f;
+static int sWindSkyCount = 0;
 GsLight gsGradeLights[GS_LIGHT_SETS][GS_LIGHTS];
 int gsGradeLightCount[GS_LIGHT_SETS];
 
@@ -3283,7 +3287,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
                     light_add(x0, y0, x1, y1, z / nv * gsZMax / 65536.0f, r * 2.0f, g * 2.0f, b * 2.0f);
                 }
             }
-            if (effEnergy > 0) { /* Etapa 1: pure native VFX enhancement (soft-knee HDR saturation & glow, zero harsh clipping) */
+            if (effEnergy > 0 && !d.tex_is_target) { /* Etapa 1: pure native VFX enhancement (never over-boost PS2 framebuffer post-FX!) */
                 float m = 1.0f + 0.42f * effEnergy / 100.0f, sat = 1.0f + 0.32f * effEnergy / 100.0f;
                 for (k = d.first; k < gsVertCount; k++) {
                     float r = gsVerts[k].r, g = gsVerts[k].g, b = gsVerts[k].b, l = (r + g + b) / 3.0f;
@@ -3559,6 +3563,44 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     gsVuUni[gsVuUniCount++] = u;
     d.object=sPresentationObject;
     gsDraws[gsDrawCount++] = d;
+    /* Passively capture main-scene 3D camera MVP & sky dome telemetry for 3D Wind Breeze (zero map geometry touched!). */
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.wind &&
+        gsTargets[d.target].fbp == (uint32_t)gGsMainFbp) {
+        int zWriteOff = (int)((gGs.zbuf[ctx] >> 32) & 1);
+        if (sWindCamFrame != gGsFrame) {
+            sWindCamFrame = gGsFrame;
+            sWindHaveSolid = 0;
+            sWindUni = u;
+            sWindTarget = d.target;
+            memcpy(sWindScissor, d.scissor, sizeof(sWindScissor));
+            sWindGroundY = 0.0f;
+            sWindGroundSamples = 0;
+            sWindSkyR = sWindSkyG = sWindSkyB = 0.0f;
+            sWindSkyCount = 0;
+        }
+        if (zWriteOff && d.tex != 0 && sLast != NULL && sLast->tex == d.tex) {
+            sWindSkyR += sLast->avg[0];
+            sWindSkyG += sLast->avg[1];
+            sWindSkyB += sLast->avg[2];
+            sWindSkyCount++;
+        } else if (!zWriteOff && count >= 3) {
+            if (!sWindHaveSolid) {
+                sWindUni = u;
+                sWindTarget = d.target;
+                memcpy(sWindScissor, d.scissor, sizeof(sWindScissor));
+                sWindHaveSolid = 1;
+            }
+            /* Track nearby floor Y passively (never modifies stage vertices) */
+            const float *v0 = &vertices[0];
+            float sw = u.screen[3]*v0[0] + u.screen[7]*v0[1] + u.screen[11]*v0[2] + u.screen[15];
+            if (sw > 40.0f && sw < 450.0f && v0[1] > -120.0f && v0[1] < 120.0f) {
+                if (sWindGroundSamples == 0 || v0[1] > sWindGroundY) {
+                    sWindGroundY = v0[1]; /* larger Y = lower toward ground since -Y is UP */
+                }
+                sWindGroundSamples++;
+            }
+        }
+    }
 }
 
 /* Vertex program 4 as a shader: one strip of stage geometry (see shaders/vu4.vert). Vertices: position, colour
@@ -3587,86 +3629,63 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.misc[2] = ((gGs.zbuf[ctx] >> 24) & 15) == 0 ? 4294967295.0f : ((gGs.zbuf[ctx] >> 24) & 15) == 1 ? 16777215.0f : 65535.0f;
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
-    {
-        uint32_t baseVert = gsVuVertCount;
-        int isGrassStrip = 0;
-        int isFoliageStrip = 0;
-        if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.grass > 0 && sBackend == &sVulkanBackend &&
-            gsTargets[d.target].fbp == (uint32_t)gGsMainFbp && (d.mode[0] == 1 || d.mode[0] == 3) &&
-            d.tex != 0 && sLast != NULL && sLast->tex == d.tex) {
-            int isAdd = ((gGs.prim >> 6) & 1) && (((gGs.alpha[ctx] >> 2) & 3) == 2) && (((gGs.alpha[ctx] >> 6) & 3) == 1);
-            int zWriteOn = ((gGs.zbuf[ctx] >> 32) & 1) == 0;
-            /* Solid PS2 stage terrain uses zWriteOn=1 (even with ABE=1 & GEQUAL AREF); normal filter |N.y|>0.80 isolates flat ground. */
-            if (!isAdd && zWriteOn &&
-                Remaster_IsGrassTex(sLast->avg[0], sLast->avg[1], sLast->avg[2])) {
-                isGrassStrip = 1;
-                Remaster_GrassParams(u.color0, u.color1, sPrevFrameKiSurge);
-            }
+    d.first = gsVuIdxCount;
+    for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
+        for (k = 0; k < 3; k++) {
+            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
         }
-        (void)isFoliageStrip;
-        d.first = gsVuIdxCount;
-        for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
-            for (k = 0; k < 3; k++) {
-                gsVuIdx[gsVuIdxCount++] = baseVert + i + k;
-            }
+    }
+    d.count = gsVuIdxCount - d.first;
+    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+    gsVuVertCount += count;
+    gsTargets[d.target].draws++;
+    gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
+    u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
+    last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+        last->count += d.count;
+        gGsMergedDraws++;
+        return;
+    }
+    d.uniform = (int)gsVuUniCount;
+    gsVuUni[gsVuUniCount++] = u;
+    d.object=sPresentationObject;
+    gsDraws[gsDrawCount++] = d;
+    /* Passively capture main-scene 3D camera MVP & sky dome telemetry for 3D Wind Breeze (zero map geometry touched!). */
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.wind &&
+        gsTargets[d.target].fbp == (uint32_t)gGsMainFbp) {
+        int zWriteOff = (int)((gGs.zbuf[ctx] >> 32) & 1);
+        if (sWindCamFrame != gGsFrame) {
+            sWindCamFrame = gGsFrame;
+            sWindHaveSolid = 0;
+            sWindUni = u;
+            sWindTarget = d.target;
+            memcpy(sWindScissor, d.scissor, sizeof(sWindScissor));
+            sWindGroundY = 0.0f;
+            sWindGroundSamples = 0;
+            sWindSkyR = sWindSkyG = sWindSkyB = 0.0f;
+            sWindSkyCount = 0;
         }
-        d.count = gsVuIdxCount - d.first;
-        memcpy(&gsVuVerts[baseVert * 12], vertices, count * 48);
-        gsVuVertCount += count;
-        gsTargets[d.target].draws++;
-        gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
-        u.target[0] = lowres_now(d.target) ? (float)SCALE / lowres_scale() : 1.0f; /* (a work buffer at lowres_scale(): target_lowres) */
-        {
-            int uniIdx;
-            last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-            if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-                last->count += d.count;
-                uniIdx = last->uniform;
-                gGsMergedDraws++;
-            } else {
-                d.uniform = (int)gsVuUniCount;
-                uniIdx = d.uniform;
-                gsVuUni[gsVuUniCount++] = u;
-                d.object=sPresentationObject;
-                gsDraws[gsDrawCount++] = d;
+        if (zWriteOff && d.tex != 0 && sLast != NULL && sLast->tex == d.tex) {
+            sWindSkyR += sLast->avg[0];
+            sWindSkyG += sLast->avg[1];
+            sWindSkyB += sLast->avg[2];
+            sWindSkyCount++;
+        } else if (!zWriteOff && count >= 3) {
+            if (!sWindHaveSolid) {
+                sWindUni = u;
+                sWindTarget = d.target;
+                memcpy(sWindScissor, d.scissor, sizeof(sWindScissor));
+                sWindHaveSolid = 1;
             }
-
-            /* Etapa 3: Queue genuine 3D Grass Shell draw for single-batch flush (ZERO broken VU4 merging, 1 pipeline bind/frame!) */
-            if (isGrassStrip && sGrassQueueCount < MAX_GRASS_QUEUE && gsVuIdxCount + (count - 2) * 3 <= MAX_VU_IDX) {
-                uint32_t gFirst = gsVuIdxCount;
-                for (i = 0; i + 2 < count; i++) {
-                    const float *p0 = &vertices[i * 12];
-                    const float *p1 = &vertices[(i + 1) * 12];
-                    const float *p2 = &vertices[(i + 2) * 12];
-                    float e1x = p1[0] - p0[0], e1y = p1[1] - p0[1], e1z = p1[2] - p0[2];
-                    float e2x = p2[0] - p0[0], e2y = p2[1] - p0[1], e2z = p2[2] - p0[2];
-                    float nx = e1y * e2z - e1z * e2y;
-                    float ny = e1z * e2x - e1x * e2z;
-                    float nz = e1x * e2y - e1y * e2x;
-                    float len2 = nx * nx + ny * ny + nz * nz;
-                    /* |N.y| > 0.80 -> flat walkable ground only; reject sky/cloud ceilings far above ground (y < -650)! */
-                    float avgY = (p0[1] + p1[1] + p2[1]) * 0.3333f;
-                    if (len2 > 1e-4f && (ny * ny) > 0.64f * len2 && avgY > -650.0f) {
-                        gsVuIdx[gsVuIdxCount++] = baseVert + i;
-                        gsVuIdx[gsVuIdxCount++] = baseVert + i + 1;
-                        gsVuIdx[gsVuIdxCount++] = baseVert + i + 2;
-                    }
+            /* Track nearby floor Y passively (never modifies stage vertices) */
+            const float *v0 = &vertices[0];
+            float sw = u.screen[3]*v0[0] + u.screen[7]*v0[1] + u.screen[11]*v0[2] + u.screen[15];
+            if (sw > 40.0f && sw < 450.0f && v0[1] > -120.0f && v0[1] < 120.0f) {
+                if (sWindGroundSamples == 0 || v0[1] > sWindGroundY) {
+                    sWindGroundY = v0[1]; /* larger Y = lower toward ground since -Y is UP */
                 }
-                if (gsVuIdxCount > gFirst) {
-                    uint32_t gCount = gsVuIdxCount - gFirst;
-                    GsDraw *prevG = sGrassQueueCount > 0 ? &sGrassQueue[sGrassQueueCount - 1] : NULL;
-                    if (prevG != NULL && prevG->uniform == uniIdx && prevG->tex == d.tex &&
-                        prevG->sampler == d.sampler && prevG->first + prevG->count == gFirst) {
-                        prevG->count += gCount;
-                    } else {
-                        GsDraw gd = d;
-                        gd.vu = 5;
-                        gd.uniform = uniIdx;
-                        gd.first = gFirst;
-                        gd.count = gCount;
-                        sGrassQueue[sGrassQueueCount++] = gd;
-                    }
-                }
+                sWindGroundSamples++;
             }
         }
     }
@@ -3882,16 +3901,7 @@ static int grade_supported(void) {
 #endif
     return 0;
 }
-static void grass_flush_queue(void) {
-    int i;
-    for (i = 0; i < sGrassQueueCount && gsDrawCount < MAX_DRAWS; i++) {
-        gsDraws[gsDrawCount++] = sGrassQueue[i];
-    }
-    sGrassQueueCount = 0;
-}
-
 static void grade_add(void) {
-    grass_flush_queue();
     const ModsLook *lk = Mods_Look();
     GsDraw g;
     float k = lk->vivid / 100.0f;
@@ -3938,19 +3948,53 @@ static void grade_add(void) {
     ls = sLightSet++ % GS_LIGHT_SETS; /* the frame's lights, as a set of their own for the pass */
     gsGradeLightCount[ls] = sLightFrame == gGsFrame ? sLightCount : 0;
     memcpy(gsGradeLights[ls], sLights, sizeof(sLights));
-    {
-        float maxW = 0.0f;
-        for (int li = 0; li < gsGradeLightCount[ls]; li++) {
-            if (sLights[li].w > maxW) maxW = sLights[li].w;
-        }
-        float targetSurge = maxW > 8.0f ? (maxW - 8.0f) / 48.0f : 0.0f;
-        if (targetSurge > 1.0f) targetSurge = 1.0f;
-        sPrevFrameKiSurge = sPrevFrameKiSurge * 0.86f + targetSurge * 0.14f;
-    }
     g.src = ls;
     sLightCount = 0;
     gsDraws[gsDrawCount++] = g;
     sGradeFrame = gGsFrame;
+}
+
+/* Etapa 2 (Breeze): Emit 1 single draw call of 3D world-space white anime wind ribbons (Vulkan & OpenGL ES 3.2). */
+static void wind_add(void) {
+    uint32_t vCount = 0, iCount;
+    uint32_t windKey;
+    int pipe;
+    GsDraw wd;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !gDrRemaster.wind ||
+        sWindCamFrame != gGsFrame || !sWindHaveSolid || sWindTarget < 0 || sWindTarget >= gsTargetCount ||
+        gsDrawCount >= MAX_DRAWS || gsVuUniCount >= MAX_VU_UNIFORMS ||
+        gsVuVertCount + 400u > MAX_VU_VERTS || gsVuIdxCount + 1600u > MAX_VU_IDX) {
+        return;
+    }
+    iCount = Remaster_BuildWindBreeze(sWindUni.screen, sWindGroundSamples > 0 ? sWindGroundY : 0.0f,
+                                      sWindSkyCount, sWindSkyR, sWindSkyG, sWindSkyB,
+                                      &gsVuVerts[gsVuVertCount * 12u], MAX_VU_VERTS - gsVuVertCount,
+                                      &gsVuIdx[gsVuIdxCount], gsVuVertCount, MAX_VU_IDX - gsVuIdxCount,
+                                      &vCount);
+    if (iCount == 0 || vCount == 0) {
+        return;
+    }
+    /* Standard alpha blend (0x44), depth test GEQUAL (2), depth write OFF (0), RGB only (no aux), VU4 (2), nz+nd! */
+    windKey = blend_key(0x44, 1) | (2u << 10) | (0u << 12) | (0u << 13) |
+              ((GS_CC_R | GS_CC_G | GS_CC_B) << 16) | (2u << 20) | (1u << 23) | (1u << 27);
+    pipe = sBackend->pipeGet(windKey);
+    if (pipe < 0) {
+        return;
+    }
+    memset(&wd, 0, sizeof(wd));
+    wd.target = sWindTarget;
+    wd.pipeline = pipe;
+    wd.vu = 2;
+    wd.tex = gsWhite;
+    wd.sampler = 0;
+    wd.uniform = (int)gsVuUniCount;
+    wd.first = gsVuIdxCount;
+    wd.count = iCount;
+    memcpy(wd.scissor, sWindScissor, sizeof(wd.scissor));
+    gsVuUni[gsVuUniCount++] = sWindUni;
+    gsVuVertCount += vCount;
+    gsVuIdxCount += iCount;
+    gsDraws[gsDrawCount++] = wd;
 }
 
 void GsGpu_Native(int effect) {
@@ -3970,7 +4014,7 @@ void GsGpu_Native(int effect) {
     if(effect==0x70 || effect==0x71){
         sInBattleHud = (effect == 0x70);
         sPresentationHudScope=effect==0x70;
-        if(effect==0x70 && !GS_NO_PICTURE)grade_add();
+        if(effect==0x70 && !GS_NO_PICTURE) { wind_add(); grade_add(); }
         return;
     }
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */

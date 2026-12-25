@@ -238,7 +238,7 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_style", 0);
                 save_setting("remaster_tex_hd", 0);
                 save_setting("remaster_aniso", 0);
-                save_setting("remaster_grass", 0);
+                save_setting("remaster_wind", 0);
                 save_setting("remaster_skybox", 0);
             } else {
                 save_setting("remaster_style", rp >= 2 ? 2 : 1);
@@ -252,7 +252,6 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_destruct", 1);
                 save_setting("remaster_bloom", 1);
                 save_setting("remaster_cas", 1);
-                save_setting("remaster_grass", rp >= 2 ? 2 : 1);
                 save_setting("remaster_skybox", 1);
             }
             Remaster_RefreshConfig();
@@ -285,19 +284,6 @@ static void page_video(PortVideo &v) {
                 Remaster_RefreshConfig();
             }
             {
-                int gr = gDrRemaster.grass;
-                static const int grVals[] = {0, 1, 2};
-                const char *grNames[] = {
-                    T("Off", "Desligado", "Apagado"),
-                    T("Light (3x)", "Leve (3x)", "Ligero (3x)"),
-                    T("High (5x)", "Alto (5x)", "Alto (5x)"),
-                };
-                if (achoice(T("3D Grass & Wind", "Grama 3D & Vento", "Hierba 3D y Viento"), NULL, &gr, grNames, grVals, 3)) {
-                    save_setting("remaster_grass", gr);
-                    Remaster_RefreshConfig();
-                }
-            }
-            {
                 bool sb = gDrRemaster.skybox != 0;
                 if (aswitch(T("Remastered Skybox", "Skybox Remasterizado", "Skybox Remasterizado"), NULL, &sb)) {
                     save_setting("remaster_skybox", sb ? 1 : 0);
@@ -317,7 +303,7 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_water", wt ? 1 : 0); Remaster_RefreshConfig();
             }
             bool wn = gDrRemaster.wind != 0;
-            if (aswitch(T("Gusting Wind", "Vento em Rajadas", "Viento en Ráfagas"), NULL, &wn)) {
+            if (aswitch(T("Wind Breeze Effect", "Efeito de Vento (Brisa)", "Efecto de Brisa (Viento)"), NULL, &wn)) {
                 save_setting("remaster_wind", wn ? 1 : 0); Remaster_RefreshConfig();
             }
             bool vx = gDrRemaster.vfx != 0;
@@ -1014,7 +1000,7 @@ static void nm_snapshot(void) {
     nm_put("remaster_style", gDrRemaster.style);
     nm_put("remaster_maxpower_storm", gDrRemaster.maxpower_storm);
     nm_put("storm", gDrRemaster.maxpower_storm);
-    nm_put("remaster_grass", gDrRemaster.grass);
+    nm_put("remaster_wind", gDrRemaster.wind);
     nm_put("remaster_skybox", gDrRemaster.skybox);
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0 || (Port_TagNetwork() && !Port_TagLocalBattle())); /* (as mods.c: the drawer's speed hides) */

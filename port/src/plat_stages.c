@@ -417,9 +417,13 @@ int Port_StageBufSize(void) {
 /* A stage file about to be read: 0 if it does not fit the buffer (the caller says so and stops; reading it
    would overrun the buffer and corrupt the game's heap, which showed as a crash seconds later). */
 int Port_StageFits(const char *rel, long size) {
+    extern void Remaster_SetStageId(int stageId);
     int index = -1;
 #ifdef DRAGONRAGE_BTBR
     if (strncmp(rel, "pak3br1/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1) {
+        if (index >= 368 && index <= 402) Remaster_SetStageId(index - 368);
+        else if (index >= 407 && index <= 441) Remaster_SetStageId(index - 407);
+        else if ((index >= 995 && index <= 1009) || (index >= 1422 && index <= 1483)) Remaster_SetStageId(100);
         if ((index >= 368 && index <= 442) || (index >= 995 && index <= 1009) || (index >= 1422 && index <= 1483)) {
             return size <= Port_StageBufSize();
         }
@@ -427,6 +431,7 @@ int Port_StageFits(const char *rel, long size) {
     }
 #endif
     if (strncmp(rel, "pzs3us2/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1 && index >= PORT_STAGE_FILE_INDEX) {
+        Remaster_SetStageId(100);
         return size <= Port_StageBufSize(); /* an added stage */
     }
     if (strncmp(rel, "pzs3us1/", 8) != 0 || sscanf(rel + 8, "%d", &index) != 1) {
@@ -434,6 +439,7 @@ int Port_StageFits(const char *rel, long size) {
     }
     /* the disc's stage models: 368..402 for one screen, 407..441 split (a file in mods/ may stand in for one) */
     if ((index >= 368 && index <= 402) || (index >= 407 && index <= 441)) {
+        Remaster_SetStageId(index <= 402 ? (index - 368) : (index - 407));
         return size <= Port_StageBufSize();
     }
     return 1;

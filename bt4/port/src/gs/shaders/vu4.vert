@@ -23,15 +23,7 @@ layout(set = 1, binding = 0) uniform U {
     vec4 target;         // x: GS pixels per texel of the target (gs_draw.c target_lowres; 0 = 1)
 } u;
 void main() {
-    vec4 pos = inPos;
-    // Etapa 3: subtle 3D foliage/tree micro-sway in wind (only active on alpha-tested green canopies when u.light2.x > 0)
-    if (u.light2.x > 0.0) {
-        float t = u.light2.y;
-        float sway = sin(pos.x * 0.009 + pos.z * 0.007 + t * 2.2) * u.light2.x;
-        pos.x += sway;
-        pos.z += cos(pos.z * 0.009 - pos.x * 0.006 + t * 1.8) * u.light2.x * 0.7;
-    }
-    vec4 s = u.screen * pos;
+    vec4 s = u.screen * inPos;
     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
     gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS

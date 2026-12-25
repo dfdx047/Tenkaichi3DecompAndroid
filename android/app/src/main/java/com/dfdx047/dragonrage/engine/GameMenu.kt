@@ -379,11 +379,11 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
             v.set(EngineSettings.REMASTER_PRESET, p)
             if (p == 0) {
                 v.set(EngineSettings.REMASTER_STYLE, 0)
-                v.set(EngineSettings.REMASTER_GRASS, 0)
+                v.set(EngineSettings.REMASTER_WIND, 0)
                 v.set(EngineSettings.REMASTER_SKYBOX, 0)
             } else {
                 v.set(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
-                v.set(EngineSettings.REMASTER_GRASS, if (p >= 2) 2 else 1)
+                v.set(EngineSettings.REMASTER_WIND, 1)
                 v.set(EngineSettings.REMASTER_SKYBOX, 1)
             }
         }
@@ -402,20 +402,15 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
             ) { v.set(EngineSettings.REMASTER_STYLE, it) }
 
             CompactDivider()
-            CompactChoice(
-                title = l.t("3D Grass & Wind", "Grama 3D & Vento", "Hierba 3D y Viento"),
+            CompactSwitch(
+                title = l.t("Wind Breeze Effect", "Efeito de Vento (Brisa)", "Efecto de Brisa (Viento)"),
                 subtitle = l.t(
-                    "Real 3D shell-textured grass blades with organic wind (terrain only).",
-                    "Grama 3D real em camadas com vento orgânico (apenas terreno).",
-                    "Hierba 3D real en capas con viento orgánico (solo terreno).",
+                    "Soft 3D anime white wind ribbons gliding over open arenas.",
+                    "Brisa branca 3D suave cruzando organicamente arenas abertas.",
+                    "Brisa blanca 3D suave cruzando orgánicamente arenas abiertas.",
                 ),
-                options = listOf(
-                    l.t("Off", "Desligado", "Apagado") to 0,
-                    l.t("Light (3x)", "Leve (3x)", "Ligero (3x)") to 1,
-                    l.t("High (5x)", "Alto (5x)", "Alto (5x)") to 2,
-                ),
-                selected = v.get(EngineSettings.REMASTER_GRASS, if (remPreset >= 2) 2 else 1).coerceIn(0, 2),
-            ) { v.set(EngineSettings.REMASTER_GRASS, it) }
+                checked = v.get(EngineSettings.REMASTER_WIND, 1) != 0,
+            ) { v.set(EngineSettings.REMASTER_WIND, if (it) 1 else 0) }
 
             CompactDivider()
             CompactSwitch(

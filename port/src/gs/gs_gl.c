@@ -208,6 +208,8 @@ GL_FUNCS(GL_DECL)
 #define GL_ONE_MINUS_DST_ALPHA 0x0305
 #define GL_CONSTANT_COLOR 0x8001
 #define GL_ONE_MINUS_CONSTANT_COLOR 0x8002
+#define GL_CONSTANT_ALPHA 0x8003
+#define GL_ONE_MINUS_CONSTANT_ALPHA 0x8004
 #define GL_FUNC_ADD 0x8006
 #define GL_FUNC_SUBTRACT 0x800A
 #define GL_FUNC_REVERSE_SUBTRACT 0x800B
@@ -680,8 +682,11 @@ static float lastBlendc = -1.0f;
 
 static void apply_blend(uint32_t bkey) {
     int k[2] = {(int)((bkey >> 1) & 7), (int)((bkey >> 4) & 7)}, C = (int)((bkey >> 7) & 3), i;
-    GLenum fc = C == 0 ? GL_SRC_ALPHA : C == 1 ? GL_DST_ALPHA : GL_CONSTANT_COLOR;
-    GLenum fi = C == 0 ? GL_ONE_MINUS_SRC_ALPHA : C == 1 ? GL_ONE_MINUS_DST_ALPHA : GL_ONE_MINUS_CONSTANT_COLOR;
+    /* Use scalar GL_CONSTANT_ALPHA / GL_ONE_MINUS_CONSTANT_ALPHA (identical to CONSTANT_COLOR when
+       glBlendColor(c,c,c,c)): fixes ARM Mali-G57 r40p0 GLES 3.2 driver bug where the pair
+       (GL_CONSTANT_COLOR, GL_ONE_MINUS_CONSTANT_COLOR) fails to overwrite work buffers in GfxPost_DrawGlow! */
+    GLenum fc = C == 0 ? GL_SRC_ALPHA : C == 1 ? GL_DST_ALPHA : GL_CONSTANT_ALPHA;
+    GLenum fi = C == 0 ? GL_ONE_MINUS_SRC_ALPHA : C == 1 ? GL_ONE_MINUS_DST_ALPHA : GL_ONE_MINUS_CONSTANT_ALPHA;
     GLenum f[2];
     int enabled = (bkey & 1) != 0;
     if (sHasIndexed) {

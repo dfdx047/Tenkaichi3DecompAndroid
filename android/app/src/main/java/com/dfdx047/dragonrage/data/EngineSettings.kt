@@ -145,7 +145,6 @@ class EngineSettings(private val file: File) {
         const val REMASTER_CAS = "remaster_cas"           // 0/1: Contrast-adaptive sharpening / Mali-hardened SGSR
         const val REMASTER_MAXPOWER_STORM = "remaster_maxpower_storm" // 1=ON (default), 0=OFF: Max Power sky storm
         const val STORM = "storm"                         // synced native port storm key
-        const val REMASTER_GRASS = "remaster_grass"       // 0=Off, 1=Light (3x 3D shells + wind), 2=High (4x 3D shells + wind)
         const val REMASTER_SKYBOX = "remaster_skybox"     // 0/1: Real Skybox Remaster (debanding, haze, clouds, sun/moon/stars)
 
         const val GLOW_DEFAULT = 60
