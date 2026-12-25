@@ -28,6 +28,7 @@ typedef enum DrSceneClass {
 #define DR_REMASTER_CLASSIC 0 /* 0% overhead: Passada 2 untouched */
 #define DR_REMASTER_LEVE    1 /* Recommended for RG Cube (Mali-G57) & mid-range GPUs */
 #define DR_REMASTER_ULTRA   2 /* Recommended for RP5 (Adreno 650+) & flagship GPUs */
+#define DR_REMASTER_CUSTOM  3 /* User manual per-feature configuration */
 
 /* Art / Color Styles (near-zero cost via uniform parameters) */
 #define DR_STYLE_ORIGINAL   0
@@ -45,7 +46,7 @@ typedef enum DrSceneClass {
 #define DR_ENV_FOLIAGE      (1u << 6)
 
 typedef struct DrRemasterConfig {
-    int preset;        /* 0=Classic, 1=Leve, 2=Ultra */
+    int preset;        /* 0=Classic, 1=Leve, 2=Ultra, 3=Custom */
     int style;         /* 0=Original, 1=Kakarot, 2=Sparking! ZERO, 3=Manga */
     int tex_hd;        /* 0=Off, 1=2x Anime, 2=4x Ultra (cached on decode; Texture Packs ALWAYS win) */
     int aniso;         /* 0=Off, 8=8x, 16=16x */

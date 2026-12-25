@@ -11,6 +11,8 @@ extern "C" void GsGpu_InterpReset(void); /* gs_draw.c: smooth motion counts its 
 #include "gs_remaster.h"
 
 extern "C" int gGsFragDepth; // gs_draw.c: draws may write depth from the fragment shader (precise depth)
+extern "C" int gGsFastPostFx; // gs_draw.c: Passada 2 half-res glow/blur work buffers
+extern "C" int gGsDrs;        // gs_draw.c: Passada 2 dynamic resolution scaling
 
 static int sLang = -1; // 0 English, 1 Portuguese, 2 Spanish
 
@@ -1084,7 +1086,7 @@ static volatile int sNmWant = -1; // asked by the app: 1 open, 0 closed
 static int sNativeOpen;           // (the engine's side of it)
 static int sNmGen, sNmDirty;
 struct NmPair { char key[32]; int value; };
-static NmPair sNmQueue[64], sNmSnap[64];
+static NmPair sNmQueue[96], sNmSnap[96];
 static int sNmQueueN, sNmSnapN;
 static char sNmFonts[3][1024], sNmDevice[256];
 static char sNmLobbyCode[8], sNmLobbyServer[12], sNmSpecNames[130]; // (a lobby's code and service; watched players, "a|b")
@@ -1169,10 +1171,22 @@ static void nm_snapshot(void) {
     nm_put("glare", Port_Setting("glare", v.glow));
     nm_put("remaster_preset", gDrRemaster.preset);
     nm_put("remaster_style", gDrRemaster.style);
+    nm_put("remaster_tex_hd", gDrRemaster.tex_hd);
+    nm_put("remaster_aniso", gDrRemaster.aniso);
+    nm_put("remaster_shadows", gDrRemaster.shadows);
+    nm_put("remaster_night", gDrRemaster.night_remaster);
+    nm_put("remaster_water", gDrRemaster.water);
+    nm_put("remaster_wind", gDrRemaster.wind);
+    nm_put("remaster_vfx", gDrRemaster.vfx);
+    nm_put("remaster_destruct", gDrRemaster.destruct);
+    nm_put("remaster_bloom", gDrRemaster.bloom);
+    nm_put("remaster_cas", gDrRemaster.cas);
+    nm_put("remaster_skybox", gDrRemaster.skybox);
     nm_put("remaster_maxpower_storm", gDrRemaster.maxpower_storm);
     nm_put("storm", gDrRemaster.maxpower_storm);
-    nm_put("remaster_wind", gDrRemaster.wind);
-    nm_put("remaster_skybox", gDrRemaster.skybox);
+    nm_put("fast_postfx", Port_Setting("fast_postfx", 0) != 0);
+    nm_put("drs", Port_Setting("drs", 0) != 0);
+    nm_put("spu_fast", Port_Setting("spu_fast", 0) != 0);
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0);
     {
@@ -1301,6 +1315,14 @@ static void nm_apply(const char *key, int value) {
             save_setting("remaster_maxpower_storm", value ? 1 : 0);
         }
         Remaster_RefreshConfig();
+    } else if (strcmp(key, "fast_postfx") == 0) {
+        gGsFastPostFx = value != 0;
+        save_setting("fast_postfx", gGsFastPostFx);
+    } else if (strcmp(key, "drs") == 0) {
+        gGsDrs = value != 0;
+        save_setting("drs", gGsDrs);
+    } else if (strcmp(key, "spu_fast") == 0) {
+        save_setting("spu_fast", value != 0 ? 1 : 0);
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "dr_tag_team") == 0 || strcmp(key, "select_classic") == 0 ||
@@ -1322,7 +1344,7 @@ static void nm_apply(const char *key, int value) {
 
 // Once a frame (frame_build): the app's requests, on the engine's thread.
 static void nm_frame(void) {
-    NmPair q[64];
+    NmPair q[96];
     int n, want, action;
     nm_lock();
     want = sNmWant;

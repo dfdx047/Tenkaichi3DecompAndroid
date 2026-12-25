@@ -808,6 +808,9 @@
     <string name="remaster_preset_classic">Clásico PS2</string>
     <string name="remaster_preset_leve">Remaster Ligero</string>
     <string name="remaster_preset_ultra">Remaster Ultra</string>
+    <string name="remaster_preset_custom">Personalizado</string>
+    <string name="remaster_manual_title">Configuración Manual del Remaster</string>
+    <string name="remaster_manual_sub">Personaliza cada efecto manualmente en cualquier momento (incluso desde Clásico PS2).</string>
     <string name="remaster_rec_gpu">Recomendado para tu GPU: %1$s</string>
     <string name="remaster_apply_rec">Aplicar Recomendado</string>
     <string name="remaster_style_title">Estilo de Arte</string>

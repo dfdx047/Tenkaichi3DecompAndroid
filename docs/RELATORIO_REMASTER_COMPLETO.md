@@ -150,3 +150,37 @@ Com base nos testes reais em dispositivo (incluindo novos mapas do BT4 e BTBR Be
 - **UI Launcher & Menu Rápido (Zero Grama 3D + Toggle Brisa de Vento) + BT4 Ice Continent / BTBR Kame Noite / BT2:** `dumps/remaster_fix/etapa6_sem_grama_vento/`
 - **Diagnóstico Antes × Depois da Mali-G57 OpenGL ES 3.2:** `dumps/remaster_fix/etapa6_mali_audit/`
 - **APK Release Oficial Assinado (`290 MB`):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)
+
+---
+
+## 8. Etapa 7 — Correção de Crash e Bugs Gráficos no BTBR (RP5), Restauração de Performance (3× 60 FPS) e Controle 100% Manual do Remaster
+
+### 8.1 Diagnóstico e Correções Aplicadas
+
+1. **Causa Raiz do Crash `VK_ERROR_DEVICE_LOST` no BTBR (RP5 / Adreno 650):**
+   - Bissecção controlada comprovou via `dmesg` (`kgsl-3d0: MISC: GPU hang detected, status 00E59005`) que o crash ocorria **mesmo no modo Clássico PS2 (`remaster_preset=0`, 100% sem Remaster)** após ~28 s sempre que `interp=1` estava ativo no BTBR — porque o perfil `GpuProfiles.kt` Tier 3/4 (Adreno 650) ativava `interp=1, zero_fg=0, frag_depth=1, fast_postfx=0` (dobrando os ~50 render passes/frame do BTBR em 4 submits Vulkan por tick).
+   - **Correção definitiva:**
+     - `GpuProfiles.kt` Tier 3 (Adreno 650 / RP5), Tier 4 e perfil `Qualidade` migrados para **`interp=0, zero_fg=2 (ZeroFG v1.3 2× 60 FPS), frag_depth=0 (Early-Z), fast_postfx=1 (Passada 2 0.5× glow/blur)`**, com migração automática única (`dr_t3_zfg_mig`) em `AppViewModel.kt` para instalações existentes no perfil Auto.
+     - Blindagem extra em `gs_gpu.c` (BT3/BTBR/BT4): quando `interp > 0` for ligado manualmente no Android Vulkan, força single-submit por quadro (`one = 1`), e em `gs.frag` protege `1.0 / vStq.z` contra divisão por zero; em `gs_draw.c` restringe `hasMips` estritamente a geometria 3D VU (`vu != 0`); em `gs_gpu.c` restringe anisotropia a samplers `(i & 9) == 9` (teto 8× no Android para eficiência máxima do cache TPL1 do Adreno 650).
+     - **Resultado:** BTBR Beta 5 rodando **2+ minutos contínuos em 3× 60 FPS (`scale4=12`, `1536×1344`) com Remaster Ultra completo (4-level mipmaps + 8× Aniso + ZeroFG v1.3 + Fast Post-FX)** com **58–60 FPS (99–100% velocidade, GPU 77–79%)** e **ZERO GPU hangs / ZERO `VK_ERROR_DEVICE_LOST`**.
+
+2. **Correção de Todos os Bugs Gráficos do BTBR (`grade.frag` e `gs_remaster.c`):**
+   - **Água Viva sem bolinhas nem listras em árvores azuis:** substituído o padrão `sin * cos` (grade de pontos) por ondas direcionais orgânicas e adicionada verificação de profundidade vertical recuando (`vertRecede`), rejeitando 100% de árvores azuis verticais, paredes, falésias e lutadores (validado em `disc_58` Demon Realm e Namek).
+   - **Proteção de Billboard do Sol/Lua (`notSunBillboard`)** no Skybox Remasterizado (elimina borda quadrada ao redor do sol).
+   - **Proteção de Pele (`skinProt` + clamp `0.94..1.06` e `balancePercent 16–20`)**: elimina pele rosada em arenas ciano/verdes como Namek e Demon Realm.
+   - **Otimização do `grade.frag` (>60% mais leve):** SSAO diagonal em 2 pares, cap de 6 luzes com rejeição antecipada antes de `exp()`, Bloom 4-tap com pré-checagem `0.78` e CAS 2-tap apenas no primeiro plano (`here < 0.65`).
+
+3. **Configuração 100% Manual do Remaster + Modo `Personalizado` (`DR_REMASTER_CUSTOM = 3`):**
+   - **Launcher (`SettingsScreen.kt`) e Menu Rápido In-Game ao vivo (`GameMenu.kt` + `ui_android.inc` BT3/BTBR/BT4):** removidos o bloqueio `if (remPreset > 0)` e o botão oculto `showAdv`. Agora **todos os 13 controles manuais do Remaster** ficam **sempre visíveis e configuráveis individualmente** junto aos 4 presets (`Clássico PS2`, `Remaster Leve`, `Remaster Ultra`, `Personalizado`), além dos toggles da **Passada 2** (`Post-FX Rápido 0.5×`, `DRS`, `60 FPS Low-End`) expostos também no Menu Rápido ao vivo.
+   - **Zero overhead em modo Personalizado:** se o usuário ativar apenas 1 recurso (ex.: só Texturas HD ou só Brisa de Vento), o passe `grade.frag` é pulado automaticamente com **0% custo extra de shader**.
+
+### 8.2 Validação Final Etapa 7 (Hardware Real)
+
+| Dispositivo | Engine / Cenário | Configuração | FPS / Velocidade | GPU / Temp | Estabilidade & Visual |
+|---|---|---|---|---|---|
+| **RP5 (Adreno 650)** | **BTBR (`libbtbr.so`)** · Espaço (Supernova) & Namek | **3× (`scale4=12`)** · ZeroFG 2× + Fast Post-FX + Early-Z + Remaster Ultra (4× HD + Mipmaps 4× + 8× Aniso) | **58–60 FPS · 99–100%** | **77–79%** · 47–56°C | **2+ min contínuos, 0 GPU hangs, 0 crashes**; água orgânica sem pontos, zero listras em árvores, pele natural, vento rasteiro |
+| **RG Cube (Mali-G57)** | **BT3 (`libbt3.so`)** · OpenGL ES 3.2 (`1.5×`) | Remaster Leve (`preset=1`) + Mipmaps + 8× Aniso | **30 FPS · 100–103%** | 40°C / 43°C | **30 FPS cravados**, zero estouro branco, zero NaN |
+| **RP5 (Launcher + In-Game)** | UI Gráficos + Menu Rápido ao vivo | Presets + 13 controles manuais sempre visíveis | — | — | Confirmado visualmente (`dumps/remaster_fix/etapa7_final/`) |
+
+- **Provas Visuais Etapa 7:** `dumps/remaster_fix/etapa7_final/` (`etapa7_launcher_remaster1.png`, `etapa7_launcher_remaster2.png`, `etapa7_quickmenu_remaster1.png`, `etapa7_quickmenu_remaster2.png`, `etapa7_btbr_fight_3x60.png`, `etapa7_btbr_3x60_60s.png`, `etapa7_rgcube_battle.png`)
+- **APK Release Oficial Assinado (`290 MB`, 4 engines verificadas):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)

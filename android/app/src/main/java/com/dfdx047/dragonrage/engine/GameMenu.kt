@@ -148,6 +148,10 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
             "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained", "frame_skip",
+            "fast_postfx", "drs", "spu_fast",
+            "remaster_preset", "remaster_style", "remaster_tex_hd", "remaster_aniso", "remaster_shadows",
+            "remaster_night", "remaster_water", "remaster_wind", "remaster_skybox", "remaster_vfx",
+            "remaster_destruct", "remaster_bloom", "remaster_cas", "remaster_maxpower_storm", "storm",
             "select_classic", "hud_style", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
@@ -346,11 +350,17 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
                 v.set("filter", spec.filter, fromPreset = true)
                 v.set("dr_lite", spec.lite, fromPreset = true)
                 v.set("tag_lite", spec.tagLite, fromPreset = true)
+                v.set("fast_postfx", spec.fastPostFx, fromPreset = true)
+                v.set("drs", spec.drs, fromPreset = true)
+                v.set("spu_fast", spec.spuFast, fromPreset = true)
                 v.set(EngineSettings.GPU_PRESET, preset.ordinal, fromPreset = true)
                 (activity as? GameActivity)?.let { it.applyPreferredRefreshRate(it.pictureRate(v.get("interp", 0), spec.zeroFg), spec.zeroFg >= 2) }
             }
             SmallPillButton(l.t("Auto", "Auto", "Auto"), selected = activePreset == GpuProfiles.Preset.AUTO.ordinal) {
                 applyPreset(GpuProfiles.Preset.AUTO)
+            }
+            SmallPillButton(l.t("60 FPS Low-End", "60 FPS Low-End", "60 FPS Gama Baja"), selected = activePreset == GpuProfiles.Preset.LOW_END_60.ordinal) {
+                applyPreset(GpuProfiles.Preset.LOW_END_60)
             }
             SmallPillButton(l.t("Ultra Light", "Ultra Leve", "Ultra Ligero"), selected = activePreset == GpuProfiles.Preset.ULTRA_LITE.ordinal) {
                 applyPreset(GpuProfiles.Preset.ULTRA_LITE)
@@ -365,64 +375,188 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
     }
 
     CompactGroup(l.t("Complete Remaster", "Modo Remaster Completo", "Modo Remaster Completo")) {
-        val remPreset = v.get(EngineSettings.REMASTER_PRESET, 0).coerceIn(0, 2)
+        val remPreset = v.get(EngineSettings.REMASTER_PRESET, 0).coerceIn(0, 3)
+        fun remEff(key: String, leveDef: Int, ultraDef: Int): Int = when (remPreset) {
+            0 -> 0
+            1 -> v.get(key, leveDef)
+            2 -> v.get(key, ultraDef)
+            else -> v.get(key, 0)
+        }
+        fun applyRemPreset(p: Int) {
+            v.set(EngineSettings.REMASTER_PRESET, p)
+            if (p == 0) {
+                v.set(EngineSettings.REMASTER_STYLE, 0)
+                v.set(EngineSettings.REMASTER_TEX_HD, 0)
+                v.set(EngineSettings.REMASTER_ANISO, 0)
+                v.set(EngineSettings.REMASTER_SHADOWS, 0)
+                v.set(EngineSettings.REMASTER_NIGHT, 0)
+                v.set(EngineSettings.REMASTER_WATER, 0)
+                v.set(EngineSettings.REMASTER_WIND, 0)
+                v.set(EngineSettings.REMASTER_SKYBOX, 0)
+                v.set(EngineSettings.REMASTER_VFX, 0)
+                v.set(EngineSettings.REMASTER_DESTRUCT, 0)
+                v.set(EngineSettings.REMASTER_BLOOM, 0)
+                v.set(EngineSettings.REMASTER_CAS, 0)
+            } else if (p == 1 || p == 2) {
+                v.set(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
+                v.set(EngineSettings.REMASTER_TEX_HD, if (p >= 2) 2 else 1)
+                v.set(EngineSettings.REMASTER_ANISO, if (p >= 2) 16 else 8)
+                v.set(EngineSettings.REMASTER_SHADOWS, 1)
+                v.set(EngineSettings.REMASTER_NIGHT, 1)
+                v.set(EngineSettings.REMASTER_WATER, 1)
+                v.set(EngineSettings.REMASTER_WIND, 1)
+                v.set(EngineSettings.REMASTER_SKYBOX, 1)
+                v.set(EngineSettings.REMASTER_VFX, 1)
+                v.set(EngineSettings.REMASTER_DESTRUCT, 1)
+                v.set(EngineSettings.REMASTER_BLOOM, 1)
+                v.set(EngineSettings.REMASTER_CAS, 1)
+            }
+        }
+        fun setManualRem(changedKey: String, newVal: Int) {
+            val cur = linkedMapOf(
+                EngineSettings.REMASTER_STYLE to remEff(EngineSettings.REMASTER_STYLE, 1, 2),
+                EngineSettings.REMASTER_TEX_HD to remEff(EngineSettings.REMASTER_TEX_HD, 1, 2),
+                EngineSettings.REMASTER_ANISO to remEff(EngineSettings.REMASTER_ANISO, 8, 16),
+                EngineSettings.REMASTER_SHADOWS to remEff(EngineSettings.REMASTER_SHADOWS, 1, 1),
+                EngineSettings.REMASTER_NIGHT to remEff(EngineSettings.REMASTER_NIGHT, 1, 1),
+                EngineSettings.REMASTER_WATER to remEff(EngineSettings.REMASTER_WATER, 1, 1),
+                EngineSettings.REMASTER_WIND to remEff(EngineSettings.REMASTER_WIND, 1, 1),
+                EngineSettings.REMASTER_SKYBOX to remEff(EngineSettings.REMASTER_SKYBOX, 1, 1),
+                EngineSettings.REMASTER_VFX to remEff(EngineSettings.REMASTER_VFX, 1, 1),
+                EngineSettings.REMASTER_DESTRUCT to remEff(EngineSettings.REMASTER_DESTRUCT, 1, 1),
+                EngineSettings.REMASTER_BLOOM to remEff(EngineSettings.REMASTER_BLOOM, 1, 1),
+                EngineSettings.REMASTER_CAS to remEff(EngineSettings.REMASTER_CAS, 1, 1),
+            )
+            cur[changedKey] = newVal
+            val allOff = cur.values.all { it == 0 }
+            val isLeve = cur[EngineSettings.REMASTER_STYLE] == 1 && cur[EngineSettings.REMASTER_TEX_HD] == 1 &&
+                cur[EngineSettings.REMASTER_ANISO] == 8 && cur[EngineSettings.REMASTER_SHADOWS] == 1 &&
+                cur[EngineSettings.REMASTER_NIGHT] == 1 && cur[EngineSettings.REMASTER_WATER] == 1 &&
+                cur[EngineSettings.REMASTER_WIND] == 1 && cur[EngineSettings.REMASTER_SKYBOX] == 1 &&
+                cur[EngineSettings.REMASTER_VFX] == 1 && cur[EngineSettings.REMASTER_DESTRUCT] == 1 &&
+                cur[EngineSettings.REMASTER_BLOOM] == 1 && cur[EngineSettings.REMASTER_CAS] == 1
+            val isUltra = cur[EngineSettings.REMASTER_STYLE] == 2 && cur[EngineSettings.REMASTER_TEX_HD] == 2 &&
+                cur[EngineSettings.REMASTER_ANISO] == 16 && cur[EngineSettings.REMASTER_SHADOWS] == 1 &&
+                cur[EngineSettings.REMASTER_NIGHT] == 1 && cur[EngineSettings.REMASTER_WATER] == 1 &&
+                cur[EngineSettings.REMASTER_WIND] == 1 && cur[EngineSettings.REMASTER_SKYBOX] == 1 &&
+                cur[EngineSettings.REMASTER_VFX] == 1 && cur[EngineSettings.REMASTER_DESTRUCT] == 1 &&
+                cur[EngineSettings.REMASTER_BLOOM] == 1 && cur[EngineSettings.REMASTER_CAS] == 1
+            val nextPreset = when {
+                allOff -> 0
+                isLeve -> 1
+                isUltra -> 2
+                else -> 3
+            }
+            cur.forEach { (k, value) -> v.set(k, value) }
+            v.set(EngineSettings.REMASTER_PRESET, nextPreset)
+        }
+
         CompactChoice(
             title = l.t("Remaster Preset", "Preset do Remaster", "Perfil Remaster"),
-            subtitle = l.t("100% visual & online-safe (0 desync).", "100% visual e seguro no Online (0 desync).", "100% visual y seguro en Online (0 desync)."),
+            subtitle = l.t("100% visual & online-safe (0 desync). Fine-tune every option manually below.", "100% visual e seguro no Online (0 desync). Ajuste tudo manualmente abaixo.", "100% visual y seguro Online (0 desync). Ajusta cada opción manualmente abajo."),
             options = listOf(
                 l.t("Classic PS2", "Clássico PS2", "Clásico PS2") to 0,
                 l.t("Light", "Leve", "Ligero") to 1,
                 "Ultra" to 2,
+                l.t("Custom", "Personalizado", "Personalizado") to 3,
             ),
             selected = remPreset,
-        ) { p ->
-            v.set(EngineSettings.REMASTER_PRESET, p)
-            if (p == 0) {
-                v.set(EngineSettings.REMASTER_STYLE, 0)
-                v.set(EngineSettings.REMASTER_WIND, 0)
-                v.set(EngineSettings.REMASTER_SKYBOX, 0)
-            } else {
-                v.set(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
-                v.set(EngineSettings.REMASTER_WIND, 1)
-                v.set(EngineSettings.REMASTER_SKYBOX, 1)
-            }
-        }
+        ) { applyRemPreset(it) }
 
-        if (remPreset > 0) {
-            CompactDivider()
-            CompactChoice(
-                title = l.t("Art Style", "Estilo de Arte", "Estilo de Arte"),
-                options = listOf(
-                    l.t("Original", "Original", "Original") to 0,
-                    "Kakarot" to 1,
-                    "Sparking! ZERO" to 2,
-                    l.t("Manga", "Mangá", "Manga") to 3,
-                ),
-                selected = v.get(EngineSettings.REMASTER_STYLE, if (remPreset >= 2) 2 else 1).coerceIn(0, 3),
-            ) { v.set(EngineSettings.REMASTER_STYLE, it) }
+        CompactDivider()
+        CompactChoice(
+            title = l.t("Art Style", "Estilo de Arte", "Estilo de Arte"),
+            options = listOf(
+                l.t("Original", "Original", "Original") to 0,
+                "Kakarot" to 1,
+                "Sparking! ZERO" to 2,
+                l.t("Manga", "Mangá", "Manga") to 3,
+            ),
+            selected = remEff(EngineSettings.REMASTER_STYLE, 1, 2).coerceIn(0, 3),
+        ) { setManualRem(EngineSettings.REMASTER_STYLE, it) }
 
-            CompactDivider()
-            CompactSwitch(
-                title = l.t("Wind Breeze Effect", "Efeito de Vento (Brisa)", "Efecto de Brisa (Viento)"),
-                subtitle = l.t(
-                    "Soft 3D anime white wind ribbons gliding over open arenas.",
-                    "Brisa branca 3D suave cruzando organicamente arenas abertas.",
-                    "Brisa blanca 3D suave cruzando orgánicamente arenas abiertas.",
-                ),
-                checked = v.get(EngineSettings.REMASTER_WIND, 1) != 0,
-            ) { v.set(EngineSettings.REMASTER_WIND, if (it) 1 else 0) }
+        CompactDivider()
+        CompactChoice(
+            title = l.t("Auto Anime HD Textures", "Texturas HD Automáticas", "Texturas HD Automáticas"),
+            subtitle = l.t("Texture Packs always keep 100% priority.", "Texture Packs sempre têm 100% de prioridade.", "Packs de Texturas mantienen 100% prioridad."),
+            options = listOf(
+                l.t("Off", "Off", "Off") to 0,
+                l.t("2x Anime", "2x Anime", "2x Anime") to 1,
+                l.t("4x Ultra", "4x Ultra", "4x Ultra") to 2,
+            ),
+            selected = remEff(EngineSettings.REMASTER_TEX_HD, 1, 2).coerceIn(0, 2),
+        ) { setManualRem(EngineSettings.REMASTER_TEX_HD, it) }
 
-            CompactDivider()
-            CompactSwitch(
-                title = l.t("Remastered Skybox", "Skybox Remasterizado", "Skybox Remasterizado"),
-                subtitle = l.t(
-                    "Sky debanding, atmospheric horizon haze, drifting clouds, sun & starfield.",
-                    "Debanding no céu, névoa de horizonte, nuvens suaves, sol e estrelas.",
-                    "Suavizado del cielo, niebla de horizonte, nubes suaves, sol y estrellas.",
-                ),
-                checked = v.get(EngineSettings.REMASTER_SKYBOX, 1) != 0,
-            ) { v.set(EngineSettings.REMASTER_SKYBOX, if (it) 1 else 0) }
-        }
+        CompactDivider()
+        CompactChoice(
+            title = l.t("Anisotropic Filtering", "Filtragem Anisotrópica", "Filtrado Anisotrópico"),
+            options = listOf(l.t("Off", "Off", "Off") to 0, "8x" to 8, "16x" to 16),
+            selected = remEff(EngineSettings.REMASTER_ANISO, 8, 16),
+        ) { setManualRem(EngineSettings.REMASTER_ANISO, it) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Remastered Skybox", "Skybox Remasterizado", "Skybox Remasterizado"),
+            subtitle = l.t(
+                "Sky debanding, atmospheric horizon haze, drifting clouds, sun & starfield.",
+                "Debanding no céu, névoa de horizonte, nuvens suaves, sol e estrelas.",
+                "Suavizado del cielo, niebla de horizonte, nubes suaves, sol y estrellas.",
+            ),
+            checked = remEff(EngineSettings.REMASTER_SKYBOX, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_SKYBOX, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Wind Breeze Effect", "Efeito de Vento (Brisa)", "Efecto de Brisa (Viento)"),
+            subtitle = l.t(
+                "Ground-skimming 3D white anime wind ribbons in open arenas.",
+                "Brisa branca 3D rasteira no chão em arenas abertas.",
+                "Brisa blanca 3D rasante en arenas abiertas.",
+            ),
+            checked = remEff(EngineSettings.REMASTER_WIND, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_WIND, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Living Water", "Água Viva (Ondas e Reflexos)", "Agua Viva (Olas y Reflejos)"),
+            checked = remEff(EngineSettings.REMASTER_WATER, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_WATER, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Contact Shadows & SSAO", "Sombras de Contato e SSAO", "Sombras de Contacto y SSAO"),
+            checked = remEff(EngineSettings.REMASTER_SHADOWS, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_SHADOWS, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Night Map Remaster", "Remaster de Mapas Noturnos", "Remaster de Mapas Nocturnos"),
+            checked = remEff(EngineSettings.REMASTER_NIGHT, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_NIGHT, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Evolved Auras & VFX", "Auras e VFX Evoluídos", "Auras y VFX Evolucionados"),
+            checked = remEff(EngineSettings.REMASTER_VFX, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_VFX, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Explosions & Debris", "Explosões, Detritos e Crateras", "Explosiones y Escombros"),
+            checked = remEff(EngineSettings.REMASTER_DESTRUCT, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_DESTRUCT, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Surgical HDR Bloom", "Bloom HDR Emissivo", "Bloom HDR Emisivo"),
+            checked = remEff(EngineSettings.REMASTER_BLOOM, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_BLOOM, if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("CAS / SGSR Sharpening", "Nitidez Final (CAS / SGSR)", "Nitidez Final (CAS / SGSR)"),
+            checked = remEff(EngineSettings.REMASTER_CAS, 1, 1) != 0,
+        ) { setManualRem(EngineSettings.REMASTER_CAS, if (it) 1 else 0) }
 
         CompactDivider()
         CompactSwitch(
@@ -583,6 +717,20 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
     }
 
     CompactGroup(l.t("Device Optimization", "Otimização do Aparelho", "Optimización")) {
+        CompactSwitch(
+            title = l.t("Fast Post-FX (0.5x glow/blur)", "Post-FX Rápido (0.5x brilho/blur)", "Post-FX Rápido (0.5x brillo/blur)"),
+            subtitle = l.t("Half-res glow & blur passes (Passada 2 GPU boost).", "Passes de brilho e blur em meia resolução (otimização Passada 2).", "Pases de brillo y blur a media resolución (optimización Passada 2)."),
+            checked = v.get("fast_postfx", 0) != 0,
+        ) { v.set("fast_postfx", if (it) 1 else 0) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = l.t("Dynamic Resolution (DRS)", "Resolução Dinâmica (DRS)", "Resolución Dinámica (DRS)"),
+            subtitle = l.t("Automatically scales 0.75x–1.0x to keep steady FPS.", "Ajusta 0.75x–1.0x automaticamente para manter FPS estável.", "Ajusta 0.75x–1.0x automáticamente para mantener FPS estables."),
+            checked = v.get("drs", 0) != 0,
+        ) { v.set("drs", if (it) 1 else 0) }
+
+        CompactDivider()
         CompactSwitch(
             title = l.t("Lite mode (weak GPUs)", "Modo Lite (GPUs fracas)", "Modo Lite (GPUs débiles)"),
             subtitle = l.t("Cuts render area and heavy passes for entry phones.", "Reduz passes pesados para celulares fracos.", "Reduce pases pesados para móviles básicos."),

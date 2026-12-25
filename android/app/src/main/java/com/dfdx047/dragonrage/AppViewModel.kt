@@ -505,6 +505,15 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             if (p != null && settings.get(EngineSettings.GPU_TIER, -1) == -1) {
                 diary.info("gpu", "auto-applying tier ${p.tier} profile for ${_gpuName.value} (scale4=${p.scale4}, lite=${p.lite})")
                 GpuProfiles.apply(p, settings)
+            } else if (p != null && p.tier >= 3 && settings.get("dr_t3_zfg_mig", 0) == 0) {
+                // One-shot migration for existing Tier 3/4 Auto installs off legacy interp=1 (Adreno 650 BTBR hang) to ZeroFG v1.3 + Early-Z + Fast Post-FX
+                if (settings.get(EngineSettings.GPU_PRESET, -1) == GpuProfiles.Preset.AUTO.ordinal &&
+                    settings.get(EngineSettings.INTERP, 0) == 1 &&
+                    settings.get(EngineSettings.ZERO_FG, 0) == 0) {
+                    diary.info("gpu", "migrating tier ${p.tier} Auto profile to ZeroFG v1.3 + Early-Z + Fast Post-FX")
+                    GpuProfiles.apply(p, settings)
+                }
+                settings.set("dr_t3_zfg_mig", 1)
             }
             _settings.value = settings.snapshot()
             // the Tag Team's light graphics, offered once on a weak GPU (TagLiteDialog); stronger GPUs: nothing changes.

@@ -62,7 +62,8 @@ void main() {
     mediump vec3 rgb = vColor.rgb;
     mediump float a = vColor.a * k;
     if (p.mode.x != 0) {
-        highp vec2 uv = vStq.xy / vStq.z;
+        highp float invQ = abs(vStq.z) > 1e-6 ? (1.0 / vStq.z) : 1.0;
+        highp vec2 uv = vStq.xy * invQ;
         if (p.misc.w != 0.0) {
             // A 2D sprite: take the texture coordinate where the GS takes it, at the whole GS pixel this fragment
             // belongs to (misc.w = output pixels per GS pixel). Every output pixel of that GS pixel then shows

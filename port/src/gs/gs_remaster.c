@@ -29,7 +29,7 @@ static int   sBurstTier = 0; /* 1=KiBlast, 2=Super/Blast2, 3=Ultimate */
 
 static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
     c->preset = preset;
-    if (preset <= DR_REMASTER_CLASSIC) {
+    if (preset <= DR_REMASTER_CLASSIC || preset == DR_REMASTER_CUSTOM) {
         c->style = DR_STYLE_ORIGINAL;
         c->tex_hd = 0;
         c->aniso = 0;
@@ -74,7 +74,7 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
 void Remaster_RefreshConfig(void) {
     int preset = Port_Setting("remaster_preset", 0);
     if (preset < 0) preset = 0;
-    if (preset > 2) preset = 2;
+    if (preset > DR_REMASTER_CUSTOM) preset = DR_REMASTER_CUSTOM;
     apply_preset_defaults(&gDrRemaster, preset);
     if (preset > DR_REMASTER_CLASSIC) {
         int v;
@@ -420,8 +420,9 @@ int Remaster_MipLevels(uint32_t w, uint32_t h, int is3dCandidate) {
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !is3dCandidate) return 1;
     if (gDrRemaster.aniso <= 1 && gDrRemaster.tex_hd <= 0) return 1;
     if (w < 16 || h < 16) return 1;
+    /* Keep 4-level mipmap pyramid (cuts Adreno/Mali texture cache thrashing on 2x/4x HD textures!). */
     m = w < h ? w : h;
-    while (m >= 8 && lv < 6) {
+    while (m >= 16 && lv < 4) {
         m >>= 1;
         lv++;
     }
@@ -636,7 +637,10 @@ int Remaster_ToonSharp(void) {
 
 int Remaster_EffectiveEnergy(void) {
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
-    if (!gDrRemaster.vfx) return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 28 : 18;
+    if (!gDrRemaster.vfx) {
+        if (gDrRemaster.preset == DR_REMASTER_CUSTOM) return 0;
+        return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 28 : 18;
+    }
     return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 64 : 42;
 }
 
@@ -649,6 +653,7 @@ void Remaster_TrackBurst(float peakX, float peakY, float peakRad, float totalW) 
 
 int Remaster_EffectiveEnergyLight(void) {
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
+    if (gDrRemaster.preset == DR_REMASTER_CUSTOM && !gDrRemaster.vfx) return 0;
     return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 95 : 72;
 }
 
@@ -693,6 +698,15 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
         memset(gDrGradeR1, 0, sizeof(gDrGradeR1));
         return 0;
     }
+    if (gDrRemaster.preset == DR_REMASTER_CUSTOM &&
+        gDrRemaster.style == DR_STYLE_ORIGINAL &&
+        !gDrRemaster.shadows && !gDrRemaster.night_remaster &&
+        !gDrRemaster.water && !gDrRemaster.skybox &&
+        !gDrRemaster.vfx && !gDrRemaster.bloom && !gDrRemaster.cas) {
+        memset(gDrGradeR0, 0, sizeof(gDrGradeR0));
+        memset(gDrGradeR1, 0, sizeof(gDrGradeR1));
+        return 0;
+    }
 
     Remaster_WindState(&windStr, &windDir, &timeSec);
     if (gDrRemasterStats.classDraws[DR_CLASS_WATER] > 24u) {
@@ -703,19 +717,19 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
     if (misc[3] <= 0.0f) {
         switch (gDrRemaster.style) {
             case DR_STYLE_KAKAROT:
-                misc[0] = 1.14f; misc[1] = 0.22f; misc[2] = 1.06f; misc[3] = 1.0f;
-                rect[0] = -0.25f; rect[1] = -0.10f; rect[2] = 0.65f;
-                if (*balancePercent < 38) *balancePercent = 38;
+                misc[0] = 1.14f; misc[1] = 0.20f; misc[2] = 1.06f; misc[3] = 1.0f;
+                rect[0] = -0.22f; rect[1] = -0.09f; rect[2] = 0.58f;
+                if (*balancePercent < 18) *balancePercent = 18;
                 break;
             case DR_STYLE_SPARKING:
-                misc[0] = 1.22f; misc[1] = 0.30f; misc[2] = 1.12f; misc[3] = 1.0f;
-                rect[0] = -0.38f; rect[1] = -0.18f; rect[2] = 0.85f;
-                if (*balancePercent < 44) *balancePercent = 44;
+                misc[0] = 1.20f; misc[1] = 0.26f; misc[2] = 1.11f; misc[3] = 1.0f;
+                rect[0] = -0.32f; rect[1] = -0.15f; rect[2] = 0.72f;
+                if (*balancePercent < 20) *balancePercent = 20;
                 break;
             case DR_STYLE_MANGA:
-                misc[0] = 1.18f; misc[1] = 0.16f; misc[2] = 1.17f; misc[3] = 1.0f;
-                rect[0] = -0.30f; rect[1] = -0.15f; rect[2] = 0.55f;
-                if (*balancePercent < 34) *balancePercent = 34;
+                misc[0] = 1.16f; misc[1] = 0.14f; misc[2] = 1.15f; misc[3] = 1.0f;
+                rect[0] = -0.26f; rect[1] = -0.12f; rect[2] = 0.50f;
+                if (*balancePercent < 16) *balancePercent = 16;
                 break;
             default: /* DR_STYLE_ORIGINAL */
                 break;
@@ -745,8 +759,9 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
     /* Etapa 2: Sky storm dimming allow flag wired to Max Power storm toggle */
     r1[2] = gDrRemaster.maxpower_storm ? 1.0f : 0.0f;
     {
+        uint32_t effPreset = (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 2u : 1u;
         uint32_t wBits = (env & 0xFFu) |
-                         ((uint32_t)(gDrRemaster.preset & 3) << 8) |
+                         ((effPreset & 3u) << 8) |
                          ((uint32_t)(gDrRemaster.cas ? 1u : 0u) << 10);
         r1[3] = (float)wBits;
     }

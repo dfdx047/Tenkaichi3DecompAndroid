@@ -2774,8 +2774,13 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
     /* A replacement is several times the original's size: with the nearest-texel sampling the game asks for on
        its text and 2D art (right for a texture drawn 1:1) it is shown smaller than it is, and its edges come out
        jagged. Replacements are always sampled with filtering. */
-    if (d->tex != 0 && sLast != NULL && sLast->tex == d->tex && (sLast->replaced || sLast->hasMips)) {
-        d->sampler |= 1 | 8; /* (GsGpu_Draw takes the 8 off again for 2D art) */
+    if (d->tex != 0 && sLast != NULL && sLast->tex == d->tex) {
+        if (sLast->replaced) {
+            d->sampler |= 1 | 8; /* (GsGpu_Draw takes the 8 off again for 2D art) */
+        } else if (sLast->hasMips && vu != 0) {
+            /* Strictly apply mipmaps + anisotropy to 3D VU geometry (never pre-transformed 2D/VFX where projective q can hit 0 and hang Adreno 650 TP!) */
+            d->sampler |= 1 | 8;
+        }
     }
     if (gDrRemaster.preset > DR_REMASTER_CLASSIC) {
         int isAdd = ((prim >> 6) & 1) && (((gGs.alpha[ctx] >> 2) & 3) == 2) && (((gGs.alpha[ctx] >> 6) & 3) == 1);
@@ -3563,44 +3568,6 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     gsVuUni[gsVuUniCount++] = u;
     d.object=sPresentationObject;
     gsDraws[gsDrawCount++] = d;
-    /* Passively capture main-scene 3D camera MVP & sky dome telemetry for 3D Wind Breeze (zero map geometry touched!). */
-    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.wind &&
-        gsTargets[d.target].fbp == (uint32_t)gGsMainFbp) {
-        int zWriteOff = (int)((gGs.zbuf[ctx] >> 32) & 1);
-        if (sWindCamFrame != gGsFrame) {
-            sWindCamFrame = gGsFrame;
-            sWindHaveSolid = 0;
-            sWindUni = u;
-            sWindTarget = d.target;
-            memcpy(sWindScissor, d.scissor, sizeof(sWindScissor));
-            sWindGroundY = 0.0f;
-            sWindGroundSamples = 0;
-            sWindSkyR = sWindSkyG = sWindSkyB = 0.0f;
-            sWindSkyCount = 0;
-        }
-        if (zWriteOff && d.tex != 0 && sLast != NULL && sLast->tex == d.tex) {
-            sWindSkyR += sLast->avg[0];
-            sWindSkyG += sLast->avg[1];
-            sWindSkyB += sLast->avg[2];
-            sWindSkyCount++;
-        } else if (!zWriteOff && count >= 3) {
-            if (!sWindHaveSolid) {
-                sWindUni = u;
-                sWindTarget = d.target;
-                memcpy(sWindScissor, d.scissor, sizeof(sWindScissor));
-                sWindHaveSolid = 1;
-            }
-            /* Track nearby floor Y passively (never modifies stage vertices) */
-            const float *v0 = &vertices[0];
-            float sw = u.screen[3]*v0[0] + u.screen[7]*v0[1] + u.screen[11]*v0[2] + u.screen[15];
-            if (sw > 40.0f && sw < 450.0f && v0[1] > -120.0f && v0[1] < 120.0f) {
-                if (sWindGroundSamples == 0 || v0[1] > sWindGroundY) {
-                    sWindGroundY = v0[1]; /* larger Y = lower toward ground since -Y is UP */
-                }
-                sWindGroundSamples++;
-            }
-        }
-    }
 }
 
 /* Vertex program 4 as a shader: one strip of stage geometry (see shaders/vu4.vert). Vertices: position, colour

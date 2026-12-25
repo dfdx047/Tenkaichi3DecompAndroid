@@ -19,12 +19,13 @@ object GpuProfiles {
         val tier: Int,
         val scale4: Int,        // internal resolution in quarters (4 = 1x)
         val interp: Int,        // smooth motion: 0 off, 1 = 60
+        val zeroFg: Int = 0,    // ZeroFG v1.3 GPU optical-flow frame gen: 0 off, 2 = 2x (60 fps)
         val fragDepth: Int,     // precise depth
         val frameSkip: Int,     // skip pictures instead of slowing down
         val fxOffAdd: Int,      // PS2 effects switched off (bits: 16 distance blur, 32 movement blur)
         val filter: Int,        // screen filter: 0 bilinear
         val lite: Boolean = false, // Lite mode (render thread, glow and glare at 0 and left out): weakChip
-        val fastPostFx: Boolean = false, // Passada 2: half-res glow/blur work buffers (auto-ON for Adreno 600-619 & Mali-G57)
+        val fastPostFx: Boolean = false, // Passada 2: half-res glow/blur work buffers (auto-ON for Adreno 600-619, Adreno 650 & Mali-G57)
         val drs: Boolean = false,        // Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x)
     )
 
@@ -142,12 +143,12 @@ object GpuProfiles {
 
     fun specFor(preset: Preset, gpu: String): PresetSpec = when (preset) {
         Preset.AUTO -> {
-            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0, fastPostFx = true)
+            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, zeroFg = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0, fastPostFx = true)
             val glowVal = if (p.lite) 0 else if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT
             PresetSpec(
                 scale4 = p.scale4,
                 interp = p.interp,
-                zeroFg = 0,
+                zeroFg = p.zeroFg,
                 fragDepth = p.fragDepth,
                 fxOff = p.fxOffAdd,
                 glow = glowVal,
@@ -170,9 +171,11 @@ object GpuProfiles {
             fastPostFx = if (wantsFastPostFx(gpu)) 1 else 0, drs = 0,
         )
         Preset.QUALITY -> PresetSpec(
-            scale4 = 8, interp = 1, zeroFg = 0, fragDepth = 1,
+            // Passada 2 + ZeroFG v1.3: 3x (or 2x on Tier <=2) at 60 FPS via ZeroFG optical flow + Early-Z + Fast Post-FX
+            // (eliminates Adreno 650 3D-interp GPU hangs in high-pass BTBR arenas while delivering full 60 FPS!).
+            scale4 = if (tierOf(gpu) >= 3) 12 else 8, interp = 0, zeroFg = 2, fragDepth = 0,
             fxOff = 0, glow = 60, glare = 60, filter = 0, lite = 0, tagLite = 0,
-            fastPostFx = 0, drs = 0,
+            fastPostFx = 1, drs = 0,
         )
         Preset.LOW_END_60 -> PresetSpec(
             // Passada 2 Auto Profile "60 FPS Low-End (Adreno 600-619 / SD665 & Mali-G57)":
@@ -227,15 +230,17 @@ object GpuProfiles {
     fun profile(gpu: String): Profile? {
         val t = tierOf(gpu)
         return when (t) {
-            0 -> Profile(gpu, 0, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 1 or 2 or 4 or 8 or 16 or 32, filter = 0)
-            1 -> Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
-            2 -> Profile(gpu, 2, scale4 = 6, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 0, filter = 0)
-            3 -> Profile(gpu, 3, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 0, fxOffAdd = 0, filter = 0)
-            4 -> Profile(gpu, 4, scale4 = 8, interp = 1, fragDepth = 1, frameSkip = 0, fxOffAdd = 0, filter = 0)
+            0 -> Profile(gpu, 0, scale4 = 4, interp = 0, zeroFg = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 1 or 2 or 4 or 8 or 16 or 32, filter = 0)
+            1 -> Profile(gpu, 1, scale4 = 4, interp = 0, zeroFg = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+            2 -> Profile(gpu, 2, scale4 = 6, interp = 0, zeroFg = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 0, filter = 0)
+            // Tier 3 (Adreno 650 / RP5) & Tier 4: ZeroFG v1.3 2x (60 FPS) + Early-Z + Passada 2 Fast Post-FX
+            // (zero Adreno 650 GPU hangs on high-pass BTBR arenas, huge headroom for 3x 60 / 4x 30!).
+            3 -> Profile(gpu, 3, scale4 = 8, interp = 0, zeroFg = 2, fragDepth = 0, frameSkip = 0, fxOffAdd = 0, filter = 0, fastPostFx = true)
+            4 -> Profile(gpu, 4, scale4 = 12, interp = 0, zeroFg = 2, fragDepth = 0, frameSkip = 0, fxOffAdd = 0, filter = 0, fastPostFx = true)
             else -> null
         }?.let { p ->
             val n = gpu.lowercase().replace(Regex("\\s+"), " ")
-            val fast = wantsFastPostFx(gpu)
+            val fast = p.fastPostFx || wantsFastPostFx(gpu)
             (measured.firstOrNull { n.contains(it.first) }?.let { p.copy(scale4 = it.second) } ?: p)
                 .copy(lite = weakChip(gpu), fastPostFx = fast, drs = false)
         }
@@ -246,7 +251,7 @@ object GpuProfiles {
         s.set(EngineSettings.SCALE4, p.scale4)
         s.set(EngineSettings.SCALE, (p.scale4 + 2) / 4)
         s.set(EngineSettings.INTERP, p.interp)
-        s.set(EngineSettings.ZERO_FG, 0)
+        s.set(EngineSettings.ZERO_FG, p.zeroFg)
         s.set(EngineSettings.FRAG_DEPTH, p.fragDepth)
         s.set(EngineSettings.FX_OFF, p.fxOffAdd)
         s.set(EngineSettings.FILTER, p.filter)

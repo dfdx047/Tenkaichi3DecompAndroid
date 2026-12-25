@@ -84,9 +84,14 @@ static void gpu_rebuild_samplers(int aniso) {
         si.address_mode_u = (i & 2) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_v = (i & 4) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        if ((i & 8) && aniso > 1) {
+        /* Only enable anisotropy on linear + mipmapped 3D samplers ((i & 9) == 9); cap at 8x on Android for Adreno TPL1 efficiency. */
+        if ((i & 9) == 9 && aniso > 1) {
             si.enable_anisotropy = true;
+#ifdef __ANDROID__
+            si.max_anisotropy = (float)(aniso > 8 ? 8 : aniso);
+#else
             si.max_anisotropy = (float)aniso;
+#endif
         }
         sSamplers[i] = SDL_CreateGPUSampler(sDev, &si);
         if (sSamplers[i] == NULL && (i & 8) && aniso > 1) {
@@ -3526,12 +3531,25 @@ static void vk_frame_end(void) {
         if (one < 0) {
             one = getenv("BT3_GPU_ONE_SUBMIT") != NULL && atoi(getenv("BT3_GPU_ONE_SUBMIT")) != 0;
         }
+#ifdef __ANDROID__
+        /* With 3D interp active on Android Vulkan, keep 1 submit per picture to avoid Adreno 650 queue-hang storms. */
+        {
+            extern int gsInterp;
+            if (!one && gsInterp <= 0) {
+                if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+                    gpu_lost_check();
+                }
+                cmd = SDL_AcquireGPUCommandBuffer(sDev);
+            }
+        }
+#else
         if (!one) {
             if (!SDL_SubmitGPUCommandBuffer(cmd)) {
                 gpu_lost_check();
             }
             cmd = SDL_AcquireGPUCommandBuffer(sDev);
         }
+#endif
     }
     sEndT[5] = gpu_now();
     acquired = false;
