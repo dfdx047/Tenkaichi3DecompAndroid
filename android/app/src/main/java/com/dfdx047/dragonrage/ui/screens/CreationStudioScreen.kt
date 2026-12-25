@@ -768,6 +768,17 @@ fun CreationStudioScreen(
                                     refreshTick++
                                     notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
                                 },
+                                isCharEnabled = { id -> storage.isCharacterEnabled(id) },
+                                onToggleCharEnabled = { id, en ->
+                                    storage.toggleCharacterEnabled(id, en)
+                                    refreshTick++
+                                },
+                                onDuplicateChar = { spec ->
+                                    val dup = storage.duplicateCharacter(spec)
+                                    charSpec = dup
+                                    refreshTick++
+                                    notice = ctx.getString(R.string.zw_mod_duplicated, dup.name)
+                                },
                             )
                         }
                     }
@@ -873,6 +884,17 @@ fun CreationStudioScreen(
                                         val n = storage.disableAllCharsForRanked()
                                         refreshTick++
                                         notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
+                                    },
+                                    isCharEnabled = { id -> storage.isCharacterEnabled(id) },
+                                    onToggleCharEnabled = { id, en ->
+                                        storage.toggleCharacterEnabled(id, en)
+                                        refreshTick++
+                                    },
+                                    onDuplicateChar = { spec ->
+                                        val dup = storage.duplicateCharacter(spec)
+                                        charSpec = dup
+                                        refreshTick++
+                                        notice = ctx.getString(R.string.zw_mod_duplicated, dup.name)
                                     },
                                 )
                             }
@@ -1044,6 +1066,9 @@ private fun StudioTabContent(
     onImportPackage: () -> Unit,
     antiCheatSummary: Triple<Boolean, String, String>,
     onDisableForRanked: () -> Unit,
+    isCharEnabled: (String) -> Boolean,
+    onToggleCharEnabled: (String, Boolean) -> Unit,
+    onDuplicateChar: (StudioCharacterSpec) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1076,6 +1101,9 @@ private fun StudioTabContent(
                 onImportPackage = onImportPackage,
                 antiCheatSummary = antiCheatSummary,
                 onDisableForRanked = onDisableForRanked,
+                isCharEnabled = isCharEnabled,
+                onToggleCharEnabled = onToggleCharEnabled,
+                onDuplicateChar = onDuplicateChar,
             )
         }
     }
@@ -1108,415 +1136,41 @@ private fun StudioTabContentInline(
     onImportPackage: () -> Unit,
     antiCheatSummary: Triple<Boolean, String, String>,
     onDisableForRanked: () -> Unit,
+    isCharEnabled: (String) -> Boolean,
+    onToggleCharEnabled: (String, Boolean) -> Unit,
+    onDuplicateChar: (StudioCharacterSpec) -> Unit,
 ) {
     val baseFighter = StudioCatalog.fighterById(charSpec.baseFighterId)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (activeTab) {
             0 -> {
-                // === TAB 0: PERSONAGENS (ADDON + IDENTIDADE + VISUAL) ===
-                SectionCard("Seus Personagens Addon ($gameName)", Icons.Rounded.Person, accent = Dbz.SaiyanGold) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onOpenPakImporter,
-                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.SaiyanGold, contentColor = Color.Black),
-                            modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(10.dp)),
-                        ) {
-                            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.studio_import_pak_btn), fontWeight = FontWeight.Black, maxLines = 1)
-                        }
-                        if (charSpec.importedBodyPak.isNotBlank()) {
-                            Surface(
-                                color = Dbz.ShenronGreen.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, Dbz.ShenronGreen.copy(alpha = 0.6f)),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.studio_import_active_badge, charSpec.importedBodyPak),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Dbz.ShenronGreen,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    OutlinedButton(
-                                        onClick = { onCharChange(charSpec.copy(importedBodyPak = "")) },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(stringResource(R.string.studio_import_clear_body), style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        }
-                        OutlinedButton(onClick = onNewChar, modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp))) {
-                            Text("+ Novo Personagem Addon")
-                        }
-                        savedChars.forEach { c ->
-                            val active = c.id == charSpec.id
-                            FilterChip(
-                                selected = active,
-                                onClick = { onCharChange(c) },
-                                label = { Text(c.name) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Rounded.Delete,
-                                        contentDescription = "Excluir ${c.name}",
-                                        modifier = Modifier.size(16.dp).clickable { onDeleteChar(c.id) },
-                                    )
-                                },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                }
-                SectionCard("Identidade, Retrato PNG/JPG e Trajes", Icons.Rounded.Image, accent = MaterialTheme.colorScheme.primary) {
-                    OutlinedTextField(
-                        value = charSpec.name,
-                        onValueChange = { onCharChange(charSpec.copy(name = it)) },
-                        label = { Text("Nome do Personagem Addon") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(12.dp)),
-                    )
-                    Text("Base Estrutural Válida (Física, Colisão e Esqueleto)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.fighters.forEach { f ->
-                            FilterChip(
-                                selected = charSpec.baseFighterId == f.canonicalId,
-                                onClick = {
-                                    onCharChange(
-                                        charSpec.copy(
-                                            baseFighterId = f.canonicalId,
-                                            bodyFighterId = f.canonicalId,
-                                        ),
-                                    )
-                                },
-                                label = { Text(f.displayName) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onPickPortrait,
-                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(12.dp)),
-                        ) {
-                            Icon(Icons.Rounded.Image, null, Modifier.size(17.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                if (charSpec.portraitPath.isNotBlank()) "PNG/JPG ✓"
-                                else "Retrato PNG/JPG",
-                                maxLines = 1,
-                            )
-                        }
-                        Button(
-                            onClick = onCapture3DPortrait,
-                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.KiBlue, contentColor = Color.Black),
-                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(12.dp)),
-                        ) {
-                            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(17.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.studio_capture_3d_portrait), fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Trocar Cabelo 3D (Atualiza no Preview e no Jogo)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = charSpec.hairFighterId.isBlank(),
-                            onClick = { onCharChange(charSpec.copy(hairFighterId = "")) },
-                            label = { Text("Original") },
-                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                        )
-                        StudioCatalog.fighters.filter { !it.isGiant }.take(10).forEach { f ->
-                            FilterChip(
-                                selected = charSpec.hairFighterId == f.canonicalId,
-                                onClick = { onCharChange(charSpec.copy(hairFighterId = f.canonicalId)) },
-                                label = { Text(f.displayName) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Text("Cor do Cabelo (Recoloração Real das Texturas)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.appearanceColors.forEach { c ->
-                            FilterChip(
-                                selected = charSpec.hairColorHex.equals(c.hex, ignoreCase = true),
-                                onClick = { onCharChange(charSpec.copy(hairColorHex = c.hex)) },
-                                label = { Text(c.label) },
-                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Text("Cor da Roupa / Gi / Armadura (Recoloração Real)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.appearanceColors.forEach { c ->
-                            FilterChip(
-                                selected = charSpec.outfitColorHex.equals(c.hex, ignoreCase = true),
-                                onClick = { onCharChange(charSpec.copy(outfitColorHex = c.hex)) },
-                                label = { Text(c.label) },
-                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Text("Cor Secundária (Botas / Cinto / Detalhes)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.appearanceColors.forEach { c ->
-                            FilterChip(
-                                selected = charSpec.accentColorHex.equals(c.hex, ignoreCase = true),
-                                onClick = { onCharChange(charSpec.copy(accentColorHex = c.hex)) },
-                                label = { Text(c.label) },
-                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    AntiTrapSlider(
-                        label = "Escala Corporal do Modelo",
-                        format = { "${it}%" },
-                        value = charSpec.bodyScale,
-                        range = 60..160,
-                        step = 5,
-                        onChange = { onCharChange(charSpec.copy(bodyScale = it)) },
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Iniciar com Traje Danificado", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text("Aplica desgaste de batalha no modelo do Addon.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = charSpec.battleDamaged,
-                            onCheckedChange = { onCharChange(charSpec.copy(battleDamaged = it, damageLevel = if (it && charSpec.damageLevel == 0) 2 else charSpec.damageLevel)) },
-                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(16.dp)),
-                        )
-                    }
-                    if (charSpec.battleDamaged) {
-                        AntiTrapSlider(
-                            label = "Nível de Dano no Traje",
-                            format = { "Nível $it" },
-                            value = charSpec.damageLevel.coerceIn(1, 3),
-                            range = 1..3,
-                            onChange = { onCharChange(charSpec.copy(damageLevel = it)) },
-                        )
-                    }
-                    Text("Cadeia de Transformações (até 4 formas)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.fighters.filter { !it.isGiant }.take(8).forEach { f ->
-                            val picked = f.canonicalId in charSpec.transformForms
-                            FilterChip(
-                                selected = picked,
-                                onClick = {
-                                    val next = if (picked) charSpec.transformForms - f.canonicalId
-                                    else (charSpec.transformForms + f.canonicalId).take(4)
-                                    onCharChange(charSpec.copy(transformForms = next))
-                                },
-                                label = { Text(f.displayName) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                }
+                // === TAB 0: 100% Z WARRIORS PARITY (IDENTIDADE, 12 PEÇAS + 4 CAMADAS EXTRAS, 8 PROPORÇÕES, CORES & LUZ) ===
+                StudioBaseBodyParityPanel(
+                    gameName = gameName,
+                    charSpec = charSpec,
+                    savedChars = savedChars,
+                    onCharChange = onCharChange,
+                    onNewChar = onNewChar,
+                    onDeleteChar = onDeleteChar,
+                    onPickPortrait = onPickPortrait,
+                    onCapture3DPortrait = onCapture3DPortrait,
+                    onOpenPakImporter = onOpenPakImporter,
+                )
             }
             1 -> {
-                // === TAB 1: COMBOS, ATAQUES NORMAIS E DEFESA ===
-                SectionCard("Postura, Estilo e Sequências de Combo", Icons.Rounded.SportsMartialArts, accent = Dbz.SaiyanGold) {
-                    Text("Postura Base (Stance)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.fighters.filter { !it.isGiant }.take(10).forEach { f ->
-                            FilterChip(
-                                selected = charSpec.stanceId == f.canonicalId,
-                                onClick = { onCharChange(charSpec.copy(stanceId = f.canonicalId)) },
-                                label = { Text(f.displayName) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Sequência de Ataques Normais (□ ×1..×5)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.rushSequences.forEach { seq ->
-                            FilterChip(
-                                selected = charSpec.rushSequence == seq,
-                                onClick = { onCharChange(charSpec.copy(rushSequence = seq)) },
-                                label = { Text(seq) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Text("Finalizadores de Combo (△ em cada elo)", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.fighters.filter { !it.isGiant }.take(8).forEach { f ->
-                            FilterChip(
-                                selected = charSpec.finishersId == f.canonicalId,
-                                onClick = { onCharChange(charSpec.copy(finishersId = f.canonicalId)) },
-                                label = { Text(f.displayName) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Text("Ataque Carregado", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.chargedAttacks.forEach { opt ->
-                            FilterChip(
-                                selected = charSpec.chargedAttack == opt,
-                                onClick = { onCharChange(charSpec.copy(chargedAttack = opt)) },
-                                label = { Text(opt) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    Text("Combo Aéreo, Agarrão e Defesa", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.airCombos.forEach { opt ->
-                            FilterChip(
-                                selected = charSpec.airCombo == opt,
-                                onClick = { onCharChange(charSpec.copy(airCombo = opt)) },
-                                label = { Text(opt) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.grabStyles.forEach { opt ->
-                            FilterChip(
-                                selected = charSpec.grabStyle == opt,
-                                onClick = { onCharChange(charSpec.copy(grabStyle = opt)) },
-                                label = { Text(opt) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.defenseStyles.forEach { opt ->
-                            FilterChip(
-                                selected = charSpec.defenseStyle == opt,
-                                onClick = { onCharChange(charSpec.copy(defenseStyle = opt)) },
-                                label = { Text(opt) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                }
+                // === TAB 1: 100% Z WARRIORS PARITY (ESTILO & STATS / Z-ITEMS, 8 ANIMAÇÕES, 4 FORMAS & 3 FUSÕES) ===
+                StudioCombatStatsParityPanel(
+                    charSpec = charSpec,
+                    onCharChange = onCharChange,
+                )
             }
             2 -> {
-                // === TAB 2: PODERES ESPECIAIS + COR/EFEITO + KI + DANO + AURA ===
-                SectionCard("Catálogo Nativo de Poderes (Trava Anti-Incompatibilidade)", Icons.Rounded.Bolt, accent = Dbz.KiBlue) {
-                    PowerPickerGroup(
-                        title = "Blast 1 — L2 + ○",
-                        slotType = PowerSlotType.BLAST1,
-                        selectedId = charSpec.blast1AId,
-                        baseFighter = baseFighter,
-                        onSelect = { onCharChange(charSpec.copy(blast1AId = it)) },
-                    )
-                    PowerPickerGroup(
-                        title = "Blast 1 — L2 + ↑/↓ + ○",
-                        slotType = PowerSlotType.BLAST1,
-                        selectedId = charSpec.blast1BId,
-                        baseFighter = baseFighter,
-                        onSelect = { onCharChange(charSpec.copy(blast1BId = it)) },
-                    )
-                    PowerPickerGroup(
-                        title = "Blast 2 — L2 + △",
-                        slotType = PowerSlotType.BLAST2,
-                        selectedId = charSpec.blast2AId,
-                        baseFighter = baseFighter,
-                        onSelect = { onCharChange(charSpec.copy(blast2AId = it)) },
-                    )
-                    PowerPickerGroup(
-                        title = "Blast 2 — L2 + ↑ + △",
-                        slotType = PowerSlotType.BLAST2,
-                        selectedId = charSpec.blast2BId,
-                        baseFighter = baseFighter,
-                        onSelect = { onCharChange(charSpec.copy(blast2BId = it)) },
-                    )
-                    PowerPickerGroup(
-                        title = "Ultimate — L2 + ↓ + △",
-                        slotType = PowerSlotType.ULTIMATE,
-                        selectedId = charSpec.ultimateId,
-                        baseFighter = baseFighter,
-                        onSelect = { onCharChange(charSpec.copy(ultimateId = it)) },
-                    )
-                }
-                SectionCard("Personalização de Cor, Ki, Dano e Aura", Icons.Rounded.AutoAwesome, accent = Dbz.SaiyanGold) {
-                    ColorPickerRow("Cor do Feixe (Blast 2 — L2+△)", charSpec.blast2AColorHex) {
-                        onCharChange(charSpec.copy(blast2AColorHex = it))
-                    }
-                    ColorPickerRow("Cor do Feixe (Ultimate — L2+↓+△)", charSpec.ultimateColorHex) {
-                        onCharChange(charSpec.copy(ultimateColorHex = it))
-                    }
-                    AntiTrapSlider(
-                        label = "Escala do Efeito / Feixe",
-                        format = { "${it}%" },
-                        value = charSpec.effectScalePct,
-                        range = 60..200,
-                        step = 10,
-                        accent = Dbz.KiBlue,
-                        onChange = { onCharChange(charSpec.copy(effectScalePct = it)) },
-                    )
-                    AntiTrapSlider(
-                        label = "Estoques de Blast 1 (L2+○)",
-                        format = { "$it estoques" },
-                        value = charSpec.blast1Stocks,
-                        range = 1..5,
-                        accent = Dbz.KiBlue,
-                        onChange = { onCharChange(charSpec.copy(blast1Stocks = it)) },
-                    )
-                    AntiTrapSlider(
-                        label = "Barras de Ki — Blast 2 (L2+△)",
-                        format = { "$it barras" },
-                        value = charSpec.blast2AKiBars,
-                        range = 1..5,
-                        accent = Dbz.SaiyanGold,
-                        onChange = { onCharChange(charSpec.copy(blast2AKiBars = it)) },
-                    )
-                    AntiTrapSlider(
-                        label = "Barras de Ki — Ultimate (L2+↓+△)",
-                        format = { "$it barras" },
-                        value = charSpec.ultimateKiBars,
-                        range = 1..5,
-                        accent = Color(0xFFA855F7),
-                        onChange = { onCharChange(charSpec.copy(ultimateKiBars = it)) },
-                    )
-                    AntiTrapSlider(
-                        label = "Multiplicador de Dano dos Poderes",
-                        format = { "${it}%" },
-                        value = charSpec.damageMultiplierPct,
-                        range = 50..300,
-                        step = 10,
-                        accent = Color(0xFFEF4444),
-                        onChange = { onCharChange(charSpec.copy(damageMultiplierPct = it)) },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Estilo de Aura", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.auraStyles.forEach { st ->
-                            FilterChip(
-                                selected = charSpec.auraStyle == st,
-                                onClick = { onCharChange(charSpec.copy(auraStyle = st)) },
-                                label = { Text(st) },
-                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                            )
-                        }
-                    }
-                    ColorPickerRow("Cor da Aura", charSpec.auraColorHex) {
-                        onCharChange(charSpec.copy(auraColorHex = it))
-                    }
-                    AntiTrapSlider(
-                        label = "Intensidade da Aura",
-                        format = { "${it}%" },
-                        value = charSpec.auraIntensityPct,
-                        range = 20..200,
-                        step = 10,
-                        accent = Dbz.SaiyanGold,
-                        onChange = { onCharChange(charSpec.copy(auraIntensityPct = it)) },
-                    )
-                }
+                // === TAB 2: 100% Z WARRIORS PARITY (PODERES ESPECIAIS & TECHNIQUE LAB COMPLETO) ===
+                StudioPowersTechLabParityPanel(
+                    charSpec = charSpec,
+                    baseFighter = baseFighter,
+                    onCharChange = onCharChange,
+                )
             }
             3 -> {
                 // === TAB 3: VOZES CUSTOMIZÁVEIS (COM TRAVA BTBR) ===
@@ -1741,7 +1395,17 @@ private fun StudioTabContentInline(
                 }
             }
             else -> {
-                // === TAB 6: PACOTES PORTÁTEIS (.drmod / .zip) + ANTI-CHEAT ===
+                // === TAB 6: GERENCIADOR DE MODS + PACOTES PORTÁTEIS (.drmod / .zip) + ANTI-CHEAT ===
+                StudioModManagerCard(
+                    gameName = gameName,
+                    savedChars = savedChars,
+                    activeCharId = charSpec.id,
+                    isEnabled = isCharEnabled,
+                    onSelect = onCharChange,
+                    onToggleEnabled = onToggleCharEnabled,
+                    onDuplicate = onDuplicateChar,
+                    onDelete = onDeleteChar,
+                )
                 SectionCard("Exportar e Importar Pacotes (.drmod / .zip)", Icons.Rounded.Inventory2, accent = Dbz.SaiyanGold) {
                     Text(
                         "Pacotes usam identificadores canônicos compatíveis entre BT3, BT4 e BTBR (com fallback automático caso um poder exclusivo seja aberto no BT3 puro).",

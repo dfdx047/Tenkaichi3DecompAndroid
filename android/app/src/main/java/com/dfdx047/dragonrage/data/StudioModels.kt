@@ -51,26 +51,181 @@ data class StudioKeyframe(
     val soundFrame: Int,
 )
 
+data class StudioExtraLayer(
+    val slot: String = "accessories", // one of StudioCatalog.extraLayerSlots (incl. "tail")
+    val fighterId: String = "",       // "" = disabled
+    val costume: Int = 0,             // 0 = default, 1..4 = specific costume
+)
+
+data class StudioTransformSlot(
+    val targetId: String = "", // fighter canonicalId or another Addon slug; "" = none
+    val kiCost: Int = 1,       // 0..5 blast stocks
+    val kind: Int = 0,         // 0=Power Up, 1=Base, 2=Great Ape, 3=Absorption, 4=Mech Merge
+)
+
+data class StudioFusionSlot(
+    val resultId: String = "",  // fighter canonicalId or Addon slug; "" = none
+    val partnerId: String = "", // partner fighter canonicalId or Addon slug
+    val type: Int = 1,          // 1=Fusion Dance, 2=Potara
+    val kiCost: Int = 3,        // 1..5 blast stocks
+)
+
+/** Complete Z Warriors Technique Lab parameters for Blast 1 skills (lab_blast1_1 / lab_blast1_2). */
+data class StudioSkillLab(
+    val enabled: Boolean = false,
+    val damage: Int = 0,             // LAB_DAMAGE (0)
+    val costStocks: Int = 2,         // LAB_COST (1): 1..5 blast stocks
+    val attackBuffPct: Int = 100,    // LAB_ATTACK (3): 50..200%
+    val defenseBuffPct: Int = 100,   // LAB_DEFENSE (4): 50..200%
+    val kiSpeedBuffPct: Int = 100,   // LAB_KIBOOST (5): 50..200%
+    val blastBuffPct: Int = 100,     // LAB_BLAST (6): 50..200%
+    val durationPct: Int = 100,      // LAB_TIME (7): 50..250%
+    val healHp: Int = 0,             // LAB_HEAL (13): 0..20000
+    val kiDelta: Int = 0,            // LAB_KI (14): -40000..+60000
+    val maxPowerMode: Boolean = false, // LAB_UNBLOCK (11): bit 0x200 Max Power / Sparking
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("enabled", enabled); put("damage", damage); put("costStocks", costStocks)
+        put("attackBuffPct", attackBuffPct); put("defenseBuffPct", defenseBuffPct)
+        put("kiSpeedBuffPct", kiSpeedBuffPct); put("blastBuffPct", blastBuffPct)
+        put("durationPct", durationPct); put("healHp", healHp); put("kiDelta", kiDelta)
+        put("maxPowerMode", maxPowerMode)
+    }
+    fun toLabLine(defaultStocks: Int): String {
+        val parts = mutableListOf("1:${costStocks.coerceIn(1, 5)}")
+        if (enabled) {
+            if (damage > 0) parts += "0:$damage"
+            if (attackBuffPct != 100) parts += "3:$attackBuffPct"
+            if (defenseBuffPct != 100) parts += "4:$defenseBuffPct"
+            if (kiSpeedBuffPct != 100) parts += "5:$kiSpeedBuffPct"
+            if (blastBuffPct != 100) parts += "6:$blastBuffPct"
+            if (durationPct != 100) parts += "7:$durationPct"
+            if (healHp != 0) parts += "13:$healHp"
+            if (kiDelta != 0) parts += "14:$kiDelta"
+            if (maxPowerMode) parts += "11:1"
+        } else {
+            parts[0] = "1:${defaultStocks.coerceIn(1, 5)}"
+        }
+        return parts.joinToString(",")
+    }
+    companion object {
+        fun fromJson(o: JSONObject?): StudioSkillLab = if (o == null) StudioSkillLab() else StudioSkillLab(
+            enabled = o.optBoolean("enabled", false),
+            damage = o.optInt("damage", 0),
+            costStocks = o.optInt("costStocks", 2),
+            attackBuffPct = o.optInt("attackBuffPct", 100),
+            defenseBuffPct = o.optInt("defenseBuffPct", 100),
+            kiSpeedBuffPct = o.optInt("kiSpeedBuffPct", 100),
+            blastBuffPct = o.optInt("blastBuffPct", 100),
+            durationPct = o.optInt("durationPct", 100),
+            healHp = o.optInt("healHp", 0),
+            kiDelta = o.optInt("kiDelta", 0),
+            maxPowerMode = o.optBoolean("maxPowerMode", false),
+        )
+    }
+}
+
+/** Complete Z Warriors Technique Lab parameters for Blast 2 & Ultimate (lab_blast2_1 / lab_blast2_2 / lab_ultimate). */
+data class StudioTechLab(
+    val enabled: Boolean = false,
+    val damage: Int = 0,              // LAB_DAMAGE (0): 0 = derive from multiplier
+    val kiBars: Int = 0,              // LAB_COST (1): 0 = derive from top-level ki bars (x20000)
+    val hits: Int = 0,                // LAB_HITS (2): 0 = default, 1..30
+    val shots: Int = 0,               // LAB_SHOTS (3): 0 = default, 1..20
+    val sizePct: Int = 0,             // LAB_SIZE (4): 0 = derive from effectScalePct, 50..250%
+    val speed: Int = 0,               // LAB_SPEED (5): 0 = default, 1..100
+    val homing: Int = 0,              // LAB_HOMING (6): 0 = default, 1..100
+    val durationPct: Int = 0,         // LAB_TIME (7): 0 = default, 50..250%
+    val push: Int = 0,                // LAB_PUSH (8): 0 = default, 1..100
+    val chargePct: Int = 0,           // LAB_CHARGE (9): 0 = default, 30..200%
+    val recoil: Int = 0,              // LAB_RECOIL (10): 0 = default, 1..10000
+    val unblockable: Boolean = false, // LAB_UNBLOCK (11): bit 0 super guard only
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("enabled", enabled); put("damage", damage); put("kiBars", kiBars)
+        put("hits", hits); put("shots", shots); put("sizePct", sizePct)
+        put("speed", speed); put("homing", homing); put("durationPct", durationPct)
+        put("push", push); put("chargePct", chargePct); put("recoil", recoil)
+        put("unblockable", unblockable)
+    }
+    fun toLabLine(fallbackDamage: Int, fallbackKiCost: Int, fallbackScalePct: Int): String {
+        val dmg = if (enabled && damage > 0) damage else fallbackDamage
+        val cost = if (enabled && kiBars > 0) kiBars.coerceIn(1, 5) * 20000 else fallbackKiCost
+        val sz = if (enabled && sizePct > 0) sizePct.coerceIn(50, 250) else fallbackScalePct
+        val parts = mutableListOf("0:$dmg", "1:$cost", "4:$sz")
+        if (enabled) {
+            if (hits > 0) parts += "2:${hits.coerceIn(1, 30)}"
+            if (shots > 0) parts += "3:${shots.coerceIn(1, 20)}"
+            if (speed > 0) parts += "5:${speed.coerceIn(1, 100)}"
+            if (homing > 0) parts += "6:${homing.coerceIn(1, 100)}"
+            if (durationPct > 0) parts += "7:${durationPct.coerceIn(50, 250)}"
+            if (push > 0) parts += "8:${push.coerceIn(1, 100)}"
+            if (chargePct > 0) parts += "9:${chargePct.coerceIn(30, 200)}"
+            if (recoil > 0) parts += "10:${recoil.coerceIn(1, 10000)}"
+            if (unblockable) parts += "11:1"
+        }
+        return parts.joinToString(",")
+    }
+    companion object {
+        fun fromJson(o: JSONObject?): StudioTechLab = if (o == null) StudioTechLab() else StudioTechLab(
+            enabled = o.optBoolean("enabled", false),
+            damage = o.optInt("damage", 0),
+            kiBars = o.optInt("kiBars", 0),
+            hits = o.optInt("hits", 0),
+            shots = o.optInt("shots", 0),
+            sizePct = o.optInt("sizePct", 0),
+            speed = o.optInt("speed", 0),
+            homing = o.optInt("homing", 0),
+            durationPct = o.optInt("durationPct", 0),
+            push = o.optInt("push", 0),
+            chargePct = o.optInt("chargePct", 0),
+            recoil = o.optInt("recoil", 0),
+            unblockable = o.optBoolean("unblockable", false),
+        )
+    }
+}
+
+data class StudioZItemPreset(
+    val id: Int,
+    val label: String,
+)
+
 data class StudioCharacterSpec(
     val id: String = "",
     val name: String = "Guerreiro Custom",
+    val title: String = "Studio Addon",
     val baseFighterId: String = "goku_mid",
     val bodyFighterId: String = "goku_mid",
+    val bodyCostume: Int = 0,              // 0 = default, 1..4 = specific disc costume
     val importedBodyPak: String = "",      // "" = disc fighter body, else "imported_body.pak" inside Addon folder
-    val hairFighterId: String = "",        // "" = original hair of bodyFighterId
+    val hairFighterId: String = "",        // "" = original hair of bodyFighterId (synced with parts["hair"])
+    val parts: Map<String, String> = emptyMap(), // 12 Z Warriors part slots: hair, head, face, chest, waist, upperarms, forearms, hands, hips, shins, feet, accessories
+    val extraLayers: List<StudioExtraLayer> = emptyList(), // up to 4 extra layers (extra1..extra4, incl. tail)
+    val bodySizes: Map<String, Int> = emptyMap(), // 7 Z Warriors build sliders: headsize, hairsize, handsize, footsize, armbuild, torsobuild, legbuild (50..180)
     val hairColorHex: String = "",         // "" = original hair color, else #RRGGBB live texture paint
     val outfitColorHex: String = "",       // "" = original gi/armor color, else #RRGGBB live texture paint
     val accentColorHex: String = "",       // "" = original secondary/boots/belt color
+    val shadeFromId: String = "",          // shadefrom= (borrowed shading fighter)
+    val superSaiyanGlow: Int = 0,          // dynamic= (0=auto, 1=on, 2=off)
     val previewPose: Int = 0,              // 0=Combate, 1=Carregar Ki, 2=Ataque, 3=Especial, 4=Vitória
     val portraitPath: String = "",
+    val portraitFighterId: String = "",    // render= (disc portrait fighter, "" = body's)
+    val hudFighterId: String = "",         // hud= (health bar face fighter, "" = body's)
+    val damagedLookSlug: String = "",      // damaged= (another warrior folder)
+    val altCostumeLooks: List<String> = listOf("", "", ""), // look2=, look3=, look4=
     val battleDamaged: Boolean = false,
-    val damageLevel: Int = 0, // 0 normal, 1 leve, 2 médio, 3 severo
-    val bodyScale: Int = 100, // 50..200 %
+    val damageLevel: Int = 0, // 0=own, 1=scuffed, 2=torn, 3=clean
+    val bodyScale: Int = 100, // 50..250 %
     val extraCostumeSlots: Int = 1,
     val transformForms: List<String> = emptyList(),
-    // Combos & Defense
+    val transformEntries: List<StudioTransformSlot> = emptyList(), // up to 4 (form1..form4)
+    val fusionEntries: List<StudioFusionSlot> = emptyList(),       // up to 3 (fusion1..fusion3)
+    // Combos, Stats & Defense
     val stanceId: String = "goku_mid",
     val combatStyleId: String = "goku_mid",
+    val kiBlastEffectsId: String = "",     // effects= (ki blasts fighter, "" = moves')
+    val zItems: List<Int> = listOf(0, 0, 0, 0), // mod.txt items=a,b,c,d (4 permanent Z-Items/Potaras)
+    val animOverrides: Map<String, String> = emptyMap(), // 8/9 anim_* categories
     val rushSequence: String = "Padrão (□×5)",
     val finishersId: String = "goku_mid",
     val chargedAttack: String = "Quebra-Guarda Pesada",
@@ -83,10 +238,31 @@ data class StudioCharacterSpec(
     val blast2AId: String = "b2_kamehameha",
     val blast2BId: String = "b2_meteor_smash",
     val ultimateId: String = "ult_spirit_bomb",
-    // Power customization
+    // Power custom names, FX overrides, colors, cinematic cameras & FULL Technique Lab
+    val blast1AName: String = "",
+    val blast1BName: String = "",
+    val blast2AName: String = "",
+    val blast2BName: String = "",
+    val ultimateName: String = "",
+    val blast1AFxId: String = "",
+    val blast1BFxId: String = "",
+    val blast2AFxId: String = "",
+    val blast2BFxId: String = "",
+    val ultimateFxId: String = "",
+    val blast1AColorHex: String = "",
+    val blast1BColorHex: String = "",
     val blast2AColorHex: String = "#38BDF8",
     val blast2BColorHex: String = "#F59E0B",
     val ultimateColorHex: String = "#A855F7",
+    val camBlast2AId: String = "",
+    val camBlast2BId: String = "",
+    val camUltimateInId: String = "",
+    val camUltimateLoopId: String = "",
+    val blast1ALab: StudioSkillLab = StudioSkillLab(),
+    val blast1BLab: StudioSkillLab = StudioSkillLab(),
+    val blast2ALab: StudioTechLab = StudioTechLab(),
+    val blast2BLab: StudioTechLab = StudioTechLab(),
+    val ultimateLab: StudioTechLab = StudioTechLab(),
     val effectScalePct: Int = 115, // 60..200 %
     val blast1Stocks: Int = 2,     // 1..5
     val blast2AKiBars: Int = 3,    // 1..5
@@ -94,6 +270,7 @@ data class StudioCharacterSpec(
     val ultimateKiBars: Int = 4,   // 1..5
     val damageMultiplierPct: Int = 120, // 50..300 %
     // Aura
+    val auraFromId: String = "",   // aurafrom= (aura flames/type from fighter)
     val auraStyle: String = "Super Saiyajin",
     val auraColorHex: String = "#FACC15",
     val auraIntensityPct: Int = 100, // 20..200 %
@@ -111,27 +288,57 @@ data class StudioCharacterSpec(
         StudioKeyframe("kf_1", "Golpe Especial", "blast2_1", 0, 14, 18, 12),
         StudioKeyframe("kf_2", "Ataque Supremo", "ultimate", 0, 26, 30, 20),
     ),
+    // Bidirectional Z Warriors preservation (pose=, edit=, colour=, shade_tex=, shape*=, etc.)
+    val preservedWarriorLines: List<String> = emptyList(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
-        put("schema", "dragonrage_studio_char_v1")
+        put("schema", "dragonrage_studio_char_v2")
         put("id", id)
         put("name", name)
+        put("title", title)
         put("baseFighterId", baseFighterId)
         put("bodyFighterId", bodyFighterId)
+        put("bodyCostume", bodyCostume)
         put("importedBodyPak", importedBodyPak)
         put("hairFighterId", hairFighterId)
+        put("parts", JSONObject().apply { parts.forEach { (k, v) -> if (v.isNotBlank()) put(k, v) } })
+        put("extraLayers", JSONArray().apply {
+            extraLayers.forEach { l ->
+                put(JSONObject().apply { put("slot", l.slot); put("fighterId", l.fighterId); put("costume", l.costume) })
+            }
+        })
+        put("bodySizes", JSONObject().apply { bodySizes.forEach { (k, v) -> put(k, v) } })
         put("hairColorHex", hairColorHex)
         put("outfitColorHex", outfitColorHex)
         put("accentColorHex", accentColorHex)
+        put("shadeFromId", shadeFromId)
+        put("superSaiyanGlow", superSaiyanGlow)
         put("previewPose", previewPose)
         put("portraitPath", portraitPath)
+        put("portraitFighterId", portraitFighterId)
+        put("hudFighterId", hudFighterId)
+        put("damagedLookSlug", damagedLookSlug)
+        put("altCostumeLooks", JSONArray(altCostumeLooks))
         put("battleDamaged", battleDamaged)
         put("damageLevel", damageLevel)
         put("bodyScale", bodyScale)
         put("extraCostumeSlots", extraCostumeSlots)
         put("transformForms", JSONArray(transformForms))
+        put("transformEntries", JSONArray().apply {
+            transformEntries.forEach { t ->
+                put(JSONObject().apply { put("targetId", t.targetId); put("kiCost", t.kiCost); put("kind", t.kind) })
+            }
+        })
+        put("fusionEntries", JSONArray().apply {
+            fusionEntries.forEach { f ->
+                put(JSONObject().apply { put("resultId", f.resultId); put("partnerId", f.partnerId); put("type", f.type); put("kiCost", f.kiCost) })
+            }
+        })
         put("stanceId", stanceId)
         put("combatStyleId", combatStyleId)
+        put("kiBlastEffectsId", kiBlastEffectsId)
+        put("zItems", JSONArray(zItems))
+        put("animOverrides", JSONObject().apply { animOverrides.forEach { (k, v) -> if (v.isNotBlank()) put(k, v) } })
         put("rushSequence", rushSequence)
         put("finishersId", finishersId)
         put("chargedAttack", chargedAttack)
@@ -143,15 +350,37 @@ data class StudioCharacterSpec(
         put("blast2AId", blast2AId)
         put("blast2BId", blast2BId)
         put("ultimateId", ultimateId)
+        put("blast1AName", blast1AName)
+        put("blast1BName", blast1BName)
+        put("blast2AName", blast2AName)
+        put("blast2BName", blast2BName)
+        put("ultimateName", ultimateName)
+        put("blast1AFxId", blast1AFxId)
+        put("blast1BFxId", blast1BFxId)
+        put("blast2AFxId", blast2AFxId)
+        put("blast2BFxId", blast2BFxId)
+        put("ultimateFxId", ultimateFxId)
+        put("blast1AColorHex", blast1AColorHex)
+        put("blast1BColorHex", blast1BColorHex)
         put("blast2AColorHex", blast2AColorHex)
         put("blast2BColorHex", blast2BColorHex)
         put("ultimateColorHex", ultimateColorHex)
+        put("camBlast2AId", camBlast2AId)
+        put("camBlast2BId", camBlast2BId)
+        put("camUltimateInId", camUltimateInId)
+        put("camUltimateLoopId", camUltimateLoopId)
+        put("blast1ALab", blast1ALab.toJson())
+        put("blast1BLab", blast1BLab.toJson())
+        put("blast2ALab", blast2ALab.toJson())
+        put("blast2BLab", blast2BLab.toJson())
+        put("ultimateLab", ultimateLab.toJson())
         put("effectScalePct", effectScalePct)
         put("blast1Stocks", blast1Stocks)
         put("blast2AKiBars", blast2AKiBars)
         put("blast2BKiBars", blast2BKiBars)
         put("ultimateKiBars", ultimateKiBars)
         put("damageMultiplierPct", damageMultiplierPct)
+        put("auraFromId", auraFromId)
         put("auraStyle", auraStyle)
         put("auraColorHex", auraColorHex)
         put("auraIntensityPct", auraIntensityPct)
@@ -163,6 +392,7 @@ data class StudioCharacterSpec(
         put("customVoiceIntro", customVoiceIntro)
         put("customVoiceVictory", customVoiceVictory)
         put("importedAnimPath", importedAnimPath)
+        put("preservedWarriorLines", JSONArray(preservedWarriorLines))
         put(
             "keyframes",
             JSONArray().apply {
@@ -189,6 +419,80 @@ data class StudioCharacterSpec(
             o.optJSONArray("transformForms")?.let { arr ->
                 for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { forms += it }
             }
+            val transformEntries = mutableListOf<StudioTransformSlot>()
+            o.optJSONArray("transformEntries")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val t = arr.optJSONObject(i) ?: continue
+                    transformEntries += StudioTransformSlot(
+                        targetId = t.optString("targetId", ""),
+                        kiCost = t.optInt("kiCost", 1),
+                        kind = t.optInt("kind", 0),
+                    )
+                }
+            }
+            val fusionEntries = mutableListOf<StudioFusionSlot>()
+            o.optJSONArray("fusionEntries")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val f = arr.optJSONObject(i) ?: continue
+                    fusionEntries += StudioFusionSlot(
+                        resultId = f.optString("resultId", ""),
+                        partnerId = f.optString("partnerId", ""),
+                        type = f.optInt("type", 1),
+                        kiCost = f.optInt("kiCost", 3),
+                    )
+                }
+            }
+            val parts = mutableMapOf<String, String>()
+            o.optJSONObject("parts")?.let { po ->
+                val it = po.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    val v = po.optString(k, "")
+                    if (v.isNotBlank()) parts[k] = v
+                }
+            }
+            val hairLegacy = o.optString("hairFighterId", "")
+            if (hairLegacy.isNotBlank() && parts["hair"].isNullOrBlank()) parts["hair"] = hairLegacy
+            val extraLayers = mutableListOf<StudioExtraLayer>()
+            o.optJSONArray("extraLayers")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val l = arr.optJSONObject(i) ?: continue
+                    extraLayers += StudioExtraLayer(
+                        slot = l.optString("slot", "accessories"),
+                        fighterId = l.optString("fighterId", ""),
+                        costume = l.optInt("costume", 0),
+                    )
+                }
+            }
+            val bodySizes = mutableMapOf<String, Int>()
+            o.optJSONObject("bodySizes")?.let { so ->
+                val it = so.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    bodySizes[k] = so.optInt(k, 100)
+                }
+            }
+            val animOverrides = mutableMapOf<String, String>()
+            o.optJSONObject("animOverrides")?.let { ao ->
+                val it = ao.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    val v = ao.optString(k, "")
+                    if (v.isNotBlank()) animOverrides[k] = v
+                }
+            }
+            val zItems = mutableListOf(0, 0, 0, 0)
+            o.optJSONArray("zItems")?.let { arr ->
+                for (i in 0 until minOf(4, arr.length())) zItems[i] = arr.optInt(i, 0)
+            }
+            val altLooks = mutableListOf("", "", "")
+            o.optJSONArray("altCostumeLooks")?.let { arr ->
+                for (i in 0 until minOf(3, arr.length())) altLooks[i] = arr.optString(i, "")
+            }
+            val preserved = mutableListOf<String>()
+            o.optJSONArray("preservedWarriorLines")?.let { arr ->
+                for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { preserved += it }
+            }
             val kfs = mutableListOf<StudioKeyframe>()
             o.optJSONArray("keyframes")?.let { arr ->
                 for (i in 0 until arr.length()) {
@@ -207,22 +511,38 @@ data class StudioCharacterSpec(
             return StudioCharacterSpec(
                 id = o.optString("id", ""),
                 name = o.optString("name", "Guerreiro Custom"),
+                title = o.optString("title", "Studio Addon"),
                 baseFighterId = o.optString("baseFighterId", "goku_mid"),
                 bodyFighterId = o.optString("bodyFighterId", o.optString("baseFighterId", "goku_mid")),
+                bodyCostume = o.optInt("bodyCostume", 0),
                 importedBodyPak = o.optString("importedBodyPak", ""),
-                hairFighterId = o.optString("hairFighterId", ""),
+                hairFighterId = parts["hair"].orEmpty(),
+                parts = parts,
+                extraLayers = extraLayers,
+                bodySizes = bodySizes,
                 hairColorHex = o.optString("hairColorHex", ""),
                 outfitColorHex = o.optString("outfitColorHex", ""),
                 accentColorHex = o.optString("accentColorHex", ""),
+                shadeFromId = o.optString("shadeFromId", ""),
+                superSaiyanGlow = o.optInt("superSaiyanGlow", 0),
                 previewPose = o.optInt("previewPose", 0),
                 portraitPath = o.optString("portraitPath", ""),
+                portraitFighterId = o.optString("portraitFighterId", ""),
+                hudFighterId = o.optString("hudFighterId", ""),
+                damagedLookSlug = o.optString("damagedLookSlug", ""),
+                altCostumeLooks = altLooks,
                 battleDamaged = o.optBoolean("battleDamaged", false),
                 damageLevel = o.optInt("damageLevel", 0),
                 bodyScale = o.optInt("bodyScale", 100),
                 extraCostumeSlots = o.optInt("extraCostumeSlots", 1),
                 transformForms = forms,
+                transformEntries = transformEntries,
+                fusionEntries = fusionEntries,
                 stanceId = o.optString("stanceId", "goku_mid"),
                 combatStyleId = o.optString("combatStyleId", "goku_mid"),
+                kiBlastEffectsId = o.optString("kiBlastEffectsId", ""),
+                zItems = zItems,
+                animOverrides = animOverrides,
                 rushSequence = o.optString("rushSequence", "Padrão (□×5)"),
                 finishersId = o.optString("finishersId", "goku_mid"),
                 chargedAttack = o.optString("chargedAttack", "Quebra-Guarda Pesada"),
@@ -234,15 +554,37 @@ data class StudioCharacterSpec(
                 blast2AId = o.optString("blast2AId", "b2_kamehameha"),
                 blast2BId = o.optString("blast2BId", "b2_meteor_smash"),
                 ultimateId = o.optString("ultimateId", "ult_spirit_bomb"),
+                blast1AName = o.optString("blast1AName", ""),
+                blast1BName = o.optString("blast1BName", ""),
+                blast2AName = o.optString("blast2AName", ""),
+                blast2BName = o.optString("blast2BName", ""),
+                ultimateName = o.optString("ultimateName", ""),
+                blast1AFxId = o.optString("blast1AFxId", ""),
+                blast1BFxId = o.optString("blast1BFxId", ""),
+                blast2AFxId = o.optString("blast2AFxId", ""),
+                blast2BFxId = o.optString("blast2BFxId", ""),
+                ultimateFxId = o.optString("ultimateFxId", ""),
+                blast1AColorHex = o.optString("blast1AColorHex", ""),
+                blast1BColorHex = o.optString("blast1BColorHex", ""),
                 blast2AColorHex = o.optString("blast2AColorHex", "#38BDF8"),
                 blast2BColorHex = o.optString("blast2BColorHex", "#F59E0B"),
                 ultimateColorHex = o.optString("ultimateColorHex", "#A855F7"),
+                camBlast2AId = o.optString("camBlast2AId", ""),
+                camBlast2BId = o.optString("camBlast2BId", ""),
+                camUltimateInId = o.optString("camUltimateInId", ""),
+                camUltimateLoopId = o.optString("camUltimateLoopId", ""),
+                blast1ALab = StudioSkillLab.fromJson(o.optJSONObject("blast1ALab")),
+                blast1BLab = StudioSkillLab.fromJson(o.optJSONObject("blast1BLab")),
+                blast2ALab = StudioTechLab.fromJson(o.optJSONObject("blast2ALab")),
+                blast2BLab = StudioTechLab.fromJson(o.optJSONObject("blast2BLab")),
+                ultimateLab = StudioTechLab.fromJson(o.optJSONObject("ultimateLab")),
                 effectScalePct = o.optInt("effectScalePct", 115),
                 blast1Stocks = o.optInt("blast1Stocks", 2),
                 blast2AKiBars = o.optInt("blast2AKiBars", 3),
                 blast2BKiBars = o.optInt("blast2BKiBars", 3),
                 ultimateKiBars = o.optInt("ultimateKiBars", 4),
                 damageMultiplierPct = o.optInt("damageMultiplierPct", 120),
+                auraFromId = o.optString("auraFromId", ""),
                 auraStyle = o.optString("auraStyle", "Super Saiyajin"),
                 auraColorHex = o.optString("auraColorHex", "#FACC15"),
                 auraIntensityPct = o.optInt("auraIntensityPct", 100),
@@ -255,6 +597,7 @@ data class StudioCharacterSpec(
                 customVoiceVictory = o.optString("customVoiceVictory", ""),
                 importedAnimPath = o.optString("importedAnimPath", ""),
                 keyframes = kfs.ifEmpty { StudioCharacterSpec().keyframes },
+                preservedWarriorLines = preserved,
             )
         }
     }
@@ -418,7 +761,66 @@ object StudioCatalog {
         "Clímax Final (Boss Theme)",
     )
 
+    val partSlots12: List<Pair<String, String>> = listOf(
+        "hair" to "Hair",
+        "head" to "Head",
+        "face" to "Face",
+        "chest" to "Chest",
+        "waist" to "Waist",
+        "upperarms" to "Upper Arms",
+        "forearms" to "Forearms",
+        "hands" to "Hands",
+        "hips" to "Hips",
+        "shins" to "Shins",
+        "feet" to "Feet",
+        "accessories" to "Accessories",
+    )
+
+    val extraLayerSlots13: List<String> = listOf(
+        "hair", "head", "face", "chest", "waist", "upperarms", "forearms",
+        "hands", "hips", "shins", "feet", "accessories", "tail",
+    )
+
+    val animCategories8: List<Pair<String, String>> = listOf(
+        "anim_move" to "Move & Fly",
+        "anim_charge" to "Ki Charge",
+        "anim_ki" to "Ki Blasts",
+        "anim_grab" to "Grabs & Throws",
+        "anim_guard" to "Guard & Dodge",
+        "anim_intro" to "Intro",
+        "anim_victory" to "Victory",
+        "anim_taunt" to "Taunt",
+    )
+
+    val zItemPresets: List<StudioZItemPreset> = listOf(
+        StudioZItemPreset(0, "None"),
+        StudioZItemPreset(1, "Health +1"),
+        StudioZItemPreset(2, "Health +2"),
+        StudioZItemPreset(3, "Health +3"),
+        StudioZItemPreset(10, "Attack +1"),
+        StudioZItemPreset(11, "Attack +2"),
+        StudioZItemPreset(12, "Attack +3"),
+        StudioZItemPreset(13, "Defense +1"),
+        StudioZItemPreset(14, "Defense +2"),
+        StudioZItemPreset(15, "Defense +3"),
+        StudioZItemPreset(16, "Ki +1"),
+        StudioZItemPreset(17, "Ki +2"),
+        StudioZItemPreset(18, "Ki +3"),
+        StudioZItemPreset(19, "Super +1"),
+        StudioZItemPreset(20, "Super +2"),
+        StudioZItemPreset(21, "Super +3"),
+        StudioZItemPreset(22, "Ultimate +1"),
+        StudioZItemPreset(23, "Ultimate +2"),
+        StudioZItemPreset(24, "Ultimate +3"),
+        StudioZItemPreset(45, "Ki Charge Up"),
+        StudioZItemPreset(55, "Super Armor"),
+        StudioZItemPreset(62, "Halo"),
+        StudioZItemPreset(90, "Serious!"),
+        StudioZItemPreset(95, "King Kai Training"),
+    )
+
     fun fighterById(id: String): StudioFighterBase = fighters.firstOrNull { it.canonicalId == id } ?: fighters.first()
+    fun fighterByBt3Id(bt3Id: Int): StudioFighterBase? = fighters.firstOrNull { it.bt3Id == bt3Id }
     fun powerById(id: String): StudioPowerOption = powers.firstOrNull { it.canonicalId == id } ?: powers.first()
     fun stageBaseById(id: String): StudioStageBase = stageBases.firstOrNull { it.canonicalId == id } ?: stageBases.first()
 

@@ -33,19 +33,245 @@ class StudioStorage(private val context: Context, val game: Game) {
     fun listCharacters(): List<StudioCharacterSpec> {
         val dir = paths.mods
         if (!dir.isDirectory) return emptyList()
-        return dir.listFiles { f -> f.isDirectory && File(f, "studio.json").isFile }
+        return dir.listFiles { f ->
+            f.isDirectory && (File(f, "studio.json").isFile || File(f, "warrior.txt").isFile)
+        }
             .orEmpty()
             .mapNotNull { folder ->
                 runCatching {
-                    val obj = JSONObject(File(folder, "studio.json").readText())
-                    val spec = StudioCharacterSpec.fromJson(obj)
-                    spec.copy(
+                    val studioFile = File(folder, "studio.json")
+                    val base = if (studioFile.isFile) {
+                        val parsed = StudioCharacterSpec.fromJson(JSONObject(studioFile.readText()))
+                        // Also refresh preserved native Z Warriors lines if warrior.txt was edited in-game!
+                        val wt = File(folder, "warrior.txt")
+                        if (wt.isFile) mergePreservedFromWarriorTxt(parsed, wt) else parsed
+                    } else {
+                        parseWarriorTxt(folder)
+                    }
+                    base.copy(
                         id = folder.name,
-                        portraitPath = File(folder, "portrait_src.png").takeIf { it.isFile }?.absolutePath ?: spec.portraitPath,
+                        portraitPath = File(folder, "portrait_src.png").takeIf { it.isFile }?.absolutePath ?: base.portraitPath,
                     )
                 }.getOrNull()
             }
             .sortedBy { it.name.lowercase() }
+    }
+
+    fun isCharacterEnabled(id: String): Boolean {
+        if (id.isBlank()) return false
+        val props = AddonManager.readKeyValues(File(File(paths.mods, id), "mod.txt"))
+        return props["on"]?.trim() != "0"
+    }
+
+    fun toggleCharacterEnabled(id: String, enabled: Boolean) {
+        if (id.isBlank()) return
+        val dir = File(paths.mods, id)
+        if (!dir.isDirectory) return
+        val modTxt = File(dir, "mod.txt")
+        val props = LinkedHashMap(AddonManager.readKeyValues(modTxt))
+        props["on"] = if (enabled) "1" else "0"
+        AddonManager.writeKeyValues(modTxt, props)
+        syncEnabledTxt(id, enable = enabled)
+    }
+
+    fun duplicateCharacter(spec: StudioCharacterSpec): StudioCharacterSpec {
+        val copyName = "${spec.name.trim().take(24)} Copy"
+        val copySpec = spec.copy(id = "", name = copyName)
+        val saved = saveCharacter(copySpec)
+        val srcDir = File(paths.mods, spec.id)
+        val dstDir = File(paths.mods, saved.id)
+        if (spec.id.isNotBlank() && srcDir.isDirectory) {
+            listOf("imported_body.pak", "portrait_src.png", "hd_0.png", "hud_photo.raw", "hud_photo_hd.raw").forEach { fn ->
+                val f = File(srcDir, fn)
+                if (f.isFile) f.copyTo(File(dstDir, fn), overwrite = true)
+            }
+        }
+        return saveCharacter(saved)
+    }
+
+    private val structuredWarriorKeys = setOf(
+        "name", "title", "body", "moves", "stance", "style", "finishers", "voice", "effects",
+        "render", "hud", "aurafrom", "aura", "shadefrom", "dynamic", "damage", "bodyscale",
+        "damaged", "look2", "look3", "look4",
+        "hair", "head", "face", "chest", "waist", "upperarms", "forearms", "hands", "hips", "shins", "feet", "accessories",
+        "headsize", "hairsize", "handsize", "footsize", "armbuild", "torsobuild", "legbuild",
+        "extra1", "extra2", "extra3", "extra4",
+        "anim_move", "anim_charge", "anim_melee", "anim_ki", "anim_grab", "anim_guard", "anim_intro", "anim_victory", "anim_taunt",
+        "blast1_1", "blast1_2", "blast2_1", "blast2_2", "ultimate",
+        "blast1_1name", "blast1_2name", "blast2_1name", "blast2_2name", "ultimatename",
+        "blast1_1fx", "blast1_2fx", "blast2_1fx", "blast2_2fx", "ultimatefx",
+        "blast1_1colour", "blast1_2colour", "blast2_1colour", "blast2_2colour", "ultimatecolour",
+        "cam_blast2_1", "cam_blast2_2", "cam_ultimate_in", "cam_ultimate_loop",
+        "lab_blast1_1", "lab_blast1_2", "lab_blast2_1", "lab_blast2_2", "lab_ultimate",
+        "form1", "form2", "form3", "form4", "fusion1", "fusion2", "fusion3",
+        "studio_addon", "studio_hair_rgb", "studio_outfit_rgb", "studio_accent_rgb", "studio_body_pak",
+    )
+
+    private fun mergePreservedFromWarriorTxt(spec: StudioCharacterSpec, wt: File): StudioCharacterSpec {
+        val extras = wt.readLines().map { it.trim() }.filter { line ->
+            line.isNotEmpty() && !line.startsWith("#") && '=' in line &&
+                line.substringBefore('=').trim().lowercase() !in structuredWarriorKeys
+        }
+        return if (extras.isEmpty()) spec else spec.copy(preservedWarriorLines = (spec.preservedWarriorLines + extras).distinct())
+    }
+
+    /** Bidirectional loader for native in-game Z Warriors folders (`warrior.txt` without `studio.json`). */
+    private fun parseWarriorTxt(folder: File): StudioCharacterSpec {
+        val wt = File(folder, "warrior.txt")
+        val modProps = AddonManager.readKeyValues(File(folder, "mod.txt"))
+        var name = modProps["white"]?.takeIf { it.isNotBlank() } ?: folder.name
+        var title = modProps["yellow"]?.takeIf { it.isNotBlank() } ?: "Z Warrior"
+        var bodyId = "goku_mid"
+        var bodyCos = 0
+        var movesId = "goku_mid"
+        var stanceId = "goku_mid"
+        var styleId = "goku_mid"
+        var finishersId = "goku_mid"
+        var voiceId = "goku_mid"
+        var effectsId = ""
+        var renderId = ""
+        var hudId = ""
+        var auraFromId = ""
+        var auraHex = "#FACC15"
+        var shadeFromId = ""
+        var dynGlow = 0
+        var damageLevel = 0
+        var bodyScale = 100
+        var damagedLook = ""
+        val altLooks = mutableListOf("", "", "")
+        val parts = mutableMapOf<String, String>()
+        val extraLayers = mutableListOf<StudioExtraLayer>()
+        val sizes = mutableMapOf<String, Int>()
+        val anims = mutableMapOf<String, String>()
+        val forms = mutableListOf<StudioTransformSlot>()
+        val fusions = mutableListOf<StudioFusionSlot>()
+        val preserved = mutableListOf<String>()
+        var hairRgb = ""
+        var outfitRgb = ""
+        var accentRgb = ""
+        var bodyPak = ""
+
+        fun resolveFighter(v: String): String {
+            val raw = v.substringBefore(',').trim()
+            val num = raw.toIntOrNull()
+            if (num != null) return StudioCatalog.fighterByBt3Id(num)?.canonicalId ?: raw
+            return StudioCatalog.fighters.firstOrNull {
+                it.bt3Name.equals(raw, true) || it.displayName.equals(raw, true) || it.canonicalId.equals(raw, true)
+            }?.canonicalId ?: raw
+        }
+
+        if (wt.isFile) {
+            wt.readLines().forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.isEmpty() || line.startsWith("#") || '=' !in line) return@forEach
+                val k = line.substringBefore('=').trim().lowercase()
+                val v = line.substringAfter('=').trim()
+                when {
+                    k == "name" -> name = v
+                    k == "title" -> title = v
+                    k == "body" -> {
+                        bodyId = resolveFighter(v)
+                        val cosM = Regex("costume\\s+(\\d+)", RegexOption.IGNORE_CASE).find(v)
+                        if (cosM != null) bodyCos = cosM.groupValues[1].toIntOrNull()?.coerceIn(0, 4) ?: 0
+                    }
+                    k == "moves" -> movesId = resolveFighter(v)
+                    k == "stance" -> stanceId = resolveFighter(v)
+                    k == "style" -> styleId = resolveFighter(v)
+                    k == "finishers" -> finishersId = resolveFighter(v)
+                    k == "voice" -> voiceId = resolveFighter(v)
+                    k == "effects" -> effectsId = resolveFighter(v)
+                    k == "render" -> renderId = resolveFighter(v)
+                    k == "hud" -> hudId = resolveFighter(v)
+                    k == "aurafrom" -> auraFromId = resolveFighter(v)
+                    k == "aura" -> if (v.length == 6) auraHex = "#$v"
+                    k == "shadefrom" -> shadeFromId = resolveFighter(v)
+                    k == "dynamic" -> dynGlow = when (v.lowercase()) { "on", "1" -> 1; "off", "2" -> 2; else -> 0 }
+                    k == "damage" -> damageLevel = when (v.lowercase()) { "scuffed", "1" -> 1; "torn", "2" -> 2; "clean", "3" -> 3; else -> 0 }
+                    k == "bodyscale" -> bodyScale = v.toIntOrNull()?.coerceIn(50, 250) ?: 100
+                    k == "damaged" -> damagedLook = v
+                    k == "look2" -> altLooks[0] = v
+                    k == "look3" -> altLooks[1] = v
+                    k == "look4" -> altLooks[2] = v
+                    k == "studio_hair_rgb" -> hairRgb = "#${v.removePrefix("#")}"
+                    k == "studio_outfit_rgb" -> outfitRgb = "#${v.removePrefix("#")}"
+                    k == "studio_accent_rgb" -> accentRgb = "#${v.removePrefix("#")}"
+                    k == "studio_body_pak" -> bodyPak = v
+                    StudioCatalog.partSlots12.any { it.first == k } -> parts[k] = resolveFighter(v)
+                    k in listOf("headsize", "hairsize", "handsize", "footsize", "armbuild", "torsobuild", "legbuild") -> {
+                        v.toIntOrNull()?.let { sizes[k] = it.coerceIn(50, 180) }
+                    }
+                    k.startsWith("anim_") -> anims[k] = resolveFighter(v)
+                    k.startsWith("extra") -> {
+                        val p = v.split(',').map { it.trim() }
+                        if (p.size >= 2) extraLayers += StudioExtraLayer(p[0], resolveFighter(p[1]))
+                    }
+                    k.startsWith("form") -> {
+                        val p = v.split(',').map { it.trim() }
+                        if (p.size >= 3) {
+                            forms += StudioTransformSlot(
+                                targetId = resolveFighter(p[2]),
+                                kiCost = p[0].toIntOrNull()?.coerceIn(0, 5) ?: 1,
+                                kind = p[1].toIntOrNull()?.coerceIn(0, 4) ?: 0,
+                            )
+                        }
+                    }
+                    k.startsWith("fusion") -> {
+                        val p = v.split(',').map { it.trim() }
+                        if (p.size >= 4) {
+                            fusions += StudioFusionSlot(
+                                resultId = resolveFighter(p[2]),
+                                partnerId = resolveFighter(p[3]),
+                                type = p[1].toIntOrNull()?.coerceIn(1, 2) ?: 1,
+                                kiCost = p[0].toIntOrNull()?.coerceIn(1, 5) ?: 3,
+                            )
+                        }
+                    }
+                    k !in structuredWarriorKeys -> preserved += line
+                }
+            }
+        }
+        val zItems = modProps["items"]?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.let { list ->
+            List(4) { idx -> list.getOrElse(idx) { 0 } }
+        } ?: listOf(0, 0, 0, 0)
+
+        return StudioCharacterSpec(
+            id = folder.name,
+            name = name,
+            title = title,
+            baseFighterId = movesId,
+            bodyFighterId = bodyId,
+            bodyCostume = bodyCos,
+            importedBodyPak = bodyPak,
+            hairFighterId = parts["hair"].orEmpty(),
+            parts = parts,
+            extraLayers = extraLayers,
+            bodySizes = sizes,
+            hairColorHex = hairRgb,
+            outfitColorHex = outfitRgb,
+            accentColorHex = accentRgb,
+            shadeFromId = shadeFromId,
+            superSaiyanGlow = dynGlow,
+            portraitFighterId = renderId,
+            hudFighterId = hudId,
+            damagedLookSlug = damagedLook,
+            altCostumeLooks = altLooks,
+            battleDamaged = damageLevel in 1..2,
+            damageLevel = damageLevel,
+            bodyScale = bodyScale,
+            transformForms = forms.map { it.targetId }.filter { it.isNotBlank() },
+            transformEntries = forms,
+            fusionEntries = fusions,
+            stanceId = stanceId,
+            combatStyleId = styleId,
+            kiBlastEffectsId = effectsId,
+            zItems = zItems,
+            animOverrides = anims,
+            finishersId = finishersId,
+            auraFromId = auraFromId,
+            auraColorHex = auraHex,
+            voiceBaseId = voiceId,
+            preservedWarriorLines = preserved,
+        )
     }
 
     fun listStages(): List<StudioStageSpec> {
@@ -97,18 +323,30 @@ class StudioStorage(private val context: Context, val game: Game) {
         val ultCost = spec.ultimateKiBars.coerceIn(1, 5) * 20000
         val b1Stocks = spec.blast1Stocks.coerceIn(1, 5)
         val fxScale = spec.effectScalePct.coerceIn(60, 200)
-        val dmgMode = if (spec.battleDamaged) spec.damageLevel.coerceIn(1, 3) else 0
+        val dmgMode = when {
+            spec.damageLevel in 1..3 -> spec.damageLevel
+            spec.battleDamaged -> 2
+            else -> 0
+        }
+
+        fun fighterToken(id: String): String {
+            val found = StudioCatalog.fighters.firstOrNull { it.canonicalId == id }
+            return found?.bt3Id?.toString() ?: id
+        }
+
+        val bodyLine = if (spec.bodyCostume in 1..4) "body=${fighterToken(spec.bodyFighterId)}, costume ${spec.bodyCostume}" else "body=${body.bt3Id}"
+        val titleClean = spec.title.trim().ifEmpty { "Studio Addon" }
 
         val lines = mutableListOf(
             "name=${spec.name.trim().ifEmpty { slug }}",
-            "title=Studio Addon",
-            "body=${body.bt3Id}",
+            "title=$titleClean",
+            bodyLine,
             "moves=${base.bt3Id}",
             "stance=${stance.bt3Id}",
             "style=${style.bt3Id}",
             "finishers=${finishers.bt3Id}",
             "voice=${voiceBase.bt3Id}",
-            "bodyscale=${spec.bodyScale.coerceIn(50, 200)}",
+            "bodyscale=${spec.bodyScale.coerceIn(50, 250)}",
             "aura=${spec.auraColorHex.removePrefix("#")}",
             "damage=$dmgMode",
             "blast1_1=${b1a.sourceFighterId}:${b1a.sourceSlotIndex + 1}",
@@ -116,23 +354,72 @@ class StudioStorage(private val context: Context, val game: Game) {
             "blast2_1=${b2a.sourceFighterId}:${b2a.sourceSlotIndex + 1}",
             "blast2_2=${b2b.sourceFighterId}:${b2b.sourceSlotIndex + 1}",
             "ultimate=${ult.sourceFighterId}:3",
-            "blast2_1name=${b2a.name}",
-            "blast2_2name=${b2b.name}",
-            "ultimatename=${ult.name}",
+            "blast1_1name=${spec.blast1AName.trim().ifEmpty { b1a.name }}",
+            "blast1_2name=${spec.blast1BName.trim().ifEmpty { b1b.name }}",
+            "blast2_1name=${spec.blast2AName.trim().ifEmpty { b2a.name }}",
+            "blast2_2name=${spec.blast2BName.trim().ifEmpty { b2b.name }}",
+            "ultimatename=${spec.ultimateName.trim().ifEmpty { ult.name }}",
             "blast2_1colour=${spec.blast2AColorHex.removePrefix("#")}",
             "blast2_2colour=${spec.blast2BColorHex.removePrefix("#")}",
             "ultimatecolour=${spec.ultimateColorHex.removePrefix("#")}",
-            "lab_blast1_1=1:$b1Stocks",
-            "lab_blast1_2=1:$b1Stocks",
-            "lab_blast2_1=0:$b2aDmg,1:$b2aCost,4:$fxScale",
-            "lab_blast2_2=0:$b2bDmg,1:$b2bCost,4:$fxScale",
-            "lab_ultimate=0:$ultDmg,1:$ultCost,4:$fxScale",
+            "lab_blast1_1=${spec.blast1ALab.toLabLine(b1Stocks)}",
+            "lab_blast1_2=${spec.blast1BLab.toLabLine(b1Stocks)}",
+            "lab_blast2_1=${spec.blast2ALab.toLabLine(b2aDmg, b2aCost, fxScale)}",
+            "lab_blast2_2=${spec.blast2BLab.toLabLine(b2bDmg, b2bCost, fxScale)}",
+            "lab_ultimate=${spec.ultimateLab.toLabLine(ultDmg, ultCost, fxScale)}",
             "studio_addon=1",
         )
-        if (spec.hairFighterId.isNotBlank()) {
-            val hair = StudioCatalog.fighterById(spec.hairFighterId)
-            lines += "hair=${hair.bt3Id}"
+        // Optional Blast 1 colors & FX overrides + Blast 2 / Ultimate FX & Cinematic Cameras
+        if (spec.blast1AColorHex.isNotBlank()) lines += "blast1_1colour=${spec.blast1AColorHex.removePrefix("#")}"
+        if (spec.blast1BColorHex.isNotBlank()) lines += "blast1_2colour=${spec.blast1BColorHex.removePrefix("#")}"
+        if (spec.blast1AFxId.isNotBlank()) lines += "blast1_1fx=${fighterToken(spec.blast1AFxId)}:1"
+        if (spec.blast1BFxId.isNotBlank()) lines += "blast1_2fx=${fighterToken(spec.blast1BFxId)}:2"
+        if (spec.blast2AFxId.isNotBlank()) lines += "blast2_1fx=${fighterToken(spec.blast2AFxId)}:1"
+        if (spec.blast2BFxId.isNotBlank()) lines += "blast2_2fx=${fighterToken(spec.blast2BFxId)}:2"
+        if (spec.ultimateFxId.isNotBlank()) lines += "ultimatefx=${fighterToken(spec.ultimateFxId)}:3"
+        if (spec.camBlast2AId.isNotBlank()) lines += "cam_blast2_1=${fighterToken(spec.camBlast2AId)}:1"
+        if (spec.camBlast2BId.isNotBlank()) lines += "cam_blast2_2=${fighterToken(spec.camBlast2BId)}:2"
+        if (spec.camUltimateInId.isNotBlank()) lines += "cam_ultimate_in=${fighterToken(spec.camUltimateInId)}:3"
+        if (spec.camUltimateLoopId.isNotBlank()) lines += "cam_ultimate_loop=${fighterToken(spec.camUltimateLoopId)}:3"
+
+        // Ki blasts, aura style, shading, Super Saiyan glow, portraits & alt costume looks
+        if (spec.kiBlastEffectsId.isNotBlank()) lines += "effects=${fighterToken(spec.kiBlastEffectsId)}"
+        if (spec.auraFromId.isNotBlank()) lines += "aurafrom=${fighterToken(spec.auraFromId)}"
+        if (spec.shadeFromId.isNotBlank()) lines += "shadefrom=${fighterToken(spec.shadeFromId)}"
+        if (spec.superSaiyanGlow == 1) lines += "dynamic=on" else if (spec.superSaiyanGlow == 2) lines += "dynamic=off"
+        if (spec.portraitFighterId.isNotBlank()) lines += "render=${fighterToken(spec.portraitFighterId)}"
+        if (spec.hudFighterId.isNotBlank()) lines += "hud=${fighterToken(spec.hudFighterId)}"
+        if (spec.damagedLookSlug.isNotBlank()) lines += "damaged=${spec.damagedLookSlug.trim()}"
+        spec.altCostumeLooks.take(3).forEachIndexed { idx, look ->
+            if (look.isNotBlank()) lines += "look${idx + 2}=${look.trim()}"
         }
+
+        // All 12 Body Parts (keeping hair synced with hairFighterId)
+        val mergedParts = LinkedHashMap(spec.parts)
+        if (spec.hairFighterId.isNotBlank() && mergedParts["hair"].isNullOrBlank()) {
+            mergedParts["hair"] = spec.hairFighterId
+        }
+        StudioCatalog.partSlots12.forEach { (key, _) ->
+            val fId = mergedParts[key].orEmpty()
+            if (fId.isNotBlank()) lines += "$key=${fighterToken(fId)}"
+        }
+
+        // Up to 4 Extra Layers (including tail)
+        spec.extraLayers.filter { it.fighterId.isNotBlank() }.take(4).forEachIndexed { idx, layer ->
+            val cosSuffix = if (layer.costume in 1..4) ", costume ${layer.costume}" else ""
+            lines += "extra${idx + 1}=${layer.slot},${fighterToken(layer.fighterId)}$cosSuffix"
+        }
+
+        // 7 Proportion / Build sliders
+        spec.bodySizes.forEach { (key, pct) ->
+            if (pct != 100) lines += "$key=${pct.coerceIn(50, 180)}"
+        }
+
+        // 8/9 Animation category overrides
+        spec.animOverrides.forEach { (key, fId) ->
+            if (fId.isNotBlank()) lines += "$key=${fighterToken(fId)}"
+        }
+
         if (spec.importedBodyPak.isNotBlank()) {
             lines += "studio_body_pak=${spec.importedBodyPak}"
         }
@@ -148,10 +435,25 @@ class StudioStorage(private val context: Context, val game: Game) {
             val h = spec.accentColorHex.removePrefix("#").trim().takeLast(6)
             if (h.length == 6) lines += "studio_accent_rgb=$h"
         }
-        spec.transformForms.take(4).forEachIndexed { idx, fId ->
-            val target = StudioCatalog.fighterById(fId)
-            lines += "form${idx + 1}=1,0,${target.bt3Id}"
+
+        // Up to 4 Transformations (prefer rich transformEntries; fall back to legacy transformForms)
+        val formsToWrite = if (spec.transformEntries.any { it.targetId.isNotBlank() }) {
+            spec.transformEntries.filter { it.targetId.isNotBlank() }.take(4)
+        } else {
+            spec.transformForms.filter { it.isNotBlank() }.take(4).map { StudioTransformSlot(it, 1, 0) }
         }
+        formsToWrite.forEachIndexed { idx, slot ->
+            lines += "form${idx + 1}=${slot.kiCost.coerceIn(0, 5)},${slot.kind.coerceIn(0, 4)},${fighterToken(slot.targetId)}"
+        }
+
+        // Up to 3 Fusions (BT4 native + preserved recipe)
+        spec.fusionEntries.filter { it.resultId.isNotBlank() && it.partnerId.isNotBlank() }.take(3).forEachIndexed { idx, f ->
+            lines += "fusion${idx + 1}=${f.kiCost.coerceIn(1, 5)},${f.type.coerceIn(1, 2)},${fighterToken(f.resultId)},${fighterToken(f.partnerId)}"
+        }
+
+        // Preserve any extra native Z Warriors lines (pose=, edit=, colour=, shade_tex=, shape*=, etc.)
+        spec.preservedWarriorLines.filter { it.isNotBlank() }.forEach { lines += it }
+
         File(dir, "warrior.txt").writeText(lines.joinToString("\n", postfix = "\n"))
 
         // Copy portrait bitmap if supplied, or preserve existing portrait_src.png
@@ -176,11 +478,17 @@ class StudioStorage(private val context: Context, val game: Game) {
         modProps["mode"] = "new"
         modProps["template"] = base.bt3Id.toString()
         modProps["white"] = displayName
-        modProps["yellow"] = "Studio Addon"
+        modProps["yellow"] = titleClean
         modProps["name"] = displayName
         modProps["on"] = "1"
         modProps["addon"] = "1"
         modProps["studio"] = "1"
+        val itemsClean = List(4) { idx -> spec.zItems.getOrElse(idx) { 0 }.coerceIn(0, 157) }
+        if (itemsClean.any { it > 0 }) {
+            modProps["items"] = itemsClean.joinToString(",")
+        } else {
+            modProps.remove("items")
+        }
         if (File(dir, "portrait_src.png").isFile) {
             modProps["artsrc"] = "portrait_src.png"
             modProps["art"] = "0,0,100,100"
