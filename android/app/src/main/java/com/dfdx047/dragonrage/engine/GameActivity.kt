@@ -1174,12 +1174,11 @@ open class GameActivity : SDLActivity() {
     /** The game folder, the app's native libraries (the engine, adrenotools' hooks) and the chosen GPU driver, if any. */
     override fun getArguments(): Array<String> {
         val driver = gpuDriver()
-        // Tile-based render areas (loader.c, BT3_VK_AREA): Lite mode on Mali only (on Qualcomm Adreno
-        // stock drivers, sub-rectangle renderArea disables fast GMEM binning and hurts FPS on Adreno 610/650).
+        // Tile-based render areas (loader.c, BT3_VK_AREA): Arm Mali GPUs (reduces tile load/store on partial
+        // passes; kept off on Qualcomm Adreno stock drivers where sub-rectangle renderArea disables fast GMEM binning).
         val useVkArea = game != com.dfdx047.dragonrage.data.Game.BT2 && runCatching { // (BT4's engine reads BT3_VK_AREA too)
             val gpu = Renderer.gpuName(paths)
-            val lite = EngineSettings(paths.settings).get(EngineSettings.LITE, 0) != 0
-            lite && Renderer.isMali(gpu)
+            Renderer.isMali(gpu)
         }.getOrDefault(false)
         // the Tag Team mod: always there in BT3 (it has its own row in the game's main menu)
         val tagTeam = game == com.dfdx047.dragonrage.data.Game.BT3

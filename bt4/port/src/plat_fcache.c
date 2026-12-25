@@ -20,20 +20,125 @@
 #include <stdlib.h>
 #include <SDL3/SDL.h>
 #include "port_asset_bank.h"
+#ifdef DR_HAVE_CHD
+#include "dr_chd.h"
+#endif
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 extern const char *Port_FileRoot(void); /* plat_file.c: BT3_DATA or "gamedata" */
 
 enum { SLOTS = 32 };
 /* base: where the file starts in the host file (0, or its place inside an AFS archive) */
-static struct { char rel[128]; FILE *fp; uint8_t *packed; long base, size, next; unsigned long used; } sSlot[SLOTS];
+static struct { char rel[128]; FILE *fp; uint8_t *packed; int from_chd; uint64_t chd_base; long base, size, next; unsigned long used; } sSlot[SLOTS];
 static unsigned long sClock;
 static volatile int sLock;
+
+#ifdef DR_HAVE_CHD
+static DrChd *sDiscChd;
+static int sDiscChdTried;
+
+static DrChd *chd_mount(void) {
+    if (!sDiscChdTried) {
+        sDiscChdTried = 1;
+        const char *env = getenv("BT3_DISC_CHD");
+        char candidate[512];
+        if (env != NULL && env[0] != '\0') {
+            if (strncmp(env, "/proc/self/fd/", 14) == 0) {
+                sDiscChd = dr_chd_open_fd(atoi(env + 14));
+            } else {
+                sDiscChd = dr_chd_open_path(env);
+            }
+        }
+        if (sDiscChd == NULL) {
+            snprintf(candidate, sizeof(candidate), "%s/disc.chd", Port_FileRoot());
+            sDiscChd = dr_chd_open_path(candidate);
+        }
+        if (sDiscChd != NULL) {
+            fprintf(stderr, "bt4: mounted CHD disc directly (%llu MB logical)\n",
+                    (unsigned long long)(dr_chd_logical_size(sDiscChd) >> 20));
+        }
+    }
+    return sDiscChd;
+}
+#endif
 
 /* The archives themselves. An install may keep DATA/<NAME>.AFS whole under disc/ instead of a folder of loose files
    (the Android app does: writing ~20 000 small files is what made its install slow). A file "<name>/<index>.bin" that
    is not there as a loose file is then read from the archive, through its table: offset and size per entry. */
-static struct { char part[64]; char path[512]; uint32_t count; uint32_t *toc; int tried; } sAfs[8];
+static struct { char part[64]; char path[512]; int from_chd; uint64_t chd_off; uint32_t count; uint32_t *toc; int tried; } sAfs[8];
+
+#ifdef DR_HAVE_CHD
+typedef struct {
+    uint64_t base;
+    int64_t size;
+    int64_t pos;
+} ChdFileStream;
+
+static int chd_stream_read(void *cookie, char *buf, int n) {
+    ChdFileStream *s = (ChdFileStream *)cookie;
+    if (!s || !sDiscChd || n <= 0 || s->pos >= s->size) return 0;
+    int64_t rem = s->size - s->pos;
+    size_t want = (int64_t)n > rem ? (size_t)rem : (size_t)n;
+    int64_t got = dr_chd_read(sDiscChd, s->base + (uint64_t)s->pos, buf, want);
+    if (got <= 0) return 0;
+    s->pos += got;
+    return (int)got;
+}
+
+static fpos_t chd_stream_seek(void *cookie, fpos_t off, int whence) {
+    ChdFileStream *s = (ChdFileStream *)cookie;
+    int64_t next = s->pos;
+    if (whence == SEEK_SET) next = (int64_t)off;
+    else if (whence == SEEK_CUR) next = s->pos + (int64_t)off;
+    else if (whence == SEEK_END) next = s->size + (int64_t)off;
+    if (next < 0) next = 0;
+    if (next > s->size) next = s->size;
+    s->pos = next;
+    return (fpos_t)s->pos;
+}
+
+static int chd_stream_close(void *cookie) {
+    free(cookie);
+    return 0;
+}
+
+#ifdef __ANDROID__
+extern FILE *funopen(const void *, int (*)(void *, char *, int),
+                     int (*)(void *, const char *, int),
+                     fpos_t (*)(void *, fpos_t, int),
+                     int (*)(void *));
+#endif
+FILE *Port_ChdOpenSpan(uint64_t chd_off, long span) {
+    if (span <= 0 || chd_mount() == NULL) return NULL;
+#ifdef __ANDROID__
+    ChdFileStream *s = (ChdFileStream *)calloc(1, sizeof(*s));
+    if (!s) return NULL;
+    s->base = chd_off;
+    s->size = (int64_t)span;
+    FILE *fp = funopen(s, chd_stream_read, NULL, chd_stream_seek, chd_stream_close);
+    if (!fp) free(s);
+    return fp;
+#else
+    FILE *fp = tmpfile();
+    if (!fp) return NULL;
+    uint8_t *buf = (uint8_t *)malloc((size_t)span);
+    if (!buf) { fclose(fp); return NULL; }
+    int64_t got = dr_chd_read(sDiscChd, chd_off, buf, (size_t)span);
+    if (got > 0) fwrite(buf, 1, (size_t)got, fp);
+    free(buf);
+    rewind(fp);
+    return fp;
+#endif
+}
+#else
+#ifdef __ANDROID__
+extern FILE *funopen(const void *, int (*)(void *, char *, int),
+                     int (*)(void *, const char *, int),
+                     fpos_t (*)(void *, fpos_t, int),
+                     int (*)(void *));
+#endif
+FILE *Port_ChdOpenSpan(uint64_t chd_off, long span) { (void)chd_off; (void)span; return NULL; }
+#endif
 
 int Port_AfsSpan(const char *rel, char *path, unsigned n, long *base, long *size) {
     char part[64];
@@ -153,15 +258,17 @@ static int slot_of(const char *rel) {
     long base = 0, span = -1;
     FILE *fp;
     uint8_t *packed = NULL;
+    int from_chd = 0;
+    uint64_t chd_base = 0;
     long size = -1;
     static int last;
-    if ((sSlot[last].fp || sSlot[last].packed) && strcmp(sSlot[last].rel, rel) == 0) {
+    if ((sSlot[last].fp || sSlot[last].packed || sSlot[last].from_chd) && strcmp(sSlot[last].rel, rel) == 0) {
         sSlot[last].used = ++sClock;
         return last;
     }
 
     for (i = 0; i < SLOTS; i++) {
-        if ((sSlot[i].fp || sSlot[i].packed) && strcmp(sSlot[i].rel, rel) == 0) {
+        if ((sSlot[i].fp || sSlot[i].packed || sSlot[i].from_chd) && strcmp(sSlot[i].rel, rel) == 0) {
             sSlot[i].used = ++sClock;
             last = i;
             return i;
@@ -172,7 +279,17 @@ static int slot_of(const char *rel) {
     if (fp == NULL && packed == NULL && Port_AfsSpan(rel, path, (unsigned)sizeof(path), &base, &span)) { /* inside the archive */
         fp = fopen(path, "rb");
     }
-    if (fp == NULL && packed == NULL) {
+#ifdef DR_HAVE_CHD
+    if (fp == NULL && packed == NULL && chd_mount() != NULL && strncmp(rel, "disc/", 5) == 0) {
+        uint64_t foff = 0, fsz = 0;
+        if (dr_chd_iso_find(sDiscChd, rel + 5, &foff, &fsz)) {
+            from_chd = 1;
+            chd_base = foff;
+            size = (long)fsz;
+        }
+    }
+#endif
+    if (fp == NULL && packed == NULL && !from_chd) {
         /* the game asks again and again for a file it cannot do without (a modified disc of another layout: a
            phone's log grew to 120 MB of this one line): said the first times, then at every power of two */
         static char lastMissing[256];
@@ -189,7 +306,7 @@ static int slot_of(const char *rel) {
         return -1;
     }
     for (i = 0; i < SLOTS; i++) {
-        if (!sSlot[i].fp && !sSlot[i].packed) {
+        if (!sSlot[i].fp && !sSlot[i].packed && !sSlot[i].from_chd) {
             old = i;
             break;
         }
@@ -204,6 +321,8 @@ static int slot_of(const char *rel) {
     free(sSlot[old].packed);
     sSlot[old].fp = fp;
     sSlot[old].packed = packed;
+    sSlot[old].from_chd = from_chd;
+    sSlot[old].chd_base = chd_base;
     sSlot[old].base = base;
     if (fp && span >= 0) {
         size = span;
@@ -303,7 +422,15 @@ size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
             got = bytes;
             Port_StateTouch(buf, got);
             memcpy(buf, sSlot[i].packed + offset, got);
-        } else if (sSlot[i].fp) {
+        }
+#ifdef DR_HAVE_CHD
+        else if (sSlot[i].from_chd && sDiscChd != NULL) {
+            Port_StateTouch(buf, bytes);
+            int64_t r = dr_chd_read(sDiscChd, sSlot[i].chd_base + (uint64_t)offset, buf, bytes);
+            got = r > 0 ? (size_t)r : 0;
+        }
+#endif
+        else if (sSlot[i].fp) {
             /* Only reuse the cursor after a complete read. A rewind, failed seek,
                short read or slot replacement always forces a real seek. */
             int sequential;

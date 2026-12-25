@@ -12,6 +12,9 @@
 // Read-only ISO9660 metadata. No file payload or sector completion API.
 class DiscMetadata {
     std::ifstream file_;int fd_=-1;std::uint64_t length_=0;
+#if defined(BT2_HAVE_CHD)
+    DrChd* chd_=nullptr;
+#endif
     std::vector<std::uint8_t> read(std::uint64_t offset,std::uint32_t size) {
         if(offset>length_ || size>length_-offset)throw std::runtime_error("Disc extent outside file");
         std::vector<std::uint8_t> b(size);
@@ -19,6 +22,12 @@ class DiscMetadata {
             if(!disc_image_read(fd_,offset,b.data(),size))throw std::runtime_error("Short disc read");
             return b;
         }
+#if defined(BT2_HAVE_CHD)
+        if(chd_) {
+            if(dr_chd_read(chd_,offset,b.data(),size)!=static_cast<int64_t>(size))throw std::runtime_error("Short disc read");
+            return b;
+        }
+#endif
         file_.clear();file_.seekg(static_cast<std::streamoff>(offset));
         if(!file_.read(reinterpret_cast<char*>(b.data()),size))throw std::runtime_error("Short disc read");return b;
     }
@@ -39,6 +48,12 @@ public:
             if(!disc_image_stat(fd_,length_,seconds))throw std::runtime_error("Local disc unavailable");
             return;
         }
+#if defined(BT2_HAVE_CHD)
+        if((chd_=disc_image_chd_for_path(path))!=nullptr) {
+            length_=dr_chd_logical_size(chd_);
+            return;
+        }
+#endif
         file_.open(path,std::ios::binary|std::ios::ate);
         if(!file_ || file_.tellg()<0)throw std::runtime_error("Local disc unavailable");length_=static_cast<std::uint64_t>(file_.tellg());
     }

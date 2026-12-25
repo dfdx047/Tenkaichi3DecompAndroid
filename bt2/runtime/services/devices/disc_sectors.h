@@ -15,13 +15,21 @@
 inline bool read_iso_bytes(const std::string& path,std::uint64_t offset,char* out,std::uint64_t size,std::uint64_t* length_out=nullptr) {
     static std::mutex lock;static std::ifstream file;static std::string open_path;static std::uint64_t length=0;
     const int fd=disc_image_fd(path);
-    if(fd>=0) { // (no lock: pread keeps no position)
+    if(fd>=0) { // (no lock: pread keeps no position; CHD reader has its own internal lock)
         std::uint64_t bytes=0;long long seconds=0;
         if(!disc_image_stat(fd,bytes,seconds))return false;
         if(length_out)*length_out=bytes;
         if(offset>bytes || size>bytes-offset)return false;
         return !size || disc_image_read(fd,offset,out,size);
     }
+#if defined(BT2_HAVE_CHD)
+    if (DrChd* chd = disc_image_chd_for_path(path)) {
+        const std::uint64_t bytes = dr_chd_logical_size(chd);
+        if (length_out) *length_out = bytes;
+        if (offset > bytes || size > bytes - offset) return false;
+        return !size || dr_chd_read(chd, offset, out, static_cast<size_t>(size)) == static_cast<int64_t>(size);
+    }
+#endif
     std::lock_guard<std::mutex> hold(lock);
     if(open_path!=path || !file.is_open()) {
         file.close();file.clear();open_path.clear();

@@ -68,7 +68,7 @@ add_library(bt2online SHARED
 set_target_properties(bt2online PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
 target_include_directories(bt2online PRIVATE "${BT2_SOURCE_ROOT}/plugin" "${BT2_SOURCE_ROOT}/plugin/online")
 target_compile_options(bt2online PRIVATE -O2 -fvisibility=hidden -w)
-target_link_libraries(bt2online PRIVATE SDL3 log)
+target_link_libraries(bt2online PRIVATE SDL3 log "${BT2_SOURCE_ROOT}/../port/build/android/libdrchdr.a" z)
 
 set(BT2_ANDROID_SOURCES
     "${BT2_SOURCE_ROOT}/runtime/gs/hw/hw_gs_mirror.cpp"
@@ -116,7 +116,8 @@ function(bt2_android_target target)
     # The PS2's float results are compared bit for bit: no contraction into fused multiply-adds (x86 has
     # none in SSE either), no fast math.
     target_compile_options(${target} PRIVATE -O2 -ffp-contract=off -fno-fast-math -fvisibility=hidden -w)
-    target_link_libraries(${target} PRIVATE parallel-gs SDL3 adrenotools bt2-hw-gs)
+    set(DR_CHDR_LIB "${BT2_SOURCE_ROOT}/../port/build/android/libdrchdr.a")
+    target_link_libraries(${target} PRIVATE parallel-gs SDL3 adrenotools bt2-hw-gs "${DR_CHDR_LIB}" z)
 endfunction()
 # The runtime's main is called by android_main.cpp.
 # (and BT3's renderer, gs/hw: only this build has it)

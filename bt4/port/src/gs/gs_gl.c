@@ -14,6 +14,7 @@
  * The GL floor is 3.3 core.
  */
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -240,6 +241,7 @@ GL_FUNCS(GL_DECL)
 #define GL_INVALID_INDEX 0xFFFFFFFFu
 
 static void (*glClipControl)(GLenum, GLenum); /* optional: GL 4.5 / ARB_clip_control */
+static void (*glInvalidateFramebuffer_)(GLenum, GLsizei, const GLenum *); /* ES 3.0+ / GL 4.3 */
 static int sHasClipControl;
 
 static int load_gl(void) {
@@ -374,6 +376,13 @@ static int sHasFetch;     /* EXT_shader_framebuffer_fetch: no copy of the alpha 
 static int sWantFetch;    /* the draw being set up tests the destination alpha */
 static GLuint sMainProgNd[8]; /* the same with the fragment shader without its discards (pipeline key bit 27, as the Vulkan back end) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
+#if GL_ES
+#define GL_VBO_SLOTS 3
+static GLuint sVaoGsRing[GL_VBO_SLOTS], sVaoVuRing[GL_VBO_SLOTS];
+static GLuint sVboGsRing[GL_VBO_SLOTS], sVboVuRing[GL_VBO_SLOTS], sIboVuRing[GL_VBO_SLOTS];
+static size_t sVboGsCap[GL_VBO_SLOTS], sVboVuCap[GL_VBO_SLOTS], sIboVuCap[GL_VBO_SLOTS];
+static int sVboSlot;
+#endif
 static GLuint sVaoGs, sVaoVu, sVboGs, sVboVu, sIboVu;
 static GLuint sSamplers[16];
 static GLuint sWhite;
@@ -386,9 +395,9 @@ static uint32_t sParamDraw;
 static GLuint sTgCol[MAX_TARGETS], sTgAux[MAX_TARGETS], sTgDep[MAX_TARGETS], sTgFbo[MAX_TARGETS];
 /* the same target without its depth buffer: for the runs of draws that neither test nor write depth (most of a
    fight's: the effects' work buffers and the 2D), which a tiled GPU then neither loads nor stores (see gs_gpu.c) */
-static GLuint sTgFboNd[MAX_TARGETS];
+static GLuint sTgFboNd[MAX_TARGETS], sTgFboNoAux[MAX_TARGETS], sTgFboColOnly[MAX_TARGETS], sTgAuxFbo[MAX_TARGETS];
 static GLuint sDateCopy, sAuxCopy;
-static GLuint sScratchRead, sScratchDraw;
+static GLuint sDateCopyFbo, sAuxCopyFbo;
 static GLuint sFbTex[2], sFbFbo[2];
 static int sHasIndexed;
 static const char *sGsSamplers[2] = {"tex", "dateTex"};
@@ -402,11 +411,12 @@ static int sPipeCount;
 static void target_ensure(int i);
 static void target_drop(int i);
 static void set_pipe(int pipe);
-static void bind_target(int i, int clear, int nodepth);
+static void bind_target(int i, int clear, int nodepth, int noaux);
 
 /* ---- the attachments of the shared targets ------------------------------------------------------ */
 static void target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    GLenum one[1] = {GL_COLOR_ATTACHMENT0};
     glGenTextures(1, &sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sTW * SCALE, sTH * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -437,6 +447,29 @@ static void target_ensure(int i) {
         glDeleteFramebuffers(1, &sTgFboNd[i]);
         sTgFboNd[i] = 0; /* (the target is then always bound with its depth) */
     }
+    glGenFramebuffers(1, &sTgFboNoAux[i]);
+    glBindFramebuffer(GL_FRAMEBUFFER, sTgFboNoAux[i]);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[i], 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, sTgDep[i], 0);
+    glDrawBuffers(1, one);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glDeleteFramebuffers(1, &sTgFboNoAux[i]);
+        sTgFboNoAux[i] = 0;
+    }
+    glGenFramebuffers(1, &sTgFboColOnly[i]);
+    glBindFramebuffer(GL_FRAMEBUFFER, sTgFboColOnly[i]);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[i], 0);
+    glDrawBuffers(1, one);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glDeleteFramebuffers(1, &sTgFboColOnly[i]);
+        sTgFboColOnly[i] = 0;
+    }
+    glGenFramebuffers(1, &sTgAuxFbo[i]);
+    glBindFramebuffer(GL_FRAMEBUFFER, sTgAuxFbo[i]);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgAux[i], 0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glDrawBuffers(1, one);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 static void target_drop(int i) {
@@ -444,10 +477,11 @@ static void target_drop(int i) {
     glDeleteTextures(1, &sTgAux[i]);
     glDeleteTextures(1, &sTgDep[i]);
     glDeleteFramebuffers(1, &sTgFbo[i]);
-    if (sTgFboNd[i] != 0) {
-        glDeleteFramebuffers(1, &sTgFboNd[i]);
-    }
-    sTgCol[i] = sTgAux[i] = sTgDep[i] = sTgFbo[i] = sTgFboNd[i] = 0;
+    if (sTgFboNd[i] != 0) { glDeleteFramebuffers(1, &sTgFboNd[i]); }
+    if (sTgFboNoAux[i] != 0) { glDeleteFramebuffers(1, &sTgFboNoAux[i]); }
+    if (sTgFboColOnly[i] != 0) { glDeleteFramebuffers(1, &sTgFboColOnly[i]); }
+    if (sTgAuxFbo[i] != 0) { glDeleteFramebuffers(1, &sTgAuxFbo[i]); }
+    sTgCol[i] = sTgAux[i] = sTgDep[i] = sTgFbo[i] = sTgFboNd[i] = sTgFboNoAux[i] = sTgFboColOnly[i] = sTgAuxFbo[i] = 0;
 }
 
 static GsTex target_color(int i) { return (GsTex)sTgCol[i]; }
@@ -487,12 +521,22 @@ static int tex_slots_left(void) { return 1 << 20; }
 static GsTex white_tex(void) { return (GsTex)sWhite; }
 
 static void copies_create(void) {
+    GLenum one[1] = {GL_COLOR_ATTACHMENT0};
     glGenTextures(1, &sDateCopy);
     glBindTexture(GL_TEXTURE_2D, sDateCopy);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, sTW * SCALE, sTH * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glGenFramebuffers(1, &sDateCopyFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, sDateCopyFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sDateCopy, 0);
+    glDrawBuffers(1, one);
     glGenTextures(1, &sAuxCopy);
     glBindTexture(GL_TEXTURE_2D, sAuxCopy);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, sTW * SCALE, sTH * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glGenFramebuffers(1, &sAuxCopyFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, sAuxCopyFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sAuxCopy, 0);
+    glDrawBuffers(1, one);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 static void scale_changed(void) {
@@ -503,7 +547,9 @@ static void scale_changed(void) {
     }
     glDeleteTextures(1, &sDateCopy);
     glDeleteTextures(1, &sAuxCopy);
-    sDateCopy = sAuxCopy = 0;
+    if (sDateCopyFbo != 0) { glDeleteFramebuffers(1, &sDateCopyFbo); }
+    if (sAuxCopyFbo != 0) { glDeleteFramebuffers(1, &sAuxCopyFbo); }
+    sDateCopy = sAuxCopy = sDateCopyFbo = sAuxCopyFbo = 0;
     copies_create();
 }
 
@@ -608,6 +654,7 @@ static void (*glBufferStorageEXT_)(GLenum, GLsizeiptr, const void *, GLbitfield)
 static GLsync_ (*glFenceSync_)(GLenum, GLbitfield);
 static GLenum (*glClientWaitSync_)(GLsync_, GLbitfield, uint64_t);
 static void (*glDeleteSync_)(GLsync_);
+static GLsync_ sVboFence[GL_VBO_SLOTS];
 static struct { uint8_t *ptr; int seg; GLintptr off; GLsync_ fence[UBO_SEGS]; } sPer[2];
 static int sPersist;
 static unsigned sPersistWaits;
@@ -836,8 +883,79 @@ static void set_textures(GLuint t0, int s0, GLuint t1, int s1, GLuint t2, int s2
 }
 
 static unsigned sBindN, sBlitN, sFrameN; /* the frames' target changes and copies since the last heartbeat (the log) */
-static unsigned sNoDepthN; /* of those target changes, the ones bound without the depth buffer */
+static unsigned sNoDepthN, sNoAuxN; /* of those target changes, the ones bound without depth / without aux */
 static int depthless = -1; /* framebuffers without depth where it is not used (the frame's replay) */
+static int auxless = -1;
+static uint8_t sGlAuxBegan[MAX_TARGETS];
+
+static int gl_clear_draw(const GsDraw *d, float *depth) {
+    static int on = -1;
+    uint32_t key, j;
+    const Vtx *v;
+    float x0, y0, x1, y1, z;
+    if (on < 0) { on = getenv("BT3_FAST_CLEAR") != NULL ? atoi(getenv("BT3_FAST_CLEAR")) : 1; }
+    if (!on || d->native || d->vu || d->wall || d->mode[0] != 0 || d->mode[3] != 0 || d->misc[1] != 0.0f || d->misc[2] != 0.0f ||
+        d->count != 6 || d->scissor[0] != 0 || d->scissor[1] != 0) {
+        return 0;
+    }
+    key = sPipes[d->pipeline].key;
+    if ((key & 0x3FFu) != 0 || ((key >> 10) & 3) != 1 || !((key >> 12) & 1) || ((key >> 16) & 0xF) != 0xF || ((key >> 20) & 3) != 0 ||
+        (key & (1u << 24)) != 0) {
+        return 0;
+    }
+    v = &gsVerts[d->first];
+    z = v[0].z;
+    x0 = y0 = 1e9f; x1 = y1 = -1e9f;
+    for (j = 0; j < 6; j++) {
+        if (v[j].r != 0 || v[j].g != 0 || v[j].b != 0 || v[j].a != 0 || v[j].z != z) { return 0; }
+        if (v[j].x < x0) { x0 = v[j].x; } if (v[j].x > x1) { x1 = v[j].x; }
+        if (v[j].y < y0) { y0 = v[j].y; } if (v[j].y > y1) { y1 = v[j].y; }
+    }
+    if (x0 != 0.0f || y0 != 0.0f || x1 < 512.0f || y1 < 448.0f ||
+        x1 * (float)SCALE != (float)d->scissor[2] || y1 * (float)SCALE != (float)d->scissor[3] ||
+        !(v[0].x != v[1].x || v[0].y != v[1].y) || (v[0].x == v[1].x && v[1].x == v[2].x) || (v[3].x == v[4].x && v[4].x == v[5].x)) {
+        return 0;
+    }
+    {
+        float a = 0.0f;
+        int t;
+        for (t = 0; t < 2; t++) {
+            const Vtx *p = &v[t * 3];
+            a += fabsf((p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y)) * 0.5f;
+        }
+        if (a != x1 * y1) { return 0; }
+    }
+    if (gsZMax > 0.0f && gsZMax < 2.0e7f) {
+        float zn = floorf(z * gsZMax), zq = zn / gsZMax;
+        *depth = zq > z ? (zn - 1.0f) / gsZMax : zq;
+    } else {
+        *depth = z;
+    }
+    return 1;
+}
+
+static void bind_target_clear_depth(int i, float clearDepth) {
+    float col[4] = {0.0f, 0.0f, 0.0f, 0.0f}, aux[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    if (getenv("BT3_GPU_MAGENTA") != NULL) { col[0] = 1.0f; col[2] = 1.0f; col[3] = 1.0f; }
+    sBindN++;
+    glBindFramebuffer(GL_FRAMEBUFFER, sTgFbo[i]);
+    glViewport(0, 0, GS_W * SCALE, GS_H * SCALE);
+    if (glInvalidateFramebuffer_ != NULL) {
+        static const GLenum inv[3] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_DEPTH_STENCIL_ATTACHMENT};
+        glInvalidateFramebuffer_(GL_FRAMEBUFFER, 3, inv);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    if (sHasIndexed) { glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
+    else { glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
+    glDepthMask(GL_TRUE);
+    glStencilMask(0xff);
+    sCurPipe = -1;
+    glClearBufferfv(GL_COLOR, 0, col);
+    glClearBufferfv(GL_COLOR, 1, aux);
+    glClearBufferfi(GL_DEPTH_STENCIL, 0, clearDepth, 0);
+    sShadowRef[i] = 0;
+    glEnable(GL_SCISSOR_TEST);
+}
 
 static void fx_draw(void) {
     glViewport(0, 0, sTW * SCALE, sTH * SCALE);
@@ -845,16 +963,24 @@ static void fx_draw(void) {
     glViewport(0, 0, GS_W * SCALE, GS_H * SCALE);
 }
 
-static void bind_target(int i, int clear, int nodepth) {
-    GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+static void bind_target(int i, int clear, int nodepth, int noaux) {
+    GLuint fbo = sTgFbo[i];
+    if (!clear) {
+        if (nodepth && noaux && sTgFboColOnly[i] != 0) { fbo = sTgFboColOnly[i]; }
+        else if (nodepth && sTgFboNd[i] != 0) { fbo = sTgFboNd[i]; }
+        else if (noaux && sTgFboNoAux[i] != 0) { fbo = sTgFboNoAux[i]; }
+    }
     sBindN++;
-    glBindFramebuffer(GL_FRAMEBUFFER, nodepth && !clear && sTgFboNd[i] != 0 ? sTgFboNd[i] : sTgFbo[i]);
-    glDrawBuffers(2, bufs);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, GS_W * SCALE, GS_H * SCALE);
     if (clear) {
         /* as the Vulkan back end clears: colour and alpha 0 (alpha 1 only with the magenta aid), the alpha byte 0 */
         float col[4] = {0.0f, 0.0f, 0.0f, 0.0f}, aux[4] = {0.0f, 0.0f, 0.0f, 0.0f}, dep = 0.0f;
         if (getenv("BT3_GPU_MAGENTA") != NULL) { col[0] = 1.0f; col[2] = 1.0f; col[3] = 1.0f; }
+        if (glInvalidateFramebuffer_ != NULL) {
+            static const GLenum inv[3] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_DEPTH_STENCIL_ATTACHMENT};
+            glInvalidateFramebuffer_(GL_FRAMEBUFFER, 3, inv);
+        }
         glDisable(GL_SCISSOR_TEST);
         /* a clear obeys the write masks of the draw before it: open them (the caller sets its pipeline again) */
         if (sHasIndexed) { glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); }
@@ -1032,6 +1158,12 @@ static int gl_init_api(int api) {
 #endif
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: current, loading the functions\n"); }
     if (!load_gl()) { gl_give_up(); return 0; }
+    glInvalidateFramebuffer_ = (void (*)(GLenum, GLsizei, const GLenum *))SDL_GL_GetProcAddress("glInvalidateFramebuffer");
+#if GL_ES
+    glFenceSync_ = (GLsync_ (*)(GLenum, GLbitfield))SDL_GL_GetProcAddress("glFenceSync");
+    glClientWaitSync_ = (GLenum (*)(GLsync_, GLbitfield, uint64_t))SDL_GL_GetProcAddress("glClientWaitSync");
+    glDeleteSync_ = (void (*)(GLsync_))SDL_GL_GetProcAddress("glDeleteSync");
+#endif
     if (api && getenv("BT3_GL_DEBUG_MESSAGES")) {
         typedef void (SDLCALL *DebugMessage)(void (SDLCALL *)(unsigned,unsigned,unsigned,unsigned,int,const char *,const void *), const void *);
         DebugMessage callback = (DebugMessage)SDL_GL_GetProcAddress("glDebugMessageCallbackKHR");
@@ -1160,6 +1292,36 @@ static int gl_init_api(int api) {
         return 0;
     }
 
+#if GL_ES
+    {
+        int sl;
+        for (sl = 0; sl < GL_VBO_SLOTS; sl++) {
+            glGenBuffers(1, &sVboGsRing[sl]);
+            glGenVertexArrays(1, &sVaoGsRing[sl]);
+            glBindVertexArray(sVaoGsRing[sl]);
+            glBindBuffer(GL_ARRAY_BUFFER, sVboGsRing[sl]);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)0);
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vtx), (void *)12);
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void *)16);
+            glGenBuffers(1, &sVboVuRing[sl]);
+            glGenVertexArrays(1, &sVaoVuRing[sl]);
+            glBindVertexArray(sVaoVuRing[sl]);
+            glBindBuffer(GL_ARRAY_BUFFER, sVboVuRing[sl]);
+            for (i = 0; i < 3; i++) {
+                glEnableVertexAttribArray((GLuint)i);
+                glVertexAttribPointer((GLuint)i, 4, GL_FLOAT, GL_FALSE, 48, (void *)(uintptr_t)(i * 16));
+            }
+            glGenBuffers(1, &sIboVuRing[sl]);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sIboVuRing[sl]);
+        }
+        glBindVertexArray(0);
+        sVaoGs = sVaoGsRing[0]; sVaoVu = sVaoVuRing[0];
+        sVboGs = sVboGsRing[0]; sVboVu = sVboVuRing[0]; sIboVu = sIboVuRing[0];
+    }
+#else
     glGenBuffers(1, &sVboGs);
     glBindBuffer(GL_ARRAY_BUFFER, sVboGs);
     glBufferData(GL_ARRAY_BUFFER, MAX_VERTS * sizeof(Vtx), NULL, GL_STREAM_DRAW);
@@ -1187,6 +1349,7 @@ static int gl_init_api(int api) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sIboVu);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, MAX_VU_IDX * sizeof(uint32_t), NULL, GL_STREAM_DRAW);
     glBindVertexArray(0);
+#endif
 
     glGenBuffers(1, &sUboU);
     glBindBuffer(GL_UNIFORM_BUFFER, sUboU);
@@ -1215,8 +1378,6 @@ static int gl_init_api(int api) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &white);
     copies_create();
-    glGenFramebuffers(1, &sScratchRead);
-    glGenFramebuffers(1, &sScratchDraw);
 
     glDisable(GL_CULL_FACE);
     glEnable(GL_SCISSOR_TEST);
@@ -1418,20 +1579,47 @@ static void frame_end(void) {
     }
 
 #if GL_ES
-    /* the vertices into fresh storage (the last frame's may still be read by the GPU: rewriting them in place made
-       the driver copy or wait), the uniform blocks likewise (ubo_frame) */
     ubo_frame();
+    sVboSlot = (sVboSlot + 1) % GL_VBO_SLOTS;
+    if (sVboFence[sVboSlot] != NULL && glClientWaitSync_ != NULL) {
+        glClientWaitSync_(sVboFence[sVboSlot], GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000ull);
+        glDeleteSync_(sVboFence[sVboSlot]);
+        sVboFence[sVboSlot] = NULL;
+    }
+    sVaoGs = sVaoGsRing[sVboSlot]; sVaoVu = sVaoVuRing[sVboSlot];
+    sVboGs = sVboGsRing[sVboSlot]; sVboVu = sVboVuRing[sVboSlot]; sIboVu = sIboVuRing[sVboSlot];
     if (gsVertCount != 0) {
+        size_t need = (size_t)gsVertCount * sizeof(Vtx);
         glBindBuffer(GL_ARRAY_BUFFER, sVboGs);
-        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(gsVertCount * sizeof(Vtx)), gsVerts, GL_STREAM_DRAW);
+        if (need > sVboGsCap[sVboSlot]) {
+            size_t cap = sVboGsCap[sVboSlot] ? sVboGsCap[sVboSlot] : (256u << 10);
+            while (cap < need) { cap *= 2; }
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)cap, NULL, GL_STREAM_DRAW);
+            sVboGsCap[sVboSlot] = cap;
+        }
+        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)need, gsVerts);
     }
     if (gsVuVertCount != 0) {
+        size_t need = (size_t)gsVuVertCount * 48;
         glBindBuffer(GL_ARRAY_BUFFER, sVboVu);
-        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(gsVuVertCount * 48), gsVuVerts, GL_STREAM_DRAW);
+        if (need > sVboVuCap[sVboSlot]) {
+            size_t cap = sVboVuCap[sVboSlot] ? sVboVuCap[sVboSlot] : (256u << 10);
+            while (cap < need) { cap *= 2; }
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)cap, NULL, GL_STREAM_DRAW);
+            sVboVuCap[sVboSlot] = cap;
+        }
+        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)need, gsVuVerts);
     }
     if (gsVuIdxCount != 0) {
+        size_t need = (size_t)gsVuIdxCount * sizeof(uint32_t);
         glBindVertexArray(sVaoVu);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(gsVuIdxCount * sizeof(uint32_t)), gsVuIdx, GL_STREAM_DRAW);
+        if (need > sIboVuCap[sVboSlot]) {
+            size_t cap = sIboVuCap[sVboSlot] ? sIboVuCap[sVboSlot] : (128u << 10);
+            while (cap < need) { cap *= 2; }
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)cap, NULL, GL_STREAM_DRAW);
+            sIboVuCap[sVboSlot] = cap;
+        }
+        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, (GLsizeiptr)need, gsVuIdx);
         glBindVertexArray(0);
     }
 #else
@@ -1493,18 +1681,42 @@ static void frame_end(void) {
         depthless = e != NULL ? atoi(e) != 0 : Port_Setting("depthless_passes", 0) != 2;
         fprintf(stderr, "bt3: gl: framebuffers without the depth buffer where it is not used: %s\n", depthless ? "on" : "off");
     }
+    if (auxless < 0) {
+        const char *e = getenv("BT3_GPU_AUXLESS");
+        auxless = e != NULL ? atoi(e) != 0 : 1;
+    }
+    static uint8_t sGlAuxEverRead[MAX_TARGETS];
+    int lastAuxRead[MAX_TARGETS];
+    {
+        int firstOrd[MAX_TARGETS];
+        float ztmp;
+        for (i = 0; i < MAX_TARGETS; i++) { lastAuxRead[i] = -1; firstOrd[i] = -1; }
+        for (n = 0; n < gsDrawCount; n++) {
+            const GsDraw *dd = &gsDraws[n];
+            if (dd->target < 0 || dd->target >= MAX_TARGETS) { continue; }
+            if (dd->native == 0 && firstOrd[dd->target] < 0) { firstOrd[dd->target] = (int)n; }
+            if (dd->native == 4 || dd->native == 5) {
+                lastAuxRead[dd->target] = (int)n;
+                sGlAuxEverRead[dd->target] = 1;
+            }
+        }
+        for (i = 0; i < MAX_TARGETS; i++) {
+            if (firstOrd[i] < 0) { continue; }
+            int began = gl_clear_draw(&gsDraws[firstOrd[i]], &ztmp);
+            if (!(began && sGlAuxBegan[i]) && sGlAuxEverRead[i]) { lastAuxRead[i] = (int)gsDrawCount; }
+            sGlAuxBegan[i] = (uint8_t)began;
+        }
+    }
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
         if (d->native) drawVao = 0;
         int shadowStart;
         sParamDraw = n;
         if (d->native >= 100) {
-            GLenum one[1] = {GL_COLOR_ATTACHMENT0};
             if (sFbTex[d->native - 100] == 0) { continue; }
             glDisable(GL_SCISSOR_TEST); /* glBlitFramebuffer honours the scissor test: the copy must be whole */
             glBindFramebuffer(GL_READ_FRAMEBUFFER, sFbFbo[d->native - 100]);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sTgFbo[d->target]);
-            glDrawBuffers(1, one);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sTgFboColOnly[d->target] != 0 ? sTgFboColOnly[d->target] : sTgFbo[d->target]);
             glBlitFramebuffer(0, 0, sTW, sTH, 0, 0, sTW * SCALE, sTH * SCALE, GL_COLOR_BUFFER_BIT, GL_LINEAR);
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
@@ -1513,8 +1725,7 @@ static void frame_end(void) {
             continue;
         }
         if (d->native == 5 || d->native == 4) {
-            GLuint dst = d->native == 5 ? sDateCopy : sAuxCopy;
-            GLenum one[1] = {GL_COLOR_ATTACHMENT0};
+            GLuint dstFbo = d->native == 5 ? sDateCopyFbo : sAuxCopyFbo;
             int rx = 0, ry = 0, rw = sTW * SCALE, rh = sTH * SCALE;
             if (!gsTargets[d->target].cleared) { continue; }
             /* the DATE copy: only what the draws that follow read (gs_draw.c); rows as in the Vulkan back end */
@@ -1522,21 +1733,11 @@ static void frame_end(void) {
             if (rx + rw > (int)(sTW * SCALE)) { rw = (int)(sTW * SCALE) - rx; }
             if (ry + rh > (int)(sTH * SCALE)) { rh = (int)(sTH * SCALE) - ry; }
             if (rw <= 0 || rh <= 0) { continue; }
-            /* The copy of the frame's alpha ids (the outline and the DATE passes read it). glBlitFramebuffer is
-               clipped by the scissor test, so with a partial scissor in force (the split screen's halves) only
-               part of the alpha would be copied and the outline would draw a stale silhouette; turn it off for
-               the blit. (Vulkan's copy pass is not affected, which is why only the GL back end showed it.) */
             glDisable(GL_SCISSOR_TEST);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, sScratchRead);
-            glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgAux[d->target], 0);
-            glReadBuffer(GL_COLOR_ATTACHMENT0);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sScratchDraw);
-            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
-            glDrawBuffers(1, one);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgAuxFbo[d->target]);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dstFbo);
             glBlitFramebuffer(rx, ry, rx + rw, ry + rh, rx, ry, rx + rw, ry + rh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             sBlitN++;
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
             cur = -1;
@@ -1545,7 +1746,8 @@ static void frame_end(void) {
         if (d->native == 3) {
             float params[4] = {(float)d->src, d->misc[0], 0.0f, 0.0f};
             if (!gsTargets[d->target].cleared) { continue; }
-            if (cur != d->target) { bind_target(d->target, 0, 0); cur = d->target; }
+            bind_target(d->target, 0, 1, 0);
+            cur = -1;
             sWantFetch = 0;
             set_pipe(d->pipeline);
             set_textures(sTgDep[d->target], 6, sAuxCopy, 6, (GLuint)d->tex, 6);
@@ -1559,7 +1761,8 @@ static void frame_end(void) {
         if (d->native) {
             float params[4];
             if (!gsTargets[d->target].cleared) { continue; }
-            if (cur != d->target) { bind_target(d->target, 0, 0); cur = d->target; }
+            bind_target(d->target, 0, 1, 1);
+            cur = -1;
             set_native(d->native);
             set_textures(sAuxCopy, 6, 0, 6, 0, 6);
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
@@ -1573,27 +1776,40 @@ static void frame_end(void) {
             fx_draw();
             continue;
         }
+        {
+            float clearDepth;
+            if (gl_clear_draw(d, &clearDepth)) {
+                bind_target_clear_depth(d->target, clearDepth);
+                gsTargets[d->target].cleared = 1;
+                cur = d->target;
+                haveFu = 0;
+                sCurPipe = -1;
+                haveScissor = 0;
+                continue;
+            }
+        }
         /* an ordinary primitive */
         shadowStart = sPipes[d->pipeline].shadow &&
             (n == 0 || gsDraws[n - 1].native || gsDraws[n - 1].target != d->target ||
              !sPipes[gsDraws[n - 1].pipeline].shadow);
         if (cur != d->target) {
-            int nodepth = 0;
-            if (depthless && gsTargets[d->target].cleared) {
-                /* the draws on this target until the next copy or change of target (the table passes and native
-                   effects in between stay in the same framebuffer and use no depth buffer) */
+            int nodepth = 0, noaux = 0;
+            if (gsTargets[d->target].cleared) {
                 uint32_t j;
-                nodepth = 1;
-                for (j = n; nodepth && j < gsDrawCount && gsDraws[j].target == d->target &&
-                            !(gsDraws[j].native >= 4); j++) {
+                nodepth = depthless;
+                noaux = auxless;
+                for (j = n; (nodepth || noaux) && j < gsDrawCount && gsDraws[j].target == d->target &&
+                            !gsDraws[j].native; j++) {
                     const Pipe *q = &sPipes[gsDraws[j].pipeline];
-                    if (!gsDraws[j].native && !q->fx) {
-                        nodepth = q->ztst == 1 && !q->zwrite && !q->shadow;
+                    if (!q->fx) {
+                        if (q->ztst != 1 || q->zwrite || q->shadow) { nodepth = 0; }
+                        if ((q->wmask & GS_CC_A) != 0 && (int)j <= lastAuxRead[d->target]) { noaux = 0; }
                     }
                 }
             }
             sNoDepthN += nodepth;
-            bind_target(d->target, !gsTargets[d->target].cleared, nodepth);
+            sNoAuxN += noaux;
+            bind_target(d->target, !gsTargets[d->target].cleared, nodepth, noaux);
             gsTargets[d->target].cleared = 1;
             cur = d->target;
             haveFu = 0;
@@ -1673,6 +1889,11 @@ static void frame_end(void) {
         free(wp);
     }
     Ui_DrawGL(); /* the overlay, over the presented picture */
+#if GL_ES
+    if (glFenceSync_ != NULL) {
+        sVboFence[sVboSlot] = glFenceSync_(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
+#endif
     /* Same isolated UI capture hook as the SDL GPU backend, after mod HUDs. */
     {
         static int captured;
@@ -1784,17 +2005,15 @@ static int gl_target_read(int i, uint8_t *rgba) {
 }
 
 static void gl_target_copy(int src, int dst) {
-    GLenum one[1] = {GL_COLOR_ATTACHMENT0};
-    if (sTgCol[src] == 0 || sTgCol[dst] == 0) {
+    GLuint rFbo = sTgFboColOnly[src] != 0 ? sTgFboColOnly[src] : sTgFbo[src];
+    GLuint wFbo = sTgFboColOnly[dst] != 0 ? sTgFboColOnly[dst] : sTgFbo[dst];
+    if (sTgCol[src] == 0 || sTgCol[dst] == 0 || rFbo == 0 || wFbo == 0) {
         return;
     }
     glDisable(GL_SCISSOR_TEST); /* (the copy must be whole; frame_end sets its own state when it runs) */
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, sScratchRead);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[src], 0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, rFbo);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sScratchDraw);
-    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[dst], 0);
-    glDrawBuffers(1, one);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, wFbo);
     glBlitFramebuffer(0, 0, sTW * SCALE, sTH * SCALE, 0, 0, sTW * SCALE, sTH * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);

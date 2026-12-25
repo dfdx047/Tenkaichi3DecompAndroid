@@ -162,7 +162,7 @@ def port_source(f):
     names = ["-include", "vu0_names.h", "-DREF_VU0_EXTERN_ARITH"] if f.parent.name == "port" and f.parent.parent.name == "src" else []
     hard = f.name in ("plat_libm.c", "plat_fastvec.c")
     cmd = [CLANG] + TARGET + ["-std=gnu99", "-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-builtin", "-w",
-                              "-fms-extensions", "-DBT3_ANDROID=1"] + BTBR_FLAGS + ["-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
+                              "-fms-extensions", "-DBT3_ANDROID=1", "-DDR_HAVE_CHD=1"] + BTBR_FLAGS + ["-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
     if not hard:
         cmd += SOFT + ["-DSF_FAST_CALLS", "-include", "math.h", "-include", "stdlib.h", "-include", "port_libm.h"]
     cmd += names
@@ -308,7 +308,8 @@ def link_cmd(objs, extra, out=None, base=None):
     return [str(LLVM / "bin/clang++")] + TARGET + [
         "-fuse-ld=lld", "-no-pie", "-nostartfiles", "-o", str(out)] + extra + objs + [
         str(SYSROOT / f"usr/lib/aarch64-linux-android/{API}/crtbegin_so.o"),
-        f"-L{SDL3 / 'lib'}", f"-L{rtdir()}", "-lSDL3", "-llog", "-landroid", "-lm", "-ldl", "-lGLESv3",
+        str(ROOT / "port/build/android/libdrchdr.a"),
+        f"-L{SDL3 / 'lib'}", f"-L{rtdir()}", "-lSDL3", "-lz", "-llog", "-landroid", "-lm", "-ldl", "-lGLESv3",
         "-static-libstdc++",
         str(SYSROOT / f"usr/lib/aarch64-linux-android/{API}/crtend_so.o"),
         f"-Wl,--image-base={base:#x}", "-Wl,--no-dynamic-linker", "-Wl,--export-dynamic", "-Wl,--hash-style=both",

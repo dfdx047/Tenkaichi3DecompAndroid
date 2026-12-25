@@ -68,7 +68,7 @@ class GameDataInstaller(
         pfd.use {
             val channel = FileInputStream(pfd.fileDescriptor).channel
             val iso = try {
-                IsoImage(channel)
+                IsoImage.open(pfd)
             } catch (e: IOException) {
                 throw Stop(notIsoMessage(context, channel))
             }
@@ -398,11 +398,13 @@ class GameDataInstaller(
                 starts(0x50, 0x4B, 0x03, 0x04) -> "ZIP"
                 starts(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C) -> "7Z"
                 starts(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07) -> "RAR"
-                text("MComprHD") -> "CHD"
                 text("CISO") -> "CSO"
                 text("ZISO") -> "ZSO"
                 starts(0x1F, 0x8B) -> "GZ"
                 else -> null
+            }
+            if (text("MComprHD")) {
+                return "O arquivo .CHD parece corrompido, incompleto ou não contém um DVD/CD PS2 ISO9660 válido."
             }
             return when {
                 kind != null -> context.getString(R.string.err_iso_packed, kind)

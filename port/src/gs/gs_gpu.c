@@ -140,8 +140,20 @@ typedef struct Pipe {
     SDL_GPUGraphicsPipeline *p;
     int noAux; /* 1 + the index of the same pipeline without the alpha byte (key bit 26), 0 = not looked up yet */
 } Pipe;
-static Pipe sPipes[1024];
+#define MAX_PIPES 2048
+static Pipe sPipes[MAX_PIPES];
 static int sPipeCount;
+static int sEnvVerbose = -1, sEnvCut = -1, sEnvDump = -1, sEnvTail = -1, sEnvMagenta = -1, sEnvFxDebug = -1, sEnvLagLog = -1;
+static void cache_env_flags(void) {
+    if (sEnvVerbose >= 0) { return; }
+    sEnvVerbose = getenv("BT3_GS_VERBOSE") != NULL;
+    sEnvCut = getenv("BT3_GPU_CUT") != NULL;
+    sEnvDump = getenv("BT3_GPU_DUMP") != NULL;
+    sEnvTail = getenv("BT3_GPU_TAIL") != NULL;
+    sEnvMagenta = getenv("BT3_GPU_MAGENTA") != NULL;
+    sEnvFxDebug = getenv("BT3_FX_DEBUG") != NULL;
+    sEnvLagLog = getenv("BT3_LAG_LOG") != NULL;
+}
 
 /* textures created this frame, to upload in the copy pass */
 #define MAX_PENDING 4096
@@ -625,7 +637,7 @@ static int pipeline_create(uint32_t key, int remember) {
     SDL_GPUVertexAttribute at[3];
     uint64_t t0;
 
-    if (sPipeCount == 1024) {
+    if (sPipeCount == MAX_PIPES) {
         return 0;
     }
     SDL_zero(ci);
@@ -682,12 +694,12 @@ static int pipeline_create(uint32_t key, int remember) {
         ci.depth_stencil_state.write_mask = 0xff;
         ci.depth_stencil_state.enable_stencil_test = true;
     }
-    /* the exact alpha byte: never blended, written whenever the frame's alpha is writable */
+    /* the exact alpha byte: never blended, written whenever the frame's alpha is writable (omitted when key bit 29 is set) */
     cds[1].format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
     cds[1].blend_state.color_write_mask = (wmask & SDL_GPU_COLORCOMPONENT_A) && !(key & (1u << 26)) ? SDL_GPU_COLORCOMPONENT_R : 0;
     cds[1].blend_state.enable_color_write_mask = true;
     ci.target_info.color_target_descriptions = cds;
-    ci.target_info.num_color_targets = 2;
+    ci.target_info.num_color_targets = (key & (1u << 29)) ? 1 : 2;
     ci.target_info.depth_stencil_format = sDepthFormat;
     ci.target_info.has_depth_stencil_target = true;
     if (key & (1u << 28)) {
@@ -747,7 +759,7 @@ static void pipelines_preload(void) {
         if (!sShadowStencil) { key &= ~(1u << 24); }
         for (i = 0; i < sPipeCount && sPipes[i].key != key; i++) {
         }
-        if (i == sPipeCount && (key & ~0x1FFF7FFFu) == 0) {
+        if (i == sPipeCount && (key & ~0x3FFF7FFFu) == 0) {
             pipeline_create(key, 0);
             n++;
         }
@@ -770,7 +782,7 @@ static int pipe_get(uint32_t key) {
 
 /* The same pipeline for a render pass without the depth buffer (bit 28): the passes whose draws neither test nor
    write depth (most of a fight's passes: the effects' work buffers and the 2D) then neither load nor store it. */
-static int sDepthlessOf[1024]; /* pipeline index + 1 of the variant, 0 not made yet */
+static int sDepthlessOf[MAX_PIPES]; /* pipeline index + 1 of the variant, 0 not made yet */
 static int pipe_depthless(int i) {
     if (sDepthlessOf[i] == 0) {
         uint32_t want = sPipes[i].key | (1u << 28);
@@ -780,6 +792,18 @@ static int pipe_depthless(int i) {
         sDepthlessOf[i] = v >= 0 && sPipes[v].key == want && sPipes[v].p != NULL ? v + 1 : i + 1;
     }
     return sDepthlessOf[i] - 1;
+}
+
+/* The same pipeline for a render pass without the R8 aux color attachment (bit 29): passes whose draws never write
+   aux (or whose aux bytes are never read again per aux_plan) skip loading and storing sTgAux on tile-based GPUs. */
+static int sNoAuxTargetOf[MAX_PIPES];
+static int pipe_no_aux_target(int i) {
+    if (sNoAuxTargetOf[i] == 0) {
+        uint32_t want = (sPipes[i].key & ~(1u << 26)) | (1u << 29);
+        int v = pipe_get(want);
+        sNoAuxTargetOf[i] = v >= 0 && sPipes[v].key == want && sPipes[v].p != NULL ? v + 1 : i + 1;
+    }
+    return sNoAuxTargetOf[i] - 1;
 }
 
 /* How a finished picture reaches the display. on = 0: without waiting for it (MAILBOX: no tearing, no wait; else
@@ -910,6 +934,7 @@ static void init_failed(void) {
         for (i = 0; i < sPipeCount; i++) { DROP(SDL_ReleaseGPUGraphicsPipeline, sPipes[i].p); sPipes[i].key = 0; }
         sPipeCount = 0;
         memset(sDepthlessOf, 0, sizeof(sDepthlessOf));
+        memset(sNoAuxTargetOf, 0, sizeof(sNoAuxTargetOf));
         DROP(SDL_ReleaseGPUGraphicsPipeline, sOutlinePipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sKeyPipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sGradePipe);
@@ -2226,6 +2251,7 @@ static int aux_region(uint32_t k, int *rx, int *ry, int *rw, int *rh) {
    SCALE) of each draw where its byte is read later, empty when nowhere. BT3_AUX_ALL=1: every draw writes it. */
 static int16_t sAuxNeed[MAX_DRAWS][4];
 static uint8_t sAuxBegan[MAX_TARGETS]; /* the previous frame of the buffer began with the clear */
+static uint8_t sAuxEverRead[MAX_TARGETS]; /* 1 once any frame reads sTgAux[t] via native 4/5 */
 static int aux_plan_on(void) { static int on = -1; if (on < 0) { on = getenv("BT3_AUX_ALL") == NULL; } return on; }
 static void aux_plan(void) {
     int W = sTW * SCALE, H = sTH * SCALE, u[MAX_TARGETS][4], first[MAX_TARGETS], t;
@@ -2235,15 +2261,18 @@ static void aux_plan(void) {
     for (t = 0; t < MAX_TARGETS; t++) { first[t] = -1, u[t][0] = 0, u[t][1] = 0, u[t][2] = W, u[t][3] = H; }
     for (i = 0; i < gsDrawCount; i++) {
         const GsDraw *d = &gsDraws[i];
+        if (d->target < 0 || d->target >= MAX_TARGETS) { continue; }
         if (d->native == 0 && first[d->target] < 0) { first[d->target] = (int)i; }
+        if (d->native == 4 || d->native == 5) { sAuxEverRead[d->target] = 1; }
     }
     /* A buffer that does not begin with the clear, or did not the frame before: its bytes may be read in a frame
-       to come before anything covers them, so everything is kept. */
+       to come before anything covers them, so everything is kept. Work buffers that never read aux (native 4/5)
+       can safely skip sTgAux load+store on tile-based GPUs. */
     for (t = 0; t < MAX_TARGETS; t++) {
         int began;
         if (first[t] < 0) { continue; }
         began = clear_draw(&gsDraws[first[t]], &z);
-        if (began && sAuxBegan[t]) { u[t][0] = W, u[t][1] = H, u[t][2] = 0, u[t][3] = 0; }
+        if ((began && sAuxBegan[t]) || !sAuxEverRead[t]) { u[t][0] = W, u[t][1] = H, u[t][2] = 0, u[t][3] = 0; }
         sAuxBegan[t] = (uint8_t)began;
     }
     for (i = gsDrawCount; i-- > 0;) {
@@ -2352,7 +2381,9 @@ static void vk_frame_end(void) {
     int shadowRef = 1; /* the stencil reference of the flat-shadow run being drawn */
     int passStencil = 0; /* the pass began with its stencil cleared */
     int passNoDepth = 0; /* the pass has no depth buffer (its draws take pipe_depthless) */
+    int passNoAlpha = 0; /* the pass has no R8 aux color target (its draws take pipe_no_aux_target) */
     static int depthless = -1; /* BT3_GPU_DEPTHLESS=0/1, setting "depthless_passes" (0 automatic: on, 1 on, 2 off) */
+    static int auxless = -1;   /* BT3_GPU_AUXLESS=0/1: single-color-target passes when aux is unused (default on) */
     static int shadowBreak = -1; /* BT3_GPU_SHADOW_BREAK=1: a new render pass for every run of shadows (as before) */
     SDL_GPUTexture *lastTex = NULL;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } lastFu;
@@ -2363,6 +2394,7 @@ static void vk_frame_end(void) {
     int fitVuOk = 0;
 
     (void)ev;
+    cache_env_flags();
     fx_frame();
     if (shadowBreak < 0) {
         shadowBreak = getenv("BT3_GPU_SHADOW_BREAK") != NULL;
@@ -2371,6 +2403,11 @@ static void vk_frame_end(void) {
         const char *e = getenv("BT3_GPU_DEPTHLESS");
         depthless = e != NULL ? atoi(e) != 0 : Port_Setting("depthless_passes", 0) != 2;
         fprintf(stderr, "bt3: render passes without the depth buffer where it is not used: %s\n", depthless ? "on" : "off");
+    }
+    if (auxless < 0) {
+        const char *e = getenv("BT3_GPU_AUXLESS");
+        auxless = e != NULL ? atoi(e) != 0 : 1;
+        fprintf(stderr, "bt3: render passes without the aux target where it is not used: %s\n", auxless ? "on" : "off");
     }
     poll_events();
 #ifdef __ANDROID__
@@ -2422,11 +2459,11 @@ static void vk_frame_end(void) {
         hbStopBlanks = 0;
     }
 #endif
-    if (getenv("BT3_GS_VERBOSE") != NULL && gGsFrame % 30 == 0) {
+    if (sEnvVerbose && gGsFrame % 30 == 0) {
         fprintf(stderr, "gpu: frame %u: %u draws, %u vertices, %d targets, %d textures, %d pipelines, %u primitives of PS2-only passes dropped, %u native effects\n",
                 gGsFrame, gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount, sPipeCount, gsSkipped, gsNative);
     }
-    if (getenv("BT3_GPU_CUT") != NULL && (int)gGsFrame == atoi(getenv("BT3_GPU_CUT")) && strchr(getenv("BT3_GPU_CUT"), ':') != NULL) {
+    if (sEnvCut && (int)gGsFrame == atoi(getenv("BT3_GPU_CUT")) && strchr(getenv("BT3_GPU_CUT"), ':') != NULL) {
         /* BT3_GPU_CUT=<frame>:<n>: only the first n draws of that frame (finding the draw that spoils a picture) */
         uint32_t n = (uint32_t)atoi(strchr(getenv("BT3_GPU_CUT"), ':') + 1);
         fprintf(stderr, "cut: frame %u has %u draws, keeping %u\n", gGsFrame, gsDrawCount, n < gsDrawCount ? n : gsDrawCount);
@@ -2437,7 +2474,7 @@ static void vk_frame_end(void) {
             gsDrawCount = n;
         }
     }
-    if (getenv("BT3_GPU_DUMP") != NULL && (int)gGsFrame == atoi(getenv("BT3_GPU_DUMP")) && strchr(getenv("BT3_GPU_DUMP"), ':') != NULL) {
+    if (sEnvDump && (int)gGsFrame == atoi(getenv("BT3_GPU_DUMP")) && strchr(getenv("BT3_GPU_DUMP"), ':') != NULL) {
         /* BT3_GPU_DUMP=<frame>:<n>: every vertex of that frame's draw n (one the game transformed itself) */
         uint32_t k = (uint32_t)atoi(strchr(getenv("BT3_GPU_DUMP"), ':') + 1), j;
         if (k < gsDrawCount && !gsDraws[k].native && !gsDraws[k].vu) {
@@ -2449,7 +2486,7 @@ static void vk_frame_end(void) {
             }
         }
     }
-    if (getenv("BT3_GPU_TAIL") != NULL && (int)gGsFrame == atoi(getenv("BT3_GPU_TAIL"))) { /* the frame's last draws */
+    if (sEnvTail && (int)gGsFrame == atoi(getenv("BT3_GPU_TAIL"))) { /* the frame's last draws */
         uint32_t k;
         for (k = gsDrawCount > 14 ? gsDrawCount - 14 : 0; k < gsDrawCount; k++) {
             const GsDraw *d = &gsDraws[k];
@@ -2705,7 +2742,7 @@ static void vk_frame_end(void) {
                 if (ry + rh > (int)(sTH * SCALE)) { rh = (int)(sTH * SCALE) - ry; }
                 copy = rw > 0 && rh > 0;
             }
-            if (!copy && !always && !passNoDepth) { /* (a pass without depth ends: what follows may need it) */
+            if (!copy && !always && !passNoDepth && !passNoAlpha) { /* (a pass without depth or aux ends: what follows may need it) */
                 continue;
             }
             if (pass != NULL) {
@@ -2944,7 +2981,7 @@ static void vk_frame_end(void) {
             params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)sTW; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
             params[1] = 1.0f / (float)sTH;
             params[2] = 100.0f / 255.0f; /* the dark rectangle's 0x64 */
-            params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
+            params[3] = sEnvFxDebug ? 1.0f : 0.0f;
             SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
             sc = (SDL_Rect){ d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
             clamp_scissor(&sc);
@@ -2991,6 +3028,7 @@ static void vk_frame_end(void) {
                 sPassWhy[broke ? broke : cur >= 0 ? 1 : 0]++;
                 broke = 0;
                 passNoDepth = 0;
+                passNoAlpha = 0;
                 pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt);
                 {   /* the draws' 1024 x 1024 page (see sTW) */
                     SDL_GPUViewport vp = {0.0f, 0.0f, 1024.0f * SCALE, 1024.0f * SCALE, 0.0f, 1.0f};
@@ -3032,7 +3070,7 @@ static void vk_frame_end(void) {
             ct.store_op = SDL_GPU_STOREOP_STORE;
             cts[1] = ct;
             cts[1].texture = sTgAux[d->target];
-            if (getenv("BT3_GPU_MAGENTA") != NULL) { ct.clear_color.r = 1.0f; ct.clear_color.b = 1.0f; ct.clear_color.a = 1.0f; }
+            if (sEnvMagenta) { ct.clear_color.r = 1.0f; ct.clear_color.b = 1.0f; ct.clear_color.a = 1.0f; }
             dt.texture = sTgDep[d->target];
             dt.load_op = gsTargets[d->target].cleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
             dt.store_op = SDL_GPU_STOREOP_STORE;
@@ -3053,23 +3091,41 @@ static void vk_frame_end(void) {
             dt.stencil_load_op = passStencil ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
             {   /* what the pass's draws use, up to the next native step on this target */
                 uint32_t j;
-                int useDepth = 0, useAlpha = 0;
+                int useDepth = 0, useAlpha = 0, ap = aux_plan_on();
                 for (j = n; j < gsDrawCount && !gsDraws[j].native && gsDraws[j].target == d->target; j++) {
                     uint32_t k = sPipes[gsDraws[j].pipeline].key;
                     useDepth |= ((k >> 10) & 3) != 1 || ((k >> 12) & 1) != 0 || (k & (1u << 24)) != 0;
-                    useAlpha |= ((k >> 16) & SDL_GPU_COLORCOMPONENT_A) != 0;
+                    if (((k >> 16) & SDL_GPU_COLORCOMPONENT_A) != 0) {
+                        if (!ap || sAuxNeed[j][2] > sAuxNeed[j][0]) {
+                            useAlpha = 1;
+                        }
+                    }
                     if (useDepth && useAlpha) {
                         break;
                     }
                 }
-                /* (a target's first pass clears its depth: that one keeps it) */
+                /* (a target's first pass clears its depth and aux: that one keeps both) */
                 passNoDepth = depthless && !useDepth && !passStencil && gsTargets[d->target].cleared;
-                for (j = n; passNoDepth && j < gsDrawCount && !gsDraws[j].native && gsDraws[j].target == d->target; j++) {
+                passNoAlpha = auxless && !useAlpha && gsTargets[d->target].cleared;
+                for (j = n; (passNoDepth || passNoAlpha) && j < gsDrawCount && !gsDraws[j].native && gsDraws[j].target == d->target; j++) {
                     int pj = gsDraws[j].pipeline, qj;
-                    passNoDepth = pipe_depthless(pj) != pj; /* (made before the pass) */
-                    /* (and of the variant without the alpha byte, which aux_plan may take: see the draws below) */
-                    if (passNoDepth && aux_plan_on() && (sPipes[pj].key >> 16 & SDL_GPU_COLORCOMPONENT_A) && (qj = pipe_no_aux(pj)) != pj) {
-                        passNoDepth = pipe_depthless(qj) != qj;
+                    if (passNoAlpha) {
+                        int na = pipe_no_aux_target(pj);
+                        if (na == pj || sPipes[na].p == NULL) {
+                            passNoAlpha = 0;
+                        } else if (passNoDepth) {
+                            int nad = pipe_depthless(na);
+                            if (nad == na || sPipes[nad].p == NULL) {
+                                passNoDepth = 0;
+                            }
+                        }
+                    }
+                    if (!passNoAlpha && passNoDepth) {
+                        passNoDepth = pipe_depthless(pj) != pj; /* (made before the pass) */
+                        /* (and of the variant without the alpha byte, which aux_plan may take: see the draws below) */
+                        if (passNoDepth && ap && (sPipes[pj].key >> 16 & SDL_GPU_COLORCOMPONENT_A) && (qj = pipe_no_aux(pj)) != pj) {
+                            passNoDepth = pipe_depthless(qj) != qj;
+                        }
                     }
                 }
                 sPassNoDepth += !useDepth;
@@ -3085,7 +3141,7 @@ static void vk_frame_end(void) {
             if (ct.load_op == SDL_GPU_LOADOP_LOAD && !passStencil) { /* (a pass that clears, all of it is cleared) */
                 pass_area(n, d->target);
             }
-            pass = SDL_BeginGPURenderPass(cmd, cts, 2, passNoDepth ? NULL : &dt);
+            pass = SDL_BeginGPURenderPass(cmd, cts, passNoAlpha ? 1 : 2, passNoDepth ? NULL : &dt);
             {   /* the draws' 1024 x 1024 page (see sTW): larger than the target, which holds its top-left part */
                 SDL_GPUViewport vp = {0.0f, 0.0f, 1024.0f * SCALE, 1024.0f * SCALE, 0.0f, 1.0f};
                 SDL_SetGPUViewport(pass, &vp);
@@ -3121,7 +3177,7 @@ static void vk_frame_end(void) {
         /* the alpha bytes: kept where they are read later, left alone elsewhere (aux_plan) */
         pipe = (int)d->pipeline;
         split = 0;
-        if (aux_plan_on() && (sPipes[pipe].key >> 16 & SDL_GPU_COLORCOMPONENT_A)) {
+        if (!passNoAlpha && aux_plan_on() && (sPipes[pipe].key >> 16 & SDL_GPU_COLORCOMPONENT_A)) {
             const int16_t *r = sAuxNeed[n];
             if (r[2] <= r[0]) {
                 pipe = pipe_no_aux(pipe);
@@ -3135,11 +3191,14 @@ static void vk_frame_end(void) {
             if (pipe < 0 || pipe >= sPipeCount || sPipes[pipe].p == NULL) {
                 continue; /* a pipeline the driver would not make (pipeline_create): the draw is left out */
             }
-            bindPipe = passNoDepth ? pipe_depthless(pipe) : pipe;
+            bindPipe = passNoAlpha ? pipe_no_aux_target(pipe) : pipe;
+            if (passNoDepth) {
+                bindPipe = pipe_depthless(bindPipe);
+            }
             if (bindPipe < 0 || bindPipe >= sPipeCount || sPipes[bindPipe].p == NULL) {
                 continue;
             }
-            if (bindPipe != lastPipe) { /* (in a pass without depth, its variant) */
+            if (bindPipe != lastPipe) { /* (in a pass without depth / aux, its variant) */
                 lastPipe = bindPipe;
                 SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p);
             }
@@ -3410,7 +3469,7 @@ static void vk_frame_end(void) {
         GsPhoto_Submitted(SDL_SubmitGPUCommandBufferAndAcquireFence(cmd));
         sPhotoFrame = 0;
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
-    } else if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
+    } else if (sEnvLagLog) { /* (and when the graphics chip has finished it: lag_fence) */
         SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
         extern void Port_LagMark(int what);
         Port_LagMark('S');
@@ -3472,7 +3531,7 @@ static void vk_frame_end(void) {
         if (++count == 60) {
             sHbPass += sPassN;
             sHbCopy += sCopyN;
-            if (getenv("BT3_GS_VERBOSE") != NULL) {
+            if (sEnvVerbose) {
                 fprintf(stderr, "time:   of ending the frame: uploads %.2f ms, issuing the draws %.2f, handing them to the driver %.2f, "
                                 "waiting for the screen's buffer %.2f, showing %.2f, presenting %.2f\n",
                         (double)sum[0] / 60e6, (double)sum[1] / 60e6, (double)sum[5] / 60e6, (double)sum[2] / 60e6, (double)sum[3] / 60e6,

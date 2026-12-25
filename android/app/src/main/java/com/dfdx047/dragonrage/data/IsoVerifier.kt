@@ -46,12 +46,12 @@ object IsoVerifier {
             val channel = FileInputStream(pfd.fileDescriptor).channel
             val fileSize = runCatching { channel.size() }.getOrDefault(0L)
             val iso = try {
-                IsoImage(channel)
+                IsoImage.open(pfd)
             } catch (_: IOException) {
                 val hint = GameDataInstaller.notIsoMessage(context, channel)
                 return@withContext IsoCheckResult.Warning(
                     uri = uri,
-                    title = "Arquivo não reconhecido como ISO PS2",
+                    title = "Arquivo não reconhecido como ISO/CHD PS2",
                     detail = "$hint\n\nArquivo: $name (${formatBytes(fileSize)})",
                     canContinue = false,
                 )
@@ -60,39 +60,43 @@ object IsoVerifier {
                 val foundSerial = iso.files.map { it.path }.firstOrNull {
                     Regex("^S[LC][A-Z]{2}_\\d{3}\\.\\d{2}$", RegexOption.IGNORE_CASE).matches(it)
                 } ?: "?"
+                val logicalSize = if (iso.isChd) iso.size else fileSize
 
                 when (expected) {
-                    Game.BT2 -> verifyBt2(uri, name, fileSize, iso, foundSerial)
-                    Game.BT3 -> verifyBt3(uri, name, fileSize, iso, foundSerial)
-                    Game.BT4 -> verifyBt4(uri, name, fileSize, iso, foundSerial)
-                    Game.BTBR -> verifyBtbr(context, uri, name, fileSize, iso, foundSerial)
+                    Game.BT2 -> verifyBt2(uri, name, logicalSize, fileSize, iso, foundSerial)
+                    Game.BT3 -> verifyBt3(uri, name, logicalSize, fileSize, iso, foundSerial)
+                    Game.BT4 -> verifyBt4(uri, name, logicalSize, fileSize, iso, foundSerial)
+                    Game.BTBR -> verifyBtbr(context, uri, name, logicalSize, fileSize, iso, foundSerial)
                 }
             }
         }
     }
 
-    private fun verifyBt2(uri: Uri, name: String, size: Long, iso: IsoImage, serial: String): IsoCheckResult {
+    private fun sizeBadge(iso: IsoImage, physSize: Long): String =
+        if (iso.isChd) "CHD ${formatBytes(physSize)} (${formatBytes(iso.size)} lógico)" else formatBytes(physSize)
+
+    private fun verifyBt2(uri: Uri, name: String, size: Long, physSize: Long, iso: IsoImage, serial: String): IsoCheckResult {
         val hasBt2 = iso.find(BT2_ELF) != null
         if (!hasBt2) {
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO diferente da esperada (BT2)",
-                detail = "Esperado: Budokai Tenkaichi 2 USA ($BT2_ELF).\nEncontrado: $serial em \"$name\" (${formatBytes(size)}).\n\nSe for uma ISO modificada/traduzida, você pode tentar continuar mesmo assim, mas o jogo pode não iniciar se a região for incompatível.",
+                title = "Imagem diferente da esperada (BT2)",
+                detail = "Esperado: Budokai Tenkaichi 2 USA ($BT2_ELF).\nEncontrado: $serial em \"$name\" (${sizeBadge(iso, physSize)}).\n\nSe for uma imagem modificada/traduzida, você pode tentar continuar mesmo assim, mas o jogo pode não iniciar se a região for incompatível.",
                 canContinue = true,
             )
         }
         if (size < 1_500_000_000L) {
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO possivelmente incompleta ou comprimida",
-                detail = "A ISO \"$name\" tem apenas ${formatBytes(size)} (o normal para BT2 USA é ~2,0–3,0 GB).\nSe o download foi interrompido, podem ocorrer travamentos durante lutas.\n\nDeseja continuar mesmo assim?",
+                title = "Imagem possivelmente incompleta",
+                detail = "O disco \"$name\" tem apenas ${sizeBadge(iso, physSize)} (o normal para BT2 USA é ~2,0–3,0 GB).\nSe o download foi interrompido, podem ocorrer travamentos durante lutas.\n\nDeseja continuar mesmo assim?",
                 canContinue = true,
             )
         }
-        return IsoCheckResult.Ok("BT2 USA ($BT2_ELF) verificado · ${formatBytes(size)}")
+        return IsoCheckResult.Ok("BT2 USA ($BT2_ELF) verificado · ${sizeBadge(iso, physSize)}")
     }
 
-    private fun verifyBt3(uri: Uri, name: String, size: Long, iso: IsoImage, serial: String): IsoCheckResult {
+    private fun verifyBt3(uri: Uri, name: String, size: Long, physSize: Long, iso: IsoImage, serial: String): IsoCheckResult {
         val hasBt3 = iso.find(BT3_ELF) != null
         val hasDbzp = iso.find("BIN/DBZP.BIN") != null
         if (!hasBt3 || !hasDbzp) {
@@ -103,8 +107,8 @@ object IsoVerifier {
             }
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO não corresponde ao BT3 USA oficial",
-                detail = "Esperado: Budokai Tenkaichi 3 USA ($BT3_ELF + BIN/DBZP.BIN).\n$other\nArquivo: \"$name\" (${formatBytes(size)}).\n\nVocê pode continuar mesmo assim se quiser testar uma ISO customizada.",
+                title = "Imagem não corresponde ao BT3 USA oficial",
+                detail = "Esperado: Budokai Tenkaichi 3 USA ($BT3_ELF + BIN/DBZP.BIN).\n$other\nArquivo: \"$name\" (${sizeBadge(iso, physSize)}).\n\nVocê pode continuar mesmo assim se quiser testar uma imagem customizada.",
                 canContinue = true,
             )
         }
@@ -113,8 +117,8 @@ object IsoVerifier {
         if (end > iso.size) {
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO truncada / download incompleto",
-                detail = "Os arquivos internos chegam a ${formatBytes(end)}, mas o arquivo termina em ${formatBytes(iso.size)}.\nRecomendamos baixar novamente a ISO.\n\nDeseja tentar continuar mesmo assim?",
+                title = "Imagem truncada / download incompleto",
+                detail = "Os arquivos internos chegam a ${formatBytes(end)}, mas a imagem termina em ${formatBytes(iso.size)}.\nRecomendamos baixar novamente a ISO/CHD.\n\nDeseja tentar continuar mesmo assim?",
                 canContinue = true,
             )
         }
@@ -125,15 +129,15 @@ object IsoVerifier {
         if (sha1 != "97f2685b2c4e36947bb7aa10a5e95a3c42a37a4e") {
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO modificada ou traduzida detectada",
+                title = "Imagem modificada ou traduzida detectada",
                 detail = "O arquivo \"$name\" ($BT3_ELF) parece ser uma tradução ou modificação da ISO USA original.\n\nO DragonRage consegue rodar a maioria das traduções e mods de dados, mas alterações de código da ISO não são aplicadas pela engine.\n\nDeseja continuar mesmo assim?",
                 canContinue = true,
             )
         }
-        return IsoCheckResult.Ok("BT3 USA ($BT3_ELF) íntegro · ${formatBytes(size)}")
+        return IsoCheckResult.Ok("BT3 USA ($BT3_ELF) íntegro · ${sizeBadge(iso, physSize)}")
     }
 
-    private fun verifyBt4(uri: Uri, name: String, size: Long, iso: IsoImage, serial: String): IsoCheckResult {
+    private fun verifyBt4(uri: Uri, name: String, size: Long, physSize: Long, iso: IsoImage, serial: String): IsoCheckResult {
         val hasBt4 = iso.find(BT4_ELF) != null
         val index = iso.find("BIN/DBZ4.BIN")
         if (!hasBt4 || index == null) {
@@ -144,16 +148,16 @@ object IsoVerifier {
             }
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO não corresponde ao BT4 Beta 14 Rev2",
-                detail = "Esperado: Budokai Tenkaichi 4 Beta 14 Rev2 ($BT4_ELF + BIN/DBZ4.BIN).\n$other\nArquivo: \"$name\" (${formatBytes(size)}).\n\nDeseja tentar continuar mesmo assim?",
+                title = "Imagem não corresponde ao BT4 Beta 14 Rev2",
+                detail = "Esperado: Budokai Tenkaichi 4 Beta 14 Rev2 ($BT4_ELF + BIN/DBZ4.BIN).\n$other\nArquivo: \"$name\" (${sizeBadge(iso, physSize)}).\n\nDeseja tentar continuar mesmo assim?",
                 canContinue = true,
             )
         }
         if (size < 5_000_000_000L) {
             return IsoCheckResult.Warning(
                 uri = uri,
-                title = "ISO do BT4 menor que o esperado",
-                detail = "O arquivo \"$name\" tem ${formatBytes(size)} (o normal para BT4 B14 Rev2 é ~5,5 GB).\nPode estar incompleto ou ser uma revisão diferente.\n\nDeseja continuar mesmo assim?",
+                title = "Imagem do BT4 menor que o esperado",
+                detail = "O arquivo \"$name\" tem ${sizeBadge(iso, physSize)} (o normal para BT4 B14 Rev2 é ~5,5 GB).\nPode estar incompleto ou ser uma revisão diferente.\n\nDeseja continuar mesmo assim?",
                 canContinue = true,
             )
         }
@@ -167,16 +171,16 @@ object IsoVerifier {
                 canContinue = true,
             )
         }
-        return IsoCheckResult.Ok("BT4 Beta 14 Rev2 (${if (sha1 == BT4_DBZ4_EN) "EN" else "ES"}) íntegro · ${formatBytes(size)}")
+        return IsoCheckResult.Ok("BT4 Beta 14 Rev2 (${if (sha1 == BT4_DBZ4_EN) "EN" else "ES"}) íntegro · ${sizeBadge(iso, physSize)}")
     }
 
     /**
      * Non-blocking pre-check for DBSBT: Versão Brasileira (Beta 5 — MaxBound Studios).
      * Inspects SYSTEM.CNF, main PS2 ELF, AFS and DBZ packages, and warns when the user picks a
-     * stock BT2, BT3 USA or BT4 Beta 14 Rev2 ISO in the wrong slot — always keeping canContinue=true
+     * stock BT2, BT3 USA or BT4 Beta 14 Rev2 ISO/CHD in the wrong slot — always keeping canContinue=true
      * so future Beta 5 revisions and custom builds remain installable.
      */
-    private fun verifyBtbr(context: Context, uri: Uri, name: String, size: Long, iso: IsoImage, serial: String): IsoCheckResult {
+    private fun verifyBtbr(context: Context, uri: Uri, name: String, size: Long, physSize: Long, iso: IsoImage, serial: String): IsoCheckResult {
         val bootElf = parseSystemCnfBoot(iso) ?: serial
         val afsFiles = iso.files.filter { it.path.uppercase(Locale.ROOT).endsWith(".AFS") }
         val dbzp = iso.find("BIN/DBZP.BIN")
@@ -246,7 +250,7 @@ object IsoVerifier {
             val elfSha1 = MessageDigest.getInstance("SHA-1").digest(elfBytes).joinToString("") { "%02x".format(Locale.ROOT, it) }
             val tag = if (elfSha1 == BTBR_ELF_SHA1) "$BTBR_ELF · Beta 5 oficial" else "$BTBR_ELF · Beta 5"
             return IsoCheckResult.Ok(
-                context.getString(R.string.btbr_iso_ok, tag, pak3brCount, formatBytes(size)),
+                context.getString(R.string.btbr_iso_ok, tag, pak3brCount, sizeBadge(iso, physSize)),
             )
         }
 
@@ -255,13 +259,13 @@ object IsoVerifier {
             return IsoCheckResult.Warning(
                 uri = uri,
                 title = context.getString(R.string.btbr_iso_missing_dbz_title),
-                detail = context.getString(R.string.btbr_iso_missing_dbz_detail, bootElf, name, formatBytes(size)),
+                detail = context.getString(R.string.btbr_iso_missing_dbz_detail, bootElf, name, sizeBadge(iso, physSize)),
                 canContinue = true,
             )
         }
 
         return IsoCheckResult.Ok(
-            context.getString(R.string.btbr_iso_ok, bootElf, afsFiles.size, formatBytes(size)),
+            context.getString(R.string.btbr_iso_ok, bootElf, afsFiles.size, sizeBadge(iso, physSize)),
         )
     }
 

@@ -179,6 +179,15 @@ FILE *Port_OpenSpan(const char *path, long *size) {
         base = 0;
         span = -1;
     }
+    if (strncmp(host, "chd:", 4) == 0 && span > 0) {
+        extern FILE *Port_ChdOpenSpan(uint64_t chd_off, long span);
+        uint64_t chd_off = strtoull(host + 4, NULL, 10) + (uint64_t)(base > 0 ? base : 0);
+        fp = Port_ChdOpenSpan(chd_off, span);
+        if (fp != NULL && size != NULL) {
+            *size = span;
+        }
+        return fp;
+    }
     fp = fopen(host, "rb");
     if (fp == NULL) {
         return NULL;

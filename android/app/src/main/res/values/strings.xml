@@ -37,9 +37,9 @@
     <string name="tagline">Budokai Tenkaichi 3 · Android</string>
     <string name="play">PLAY</string>
     <string name="game_data">Game data</string>
-    <string name="game_data_intro">Pick your Budokai Tenkaichi 3 ISO (USA release, SLUS-21678). The app checks the image and unpacks the game data, like the PC port\'s setup. Nothing is downloaded: the data comes from your own disc.</string>
-    <string name="pick_iso">Choose ISO</string>
-    <string name="pick_other_iso">Choose another ISO</string>
+    <string name="game_data_intro">Pick your Budokai Tenkaichi 3 ISO or CHD (USA release, SLUS-21678). The app checks the image and unpacks the game data, like the PC port\'s setup. Nothing is downloaded: the data comes from your own disc.</string>
+    <string name="pick_iso">Choose ISO / CHD</string>
+    <string name="pick_other_iso">Choose another ISO / CHD</string>
     <string name="game_data_ok">USA release verified · %1$d files · %2$s</string>
     <string name="game_data_ok_mod">Modified image · %1$d files · %2$s</string>
     <string name="game_data_modified">This is not the unmodified USA release (a translation or a mod). Its files are used as they are, but the engine runs the original game program: what a mod changed in the game\'s code, rather than in its files, does not apply, and some mods may not work.</string>
@@ -79,7 +79,7 @@
     <string name="msg_no_engine">The game engine is not included in this build of Dragon Rage.</string>
     <string name="msg_wait">Wait for the current operation to finish.</string>
     <string name="err_open_file">Could not open the file.</string>
-    <string name="err_not_iso">The file is not a valid ISO disc image. Use the game\'s ISO (not CSO, CHD or ZIP).</string>
+    <string name="err_not_iso">The file is not a valid ISO or CHD disc image. Use the game\'s .iso or .chd (not CSO or ZIP).</string>
     <string name="err_not_usa">This image is not the USA release of Budokai Tenkaichi 3 (SLUS-21678): it is %1$s. Other releases (Europe SLES, Japan SLPS, the Wii) have programs of their own, which the engine is not built from, so they cannot run yet. Translations and mods made from the USA release work.</string>
     <string name="err_checksum">The game\'s programs on this image do not have the expected checksums.\nThe unmodified USA release (SLUS-21678) is needed; a patched or damaged image will not work.</string>
     <string name="err_space">Not enough space: %1$s needed, %2$s free.</string>
@@ -111,7 +111,7 @@
     <string name="tex_extract_zip_btn">Extract .zip / .rar / .zip.001 + .002</string>
     <string name="err_split_zip_pick_all">Multi-part archive detected (.zip.001 / .zip.002). Long-press the first file in the picker to enable multi-select, then choose BOTH parts (.001 and .002) together so DragonRage extracts them automatically.</string>
     <string name="tex_bt4_split_guide">Important (2-part pack): BT4 HD textures come split into Part 1 (.zip.001) and Part 2 (.zip.002). When tapping \"Extract .zip\" (or \"+ Add\"), long-press the first file and select BOTH .001 and .002 together — selecting only Part 1 will not extract.</string>
-    <string name="verify_iso_btn">Verify ISO</string>
+    <string name="verify_iso_btn">Verify ISO / CHD</string>
     <string name="iso_continue_anyway">Continue anyway</string>
     <string name="textures_use">Use texture packs</string>
     <string name="textures_use_text">Turns every pack on or off in the game without deleting anything.</string>
@@ -469,7 +469,7 @@
 
     <!-- Budokai Tenkaichi 2 -->
     <string name="bt2_title">Budokai Tenkaichi 2</string>
-    <string name="bt2_intro">Pick your Budokai Tenkaichi 2 ISO (USA release, SLUS-21441). It is read where it lies: keep the file there. BT3\'s data stays as it is.</string>
+    <string name="bt2_intro">Pick your Budokai Tenkaichi 2 ISO or CHD (USA release, SLUS-21441). It is read where it lies: keep the file there. BT3\'s data stays as it is.</string>
     <string name="bt2_ready">Disc image in place (%1$s).</string>
     <string name="bt2_play">Play BT2</string>
     <string name="bt2_remove_q">Remove the BT2 image?</string>
@@ -502,7 +502,7 @@
     <string name="sustained_text">Asks Android for steady clocks the phone can hold for a long time, instead of the highest ones (where the phone supports it). Less heat and fewer drops in long sessions; the top speed can be a little lower.</string>
     <string name="bt4_err_not_bt4">This image is not Budokai Tenkaichi 4 (it has no SLUS_219.78). Found: %1$s. It needs Team BT4\'s mod, Beta 14 Rev2.</string>
     <string name="bt4_err_permission">Android did not let the app keep reading this image. Move it to Downloads or the phone\'s storage and pick it again.</string>
-    <string name="err_iso_packed">This file is a compressed %1$s, not the disc image itself. Extract it first (ZArchiver, for example) and pick the .iso inside. CHD and CSO images must be turned back into .iso (chdman / maxcso on a PC).</string>
+    <string name="err_iso_packed">This file is a compressed %1$s, not a disc image. Extract it first (ZArchiver, for example) and pick the .iso or .chd inside. CSO images must be converted back to .iso or .chd.</string>
     <string name="err_iso_web_page">This file is a web page, not the game: the download link saved its page instead of the file. Download the ISO again and pick the .iso.</string>
     <string name="err_iso_too_small">This file is too small to be the game (%1$s; the ISO is about 3 GB). It may be an unfinished download or a shortcut.</string>
     <string name="select_style">Character select</string>

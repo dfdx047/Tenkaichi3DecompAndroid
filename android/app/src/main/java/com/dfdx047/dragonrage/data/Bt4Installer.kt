@@ -83,7 +83,7 @@ class Bt4Installer(
             val channel = FileInputStream(pfd.fileDescriptor).channel
             diary.info("iso", "bt4: image of ${runCatching { channel.size() }.getOrDefault(-1L) shr 20} MB")
             val iso = try {
-                IsoImage(channel)
+                IsoImage.open(pfd)
             } catch (e: IOException) {
                 throw GameDataInstaller.Stop(GameDataInstaller.notIsoMessage(context, channel))
             }

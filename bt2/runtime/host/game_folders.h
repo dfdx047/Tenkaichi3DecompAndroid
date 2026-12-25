@@ -34,8 +34,8 @@ struct GameFolders {
         return made;
     }
 
-    // The disc images in `data` (file names of .iso files), sorted.
-    std::vector<std::string> discImages() const {return names(data,false,{".iso"});}
+    // The disc images in `data` (file names of .iso and .chd files), sorted.
+    std::vector<std::string> discImages() const {return names(data,false,{".iso",".chd"});}
     // The memory cards in `saves`: each folder is a card (one folder per save in it), sorted.
     std::vector<std::string> cards() const {return names(saves,true,{});}
     // Card image files in `saves` that the game cannot use yet (8 MB raw images of other programs).

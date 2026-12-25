@@ -55,7 +55,12 @@ import com.dfdx047.dragonrage.AppViewModel
 import com.dfdx047.dragonrage.BuildConfig
 import com.dfdx047.dragonrage.data.EngineSettings
 import com.dfdx047.dragonrage.data.Game
+import com.dfdx047.dragonrage.data.GpuBenchmark
 import com.dfdx047.dragonrage.data.GpuProfiles
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import com.dfdx047.dragonrage.data.Renderer
 import com.dfdx047.dragonrage.data.NetplayOptions
 import com.dfdx047.dragonrage.audio.LauncherAudio
@@ -120,6 +125,77 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.applyGraphicsPreset(preset)
                 },
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            val benchScope = rememberCoroutineScope()
+            var benchRunning by remember { mutableStateOf(false) }
+            var benchResult by remember { mutableStateOf<GpuBenchmark.Result?>(null) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    enabled = !benchRunning,
+                    onClick = {
+                        benchRunning = true
+                        benchScope.launch {
+                            benchResult = GpuBenchmark.run(gpu)
+                            benchRunning = false
+                        }
+                    },
+                    modifier = Modifier.gamepadFocusRing(),
+                ) {
+                    if (benchRunning) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(8.dp))
+                        Text(lt("Testing GPU…", "Testando GPU…", "Probando GPU…"))
+                    } else {
+                        Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(lt("Quick GPU Benchmark", "Mini-Benchmark GPU", "Mini-Benchmark GPU"))
+                    }
+                }
+                benchResult?.let { res ->
+                    Button(
+                        onClick = {
+                            vm.applyGraphicsPreset(res.recommendedPreset)
+                            vm.setRenderer(res.recommendedRenderer)
+                            vm.setting(EngineSettings.SCALE4, res.recommendedScale4)
+                            vm.setting(EngineSettings.SCALE, (res.recommendedScale4 + 2) / 4)
+                            vm.setLite(res.recommendedLite)
+                        },
+                        modifier = Modifier.gamepadFocusRing(),
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text(lt("Apply", "Aplicar", "Aplicar"))
+                    }
+                }
+            }
+            benchResult?.let { res ->
+                val apiLabel = if (res.recommendedRenderer == Renderer.OPENGL) "OpenGL ES 3.2" else "Vulkan"
+                val scaleLabel = if (res.recommendedScale4 % 4 == 0) "${res.recommendedScale4 / 4}x" else "${res.recommendedScale4 / 4.0}x"
+                val presetLabel = when (res.recommendedPreset) {
+                    GpuProfiles.Preset.ULTRA_LITE -> lt("Ultra Light", "Ultra Leve", "Ultra Ligero")
+                    GpuProfiles.Preset.BALANCED -> lt("Balanced", "Equilibrado", "Equilibrado")
+                    GpuProfiles.Preset.QUALITY -> lt("Quality", "Qualidade", "Calidad")
+                    GpuProfiles.Preset.AUTO -> "Auto"
+                }
+                val summary = if (res.error == null) {
+                    lt(
+                        "GPU: ${res.gpuName} · Score ${res.score} (${String.format("%.1f", res.avgFrameMs)} ms) → Recommended: $apiLabel · $scaleLabel · $presetLabel",
+                        "GPU: ${res.gpuName} · Pontuação ${res.score} (${String.format("%.1f", res.avgFrameMs)} ms) → Recomendado: $apiLabel · $scaleLabel · $presetLabel",
+                        "GPU: ${res.gpuName} · Puntuación ${res.score} (${String.format("%.1f", res.avgFrameMs)} ms) → Recomendado: $apiLabel · $scaleLabel · $presetLabel",
+                    )
+                } else {
+                    lt(
+                        "GPU: ${res.gpuName} (fallback profile) → Recommended: $apiLabel · $scaleLabel · $presetLabel",
+                        "GPU: ${res.gpuName} (perfil padrão) → Recomendado: $apiLabel · $scaleLabel · $presetLabel",
+                        "GPU: ${res.gpuName} (perfil base) → Recomendado: $apiLabel · $scaleLabel · $presetLabel",
+                    )
+                }
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
 
         SectionCard(stringResource(R.string.zerofg_title), Icons.Rounded.Speed, accent = Dbz.KiBlue) {
