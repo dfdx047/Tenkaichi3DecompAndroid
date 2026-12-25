@@ -314,10 +314,11 @@ void PortStages_Init(void) {
                 snprintf(sFiles[slot], sizeof(sFiles[slot]), "%s.studio.txt", slug);
                 snprintf(gPortStageNames[slot], 64, "%s", sname);
                 gPortExtraStages[slot] = PORT_STAGE_FIRST + slot;
-                snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_FILE_INDEX + slot);
 #ifdef DRAGONRAGE_BTBR
+                snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pak3br2/%05d.bin", PORT_STAGE_FILE_INDEX + slot);
                 snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "@disc:pak3br1/%05d.bin", 368 + baseIdx);
 #else
+                snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_FILE_INDEX + slot);
                 snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "@disc:pzs3us1/%05d.bin", 368 + baseIdx);
 #endif
                 sAliasCount++;

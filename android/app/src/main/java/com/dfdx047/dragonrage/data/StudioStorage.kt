@@ -134,13 +134,16 @@ class StudioStorage(private val context: Context, val game: Game) {
             lines += "hair=${hair.bt3Id}"
         }
         if (spec.hairColorHex.isNotBlank()) {
-            lines += "studio_hair_rgb=${spec.hairColorHex.removePrefix("#")}"
+            val h = spec.hairColorHex.removePrefix("#").trim().takeLast(6)
+            if (h.length == 6) lines += "studio_hair_rgb=$h"
         }
         if (spec.outfitColorHex.isNotBlank()) {
-            lines += "studio_outfit_rgb=${spec.outfitColorHex.removePrefix("#")}"
+            val h = spec.outfitColorHex.removePrefix("#").trim().takeLast(6)
+            if (h.length == 6) lines += "studio_outfit_rgb=$h"
         }
         if (spec.accentColorHex.isNotBlank()) {
-            lines += "studio_accent_rgb=${spec.accentColorHex.removePrefix("#")}"
+            val h = spec.accentColorHex.removePrefix("#").trim().takeLast(6)
+            if (h.length == 6) lines += "studio_accent_rgb=$h"
         }
         spec.transformForms.take(4).forEachIndexed { idx, fId ->
             val target = StudioCatalog.fighterById(fId)
@@ -192,6 +195,8 @@ class StudioStorage(private val context: Context, val game: Game) {
             portraitPath = File(dir, "portrait_src.png").takeIf { it.isFile }?.absolutePath ?: spec.portraitPath,
         )
         File(dir, "studio.json").writeText(savedSpec.toJson().toString(2))
+        // Clean stale compiled .pak/.cdbt files so changing base moveset never leaves orphaned character files
+        dir.listFiles { f -> f.isFile && (f.name.endsWith(".pak") || f.name.endsWith(".cdbt")) }?.forEach { it.delete() }
         File(dir, ".warrior_built").delete()
         return savedSpec
     }

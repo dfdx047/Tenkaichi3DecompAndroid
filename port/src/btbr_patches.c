@@ -500,6 +500,12 @@ static int btbr_remap_id(int id) {
 }
 
 BTBR_API int Btbr_Partition(int id) {
+    if (id >= 0x100000) {
+        return 2; /* SKIN_FILE: Studio / Z Warriors Addon character routed via pak3br2/ -> Port_ModRedirect */
+    }
+    if (id >= 0xD48 + 70000 && id < 0xD48 + 70512) {
+        return 2; /* PORT_ADDED_STAGE_FILE: Studio Addon stage routed via PortStages_Alias */
+    }
     id = btbr_remap_id(id);
     if (id >= BTBR_PT4_BASE_ID) {
         return 4;
@@ -517,6 +523,12 @@ BTBR_API int Btbr_Partition(int id) {
 }
 
 BTBR_API int Btbr_FileIndex(int id) {
+    if (id >= 0x100000) {
+        return id - 0xD48; /* SKIN_FILE index (id - US2_FIRST) for Port_ModRedirect */
+    }
+    if (id >= 0xD48 + 70000 && id < 0xD48 + 70512) {
+        return id - 0xD48; /* PORT_ADDED_STAGE_FILE index for PortStages_Alias */
+    }
     id = btbr_remap_id(id);
     if (id >= BTBR_PT4_BASE_ID) {
         return id - BTBR_PT4_BASE_ID;

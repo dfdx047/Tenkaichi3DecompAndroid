@@ -549,7 +549,8 @@ s32 ChrGrid_IsSelectable(ChrGridCell *cells, s32 index) {
     s32 ok = 1;
 #ifdef DRAGONRAGE_BTBR
     return PortGame_IsCharacter(cells[index].id) ||
-        cells[index].id == CHRGRID_ID_RANDOM || cells[index].id == CHRGRID_ID_CUSTOM;
+        cells[index].id == CHRGRID_ID_RANDOM || cells[index].id == CHRGRID_ID_CUSTOM ||
+        cells[index].id == 0x200; /* MCHR_ZW: Studio Addon characters tile */
 #elif defined(PORT)
     if (PortGame_IsBT4()) return PortGame_IsCharacter(cells[index].id) ||
         cells[index].id==CHRGRID_ID_RANDOM || cells[index].id==CHRGRID_ID_CUSTOM;

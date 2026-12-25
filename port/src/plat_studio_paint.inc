@@ -1,169 +1,96 @@
 /*
- * DragonRage Creation Studio — Native PS2 CLUT Recolor + BTBR Archive Bridge
+ * DragonRage Creation Studio — Native PS2 CLUT + Cel-Shading Ramp Recolor + BTBR Archive Bridge
  * Included by port/src/plat_mods.c (BT3 & BTBR) and bt4/port/src/plat_mods.c (BT4).
  *
- * Applies the exact same HSV hair / outfit / accent recoloring shown in the Creation Studio
- * 3D Preview directly into the compiled PS2 character .pak CLUT palettes (preserving skin
- * tones, face textures, and black ink outlines), then regenerates cel-shading ramps.
+ * Uses Z Warriors' own wc_analyse() + warrior_paint() + ramp updater so every hair / outfit /
+ * accent color chosen in the 3D Showroom paints BOTH the PS2 CLUT palettes AND the cel-shading
+ * ramps bit-accurately, preserving faces, skin tones, and black ink outlines!
  */
 #include <math.h>
 
-static void st_rgb_to_hsv(float r, float g, float b, float *oh, float *os, float *ov) {
-    float mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    float mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    float d = mx - mn;
-    *ov = mx;
-    *os = (mx > 1e-5f) ? (d / mx) : 0.0f;
-    if (d <= 1e-5f) {
-        *oh = 0.0f;
-    } else if (mx == r) {
-        float h = fmodf((g - b) / d, 6.0f);
-        *oh = h < 0.0f ? (h + 6.0f) * 60.0f : h * 60.0f;
-    } else if (mx == g) {
-        *oh = ((b - r) / d + 2.0f) * 60.0f;
-    } else {
-        *oh = ((r - g) / d + 4.0f) * 60.0f;
-    }
+static uint32_t st_rgb_to_bgr(uint32_t rgb) {
+    return ((rgb & 0xFFu) << 16) | (rgb & 0xFF00u) | ((rgb >> 16) & 0xFFu);
 }
 
-static void st_hsv_to_rgb(float h, float s, float v, uint8_t *or_, uint8_t *og, uint8_t *ob) {
-    float c = v * s;
-    float x = c * (1.0f - fabsf(fmodf(h / 60.0f, 2.0f) - 1.0f));
-    float m = v - c;
-    float r = 0, g = 0, b = 0;
-    if (h < 60.0f)       { r = c; g = x; b = 0; }
-    else if (h < 120.0f) { r = x; g = c; b = 0; }
-    else if (h < 180.0f) { r = 0; g = c; b = x; }
-    else if (h < 240.0f) { r = 0; g = x; b = c; }
-    else if (h < 300.0f) { r = x; g = 0; b = c; }
-    else                 { r = c; g = 0; b = x; }
-    int ri = (int)((r + m) * 255.0f + 0.5f);
-    int gi = (int)((g + m) * 255.0f + 0.5f);
-    int bi = (int)((b + m) * 255.0f + 0.5f);
-    *or_ = (uint8_t)(ri < 0 ? 0 : (ri > 255 ? 255 : ri));
-    *og  = (uint8_t)(gi < 0 ? 0 : (gi > 255 ? 255 : gi));
-    *ob  = (uint8_t)(bi < 0 ? 0 : (bi > 255 ? 255 : bi));
+static int st_zone_is_skin(const WarriorZone *zn) {
+    float h = 0.0f, s = 0.0f, v = 0.0f;
+    if (zn->n <= 0) return 0;
+    warrior_hsv(zn->r / zn->n, zn->g / zn->n, zn->b / zn->n, &h, &s, &v);
+    return (h >= 8.0f && h <= 46.0f && s >= 0.14f && s <= 0.64f && v >= 0.40f);
 }
 
-static int st_is_skin_tone(float h, float s, float v) {
-    return (h >= 10.0f && h <= 44.0f) && (s >= 0.14f && s <= 0.62f) && (v >= 0.42f);
-}
-
-static float st_clampf(float v, float lo, float hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
-}
-
-/* Recolors CLUT palettes directly inside a character TexFile (part[11]) matching Studio 3D Preview.
+/* Recolors CLUTs + cel-shading ramps inside part[11] using native wc_analyse/warrior_paint.
    hairRgb / outfitRgb / accentRgb are 0x00RRGGBB (0 = leave original). */
 static void warrior_studio_paint(uint8_t *tex, uint32_t size, const uint8_t *mdl, uint32_t mdlSize,
                                  uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb) {
-    static WpRec recs[WP_MAX_RECS * 2];
-    static WpTex ent[WP_MAX_TEX];
-    uint32_t hairKey[32];
-    int nrec = 0, nent = 0, hairs = 0, texCount, faceTex = -1, t;
-    uint32_t paintedAt[WP_MAX_TEX];
-    int paintedCount = 0;
-    float hh = 0, hs = 0, hv = 0;
-    float oh = 0, os = 0, ov = 0;
-    float ah = 0, as = 0, av = 0;
+    static WcInfo in;
+    int z, p, k, r, painted = 0;
 
     if ((hairRgb == 0 && outfitRgb == 0 && accentRgb == 0) || tex == NULL || size < 0x40) {
         return;
     }
-    nent = wp_textures(tex, size, ent, WP_MAX_TEX);
-    if (nent <= 0) {
-        return;
-    }
-    if (mdl != NULL && mdlSize >= 0x90) {
-        nrec = wp_records(mdl, mdlSize, recs, WP_MAX_RECS * 2);
-        hairs = nrec > 0 ? wp_hair_textures(mdl, recs, nrec, hairKey, 32) : 0;
-        faceTex = (int)mdl[0x4C];
-        texCount = mdl[0x4F] <= (uint8_t)nent ? (int)mdl[0x4F] : nent;
-    } else {
-        texCount = nent;
-    }
+    wc_analyse(tex, size, mdl, mdlSize, &in);
+    for (z = 0; z < in.zones; z++) {
+        const WarriorZone *zn = &in.zn[z];
+        uint32_t targetRgb = 0;
+        uint32_t bgr;
 
-    if (hairRgb != 0) {
-        st_rgb_to_hsv(((hairRgb >> 16) & 0xFF) / 255.0f, ((hairRgb >> 8) & 0xFF) / 255.0f, (hairRgb & 0xFF) / 255.0f, &hh, &hs, &hv);
-    }
-    if (outfitRgb != 0) {
-        st_rgb_to_hsv(((outfitRgb >> 16) & 0xFF) / 255.0f, ((outfitRgb >> 8) & 0xFF) / 255.0f, (outfitRgb & 0xFF) / 255.0f, &oh, &os, &ov);
-    }
-    if (accentRgb != 0) {
-        st_rgb_to_hsv(((accentRgb >> 16) & 0xFF) / 255.0f, ((accentRgb >> 8) & 0xFF) / 255.0f, (accentRgb & 0xFF) / 255.0f, &ah, &as, &av);
-    }
-
-    for (t = 0; t < texCount; t++) {
-        uint32_t palOff, psm, ncol, i, k;
-        int isFace, isHair, dup = 0;
-        uint8_t *pal;
-
-        if (ent[t].clutOfs == 0) {
+        if (zn->cls == 2 || zn->apart || (zn->flags & WC_HAIR)) {
+            targetRgb = hairRgb;
+        } else if (zn->face || zn->cls == 1 || (zn->flags & (WC_SKIN | WC_FACE | WC_EYES))) {
+            continue; /* keep face, eyes and skin 100% natural */
+        } else if (zn->grey == 2) {
+            continue; /* preserve black ink outlines */
+        } else if (st_zone_is_skin(zn)) {
+            continue; /* extra fallback skin guard */
+        } else if (zn->grey == 0) {
+            targetRgb = outfitRgb;
+        } else if (zn->grey == 1) {
+            targetRgb = accentRgb != 0 ? accentRgb : outfitRgb;
+        }
+        if (targetRgb == 0) {
             continue;
         }
-        palOff = ent[t].clutOfs * 4u + 0x60u;
-        psm = (uint32_t)((ent[t].tex0 >> 20) & 0x3Fu);
-        ncol = (psm == 0x13) ? 256u : 16u;
-        if (palOff + ncol * 4u > size) {
-            continue;
-        }
-        /* Avoid painting the same shared CLUT twice */
-        for (k = 0; k < (uint32_t)paintedCount; k++) {
-            if (paintedAt[k] == palOff) {
-                dup = 1;
-                break;
+        bgr = st_rgb_to_bgr(targetRgb);
+        for (p = 0; p < in.pals; p++) {
+            for (k = 0; k < 16; k++) {
+                if (in.label[p][k] == z) {
+                    warrior_paint(tex + in.at[p] + k * 4, zn, bgr);
+                }
             }
         }
-        if (dup) {
-            continue;
-        }
-        if (paintedCount < WP_MAX_TEX) {
-            paintedAt[paintedCount++] = palOff;
-        }
-
-        isFace = (t == faceTex);
-        isHair = (!isFace && hairs > 0 && wp_is_hair(hairKey, hairs, ent[t].tbpOfs | (ent[t].cbpOfs << 16)));
-        if (isFace) {
-            continue;
-        }
-
-        pal = tex + palOff;
-        for (i = 0; i < ncol; i++) {
-            uint8_t r = pal[i * 4 + 0], g = pal[i * 4 + 1], b = pal[i * 4 + 2], a = pal[i * 4 + 3];
-            float h, s, v;
-            if (a < 8) {
+        for (r = 0; r < in.ramps; r++) {
+            if (in.rampZone[r] != z) {
                 continue;
             }
-            st_rgb_to_hsv(r / 255.0f, g / 255.0f, b / 255.0f, &h, &s, &v);
-            if (v < 0.08f) {
-                continue; /* preserve ink outlines */
-            }
-            if (isHair) {
-                if (hairRgb != 0) {
-                    float nv = st_clampf(0.18f + v * (0.25f + hv * 0.85f), 0.08f, 1.0f);
-                    float ns = st_clampf(hs * 0.85f + s * 0.15f, 0.0f, 1.0f);
-                    st_hsv_to_rgb(hh, ns, nv, &pal[i * 4 + 0], &pal[i * 4 + 1], &pal[i * 4 + 2]);
+            for (k = 0; k < 256; k++) {
+                uint8_t *e = tex + in.rampAt[r] + k * 4;
+                uint8_t base[3], shade[3];
+                int j;
+                if ((e[0] | e[1] | e[2]) == 0) {
+                    continue;
                 }
-            } else {
-                if (st_is_skin_tone(h, s, v)) {
-                    continue; /* keep exposed skin natural */
+                base[0] = (uint8_t)(zn->r / zn->n);
+                base[1] = (uint8_t)(zn->g / zn->n);
+                base[2] = (uint8_t)(zn->b / zn->n);
+                for (j = 0; j < 3; j++) {
+                    int sh = (int)base[j] - (int)e[j];
+                    shade[j] = (uint8_t)(sh < 0 ? 0 : sh);
                 }
-                if (s >= 0.22f && outfitRgb != 0) {
-                    float nv = st_clampf(v * (0.45f + ov * 0.72f), 0.10f, 1.0f);
-                    float ns = st_clampf(os * 0.80f + s * 0.25f, 0.0f, 1.0f);
-                    st_hsv_to_rgb(oh, ns, nv, &pal[i * 4 + 0], &pal[i * 4 + 1], &pal[i * 4 + 2]);
-                } else if (accentRgb != 0 && v >= 0.14f) {
-                    float nv = st_clampf(v * (0.45f + av * 0.70f), 0.10f, 1.0f);
-                    float ns = st_clampf(as * 0.75f, 0.0f, 1.0f);
-                    st_hsv_to_rgb(ah, ns, nv, &pal[i * 4 + 0], &pal[i * 4 + 1], &pal[i * 4 + 2]);
-                } else if (outfitRgb != 0 && v >= 0.20f) {
-                    float nv = st_clampf(v * (0.50f + ov * 0.65f), 0.10f, 1.0f);
-                    st_hsv_to_rgb(oh, os * 0.45f, nv, &pal[i * 4 + 0], &pal[i * 4 + 1], &pal[i * 4 + 2]);
+                warrior_paint(base, zn, bgr);
+                warrior_paint(shade, zn, bgr);
+                for (j = 0; j < 3; j++) {
+                    int v = (int)base[j] - (int)shade[j];
+                    e[j] = (uint8_t)(v < 0 ? 0 : (v > 255 ? 255 : v));
                 }
             }
         }
+        painted++;
     }
     wp_shade_regen(tex, size);
+    fprintf(stderr, "bt3: studio_paint: painted %d/%d zones (hair=#%06x outfit=#%06x accent=#%06x)\n",
+            painted, in.zones, hairRgb, outfitRgb, accentRgb);
+    fflush(stderr);
 }
 
 #ifdef DRAGONRAGE_BTBR
@@ -184,8 +111,7 @@ static char sBtbrDiscRoot[256];
 
 static FILE *btbr_disc_open_pzs3us1(const char *rootDir, int index0) {
     int id = index0 + 1;
-    int btbrId = -1;
-    int ptid, flid;
+    int ptid = 1, flid = index0;
     char afsPath[600], beta5Path[600];
     FILE *in, *mem;
     uint32_t base, sz;
@@ -193,25 +119,31 @@ static FILE *btbr_disc_open_pzs3us1(const char *rootDir, int index0) {
     long left;
     size_t k;
 
+    /* Pure arithmetic Beta 5 mapping (zero recursive Port_FileSize calls inside fcache lock!) */
     if (id >= MODEL_FILE && id < MODEL_FILE + 253 * 10) {
         int c = (id - MODEL_FILE) / 10;
         int slot = (id - MODEL_FILE) % 10;
-        if (slot < 4) btbrId = Btbr_ModelFile(c, slot, 0);
-        else if (slot < 8) btbrId = Btbr_ModelFile(c, slot - 4, 1);
-        else if (slot == 8) btbrId = Btbr_AnimationFile(c, 0);
-        else btbrId = Btbr_CombatFile(c, 0);
+        int cbase = (c < 165) ? (c * 40 + (c >= 81 ? 10 : 0)) : ((c - 165) * 45);
+        int stride = (c == 79) ? 10 : 8;
+        ptid = (c < 165) ? 3 : 4;
+        if (slot < 4) flid = cbase + slot;
+        else if (slot < 8) flid = cbase + (slot - 4) + stride;
+        else if (slot == 8) flid = cbase + stride * 2;
+        else flid = cbase + stride * 2 + stride; /* combat / eff */
     } else if (id >= FACE_FILE && id < FACE_FILE + 253) {
-        btbrId = Btbr_PortraitFile(id - FACE_FILE, 0);
+        int c = id - FACE_FILE;
+        ptid = (c < 165) ? 3 : 4;
+        flid = (c < 165) ? (c * 40 + (c >= 80 ? 10 : 0) + ((c == 79) ? 40 : 32)) : ((c - 165) * 45 + 32);
     } else if (id >= DATA_FILE && id < DATA_FILE + 253 * 2) {
         int c = (id - DATA_FILE) / 2;
         int side = (id - DATA_FILE) % 2;
-        btbrId = Btbr_MemberFile(c, side);
+        if (c < 165) { ptid = 1; flid = 8 + c * 2 + side - 1; }
+        else { ptid = 4; flid = (c - 165) * 45 + 40 + side; }
     } else {
-        btbrId = id;
+        ptid = 1;
+        flid = index0;
     }
 
-    ptid = Btbr_Partition(btbrId);
-    flid = Btbr_FileIndex(btbrId);
     if (ptid < 0 || ptid > 4 || flid < 0) {
         return NULL;
     }
@@ -270,5 +202,37 @@ static FILE *btbr_disc_open_pzs3us1(const char *rootDir, int index0) {
         rewind(mem);
     }
     return mem;
+}
+
+static int btbr_fallback_file(const char *rootDir, int index0, char *outPath, size_t outSize) {
+    char dir[600];
+    struct stat st;
+    FILE *src, *dst;
+    char buf[4096];
+    size_t n;
+
+    snprintf(dir, sizeof(dir), "%s/modmgr/cache", rootDir);
+    mkdir(dir, 0775);
+    snprintf(outPath, outSize, "%s/btbr_fb_%05d.bin", dir, index0);
+    if (stat(outPath, &st) == 0 && st.st_size > 0) {
+        return 1;
+    }
+    src = btbr_disc_open_pzs3us1(rootDir, index0);
+    if (src == NULL) {
+        outPath[0] = '\0';
+        return 0;
+    }
+    dst = fopen(outPath, "wb");
+    if (dst == NULL) {
+        fclose(src);
+        outPath[0] = '\0';
+        return 0;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), src)) > 0) {
+        fwrite(buf, 1, n, dst);
+    }
+    fclose(dst);
+    fclose(src);
+    return 1;
 }
 #endif

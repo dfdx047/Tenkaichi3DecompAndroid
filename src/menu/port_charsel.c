@@ -263,13 +263,9 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
     out[len] = 0;
 }
 
-/* A fighter's name for the stage screen (menu/port_stagesel.c): the added skin's own, else the character's. */
-void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 side) {
-#ifdef DRAGONRAGE_BTBR
-    u16 *own = code >= 10 ? PortMods_SkinName(code, 0, side, table) : NULL;
-#else
-    u16 *own = code >= 8 ? PortMods_SkinName(code, 0, side, table) : NULL;
-#endif
+/* A fighter's name or form subtitle: the added skin's own when active, else the disc's. */
+static void Cs_SkinText(char *out, s32 cap, void *table, s32 chara, s32 code, s32 which, s32 side) {
+    u16 *own = code >= 8 ? PortMods_SkinName(code, which, side, table) : NULL;
     s32 len = 0;
 
     if (own == NULL) {
@@ -296,6 +292,10 @@ void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 
         }
     }
     out[len] = 0;
+}
+
+void PortCharSel_Name(char *out, s32 cap, void *table, s32 chara, s32 code, s32 side) {
+    Cs_SkinText(out, cap, table, chara, code, 0, side);
 }
 
 /* ---- shapes, in the window's 512 x 448 (the whole window, whatever its shape) ---- */
@@ -600,6 +600,31 @@ static CsBtbrChip *Cs_BtbrChipGet(s32 id) {
 
 /* A roster chip: the disc's chips hold their picture in 48 x 41 of their 64 x 64 (x 8..55, y 11..51). */
 static void Cs_ChipAlpha(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey, s32 alpha) {
+#ifdef DRAGONRAGE_BTBR
+    const s32 zwTileId = 0x200;
+#else
+    const s32 zwTileId = 0xA5;
+#endif
+    if (id == zwTileId) {
+        /* Golden ADDON / Studio Custom Characters tile */
+        Cs_Plate(x0, y0, x1, y1, Ps_Rgba(0x88, 0x4A, 0x06, alpha), Ps_Rgba(0x38, 0x1A, 0x04, alpha));
+        Cs_Frame(x0, y0, x1, y1, 2.0f, Ps_Rgba(0xFF, 0xD2, 0x40, alpha));
+        Cs_Text(x0 + 2.0f, (y0 + y1) * 0.5f - 10.0f, "ADDON", 0.50f, x1 - x0 - 4.0f, 1,
+                Ps_Rgba(0xFF, 0xF4, 0xB8, alpha), Ps_Rgba(0xFF, 0xB8, 0x28, alpha));
+        return;
+    }
+    if (id > zwTileId) {
+        /* Individual Studio Addon character inside the Addon grid: draw template chip + gold border */
+        extern s32 Port_SkinChara(s32 skin);
+        s32 ch = Port_SkinChara(id - zwTileId - 1);
+        if (ch >= 0) {
+            Cs_ChipAlpha(ch, x0, y0, x1, y1, grey, alpha);
+        }
+        Cs_Frame(x0 + 1.0f, y0 + 1.0f, x1 - 1.0f, y1 - 1.0f, 2.0f, Ps_Rgba(0xFF, 0xD2, 0x40, alpha));
+        Cs_Plate(x0 + 2.0f, y0 + 2.0f, x0 + 18.0f, y0 + 15.0f, Ps_Rgba(0xA8, 0x62, 0x08, alpha), Ps_Rgba(0x64, 0x34, 0x04, alpha));
+        Cs_Text(x0 + 2.0f, y0 - 1.0f, "+", 0.52f, 16.0f, 1, Ps_Rgba(0xFF, 0xF4, 0xB8, alpha), Ps_Rgba(0xFF, 0xC8, 0x40, alpha));
+        return;
+    }
 #ifdef DRAGONRAGE_BTBR
     if (id < 0 || sV.chipPack == NULL) {
         return;
@@ -1050,8 +1075,8 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     } else if (chara == MCHR_CUSTOM) {
         Ps_Copy(name, Cs_Words(W_SAVED), sizeof(name));
     } else if (CS_IS_CHARA(chara)) {
-        Cs_Line(name, sizeof(name), (u32 *)sV.nameText, chara);
-        Cs_Line(form, sizeof(form), (u32 *)sV.formText, chara);
+        Cs_SkinText(name, sizeof(name), sV.nameText, chara, sV.color, 0, sV.side);
+        Cs_SkinText(form, sizeof(form), sV.formText, chara, sV.color, 1, sV.side);
     }
     Cs_Title(tx, y, name, 1.15f * small, tw, al);
     y += 35.0f * small;
@@ -1488,8 +1513,8 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
             sRbCol[slot] = sViews[i].col;
             sRbHas[slot] = 1;
             if (CS_IS_CHARA(sViews[i].chara)) {
-                Cs_Line(sRbName[slot], sizeof(sRbName[slot]), (u32 *)sViews[i].nameText, sViews[i].chara);
-                Cs_Line(sRbForm[slot], sizeof(sRbForm[slot]), (u32 *)sViews[i].formText, sViews[i].chara);
+                Cs_SkinText(sRbName[slot], sizeof(sRbName[slot]), sViews[i].nameText, sViews[i].chara, sViews[i].color, 0, slot);
+                Cs_SkinText(sRbForm[slot], sizeof(sRbForm[slot]), sViews[i].formText, sViews[i].chara, sViews[i].color, 1, slot);
             } else if (sViews[i].chara == MCHR_RANDOM) {
                 Ps_Copy(sRbName[slot], Cs_Words(W_RANDOM), sizeof(sRbName[slot]));
                 sRbForm[slot][0] = 0;

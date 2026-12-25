@@ -25,7 +25,11 @@ typedef struct MChrCell {
 #define MCHR_LOCKED 0xA2
 #define MCHR_CUSTOM 0xA3
 #define MCHR_EMPTY 0xA4
+#ifdef DRAGONRAGE_BTBR
+#define MCHR_ZW 0x200 /* (PC/BTBR) avoids collision with BTBR char ID 165 (0xA5) */
+#else
 #define MCHR_ZW 0xA5 /* (PC) the CUSTOM tile: Z Warriors' custom characters in the reel */
+#endif
 #define MCHR_CELL_MAX 165
 #define MCHR_CUSTOM_MAX 14
 

@@ -258,7 +258,11 @@ void TeamSel_SetStageChips(void) {
    and the team member is that warrior (its fighter with the warrior's costume code, PORT_SKIN_CODE). Their forms are
    reached in the fight, by transforming. */
 #include "menu/port_mods.h"
+#ifdef DRAGONRAGE_BTBR
+#define TS_ZW 0x200           /* (BTBR: avoids char ID 165) */
+#else
 #define TS_ZW 0xA5            /* (the tile's cell id: MCHR_ZW in the duel's) */
+#endif
 #define PORT_TS_ZW 0x40       /* (a side's state: in the custom characters' reel) */
 #define PORT_TS_ZW_MAX 63
 extern s32 Port_SkinIsWarrior(s32 skin);
@@ -347,7 +351,7 @@ static void PortTs_ZwLoad(void) {
     {
         extern s32 PortCharSel_UsesNew(void); /* menu/port_charsel.c: no tile on the new screen */
 
-        sTsZwCount = PortCharSel_UsesNew() ? 0 : PortZw_ListWarriors(sTsZwSkin, PORT_TS_ZW_MAX);
+        sTsZwCount = PortZw_ListWarriors(sTsZwSkin, PORT_TS_ZW_MAX);
     }
     for (i = 0; i < sTsZwCount; i++) {
         u8 *res = Heap_Alloc(0x1600, 0x40, 0, 2);

@@ -1004,8 +1004,7 @@ void CharSel_Init(s32 section) {
         if (i == 0) {
             PortZw_SelLoad();
         }
-        if (sZwCount > 0 && gCharSel->cellCount[i] > 0 && !PortCharSel_UsesNew()) { /* the CUSTOM tile: in the first empty place after the game's
-                                                             own markers, else a row of its own */
+        if (sZwCount > 0 && gCharSel->cellCount[i] > 0) { /* the ADDON/CUSTOM tile: always present in BOTH Classic and Rebuild */
             s32 c, at = -1;
 
             for (c = 0; c < gCharSel->cellCount[i]; c++) {
@@ -1221,7 +1220,24 @@ static void CharSel_PortFill(CsView *v, s32 side) {
     v->plate = s->customPlate;
     v->colorCount = gCharSel->colorCount[side];
     v->plateCount = gCharSel->customRows[side];
-    v->showCustom = (s->flags & CHARSEL_SIDE_CUSTOM) != 0;
+    if (s->state == PORT_ST_ZW || s->state == PORT_ST_ZWFORM) {
+        static CsCell sPortZwCells[2][PORT_ZW_MAX];
+        s32 k, forms = (s->state == PORT_ST_ZWFORM);
+        s32 cnt = forms ? sZwForms[sZwPick[side]] : sZwCount;
+        if (cnt > PORT_ZW_MAX) cnt = PORT_ZW_MAX;
+        for (k = 0; k < cnt; k++) {
+            s32 sk = forms ? sZwForm[sZwPick[side]][k] : sZwSkin[k];
+            sPortZwCells[side][k].id = MCHR_ZW + 1 + sk;
+            sPortZwCells[side][k].formCount = 0;
+        }
+        v->custom = sPortZwCells[side];
+        v->customCount = cnt;
+        v->customCol = forms ? sZwPick[side] : sZwCol[side];
+        v->customRow = forms ? 0 : sZwRow[side];
+        v->showCustom = 1;
+    } else {
+        v->showCustom = (s->flags & CHARSEL_SIDE_CUSTOM) != 0;
+    }
     v->tabWant = s->state == CHARSEL_ST_ITEMSET || s->state == CHARSEL_ST_ITEMS || s->state == CHARSEL_ST_ITEMINFO || s->state == CHARSEL_ST_COLOR;
     v->plateActive = s->state == CHARSEL_ST_ITEMSET;
     v->colorActive = s->state == CHARSEL_ST_COLOR;
@@ -2098,8 +2114,8 @@ void CharSel_Input(s32 *running) {
         switch (CS_SIDE->state) {
         case CHARSEL_ST_GRID:
 #ifdef PORT
-            /* PC: the CUSTOM tile opens the custom characters' reel, as a fighter opens into its forms */
-            if ((gPad[i].gamePressed & 0x200) && CS_CELL.id == MCHR_ZW && sZwCount > 0) {
+            /* PC: the ADDON/CUSTOM tile (or Square shortcut anywhere on grid) opens the Studio Addon characters reel */
+            if ((((gPad[i].gamePressed & 0x200) && CS_CELL.id == MCHR_ZW) || (gPad[i].gamePressed & 0x800)) && sZwCount > 0) {
                 sZwRow[CS_N] = 0;
                 sZwCol[CS_N] = 0;
                 sZwPick[CS_N] = 0;

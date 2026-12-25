@@ -845,12 +845,16 @@ static FILE *disc_open(const char *path) {
     uint32_t count;
     int index, m, c;
 
-    if (fp != NULL || strncmp(path, r, n) != 0 || path[n] != '/' || strncmp(path + n + 1, "pzs3us", 6) != 0 ||
-        (p = strchr(path + n + 1, '/')) == NULL || sscanf(p + 1, "%d.bin", &index) != 1 || index < 0) {
+    if (fp != NULL || strncmp(path, r, n) != 0 || path[n] != '/' ||
+        (strncmp(path + n + 1, "pzs3us", 6) != 0
+#ifdef DRAGONRAGE_BTBR
+         && strncmp(path + n + 1, "pak3br", 6) != 0
+#endif
+        ) || (p = strchr(path + n + 1, '/')) == NULL || sscanf(p + 1, "%d.bin", &index) != 1 || index < 0) {
         return fp;
     }
 #ifdef DRAGONRAGE_BTBR
-    if (strncmp(path + n + 1, "pzs3us1/", 8) == 0) {
+    if (strncmp(path + n + 1, "pzs3us1/", 8) == 0 || strncmp(path + n + 1, "pak3br1/", 8) == 0) {
         FILE *bf = btbr_disc_open_pzs3us1(r, index);
         if (bf != NULL) return bf;
     }
@@ -8340,7 +8344,7 @@ const char *Port_ModRedirect(const char *rel) {
 
     /* (online too: a match is only played between games whose data and mods are the same, Port_ModsFingerprint) */
     ensure();
-    if (strncmp(rel, "pzs3us1/", 8) == 0 && isdigit((unsigned char)rel[8])) {
+    if ((strncmp(rel, "pzs3us1/", 8) == 0 || strncmp(rel, "pak3br1/", 8) == 0) && isdigit((unsigned char)rel[8])) {
         int index = atoi(rel + 8);
         if (index + 1 >= MODEL_FILE && index + 1 < MODEL_FILE + 161 * 10 && (index + 1 - MODEL_FILE) % 10 < 8) {
             static char disc[700];
@@ -8359,7 +8363,7 @@ const char *Port_ModRedirect(const char *rel) {
             return sRedirect[index];
         }
     }
-    if (strncmp(rel, "pzs3us2/", 8) == 0 && isdigit((unsigned char)rel[8])) {
+    if ((strncmp(rel, "pzs3us2/", 8) == 0 || strncmp(rel, "pak3br2/", 8) == 0) && isdigit((unsigned char)rel[8])) {
         int id = atoi(rel + 8) + US2_FIRST;
         if (id >= SKIN_FILE) {
             int kind = (id - SKIN_FILE) % 16;
@@ -8378,7 +8382,11 @@ const char *Port_ModRedirect(const char *rel) {
             }
             if (path[0] == '\0') { /* what the mod does not bring is its template's */
                 int orig = kind < 10 ? MODEL_FILE + t * 10 + kind : kind == 10 ? FACE_FILE + t : DATA_FILE + t * 2 + (kind - KIND_FACE);
+#ifdef DRAGONRAGE_BTBR
+                btbr_fallback_file(root(), orig - 1, path, sizeof(path));
+#else
                 snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", root(), orig - 1);
+#endif
             }
             if (kind < 8) { /* (a model: with a fusion scene's motions, when it needs them) */
                 return motion_path(path, id, REF_MOD + (int)(m - sMod));
