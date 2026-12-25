@@ -21,6 +21,7 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "gs_draw.h"
+#include "gs_remaster.h"
 #include "shaders.h"
 #include "ui.h"
 
@@ -1482,14 +1483,21 @@ static int gl_init_api(int api) {
     ubo_frame();
 #endif
 
-    for (i = 0; i < 16; i++) {
-        int lin = (i & 1) != 0;
-        glGenSamplers(1, &sSamplers[i]);
-        glSamplerParameteri(sSamplers[i], GL_TEXTURE_MAG_FILTER, lin ? GL_LINEAR : GL_NEAREST);
-        /* bit 3: a texture pack's replacement, whose smaller copies (mip levels) may be sampled on 3D geometry */
-        glSamplerParameteri(sSamplers[i], GL_TEXTURE_MIN_FILTER, (i & 8) ? GL_LINEAR_MIPMAP_LINEAR : (lin ? GL_LINEAR : GL_NEAREST));
-        glSamplerParameteri(sSamplers[i], GL_TEXTURE_WRAP_S, (i & 2) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-        glSamplerParameteri(sSamplers[i], GL_TEXTURE_WRAP_T, (i & 4) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+    {
+        int wantAniso = Remaster_AnisoLevel();
+        int hasAniso = SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic");
+        for (i = 0; i < 16; i++) {
+            int lin = (i & 1) != 0;
+            glGenSamplers(1, &sSamplers[i]);
+            glSamplerParameteri(sSamplers[i], GL_TEXTURE_MAG_FILTER, lin ? GL_LINEAR : GL_NEAREST);
+            /* bit 3: a texture pack's replacement or Remaster mipmapped 3D texture */
+            glSamplerParameteri(sSamplers[i], GL_TEXTURE_MIN_FILTER, (i & 8) ? GL_LINEAR_MIPMAP_LINEAR : (lin ? GL_LINEAR : GL_NEAREST));
+            glSamplerParameteri(sSamplers[i], GL_TEXTURE_WRAP_S, (i & 2) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            glSamplerParameteri(sSamplers[i], GL_TEXTURE_WRAP_T, (i & 4) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+            if ((i & 8) && hasAniso && wantAniso > 1) {
+                glSamplerParameteri(sSamplers[i], 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, wantAniso);
+            }
+        }
     }
     glGenTextures(1, &sWhite);
     glBindTexture(GL_TEXTURE_2D, sWhite);

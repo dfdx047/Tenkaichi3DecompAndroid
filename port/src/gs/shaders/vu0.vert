@@ -50,12 +50,13 @@ void main() {
         vColor = u.color1 / 255.0;
         vStq = vec3(dot(u.light, n1) * 0.5 + 0.5, dot(u.light2, n1) * 0.5 + 0.5, 1.0);
     } else if (u.misc.w == 6.0) {
-        // PC only (gs_draw.c, a script mod's rim light): light added along the silhouette's edges, where the surface
-        // turns away from the camera, more on the side facing the light. light2: its colour (0..255) and strength.
-        vec3 n = normalize(mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w));
-        vec3 fwd = normalize(vec3(u.screen[0][3], u.screen[1][3], u.screen[2][3])); // (the camera's forward: the w row)
-        float edge = pow(clamp(1.0 - abs(dot(n, fwd)), 0.0, 1.0), 2.6);
-        float lit = length(u.light.xyz) > 0.0 ? clamp(dot(n, normalize(u.light.xyz)), 0.0, 1.0) : 0.5;
+        // PC/Remaster (gs_draw.c, rim light): Mali-G57 NaN-hardened normalize & pow guards.
+        vec3 nRaw = mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w);
+        vec3 n = length(nRaw) > 1e-5 ? normalize(nRaw) : vec3(0.0, 0.0, 1.0);
+        vec3 fwdRaw = vec3(u.screen[0][3], u.screen[1][3], u.screen[2][3]);
+        vec3 fwd = length(fwdRaw) > 1e-5 ? normalize(fwdRaw) : vec3(0.0, 0.0, 1.0);
+        float edge = pow(max(1.0 - abs(dot(n, fwd)), 1e-4), 2.6);
+        float lit = length(u.light.xyz) > 1e-5 ? clamp(dot(n, normalize(u.light.xyz)), 0.0, 1.0) : 0.5;
         float a = clamp(edge * (0.35 + 0.65 * lit) * u.light2.w, 0.0, 1.0);
         vColor = vec4(u.light2.rgb / 255.0, a * 128.0 / 255.0); // (alpha as the GS has it: 0x80 = 1)
         vStq = vec3(0.0, 0.0, 1.0);

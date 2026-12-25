@@ -100,6 +100,7 @@ typedef struct GsDraw {
     float blendc;
     int scissor[4]; /* x, y, width, height, at SCALE */
     int wall;       /* triangles of the wall at the edge of the map (gs_draw.c, Port_WallMesh): in-between pictures draw it anew */
+    uint8_t scene_class; /* Remaster Fase 1: semantic class (DrSceneClass: CHAR_3D, STAGE_3D, WATER, SKY, VFX_ENERGY, HUD_2D) */
 } GsDraw;
 
 /* The formats a texture pack's replacement can be in (matches gs_texpack.h's TexPackImage.format). */

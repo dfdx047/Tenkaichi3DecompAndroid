@@ -36,6 +36,7 @@
 static uint32_t sPresentationObject;
 #include "ui.h"         /* PortVideo and the window helpers */
 #include "gs_texpack.h" /* texture packs (replacement textures) */
+#include "gs_remaster.h" /* Remaster Fase 1..5: semantic classifier + cached anime HD upscaler */
 #include "menu_text.h"  /* editable labels in the original menu texture slots */
 #include "menu_labels.h"      /* European menu art and native language selector pictures */
 #include "mods.h"             /* the look script mods ask for (bt3.look) */
@@ -392,10 +393,14 @@ static int menu_piece_moving(const Vtx *v, const Vtx *last, float x0, float x1, 
 
 static void menu_hd_trim(uint64_t incoming);
 static void texture_cache_trim(void);
+static int sInBattleHud = 0;
+
 void GsGpu_ListStart(void) {
     texture_cache_trim();
     menu_hd_trim(0);
     sMenuFree = 0;
+    sInBattleHud = 0;
+    Remaster_BeginFrame(gGsFrame);
     gsNoToon = 0; /* (a list begins with the toon layer on, whatever a skipped picture left: GsGpu_Native returns early there) */
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
@@ -424,6 +429,7 @@ typedef struct Tex {
     uint32_t amax;           /* and the largest alpha byte of the original */
     int pack;                /* a texture pack's replacement still being read (gs_texpack.c), or -1 */
     uint32_t packAlpha;      /* and the amax it will have */
+    int hasMips;             /* Remaster Fase 1: mipmap pyramid for 3D anisotropic sampling */
     float avg[3];            /* its average colour, weighted by alpha, 0..1 (an energy light's colour is in its texture) */
 } Tex;
 static Tex sTex[MAX_TEX];
@@ -1904,6 +1910,9 @@ static GsTex texture_get(int ctx, int menuHd) {
     gen ^= bits <= 8 ? MenuLabels_ArtKey() : 0; /* the chosen language's menu art ready: decoded again */
     int toonSharp = sToonWanted ? Mods_Look()->shading : 0; /* (a fighter's shading ramp, redrawn: its own copy) */
     if (toonSharp > 0) { gen ^= 0x70017000u + (uint32_t)toonSharp * 0x9E3779B1u; }
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.tex_hd > 0) {
+        gen ^= 0x52454D00u + (uint32_t)gDrRemaster.tex_hd * 0x010101u;
+    }
     if (gsChipUp && tw == 64 && th == 64) {
         gen ^= 0x43484950u; /* (enlarged below: not the same texture as the same chip elsewhere) */
     }
@@ -1987,6 +1996,7 @@ static GsTex texture_get(int ctx, int menuHd) {
             int level;
             replaced = 1;
             gGpuTexReplaced++;
+            gDrRemasterStats.packPriorityCount++;
             rw = pack.w;
             rh = pack.h;
             for (level = 0; level < pack.levels; level++) {
@@ -2109,32 +2119,72 @@ static GsTex texture_get(int ctx, int menuHd) {
             rw = rh = 256;
         }
     }
+    /* Remaster Fase 1: Cached procedural Anime HD Upscaler (runs ONCE on decode, strictly when !replaced). */
+    if (!replaced && !menuText && !battleText && !gsChipUp && px != NULL && rw == tw && rh == th && gDrRemaster.tex_hd > 0) {
+        uint32_t uw = 0, uh = 0;
+        uint32_t *up = Remaster_UpscaleTexture(px, tw, th, &uw, &uh, sTextureBytes);
+        if (up != NULL) {
+            free(px);
+            px = up;
+            rw = uw;
+            rh = uh;
+        }
+    }
     gGpuTexNs += gpu_now() - tex_t0;
     gDrawTexNs += gpu_now() - tex_t0;
     gDrawNewTex++;
-    t = &sTex[gsTexCount];
-    t->tex = replaced ? pack_texture(&pack) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
-    if (t->tex == 0) {
-        if (!replaced) { /* (RGBA8 is always supported: the driver is out of memory; a pack's format may just not be) */
-            tex_cap_cut();
+    {
+        int mipLevels = replaced ? 1 : Remaster_MipLevels(rw, rh, !menuText && !battleText && !gsChipUp && (rw != tw || rh != th || (tw >= 16 && th >= 16)));
+        if (mipLevels > 1 && sBackend->texSlotsLeft() < mipLevels) {
+            mipLevels = 1;
         }
-        free(px);
-        return gsWhite;
-    }
-    if (!replaced) {
-        /* every texture as it is decoded, raw RGBA with a small header (looking at the game's art); BT3_TEX_DUMP_W=<n>: only those at least n wide */
-        if (getenv("BT3_TEX_DUMP") != NULL && (getenv("BT3_TEX_DUMP_W") == NULL || rw >= (uint32_t)atoi(getenv("BT3_TEX_DUMP_W")))) {
-            static unsigned n;
-            char name[600];
-            FILE *df;
-            snprintf(name, sizeof(name), "%s/tex_%05u_f%06u_%ux%u.rgba", getenv("BT3_TEX_DUMP"), n++, gGsFrame, (unsigned)rw, (unsigned)rh);
-            df = fopen(name, "wb");
-            if (df != NULL) {
-                fwrite(px, 1, (size_t)rw * rh * 4, df);
-                fclose(df);
+        t = &sTex[gsTexCount];
+        t->tex = replaced ? pack_texture(&pack) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, mipLevels);
+        if (t->tex == 0) {
+            if (!replaced) { /* (RGBA8 is always supported: the driver is out of memory; a pack's format may just not be) */
+                tex_cap_cut();
+            }
+            free(px);
+            return gsWhite;
+        }
+        t->hasMips = (!replaced && mipLevels > 1) ? 1 : 0;
+        if (!replaced) {
+            /* every texture as it is decoded, raw RGBA with a small header (looking at the game's art); BT3_TEX_DUMP_W=<n>: only those at least n wide */
+            if (getenv("BT3_TEX_DUMP") != NULL && (getenv("BT3_TEX_DUMP_W") == NULL || rw >= (uint32_t)atoi(getenv("BT3_TEX_DUMP_W")))) {
+                static unsigned n;
+                char name[600];
+                FILE *df;
+                snprintf(name, sizeof(name), "%s/tex_%05u_f%06u_%ux%u.rgba", getenv("BT3_TEX_DUMP"), n++, gGsFrame, (unsigned)rw, (unsigned)rh);
+                df = fopen(name, "wb");
+                if (df != NULL) {
+                    fwrite(px, 1, (size_t)rw * rh * 4, df);
+                    fclose(df);
+                }
+            }
+            if (mipLevels <= 1) {
+                sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+            } else {
+                uint32_t *cur = px;
+                uint32_t cw = rw, ch = rh;
+                int lv;
+                for (lv = 0; lv < mipLevels; lv++) {
+                    uint32_t *next = NULL;
+                    if (lv + 1 < mipLevels) {
+                        uint32_t nw = cw > 1 ? (cw >> 1) : 1;
+                        uint32_t nh = ch > 1 ? (ch >> 1) : 1;
+                        next = (uint32_t *)malloc((size_t)nw * nh * 4u);
+                        if (next != NULL) {
+                            Remaster_Downsample2x(cur, cw, ch, next);
+                        }
+                    }
+                    sBackend->texUpload(t->tex, lv, cw, ch, GS_TEXFMT_RGBA8, cur, cw * ch * 4u);
+                    if (next == NULL) break;
+                    cur = next;
+                    cw = cw > 1 ? (cw >> 1) : 1;
+                    ch = ch > 1 ? (ch >> 1) : 1;
+                }
             }
         }
-        sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
     }
     gsTexCount++;
     {
@@ -2713,8 +2763,20 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
     /* A replacement is several times the original's size: with the nearest-texel sampling the game asks for on
        its text and 2D art (right for a texture drawn 1:1) it is shown smaller than it is, and its edges come out
        jagged. Replacements are always sampled with filtering. */
-    if (d->tex != 0 && sLast != NULL && sLast->tex == d->tex && sLast->replaced) {
+    if (d->tex != 0 && sLast != NULL && sLast->tex == d->tex && (sLast->replaced || sLast->hasMips)) {
         d->sampler |= 1 | 8; /* (GsGpu_Draw takes the 8 off again for 2D art) */
+    }
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC) {
+        int isAdd = ((prim >> 6) & 1) && (((gGs.alpha[ctx] >> 2) & 3) == 2) && (((gGs.alpha[ctx] >> 6) & 3) == 1);
+        int zOff = (int)((gGs.zbuf[ctx] >> 32) & 1);
+        float ar = (d->tex != 0 && sLast != NULL && sLast->tex == d->tex) ? sLast->avg[0] : 0.5f;
+        float ag = (d->tex != 0 && sLast != NULL && sLast->tex == d->tex) ? sLast->avg[1] : 0.5f;
+        float ab = (d->tex != 0 && sLast != NULL && sLast->tex == d->tex) ? sLast->avg[2] : 0.5f;
+        d->scene_class = Remaster_ClassifyDraw(vu, 0, sprite || ((prim >> 8) & 1),
+                                               sInBattleHud || gsAnchor != 0,
+                                               isAdd, zOff, ar, ag, ab, 0.5f);
+    } else {
+        d->scene_class = DR_CLASS_NONE;
     }
     d->mode[0] = !tme ? 0 : d->tex_is_target ? 2 : 1; /* 2: a frame buffer as texture, its alpha is already rescaled */
     /* (BT3_TEX_ALPHA=0 switches the replacement's alpha treatment off, for telling which one a fault comes from) */
@@ -3792,6 +3854,7 @@ void GsGpu_Native(int effect) {
         return;
     }
     if(effect==0x70 || effect==0x71){
+        sInBattleHud = (effect == 0x70);
         sPresentationHudScope=effect==0x70;
         if(effect==0x70 && !GS_NO_PICTURE)grade_add();
         return;

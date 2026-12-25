@@ -28,6 +28,7 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "gs_draw.h"
+#include "gs_remaster.h"
 #include "shaders.h" /* generated: SPIR-V and GLSL */
 #ifdef _WIN32
 #include "generated/shaders_dxil.h" /* offline compiled; no runtime compiler DLL */
@@ -63,6 +64,39 @@ static int sShadowStencil;
 static SDL_GPUBuffer *sVbuf;
 static SDL_GPUTransferBuffer *sVxfer;
 static SDL_GPUSampler *sSamplers[16]; /* bit 0 filtered, bit 1 / 2 clamped in u / v, bit 3 with the smaller copies (mip levels) */
+static int sSamplerAniso = 1;
+
+static void gpu_rebuild_samplers(int aniso) {
+    int i;
+    if (sDev == NULL) return;
+    if (aniso < 1) aniso = 1;
+    if (aniso > 16) aniso = 16;
+    for (i = 0; i < 16; i++) {
+        SDL_GPUSamplerCreateInfo si;
+        if (sSamplers[i] != NULL) {
+            SDL_ReleaseGPUSampler(sDev, sSamplers[i]);
+            sSamplers[i] = NULL;
+        }
+        SDL_zero(si);
+        si.min_filter = si.mag_filter = (i & 1) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+        si.max_lod = (i & 8) ? 16.0f : 0.0f;
+        si.address_mode_u = (i & 2) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        si.address_mode_v = (i & 4) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+        si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        if ((i & 8) && aniso > 1) {
+            si.enable_anisotropy = true;
+            si.max_anisotropy = (float)aniso;
+        }
+        sSamplers[i] = SDL_CreateGPUSampler(sDev, &si);
+        if (sSamplers[i] == NULL && (i & 8) && aniso > 1) {
+            si.enable_anisotropy = false;
+            si.max_anisotropy = 1.0f;
+            sSamplers[i] = SDL_CreateGPUSampler(sDev, &si);
+        }
+    }
+    sSamplerAniso = aniso;
+}
 static SDL_GPUTexture *sWhite;
 static SDL_GPUGraphicsPipeline *sOutlinePipe, *sKeyPipe;
 /* A script mod's look pass (native effect 6, shaders/grade.frag; gs_draw.c grade_add): its pipeline and the copy of
@@ -1208,21 +1242,8 @@ static int gpu_init(const char *driver) {
     if(!geometry_reserve(&sVbuf,&sVxfer,&sVertexCapacity,
             geometry_dynamic()?16384*sizeof(Vtx):MAX_VERTS*sizeof(Vtx),
             MAX_VERTS*sizeof(Vtx),SDL_GPU_BUFFERUSAGE_VERTEX,"GS vertices"))return 0;
-    for (i = 0; i < 16; i++) {
-        SDL_GPUSamplerCreateInfo si;
-        SDL_zero(si);
-        si.min_filter = si.mag_filter = (i & 1) ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-        /* The game's own textures have one level. A texture pack's have smaller copies as well, used (bit 3)
-           where the texture is on 3D geometry. Not for 2D art: a smaller copy averages neighbouring texels, and
-           on a sheet of HUD pieces those are another piece (a strip of the next colour layer showed in a health
-           bar once widescreen drew the HUD narrower and the smaller copies came into use). */
-        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
-        si.max_lod = (i & 8) ? 16.0f : 0.0f;
-        si.address_mode_u = (i & 2) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-        si.address_mode_v = (i & 4) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-        si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        sSamplers[i] = SDL_CreateGPUSampler(sDev, &si);
-    }
+    Remaster_RefreshConfig();
+    gpu_rebuild_samplers(Remaster_AnisoLevel());
     sVu0Vs = shader(SHADER_CODE(kVu0Vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
     sVu4Vs = shader(SHADER_CODE(kVu4Vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
     sVu6Vs = shader(SHADER_CODE(kVu6Vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);

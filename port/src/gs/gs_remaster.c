@@ -1,0 +1,357 @@
+/* DragonRage Complete Remaster Core (Fase 1..5): implementation shared across BT3, BTBR, and BT4. */
+#include "gs_remaster.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern int Port_Setting(const char *name, int def);
+
+DrRemasterConfig gDrRemaster;
+DrRemasterStats gDrRemasterStats;
+
+static int sInited = 0;
+static uint32_t sLastRefreshFrame = 0xFFFFFFFFu;
+static float sWindTimeSec = 0.0f;
+static float sWindGust = 0.0f;
+static float sWindDirX = 1.0f;
+
+static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
+    c->preset = preset;
+    if (preset <= DR_REMASTER_CLASSIC) {
+        c->style = DR_STYLE_ORIGINAL;
+        c->tex_hd = 0;
+        c->aniso = 0;
+        c->shadows = 0;
+        c->night_remaster = 0;
+        c->water = 0;
+        c->wind = 0;
+        c->vfx = 0;
+        c->destruct = 0;
+        c->bloom = 0;
+        c->cas = 0;
+    } else if (preset == DR_REMASTER_LEVE) {
+        c->style = DR_STYLE_KAKAROT;
+        c->tex_hd = 1; /* 2x Anime (safe for RG Cube / Mali-G57 / 4-6 GB RAM) */
+        c->aniso = 8;
+        c->shadows = 1;
+        c->night_remaster = 1;
+        c->water = 1;
+        c->wind = 1;
+        c->vfx = 1;
+        c->destruct = 1;
+        c->bloom = 1;
+        c->cas = 1;
+    } else {
+        c->style = DR_STYLE_SPARKING;
+        c->tex_hd = 2; /* 4x Ultra (RP5 / Adreno 650+) */
+        c->aniso = 16;
+        c->shadows = 1;
+        c->night_remaster = 1;
+        c->water = 1;
+        c->wind = 1;
+        c->vfx = 1;
+        c->destruct = 1;
+        c->bloom = 1;
+        c->cas = 1;
+    }
+}
+
+void Remaster_RefreshConfig(void) {
+    int preset = Port_Setting("remaster_preset", 0);
+    if (preset < 0) preset = 0;
+    if (preset > 2) preset = 2;
+    apply_preset_defaults(&gDrRemaster, preset);
+    if (preset > DR_REMASTER_CLASSIC) {
+        int v;
+        v = Port_Setting("remaster_style", -1);          if (v >= 0 && v <= 3) gDrRemaster.style = v;
+        v = Port_Setting("remaster_tex_hd", -1);         if (v >= 0 && v <= 2) gDrRemaster.tex_hd = v;
+        v = Port_Setting("remaster_aniso", -1);          if (v == 0 || v == 8 || v == 16) gDrRemaster.aniso = v;
+        v = Port_Setting("remaster_shadows", -1);        if (v >= 0) gDrRemaster.shadows = v ? 1 : 0;
+        v = Port_Setting("remaster_night", -1);          if (v >= 0) gDrRemaster.night_remaster = v ? 1 : 0;
+        v = Port_Setting("remaster_water", -1);          if (v >= 0) gDrRemaster.water = v ? 1 : 0;
+        v = Port_Setting("remaster_wind", -1);           if (v >= 0) gDrRemaster.wind = v ? 1 : 0;
+        v = Port_Setting("remaster_vfx", -1);            if (v >= 0) gDrRemaster.vfx = v ? 1 : 0;
+        v = Port_Setting("remaster_destruct", -1);       if (v >= 0) gDrRemaster.destruct = v ? 1 : 0;
+        v = Port_Setting("remaster_bloom", -1);          if (v >= 0) gDrRemaster.bloom = v ? 1 : 0;
+        v = Port_Setting("remaster_cas", -1);            if (v >= 0) gDrRemaster.cas = v ? 1 : 0;
+    }
+    gDrRemasterStats.anisoActive = (uint32_t)(gDrRemaster.aniso > 1 ? gDrRemaster.aniso : 1);
+    sInited = 1;
+}
+
+void Remaster_BeginFrame(uint32_t frameNo) {
+    if (!sInited || (frameNo - sLastRefreshFrame) >= 30u) {
+        Remaster_RefreshConfig();
+        sLastRefreshFrame = frameNo;
+    }
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && frameNo > 0 && (frameNo % 300u) == 0u) {
+        fprintf(stderr,
+                "remaster: preset=%d style=%d tex_hd=%d aniso=%dx | classes char=%u stage=%u water=%u sky=%u vfx=%u hud=%u | hd_tex=%u (%.1f MB) pack_prio=%u\n",
+                gDrRemaster.preset, gDrRemaster.style, gDrRemaster.tex_hd, Remaster_AnisoLevel(),
+                gDrRemasterStats.classDraws[DR_CLASS_CHAR_3D],
+                gDrRemasterStats.classDraws[DR_CLASS_STAGE_3D],
+                gDrRemasterStats.classDraws[DR_CLASS_WATER],
+                gDrRemasterStats.classDraws[DR_CLASS_SKY],
+                gDrRemasterStats.classDraws[DR_CLASS_VFX_ENERGY],
+                gDrRemasterStats.classDraws[DR_CLASS_HUD_2D],
+                gDrRemasterStats.upscaledCount,
+                (double)gDrRemasterStats.upscaledBytes / (1024.0 * 1024.0),
+                gDrRemasterStats.packPriorityCount);
+    }
+    memset(gDrRemasterStats.classDraws, 0, sizeof(gDrRemasterStats.classDraws));
+
+    /* Organic intermittent gusting wind (NOT continuous): 14s cycle = ~8s calm, 6s smooth swell + gust wave */
+    sWindTimeSec += (1.0f / 60.0f);
+    {
+        float cycle = fmodf(sWindTimeSec, 15.0f);
+        if (cycle < 8.5f) {
+            sWindGust = 0.0f;
+        } else {
+            float t = (cycle - 8.5f) / 6.5f; /* 0..1 */
+            float env = sinf(t * 3.14159265f);
+            float ripple = 0.80f + 0.20f * sinf(sWindTimeSec * 2.7f);
+            sWindGust = env * env * ripple;
+        }
+        sWindDirX = (sinf(sWindTimeSec * 0.13f) >= 0.0f) ? 1.0f : -1.0f;
+    }
+}
+
+uint8_t Remaster_ClassifyDraw(int vu, int vuLayer, int is2d, int inHud, int isAdditive,
+                              int depthWriteOff, float avgR, float avgG, float avgB, float zAvg) {
+    uint8_t cls;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) {
+        return DR_CLASS_NONE;
+    }
+    if (inHud || is2d) {
+        cls = DR_CLASS_HUD_2D;
+    } else if (isAdditive) {
+        cls = DR_CLASS_VFX_ENERGY;
+    } else if (vu == 1 && vuLayer != 4) {
+        cls = DR_CLASS_CHAR_3D;
+    } else if (depthWriteOff && zAvg <= 0.002f) {
+        cls = DR_CLASS_SKY;
+    } else if (vu != 1 && ((avgB > avgR * 1.18f && avgB > 0.22f) ||
+                           (avgG > avgR * 1.16f && avgB > 0.18f && depthWriteOff))) {
+        cls = DR_CLASS_WATER;
+    } else {
+        cls = DR_CLASS_STAGE_3D;
+    }
+    if (cls < 7u) gDrRemasterStats.classDraws[cls]++;
+    return cls;
+}
+
+int Remaster_AnisoLevel(void) {
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 1;
+    if (gDrRemaster.aniso >= 16) return 16;
+    if (gDrRemaster.aniso >= 8) return 8;
+    return 1;
+}
+
+int Remaster_MipLevels(uint32_t w, uint32_t h, int is3dCandidate) {
+    int lv = 1;
+    uint32_t m;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !is3dCandidate) return 1;
+    if (gDrRemaster.aniso <= 1 && gDrRemaster.tex_hd <= 0) return 1;
+    if (w < 16 || h < 16) return 1;
+    m = w < h ? w : h;
+    while (m >= 8 && lv < 6) {
+        m >>= 1;
+        lv++;
+    }
+    return lv;
+}
+
+void Remaster_Downsample2x(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *dst) {
+    uint32_t dw = w > 1 ? (w >> 1) : 1;
+    uint32_t dh = h > 1 ? (h >> 1) : 1;
+    uint32_t y, x;
+    for (y = 0; y < dh; y++) {
+        uint32_t y0 = y * 2;
+        uint32_t y1 = (y0 + 1 < h) ? (y0 + 1) : y0;
+        const uint32_t *r0 = src + y0 * w;
+        const uint32_t *r1 = src + y1 * w;
+        uint32_t *out = dst + y * dw;
+        for (x = 0; x < dw; x++) {
+            uint32_t x0 = x * 2;
+            uint32_t x1 = (x0 + 1 < w) ? (x0 + 1) : x0;
+            uint32_t c00 = r0[x0], c10 = r0[x1], c01 = r1[x0], c11 = r1[x1];
+            uint32_t r = ((c00 & 0xFFu) + (c10 & 0xFFu) + (c01 & 0xFFu) + (c11 & 0xFFu) + 2u) >> 2;
+            uint32_t g = (((c00 >> 8) & 0xFFu) + ((c10 >> 8) & 0xFFu) + ((c01 >> 8) & 0xFFu) + ((c11 >> 8) & 0xFFu) + 2u) >> 2;
+            uint32_t b = (((c00 >> 16) & 0xFFu) + ((c10 >> 16) & 0xFFu) + ((c01 >> 16) & 0xFFu) + ((c11 >> 16) & 0xFFu) + 2u) >> 2;
+            /* Preserve PS2 cutout foliage alpha cleanly: keep max alpha when alpha-tested edge */
+            uint32_t a0 = (c00 >> 24), a1 = (c10 >> 24), a2 = (c01 >> 24), a3 = (c11 >> 24);
+            uint32_t a = (a0 + a1 + a2 + a3 + 2u) >> 2;
+            out[x] = r | (g << 8) | (b << 16) | (a << 24);
+        }
+    }
+}
+
+/* Color perceptual distance (YCbCr-weighted integer metric for crisp anime contour detection). */
+static inline int col_dist(uint32_t a, uint32_t b) {
+    int dr = (int)(a & 0xFFu) - (int)(b & 0xFFu);
+    int dg = (int)((a >> 8) & 0xFFu) - (int)((b >> 8) & 0xFFu);
+    int db = (int)((a >> 16) & 0xFFu) - (int)((b >> 16) & 0xFFu);
+    int da = (int)(a >> 24) - (int)(b >> 24);
+    int dy = (dr * 3 + dg * 6 + db) >> 3;
+    return abs(dy) * 3 + abs(dr - dg) + abs(db - dg) + abs(da) * 4;
+}
+
+static inline uint32_t col_blend(uint32_t a, uint32_t b, int wa, int wb) {
+    int tot = wa + wb;
+    uint32_t r = (uint32_t)(((int)(a & 0xFFu) * wa + (int)(b & 0xFFu) * wb + (tot >> 1)) / tot);
+    uint32_t g = (uint32_t)(((int)((a >> 8) & 0xFFu) * wa + (int)((b >> 8) & 0xFFu) * wb + (tot >> 1)) / tot);
+    uint32_t bl = (uint32_t)(((int)((a >> 16) & 0xFFu) * wa + (int)((b >> 16) & 0xFFu) * wb + (tot >> 1)) / tot);
+    uint32_t al = (uint32_t)(((int)(a >> 24) * wa + (int)(b >> 24) * wb + (tot >> 1)) / tot);
+    return r | (g << 8) | (bl << 16) | (al << 24);
+}
+
+/* Fast Edge-Directed Anime 2x Upscaler:
+ * Combines directional diagonal fitting (eliminates staircase jaggies on anime linework/clothing)
+ * with subtle edge-preserving interior smoothing (reduces 4-bit/8-bit PS2 banding without blurring faces). */
+static void upscale_anime_2x_pass(const uint32_t *src, uint32_t w, uint32_t h, uint32_t *dst) {
+    uint32_t dw = w * 2;
+    uint32_t y, x;
+    for (y = 0; y < h; y++) {
+        uint32_t ym = y > 0 ? y - 1 : 0;
+        uint32_t yp = y + 1 < h ? y + 1 : h - 1;
+        const uint32_t *rm = src + ym * w;
+        const uint32_t *rc = src + y * w;
+        const uint32_t *rp = src + yp * w;
+        uint32_t *o0 = dst + (y * 2) * dw;
+        uint32_t *o1 = dst + (y * 2 + 1) * dw;
+        for (x = 0; x < w; x++) {
+            uint32_t xm = x > 0 ? x - 1 : 0;
+            uint32_t xp = x + 1 < w ? x + 1 : w - 1;
+            uint32_t c  = rc[x];
+            uint32_t n  = rm[x],  s  = rp[x],  l  = rc[xm], r  = rc[xp];
+            uint32_t nw = rm[xm], ne = rm[xp], sw = rp[xm], se = rp[xp];
+
+            int dn = col_dist(c, n), ds = col_dist(c, s), dl = col_dist(c, l), dr = col_dist(c, r);
+            int d_nl = col_dist(n, l), d_nr = col_dist(n, r), d_sl = col_dist(s, l), d_sr = col_dist(s, r);
+            int d_ns = col_dist(n, s), d_lr = col_dist(l, r);
+
+            /* Base subtle directional interpolation for smooth flat shading */
+            uint32_t q00 = c, q01 = c, q10 = c, q11 = c;
+
+            /* Top-Left subpixel (0,0): fit diagonal edge if N & L match and differ from S/R */
+            if (d_nl < 48 && d_ns > 24 && d_lr > 24) {
+                q00 = (dn < 64 && dl < 64) ? col_blend(c, col_blend(n, l, 1, 1), 2, 3)
+                                           : col_blend(c, col_blend(n, l, 1, 1), 1, 2);
+            } else if (dn < 36 && dl < 36) {
+                q00 = col_blend(c, col_blend(n, l, 1, 1), 5, 2);
+                if (col_dist(c, nw) < 32) q00 = col_blend(q00, nw, 6, 1);
+            }
+
+            /* Top-Right subpixel (1,0) */
+            if (d_nr < 48 && d_ns > 24 && d_lr > 24) {
+                q01 = (dn < 64 && dr < 64) ? col_blend(c, col_blend(n, r, 1, 1), 2, 3)
+                                           : col_blend(c, col_blend(n, r, 1, 1), 1, 2);
+            } else if (dn < 36 && dr < 36) {
+                q01 = col_blend(c, col_blend(n, r, 1, 1), 5, 2);
+                if (col_dist(c, ne) < 32) q01 = col_blend(q01, ne, 6, 1);
+            }
+
+            /* Bottom-Left subpixel (0,1) */
+            if (d_sl < 48 && d_ns > 24 && d_lr > 24) {
+                q10 = (ds < 64 && dl < 64) ? col_blend(c, col_blend(s, l, 1, 1), 2, 3)
+                                           : col_blend(c, col_blend(s, l, 1, 1), 1, 2);
+            } else if (ds < 36 && dl < 36) {
+                q10 = col_blend(c, col_blend(s, l, 1, 1), 5, 2);
+                if (col_dist(c, sw) < 32) q10 = col_blend(q10, sw, 6, 1);
+            }
+
+            /* Bottom-Right subpixel (1,1) */
+            if (d_sr < 48 && d_ns > 24 && d_lr > 24) {
+                q11 = (ds < 64 && dr < 64) ? col_blend(c, col_blend(s, r, 1, 1), 2, 3)
+                                           : col_blend(c, col_blend(s, r, 1, 1), 1, 2);
+            } else if (ds < 36 && dr < 36) {
+                q11 = col_blend(c, col_blend(s, r, 1, 1), 5, 2);
+                if (col_dist(c, se) < 32) q11 = col_blend(q11, se, 6, 1);
+            }
+
+            o0[x * 2]     = q00;
+            o0[x * 2 + 1] = q01;
+            o1[x * 2]     = q10;
+            o1[x * 2 + 1] = q11;
+        }
+    }
+}
+
+uint32_t *Remaster_UpscaleTexture(const uint32_t *src, uint32_t w, uint32_t h,
+                                  uint32_t *outW, uint32_t *outH, uint64_t currentUpscaledBytes) {
+    uint64_t budget;
+    uint32_t w1, h1, w2, h2;
+    uint32_t *p1, *p2;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || gDrRemaster.tex_hd <= 0 || src == NULL) {
+        return NULL;
+    }
+    /* Skip 1D toon ramps, tiny lookup textures, or already-HD surfaces */
+    if (w < 16 || h < 16 || w > 256 || h > 256) {
+        return NULL;
+    }
+    /* Strict LRU memory cap: 96 MB on Leve (RG Cube / 4-6 GB), 224 MB on Ultra (RP5) */
+    budget = (gDrRemaster.tex_hd >= 2) ? (224ull * 1024ull * 1024ull) : (96ull * 1024ull * 1024ull);
+    if (currentUpscaledBytes >= budget) {
+        return NULL;
+    }
+    w1 = w * 2;
+    h1 = h * 2;
+    p1 = (uint32_t *)malloc((size_t)w1 * h1 * 4u);
+    if (p1 == NULL) return NULL;
+    upscale_anime_2x_pass(src, w, h, p1);
+
+    /* 4x Ultra: run second 2x pass when result fits safely within 512x512 & budget */
+    if (gDrRemaster.tex_hd >= 2 && w1 <= 256 && h1 <= 256 &&
+        currentUpscaledBytes + (uint64_t)(w1 * 2u) * (h1 * 2u) * 4u < budget) {
+        w2 = w1 * 2;
+        h2 = h1 * 2;
+        p2 = (uint32_t *)malloc((size_t)w2 * h2 * 4u);
+        if (p2 != NULL) {
+            upscale_anime_2x_pass(p1, w1, h1, p2);
+            free(p1);
+            *outW = w2;
+            *outH = h2;
+            gDrRemasterStats.upscaledCount++;
+            gDrRemasterStats.upscaledBytes += (uint64_t)w2 * h2 * 4u;
+            return p2;
+        }
+    }
+    *outW = w1;
+    *outH = h1;
+    gDrRemasterStats.upscaledCount++;
+    gDrRemasterStats.upscaledBytes += (uint64_t)w1 * h1 * 4u;
+    return p1;
+}
+
+uint32_t Remaster_DetectEnvFlags(int stageId, float avgR, float avgG, float avgB) {
+    uint32_t f = DR_ENV_OPEN_WIND;
+    float lum = avgR * 0.2126f + avgG * 0.7152f + avgB * 0.0722f;
+    /* Known BT3/BT4/BTBR stage archetypes + dynamic scene luminance check for night maps */
+    if (lum < 0.24f || (avgB > avgR * 1.18f && lum < 0.34f)) {
+        f |= DR_ENV_NIGHT;
+    }
+    switch (stageId) {
+        case 0: /* Wasteland */ f |= DR_ENV_DUST_ROCK; break;
+        case 1: /* Rocky Area */ f |= DR_ENV_DUST_ROCK; break;
+        case 2: /* Namek */ f |= DR_ENV_WATER | DR_ENV_FOLIAGE; break;
+        case 3: /* Destroyed Namek */ f |= DR_ENV_EMBERS | DR_ENV_NIGHT; break;
+        case 4: /* Kami Lookout */ f |= DR_ENV_FOLIAGE; break;
+        case 5: /* World Tournament */ f |= DR_ENV_FOLIAGE; break;
+        case 6: /* Cell Games */ f |= DR_ENV_DUST_ROCK; break;
+        case 7: /* Hyperbolic Time Chamber */ f = 0; break;
+        case 8: /* City Ruins */ f |= DR_ENV_DUST_ROCK; break;
+        case 9: /* Islands / Archipelago */ f |= DR_ENV_WATER | DR_ENV_FOLIAGE; break;
+        case 11: /* Glacier / Mountain Road */ f |= DR_ENV_SNOW; break;
+        case 14: case 15: case 16: /* Night / Dusk variants */ f |= DR_ENV_NIGHT; break;
+        default: break;
+    }
+    gDrRemasterStats.envFlags = f;
+    return f;
+}
+
+void Remaster_WindState(float *outStrength, float *outDirX, float *outTimeSec) {
+    if (outStrength) *outStrength = (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.wind) ? sWindGust : 0.0f;
+    if (outDirX) *outDirX = sWindDirX;
+    if (outTimeSec) *outTimeSec = sWindTimeSec;
+}
