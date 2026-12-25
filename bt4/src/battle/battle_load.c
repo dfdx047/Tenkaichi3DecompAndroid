@@ -460,17 +460,24 @@ s32 BtlLoad_StepChara(BtlJob *job) {
 
     switch (job->state) {
     case 0:
+        {
+            s32 effVar = job->variant != 0;
 #ifdef PORT
-        if (job->costume >= 8) {
-            model = Port_SkinFile(job->chara, job->costume, 0, job->variant != 0);
-        } else if (gPortVariant != 0) {
-            model = Bt4_ModelFile(job->chara, job->costume, job->variant != 0);
-        } else
+            extern int Port_StartDamaged(void);
+            if (Port_StartDamaged()) {
+                effVar = 1;
+            }
+            if (job->costume >= 8) {
+                model = Port_SkinFile(job->chara, job->costume, 0, effVar);
+            } else if (gPortVariant != 0) {
+                model = Bt4_ModelFile(job->chara, job->costume, effVar);
+            } else
 #endif
-        if (job->variant != 0) {
-            model = job->chara * 10 + job->costume + (BTL_FILE_CHARA + 4);
-        } else {
-            model = job->chara * 10 + job->costume + BTL_FILE_CHARA;
+            if (effVar) {
+                model = job->chara * 10 + job->costume + (BTL_FILE_CHARA + 4);
+            } else {
+                model = job->chara * 10 + job->costume + BTL_FILE_CHARA;
+            }
         }
 #ifdef PORT
         {

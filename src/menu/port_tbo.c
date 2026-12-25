@@ -3485,7 +3485,7 @@ static char *sTbRuleName[LB_RULES] = {"Mode", "Battle", "Time Limit", "Game Spee
 /* The rule of the page's row i (the mode first, then the lobby's own in their order: LOBBY_RULE_). In Tournament
    the battle's row is the Entrants rule (a tournament's matches are single battles). */
 static s32 Tb_LbRule(s32 i) {
-    return i == 0 ? LOBBY_RULE_MODE : i == 1 && sTbLv.mode ? LOBBY_RULE_ENTRANTS : i - 1;
+    return i == 0 ? LOBBY_RULE_MODE : i == 1 && sTbLv.mode == 1 ? LOBBY_RULE_ENTRANTS : i - 1;
 }
 
 static char *Tb_RuleName(s32 i) {
@@ -3649,7 +3649,7 @@ static void Tb_RuleValue(char *out, s32 i) {
 
     switch (Tb_LbRule(i)) {
     case LOBBY_RULE_MODE:
-        Ps_Copy(out, v->mode ? "TOURNAMENT" : "VERSUS", 32);
+        Ps_Copy(out, v->mode == 2 ? "CELL GAMES" : v->mode == 1 ? "TOURNAMENT" : "VERSUS", 32);
         break;
     case LOBBY_RULE_ENTRANTS:
         sprintf(out, Tb_Fmt("%d PLAYERS"), (int)v->entrants);

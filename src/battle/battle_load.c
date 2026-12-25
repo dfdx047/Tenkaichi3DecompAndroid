@@ -444,25 +444,34 @@ s32 BtlLoad_StepChara(BtlJob *job) {
         { extern void Port_ModelRequestTrace(s32,s32,s32,s32,s32);
           Port_ModelRequestTrace(job->side,job->modelOnly,job->chara,job->costume,job->variant); }
 #endif
-        if (job->variant != 0) {
-            model = job->chara * 10 + job->costume + (BTL_FILE_CHARA + 4);
-        } else {
-            model = job->chara * 10 + job->costume + BTL_FILE_CHARA;
-        }
         {
-#ifdef DRAGONRAGE_BTBR
-            model = Btbr_ModelFile(job->chara, job->costume, job->variant != 0);
-#else
-            extern s32 PortGame_IsBT4(void);
-            extern s32 BtlObj_PortModel(s32 chara, s32 model); /* btl_obj.c: an empty model file falls back */
-            if (!PortGame_IsBT4()) {
-                /* Z Warriors: a new fighter (costume code of 8 and above, plat_mods.c) has files of its own */
-                model = Port_SkinFile(job->chara, job->costume, 0, job->variant != 0);
-                if (job->costume < 8) model = BtlObj_PortModel(job->chara, model); /* an empty model file falls back */
-            } else {
-                model = PortGame_Model(job->chara,job->costume,job->variant);
+            s32 effVar = job->variant != 0;
+#ifdef PORT
+            extern int Port_StartDamaged(void);
+            if (Port_StartDamaged()) {
+                effVar = 1;
             }
 #endif
+            if (effVar) {
+                model = job->chara * 10 + job->costume + (BTL_FILE_CHARA + 4);
+            } else {
+                model = job->chara * 10 + job->costume + BTL_FILE_CHARA;
+            }
+            {
+#ifdef DRAGONRAGE_BTBR
+                model = Btbr_ModelFile(job->chara, job->costume, effVar);
+#else
+                extern s32 PortGame_IsBT4(void);
+                extern s32 BtlObj_PortModel(s32 chara, s32 model); /* btl_obj.c: an empty model file falls back */
+                if (!PortGame_IsBT4()) {
+                    /* Z Warriors: a new fighter (costume code of 8 and above, plat_mods.c) has files of its own */
+                    model = Port_SkinFile(job->chara, job->costume, 0, effVar);
+                    if (job->costume < 8) model = BtlObj_PortModel(job->chara, model); /* an empty model file falls back */
+                } else {
+                    model = PortGame_Model(job->chara,job->costume,effVar);
+                }
+#endif
+            }
         }
         if (job->modelOnly == 0) {
 #ifdef DRAGONRAGE_BTBR
@@ -1223,7 +1232,27 @@ void BattleResult_Finish(void) {
 #ifdef PORT
     { /* Dragon Net: a ranked match's result for its service (port/src/gs/net_dragon.c) */
         extern void DrNet_BattleFinished(int flags, int reason, int clock);
+        extern int Port_CellGamesActive(void);
+        extern void Port_CellGamesReport(int winnerSide, int hpPct);
+        extern void *BtlChar_FindBySide(s32 side);
         DrNet_BattleFinished(res->winner, res->reason, (int)res->clock.ticks);
+        if (Port_CellGamesActive() && ((res->winner & 1) || (res->winner & 2)) && !(res->winner & 8)) {
+            int wSide = (res->winner & 1) ? 0 : 1;
+            u8 *wChr = (u8 *)BtlChar_FindBySide(wSide);
+            int pct = 100;
+            if (wChr != NULL) {
+                s32 active = *(s32 *)(wChr + 0x994);
+                if (active >= 0 && active < 5) {
+                    u8 *gm = wChr + 0x9A4 + active * 0xA4 + 0x40;
+                    s32 hp = *(s32 *)(gm + 0x00);
+                    s32 hpMax = *(s32 *)(gm + 0x04);
+                    if (hpMax > 0) {
+                        pct = (int)((hp * 100) / hpMax);
+                    }
+                }
+            }
+            Port_CellGamesReport(wSide, pct);
+        }
     }
 #endif
 }

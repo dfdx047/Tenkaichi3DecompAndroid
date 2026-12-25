@@ -105,6 +105,8 @@ class EngineSettings(private val file: File) {
         const val GPU_API = "gpu_api"             // the engine's renderer: 0 Vulkan, 1 OpenGL ES 3.2 (written from RENDERER)
         const val RENDERER = "dr_renderer"        // the player's choice: 0 automatic (OpenGL ES for Mali), 1 Vulkan, 2 OpenGL ES
         const val CLASH_SQUARE = "clash_square"   // clashes (beams, rushes): each press of Square counts as a direction; on by default
+        const val START_DAMAGED = "start_damaged" // start battles with battle-damaged costume from frame 0 (BT3/BT4/BTBR, online-safe)
+        const val ONLINE_LOBBY_MUTE = "online_lobby_mute" // mute the instrumental online lobby/waiting music
         const val LANG = "dr_lang"                // the in-game menu's language: 0 English, 1 Portuguese, 2 Spanish (written at start)
         const val ORIENTATION = "dr_orient"       // the game's screen: 0 landscape, 1 portrait, 2 as the device is held
         const val FRAG_DEPTH = "frag_depth"       // precise depth (the fragment shader writes depth): 1 on, 0 off (faster)

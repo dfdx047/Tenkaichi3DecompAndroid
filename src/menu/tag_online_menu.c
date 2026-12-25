@@ -158,7 +158,8 @@ static char *online_line(char *other) {
     if(!room.host)return other;
     TagNet_OnlineInfo((u32)code,(u32)status,sizeof(code));
     if(code[0]){Ps_Copy(line,(char *)Port_TagText("ONLINE CODE"),sizeof(line));Ps_Cat(line,"  ",sizeof(line));Ps_Cat(line,code,sizeof(line));
-        Ps_Cat(line,"  -  ",sizeof(line));Ps_Cat(line,(char *)Port_TagText("SHARE IT TO INVITE"),sizeof(line));return line;}
+        Ps_Cat(line,"  -  [",sizeof(line));Ps_Cat(line,(char *)Port_TagText("SQUARE"),sizeof(line));Ps_Cat(line,"] ",sizeof(line));
+        Ps_Cat(line,(char *)Port_TagText("COPY CODE"),sizeof(line));return line;}
     if(status[0]){Ps_Copy(line,status,sizeof(line));return line;}
     return other;
 }
@@ -328,7 +329,31 @@ static void input(void) {
         if(focus>=100&&(page==STAGE||page==MUSIC||page==PRESETS))choice=focus-100;
     }
     if((p&PADG_START) && page==ROOM && !match_over())ready();
-    if((p&PADG_SQUARE) && page==ROOM && !bracket.active && !match_over())remove_slot(focus);
+    if((p&PADG_SQUARE) && page==ROOM && !bracket.active) {
+        char code[160], status[160];
+        extern void TagNet_OnlineInfo(u32, u32, s32);
+        extern void PortTbo_Copy(const char *text);
+        extern void Port_UiNotice(const char *text);
+        int onRemovableCpu = 0;
+        if (!match_over() && room.host && focus >= 0 && focus < 10) {
+            s32 team = focus / 5, slotIdx = (team ? room.config.size[0] : 0) + (focus % 5);
+            if (focus % 5 < room.config.size[team] && room.config.owner[slotIdx] < 0 && room.config.size[team] > 1) {
+                onRemovableCpu = 1;
+            }
+        }
+        code[0] = status[0] = '\0';
+        TagNet_OnlineInfo((u32)code, (u32)status, sizeof(code));
+        if (code[0] != '\0' && !onRemovableCpu) {
+            char msg[128];
+            PortTbo_Copy(code);
+            Snd_PlaySe(2, 0);
+            sprintf(msg, "Room code copied: %s", code);
+            say(msg);
+            Port_UiNotice(msg);
+        } else if (!match_over()) {
+            remove_slot(focus);
+        }
+    }
     if(page==ROOM && !match_over() && room.config.party && room.config.mode==TL_TOURNAMENT && !bracket.active && focus>=0 && focus<10 && (p&(PADG_L1|PADG_R1))) {
         TagNetConfig c=room.config;s32 at=(focus/5?c.size[0]:0)+focus%5,j,n=0,t;
         if(focus%5<c.size[focus/5] && can_edit(at)) {

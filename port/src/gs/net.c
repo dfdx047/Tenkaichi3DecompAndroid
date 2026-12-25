@@ -2736,6 +2736,10 @@ static void gone_quiet(unsigned tick) {
 static void bye_at_exit(void) {
     uint32_t bye[3] = {MAGIC, T_BYE, sByeWhy != 0 ? sByeWhy : BYE_QUIT}; /* (a match that ended for a reason of its own says that one) */
     int k;
+    if (sSession && !sEndedThere && !sGone) {
+        extern void DrNet_SessionEndingEx(int mine, int peerLeft);
+        DrNet_SessionEndingEx(1, 0);
+    }
     if (sByeSent || sMode == 3 || sSock < 0 || !sConnected) {
         return;
     }
@@ -3785,8 +3789,12 @@ void Port_NetLeave(void) {
        to your rival..." and nothing took it away: only meeting did. It stayed over the menus until the game was closed. */
     Port_UiBanner(NULL, 0);
     { /* Dragon Net: a ranked match left before its fight was over is a loss for who left (net_dragon.c) */
-        extern void DrNet_SessionEnding(int mine);
-        DrNet_SessionEnding(!sEndedThere && !sGone && (sPauseExitPad < 0 || sPauseExitPad == sMe));
+        extern void DrNet_SessionEndingEx(int mine, int peerLeft);
+        int mine = !sEndedThere && !sGone && (sPauseExitPad < 0 || sPauseExitPad == sMe);
+        int peerLeft = !mine && sApartAt == 0 && sGone != 2 &&
+                       (sGone == 1 || sByeHeard == BYE_LEFT || sByeHeard == BYE_QUIT || sByeHeard == BYE_LOST || sByeWhy == BYE_LOST ||
+                        (sPauseExitPad >= 0 && sPauseExitPad != sMe));
+        DrNet_SessionEndingEx(mine, peerLeft);
         sPauseExitPad = -1;
     }
     Lobby_SessionLeaving(); /* (a lobby's owner: everyone back to the lobby, before the goodbyes) */

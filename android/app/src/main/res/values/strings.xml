@@ -620,4 +620,8 @@
     <string name="err_stage_bad">\"%1$s\" is not a stage file the game can read: its header does not have the layout of a PS2 stage. The file may be damaged or made for another game.</string>
     <string name="err_other_game">This is the image of %1$s, not of Budokai Tenkaichi 3: install it from that game\'s page in the launcher.</string>
     <string name="err_image_short">The image is incomplete: it has %1$d MB, but the game in it goes up to %2$d MB. The download probably stopped halfway: download it again.</string>
+    <string name="start_damaged_title">Battle-damaged costume from start</string>
+    <string name="start_damaged_desc">Start fights in torn/battle-damaged outfit from frame 0 (BT3, BT4, BTBR · online-safe).</string>
+    <string name="online_lobby_mute_title">Mute online lobby music</string>
+    <string name="online_lobby_mute_desc">Silence the instrumental online lobby/waiting theme (battle music stays on).</string>
 </resources>

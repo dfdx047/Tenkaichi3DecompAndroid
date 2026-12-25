@@ -619,4 +619,8 @@
     <string name="err_stage_bad">\"%1$s\" no es un archivo de escenario que el juego pueda leer: su cabecera no tiene el formato de un escenario de PS2. El archivo puede estar dañado o ser de otro juego.</string>
     <string name="err_other_game">Esta es la imagen de %1$s, no de Budokai Tenkaichi 3: instálala desde la página de ese juego en el launcher.</string>
     <string name="err_image_short">La imagen está incompleta: tiene %1$d MB, pero el juego dentro de ella llega hasta %2$d MB. Probablemente la descarga se cortó: descárgala de nuevo.</string>
+    <string name="start_damaged_title">Traje dañado desde el inicio</string>
+    <string name="start_damaged_desc">Inicia los combates con el traje dañado desde el primer fotograma (BT3, BT4, BTBR · seguro online).</string>
+    <string name="online_lobby_mute_title">Silenciar música del lobby online</string>
+    <string name="online_lobby_mute_desc">Silencia la música instrumental de espera en el lobby online (la música de combate sigue activa).</string>
 </resources>

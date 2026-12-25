@@ -957,7 +957,9 @@ static void do_result(int *refresh) {
     if (!outbox_first(match, &score, digest, &round)) {
         return;
     }
-    if (score < 0) {
+    if (score == -2) {
+        SDL_snprintf(extra, sizeof(extra), ",\"match\":\"%s\",\"round\":%u,\"peer_left\":true", match, round);
+    } else if (score < 0) {
         SDL_snprintf(extra, sizeof(extra), ",\"match\":\"%s\",\"round\":%u", match, round);
     } else {
         SDL_snprintf(extra, sizeof(extra), ",\"match\":\"%s\",\"score\":%d,\"digest\":\"%s\",\"round\":%u", match, score, digest, round);
@@ -2248,9 +2250,9 @@ void DrRanked_BattleStart(void) {
     SDL_SetAtomicInt(&sRankedWinnerDecided, 0);
 }
 
-/* The online session ends. `mine`: this player left (the pause menu, the game closed); 0: the other side went away
-   or the two games disagreed. Leaving a ranked match before its fight was over is this player's loss. */
-void DrNet_SessionEnding(int mine) {
+/* The online session ends. `mine`: this player left (the pause menu, the game closed); `peerLeft`: the other side
+   left/disconnected mid-fight without desync. Leaving a ranked match before its fight was over awards W.O. + ELO. */
+void DrNet_SessionEndingEx(int mine, int peerLeft) {
     char match[33], line[128], pending[128];
     int role, mode, sent, hasPending = 0;
     lock_make();
@@ -2288,31 +2290,45 @@ void DrNet_SessionEnding(int mine) {
             remove_file("dragonnet-prev.txt");
         }
     }
-    if (!sent && mine) {
+    if (!sent && (mine || peerLeft)) {
         extern int BattleResult_GetFlags(void);
+        extern void Port_UiNotice(const char *text);
         int flags = BattleResult_GetFlags();
         if (SDL_GetAtomicInt(&sRankedWinnerDecided)) {
-            fprintf(stderr, "dragonnet: ranked forfeit suppressed after winner sent=%d mine=%d flags=%x\n", sent, mine, flags);
+            fprintf(stderr, "dragonnet: ranked forfeit suppressed after winner sent=%d mine=%d peerLeft=%d flags=%x\n", sent, mine, peerLeft, flags);
             {
                 char diag[192];
-                SDL_snprintf(diag, sizeof(diag), "forfeit suppressed winner sent=%d mine=%d flags=%x", sent, mine, flags);
+                SDL_snprintf(diag, sizeof(diag), "forfeit suppressed winner sent=%d mine=%d peerLeft=%d flags=%x", sent, mine, peerLeft, flags);
                 finish_diag(diag);
             }
         } else {
-            SDL_snprintf(line, sizeof(line), "%s -1 00000000 %u\n", match, sRankedRound);
+            int code = mine ? -1 : -2;
+            SDL_snprintf(line, sizeof(line), "%s %d 00000000 %u\n", match, code, sRankedRound);
             if (outbox_push(line)) {
-                fprintf(stderr, "dragonnet: ranked forfeit queued sent=%d mine=%d flags=%x\n", sent, mine, flags);
+                fprintf(stderr, "dragonnet: ranked %s queued sent=%d mine=%d peerLeft=%d flags=%x\n",
+                        mine ? "forfeit" : "wo_win", sent, mine, peerLeft, flags);
                 {
                     char diag[192];
-                    SDL_snprintf(diag, sizeof(diag), "forfeit queued sent=%d mine=%d flags=%x", sent, mine, flags);
+                    SDL_snprintf(diag, sizeof(diag), "%s queued sent=%d mine=%d peerLeft=%d flags=%x",
+                                 mine ? "forfeit" : "wo_win", sent, mine, peerLeft, flags);
                     finish_diag(diag);
                 }
+                Port_UiNotice(mine ? "Partida abandonada: derrota por W.O. (-ELO)."
+                                   : "Adversario abandonou: vitoria por W.O. (+ELO)!");
+                start(NULL);
+                SDL_LockMutex(sLock);
+                wake_worker();
+                SDL_UnlockMutex(sLock);
             } else {
-                fprintf(stderr, "dragonnet: ranked forfeit was not queued sent=%d mine=%d flags=%x\n", sent, mine, flags);
+                fprintf(stderr, "dragonnet: ranked forfeit was not queued sent=%d mine=%d peerLeft=%d flags=%x\n", sent, mine, peerLeft, flags);
             }
         }
     }
     remove_file("dragonnet-session.txt");
+}
+
+void DrNet_SessionEnding(int mine) {
+    DrNet_SessionEndingEx(mine, 0);
 }
 
 void DrChat_Open(const char *name) {

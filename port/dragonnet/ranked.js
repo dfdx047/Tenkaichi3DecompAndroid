@@ -273,11 +273,21 @@ export async function rankedFetch(request,env,path,body,now,ip){
   const round=body.round??1;
   if(!Number.isInteger(round) || round<1 || round>256)return json({error:"round"},400);
   if(round>1)return rematchResult(db,env,m,p,{...body,round},now,true);
-  // Only the authenticated participant can concede their OWN loss. A peer
-  // cannot turn a timeout or desync into an accusation against the other.
-  const score=m.host_id===p.id?0:2;
-  await stmt(db,"UPDATE ranked_matches SET host_score=?,guest_score=?,host_digest='f0fe1700',guest_digest='f0fe1700',settlement=? WHERE id=? AND state='paired' AND settlement IS NULL",score,score,'forfeit:'+p.id,m.id).run();
-  await settle(db,env,await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id),now);
+  if(body.peer_left===true){
+   // Peer abandoned / force-closed mid-fight: require fight started (started_mask != 0) and idempotent settlement IS NULL.
+   const fl=await one(db,"SELECT started_mask FROM ranked_flow WHERE match_id=?",m.id);
+   if(m.state==="paired" && m.settlement===null && (!fl || fl.started_mask!==0)){
+    const otherId=m.host_id===p.id?m.guest_id:m.host_id;
+    const score=m.host_id===p.id?2:0;
+    await stmt(db,"UPDATE ranked_matches SET host_score=?,guest_score=?,host_digest='f0fe17dc',guest_digest='f0fe17dc',settlement=? WHERE id=? AND state='paired' AND settlement IS NULL",score,score,'forfeit_dc:'+otherId,m.id).run();
+    await settle(db,env,await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id),now);
+   }
+  }else{
+   // Self-concede forfeit: authenticated participant concedes their own loss (idempotent via settlement IS NULL).
+   const score=m.host_id===p.id?0:2;
+   await stmt(db,"UPDATE ranked_matches SET host_score=?,guest_score=?,host_digest='f0fe1700',guest_digest='f0fe1700',settlement=? WHERE id=? AND state='paired' AND settlement IS NULL",score,score,'forfeit:'+p.id,m.id).run();
+   await settle(db,env,await one(db,"SELECT * FROM ranked_matches WHERE id=?",m.id),now);
+  }
  }else if(path==="result"){
   if(body.round!==undefined && body.round!==1)return rematchResult(db,env,m,p,body,now);
   if(![0,1,2].includes(body.score) || !/^[a-f0-9]{8}$/.test(body.digest??"") || m.state!=="paired")return m.state==="final"?json(await matchView(db,m,p.id)):json({error:"result"},409);

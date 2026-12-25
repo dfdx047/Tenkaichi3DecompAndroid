@@ -259,6 +259,22 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ToggleRow(
+                stringResource(R.string.start_damaged_title),
+                stringResource(R.string.start_damaged_desc),
+                get(EngineSettings.START_DAMAGED, 0) != 0,
+            ) {
+                vm.setting(EngineSettings.START_DAMAGED, if (it) 1 else 0)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ToggleRow(
+                stringResource(R.string.online_lobby_mute_title),
+                stringResource(R.string.online_lobby_mute_desc),
+                get(EngineSettings.ONLINE_LOBBY_MUTE, 0) != 0,
+            ) {
+                vm.setting(EngineSettings.ONLINE_LOBBY_MUTE, if (it) 1 else 0)
+            }
         }
 
         SectionCard(stringResource(R.string.video), Icons.Rounded.Tv) {

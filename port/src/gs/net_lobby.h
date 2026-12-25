@@ -89,7 +89,10 @@ typedef struct PortLobbyView {
        numbered round by round from the first (a bracket of 8: 0..3 the quarterfinals, 4 and 5 the semifinals, 6 the
        final); the first round's match i is between leaves 2i and 2i+1, a later round's between the winners of the
        round before's matches 2i and 2i+1 */
-    int mode;                   /* 0 versus, 1 tournament (the first rule) */
+    int mode;                   /* 0 versus, 1 tournament, 2 Cell Games (persistent damaged HP across consecutive wins) */
+    int cellChamp;              /* Cell Games: side/slot of defending champion (0 or 1), -1 none yet */
+    int cellHpPct;              /* Cell Games: defending champion's starting HP % (10..100) for next match */
+    int cellStreak;             /* Cell Games: defending champion's consecutive wins */
     int tour;                   /* 0 no bracket, 1 a tournament is on, 2 it is over (tourChamp) */
     unsigned tourGen;           /* the tournaments drawn so far (a new one: it changed) */
     int tourSize;               /* the bracket's leaves: 2, 4 or 8 */

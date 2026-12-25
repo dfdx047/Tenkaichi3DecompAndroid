@@ -775,18 +775,25 @@ s32 PortScreen_Main(void) {
     switch (screen) {
     case PORT_SCREEN_TAG_TEAM:
         { extern s32 TagSession_Run(void);
-          Bgm_Play(0x10B16+2); result=TagSession_Run(); Adx_StopAll(); }
+          extern int Port_Setting(const char *name, int def);
+          if (!Port_Setting("online_lobby_mute", 0)) Bgm_Play(0x10B1C); /* pure instrumental menu theme */
+          result=TagSession_Run(); Adx_StopAll(); }
         break;
     case PORT_SCREEN_TAG_ONLINE:
     case PORT_SCREEN_TAG_LOBBY:
         { extern void TagNet_Enable(s32),TagNet_Party(s32),Port_TagOnlineSetup(void);
           extern s32 TagNet_Room(void);
+          extern int Port_Setting(const char *name, int def);
+          if (!Port_Setting("online_lobby_mute", 0)) Bgm_Play(0x10B1C); /* pure instrumental menu theme */
           TagNet_Party(screen==PORT_SCREEN_TAG_LOBBY);TagNet_Enable(1);result=TagNet_Room();
+          Adx_StopAll();
           if(result==1)Port_TagOnlineSetup();else {result=0;TagMenu_Request(1);gProgress->mode=4;}
         }
         break;
     case PORT_SCREEN_TBO:
-        Bgm_Play(0x10B16 + 2);
+        { extern int Port_Setting(const char *name, int def);
+          if (!Port_Setting("online_lobby_mute", 0)) Bgm_Play(0x10B1C); /* pure instrumental menu theme (no vocals) */
+        }
         result = PortTbo_Run();
         Adx_StopAll();
         { /* the quick 2 vs 2 found its room: the Tag Team's own room opens next, 2 against 2 (tag_net.c TagNet_QuickRoom), as the main menu's

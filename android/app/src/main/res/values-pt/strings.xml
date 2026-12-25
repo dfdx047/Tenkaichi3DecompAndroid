@@ -619,4 +619,8 @@
     <string name="err_stage_bad">\"%1$s\" não é um arquivo de estágio que o jogo consiga ler: o cabeçalho não tem o formato de um estágio de PS2. O arquivo pode estar danificado ou ser de outro jogo.</string>
     <string name="err_other_game">Esta é a imagem do %1$s, não do Budokai Tenkaichi 3: instale pela página desse jogo no launcher.</string>
     <string name="err_image_short">A imagem está incompleta: ela tem %1$d MB, mas o jogo dentro dela vai até %2$d MB. O download provavelmente parou no meio: baixe de novo.</string>
+    <string name="start_damaged_title">Traje danificado desde o início</string>
+    <string name="start_damaged_desc">Inicia a luta com o traje rasgado/danificado de batalha desde o 1º frame (BT3, BT4, BTBR · seguro no online).</string>
+    <string name="online_lobby_mute_title">Silenciar música do lobby online</string>
+    <string name="online_lobby_mute_desc">Desliga a música instrumental de espera no lobby online (a música das lutas continua normal).</string>
 </resources>

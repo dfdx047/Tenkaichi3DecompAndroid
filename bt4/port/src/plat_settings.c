@@ -82,6 +82,14 @@ int Port_Setting(const char *name, int def) {
     return v;
 }
 
+int Port_StartDamaged(void) {
+    const char *e = getenv("BT3_START_DAMAGED");
+    if (e != NULL && e[0] != '\0') {
+        return atoi(e) != 0;
+    }
+    return Port_Setting("start_damaged", 0) != 0;
+}
+
 /* Stores a setting; Port_SettingsWrite puts the changes into the file. */
 void Port_SettingSave(const char *name, int value) {
     int i;

@@ -345,7 +345,23 @@ void BtlChar_Reset(BtlMgrChr *chr) {
         mem->cpuLevel = BattleSide_GetMember(side, i)->cpuLevel;
         mem->aiType = BattleSide_GetMember(side, i)->aiType;
         m = BattleSide_GetMember(side, i);
-        BtlMember_LoadParams(chr, i, 1, m->health, BattleSide_GetMemberVariant(side, i));
+        {
+            f32 startHp = m->health;
+            s32 startVar = BattleSide_GetMemberVariant(side, i);
+#ifdef PORT
+            extern int Port_CellGamesActive(void);
+            extern int Port_CellGamesStartHp(int side);
+            extern int Port_StartDamaged(void);
+            extern int Port_NetSession(void);
+            if (Port_CellGamesActive() && startHp >= 99.5f) {
+                startHp = (f32)Port_CellGamesStartHp(side);
+            }
+            if (!Port_NetSession() && Port_StartDamaged()) {
+                startVar = 1;
+            }
+#endif
+            BtlMember_LoadParams(chr, i, 1, startHp, startVar);
+        }
     }
     chr->unk99C = 0;
     if (BtlMember_HasAbility(chr, 0x1B)) {
