@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <pthread.h>
@@ -1257,10 +1258,144 @@ static int test_claim(unsigned long long *fp) {
     return 1;
 }
 
+static uint64_t studio_fnv_file(uint64_t h, const char *path) {
+    FILE *fp = fopen(path, "rb");
+    uint8_t buf[1024];
+    size_t r;
+    if (fp == NULL) return h;
+    while ((r = fread(buf, 1, sizeof(buf), fp)) > 0) {
+        size_t i;
+        for (i = 0; i < r; i++) {
+            h = (h ^ buf[i]) * 0x100000001b3ULL;
+        }
+    }
+    fclose(fp);
+    return h;
+}
+
+static int studio_mod_enabled(const char *modDir) {
+    char p[512], line[128];
+    FILE *fp;
+    snprintf(p, sizeof(p), "%s/mod.txt", modDir);
+    fp = fopen(p, "rb");
+    if (fp == NULL) return 1;
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        if (strncmp(line, "on=", 3) == 0) {
+            int on = atoi(line + 3) != 0;
+            fclose(fp);
+            return on;
+        }
+    }
+    fclose(fp);
+    return 1;
+}
+
+/* Scans active Studio Addons (mods/ & stages/) and returns bitmask:
+   bit 0 (1): active Studio/Addon character (warrior.txt / studio.json)
+   bit 1 (2): modified combat/moveset/damage/Ki disc tables (gameplay fingerprint differs)
+   bit 2 (4): active Studio Stage Addon (*.studio.txt)
+   Also computes a deterministic 64-bit hash over all active Studio packages (for zero-desync Private Custom Rooms). */
+static int studio_anticheat_scan(unsigned long long *hashOut, int *charCountOut, int *stageCountOut) {
+    int flags = 0, cCount = 0, sCount = 0;
+    uint64_t h = 0xcbf29ce484222325ULL;
+    const char *root = Port_FileRoot();
+    char dirPath[512];
+    DIR *d;
+    struct dirent *e;
+
+    /* 1. Scan mods/ for active Addon / Studio characters */
+    snprintf(dirPath, sizeof(dirPath), "%s/mods", root);
+    d = opendir(dirPath);
+    if (d == NULL) {
+        /* Android game root stores mods/ beside gamedata/ */
+        snprintf(dirPath, sizeof(dirPath), "mods");
+        d = opendir(dirPath);
+    }
+    if (d != NULL) {
+        while ((e = readdir(d)) != NULL) {
+            char sub[640], wpath[700], spath[700];
+            struct stat st;
+            if (e->d_name[0] == '.') continue;
+            snprintf(sub, sizeof(sub), "%s/%s", dirPath, e->d_name);
+            if (stat(sub, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+            snprintf(wpath, sizeof(wpath), "%s/warrior.txt", sub);
+            snprintf(spath, sizeof(spath), "%s/studio.json", sub);
+            if ((stat(wpath, &st) == 0 || stat(spath, &st) == 0) && studio_mod_enabled(sub)) {
+                flags |= 1;
+                cCount++;
+                h = studio_fnv_file(h, wpath);
+                h = studio_fnv_file(h, spath);
+            }
+        }
+        closedir(d);
+    }
+
+    /* 2. Scan stages/ for Studio Stage Addons */
+    snprintf(dirPath, sizeof(dirPath), "stages");
+    d = opendir(dirPath);
+    if (d != NULL) {
+        while ((e = readdir(d)) != NULL) {
+            size_t len = strlen(e->d_name);
+            if (len > 11 && strcmp(e->d_name + len - 11, ".studio.txt") == 0) {
+                char spath[640];
+                snprintf(spath, sizeof(spath), "%s/%s", dirPath, e->d_name);
+                flags |= 4;
+                sCount++;
+                h = studio_fnv_file(h, spath);
+            }
+        }
+        closedir(d);
+    }
+
+    /* 3. Gameplay table fingerprint check (damage/Ki/HP/hitbox/moveset integrity) */
+    if (sState == FP_READY && !sOriginal) {
+        flags |= 2;
+    }
+    if (hashOut != NULL) *hashOut = (unsigned long long)(flags ? h : 0ULL);
+    if (charCountOut != NULL) *charCountOut = cCount;
+    if (stageCountOut != NULL) *stageCountOut = sCount;
+    return flags;
+}
+
+unsigned long long Port_StudioPackageHash(void) {
+    unsigned long long h = 0;
+    studio_anticheat_scan(&h, NULL, NULL);
+    return h;
+}
+
+int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize) {
+    int cCount = 0, sCount = 0;
+    unsigned long long h = 0;
+    int flags = studio_anticheat_scan(&h, &cCount, &sCount);
+    if (reasonOut != NULL && reasonSize > 0) {
+        if (flags == 0) {
+            reasonOut[0] = '\0';
+        } else if (flags & 1) {
+            snprintf(reasonOut, (size_t)reasonSize,
+                     "ANTI-CHEAT: %d personagem(ns) Addon/Estudio ativo(s) bloqueado(s) no Online Ranked/Publico (hash %08x). Desative no Estudio/Mods.",
+                     cCount, (unsigned)(h >> 32));
+        } else if (flags & 2) {
+            snprintf(reasonOut, (size_t)reasonSize,
+                     "ANTI-CHEAT: Tabelas de combate/dano/Ki/moveset modificadas bloqueadas no Online Ranked/Publico.");
+        } else {
+            snprintf(reasonOut, (size_t)reasonSize,
+                     "ANTI-CHEAT: %d mapa(s) Addon ativo(s) bloqueado(s) no Online Ranked/Publico. Use Sala Privada Custom.",
+                     sCount);
+        }
+    }
+    return flags;
+}
+
 int Port_DataFingerprint(unsigned long long *out) {
     int state = sState;
     if (state == FP_READY && out != NULL) {
-        *out = sMain;
+        unsigned long long fp = sMain;
+        unsigned long long studioHash = Port_StudioPackageHash();
+        if (studioHash != 0ULL) {
+            /* Mix active Studio Addon package hash so Private Custom Rooms enforce identical packages (0 desync). */
+            fp ^= studioHash * 0x9e3779b97f4a7c15ULL;
+        }
+        *out = fp;
         test_claim(out);
     }
     return state;

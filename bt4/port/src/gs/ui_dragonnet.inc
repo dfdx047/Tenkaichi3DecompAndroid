@@ -9,6 +9,10 @@
 // Included by ui.cpp after ui_android.inc (its T(), fs(), the colours, ainput() and touch_scroll()).
 
 #include "net_dragon.h"
+extern "C" {
+int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize);
+unsigned long long Port_StudioPackageHash(void);
+}
 
 namespace dn {
 
@@ -762,8 +766,17 @@ static void screen_ranked(void) {
     bool search = card_row(1, u * 1.9f, T("Search for a rival", "Buscar rival", "Buscar rival"), "") || (sRow == 1 && padA());
     bool board = card_row(2, u * 3.45f, T("Ranking", "Classificação", "Clasificación"), "") || (sRow == 2 && padA());
     bool update = card_row(3, u * 5.0f, T("Update profile", "Atualizar perfil", "Actualizar perfil"), "") || (sRow == 3 && padA());
+    static char sBt4AcErr[256];
     const char *msg = ranked_msg(r.msg);
-    footer(msg[0] && r.state < 0 ? msg : T("Points change when both results agree.", "Os pontos mudam quando os dois resultados batem.",
+    if (search) {
+        if (Port_StudioAntiCheatStatus(sBt4AcErr, (int)sizeof(sBt4AcErr)) != 0) {
+            fprintf(stderr, "bt4: anticheat: BLOCKED Online Ranked (%s)\n", sBt4AcErr);
+            search = false;
+        } else {
+            sBt4AcErr[0] = '\0';
+        }
+    }
+    footer(sBt4AcErr[0] ? sBt4AcErr : msg[0] && r.state < 0 ? msg : T("Points change when both results agree.", "Os pontos mudam quando os dois resultados batem.",
                                            "Los puntos cambian al confirmar ambos resultados."), "", controls_hint());
     if (search) {
         DrRanked_Search(sName, sRankMode);

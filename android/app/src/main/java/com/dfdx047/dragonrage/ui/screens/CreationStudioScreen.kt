@@ -435,6 +435,12 @@ fun CreationStudioScreen(vm: AppViewModel) {
                                 .onFailure { notice = "Erro ao exportar mapa: ${it.message}" }
                         },
                         onImportPackage = { pickDrModImport.launch(arrayOf("*/*")) },
+                        antiCheatSummary = remember(vm.game, refreshTick) { storage.antiCheatSummary() },
+                        onDisableForRanked = {
+                            val n = storage.disableAllCharsForRanked()
+                            refreshTick++
+                            notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
+                        },
                     )
                 }
             }
@@ -515,6 +521,12 @@ fun CreationStudioScreen(vm: AppViewModel) {
                                 .onFailure { notice = "Erro ao exportar mapa: ${it.message}" }
                         },
                         onImportPackage = { pickDrModImport.launch(arrayOf("*/*")) },
+                        antiCheatSummary = remember(vm.game, refreshTick) { storage.antiCheatSummary() },
+                        onDisableForRanked = {
+                            val n = storage.disableAllCharsForRanked()
+                            refreshTick++
+                            notice = if (n > 0) "$n personagem(ns) Addon desativado(s) para jogar Online Ranked limpo." else "Nenhum personagem Addon ativo."
+                        },
                     )
                 }
             }
@@ -811,6 +823,8 @@ private fun StudioTabContent(
     onExportChar: () -> Unit,
     onExportStage: () -> Unit,
     onImportPackage: () -> Unit,
+    antiCheatSummary: Triple<Boolean, String, String>,
+    onDisableForRanked: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -839,6 +853,8 @@ private fun StudioTabContent(
                 onExportChar = onExportChar,
                 onExportStage = onExportStage,
                 onImportPackage = onImportPackage,
+                antiCheatSummary = antiCheatSummary,
+                onDisableForRanked = onDisableForRanked,
             )
         }
     }
@@ -867,6 +883,8 @@ private fun StudioTabContentInline(
     onExportChar: () -> Unit,
     onExportStage: () -> Unit,
     onImportPackage: () -> Unit,
+    antiCheatSummary: Triple<Boolean, String, String>,
+    onDisableForRanked: () -> Unit,
 ) {
     val baseFighter = StudioCatalog.fighterById(charSpec.baseFighterId)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1422,10 +1440,33 @@ private fun StudioTabContentInline(
                         }
                     }
                 }
-                SectionCard("Proteção Anti-Cheat Online", Icons.Rounded.Security, accent = Dbz.ShenronGreen) {
+                SectionCard("Proteção Anti-Cheat Online", Icons.Rounded.Security, accent = if (antiCheatSummary.first) Dbz.ShenronGreen else Color(0xFFEF4444)) {
+                    Surface(
+                        color = (if (antiCheatSummary.first) Dbz.ShenronGreen else Color(0xFFEF4444)).copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, (if (antiCheatSummary.first) Dbz.ShenronGreen else Color(0xFFEF4444)).copy(alpha = 0.55f)),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Status Atual · Hash: ${antiCheatSummary.second}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (antiCheatSummary.first) Dbz.ShenronGreen else Color(0xFFFCA5A5),
+                            )
+                            Text(antiCheatSummary.third, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (!antiCheatSummary.first) {
+                        OutlinedButton(
+                            onClick = onDisableForRanked,
+                            modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Text("Desativar Personagens Addon (Modo Online Ranked Limpo)")
+                        }
+                    }
                     Text(
                         "• Online Ranked e Público Padrão: bloqueio automático de personagens Addon e qualquer alteração de dano, Ki, vida ou moveset via validação de checksum.\n" +
-                            "• Salas Privadas / Custom (Sem ELO): o host pode habilitar 'Permitir Personagens/Mapas Custom' exigindo hash idêntico entre ambos os jogadores para garantir zero desync.",
+                            "• Salas Privadas / Custom (Sem ELO): o host pode habilitar 'Permitir Custom (Sem ELO)' exigindo hash idêntico entre ambos os jogadores para garantir zero desync.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

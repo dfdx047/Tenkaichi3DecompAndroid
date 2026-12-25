@@ -11,6 +11,8 @@
 #include "net_dragon.h"
 extern "C" {
 #include "gs_internal.h"
+int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize);
+unsigned long long Port_StudioPackageHash(void);
 }
 #undef getenv
 
@@ -442,15 +444,21 @@ static void screen_friendly_menu(bool tagTeam) {
 }
 
 static void screen_ranked_menu(void) {
+    static char sAcErr[256];
     const char *labels[1]={T("Search for a rival","Buscar rival","Buscar rival")};
-    if(header(T("Ranked battle","Combate classificatorio","Combate clasificatorio"),true)||padB()){goto_screen(HOME,2);return;}
+    if(header(T("Ranked battle","Combate classificatorio","Combate clasificatorio"),true)||padB()){sAcErr[0]='\0';goto_screen(HOME,2);return;}
     sHomeRow = 0;
     int click = home_plates(labels,NULL,1);
     if (click >= 0) { sRow = click; }
     if (click >= 0 || padA()) {
-        if (sName[0] == '\0') {
+        if (Port_StudioAntiCheatStatus(sAcErr, (int)sizeof(sAcErr)) != 0) {
+            fprintf(stderr, "bt3: anticheat: BLOCKED Online Ranked (%s)\n", sAcErr);
+            sRankedNameError = false;
+        } else if (sName[0] == '\0') {
+            sAcErr[0] = '\0';
             sRankedNameError = true;
         } else {
+            sAcErr[0] = '\0';
             sRankedNameError = false;
             sRankedLobby = false;
             sRankedLobbyMatch[0] = sRankedLobbyCode[0] = '\0';
@@ -463,9 +471,10 @@ static void screen_ranked_menu(void) {
             return;
         }
     }
-    footer(sRankedNameError
+    footer(sAcErr[0] != '\0' ? sAcErr
+               : sRankedNameError
                ? T("Enter a username in Options before searching.", "Escreva um nome em Opções antes de buscar.", "Escribe un nombre en Opciones antes de buscar.")
-               : T("Ranked search.", "Busca classificatória.", "Búsqueda clasificatoria."),
+               : T("Ranked search (Anti-Cheat protected).", "Busca classificatória (protegida por Anti-Cheat).", "Búsqueda clasificatoria (protegida por Anti-Cheat)."),
            "", controls_hint());
 }
 
@@ -516,11 +525,12 @@ static void screen_profile(void) {
 }
 
 static void screen_create(void) {
-    if (header(T("Create room", "Criar sala", "Crear sala"), true) || padB()) { goto_screen(sTagMenu ? TAG_MENU : FRIENDLY_MENU); return; }
+    static char sCreateAcErr[256];
+    if (header(T("Create room", "Criar sala", "Crear sala"), true) || padB()) { sCreateAcErr[0] = '\0'; goto_screen(sTagMenu ? TAG_MENU : FRIENDLY_MENU); return; }
     const float u = U();
-    card_start(u * 4.2f, u * 6.7f, T("PREPARE YOUR FIGHT", "PREPARE SEU COMBATE", "PREPARA TU COMBATE"));
+    card_start(u * 3.8f, u * 8.2f, T("PREPARE YOUR FIGHT", "PREPARE SEU COMBATE", "PREPARA TU COMBATE"));
     int m = padMove();
-    if (m != 0) { sRow = (sRow + m + 4) % 4; }
+    if (m != 0) { sRow = (sRow + m + 5) % 5; }
     int ch = 0;
     card_row(0, u * 0.45f, T("Battle", "Combate", "Combate"), battle_name(sBattle), &ch);
     if (sRow == 0) { ch += padSide(); }
@@ -538,14 +548,39 @@ static void screen_create(void) {
         if (sRow == 3) { wch += padSide(); if (padA()) { wch = 1; } }
         if (wch != 0) { Port_SettingSave("net_spectators", watch ? 0 : 1); Port_SettingsWrite(); }
     }
+    // Private / Custom (Non-Ranked) host toggle: Permitir Personagens/Mapas Custom (Sem ELO) — enforces identical package hash on both sides!
+    const bool allowCustom = Port_Setting("net_allow_custom", 0) != 0;
+    {
+        int cch = 0;
+        card_row(4, u * 6.65f,
+                 T("Allow Custom Chars/Maps (No ELO)", "Permitir Custom (Sem ELO)", "Permitir Custom (Sin ELO)"),
+                 allowCustom ? T("Yes (Hash Match)", "Sim (Hash Igual)", "Sí (Hash Igual)") : T("No", "Não", "No"), &cch);
+        if (sRow == 4) { cch += padSide(); if (padA()) { cch = 1; } }
+        if (cch != 0) {
+            Port_SettingSave("net_allow_custom", allowCustom ? 0 : 1);
+            Port_SettingsWrite();
+            sCreateAcErr[0] = '\0';
+        }
+    }
+    if (lobby || go) {
+        if (!allowCustom && Port_StudioAntiCheatStatus(sCreateAcErr, (int)sizeof(sCreateAcErr)) != 0) {
+            fprintf(stderr, "bt3: anticheat: BLOCKED standard private room (enable 'Permitir Custom (Sem ELO)'): %s\n", sCreateAcErr);
+            lobby = false;
+            go = false;
+        } else {
+            sCreateAcErr[0] = '\0';
+            if (allowCustom) {
+                fprintf(stderr, "bt3: anticheat: Private Custom Room (No ELO) active, required peer package hash=0x%016llx\n",
+                        Port_StudioPackageHash());
+            }
+        }
+    }
     if (lobby) {
         sLobbyLast = 0;
         rules_set(sBattle);
         Port_SettingSave("net_battle", sBattle);
         Port_LobbyCancel();
         Port_NetNameSet(sName);
-        // (the rules as Create Room has them: no time limit, the competitive speed, rollback 8, the delay from the connection
-        // (the lobby's 0 = auto, as rules_set's -2); the lobby's page changes them)
         if (Port_LobbyCreate(1, 0, sBattle, 4, Port_Setting("net_speed_host", Port_NetSpeedStandard()), Port_RollCan() ? 8 : 0, 0) >= 0) {
             set_open(false);
             DrNet_PresenceActive(0);
@@ -556,7 +591,7 @@ static void screen_create(void) {
         sLobbyLast = -3;
     }
     const char *err = lobby_error(sLobbyLast);
-    footer(err[0] ? err : rules_line(), "", controls_hint());
+    footer(sCreateAcErr[0] ? sCreateAcErr : err[0] ? err : rules_line(), "", controls_hint());
     if (go) {
         sLobbyLast = 0;
         rules_set(sBattle);
@@ -732,8 +767,17 @@ static void screen_quick(void) {
         if (rch != 0) { region = (region + rch + 9) % 9; Port_SettingSave("tbo_region", region); Port_SettingsWrite(); }
     }
     bool go = card_row(2, u * 3.55f, T("Search for a rival", "Buscar rival", "Buscar rival"), "") || (sRow == 2 && padA());
+    static char sQuickAcErr[256];
+    if (go) {
+        if (Port_StudioAntiCheatStatus(sQuickAcErr, (int)sizeof(sQuickAcErr)) != 0) {
+            fprintf(stderr, "bt3: anticheat: BLOCKED Public Quick Match (%s)\n", sQuickAcErr);
+            go = false;
+        } else {
+            sQuickAcErr[0] = '\0';
+        }
+    }
     const char *err = lobby_error(sLobbyLast);
-    footer(err[0] ? err : rules_line(), "", controls_hint());
+    footer(sQuickAcErr[0] ? sQuickAcErr : err[0] ? err : rules_line(), "", controls_hint());
     if (go) {
         sLobbyLast = 0;
         rules_set(sQueue2);

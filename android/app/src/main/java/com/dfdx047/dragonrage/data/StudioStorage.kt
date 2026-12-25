@@ -352,6 +352,47 @@ class StudioStorage(private val context: Context, val game: Game) {
         }
     }
 
+    /** Computes deterministic Anti-Cheat status & package hash for Online Ranked vs Private Custom Room verification. */
+    fun antiCheatSummary(): Triple<Boolean, String, String> {
+        val activeChars = listCharacters().filter { c ->
+            val props = AddonManager.readKeyValues(File(File(paths.mods, c.id), "mod.txt"))
+            props["on"]?.trim() != "0"
+        }
+        val activeStages = listStages()
+        val clean = activeChars.isEmpty() && activeStages.isEmpty()
+        var h = -0x340d631b7bdddcdbL // FNV-1a 64-bit offset basis
+        activeChars.forEach { c ->
+            val f = File(File(paths.mods, c.id), "warrior.txt")
+            if (f.isFile) f.readBytes().forEach { b -> h = (h xor (b.toLong() and 0xFF)) * 0x100000001b3L }
+        }
+        activeStages.forEach { s ->
+            val f = File(stagesDir, "${s.id}.studio.txt")
+            if (f.isFile) f.readBytes().forEach { b -> h = (h xor (b.toLong() and 0xFF)) * 0x100000001b3L }
+        }
+        val hex = if (clean) "ORIGINAL" else "%08X".format((h ushr 32) and 0xFFFFFFFFL)
+        val desc = if (clean) {
+            "Limpo para Online Ranked e Público Padrão (0 Addons ativos)."
+        } else {
+            "BLOQUEADO no Online Ranked/Público: ${activeChars.size} personagem(ns) e ${activeStages.size} mapa(s) Addon ativos (Hash $hex). Liberado em Salas Privadas com 'Permitir Custom (Sem ELO)'."
+        }
+        return Triple(clean, hex, desc)
+    }
+
+    /** Temporarily disables all Studio Character Addons (sets mod.txt on=0) for clean Ranked play without deleting them. */
+    fun disableAllCharsForRanked(): Int {
+        var count = 0
+        listCharacters().forEach { c ->
+            val modTxt = File(File(paths.mods, c.id), "mod.txt")
+            val props = LinkedHashMap(AddonManager.readKeyValues(modTxt))
+            if (props["on"] != "0") {
+                props["on"] = "0"
+                AddonManager.writeKeyValues(modTxt, props)
+                count++
+            }
+        }
+        return count
+    }
+
     /** Writes a 1-tap "Testar no Jogo" launch request consumed by the native engine & GameActivity. */
     fun writeQuickTestRequest(characterId: String?, stageId: String?, dummyMode: Int, infiniteKi: Boolean) {
         val f = File(paths.root, "studio_test_request.txt")

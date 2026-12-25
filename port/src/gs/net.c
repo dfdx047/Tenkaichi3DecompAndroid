@@ -4121,11 +4121,18 @@ int Port_LobbyStartCode(int host, const char *code) {
 /* A quick match in one of the queues (net_match.h: kMatchQueues). Whether this player hosts or joins is the
    service's choice, known when it answers (Port_LobbyPoll takes it from there). */
 int Port_LobbyStartQuick(int queue) {
+    extern int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize);
     char why[400];
     if (queue < 0 || queue >= MATCH_QUEUES) {
         return -1;
     }
     if (lobby_hold(PEND_QUICK, 0, NULL, queue)) {
+        return sLobby;
+    }
+    if (Port_StudioAntiCheatStatus(why, (int)sizeof(why)) != 0) {
+        fprintf(stderr, "bt3: anticheat: BLOCKED Public Quick Match: %s\n", why);
+        snprintf(sCodeError, sizeof(sCodeError), "%s", why);
+        sLobby = -3;
         return sLobby;
     }
     /* Quick match is with strangers: the original disc's data only (with friends, the same data on both sides is

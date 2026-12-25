@@ -1378,6 +1378,17 @@ joined:
 /* Starts looking: role 1 makes a room, role 2 joins room `code`. `sock` is the match's own UDP socket (not blocking),
    bound to `localPort`. */
 void Match_Begin(int role, int sock, int localPort, const char *code, const char *name, int version) {
+    extern int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize);
+    extern int DrRanked_Active(void);
+    if (role == 3 || DrRanked_Active()) {
+        char acReason[256];
+        if (Port_StudioAntiCheatStatus(acReason, (int)sizeof(acReason)) != 0) {
+            fprintf(stderr, "bt4: anticheat: protocol-level block in Match_Begin (role=%d): %s\n", role, acReason);
+            if (sM.lock == NULL) sM.lock = SDL_CreateMutex();
+            set_state(-1, acReason);
+            return;
+        }
+    }
     int i, n = 0;
 
     if (sM.lock == NULL) {

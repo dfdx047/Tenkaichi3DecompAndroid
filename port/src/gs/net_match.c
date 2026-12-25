@@ -1646,7 +1646,17 @@ joined:
 /* Starts looking: role 1 makes a room, role 2 joins room `code`. `sock` is the match's own UDP socket (not blocking),
    bound to `localPort`. */
 void Match_Begin(int role, int sock, int localPort, const char *code, const char *name, int version) {
+    extern int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize);
     int rankedSearch = DrNet_Mode() == 0 && DrRanked_Active();
+    if (rankedSearch || role == 3) {
+        char acReason[256];
+        if (Port_StudioAntiCheatStatus(acReason, (int)sizeof(acReason)) != 0) {
+            fprintf(stderr, "bt3: anticheat: protocol-level block in Match_Begin (role=%d ranked=%d): %s\n", role, rankedSearch, acReason);
+            if (sM.lock == NULL) sM.lock = SDL_CreateMutex();
+            set_state(-1, acReason);
+            return;
+        }
+    }
     version = DrNet_WireVersion(version); /* (Dragon Net: the netcode and the simulation, net_dragon.h) */
     if (rankedSearch) version = 6001; /* the production BT3 service's adapted version for this ranked session */
     int i, n = 0;

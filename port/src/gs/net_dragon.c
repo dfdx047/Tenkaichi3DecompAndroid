@@ -1826,10 +1826,22 @@ void DrRanked_Open(const char *name) {
 }
 
 void DrRanked_Search(const char *name, int mode) {
+    extern int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize);
+    char acWhy[256];
     char m[33], d[9];
     int s; unsigned round;
     char oldMatch[33] = ""; int oldRole, oldMode, oldSent;
     start(name);
+    if (Port_StudioAntiCheatStatus(acWhy, (int)sizeof(acWhy)) != 0) {
+        fprintf(stderr, "bt3: anticheat: BLOCKED Online Ranked in DrRanked_Search: %s\n", acWhy);
+        SDL_LockMutex(sLock);
+        sWantSearch = sView.searching = 0;
+        sView.state = -1;
+        sView.msg = DRMSG_ROOM_FAILED;
+        SDL_strlcpy(sView.error_field, acWhy, sizeof(sView.error_field));
+        SDL_UnlockMutex(sLock);
+        return;
+    }
     if (DrNet_Mode() != 0) {
         message(DRMSG_NO_CONNECTION, -1);
         return;
