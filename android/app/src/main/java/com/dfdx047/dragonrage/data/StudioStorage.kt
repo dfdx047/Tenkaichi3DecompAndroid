@@ -133,6 +133,9 @@ class StudioStorage(private val context: Context, val game: Game) {
             val hair = StudioCatalog.fighterById(spec.hairFighterId)
             lines += "hair=${hair.bt3Id}"
         }
+        if (spec.importedBodyPak.isNotBlank()) {
+            lines += "studio_body_pak=${spec.importedBodyPak}"
+        }
         if (spec.hairColorHex.isNotBlank()) {
             val h = spec.hairColorHex.removePrefix("#").trim().takeLast(6)
             if (h.length == 6) lines += "studio_hair_rgb=$h"
@@ -195,8 +198,12 @@ class StudioStorage(private val context: Context, val game: Game) {
             portraitPath = File(dir, "portrait_src.png").takeIf { it.isFile }?.absolutePath ?: spec.portraitPath,
         )
         File(dir, "studio.json").writeText(savedSpec.toJson().toString(2))
-        // Clean stale compiled .pak/.cdbt files so changing base moveset never leaves orphaned character files
-        dir.listFiles { f -> f.isFile && (f.name.endsWith(".pak") || f.name.endsWith(".cdbt")) }?.forEach { it.delete() }
+        // Clean stale compiled .pak/.cdbt files (preserving imported_body.pak!) so changing base moveset never leaves orphaned character files
+        dir.listFiles { f ->
+            f.isFile &&
+                (f.name.endsWith(".pak") || f.name.endsWith(".cdbt")) &&
+                !f.name.equals("imported_body.pak", ignoreCase = true)
+        }?.forEach { it.delete() }
         File(dir, ".warrior_built").delete()
         return savedSpec
     }
@@ -420,22 +427,29 @@ class StudioStorage(private val context: Context, val game: Game) {
         return count
     }
 
-    /** Keeps `<gameData>/mods/enabled.txt` synchronized so plat_mods.c loads Studio Addon characters into Character Select! */
+    /** Keeps `<gameData>/mods/enabled.txt` and `roster.txt` atomically synchronized with zero duplicates! */
     fun syncEnabledTxt(slug: String, enable: Boolean) {
         paths.mods.mkdirs()
-        val enabledFile = File(paths.mods, "enabled.txt")
-        val existing = if (enabledFile.isFile) {
-            enabledFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
-        } else {
-            mutableListOf()
+        for (fileName in listOf("enabled.txt", "roster.txt")) {
+            val targetFile = File(paths.mods, fileName)
+            val existing = if (targetFile.isFile) {
+                targetFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            } else {
+                mutableListOf()
+            }
+            existing.removeAll { it == slug }
+            if (enable) {
+                existing.add(slug)
+            }
+            // Remove stale entries whose folder no longer exists, deduplicating cleanly
+            val cleaned = existing.filter { File(paths.mods, it).isDirectory }.distinct()
+            val tmp = File(paths.mods, "$fileName.tmp")
+            tmp.writeText(if (cleaned.isEmpty()) "" else cleaned.joinToString("\n", postfix = "\n"))
+            if (!tmp.renameTo(targetFile)) {
+                tmp.copyTo(targetFile, overwrite = true)
+                tmp.delete()
+            }
         }
-        existing.removeAll { it == slug }
-        if (enable) {
-            existing.add(slug)
-        }
-        // Remove stale entries whose folder no longer exists
-        val cleaned = existing.filter { File(paths.mods, it).isDirectory }.distinct()
-        enabledFile.writeText(if (cleaned.isEmpty()) "" else cleaned.joinToString("\n", postfix = "\n"))
     }
 
     /** Repairs any older Studio Addon folders missing mode=new / template= / enabled.txt registration. */

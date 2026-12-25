@@ -653,4 +653,59 @@
     <string name="studio_target_open_game_setup">Configurar ISO do %1$s</string>
     <string name="studio_target_continue_anyway">Continuar no Estúdio</string>
     <string name="studio_target_switched">Jogo-alvo alterado para %1$s (espaço isolado).</string>
+
+    <!-- Etapa 3: Importador Nativo de Personagens Modificados (ISO / CHD / AFS / PAK) -->
+    <string name="studio_import_pak_btn">Importar de ISO / AFS / PAK Modificado</string>
+    <string name="studio_import_pak_desc">Importe lutadores direto de .iso, .chd, .afs, .pak, .zip, .7z, .rar ou .drmod com prévia 3D — sem RAR, BT3 Modder, Shizuku ou edição manual de arquivos.</string>
+    <string name="studio_import_title">Importador de Mods em 1 Clique</string>
+    <string name="studio_import_pick_file">Abrir ISO / CHD / AFS / PAK / Arquivo</string>
+    <string name="studio_import_scan_installed">Explorar AFS da ISO de %1$s</string>
+    <string name="studio_import_search_hint">Buscar personagem ou nome do .pak…</string>
+    <string name="studio_import_filter_heroes">Apenas Personagens (%1$d)</string>
+    <string name="studio_import_filter_all">Mostrar todos os .pak (%1$d)</string>
+    <string name="studio_import_all_afs">Todos os AFS</string>
+    <string name="studio_import_preview_3d">3D</string>
+    <string name="studio_import_one">Importar</string>
+    <string name="studio_import_selected">Importar Selecionados (%1$d)</string>
+    <string name="studio_import_scanning">Lendo arquivo sob demanda (sem extrair 4 GB)…</string>
+    <string name="studio_import_empty">Escolha uma .iso, .chd, .afs, .pak, .zip, .7z ou .rar modificada — ou explore o AFS já instalado de %1$s.</string>
+    <string name="studio_import_no_matches">Nenhum .pak encontrado com esse filtro. Ative \"Mostrar todos os .pak\" para ver tudo.</string>
+    <string name="studio_import_preview_ok">Prévia 3D carregada: %1$s</string>
+    <string name="studio_import_preview_bad">\"%1$s\" não é um .pak de modelo de personagem PS2.</string>
+    <string name="studio_import_success_one">\"%1$s\" importado como Addon isolado no %2$s (enabled.txt e roster.txt atualizados automaticamente)!</string>
+    <string name="studio_import_success_multi">%1$d personagens importados como Addons isolados no %2$s!</string>
+    <string name="studio_import_active_badge">Corpo 3D Importado: %1$s</string>
+    <string name="studio_import_clear_body">Voltar ao Corpo da ISO</string>
+    <string name="studio_capture_3d_portrait">Capturar Foto do 3D</string>
+    <string name="studio_capture_3d_portrait_ok">Retrato capturado do Preview 3D e salvo no Addon!</string>
+    <string name="studio_close">Fechar</string>
+
+    <!-- Etapa 4: Onboarding Interativo com a Esfera Guia (7 Passos) -->
+    <string name="guide_step_counter">ESFERA GUIA · %1$d/%2$d</string>
+    <string name="guide_btn_skip">Pular</string>
+    <string name="guide_btn_back">Voltar</string>
+    <string name="guide_btn_next">Próximo</string>
+    <string name="guide_btn_finish">Começar a Criar!</string>
+    <string name="guide_pad_hint">A Próximo · X Voltar · B Pular</string>
+
+    <string name="guide_s1_title">Apresentando o novo DragonRage Studio!</string>
+    <string name="guide_s1_body">Oi! Eu sou a Esfera Guia. Seja muito bem-vindo — vou te mostrar passo a passo como criar, personalizar e importar personagens e mapas direto aqui dentro, sem apps externos!</string>
+
+    <string name="guide_s2_title">Acesso Direto pela Tela Inicial</string>
+    <string name="guide_s2_body">Na tela inicial dos 4 jogos, deslize tudo para o lado no touch — ou aperte R1 / L1 no controle físico — para ir direto ao DragonRage Studio! Toque em Próximo para entrarmos agora.</string>
+
+    <string name="guide_s3_title">Escolha o Jogo-Alvo (BT3 · BT4 · BTBR)</string>
+    <string name="guide_s3_body">No topo do Estúdio, escolha entre BT3, BT4 ou BTBR. Cada jogo fica 100% isolado com sua própria ISO/CHD, Preview 3D e Addons para funcionar de forma limpa e sem bugs!</string>
+
+    <string name="guide_s4_title">Palco 3D em Tela Cheia e Câmera Livre</string>
+    <string name="guide_s4_body">Alterne entre Personagem e Mapa no topo. Arraste para girar 360° e faça pinça para zoom (no controle: Analógico Direito gira, L2/R2 dá zoom, R3 reseta). O ícone de olho oculta os menus.</string>
+
+    <string name="guide_s5_title">Menus Flutuantes de Criação (Addons Seguros)</string>
+    <string name="guide_s5_body">Ajuste Base, Cores, Aura, Combos, Poderes (L2+○, L2+△, Ultimate), Vozes, Animações e Mapas 3D. Tudo entra como Addon isolado — sem substituir nenhum personagem ou mapa original!</string>
+
+    <string name="guide_s6_title">Importador em 1 Clique e Formatos Aceitos</string>
+    <string name="guide_s6_body">Importe personagens direto de .iso, .chd, .afs (PAKUS1.AFS), .pak, .zip, .7z, .rar ou .drmod com prévia 3D — sem RAR, BT3 Modder, Shizuku nem mexer em Android/data! Também aceita retratos .png/.jpg e vozes .wav/.ogg. Anti-Cheat: customizados bloqueados no Ranked/Público e liberados em Salas Privadas Custom.</string>
+
+    <string name="guide_s7_title">Testar no Jogo em 1 Toque e Exportar</string>
+    <string name="guide_s7_body">Clique em \"Testar no Jogo\" para cair direto na arena de treino com seu Addon (pulando Press START!) e volte ao Estúdio pelo Pause. Exporte pacotes .drmod na aba Pacotes quando quiser. Bom jogo!</string>
 </resources>

@@ -1496,6 +1496,7 @@ typedef struct WarriorSpec {
     int32_t labSet[5], lab[5][16];    /* lab_blast1_1= .. lab_ultimate=: the Technique Lab (warrior_lab_apply) */
     int32_t texShade[16][2];          /* shade_tex=: shading by texture (wp_txKey) */
     uint32_t studioHairRgb, studioOutfitRgb, studioAccentRgb;
+    char studioBodyPak[512];
     int damage;       /* damage=: <= 0 the fighters' own damaged textures, 1 scuffed, 2 battle-torn (painted over the clean
                          ones: warrior_damage_file), 3 clean */
 } WarriorSpec;
@@ -2271,6 +2272,28 @@ static int warrior_appearance(const char *v) {
 }
 
 static int warrior_stock_tables(WarriorPak *model, int fighter);
+
+static int warrior_open_path(WarriorPak *p, const char *path) {
+    uint32_t i, prev;
+    memset(p, 0, sizeof(*p));
+    if (path == NULL || path[0] == '\0') return 0;
+    p->d = read_all(path, &p->len);
+    if (p->d == NULL || p->len < 8) return 0;
+    memcpy(&p->n, p->d, 4);
+    if (p->n == 0 || p->n > 4096 || (long)(4 + 4 * (p->n + 1)) > p->len) return 0;
+    for (i = 0, prev = 0; i <= p->n; i++) {
+        uint32_t o;
+        memcpy(&o, p->d + 4 + i * 4, 4);
+        if (i == 0 && (long)o < (long)(4 + 4 * (p->n + 1))) return 0;
+        if ((long)o > p->len || o < prev) {
+            o = (long)o > p->len ? (uint32_t)p->len : o;
+            o = o < prev ? prev : o;
+            memcpy(p->d + 4 + i * 4, &o, 4);
+        }
+        prev = o;
+    }
+    return 1;
+}
 
 /* Reads a model and its native BT4 parameter tables into one builder view. */
 static int warrior_open(WarriorPak *p, int id) {
@@ -4387,7 +4410,17 @@ static int warrior_model(const WarriorSpec *ws, const WarriorDonors *dn, int k, 
     memset(part, 0, sizeof(part));
     memset(size, 0, sizeof(size));
     for (j = 0; j < 3; j++) {
-        if (!warrior_open(&src[j], j == 0 ? warrior_costume_file(who[j], ws->bodyCos, k) : MODEL_FILE + who[j] * 10 + k) || !warrior_model_parts(src[j].n)) {
+        int opened_ok;
+        if (j == 0 && ws->studioBodyPak[0] != '\0') {
+            if (k != 0 && k != 4) {
+                ok = 0;
+                goto done;
+            }
+            opened_ok = warrior_open_path(&src[0], ws->studioBodyPak);
+        } else {
+            opened_ok = warrior_open(&src[j], j == 0 ? warrior_costume_file(who[j], ws->bodyCos, k) : MODEL_FILE + who[j] * 10 + k);
+        }
+        if (!opened_ok || !warrior_model_parts(src[j].n)) {
             if (j == 0) {
                 ok = 0;
                 goto done;
@@ -6133,6 +6166,10 @@ static void warrior_build(const char *dir, const char *name) {
     memset(ws.texShade, 0, sizeof(ws.texShade));
     memset(ws.skillColour, 0, sizeof(ws.skillColour));
     ws.bodyScale = 0;
+    ws.studioHairRgb = 0;
+    ws.studioOutfitRgb = 0;
+    ws.studioAccentRgb = 0;
+    ws.studioBodyPak[0] = '\0';
     while (fgets(line, sizeof(line), fp) != NULL) {
         char *v = strchr(line, '=');
 
@@ -6292,6 +6329,9 @@ static void warrior_build(const char *dir, const char *name) {
             unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioOutfitRgb = c & 0xFFFFFFu;
         } else if (strcmp(line, "studio_accent_rgb") == 0) {
             unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioAccentRgb = c & 0xFFFFFFu;
+        } else if (strcmp(line, "studio_body_pak") == 0 && v[0] != '\0') {
+            if (v[0] == '/') snprintf(ws.studioBodyPak, sizeof(ws.studioBodyPak), "%s", v);
+            else snprintf(ws.studioBodyPak, sizeof(ws.studioBodyPak), "%s/%s", dir, v);
         } else if (warrior_lab_of(line, v, ws.labSet, ws.lab)) {
             /* (the Technique Lab) */
         } else if (strcmp(line, "shade_tex") == 0) {

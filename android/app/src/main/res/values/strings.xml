@@ -654,4 +654,59 @@
     <string name="studio_target_open_game_setup">Configure %1$s ISO</string>
     <string name="studio_target_continue_anyway">Continue in Studio</string>
     <string name="studio_target_switched">Target game switched to %1$s (isolated workspace).</string>
+
+    <!-- Etapa 3: Native 1-Click Modded Character Importer (ISO / CHD / AFS / PAK) -->
+    <string name="studio_import_pak_btn">Import from ISO / AFS / PAK</string>
+    <string name="studio_import_pak_desc">Import modded fighters directly from .iso, .chd, .afs, .pak, .zip, .7z, .rar or .drmod with 3D preview — no RAR, BT3 Modder, Shizuku or manual file edits needed.</string>
+    <string name="studio_import_title">1-Click Modded Fighter Importer</string>
+    <string name="studio_import_pick_file">Open ISO / CHD / AFS / PAK / Archive</string>
+    <string name="studio_import_scan_installed">Browse Installed %1$s Disc AFS</string>
+    <string name="studio_import_search_hint">Search fighter or .pak name…</string>
+    <string name="studio_import_filter_heroes">Heroes Only (%1$d)</string>
+    <string name="studio_import_filter_all">Show All .pak (%1$d)</string>
+    <string name="studio_import_all_afs">All AFS</string>
+    <string name="studio_import_preview_3d">3D</string>
+    <string name="studio_import_one">Import</string>
+    <string name="studio_import_selected">Import Selected (%1$d)</string>
+    <string name="studio_import_scanning">Scanning archive (streaming, zero 4 GB extraction)…</string>
+    <string name="studio_import_empty">Pick a modded .iso, .chd, .afs, .pak, .zip, .7z or .rar file — or browse the installed %1$s AFS.</string>
+    <string name="studio_import_no_matches">No .pak matched the filter. Toggle \"Show All .pak\" to see every file.</string>
+    <string name="studio_import_preview_ok">3D Preview loaded: %1$s</string>
+    <string name="studio_import_preview_bad">\"%1$s\" is not a PS2 fighter model .pak.</string>
+    <string name="studio_import_success_one">Imported \"%1$s\" as isolated %2$s Addon (enabled.txt &amp; roster.txt updated automatically)!</string>
+    <string name="studio_import_success_multi">Imported %1$d fighters as isolated %2$s Addons!</string>
+    <string name="studio_import_active_badge">Imported 3D Body: %1$s</string>
+    <string name="studio_import_clear_body">Reset to Disc Body</string>
+    <string name="studio_capture_3d_portrait">Capture 3D Portrait</string>
+    <string name="studio_capture_3d_portrait_ok">3D portrait captured and saved to Addon!</string>
+    <string name="studio_close">Close</string>
+
+    <!-- Etapa 4: Esfera Guia Interactive 7-Step Studio Onboarding -->
+    <string name="guide_step_counter">GUIDE SPHERE · %1$d/%2$d</string>
+    <string name="guide_btn_skip">Skip</string>
+    <string name="guide_btn_back">Back</string>
+    <string name="guide_btn_next">Next</string>
+    <string name="guide_btn_finish">Start Creating!</string>
+    <string name="guide_pad_hint">A Next · X Back · B Skip</string>
+
+    <string name="guide_s1_title">Welcome to the new DragonRage Studio!</string>
+    <string name="guide_s1_body">Hi! I am the Guide Sphere. Let me show you step by step how to create, customize and import modded fighters and maps right inside DragonRage — no external apps required!</string>
+
+    <string name="guide_s2_title">Direct Access from the Home Screen</string>
+    <string name="guide_s2_body">On the 4-Game Home screen, just swipe all the way left on touch — or press L1 / R1 on your controller — to glide straight into DragonRage Studio! Tap Next and I will take you there now.</string>
+
+    <string name="guide_s3_title">Choose Your Target Game (BT3 · BT4 · BTBR)</string>
+    <string name="guide_s3_body">Use the top BT3 | BT4 | BTBR switcher to pick which game you are creating or importing for. Each game stays 100% isolated with its own ISO/CHD, 3D preview and Addons — zero conflicts!</string>
+
+    <string name="guide_s4_title">Full-Screen 3D Stage &amp; Free Camera</string>
+    <string name="guide_s4_body">Switch between Character and Map at the top. Drag with 1 finger to orbit 360° and pinch to zoom (on controller: Right Stick orbits, L2/R2 zooms, R3 resets). Use the eye icon to hide menus anytime.</string>
+
+    <string name="guide_s5_title">Floating Creation Menus (Safe Addons)</string>
+    <string name="guide_s5_body">Customize Base, Colors, Aura, Combos, Powers (L2+○, L2+△, Ultimate), Voices, Animations and 3D Maps. Everything installs as an isolated Addon — never overwriting original fighters or stages!</string>
+
+    <string name="guide_s6_title">1-Click Mod Importer &amp; Supported Formats</string>
+    <string name="guide_s6_body">Import modded fighters directly from .iso, .chd, .afs (PAKUS1.AFS), .pak, .zip, .7z, .rar or .drmod with live 3D preview — zero RAR, BT3 Modder, Shizuku or Android/data tweaks! Also accepts .png/.jpg portraits and .wav/.ogg voices. Anti-Cheat keeps Ranked/Public clean (customs work in Private Custom rooms).</string>
+
+    <string name="guide_s7_title">Test in Game in 1 Tap &amp; Share</string>
+    <string name="guide_s7_body">Tap \"Test in Game\" to jump straight into Training with your Addon fighter or map (skipping Press START!) and return straight back via Pause. Export .drmod packages in Packs anytime. Have fun!</string>
 </resources>

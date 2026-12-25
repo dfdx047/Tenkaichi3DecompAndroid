@@ -2,8 +2,14 @@ package com.dfdx047.dragonrage.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -70,6 +76,7 @@ object StudioPreviewNative {
         bodyId: Int,
         hairId: Int,
         damaged: Boolean,
+        customBodyPak: String,
         hairRgb: Int,
         outfitRgb: Int,
         accentRgb: Int,
@@ -114,6 +121,10 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
         },
     )
 
+    @Volatile var pendingSnapshot: ((Bitmap?) -> Unit)? = null
+    private var glW = 0
+    private var glH = 0
+
     init {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
@@ -125,11 +136,42 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                 }
 
                 override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+                    glW = width
+                    glH = height
                     if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnSurfaceChanged(width, height)
                 }
 
                 override fun onDrawFrame(gl: GL10?) {
                     if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnDrawFrame()
+                    val cb = pendingSnapshot
+                    if (cb != null && glW > 64 && glH > 64) {
+                        pendingSnapshot = null
+                        val bmp = runCatching {
+                            val side = minOf(glW, glH)
+                            val cx = (glW / 2) - (side / 2)
+                            val cy = (glH / 2) - (side / 2)
+                            val buf = ByteBuffer.allocateDirect(side * side * 4).order(ByteOrder.nativeOrder())
+                            GLES30.glReadPixels(cx.coerceAtLeast(0), cy.coerceAtLeast(0), side, side, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                            val raw = IntArray(side * side)
+                            buf.asIntBuffer().get(raw)
+                            // Flip vertically & convert ABGR -> ARGB
+                            val pixels = IntArray(side * side)
+                            for (y in 0 until side) {
+                                val srcRow = (side - 1 - y) * side
+                                val dstRow = y * side
+                                for (x in 0 until side) {
+                                    val px = raw[srcRow + x]
+                                    val r = px and 0xFF
+                                    val g = (px ushr 8) and 0xFF
+                                    val b = (px ushr 16) and 0xFF
+                                    pixels[dstRow + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                }
+                            }
+                            val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+                            Bitmap.createScaledBitmap(full, 256, 256, true).also { if (it != full) full.recycle() }
+                        }.getOrNull()
+                        Handler(Looper.getMainLooper()).post { cb(bmp) }
+                    }
                 }
             },
         )
@@ -248,6 +290,7 @@ fun FullScreenStudio3DShowroom(
     bodyId: Int,
     hairId: Int,
     damaged: Boolean,
+    customBodyPak: String = "",
     hairColorHex: String,
     outfitColorHex: String,
     accentColorHex: String,
@@ -263,11 +306,21 @@ fun FullScreenStudio3DShowroom(
     arenaBoundsPct: Int,
     viewportOffsetX: Float,
     viewportOffsetY: Float,
+    snapshotRequestTick: Int = 0,
+    onSnapshotCaptured: ((Bitmap?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val glViewRef = remember { arrayOfNulls<InteractiveStudioGLView>(1) }
+
+    LaunchedEffect(snapshotRequestTick) {
+        if (snapshotRequestTick > 0 && onSnapshotCaptured != null) {
+            glViewRef[0]?.pendingSnapshot = onSnapshotCaptured
+        }
+    }
+
     LaunchedEffect(
         isStageMode, gameDataDir, gameId,
-        bodyId, hairId, damaged, hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraIntensityPct, bodyScalePct, poseIdx,
+        bodyId, hairId, damaged, customBodyPak, hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraIntensityPct, bodyScalePct, poseIdx,
         stageDiscIndex, stageCustomPak, skyPreset, lightingHex, weatherPreset, arenaBoundsPct,
     ) {
         if (!StudioPreviewNative.loaded) return@LaunchedEffect
@@ -289,6 +342,7 @@ fun FullScreenStudio3DShowroom(
                 bodyId = bodyId,
                 hairId = hairId,
                 damaged = damaged,
+                customBodyPak = customBodyPak,
                 hairRgb = parseRgbInt(hairColorHex, 0),
                 outfitRgb = parseRgbInt(outfitColorHex, 0),
                 accentRgb = parseRgbInt(accentColorHex, 0),
@@ -309,7 +363,7 @@ fun FullScreenStudio3DShowroom(
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0E18))) {
         if (StudioPreviewNative.loaded) {
             AndroidView(
-                factory = { ctx -> InteractiveStudioGLView(ctx) },
+                factory = { ctx -> InteractiveStudioGLView(ctx).also { glViewRef[0] = it } },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

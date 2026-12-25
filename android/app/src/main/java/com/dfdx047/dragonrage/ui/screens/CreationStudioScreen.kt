@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -109,6 +110,7 @@ import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.audio.LauncherAudio
 import com.dfdx047.dragonrage.data.Game
 import com.dfdx047.dragonrage.data.GamePaths
+import com.dfdx047.dragonrage.data.ModPakImporter
 import com.dfdx047.dragonrage.data.PowerSlotType
 import com.dfdx047.dragonrage.data.StudioCatalog
 import com.dfdx047.dragonrage.data.StudioCharacterSpec
@@ -192,6 +194,9 @@ fun CreationStudioScreen(
     var charSpec by remember(vm.game) { mutableStateOf(savedChars.firstOrNull() ?: StudioCharacterSpec()) }
     var stageSpec by remember(vm.game) { mutableStateOf(savedStages.firstOrNull() ?: StudioStageSpec()) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var showPakImporter by rememberSaveable { mutableStateOf(false) }
+    var previewTempPakPath by remember { mutableStateOf("") }
+    var snapshotTick by remember { mutableIntStateOf(0) }
 
     // Interactive Preview state
     var previewTimelineFrame by rememberSaveable { mutableIntStateOf(14) }
@@ -317,20 +322,29 @@ fun CreationStudioScreen(
     val bodyFighter = StudioCatalog.fighterById(charSpec.bodyFighterId)
     val hairFighterId = if (charSpec.hairFighterId.isNotBlank()) StudioCatalog.fighterById(charSpec.hairFighterId).bt3Id else -1
     val stageBase = StudioCatalog.stageBaseById(stageSpec.baseStageId)
+    val effectiveCustomBodyPak = remember(previewTempPakPath, charSpec.id, charSpec.importedBodyPak, vm.game, refreshTick) {
+        when {
+            previewTempPakPath.isNotBlank() && File(previewTempPakPath).isFile -> previewTempPakPath
+            charSpec.importedBodyPak.isNotBlank() && charSpec.id.isNotBlank() ->
+                File(storage.paths.mods, "${charSpec.id}/${charSpec.importedBodyPak}").takeIf { it.isFile }?.absolutePath.orEmpty()
+            else -> ""
+        }
+    }
 
     // Keep the 3D subject centered in the unobstructed showroom area (left 64% on RP5, top 54% on RG Cube)
-    val viewportOffX = if (!hideHud && splitView) -0.36f else 0.0f
-    val viewportOffY = if (!hideHud && !splitView && compactDrawerOpen) 0.24f else if (splitView && !hideHud) -0.05f else 0.0f
+    val viewportOffX = if (showPakImporter && splitView) -0.46f else if (!hideHud && splitView) -0.36f else 0.0f
+    val viewportOffY = if (showPakImporter && !splitView) 0.30f else if (!hideHud && !splitView && compactDrawerOpen) 0.24f else if (splitView && !hideHud) -0.05f else 0.0f
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. FULL-SCREEN INFINITE CYCLORAMA 3D SHOWROOM (100% of screen behind floating Studio UI)
         FullScreenStudio3DShowroom(
-            isStageMode = isStageMode,
+            isStageMode = isStageMode && !showPakImporter,
             gameDataDir = storage.paths.gameData.absolutePath,
             gameId = vm.game.id,
             bodyId = bodyFighter.bt3Id,
             hairId = hairFighterId,
             damaged = charSpec.battleDamaged,
+            customBodyPak = effectiveCustomBodyPak,
             hairColorHex = charSpec.hairColorHex,
             outfitColorHex = charSpec.outfitColorHex,
             accentColorHex = charSpec.accentColorHex,
@@ -346,6 +360,20 @@ fun CreationStudioScreen(
             arenaBoundsPct = stageSpec.arenaBoundsPct,
             viewportOffsetX = viewportOffX,
             viewportOffsetY = viewportOffY,
+            snapshotRequestTick = snapshotTick,
+            onSnapshotCaptured = { bmp ->
+                if (bmp != null) {
+                    scope.launch {
+                        runCatching {
+                            val saved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
+                            bmp.recycle()
+                            charSpec = saved
+                            refreshTick++
+                            ctx.getString(R.string.studio_capture_3d_portrait_ok)
+                        }.onSuccess { notice = it }.onFailure { notice = it.message }
+                    }
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -550,7 +578,11 @@ fun CreationStudioScreen(
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(top = 66.dp, start = 14.dp, end = if (splitView && !hideHud) 370.dp else 14.dp),
+                    .padding(
+                        top = if (splitView) 66.dp else 104.dp,
+                        start = 14.dp,
+                        end = if (splitView && !hideHud) 370.dp else 14.dp,
+                    ),
             ) {
                 Text(
                     text = msg,
@@ -711,6 +743,8 @@ fun CreationStudioScreen(
                                     notice = "Mapa Addon removido."
                                 },
                                 onPickPortrait = { pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*")) },
+                                onCapture3DPortrait = { snapshotTick++ },
+                                onOpenPakImporter = { showPakImporter = true },
                                 onPickVoice = { slot ->
                                     voicePickSlot = slot
                                     pickVoiceAudio.launch(arrayOf("audio/wav", "audio/ogg", "audio/*"))
@@ -815,6 +849,8 @@ fun CreationStudioScreen(
                                         notice = "Mapa Addon removido."
                                     },
                                     onPickPortrait = { pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*")) },
+                                    onCapture3DPortrait = { snapshotTick++ },
+                                    onOpenPakImporter = { showPakImporter = true },
                                     onPickVoice = { slot ->
                                         voicePickSlot = slot
                                         pickVoiceAudio.launch(arrayOf("audio/wav", "audio/ogg", "audio/*"))
@@ -845,7 +881,35 @@ fun CreationStudioScreen(
             }
         }
 
-        // 5. FIRST-ENTRY / TARGET GAME PICKER CARD (BT3 | BT4 | BTBR — never BT2)
+        // 5. NATIVE 1-CLICK MODDED PAK / ISO / CHD / AFS IMPORTER PANEL
+        if (showPakImporter) {
+            ModPakImporterPanel(
+                game = vm.game,
+                storage = storage,
+                splitView = splitView,
+                onPreviewPakPath = { path, msg ->
+                    isStageMode = false
+                    previewTempPakPath = path
+                    notice = msg
+                },
+                onImported = { imported, msg ->
+                    previewTempPakPath = ""
+                    showPakImporter = false
+                    isStageMode = false
+                    activeTab = 0
+                    imported.lastOrNull()?.let { charSpec = it }
+                    refreshTick++
+                    notice = msg
+                },
+                onClose = {
+                    previewTempPakPath = ""
+                    ModPakImporter.clearStagingCache(ctx, storage.paths)
+                    showPakImporter = false
+                },
+            )
+        }
+
+        // 6. FIRST-ENTRY / TARGET GAME PICKER CARD (BT3 | BT4 | BTBR — never BT2)
         if (showTargetPickerCard && onSelectTargetGame != null) {
             StudioTargetGamePickerOverlay(
                 activeGame = vm.game,
@@ -970,6 +1034,8 @@ private fun StudioTabContent(
     onNewStage: () -> Unit,
     onDeleteStage: (String) -> Unit,
     onPickPortrait: () -> Unit,
+    onCapture3DPortrait: () -> Unit,
+    onOpenPakImporter: () -> Unit,
     onPickVoice: (String) -> Unit,
     onPickStagePak: () -> Unit,
     onExportChar: () -> Unit,
@@ -1000,6 +1066,8 @@ private fun StudioTabContent(
                 onNewStage = onNewStage,
                 onDeleteStage = onDeleteStage,
                 onPickPortrait = onPickPortrait,
+                onCapture3DPortrait = onCapture3DPortrait,
+                onOpenPakImporter = onOpenPakImporter,
                 onPickVoice = onPickVoice,
                 onPickStagePak = onPickStagePak,
                 onExportChar = onExportChar,
@@ -1030,6 +1098,8 @@ private fun StudioTabContentInline(
     onNewStage: () -> Unit,
     onDeleteStage: (String) -> Unit,
     onPickPortrait: () -> Unit,
+    onCapture3DPortrait: () -> Unit,
+    onOpenPakImporter: () -> Unit,
     onPickVoice: (String) -> Unit,
     onPickStagePak: () -> Unit,
     onExportChar: () -> Unit,
@@ -1045,6 +1115,43 @@ private fun StudioTabContentInline(
                 // === TAB 0: PERSONAGENS (ADDON + IDENTIDADE + VISUAL) ===
                 SectionCard("Seus Personagens Addon ($gameName)", Icons.Rounded.Person, accent = Dbz.SaiyanGold) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onOpenPakImporter,
+                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.SaiyanGold, contentColor = Color.Black),
+                            modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.studio_import_pak_btn), fontWeight = FontWeight.Black, maxLines = 1)
+                        }
+                        if (charSpec.importedBodyPak.isNotBlank()) {
+                            Surface(
+                                color = Dbz.ShenronGreen.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Dbz.ShenronGreen.copy(alpha = 0.6f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.studio_import_active_badge, charSpec.importedBodyPak),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Dbz.ShenronGreen,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onCharChange(charSpec.copy(importedBodyPak = "")) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(stringResource(R.string.studio_import_clear_body), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
                         OutlinedButton(onClick = onNewChar, modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp))) {
                             Text("+ Novo Personagem Addon")
                         }
@@ -1092,16 +1199,28 @@ private fun StudioTabContentInline(
                             )
                         }
                     }
-                    OutlinedButton(
-                        onClick = onPickPortrait,
-                        modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(12.dp)),
-                    ) {
-                        Icon(Icons.Rounded.Image, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (charSpec.portraitPath.isNotBlank()) "Trocar Retrato PNG/JPG (Alpha Preservado ✓)"
-                            else "Importar Retrato PNG/JPG (Seleção + HUD)",
-                        )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onPickPortrait,
+                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(12.dp)),
+                        ) {
+                            Icon(Icons.Rounded.Image, null, Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                if (charSpec.portraitPath.isNotBlank()) "PNG/JPG ✓"
+                                else "Retrato PNG/JPG",
+                                maxLines = 1,
+                            )
+                        }
+                        Button(
+                            onClick = onCapture3DPortrait,
+                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.KiBlue, contentColor = Color.Black),
+                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(12.dp)),
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.studio_capture_3d_portrait), fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("Trocar Cabelo 3D (Atualiza no Preview e no Jogo)", style = MaterialTheme.typography.titleSmall)
@@ -1629,6 +1748,15 @@ private fun StudioTabContentInline(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onOpenPakImporter,
+                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.SaiyanGold, contentColor = Color.Black),
+                            modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(12.dp)),
+                        ) {
+                            Icon(Icons.Rounded.Download, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.studio_import_pak_btn), fontWeight = FontWeight.Black)
+                        }
                         Button(onClick = onExportChar, modifier = Modifier.gamepadFocusRing(RoundedCornerShape(12.dp))) {
                             Icon(Icons.Rounded.Upload, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))

@@ -56,6 +56,7 @@ data class StudioCharacterSpec(
     val name: String = "Guerreiro Custom",
     val baseFighterId: String = "goku_mid",
     val bodyFighterId: String = "goku_mid",
+    val importedBodyPak: String = "",      // "" = disc fighter body, else "imported_body.pak" inside Addon folder
     val hairFighterId: String = "",        // "" = original hair of bodyFighterId
     val hairColorHex: String = "",         // "" = original hair color, else #RRGGBB live texture paint
     val outfitColorHex: String = "",       // "" = original gi/armor color, else #RRGGBB live texture paint
@@ -117,6 +118,7 @@ data class StudioCharacterSpec(
         put("name", name)
         put("baseFighterId", baseFighterId)
         put("bodyFighterId", bodyFighterId)
+        put("importedBodyPak", importedBodyPak)
         put("hairFighterId", hairFighterId)
         put("hairColorHex", hairColorHex)
         put("outfitColorHex", outfitColorHex)
@@ -207,6 +209,7 @@ data class StudioCharacterSpec(
                 name = o.optString("name", "Guerreiro Custom"),
                 baseFighterId = o.optString("baseFighterId", "goku_mid"),
                 bodyFighterId = o.optString("bodyFighterId", o.optString("baseFighterId", "goku_mid")),
+                importedBodyPak = o.optString("importedBodyPak", ""),
                 hairFighterId = o.optString("hairFighterId", ""),
                 hairColorHex = o.optString("hairColorHex", ""),
                 outfitColorHex = o.optString("outfitColorHex", ""),

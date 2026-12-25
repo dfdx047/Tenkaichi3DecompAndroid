@@ -761,9 +761,12 @@ static void append_char_pak_meshes(const std::vector<uint8_t> &pak, bool onlyHai
 }
 
 static bool parse_character_scene(const std::string &gameDataDir, const std::string &gameId,
-                                  int bodyId, int hairId, bool damaged, ParsedScene &scene) {
+                                  int bodyId, int hairId, bool damaged,
+                                  const std::string &customBodyPak, ParsedScene &scene) {
     std::vector<uint8_t> bodyPak;
-    if (!load_char_pak(gameDataDir, gameId, bodyId, damaged, bodyPak)) {
+    if (!customBodyPak.empty() && read_whole_file(customBodyPak, bodyPak)) {
+        LOGI("Loaded custom imported character PAK: %s (%zu bytes)", customBodyPak.c_str(), bodyPak.size());
+    } else if (!load_char_pak(gameDataDir, gameId, bodyId, damaged, bodyPak)) {
         LOGW("Failed to load char pak bodyId=%d game=%s dir=%s", bodyId, gameId.c_str(), gameDataDir.c_str());
         return false;
     }
@@ -1000,7 +1003,7 @@ struct PreviewState {
     bool needReloadModel = false;
     bool needRecolor = false;
     bool isStageMode = false;
-    std::string gameDataDir, gameId, customStagePak;
+    std::string gameDataDir, gameId, customStagePak, customBodyPak;
     int bodyId = 1, hairId = -1, stageId = 0;
     bool damaged = false;
     uint32_t hairRgb = 0, outfitRgb = 0, accentRgb = 0;
@@ -1491,7 +1494,7 @@ static void render_frame(PreviewState &st) {
         if (st.isStageMode) {
             parse_stage_scene(st.gameDataDir, st.gameId, st.stageId, st.customStagePak, st.scene);
         } else {
-            parse_character_scene(st.gameDataDir, st.gameId, st.bodyId, st.hairId, st.damaged, st.scene);
+            parse_character_scene(st.gameDataDir, st.gameId, st.bodyId, st.hairId, st.damaged, st.customBodyPak, st.scene);
         }
         upload_scene_gl(st);
     } else if (st.needRecolor) {
@@ -1719,26 +1722,29 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeOnDrawFrame(
 JNIEXPORT void JNICALL
 Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacter(
     JNIEnv *env, jclass, jstring jGameData, jstring jGameId,
-    jint bodyId, jint hairId, jboolean damaged,
+    jint bodyId, jint hairId, jboolean damaged, jstring jCustomBodyPak,
     jint hairRgb, jint outfitRgb, jint accentRgb,
     jint auraRgb, jfloat auraIntensity, jfloat bodyScale, jint poseIdx
 ) {
     const char *gd = jGameData ? env->GetStringUTFChars(jGameData, nullptr) : "";
     const char *gi = jGameId ? env->GetStringUTFChars(jGameId, nullptr) : "bt3";
-    std::string sGd(gd), sGi(gi);
+    const char *cb = jCustomBodyPak ? env->GetStringUTFChars(jCustomBodyPak, nullptr) : "";
+    std::string sGd(gd), sGi(gi), sCb(cb);
     if (jGameData) env->ReleaseStringUTFChars(jGameData, gd);
     if (jGameId) env->ReleaseStringUTFChars(jGameId, gi);
+    if (jCustomBodyPak) env->ReleaseStringUTFChars(jCustomBodyPak, cb);
 
     std::lock_guard<std::mutex> lk(gPrev.mtx);
     bool geomChanged = gPrev.isStageMode || gPrev.gameDataDir != sGd || gPrev.gameId != sGi ||
                        gPrev.bodyId != (int)bodyId || gPrev.hairId != (int)hairId ||
-                       gPrev.damaged != (damaged == JNI_TRUE);
+                       gPrev.damaged != (damaged == JNI_TRUE) || gPrev.customBodyPak != sCb;
     bool colChanged = gPrev.hairRgb != (uint32_t)hairRgb ||
                       gPrev.outfitRgb != (uint32_t)outfitRgb ||
                       gPrev.accentRgb != (uint32_t)accentRgb;
     gPrev.isStageMode = false;
     gPrev.gameDataDir = sGd;
     gPrev.gameId = sGi;
+    gPrev.customBodyPak = sCb;
     gPrev.bodyId = (int)bodyId;
     gPrev.hairId = (int)hairId;
     gPrev.damaged = (damaged == JNI_TRUE);
