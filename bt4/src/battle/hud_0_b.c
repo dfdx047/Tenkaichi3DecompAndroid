@@ -282,8 +282,11 @@ u16 *BtlMenu_GetItemText(s32 n) {
             if (*s == 0xFEFF) {
                 *d++ = 0xFEFF;
             }
-            for (i = 0; to[i] != 0; i++) {
-                d[i] = (u8)to[i];
+            {
+                const char *lbl = gPortTboSpar ? to : (gPortModTest == 3 ? "Voltar ao Estudio" : to);
+                for (i = 0; lbl[i] != 0; i++) {
+                    d[i] = (u8)lbl[i];
+                }
             }
             d[i] = 0;
             return line;

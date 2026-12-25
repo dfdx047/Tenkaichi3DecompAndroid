@@ -71,6 +71,50 @@ s32 Progress_Main(s32 arg) {
     }
     flags = BattleResult_GetFlags();
     reason = BattleResult_GetReason();
+#ifdef PORT
+    {
+        extern s32 gPortModTest;
+        extern s32 Port_StudioActive(void);
+        extern s32 Port_StudioCharPacked(void);
+        extern s32 Port_StudioStageId(void);
+        extern s32 Port_StudioDummyMode(void);
+        extern void Port_StudioExit(void);
+        extern void Battle_ClearWork(void);
+        extern void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 announcer, s32 stage, s32 unk10);
+        extern void BattleSetup_SetSide(s32 sideNo, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6, void *a7);
+        extern void BattleSetup_SetMember(s32 sideNo, s32 idx, s32 chara, s32 costume, s32 variant, s32 cpuLevel, f32 health, void *items);
+        extern void BattleSetup_Finish(void);
+        extern void Port_TouchDebounce(s32 on);
+
+        if (gPortModTest == 3 && (flags & 8)) {
+            gPortModTest = 0;
+            Port_StudioExit();
+        }
+        if (!(flags & 8) && Port_StudioActive()) {
+            static u8 studioNoItems[0x10];
+            s32 packed = Port_StudioCharPacked();
+            s32 chara = packed & 0xFFFF;
+            s32 costume = (packed >> 16) & 0xFFFF;
+            s32 stageId = Port_StudioStageId();
+            s32 dummyMode = Port_StudioDummyMode();
+            s32 foeChara = (chara == 1) ? 0x16 : 1; /* Vegeta Scouter vs Goku, or Goku Mid as sparring partner */
+            s32 side1Ctrl = (dummyMode == 2) ? 1 : 2; /* 2=Training Dummy, 1=Active CPU */
+            s32 foeCpuLv = (dummyMode == 2) ? 2 : -1;
+
+            gPortModTest = 3;
+            Battle_ClearWork();
+            BattleSetup_SetRule(0, 6, 8, 0, 1, stageId, 0);
+            BattleSetup_SetSide(0, 0, 0, 1, 1, 1, 0, NULL);
+            BattleSetup_SetSide(1, side1Ctrl, 1, 1, 1, 1, 0, NULL);
+            BattleSetup_SetMember(0, 0, chara, costume, 0, -1, 100.0f, studioNoItems);
+            BattleSetup_SetMember(1, 0, foeChara, 0, 0, foeCpuLv, 100.0f, studioNoItems);
+            BattleSetup_Finish();
+            Port_TouchDebounce(0);
+            Pad_SetRepeat(0x14, 1);
+            return 0;
+        }
+    }
+#endif
     if (flags & 8) {
         if (reason & 8) {
             gProgress->flags &= ~MPROG_FLAG10;

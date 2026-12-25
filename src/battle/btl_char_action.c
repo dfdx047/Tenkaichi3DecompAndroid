@@ -874,6 +874,15 @@ void BtlAct_UpdateGauges(BtlActChr *chr) {
             }
             if (Battle_GetMode() == 5 || Battle_GetMode() == 6) {
                 BtlMember_AddKi(chr, 1000);
+#ifdef PORT
+                {
+                    extern s32 gPortModTest;
+                    extern s32 Port_StudioInfKi(void);
+                    if (gPortModTest == 3 && chr->player == 0 && Port_StudioInfKi()) {
+                        BtlMember_AddKi(chr, 20000);
+                    }
+                }
+#endif
             }
             if (tick) {
                 if (BtlMember_HasAbility(chr, 0x78)) {

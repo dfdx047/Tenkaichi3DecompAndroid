@@ -310,11 +310,19 @@ open class GameActivity : SDLActivity() {
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
             orientation = es.get(EngineSettings.ORIENTATION, 0)
             sustained = es.get(EngineSettings.SUSTAINED, 0) != 0
-            // One-shot Creation Studio "Testar no Jogo" launch request (char/stage/dummy/infinite Ki)
+            // Always clear stale Creation Studio test env vars before checking one-shot launch request
+            runCatching {
+                android.system.Os.unsetenv("BT3_STUDIO_ACTIVE")
+                android.system.Os.unsetenv("BT3_STUDIO_CHAR")
+                android.system.Os.unsetenv("BT3_STUDIO_STAGE")
+                android.system.Os.unsetenv("BT3_STUDIO_DUMMY")
+                android.system.Os.unsetenv("BT3_STUDIO_INF_KI")
+            }
             val testReq = File(paths.root, "studio_test_request.txt")
             if (testReq.isFile) {
                 val kv = com.dfdx047.dragonrage.data.AddonManager.readKeyValues(testReq)
                 if (kv["active"] == "1") {
+                    android.system.Os.setenv("BT3_STUDIO_ACTIVE", "1", true)
                     kv["char_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_CHAR", it, true) }
                     kv["stage_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_STAGE", it, true) }
                     kv["dummy_mode"]?.let { android.system.Os.setenv("BT3_STUDIO_DUMMY", it, true) }
