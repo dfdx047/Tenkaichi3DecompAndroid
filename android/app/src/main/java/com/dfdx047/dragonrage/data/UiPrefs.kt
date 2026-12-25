@@ -35,6 +35,8 @@ data class UiState(
     val sfxVolume: Int = 55,
     val welcomeAnim: WelcomeAnimMode = WelcomeAnimMode.DEFAULT_WITH_RARE,
     val onboardingDone: Boolean = false,
+    val studioGuideSeenV1: Boolean = false,
+    val studioTargetChosen: Boolean = false,
 )
 
 /** The launcher's own look, audio, and controller navigation settings, kept apart from engine settings. */
@@ -113,6 +115,8 @@ class UiPrefs private constructor(context: Context) {
         sfxVolume = prefs.getInt("sfx_volume", 55).coerceIn(0, 100),
         welcomeAnim = readEnum("welcome_anim", WelcomeAnimMode.DEFAULT_WITH_RARE) { WelcomeAnimMode.valueOf(it) },
         onboardingDone = prefs.getBoolean("onboarding_done", false),
+        studioGuideSeenV1 = prefs.getBoolean("studio_guide_seen_v1", false),
+        studioTargetChosen = prefs.getBoolean("studio_target_chosen", false),
     )
 
     private fun update(edit: android.content.SharedPreferences.Editor.() -> Unit, next: UiState.() -> UiState) {
@@ -141,6 +145,26 @@ class UiPrefs private constructor(context: Context) {
     fun setSfxVolume(vol: Int) = update({ putInt("sfx_volume", vol.coerceIn(0, 100)) }) { copy(sfxVolume = vol.coerceIn(0, 100)) }
     fun setWelcomeAnim(mode: WelcomeAnimMode) = update({ putString("welcome_anim", mode.name) }) { copy(welcomeAnim = mode) }
     fun setOnboardingDone(done: Boolean) = update({ putBoolean("onboarding_done", done) }) { copy(onboardingDone = done) }
+    fun setStudioGuideSeenV1(seen: Boolean) = update({ putBoolean("studio_guide_seen_v1", seen) }) { copy(studioGuideSeenV1 = seen) }
+    fun setStudioTargetChosen(chosen: Boolean) = update({ putBoolean("studio_target_chosen", chosen) }) { copy(studioTargetChosen = chosen) }
+
+    /** Dedicated Studio target game (BT3, BT4, or BTBR; never BT2). */
+    val studioGame: Game
+        get() {
+            val saved = Game.of(prefs.getString("studio_game", null))
+            return if (saved == Game.BT2) {
+                val fallback = game
+                if (fallback == Game.BT2) Game.BT3 else fallback
+            } else {
+                saved
+            }
+        }
+
+    fun setStudioGame(g: Game) {
+        val safe = if (g == Game.BT2) Game.BT3 else g
+        prefs.edit().putString("studio_game", safe.id).putBoolean("studio_target_chosen", true).apply()
+        _state.value = _state.value.copy(studioTargetChosen = true)
+    }
 
     /** The game chosen last on the welcome screen (Game.id). */
     val game: Game get() = Game.of(prefs.getString("game", null))

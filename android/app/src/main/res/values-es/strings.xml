@@ -631,4 +631,26 @@
     <string name="help_drs">Reduce automáticamente la resolución interna hasta 75% en efectos pesados para mantener 60 FPS en GPUs de gama baja/media y la restaura al estabilizarse.</string>
     <string name="spu_fast_title">SPU2 Ligero (Low-End)</string>
     <string name="spu_fast_desc">Interpolación más ligera en efectos de sonido para ahorrar CPU en gama baja (mantiene intactas las voces).</string>
+
+    <!-- Etapa 1 & 2: Acceso Directo al Estudio y Selector de Juego Destino -->
+    <string name="welcome_hub_games_studio">Juegos • Studio ▸</string>
+    <string name="welcome_hub_studio_short">Studio ▸</string>
+    <string name="welcome_hint_studio">Estudio</string>
+    <string name="studio_back_games">Juegos</string>
+    <string name="studio_mode_character">Personaje</string>
+    <string name="studio_mode_map">Mapa</string>
+    <string name="studio_test_in_game">Probar en el Juego</string>
+    <string name="studio_test_short">Probar</string>
+    <string name="studio_hide_hud">Ocultar HUD</string>
+    <string name="studio_show_hud">Mostrar Menús</string>
+    <string name="studio_save">Guardar</string>
+    <string name="studio_guide_replay">Guía del Estudio</string>
+    <string name="studio_target_pick_title">¿Para qué juego quieres crear o importar?</string>
+    <string name="studio_target_pick_subtitle">Cada juego mantiene su propia ISO/CHD, vista 3D, catálogo, Addons y Probar en el Juego sin conflictos. (BT2 queda aparte por ser recompilación.)</string>
+    <string name="studio_target_iso_ready">ISO/CHD lista</string>
+    <string name="studio_target_iso_missing">ISO sin configurar</string>
+    <string name="studio_target_iso_missing_hint">Importa la ISO/CHD de %1$s en la página principal de ese juego para activar la vista 3D y Probar en el Juego.</string>
+    <string name="studio_target_open_game_setup">Configurar ISO de %1$s</string>
+    <string name="studio_target_continue_anyway">Continuar en el Estudio</string>
+    <string name="studio_target_switched">Juego destino cambiado a %1$s (entorno aislado).</string>
 </resources>

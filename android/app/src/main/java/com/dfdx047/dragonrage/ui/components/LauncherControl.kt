@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 enum class LauncherAction {
     PREV_TAB, NEXT_TAB, BACK, QUICK_PLAY, SWITCH_GAME,
     WELCOME_PREV, WELCOME_NEXT, WELCOME_CONFIRM,
+    OPEN_STUDIO_HUB,
 }
 
 @Stable

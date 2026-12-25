@@ -29,7 +29,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -139,6 +143,7 @@ class MainActivity : ComponentActivity() {
     private val launcherController = LauncherController()
 
     @Volatile private var onWelcomeScreen = true
+    @Volatile private var onStudioHub = false
 
     // Analog stick & HAT D-Pad repeat engine for seamless full-launcher controller navigation
     private val repeatHandler = Handler(Looper.getMainLooper())
@@ -164,24 +169,92 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            // Welcome screen first (which game), then that game's pages with its own view model, folder, theme and music
+            // Welcome Hub: Page 0 = 4 Games covers, Page 1 = DragonRage Studio 3D full-screen (Swipe or L1/R1)
             var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+            var studioGameId by rememberSaveable { mutableStateOf(uiPrefs.studioGame.id) }
             val ui by uiPrefs.state.collectAsStateWithLifecycle()
             val game = chosen?.let { Game.of(it) }
-            onWelcomeScreen = game == null
+            val hubPager = rememberPagerState(initialPage = 0, pageCount = { 2 })
+            val hubScope = rememberCoroutineScope()
+            onWelcomeScreen = game == null && hubPager.currentPage == 0
+            onStudioHub = game == null && hubPager.currentPage == 1
 
             LaunchedEffect(ui) { launcherAudio.applyPrefs(ui) }
-            LaunchedEffect(game) { launcherAudio.setTrack(LauncherAudio.Track.forGame(game)) }
+            LaunchedEffect(game, onStudioHub, studioGameId) {
+                val trackGame = game ?: if (onStudioHub) Game.of(studioGameId) else null
+                launcherAudio.setTrack(LauncherAudio.Track.forGame(trackGame))
+            }
+
+            // Physical gamepad L1/R1 on Page 1 (Studio Hub) routes to CreationStudio's subTabHandler; SELECT returns to Page 0
+            LaunchedEffect(launcherController, onStudioHub) {
+                if (!onStudioHub) return@LaunchedEffect
+                launcherController.actions.collect { act ->
+                    when (act) {
+                        LauncherAction.PREV_TAB -> launcherController.subTabHandler?.invoke(-1)
+                        LauncherAction.NEXT_TAB -> launcherController.subTabHandler?.invoke(+1)
+                        LauncherAction.SWITCH_GAME -> {
+                            launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                            hubScope.launch { hubPager.animateScrollToPage(0) }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            val studioTargetGame = Game.of(studioGameId).let { if (it == Game.BT2) Game.BT3 else it }
 
             CompositionLocalProvider(
                 LocalLauncherController provides launcherController,
                 LocalLauncherUi provides ui,
             ) {
-                DragonRageTheme(mode = ui.theme, dynamicColor = ui.dynamicColor, game = game ?: Game.BT3) {
+                DragonRageTheme(mode = ui.theme, dynamicColor = ui.dynamicColor, game = game ?: studioTargetGame) {
                     if (game == null) {
-                        WelcomeScreen(last = uiPrefs.game) { g ->
-                            uiPrefs.setGame(g)
-                            chosen = g.id
+                        HorizontalPager(
+                            state = hubPager,
+                            // Swipe left on Page 0 glides into Studio; disabled on Page 1 so 3D 360° touch orbit never conflicts!
+                            userScrollEnabled = hubPager.currentPage == 0,
+                            beyondViewportPageCount = 0,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            if (page == 0) {
+                                WelcomeScreen(
+                                    last = uiPrefs.game,
+                                    onOpenStudio = {
+                                        hubScope.launch { hubPager.animateScrollToPage(1) }
+                                    },
+                                ) { g ->
+                                    uiPrefs.setGame(g)
+                                    chosen = g.id
+                                }
+                            } else {
+                                val studioVm = remember(studioTargetGame) {
+                                    ViewModelProvider(
+                                        this@MainActivity,
+                                        AppViewModel.factory(application, studioTargetGame),
+                                    )["game-${studioTargetGame.id}", AppViewModel::class.java]
+                                }
+                                BackHandler(enabled = hubPager.currentPage == 1) {
+                                    launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                                    hubScope.launch { hubPager.animateScrollToPage(0) }
+                                }
+                                CreationStudioScreen(
+                                    vm = studioVm,
+                                    onBack = {
+                                        launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                                        hubScope.launch { hubPager.animateScrollToPage(0) }
+                                    },
+                                    onSelectTargetGame = { target ->
+                                        uiPrefs.setStudioGame(target)
+                                        studioGameId = target.id
+                                    },
+                                    onOpenGameSetup = { target ->
+                                        uiPrefs.setGame(target)
+                                        uiPrefs.setStudioGame(target)
+                                        studioGameId = target.id
+                                        chosen = target.id
+                                    },
+                                )
+                            }
                         }
                     } else if (game == Game.BT2) {
                         // BT2 has no AppViewModel: its pages, view model and files (bt2/) are apart from BT3's and BT4's
@@ -335,16 +408,22 @@ class MainActivity : ComponentActivity() {
         val isBack = (code == KeyEvent.KEYCODE_BUTTON_B && !nintendo) ||
             (code == KeyEvent.KEYCODE_BUTTON_A && nintendo)
 
-        // 1. Welcome screen navigation (D-Pad / Stick / L1-R1 / Confirm / Start)
+        // 1. Welcome screen navigation (D-Pad / Stick = choose game; L1/R1 = direct to DragonRage Studio; A/Start = enter)
         if (onWelcomeScreen && (fromGamepad || code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when {
-                    code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_BUTTON_L1 -> {
+                    code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_UP -> {
                         launcherController.emit(LauncherAction.WELCOME_PREV)
                         return true
                     }
-                    code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_BUTTON_R1 -> {
+                    code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN -> {
                         launcherController.emit(LauncherAction.WELCOME_NEXT)
+                        return true
+                    }
+                    code == KeyEvent.KEYCODE_BUTTON_R1 || code == KeyEvent.KEYCODE_BUTTON_L1 -> {
+                        if (event.repeatCount == 0) {
+                            launcherController.emit(LauncherAction.OPEN_STUDIO_HUB)
+                        }
                         return true
                     }
                     isConfirm || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER -> {
@@ -488,7 +567,19 @@ private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
         composable(Dest.CONTROLS.route) { ControlsScreen(vm) }
         composable(Dest.DRIVERS.route) { DriversScreen(vm) }
         composable(Dest.MORE.route) { MoreScreen(pages) { nav.navigate(it.route) { launchSingleTop = true } } }
-        composable(Dest.STUDIO.route) { CreationStudioScreen(vm, onBack = { nav.popBackStack() }) }
+        composable(Dest.STUDIO.route) {
+            val ctx = LocalContext.current
+            CreationStudioScreen(
+                vm = vm,
+                onBack = { nav.popBackStack() },
+                onSelectTargetGame = { target ->
+                    if (target != vm.game) {
+                        UiPrefs.get(ctx).setStudioGame(target)
+                        onSwitchGame()
+                    }
+                },
+            )
+        }
         composable(Dest.TEXTURES.route) { TexturesScreen(vm) }
         composable(Dest.MODS.route) { ModsScreen(vm, onOpenStudio = { nav.navigate(Dest.STUDIO.route) { launchSingleTop = true } }) }
         composable(Dest.ACHIEVEMENTS.route) { AchievementsScreen(vm.game) }

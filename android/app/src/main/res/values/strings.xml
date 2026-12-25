@@ -632,4 +632,26 @@
     <string name="help_drs">Automatically scales internal resolution down to 75% during heavy effects to hold 60 FPS on mid/low GPUs, then restores full resolution when frame time drops.</string>
     <string name="spu_fast_title">SPU2 Low-End Interpolation</string>
     <string name="spu_fast_desc">Lighter sound-effect mixing for entry-level CPUs (keeps voice quality and anti-clipping intact).</string>
+
+    <!-- Etapa 1 & 2: Direct Studio Hub Access & Isolated Target Game Selector -->
+    <string name="welcome_hub_games_studio">Games • Studio ▸</string>
+    <string name="welcome_hub_studio_short">Studio ▸</string>
+    <string name="welcome_hint_studio">Studio</string>
+    <string name="studio_back_games">Games</string>
+    <string name="studio_mode_character">Character</string>
+    <string name="studio_mode_map">Map</string>
+    <string name="studio_test_in_game">Test in Game</string>
+    <string name="studio_test_short">Test</string>
+    <string name="studio_hide_hud">Hide Menus</string>
+    <string name="studio_show_hud">Show Menus</string>
+    <string name="studio_save">Save</string>
+    <string name="studio_guide_replay">Studio Guide</string>
+    <string name="studio_target_pick_title">Which game do you want to create or import for?</string>
+    <string name="studio_target_pick_subtitle">Each game keeps its own isolated 3D preview, catalog, Addons, and Test in Game engine with zero conflicts. (BT2 is a recompilation and stays separate.)</string>
+    <string name="studio_target_iso_ready">ISO/CHD ready</string>
+    <string name="studio_target_iso_missing">ISO not configured yet</string>
+    <string name="studio_target_iso_missing_hint">Import the %1$s ISO/CHD on that game\'s Home page to enable 3D preview and Test in Game.</string>
+    <string name="studio_target_open_game_setup">Configure %1$s ISO</string>
+    <string name="studio_target_continue_anyway">Continue in Studio</string>
+    <string name="studio_target_switched">Target game switched to %1$s (isolated workspace).</string>
 </resources>

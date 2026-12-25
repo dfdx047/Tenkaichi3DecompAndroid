@@ -631,4 +631,26 @@
     <string name="help_drs">Ajusta automaticamente a resolução interna até 75% em explosões pesadas para segurar 60 FPS em GPUs de entrada/médias, retornando ao normal quando alivia.</string>
     <string name="spu_fast_title">SPU2 Leve (Low-End)</string>
     <string name="spu_fast_desc">Interpolação mais leve nos efeitos sonoros para poupar CPU em celulares modestos (preserva a dublagem limpa).</string>
+
+    <!-- Etapa 1 & 2: Acesso Direto ao Estúdio na Home e Seletor de Jogo-Alvo -->
+    <string name="welcome_hub_games_studio">Jogos • Studio ▸</string>
+    <string name="welcome_hub_studio_short">Studio ▸</string>
+    <string name="welcome_hint_studio">Estúdio</string>
+    <string name="studio_back_games">Jogos</string>
+    <string name="studio_mode_character">Personagem</string>
+    <string name="studio_mode_map">Mapa</string>
+    <string name="studio_test_in_game">Testar no Jogo</string>
+    <string name="studio_test_short">Testar</string>
+    <string name="studio_hide_hud">Ocultar HUD</string>
+    <string name="studio_show_hud">Mostrar Menus</string>
+    <string name="studio_save">Salvar</string>
+    <string name="studio_guide_replay">Guia do Estúdio</string>
+    <string name="studio_target_pick_title">Para qual jogo você quer criar ou importar?</string>
+    <string name="studio_target_pick_subtitle">Cada jogo usa sua própria ISO/CHD, Preview 3D, catálogo, pasta de Addons e Testar no Jogo sem nenhum conflito. (BT2 fica separado por ser recompilação.)</string>
+    <string name="studio_target_iso_ready">ISO/CHD pronta</string>
+    <string name="studio_target_iso_missing">ISO ainda não importada</string>
+    <string name="studio_target_iso_missing_hint">Importe a ISO/CHD do %1$s na tela inicial desse jogo para liberar o Preview 3D e o Testar no Jogo.</string>
+    <string name="studio_target_open_game_setup">Configurar ISO do %1$s</string>
+    <string name="studio_target_continue_anyway">Continuar no Estúdio</string>
+    <string name="studio_target_switched">Jogo-alvo alterado para %1$s (espaço isolado).</string>
 </resources>

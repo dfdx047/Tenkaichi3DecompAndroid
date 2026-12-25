@@ -179,7 +179,7 @@ private enum class ActiveVariant { V3_INTERACTIVE, V1_ANIME_CASCADE, V2_CARDS_TO
  * - Full physical gamepad support (D-Pad / Stick / L1-R1 / Confirm / Start) + subtle SFX & ambient BGM
  */
 @Composable
-fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
+fun WelcomeScreen(last: Game, onOpenStudio: () -> Unit = {}, onPick: (Game) -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { UiPrefs.get(ctx) }
     val audio = remember { LauncherAudio.get(ctx) }
@@ -269,6 +269,10 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
                 }
                 LauncherAction.WELCOME_CONFIRM, LauncherAction.QUICK_PLAY -> {
                     triggerPick(ENTRIES[focusedIdx])
+                }
+                LauncherAction.OPEN_STUDIO_HUB -> {
+                    audio.playSfx(LauncherAudio.Sfx.TAB)
+                    onOpenStudio()
                 }
                 else -> Unit
             }
@@ -723,6 +727,38 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
 
             Spacer(Modifier.weight(1f))
 
+            // Direct Hub Switcher Pill: Games • Studio ▸ (clickable + swipe left / L1-R1 hint)
+            Row(
+                Modifier
+                    .padding(end = 8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xD8121A30), Color(0xE62E2208)),
+                        ),
+                    )
+                    .border(1.2.dp, Dbz.SaiyanGold.copy(alpha = 0.72f), RoundedCornerShape(50))
+                    .clickable {
+                        audio.playSfx(LauncherAudio.Sfx.TAB)
+                        onOpenStudio()
+                    }
+                    .padding(horizontal = if (compactLandscape || !landscape) 10.dp else 13.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(15.dp), tint = Dbz.SaiyanGold)
+                Text(
+                    text = stringResource(
+                        if (compactLandscape || !landscape) R.string.welcome_hub_studio_short
+                        else R.string.welcome_hub_games_studio,
+                    ),
+                    color = Dbz.SaiyanGold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                )
+            }
+
             // Rare event subtle badge
             AnimatedVisibility(visible = showRareBadge, enter = fadeIn(), exit = fadeOut()) {
                 Row(
@@ -805,9 +841,9 @@ fun WelcomeScreen(last: Game, onPick: (Game) -> Unit) {
         // 3. Bottom Minimalist Controller Hint Capsule (only shown in Controller / Auto+Gamepad mode)
         GamepadHintBar(
             hints = listOf(
-                (if (landscape) "◀ ▶" else "▲ ▼") to lt("Choose", "Escolher", "Elegir"),
-                glyphs.confirm to lt("Enter", "Entrar", "Entrar"),
-                "${glyphs.l1}/${glyphs.r1}" to lt("Switch", "Alternar", "Cambiar"),
+                (if (landscape) "◀ ▶" else "▲ ▼") to stringResource(R.string.welcome_hint_choose),
+                glyphs.confirm to stringResource(R.string.welcome_hint_enter),
+                "${glyphs.l1}/${glyphs.r1}" to stringResource(R.string.welcome_hint_studio),
             ),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
