@@ -1,10 +1,11 @@
 #version 450
-// DragonRage Pre-HUD Remaster & Look Pass (gs_draw.c grade_add, native effect 6).
-// Runs strictly AFTER 3D scene/VFX and BEFORE the 2D HUD (0x70), guaranteeing 0% leak onto HUD/portraits/menus.
+// DragonRage Complete Remaster Pre-HUD Pass (Fases 2, 3 & 4 — gs_draw.c grade_add, native effect 6).
+// Runs strictly AFTER 3D scene/VFX and BEFORE 2D HUD (0x70): ZERO leak onto HUD, health bars, portraits or menus.
 // Mali-G57 hardened: zero pow(0,x), zero /0, zero normalize(0).
+// Mobile 60fps optimized: adaptive 2/3-pair SSAO, early skips, zero full-res mipmap cost.
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
-layout(set = 2, binding = 0) uniform sampler2D src;        // scene copy with mipmaps
+layout(set = 2, binding = 0) uniform sampler2D src;        // scene copy (num_levels=1)
 layout(set = 2, binding = 1) uniform sampler2D depthTex;   // GS depth / maximum
 layout(set = 2, binding = 2) uniform sampler2D balanceTex; // 1 x 1 slow scene average
 layout(set = 3, binding = 0) uniform Params {
@@ -13,8 +14,8 @@ layout(set = 3, binding = 0) uniform Params {
     vec4 o;      // x: ambient/contact shadow strength, y: radius X, z: radius Y, w: debug
     vec4 q;      // x: depth max / 65536, y: balance strength, z: energy light strength, w: light count
     vec4 L[32];  // 16 lights: (x, y, reach, depth), (r, g, b, strength)
-    vec4 r0;     // x: style (0=Orig,1=Kakarot,2=Sparking,3=Manga), y: nightRemaster, z: waterStr, w: windStr
-    vec4 r1;     // x: timeSec, y: bloomStr, z: vfxStr, w: envMask | (preset<<8)
+    vec4 r0;     // x: style (0=Orig,1=Kakarot,2=Sparking,3=Manga), y: nightRemaster, z: waterStr, w: windStr*dir
+    vec4 r1;     // x: timeSec, y: bloomStr, z: vfxStr, w: packed bitfield (env|preset|cas|tier|destruct|decay)
 } p;
 
 const vec3 kLum = vec3(0.2126, 0.7152, 0.0722);
@@ -30,6 +31,15 @@ void main() {
     float isSky = step(0.9999, here);
     float ao = 1.0;
 
+    // Unpack Remaster bitfield cleanly (19-bit exact in fp32 mantissa)
+    int wBits      = int(p.r1.w + 0.5);
+    int envInt     = wBits & 255;
+    int presetLvl  = (wBits >> 8) & 3;
+    int casOn      = (wBits >> 10) & 1;
+    int burstTier  = (wBits >> 11) & 3;
+    int destructOn = (wBits >> 13) & 1;
+    float burstDec = float((wBits >> 14) & 31) / 31.0;
+
     // 1. Ultra-Fast Contact Shadows & Selective Depth SSAO (2 pairs Leve / 3 pairs Ultra — zero 60fps regression!)
     if (p.o.x > 0.0) {
         float lum0 = dot(c0, kLum);
@@ -37,7 +47,7 @@ void main() {
             const vec2 kDisc[3] = vec2[](
                 vec2(0.32, 0.14), vec2(-0.22, 0.56), vec2(0.72, -0.46)
             );
-            int tapPairs = (p.r1.w >= 512.0) ? 3 : 2;
+            int tapPairs = (presetLvl >= 2) ? 3 : 2;
             float scale = clamp(0.05 / max(here, 0.002), 0.35, 2.2);
             float occ = 0.0;
             float contactAcc = 0.0;
@@ -66,8 +76,7 @@ void main() {
     }
 
     if (p.o.w > 3.5) {
-        vec3 b = textureLod(src, vUv, p.q.w).rgb * 0.55 + textureLod(src, vUv, p.q.w + 1.5).rgb * 0.45;
-        outColor = vec4(b, 1.0);
+        outColor = vec4(c, 1.0);
         return;
     }
     if (p.o.w > 2.5) {
@@ -85,73 +94,173 @@ void main() {
 
     vec3 avg = texture(balanceTex, vec2(0.5)).rgb;
     float avgL = dot(avg, kLum);
+    vec2 sUv = clamp(vUv * vec2(2.0, 2.2857), 0.0, 1.0);
+    vec2 texSz = max(vec2(textureSize(src, 0)), vec2(1.0));
+    vec2 gs = vUv * texSz / max(texSz.x / 1024.0, 1e-4);
 
     // 2. Dedicated Night Map Detection (auto from scene average + stage night bit; zero effect on day maps)
     float nightAuto = smoothstep(0.35, 0.16, avgL);
-    float envBits = mod(p.r1.w, 256.0);
-    float nightFlag = step(0.5, mod(envBits, 2.0));
+    float nightFlag = ((envInt & 1) != 0) ? 1.0 : 0.0;
     float nightFactor = clamp(max(nightAuto, nightFlag * 0.72), 0.0, 1.0) * p.r0.y;
 
     if (nightFactor > 0.01) {
         float lum = dot(c, kLum);
         float maxC = max(c.r, max(c.g, c.b));
-        // Playable silver-blue moonlight lift on dark geometry (fighters & arena stay crisp & readable!)
         float shadowLift = (1.0 - smoothstep(0.08, 0.34, lum)) * (1.0 - isSky);
         c += vec3(0.048, 0.068, 0.115) * shadowLift * nightFactor;
-        // Subtle cool moonlight grade on dark midtones without crushing colors
         float midMask = (1.0 - smoothstep(0.32, 0.65, lum)) * (1.0 - isSky);
         c *= mix(vec3(1.0), vec3(0.95, 0.99, 1.08), midMask * 0.45 * nightFactor);
-        // Selective emissive pop on night lights (lit windows, streetlamps, moon, lava, energy)
         float emissive = smoothstep(0.46, 0.86, maxC);
         c += c * (0.20 * emissive * nightFactor);
     }
 
-    // 3. Dynamic Ki / Beam / Aura / Explosion Lighting (up to 16 simultaneous lights; +75% dramatic pop at night)
-    if (p.q.z > 0.0 && p.q.w > 0.0) {
-        vec2 texSz = max(vec2(textureSize(src, 0)), vec2(1.0));
-        vec2 gs = vUv * texSz / max(texSz.x / 1024.0, 1e-4);
+    // 3. Dynamic Ki / Beam / Aura Lighting + Fase 4 Emissive HDR Bloom Halo + Evolved VFX & Explosions
+    float totalEnergy = 0.0;
+    vec3 emissiveHalo = vec3(0.0);
+    if (p.q.z > 0.0 && p.q.w > 0.5) {
         vec3 light = vec3(0.0);
-        float totalEnergy = 0.0;
-        int maxL = (p.r1.w >= 512.0) ? 10 : 6;
+        int maxL = (presetLvl >= 2) ? 10 : 6;
         int n = min(int(p.q.w), maxL);
         for (int i = 0; i < 10; i++) {
             if (i >= n) break;
             vec4 a = p.L[i * 2];
             vec4 col = p.L[i * 2 + 1];
             float str = clamp(col.w / 40.0, 0.25, 1.0);
-            totalEnergy += str * smoothstep(26.0, 95.0, a.z);
+            totalEnergy += str * smoothstep(24.0, 90.0, a.z);
             vec2 d = (gs - a.xy) * vec2(p.h.w, 1.0);
+            float d2 = dot(d, d);
             float reach = a.z * (2.6 + 0.55 * nightFactor) + 26.0;
-            float fall = exp(-dot(d, d) / max(reach * reach, 1.0) * 2.05);
+            float fall = exp(-d2 / max(reach * reach, 1.0) * 2.05);
             float there = 1.0 - a.w;
             float dz = abs(here - there) / max(there, 0.002);
             float near = 1.0 - smoothstep(0.08, 0.48, dz);
             light += col.rgb * fall * near * str;
+
+            // Fase 4: Surgical Emissive Energy Halo Bloom (dual-lobe tight incandescent core + soft colored halo)
+            if (p.r1.y > 0.01 && col.w > 12.0) {
+                float rCore = max(a.z * 0.95 + 10.0, 12.0);
+                float rHalo = max(a.z * 2.25 + 24.0, 26.0);
+                float coreG = exp(-d2 / (rCore * rCore) * 2.4);
+                float wideG = exp(-d2 / (rHalo * rHalo) * 1.9);
+                emissiveHalo += (col.rgb * wideG * 0.22 + (col.rgb * 0.7 + vec3(0.35)) * coreG * 0.28) * str;
+            }
         }
         float self = max(c.r, max(c.g, c.b));
         light *= 1.0 - smoothstep(0.75, 0.95, self) * 0.8;
         if (isSky > 0.5) {
-            float skyDim = clamp(totalEnergy * p.q.z * 0.24, 0.0, 0.52) * (1.0 - smoothstep(0.65, 0.92, self));
-            c *= mix(vec3(1.0), vec3(0.42, 0.54, 0.78), skyDim);
+            float skyDim = clamp(totalEnergy * p.q.z * 0.28, 0.0, 0.56) * (1.0 - smoothstep(0.65, 0.92, self));
+            c *= mix(vec3(1.0), vec3(0.40, 0.52, 0.78), skyDim);
             light = vec3(0.0);
         }
         float nightBoost = 1.0 + 0.75 * nightFactor;
         c += (c * 1.85 + 0.055) * light * (p.q.z * nightBoost);
+
+        // Apply surgical emissive halo (clamped cleanly so fighter silhouettes stay crisp during close-up beams!)
+        if (p.r1.y > 0.01) {
+            float skyMask = 1.0 - isSky * 0.45;
+            vec3 cappedHalo = min(emissiveHalo * (p.r1.y * skyMask * (1.0 + 0.35 * nightFactor)), vec3(0.42));
+            c += cappedHalo;
+        }
+
+        // Fase 4A: Evolved Auras & Beams (SSJ2/3 lightning arcs, shockwave rings, floating pebbles, edge speedlines)
+        if (p.r1.z > 0.01) {
+            float t = p.r1.x;
+            vec4 pa = p.L[0];
+            vec4 pc = p.L[1];
+            float pStr = clamp(pc.w / 32.0, 0.0, 1.0) * p.r1.z;
+            vec2 dp = (gs - pa.xy) * vec2(p.h.w, 1.0);
+            float distP = sqrt(dot(dp, dp) + 1.0);
+
+            // 1) Expanding anime shockwave ring on intense charge / Blast 2 / Ultimate
+            if (pa.z > 24.0 && pStr > 0.25) {
+                float ringPhase = fract(t * 2.1);
+                float ringR = (pa.z * 0.8 + 16.0) + ringPhase * (pa.z * 2.2 + 48.0);
+                float ringW = max(pa.z * 0.14, 4.5);
+                float ring = smoothstep(ringW, 0.0, abs(distP - ringR)) * (1.0 - ringPhase) * pStr;
+                c += (pc.rgb * 0.85 + vec3(0.25)) * ring * 0.42;
+            }
+
+            // 2) SSJ2/3 Crackling Electric Lightning Arcs around intense aura/energy bursts
+            if (pc.w > 18.0 && distP < (pa.z * 1.85 + 42.0)) {
+                float ang = atan(dp.y, dp.x + 1e-4);
+                float boltFreq = sin(ang * 7.0 + floor(t * 16.0) * 2.3) + cos(ang * 13.0 - floor(t * 20.0) * 3.1) * 0.5;
+                float boltR = pa.z * 0.72 + 14.0 + boltFreq * 11.0;
+                float arc = smoothstep(2.6, 0.0, abs(distP - boltR)) * smoothstep(0.35, 0.95, abs(sin(ang * 3.0 + floor(t * 14.0))));
+                vec3 arcCol = mix(vec3(0.72, 0.94, 1.0), vec3(1.0, 0.98, 0.78), clamp(pc.r - pc.b + 0.5, 0.0, 1.0));
+                c += arcCol * arc * pStr * 0.72;
+            }
+
+            // 3) Subtle floating ground pebbles rising near base of strong aura charge
+            if (pc.w > 16.0 && isSky < 0.5 && distP < (pa.z * 2.1 + 55.0) && dp.y > -12.0) {
+                vec2 pebUv = vec2(dp.x * 0.065, dp.y * 0.065 + t * 2.8);
+                vec2 pCell = floor(pebUv);
+                vec2 pF = fract(pebUv);
+                float pr = fract(sin(dot(pCell, vec2(91.7, 217.3))) * 19432.7);
+                if (pr > 0.82) {
+                    float pm = smoothstep(0.16, 0.04, length(pF - vec2(0.5))) * (1.0 - smoothstep(pa.z, pa.z * 2.1 + 50.0, distP));
+                    c = mix(c, vec3(0.42, 0.38, 0.34), pm * pStr * 0.65);
+                }
+            }
+
+            // 4) Delicate edge speedlines ONLY during massive bursts (strictly screen corners — center 100% clear!)
+            if (totalEnergy > 1.15) {
+                vec2 ec = sUv - vec2(0.5);
+                float eRad = length(ec);
+                float eAng = atan(ec.y, ec.x + 1e-4);
+                float rays = smoothstep(0.78, 0.98, abs(sin(eAng * 32.0 + floor(t * 24.0) * 1.7)));
+                float edgeMask = smoothstep(0.42, 0.68, eRad) * clamp((totalEnergy - 1.15) * 0.75, 0.0, 1.0);
+                c = mix(c, vec3(0.95, 0.98, 1.0), rays * edgeMask * 0.24 * p.r1.z);
+            }
+        }
     }
 
-    // Normalized visible-screen UV (512x448 inside 1024x1024 render target -> 0..1 across screen)
-    vec2 sUv = clamp(vUv * vec2(2.0, 2.2857), 0.0, 1.0);
+    // 3A-Destruct. Fase 4B: Enhanced Destruction & Varied 3-Tier Explosions (dust plumes, rock debris, crater scorch)
+    if (destructOn != 0 && burstDec > 0.02 && burstTier > 0 && p.q.w > 0.5) {
+        float t = p.r1.x;
+        vec4 ba = p.L[0];
+        vec4 bc = p.L[1];
+        vec2 db = (gs - ba.xy) * vec2(p.h.w, 1.0);
+        float distB = sqrt(dot(db, db) + 1.0);
+        float tierScale = (burstTier == 3) ? 1.65 : ((burstTier == 2) ? 1.15 : 0.72);
+        float expR = (ba.z * 1.2 + 34.0) * tierScale * (1.45 - burstDec * 0.55);
+
+        // Expanding dust & smoke plume ring (Tier 2 & Tier 3)
+        if (burstTier >= 2 && distB < expR * 1.35) {
+            float angB = atan(db.y, db.x + 1e-4);
+            float billow = 0.78 + 0.22 * sin(angB * 8.0 + t * 5.0) * cos(distB * 0.08 - t * 6.0);
+            float ringMask = smoothstep(expR * 1.25, expR * 0.45, distB) * smoothstep(expR * 0.15, expR * 0.55, distB);
+            vec3 dustCol = (burstTier == 3) ? mix(vec3(0.55, 0.44, 0.36), vec3(1.0, 0.52, 0.18), burstDec * 0.55)
+                                            : vec3(0.62, 0.56, 0.48);
+            c = mix(c, dustCol, ringMask * billow * burstDec * 0.28 * (1.0 - isSky * 0.4));
+
+            // Radial flying debris streaks (softened so close-up cinematics stay silky)
+            float streakAng = smoothstep(0.88, 0.99, abs(sin(angB * 19.0 + float(burstTier) * 3.1)));
+            float streakRad = smoothstep(expR * 1.3, expR * 0.75, distB) * smoothstep(expR * 0.35, expR * 0.72, distB);
+            c = mix(c, vec3(0.32, 0.28, 0.24), streakAng * streakRad * burstDec * 0.24);
+        }
+
+        // Temporary ground crater scorch shadow under heavy Blast 2 / Ultimate impact (strictly on terrain)
+        if (burstTier >= 2 && isSky < 0.5 && distB < expR * 0.65) {
+            float crater = smoothstep(expR * 0.65, expR * 0.12, distB) * burstDec;
+            float scorch = (burstTier == 3) ? 0.32 : 0.18;
+            c *= (1.0 - crater * scorch);
+        }
+        // Extra outer shock dome on Tier 3 Ultimate
+        if (burstTier == 3) {
+            float domeR = expR * (1.15 - burstDec * 0.45);
+            float dome = smoothstep(9.0, 0.0, abs(distB - domeR)) * burstDec;
+            c += (bc.rgb * 0.8 + vec3(0.3)) * dome * 0.48;
+        }
+    }
 
     // 3B. Fase 3: Living Water (flat-plane ocean/lake mask: zero false positives on Namek blue grass!)
     if (p.r0.z > 0.01 && isSky < 0.5 && here > 0.045 && sUv.y > 0.30) {
-        // Strict water chroma: deep ocean blue OR turquoise sea (excludes bright cyan grass & purple outfits)
         float blueWater = smoothstep(0.10, 0.28, c0.b - c0.r) * smoothstep(0.02, 0.14, c0.b - c0.g * 0.85) *
                           smoothstep(0.18, 0.42, c0.b) * (1.0 - smoothstep(0.28, 0.56, c0.r));
         float tealWater = smoothstep(0.08, 0.24, c0.g - c0.r) * smoothstep(0.06, 0.20, c0.b - c0.r) *
                           (1.0 - smoothstep(0.24, 0.48, c0.r)) * smoothstep(0.22, 0.45, c0.g);
         float chromaMask = clamp(max(blueWater, tealWater * 0.80), 0.0, 1.0);
         if (chromaMask > 0.04) {
-            // Flat horizontal water-plane check: water has smooth horizontal depth & gently receding vertical depth
             float dUp = far_of(vUv + vec2(0.0, -p.o.z * 0.55));
             float dL = far_of(vUv + vec2(-p.o.y * 0.60, 0.0));
             float dR = far_of(vUv + vec2( p.o.y * 0.60, 0.0));
@@ -167,36 +276,30 @@ void main() {
                 float w3 = sin((wp.x + wp.y) * 3.8 - t * 3.6);
                 float wave = (w1 * w2) * 0.65 + w3 * 0.35;
 
-                // Subtle combat Ki ripple rings on water when energy lights are active nearby
                 float ringBoost = 0.0;
                 vec3 kiWaterRefl = vec3(0.0);
                 if (p.q.w > 0.5) {
-                    vec2 texSz = max(vec2(textureSize(src, 0)), vec2(1.0));
-                    vec2 gsW = vUv * texSz / max(texSz.x / 1024.0, 1e-4);
                     vec4 la = p.L[0];
                     vec4 lc = p.L[1];
-                    vec2 dw = (gsW - la.xy) * vec2(p.h.w, 1.0);
+                    vec2 dw = (gs - la.xy) * vec2(p.h.w, 1.0);
                     float distW = sqrt(dot(dw, dw) + 1.0);
                     float rFall = exp(-distW / max(la.z * 3.0 + 48.0, 16.0));
                     ringBoost = sin(distW * 0.22 - t * 11.0) * rFall * clamp(lc.w / 32.0, 0.0, 1.0);
                     kiWaterRefl = lc.rgb * rFall * 0.32 * clamp(lc.w / 32.0, 0.0, 1.0);
                 }
 
-                // Fresnel sky reflection + caustic depth modulation
                 float fresnel = clamp(0.18 + (1.0 - smoothstep(0.28, 0.88, sUv.y)) * 0.45, 0.0, 0.65);
                 vec3 skyRefl = mix(vec3(0.48, 0.76, 1.0), vec3(0.20, 0.32, 0.54), nightFactor);
                 c = mix(c, c * 0.86 + skyRefl * 0.32, waterMask * fresnel * 0.40);
                 c += (wave + ringBoost * 0.65) * vec3(0.050, 0.082, 0.105) * waterMask;
                 c += kiWaterRefl * (0.65 + 0.35 * max(wave, 0.0)) * waterMask;
 
-                // Sun / Moon anime specular glints along wave crests (algebraic square — zero pow(0,x)!)
                 float glint = clamp(wave * 0.5 + 0.5 + ringBoost * 0.25, 0.0, 1.0);
                 float g2 = glint * glint;
                 float spec = smoothstep(0.75, 0.98, g2 * g2);
                 vec3 specCol = mix(vec3(1.0, 0.97, 0.88), vec3(0.76, 0.88, 1.0), nightFactor);
                 c += specCol * spec * 0.36 * waterMask;
 
-                // Subtle shore / rock contact foam using the vertical depth tap already fetched
                 float shoreDiff = abs(here - dUp);
                 float shore = smoothstep(0.0025, 0.012, shoreDiff) * (1.0 - smoothstep(0.018, 0.045, shoreDiff));
                 float foamWave = 0.65 + 0.35 * sin(wp.x * 3.0 + t * 3.2);
@@ -205,16 +308,14 @@ void main() {
         }
     }
 
-    // 3C. Fase 3: Organic Gusting Wind (intermittent streaks + arena-themed particles + radial Ki push)
+    // 3C. Fase 3: Organic Gusting Wind (intermittent streaks + arena-themed particles)
     float gustMag = abs(p.r0.w);
     if (gustMag > 0.015) {
         float t = p.r1.x;
         float dir = (p.r0.w >= 0.0) ? 1.0 : -1.0;
-        // Softly keep screen center ultra-clean so fighters' faces/combos are never obstructed
         vec2 cDist = (sUv - vec2(0.5, 0.52)) * vec2(1.15, 1.0);
         float edgeKeep = clamp(0.32 + smoothstep(0.16, 0.56, length(cDist)) * 0.68, 0.0, 1.0);
 
-        // 1) Translucent curving anime wind ribbons (2 layered bands)
         float sx = sUv.x * 5.2 - dir * t * 3.4;
         float sy1 = fract(sUv.y * 4.2 + sin(sx * 0.85) * 0.14);
         float ribbon1 = smoothstep(0.026, 0.0, abs(sy1 - 0.5)) * smoothstep(0.15, 0.85, sin(sx * 0.9 + sUv.y * 5.0));
@@ -225,7 +326,6 @@ void main() {
         vec3 streakCol = mix(vec3(0.94, 0.98, 1.0), vec3(0.55, 0.70, 0.95), nightFactor);
         c = mix(c, streakCol, streaks * 0.18);
 
-        // 2) Arena-themed drifting particles (leaves/petals, dust, embers, or snow) — zero texture reads!
         vec2 pGrid = vec2(sUv.x * 16.0 - dir * t * 3.8, sUv.y * 10.0 + sin(sUv.x * 5.0 + t * 2.1) * 0.60);
         vec2 cell = floor(pGrid);
         vec2 fuv = fract(pGrid);
@@ -235,15 +335,26 @@ void main() {
             vec2 pPos = vec2(0.2 + 0.6 * rnd2, 0.2 + 0.6 * fract(rnd * 17.3));
             vec2 dp = (fuv - pPos) * vec2(1.0, 1.8);
             float mote = smoothstep(0.15, 0.03, length(dp)) * gustMag * edgeKeep * (1.0 - isSky * 0.55);
-            vec3 moteCol = vec3(0.84, 0.78, 0.62); // default warm dust
-            if (mod(floor(envBits / 16.0), 2.0) > 0.5) {
-                moteCol = vec3(1.0, 0.45, 0.12); // glowing embers
-            } else if (mod(floor(envBits / 32.0), 2.0) > 0.5) {
-                moteCol = vec3(0.95, 0.98, 1.0); // crisp snow
-            } else if (mod(floor(envBits / 64.0), 2.0) > 0.5) {
-                moteCol = vec3(0.58, 0.85, 0.40); // drifting leaves/blades
-            }
+            vec3 moteCol = vec3(0.84, 0.78, 0.62);
+            if ((envInt & 16) != 0)      moteCol = vec3(1.0, 0.45, 0.12);
+            else if ((envInt & 32) != 0) moteCol = vec3(0.95, 0.98, 1.0);
+            else if ((envInt & 64) != 0) moteCol = vec3(0.58, 0.85, 0.40);
             c = mix(c, moteCol, mote * 0.58);
+        }
+    }
+
+    // 3D. Fase 4C: Surgical Emissive-Only Local Micro-Bloom (early-skipped on non-emissive pixels!)
+    if (p.r1.y > 0.01) {
+        float peak0 = max(c0.r, max(c0.g, c0.b));
+        if ((peak0 > 0.70 && isSky < 0.5) || peak0 > 0.90) {
+            vec2 bOff = p.o.yz * 0.36;
+            vec3 s1 = textureLod(src, vUv + vec2( bOff.x,  bOff.y), 0.0).rgb;
+            vec3 s2 = textureLod(src, vUv + vec2(-bOff.x,  bOff.y), 0.0).rgb;
+            vec3 s3 = textureLod(src, vUv + vec2( bOff.x, -bOff.y), 0.0).rgb;
+            vec3 s4 = textureLod(src, vUv + vec2(-bOff.x, -bOff.y), 0.0).rgb;
+            vec3 bAvg = (max(s1 - vec3(0.74), vec3(0.0)) + max(s2 - vec3(0.74), vec3(0.0)) +
+                         max(s3 - vec3(0.74), vec3(0.0)) + max(s4 - vec3(0.74), vec3(0.0))) * 0.25;
+            c += bAvg * (p.r1.y * 0.65);
         }
     }
 
@@ -272,7 +383,6 @@ void main() {
         float L = clamp(dot(c, kLum), 0.0, 1.0);
         c += p.h.xyz * (1.0 - L) * (1.0 - L) * 0.075;
 
-        // Style 3 (Manga / FighterZ): subtle crisp midtone cel-band separation (masked off sky & bright energy)
         if (p.r0.x > 2.5 && isSky < 0.5) {
             float ml = clamp(dot(c, kLum), 0.0, 1.0);
             float banded = floor(ml * 5.0 + 0.5) / 5.0;
@@ -281,13 +391,25 @@ void main() {
             c *= scaleL;
         }
 
-        // Soft filmic highlight shoulder rolloff (prevents plastic/chalky white clipping on faces & hair)
+        // Soft filmic highlight shoulder rolloff (prevents plastic/chalky white clipping)
         float peak = max(c.r, max(c.g, c.b));
         if (peak > 0.88) {
             float softPeak = 0.88 + (peak - 0.88) / (1.0 + (peak - 0.88) * 1.65);
             c *= softPeak / max(peak, 1e-4);
         }
         c = mix(a, clamp(c, 0.0, 1.0), p.g.w);
+    }
+
+    // 6. Subtle Contrast-Adaptive Micro-Sharpening (CAS) strictly on 3D geometry (zero ringing, zero HUD leak)
+    if (casOn != 0 && isSky < 0.5 && presetLvl >= 2) {
+        vec2 pxStep = 1.0 / texSz;
+        vec3 nL = textureLod(src, vUv - vec2(pxStep.x, 0.0), 0.0).rgb;
+        vec3 nR = textureLod(src, vUv + vec2(pxStep.x, 0.0), 0.0).rgb;
+        vec3 nU = textureLod(src, vUv - vec2(0.0, pxStep.y), 0.0).rgb;
+        vec3 nD = textureLod(src, vUv + vec2(0.0, pxStep.y), 0.0).rgb;
+        vec3 avgN = (nL + nR + nU + nD) * 0.25;
+        vec3 diff = clamp(c0 - avgN, vec3(-0.08), vec3(0.08));
+        c += diff * 0.34;
     }
 
     outColor = vec4(clamp(c, 0.0, 1.0), 1.0);

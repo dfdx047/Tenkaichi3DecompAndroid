@@ -114,6 +114,9 @@ int Remaster_EffectiveEnergyLight(void);
 void Remaster_RimLight(int *outStrength, float *outR, float *outG, float *outB,
                        float bestLightR, float bestLightG, float bestLightB, float bestLightW);
 
+/* Fase 4: Track live Ki bursts/explosions for 3-tier explosion profiles, debris & temporary crater scorch. */
+void Remaster_TrackBurst(float peakX, float peakY, float peakRad, float totalW);
+
 /* Fase 2..4: Fill grade.frag Remaster parameters (r0/r1 + style/shadow/night overrides).
  * Returns 1 if Remaster requires the pre-HUD grade pass even when Mods_Look() is idle. */
 int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,

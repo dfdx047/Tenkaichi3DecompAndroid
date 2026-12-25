@@ -17,6 +17,10 @@ static uint32_t sLastRefreshFrame = 0xFFFFFFFFu;
 static float sWindTimeSec = 0.0f;
 static float sWindGust = 0.0f;
 static float sWindDirX = 1.0f;
+static float sBurstX = 256.0f;
+static float sBurstY = 224.0f;
+static float sBurstDecay = 0.0f;
+static int   sBurstTier = 0; /* 1=KiBlast, 2=Super/Blast2, 3=Ultimate */
 
 static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
     c->preset = preset;
@@ -103,6 +107,10 @@ void Remaster_BeginFrame(uint32_t frameNo) {
     }
     memset(gDrRemasterStats.classDraws, 0, sizeof(gDrRemasterStats.classDraws));
 
+    if (sBurstDecay > 0.0f) {
+        sBurstDecay -= (1.0f / 84.0f); /* smooth ~1.4s dust/debris/crater fadeout */
+        if (sBurstDecay < 0.0f) { sBurstDecay = 0.0f; sBurstTier = 0; }
+    }
     /* Organic intermittent gusting wind (NOT continuous): 14s cycle = ~8s calm, 6s smooth swell + gust wave */
     sWindTimeSec += (1.0f / 60.0f);
     {
@@ -373,7 +381,29 @@ int Remaster_ToonSharp(void) {
 int Remaster_EffectiveEnergy(void) {
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
     if (!gDrRemaster.vfx) return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 28 : 18;
-    return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 55 : 35;
+    return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 64 : 42;
+}
+
+void Remaster_TrackBurst(float peakX, float peakY, float peakRad, float totalW) {
+    int tier = 0;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !gDrRemaster.destruct) {
+        sBurstDecay = 0.0f;
+        sBurstTier = 0;
+        return;
+    }
+    if (peakRad >= 76.0f || totalW >= 150.0f) {
+        tier = 3; /* Ultimate massive explosion */
+    } else if (peakRad >= 38.0f || totalW >= 68.0f) {
+        tier = 2; /* Blast 2 / Super explosion */
+    } else if (peakRad >= 18.0f && totalW >= 24.0f) {
+        tier = 1; /* Quick Ki Blast impact */
+    }
+    if (tier >= sBurstTier && tier > 0) {
+        sBurstX = peakX;
+        sBurstY = peakY;
+        sBurstTier = tier;
+        sBurstDecay = 1.0f;
+    }
 }
 
 int Remaster_EffectiveEnergyLight(void) {
@@ -469,9 +499,21 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
     r0[3] = gDrRemaster.wind ? (windStr * windDir) : 0.0f;
 
     r1[0] = timeSec;
-    r1[1] = 0.0f; /* Fase 4 enables surgical emissive bloom */
-    r1[2] = 0.0f; /* Fase 4 enables evolved VFX/destruction */
-    r1[3] = (float)((env & 0xFFu) | ((uint32_t)(gDrRemaster.preset & 3) << 8));
+    /* Fase 4: Surgical Emissive-Only HDR Bloom (0.55 Leve, 0.85 Ultra) */
+    r1[1] = gDrRemaster.bloom ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 0.85f : 0.55f) : 0.0f;
+    /* Fase 4: Packed VFX & Destruction + CAS flag */
+    {
+        float vfxScale = gDrRemaster.vfx ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.70f) : 0.0f;
+        int packedFlags = (gDrRemaster.cas ? 1 : 0) | ((sBurstTier & 3) << 1) | (gDrRemaster.destruct ? 8 : 0);
+        r1[2] = vfxScale;
+        uint32_t decayQ = (uint32_t)(sBurstDecay * 31.0f + 0.5f);
+        if (decayQ > 31u) decayQ = 31u;
+        uint32_t wBits = (env & 0xFFu) |
+                         ((uint32_t)(gDrRemaster.preset & 3) << 8) |
+                         ((uint32_t)(packedFlags & 15) << 10) |
+                         ((decayQ & 31u) << 14);
+        r1[3] = (float)wBits;
+    }
     memcpy(gDrGradeR0, r0, sizeof(gDrGradeR0));
     memcpy(gDrGradeR1, r1, sizeof(gDrGradeR1));
     return 1;

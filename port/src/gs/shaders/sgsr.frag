@@ -82,7 +82,7 @@ void sgsr(highp vec2 uvIn)
 			color.w =color[mode] - mean;
 
 			float sum = (((((abs(left.x)+abs(left.y))+abs(left.z))+abs(left.w))+(((abs(right.x)+abs(right.y))+abs(right.z))+abs(right.w)))+(((abs(upDown.x)+abs(upDown.y))+abs(upDown.z))+abs(upDown.w)));				
-			float std = 2.181818/sum;
+			float std = 2.181818/max(sum, 1e-4);
 			
 			vec2 aWY = weightY(pl.x, pl.y+1.0, upDown.x,std);				
 			aWY += weightY(pl.x-1.0, pl.y+1.0, upDown.y,std);
@@ -97,7 +97,7 @@ void sgsr(highp vec2 uvIn)
 			aWY += weightY(pl.x-2.0, pl.y, right.z,std);
 			aWY += weightY(pl.x-1.0, pl.y, right.w,std);
 
-			float finalY = aWY.y/aWY.x;
+			float finalY = (abs(aWY.x) > 1e-4) ? (aWY.y/aWY.x) : color.w;
 
 			float maxY = max(max(left.y,left.z),max(right.x,right.w));
 			float minY = min(min(left.y,left.z),min(right.x,right.w));

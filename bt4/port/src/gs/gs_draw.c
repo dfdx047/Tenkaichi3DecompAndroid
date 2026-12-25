@@ -3852,6 +3852,16 @@ static void grade_add(void) {
     g.rect[3] = (float)Port_PageAspectMilli() / 1000.0f * 448.0f / 512.0f; /* a GS pixel's width over its height */
     g.mode[0] = lk->vivid / 2;  /* the balance: half of the scene's colour cast out, with the vivid colours */
     g.mode[1] = lk->energy_light;
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC && sLightFrame == gGsFrame && sLightCount > 0) {
+        float px = 256.0f, py = 224.0f, prad = 0.0f, totW = 0.0f;
+        for (int li = 0; li < sLightCount; li++) {
+            totW += sLights[li].w;
+            if (sLights[li].rad > prad) {
+                prad = sLights[li].rad; px = sLights[li].x; py = sLights[li].y;
+            }
+        }
+        Remaster_TrackBurst(px, py, prad, totW);
+    }
     remNeed = Remaster_GradeParams(g.misc, g.rect, &g.orig[0], &g.mode[0], &g.mode[1], r0, r1);
     if (!remNeed && lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0) {
         return;
