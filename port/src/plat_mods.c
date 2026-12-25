@@ -1849,7 +1849,11 @@ static int warrior_src(int id, char *path, size_t size) {
         kind = KIND_FACE + (id - DATA_FILE) % 2;
     }
     if (who < 0) {
+#ifdef DRAGONRAGE_BTBR
+        snprintf(path, size, "%s/pak3br1/%05d.bin", root(), id - 1);
+#else
         snprintf(path, size, "%s/pzs3us1/%05d.bin", root(), id - 1);
+#endif
         return 1;
     }
     path[0] = '\0';
@@ -1863,7 +1867,11 @@ static int warrior_src(int id, char *path, size_t size) {
             return 0;
         }
         id = kind < 10 ? MODEL_FILE + t * 10 + kind : kind == 10 ? FACE_FILE + t : DATA_FILE + t * 2 + (kind - KIND_FACE);
+#ifdef DRAGONRAGE_BTBR
+        snprintf(path, size, "%s/pak3br1/%05d.bin", root(), id - 1);
+#else
         snprintf(path, size, "%s/pzs3us1/%05d.bin", root(), id - 1);
+#endif
     }
     fprintf(stderr, "bt3: mod fighter %s: kind %d from %s\n", m->name, kind, path);
     return 1;
