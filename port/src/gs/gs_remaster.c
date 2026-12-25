@@ -465,8 +465,8 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
 
     r0[0] = (float)gDrRemaster.style;
     r0[1] = gDrRemaster.night_remaster ? 1.0f : 0.0f;
-    r0[2] = 0.0f; /* Fase 3 enables waterStrength */
-    r0[3] = 0.0f; /* Fase 3 enables windStrength */
+    r0[2] = gDrRemaster.water ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.75f) : 0.0f;
+    r0[3] = gDrRemaster.wind ? (windStr * windDir) : 0.0f;
 
     r1[0] = timeSec;
     r1[1] = 0.0f; /* Fase 4 enables surgical emissive bloom */
