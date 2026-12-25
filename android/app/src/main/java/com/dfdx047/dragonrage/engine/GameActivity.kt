@@ -310,6 +310,19 @@ open class GameActivity : SDLActivity() {
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
             orientation = es.get(EngineSettings.ORIENTATION, 0)
             sustained = es.get(EngineSettings.SUSTAINED, 0) != 0
+            // One-shot Creation Studio "Testar no Jogo" launch request (char/stage/dummy/infinite Ki)
+            val testReq = File(paths.root, "studio_test_request.txt")
+            if (testReq.isFile) {
+                val kv = com.dfdx047.dragonrage.data.AddonManager.readKeyValues(testReq)
+                if (kv["active"] == "1") {
+                    kv["char_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_CHAR", it, true) }
+                    kv["stage_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_STAGE", it, true) }
+                    kv["dummy_mode"]?.let { android.system.Os.setenv("BT3_STUDIO_DUMMY", it, true) }
+                    kv["infinite_ki"]?.let { android.system.Os.setenv("BT3_STUDIO_INF_KI", it, true) }
+                    android.util.Log.i("bt3", "studio test launch: char=${kv["char_id"]} stage=${kv["stage_id"]} dummy=${kv["dummy_mode"]} infKi=${kv["infinite_ki"]}")
+                }
+                testReq.delete()
+            }
         }
         installDataList()
     }

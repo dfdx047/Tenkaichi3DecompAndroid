@@ -331,6 +331,38 @@ static int stream_ready(void) {
     return sStream != NULL;
 }
 
+/* Creation Studio custom voice trigger (.wav) — Addon-only slot guard */
+static SDL_AudioStream *sStudioVoiceStream;
+int PortStudio_PlayCustomVoice(const char *wavPath, int isAddonSlot) {
+    SDL_AudioSpec spec;
+    Uint8 *buf = NULL;
+    Uint32 len = 0;
+    SDL_AudioDeviceID dev;
+    if (!isAddonSlot || wavPath == NULL || wavPath[0] == '\0') {
+        return 0;
+    }
+    dev = Port_AudioDevice();
+    if (dev == 0 || !SDL_LoadWAV(wavPath, &spec, &buf, &len) || buf == NULL || len == 0) {
+        return 0;
+    }
+    if (sStudioVoiceStream == NULL) {
+        sStudioVoiceStream = SDL_CreateAudioStream(&spec, NULL);
+        if (sStudioVoiceStream != NULL) {
+            SDL_BindAudioStream(dev, sStudioVoiceStream);
+        }
+    } else {
+        SDL_ClearAudioStream(sStudioVoiceStream);
+        SDL_SetAudioStreamFormat(sStudioVoiceStream, &spec, NULL);
+    }
+    if (sStudioVoiceStream != NULL) {
+        float gain = (float)gPortVoicePercent / 100.0f;
+        SDL_SetAudioStreamGain(sStudioVoiceStream, gain < 0.0f ? 0.0f : gain > 2.0f ? 2.0f : gain);
+        SDL_PutAudioStreamData(sStudioVoiceStream, buf, (int)len);
+    }
+    SDL_free(buf);
+    return sStudioVoiceStream != NULL;
+}
+
 static int slot_of(int mask) {
     int i;
 

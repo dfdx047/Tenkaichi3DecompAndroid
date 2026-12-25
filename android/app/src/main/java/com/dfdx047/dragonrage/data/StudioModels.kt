@@ -24,6 +24,7 @@ data class StudioPowerOption(
     val name: String,
     val slotType: PowerSlotType,
     val sourceFighter: String,
+    val sourceFighterId: Int,
     val sourceSlotIndex: Int, // 0..1 for Blast 1, 0..1 for Blast 2, 0 for Ultimate
     val defaultKiBars: Int,   // Blast 1: stocks (1..4); Blast 2/Ult: Ki bars (2..5)
     val defaultDamage: Int,
@@ -319,31 +320,31 @@ object StudioCatalog {
 
     val powers: List<StudioPowerOption> = listOf(
         // Blast 1 (L2+○, L2+↑/↓+○)
-        StudioPowerOption("b1_wild_sense", "Sentido Selvagem (Wild Sense)", PowerSlotType.BLAST1, "Goku (Mid)", 0, 2, 0),
-        StudioPowerOption("b1_kaioken", "Kaioken (Impulso de Ataque)", PowerSlotType.BLAST1, "Goku (Early)", 1, 2, 0),
-        StudioPowerOption("b1_instant_tx", "Teletransporte Instantâneo", PowerSlotType.BLAST1, "Goku (End)", 0, 2, 0),
-        StudioPowerOption("b1_afterimage", "Ataque Pós-Imagem (Afterimage)", PowerSlotType.BLAST1, "Teen Gohan Super Saiyan 2", 0, 2, 0),
-        StudioPowerOption("b1_explosive_wave", "Onda Explosiva", PowerSlotType.BLAST1, "Vegeta (Scouter)", 0, 2, 0),
-        StudioPowerOption("b1_full_power", "Poder Máximo (Full Power)", PowerSlotType.BLAST1, "Broly Legendary Super Saiyan", 1, 3, 0),
-        StudioPowerOption("b1_giant_roar", "Rugido Colossal (Exclusivo Gigante)", PowerSlotType.BLAST1, "Great Ape", 0, 2, 0, requiresGiant = true),
+        StudioPowerOption("b1_wild_sense", "Sentido Selvagem (Wild Sense)", PowerSlotType.BLAST1, "Goku (Mid)", 2, 0, 2, 0),
+        StudioPowerOption("b1_kaioken", "Kaioken (Impulso de Ataque)", PowerSlotType.BLAST1, "Goku (Early)", 0, 1, 2, 0),
+        StudioPowerOption("b1_instant_tx", "Teletransporte Instantâneo", PowerSlotType.BLAST1, "Goku (End)", 4, 0, 2, 0),
+        StudioPowerOption("b1_afterimage", "Ataque Pós-Imagem (Afterimage)", PowerSlotType.BLAST1, "Teen Gohan Super Saiyan 2", 26, 0, 2, 0),
+        StudioPowerOption("b1_explosive_wave", "Onda Explosiva", PowerSlotType.BLAST1, "Vegeta (Scouter)", 14, 0, 2, 0),
+        StudioPowerOption("b1_full_power", "Poder Máximo (Full Power)", PowerSlotType.BLAST1, "Broly Legendary Super Saiyan", 110, 1, 3, 0),
+        StudioPowerOption("b1_giant_roar", "Rugido Colossal (Exclusivo Gigante)", PowerSlotType.BLAST1, "Great Ape", 15, 0, 2, 0, requiresGiant = true),
         // Blast 2 (L2+△, L2+↑/↓+△)
-        StudioPowerOption("b2_kamehameha", "Kamehameha", PowerSlotType.BLAST2, "Goku (Mid)", 0, 3, 7500),
-        StudioPowerOption("b2_meteor_smash", "Impacto Meteoro (Rush)", PowerSlotType.BLAST2, "Goku (Mid)", 1, 3, 8200),
-        StudioPowerOption("b2_galick_gun", "Galick Ho", PowerSlotType.BLAST2, "Vegeta (Scouter)", 0, 3, 7800),
-        StudioPowerOption("b2_big_bang", "Ataque Big Bang", PowerSlotType.BLAST2, "Vegeta (Second Form)", 0, 3, 8600),
-        StudioPowerOption("b2_special_beam", "Makankosappo", PowerSlotType.BLAST2, "Piccolo (End)", 0, 3, 8400),
-        StudioPowerOption("b2_burning_attack", "Ataque Ardente", PowerSlotType.BLAST2, "Trunks (Sword)", 0, 3, 7900),
-        StudioPowerOption("b2_death_beam", "Raio da Morte", PowerSlotType.BLAST2, "Frieza Final Form", 0, 2, 6800),
-        StudioPowerOption("b2_giant_mouth", "Chou Makouhou Colossal (Gigante)", PowerSlotType.BLAST2, "Great Ape", 0, 3, 9500, requiresGiant = true),
+        StudioPowerOption("b2_kamehameha", "Kamehameha", PowerSlotType.BLAST2, "Goku (Mid)", 2, 0, 3, 7500),
+        StudioPowerOption("b2_meteor_smash", "Impacto Meteoro (Rush)", PowerSlotType.BLAST2, "Goku (Mid)", 2, 1, 3, 8200),
+        StudioPowerOption("b2_galick_gun", "Galick Ho", PowerSlotType.BLAST2, "Vegeta (Scouter)", 14, 0, 3, 7800),
+        StudioPowerOption("b2_big_bang", "Ataque Big Bang", PowerSlotType.BLAST2, "Vegeta (Second Form)", 18, 0, 3, 8600),
+        StudioPowerOption("b2_special_beam", "Makankosappo", PowerSlotType.BLAST2, "Piccolo (End)", 32, 0, 3, 8400),
+        StudioPowerOption("b2_burning_attack", "Ataque Ardente", PowerSlotType.BLAST2, "Trunks (Sword)", 35, 0, 3, 7900),
+        StudioPowerOption("b2_death_beam", "Raio da Morte", PowerSlotType.BLAST2, "Frieza Final Form", 62, 0, 2, 6800),
+        StudioPowerOption("b2_giant_mouth", "Chou Makouhou Colossal (Gigante)", PowerSlotType.BLAST2, "Great Ape", 15, 0, 3, 9500, requiresGiant = true),
         // Ultimate (L2+↓+△)
-        StudioPowerOption("ult_spirit_bomb", "Genki Dama (Spirit Bomb)", PowerSlotType.ULTIMATE, "Goku (Mid)", 0, 4, 15000),
-        StudioPowerOption("ult_final_flash", "Resplendor Final (Final Flash)", PowerSlotType.ULTIMATE, "Vegeta (Second Form)", 0, 4, 15500),
-        StudioPowerOption("ult_father_son", "Kamehameha Pai e Filho", PowerSlotType.ULTIMATE, "Teen Gohan Super Saiyan 2", 0, 4, 16500),
-        StudioPowerOption("ult_dragon_fist", "Punho do Dragão (Dragon Fist)", PowerSlotType.ULTIMATE, "Goku (End) Super Saiyan 3", 0, 4, 16800),
-        StudioPowerOption("ult_solar_kame", "Kamehameha Solar", PowerSlotType.ULTIMATE, "Perfect Cell", 0, 4, 16200),
-        StudioPowerOption("ult_omega_blaster", "Omega Blaster", PowerSlotType.ULTIMATE, "Broly Legendary Super Saiyan", 0, 4, 17000),
-        StudioPowerOption("ult_big_bang_kame", "Big Bang Kamehameha", PowerSlotType.ULTIMATE, "Super Saiyan 4 Gogeta", 0, 5, 18500),
-        StudioPowerOption("ult_giant_super", "Super Galick Colossal (Gigante)", PowerSlotType.ULTIMATE, "Great Ape", 0, 4, 16000, requiresGiant = true),
+        StudioPowerOption("ult_spirit_bomb", "Genki Dama (Spirit Bomb)", PowerSlotType.ULTIMATE, "Goku (Mid)", 2, 0, 4, 15000),
+        StudioPowerOption("ult_final_flash", "Resplendor Final (Final Flash)", PowerSlotType.ULTIMATE, "Vegeta (Second Form)", 18, 0, 4, 15500),
+        StudioPowerOption("ult_father_son", "Kamehameha Pai e Filho", PowerSlotType.ULTIMATE, "Teen Gohan Super Saiyan 2", 26, 0, 4, 16500),
+        StudioPowerOption("ult_dragon_fist", "Punho do Dragão (Dragon Fist)", PowerSlotType.ULTIMATE, "Goku (End) Super Saiyan 3", 7, 0, 4, 16800),
+        StudioPowerOption("ult_solar_kame", "Kamehameha Solar", PowerSlotType.ULTIMATE, "Perfect Cell", 72, 0, 4, 16200),
+        StudioPowerOption("ult_omega_blaster", "Omega Blaster", PowerSlotType.ULTIMATE, "Broly Legendary Super Saiyan", 110, 0, 4, 17000),
+        StudioPowerOption("ult_big_bang_kame", "Big Bang Kamehameha", PowerSlotType.ULTIMATE, "Super Saiyan 4 Gogeta", 12, 0, 5, 18500),
+        StudioPowerOption("ult_giant_super", "Super Galick Colossal (Gigante)", PowerSlotType.ULTIMATE, "Great Ape", 15, 0, 4, 16000, requiresGiant = true),
     )
 
     val colors: List<StudioColorOption> = listOf(

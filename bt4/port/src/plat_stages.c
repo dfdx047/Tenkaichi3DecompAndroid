@@ -33,6 +33,13 @@ static long sLargest; /* the largest added stage file */
 #define PORT_STAGE_BUF_MAX 0x4000000 /* 64 MB: a larger buffer than the game's is not in its heap (Port_GameBigAlloc) */
 static char sDir[256]; /* the folder the stages are in (plat_extras.c) */
 static char sFiles[PORT_STAGE_MAX][128];
+typedef struct StudioStageMeta {
+    char slug[64];
+    int boundsPct;
+    int spawnPct;
+    unsigned int lightingRgb;
+} StudioStageMeta;
+static StudioStageMeta sStudioMeta[PORT_STAGE_MAX];
 
 extern int PortExtras_Dir(const char *kind, const char *env, char *out, unsigned size);
 extern int PortExtras_Scan(const char *dir, const char *ext, char names[][128], int max);
@@ -190,9 +197,97 @@ void PortStages_Init(void) {
             add_stage(found[k], name);
         }
     }
+    /* Creation Studio Stage Addons (*.studio.txt) for BT4: never overwrite original stages */
+    {
+        static char sfound[PORT_STAGE_MAX][128];
+        int sn = PortExtras_Scan(sDir, ".studio.txt", sfound, PORT_STAGE_MAX), k;
+        for (k = 0; k < sn; k++) {
+            char spath[512], sline[256], slug[64], sname[64];
+            int baseIdx = 0, boundsPct = 100, spawnPct = 100, slot = -1, j;
+            unsigned int lightRgb = 0xFFF3D6u;
+            FILE *sf;
+            snprintf(slug, sizeof(slug), "%s", sfound[k]);
+            {
+                char *dot = strstr(slug, ".studio.txt");
+                if (dot != NULL) *dot = '\0';
+            }
+            snprintf(sname, sizeof(sname), "%s", slug);
+            snprintf(spath, sizeof(spath), "%s/%s", sDir, sfound[k]);
+            sf = fopen(spath, "rb");
+            if (sf == NULL) continue;
+            while (fgets(sline, sizeof(sline), sf) != NULL) {
+                char *eq = strchr(sline, '=');
+                char *key, *val;
+                if (eq == NULL) continue;
+                *eq = '\0';
+                key = trim(sline);
+                val = trim(eq + 1);
+                if (strcmp(key, "name") == 0 && val[0] != '\0') snprintf(sname, sizeof(sname), "%s", val);
+                else if (strcmp(key, "base_index") == 0) baseIdx = atoi(val);
+                else if (strcmp(key, "bounds_pct") == 0) boundsPct = atoi(val);
+                else if (strcmp(key, "spawn_pct") == 0) spawnPct = atoi(val);
+                else if (strcmp(key, "lighting") == 0) lightRgb = (unsigned int)strtoul(val, NULL, 16);
+            }
+            fclose(sf);
+            if (baseIdx < 0 || baseIdx > 34) baseIdx = 0;
+            if (boundsPct < 70 || boundsPct > 180) boundsPct = 100;
+            if (spawnPct < 60 || spawnPct > 160) spawnPct = 100;
+            for (j = 0; j < gPortExtraStageCount; j++) {
+                char unkName[80];
+                snprintf(unkName, sizeof(unkName), "%s.unk", slug);
+                if (strcmp(sFiles[j], unkName) == 0) {
+                    slot = j;
+                    snprintf(gPortStageNames[j], 64, "%s", sname);
+                    break;
+                }
+            }
+            if (slot < 0 && gPortExtraStageCount < PORT_STAGE_MAX) {
+                slot = gPortExtraStageCount;
+                snprintf(sFiles[slot], sizeof(sFiles[slot]), "%s.studio.txt", slug);
+                snprintf(gPortStageNames[slot], 64, "%s", sname);
+                gPortExtraStages[slot] = PORT_STAGE_FIRST + slot;
+                snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs4us3/%05d.bin", PORT_STAGE_FILE_INDEX + slot);
+                snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "@disc:pzs3us1/%05d.bin", 368 + baseIdx);
+                sAliasCount++;
+                gPortExtraStageCount++;
+            }
+            if (slot >= 0 && slot < PORT_STAGE_MAX) {
+                snprintf(sStudioMeta[slot].slug, sizeof(sStudioMeta[slot].slug), "%s", slug);
+                sStudioMeta[slot].boundsPct = boundsPct;
+                sStudioMeta[slot].spawnPct = spawnPct;
+                sStudioMeta[slot].lightingRgb = lightRgb;
+                fprintf(stderr, "bt4: studio stage addon[%d] id=0x%x '%s' base=%d bounds=%d%% light=#%06x\n",
+                        slot, PORT_STAGE_FIRST + slot, sname, baseIdx, boundsPct, lightRgb);
+            }
+        }
+    }
     if (gPortExtraStageCount > 0) {
         fprintf(stderr, "bt3: stages: %d added from %s\n", gPortExtraStageCount, sDir);
     }
+}
+
+int PortStages_StudioBoundsPct(int stageId) {
+    int idx = stageId - PORT_STAGE_FIRST;
+    if (idx < 0 || idx >= gPortExtraStageCount) return 100;
+    return sStudioMeta[idx].boundsPct >= 70 ? sStudioMeta[idx].boundsPct : 100;
+}
+
+unsigned int PortStages_StudioLighting(int stageId) {
+    int idx = stageId - PORT_STAGE_FIRST;
+    if (idx < 0 || idx >= gPortExtraStageCount) return 0;
+    return sStudioMeta[idx].lightingRgb;
+}
+
+int PortStages_FindBySlug(const char *slug) {
+    int i;
+    if (slug == NULL || slug[0] == '\0') return -1;
+    PortStages_Init();
+    for (i = 0; i < gPortExtraStageCount; i++) {
+        if (sStudioMeta[i].slug[0] != '\0' && strcmp(sStudioMeta[i].slug, slug) == 0) {
+            return PORT_STAGE_FIRST + i;
+        }
+    }
+    return -1;
 }
 
 int PortStages_Count(void) {

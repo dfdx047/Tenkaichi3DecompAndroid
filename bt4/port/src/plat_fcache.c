@@ -254,10 +254,17 @@ FILE *Port_FileOpenHost(const char *rel, char *path, size_t n) {
 
 static int slot_of(const char *rel) {
     char path[512];
+    char redir[128];
     int i, old = 0;
     long base = 0, span = -1;
     FILE *fp;
     uint8_t *packed = NULL;
+    {
+        extern int PortStages_Alias(const char *rel, char *out, unsigned n);
+        if (PortStages_Alias(rel, redir, (unsigned)sizeof(redir)) && strncmp(redir, "@disc:", 6) == 0) {
+            rel = redir + 6;
+        }
+    }
     int from_chd = 0;
     uint64_t chd_base = 0;
     long size = -1;

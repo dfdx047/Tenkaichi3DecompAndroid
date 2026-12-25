@@ -101,26 +101,26 @@ class StudioStorage(private val context: Context, val game: Game) {
 
         val lines = mutableListOf(
             "name=${spec.name.trim().ifEmpty { slug }}",
-            "body=${body.bt3Name}",
-            "moves=${base.bt3Name}",
-            "stance=${stance.bt3Name}",
-            "style=${style.bt3Name}",
-            "finishers=${finishers.bt3Name}",
-            "voice=${voiceBase.bt3Name}",
+            "body=${body.bt3Id}",
+            "moves=${base.bt3Id}",
+            "stance=${stance.bt3Id}",
+            "style=${style.bt3Id}",
+            "finishers=${finishers.bt3Id}",
+            "voice=${voiceBase.bt3Id}",
             "bodyscale=${spec.bodyScale.coerceIn(50, 200)}",
             "aura=${spec.auraColorHex.removePrefix("#")}",
             "damage=$dmgMode",
-            "blast1_1=${b1a.sourceFighter},${b1a.sourceSlotIndex}",
-            "blast1_2=${b1b.sourceFighter},${b1b.sourceSlotIndex}",
-            "blast2_1=${b2a.sourceFighter},${b2a.sourceSlotIndex}",
-            "blast2_2=${b2b.sourceFighter},${b2b.sourceSlotIndex}",
-            "ultimate=${ult.sourceFighter},0",
+            "blast1_1=${b1a.sourceFighterId}:${b1a.sourceSlotIndex + 1}",
+            "blast1_2=${b1b.sourceFighterId}:${b1b.sourceSlotIndex + 1}",
+            "blast2_1=${b2a.sourceFighterId}:${b2a.sourceSlotIndex + 1}",
+            "blast2_2=${b2b.sourceFighterId}:${b2b.sourceSlotIndex + 1}",
+            "ultimate=${ult.sourceFighterId}:3",
             "blast2_1name=${b2a.name}",
             "blast2_2name=${b2b.name}",
             "ultimatename=${ult.name}",
-            "glow_blast2_1=${spec.blast2AColorHex.removePrefix("#")}",
-            "glow_blast2_2=${spec.blast2BColorHex.removePrefix("#")}",
-            "glow_ultimate=${spec.ultimateColorHex.removePrefix("#")}",
+            "blast2_1colour=${spec.blast2AColorHex.removePrefix("#")}",
+            "blast2_2colour=${spec.blast2BColorHex.removePrefix("#")}",
+            "ultimatecolour=${spec.ultimateColorHex.removePrefix("#")}",
             "lab_blast1_1=1:$b1Stocks",
             "lab_blast1_2=1:$b1Stocks",
             "lab_blast2_1=0:$b2aDmg,1:$b2aCost,4:$fxScale",
@@ -130,7 +130,7 @@ class StudioStorage(private val context: Context, val game: Game) {
         )
         spec.transformForms.take(4).forEachIndexed { idx, fId ->
             val target = StudioCatalog.fighterById(fId)
-            lines += "form${idx + 1}=1,0,${target.bt3Name}"
+            lines += "form${idx + 1}=1,0,${target.bt3Id}"
         }
         File(dir, "warrior.txt").writeText(lines.joinToString("\n", postfix = "\n"))
 
@@ -201,15 +201,49 @@ class StudioStorage(private val context: Context, val game: Game) {
         )
         File(stagesDir, "$slug.studio.txt").writeText(sidecar.joinToString("\n", postfix = "\n"))
 
-        // If user imported a custom .pak stage file, copy it into stages/<slug>.pak so plat_stages.c mounts it directly!
-        val pakDst = File(stagesDir, "$slug.pak")
+        // If user imported a custom .pak/.unk stage file, copy it into stages/<slug>.unk so plat_stages.c mounts it directly!
+        val unkDst = File(stagesDir, "$slug.unk")
         if (saved.importedPakPath.isNotBlank()) {
             val src = File(saved.importedPakPath)
-            if (src.isFile && src.canonicalPath != pakDst.canonicalPath) {
-                src.copyTo(pakDst, overwrite = true)
+            if (src.isFile && src.canonicalPath != unkDst.canonicalPath) {
+                src.copyTo(unkDst, overwrite = true)
             }
         }
+        // Render a crisp 320x180 preview thumbnail for Stage Select (BT3, BT4, BTBR)
+        renderStagePreviewPng(saved, File(stagesDir, "$slug.png"))
         return saved
+    }
+
+    private fun renderStagePreviewPng(spec: StudioStageSpec, dest: File) {
+        runCatching {
+            val bmp = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val light = runCatching { android.graphics.Color.parseColor(spec.lightingHex) }.getOrDefault(0xFFFFD54F.toInt())
+            val bgPaint = android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(
+                    0f, 0f, 0f, 180f,
+                    intArrayOf(light, 0xFF131B2E.toInt(), 0xFF0A0F1A.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, 320f, 180f, bgPaint)
+            val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 22f
+                isFakeBoldText = true
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            canvas.drawText(spec.name.take(24), 160f, 92f, textPaint)
+            val subPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = light
+                textSize = 14f
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            canvas.drawText("${spec.skyPreset} · ${spec.weatherPreset} (${spec.arenaBoundsPct}%)", 160f, 120f, subPaint)
+            FileOutputStream(dest).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 95, out) }
+            bmp.recycle()
+        }
     }
 
     fun deleteCharacter(id: String) {
@@ -239,7 +273,7 @@ class StudioStorage(private val context: Context, val game: Game) {
         val ensured = saveStage(spec)
         val out = File(exportsDir, "stage_${ensured.id}.drmod")
         ZipOutputStream(FileOutputStream(out)).use { zos ->
-            listOf("$ensured.id.studio.json", "${ensured.id}.studio.json", "${ensured.id}.studio.txt", "${ensured.id}.pak", "${ensured.id}.png")
+            listOf("${ensured.id}.studio.json", "${ensured.id}.studio.txt", "${ensured.id}.unk", "${ensured.id}.pak", "${ensured.id}.png")
                 .distinct()
                 .map { File(stagesDir, it) }
                 .filter { it.isFile }
