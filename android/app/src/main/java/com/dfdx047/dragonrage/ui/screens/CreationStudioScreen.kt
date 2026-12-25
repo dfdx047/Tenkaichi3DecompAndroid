@@ -99,16 +99,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.dfdx047.dragonrage.AppViewModel
+import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.audio.LauncherAudio
+import com.dfdx047.dragonrage.data.Game
+import com.dfdx047.dragonrage.data.GamePaths
 import com.dfdx047.dragonrage.data.PowerSlotType
 import com.dfdx047.dragonrage.data.StudioCatalog
 import com.dfdx047.dragonrage.data.StudioCharacterSpec
 import com.dfdx047.dragonrage.data.StudioColorOption
 import com.dfdx047.dragonrage.data.StudioStageSpec
 import com.dfdx047.dragonrage.data.StudioStorage
+import com.dfdx047.dragonrage.data.UiPrefs
 import com.dfdx047.dragonrage.ui.components.AntiTrapSlider
 import com.dfdx047.dragonrage.ui.components.FullScreenStudio3DShowroom
 import com.dfdx047.dragonrage.ui.components.LocalLauncherController
@@ -137,10 +144,20 @@ private val STAGE_DOCK_TABS = listOf(
     StudioTabDef("Pacotes", Icons.Rounded.Inventory2, 6),
 )
 
+private val STUDIO_TARGET_GAMES = listOf(Game.BT3, Game.BT4, Game.BTBR)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CreationStudioScreen(vm: AppViewModel, onBack: () -> Unit = {}) {
+fun CreationStudioScreen(
+    vm: AppViewModel,
+    onBack: () -> Unit = {},
+    onSelectTargetGame: ((Game) -> Unit)? = null,
+    onOpenGameSetup: ((Game) -> Unit)? = null,
+    onReplayGuide: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
+    val uiPrefs = remember { UiPrefs.get(ctx) }
+    val uiState = uiPrefs.state
     val scope = rememberCoroutineScope()
     val ctl = LocalLauncherController.current
     val cfg = LocalConfiguration.current
@@ -154,6 +171,19 @@ fun CreationStudioScreen(vm: AppViewModel, onBack: () -> Unit = {}) {
     }
     val savedChars = remember(vm.game, refreshTick) { storage.listCharacters() }
     val savedStages = remember(vm.game, refreshTick) { storage.listStages() }
+
+    // Check which Studio target games have their ISO/CHD already installed (BT3, BT4, BTBR — never BT2)
+    val gameIsoReady = remember(refreshTick) {
+        STUDIO_TARGET_GAMES.associateWith { g ->
+            val p = GamePaths(ctx, g)
+            p.installedMarker.isFile || p.gameData.listFiles().orEmpty().any {
+                it.name.endsWith(".iso", true) || it.name.endsWith(".chd", true) || it.name.equals("disc", true)
+            }
+        }
+    }
+    var showTargetPickerCard by rememberSaveable {
+        mutableStateOf(onSelectTargetGame != null && !uiState.value.studioTargetChosen)
+    }
 
     var isStageMode by rememberSaveable(vm.game) { mutableStateOf(false) }
     var activeTab by rememberSaveable(vm.game) { mutableIntStateOf(0) }
@@ -319,7 +349,7 @@ fun CreationStudioScreen(vm: AppViewModel, onBack: () -> Unit = {}) {
             modifier = Modifier.fillMaxSize(),
         )
 
-        // 2. TOP FLOATING TRANSLUCENT BAR: [←] [Personagem | Mapa] [Projeto] [HUD] [Salvar] [Testar no Jogo]
+        // 2. TOP FLOATING TRANSLUCENT BAR: [← Games] [BT3|BT4|BTBR] [Character | Map] [Project] [?] [HUD] [Save] [Test in Game]
         Surface(
             color = Color(0xCC0B101D),
             shape = RoundedCornerShape(16.dp),
@@ -329,100 +359,185 @@ fun CreationStudioScreen(vm: AppViewModel, onBack: () -> Unit = {}) {
                 .fillMaxWidth()
                 .padding(horizontal = if (splitView) 14.dp else 8.dp, vertical = 8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.size(20.dp))
-                }
+                    Surface(
+                        color = Color(0x33FFFFFF),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .clickable(onClick = onBack)
+                            .gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = if (splitView) 9.dp else 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.studio_back_games), tint = Color.White, modifier = Modifier.size(18.dp))
+                            if (splitView) {
+                                Text(
+                                    stringResource(R.string.studio_back_games),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
 
-                FilterChip(
-                    selected = !isStageMode,
-                    onClick = {
-                        LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
-                        isStageMode = false
-                        if (activeTab == 5) activeTab = 0
-                    },
-                    label = { Text("Personagem", fontWeight = FontWeight.Bold) },
-                    leadingIcon = { Icon(Icons.Rounded.Person, null, Modifier.size(15.dp)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Dbz.SaiyanGold,
-                        selectedLabelColor = Color.Black,
-                        selectedLeadingIconColor = Color.Black,
-                    ),
-                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                )
-                FilterChip(
-                    selected = isStageMode,
-                    onClick = {
-                        LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
-                        isStageMode = true
-                        activeTab = 5
-                    },
-                    label = { Text("Mapa", fontWeight = FontWeight.Bold) },
-                    leadingIcon = { Icon(Icons.Rounded.Landscape, null, Modifier.size(15.dp)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Dbz.KiBlue,
-                        selectedLabelColor = Color.Black,
-                        selectedLeadingIconColor = Color.Black,
-                    ),
-                    modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
-                )
-
-                if (splitView) {
-                    Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                        Text(
-                            text = if (isStageMode) stageSpec.name else charSpec.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
+                    // Dedicated isolated Target Game Selector (BT3 | BT4 | BTBR) — shown inline on wide screens
+                    if (splitView && onSelectTargetGame != null) {
+                        StudioTargetGamePills(
+                            activeGame = vm.game,
+                            gameIsoReady = gameIsoReady,
+                            compact = false,
+                            onPick = { target ->
+                                LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
+                                onSelectTargetGame(target)
+                                showTargetPickerCard = false
+                                notice = ctx.getString(R.string.studio_target_switched, target.id.uppercase())
+                            },
                         )
+                    }
+
+                    FilterChip(
+                        selected = !isStageMode,
+                        onClick = {
+                            LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
+                            isStageMode = false
+                            if (activeTab == 5) activeTab = 0
+                        },
+                        label = { Text(stringResource(R.string.studio_mode_character), fontWeight = FontWeight.Bold, maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Rounded.Person, null, Modifier.size(15.dp)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Dbz.SaiyanGold,
+                            selectedLabelColor = Color.Black,
+                            selectedLeadingIconColor = Color.Black,
+                        ),
+                        modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    )
+                    FilterChip(
+                        selected = isStageMode,
+                        onClick = {
+                            LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TAB)
+                            isStageMode = true
+                            activeTab = 5
+                        },
+                        label = { Text(stringResource(R.string.studio_mode_map), fontWeight = FontWeight.Bold, maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Rounded.Landscape, null, Modifier.size(15.dp)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Dbz.KiBlue,
+                            selectedLabelColor = Color.Black,
+                            selectedLeadingIconColor = Color.Black,
+                        ),
+                        modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    )
+
+                    if (splitView) {
+                        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                            Text(
+                                text = if (isStageMode) stageSpec.name else charSpec.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${vm.game.id.uppercase()} · ${savedChars.size} / ${savedStages.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor.copy(alpha = 0.9f),
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+
+                    if (onReplayGuide != null) {
+                        IconButton(
+                            onClick = onReplayGuide,
+                            modifier = Modifier.size(32.dp).gamepadFocusRing(CircleShape),
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = stringResource(R.string.studio_guide_replay),
+                                tint = Dbz.SaiyanGold,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { hideHud = !hideHud },
+                        modifier = Modifier.size(32.dp).gamepadFocusRing(CircleShape),
+                    ) {
+                        Icon(
+                            imageVector = if (hideHud) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = stringResource(if (hideHud) R.string.studio_show_hud else R.string.studio_hide_hud),
+                            tint = if (hideHud) Dbz.SaiyanGold else Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    IconButton(
+                        onClick = ::doSaveActive,
+                        modifier = Modifier.size(32.dp).gamepadFocusRing(CircleShape),
+                    ) {
+                        Icon(Icons.Rounded.Save, stringResource(R.string.studio_save), tint = Dbz.KiBlue, modifier = Modifier.size(19.dp))
+                    }
+
+                    Button(
+                        onClick = ::doTestInGame,
+                        contentPadding = PaddingValues(horizontal = if (splitView) 12.dp else 9.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Dbz.ShenronGreen, contentColor = Color.Black),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 32.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(3.dp))
                         Text(
-                            text = "Estúdio 3D (${vm.game.id.uppercase()}) · ${savedChars.size} Pers · ${savedStages.size} Mapas",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor.copy(alpha = 0.9f),
+                            stringResource(if (splitView) R.string.studio_test_in_game else R.string.studio_test_short),
+                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                         )
                     }
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
 
-                IconButton(
-                    onClick = { hideHud = !hideHud },
-                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
-                ) {
-                    Icon(
-                        imageVector = if (hideHud) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        contentDescription = if (hideHud) "Mostrar Menus" else "Ocultar HUD",
-                        tint = if (hideHud) Dbz.SaiyanGold else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-
-                IconButton(
-                    onClick = ::doSaveActive,
-                    modifier = Modifier.size(34.dp).gamepadFocusRing(CircleShape),
-                ) {
-                    Icon(Icons.Rounded.Save, "Salvar", tint = Dbz.KiBlue, modifier = Modifier.size(20.dp))
-                }
-
-                Button(
-                    onClick = ::doTestInGame,
-                    contentPadding = PaddingValues(horizontal = if (splitView) 14.dp else 10.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Dbz.ShenronGreen, contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.defaultMinSize(minHeight = 34.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(17.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (splitView) "Testar no Jogo" else "Testar", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
+                // Compact 1:1 screens (RG Cube 720x720): dedicated second slim row for [BT3 | BT4 | BTBR] pills with zero truncation!
+                if (!splitView && onSelectTargetGame != null && !hideHud) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        StudioTargetGamePills(
+                            activeGame = vm.game,
+                            gameIsoReady = gameIsoReady,
+                            compact = true,
+                            onPick = { target ->
+                                LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.TOGGLE)
+                                onSelectTargetGame(target)
+                                showTargetPickerCard = false
+                                notice = ctx.getString(R.string.studio_target_switched, target.id.uppercase())
+                            },
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = if (isStageMode) stageSpec.name else charSpec.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -728,6 +843,28 @@ fun CreationStudioScreen(vm: AppViewModel, onBack: () -> Unit = {}) {
                     }
                 }
             }
+        }
+
+        // 5. FIRST-ENTRY / TARGET GAME PICKER CARD (BT3 | BT4 | BTBR — never BT2)
+        if (showTargetPickerCard && onSelectTargetGame != null) {
+            StudioTargetGamePickerOverlay(
+                activeGame = vm.game,
+                gameIsoReady = gameIsoReady,
+                onSelect = { target ->
+                    LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.CONFIRM)
+                    onSelectTargetGame(target)
+                    showTargetPickerCard = false
+                    notice = ctx.getString(R.string.studio_target_switched, target.id.uppercase())
+                },
+                onOpenGameSetup = { target ->
+                    showTargetPickerCard = false
+                    onOpenGameSetup?.invoke(target)
+                },
+                onDismiss = {
+                    uiPrefs.setStudioGame(vm.game)
+                    showTargetPickerCard = false
+                },
+            )
         }
     }
 }
@@ -1604,6 +1741,216 @@ private fun ColorPickerRow(
                     },
                     modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioTargetGamePills(
+    activeGame: Game,
+    gameIsoReady: Map<Game, Boolean>,
+    compact: Boolean,
+    onPick: (Game) -> Unit,
+) {
+    Surface(
+        color = Color(0x40050A14),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 3.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            STUDIO_TARGET_GAMES.forEach { g ->
+                val selected = activeGame == g
+                val ready = gameIsoReady[g] == true
+                val accent = when (g) {
+                    Game.BT3 -> Dbz.SaiyanGold
+                    Game.BT4 -> Dbz.KiBlue
+                    else -> Dbz.ShenronGreen
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) accent else Color.Transparent)
+                        .clickable { onPick(g) }
+                        .gamepadFocusRing(RoundedCornerShape(8.dp))
+                        .padding(horizontal = if (compact) 7.dp else 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    ready && selected -> Color(0xFF0A2E14)
+                                    ready -> Dbz.ShenronGreen
+                                    selected -> Color(0xFF5A2A00)
+                                    else -> Color(0xFFFFB020)
+                                },
+                            ),
+                    )
+                    Text(
+                        text = g.id.uppercase(),
+                        color = if (selected) Color.Black else Color.White.copy(alpha = 0.88f),
+                        fontSize = if (compact) 10.sp else 11.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioTargetGamePickerOverlay(
+    activeGame: Game,
+    gameIsoReady: Map<Game, Boolean>,
+    onSelect: (Game) -> Unit,
+    onOpenGameSetup: (Game) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var picked by remember { mutableStateOf(if (activeGame == Game.BT2) Game.BT3 else activeGame) }
+    val pickedReady = gameIsoReady[picked] == true
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xB8050812))
+            .clickable(onClick = {}),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = Color(0xF510172B),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.5.dp, Dbz.SaiyanGold.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .padding(12.dp),
+        ) {
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.studio_target_pick_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Black,
+                    color = Dbz.SaiyanGold,
+                )
+                Text(
+                    text = stringResource(R.string.studio_target_pick_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFD2D8EA),
+                )
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    STUDIO_TARGET_GAMES.forEach { g ->
+                        val sel = picked == g
+                        val ready = gameIsoReady[g] == true
+                        val accent = when (g) {
+                            Game.BT3 -> Dbz.SaiyanGold
+                            Game.BT4 -> Dbz.KiBlue
+                            else -> Dbz.ShenronGreen
+                        }
+                        Surface(
+                            color = if (sel) accent.copy(alpha = 0.22f) else Color(0xFF172038),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) accent else Color.White.copy(alpha = 0.16f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { picked = g }
+                                .gamepadFocusRing(RoundedCornerShape(14.dp)),
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = g.id.uppercase(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (sel) accent else Color.White,
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (ready) Dbz.ShenronGreen else Color(0xFFFFB020)),
+                                    )
+                                    Text(
+                                        text = stringResource(if (ready) R.string.studio_target_iso_ready else R.string.studio_target_iso_missing),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (ready) Dbz.ShenronGreen else Color(0xFFFFCA66),
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!pickedReady) {
+                    Surface(
+                        color = Color(0x33FFB020),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0x88FFB020)),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Warning, null, tint = Color(0xFFFFCA66), modifier = Modifier.size(18.dp))
+                            Text(
+                                text = stringResource(R.string.studio_target_iso_missing_hint, picked.id.uppercase()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFFE5B4),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (!pickedReady) {
+                        OutlinedButton(
+                            onClick = { onOpenGameSetup(picked) },
+                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Text(stringResource(R.string.studio_target_open_game_setup, picked.id.uppercase()), maxLines = 1)
+                        }
+                    }
+                    Button(
+                        onClick = { onSelect(picked) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Dbz.SaiyanGold, contentColor = Color.Black),
+                        modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    ) {
+                        Text(
+                            stringResource(if (pickedReady) R.string.studio_target_continue_anyway else R.string.studio_target_continue_anyway),
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
