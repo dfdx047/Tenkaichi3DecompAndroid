@@ -37,6 +37,7 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->bloom = 0;
         c->cas = 0;
         c->grass = 0;
+        c->skybox = 0;
     } else if (preset == DR_REMASTER_LEVE) {
         c->style = DR_STYLE_KAKAROT;
         c->tex_hd = 1; /* 2x Anime (safe for RG Cube / Mali-G57 / 4-6 GB RAM) */
@@ -50,6 +51,7 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->bloom = 1;
         c->cas = 1;
         c->grass = 1; /* 3x 3D Shell Texturing + Organic Wind (safe for Mali-G57 30 FPS) */
+        c->skybox = 1;
     } else {
         c->style = DR_STYLE_SPARKING;
         c->tex_hd = 2; /* 4x Ultra (RP5 / Adreno 650+) */
@@ -62,7 +64,8 @@ static void apply_preset_defaults(DrRemasterConfig *c, int preset) {
         c->destruct = 1;
         c->bloom = 1;
         c->cas = 1;
-        c->grass = 2; /* 5x 3D Shell Texturing + Organic Wind (Adreno 650+ 60 FPS) */
+        c->grass = 2; /* 4x 3D Shell Texturing + Organic Wind (Adreno 650+ 60 FPS) */
+        c->skybox = 1;
     }
 }
 
@@ -85,6 +88,7 @@ void Remaster_RefreshConfig(void) {
         v = Port_Setting("remaster_bloom", -1);          if (v >= 0) gDrRemaster.bloom = v ? 1 : 0;
         v = Port_Setting("remaster_cas", -1);            if (v >= 0) gDrRemaster.cas = v ? 1 : 0;
         v = Port_Setting("remaster_grass", -1);          if (v >= 0 && v <= 2) gDrRemaster.grass = v;
+        v = Port_Setting("remaster_skybox", -1);         if (v >= 0) gDrRemaster.skybox = v ? 1 : 0;
     }
     /* Etapa 2: Dedicated Max Power Storm toggle works in ALL presets (Classic, Leve, Ultra). Default = 1 (ON). */
     {
@@ -542,7 +546,7 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
     r0[0] = (float)gDrRemaster.style;
     r0[1] = gDrRemaster.night_remaster ? 1.0f : 0.0f;
     r0[2] = gDrRemaster.water ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.75f) : 0.0f;
-    r0[3] = 0.0f; /* Etapa 1: ZERO 2D screen-space wind streaks (real 3D grass wind lands in Etapa 3!) */
+    r0[3] = gDrRemaster.skybox ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.78f) : 0.0f; /* Etapa 4: Real Skybox Remaster */
 
     r1[0] = timeSec;
     /* Surgical Emissive-Only HDR Bloom anchored strictly to native scene luminance */

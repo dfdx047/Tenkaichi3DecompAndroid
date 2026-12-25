@@ -30,6 +30,20 @@ vec3 emissive_extract(vec3 col, float thr) {
     return col * w;
 }
 
+// Fast Mali-G57-safe 2D hash & smooth value noise for procedural 3D skybox clouds & starfield (Etapa 4)
+float sky_hash(vec2 p) {
+    vec2 h = fract(p * vec2(0.1031, 0.1030));
+    h += dot(h, h.yx + 33.33);
+    return fract((h.x + h.y) * h.x);
+}
+float sky_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(sky_hash(i), sky_hash(i + vec2(1.0, 0.0)), u.x),
+               mix(sky_hash(i + vec2(0.0, 1.0)), sky_hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
 void main() {
     vec3 c0 = textureLod(src, vUv, 0.0).rgb;
     vec3 c = c0;
@@ -115,6 +129,91 @@ void main() {
         c *= mix(vec3(1.0), vec3(0.95, 0.99, 1.08), midMask * 0.45 * nightFactor);
         float emissive = smoothstep(0.46, 0.86, maxC);
         c += c * (0.20 * emissive * nightFactor);
+    }
+
+    // 2B. Etapa 4 — Real Skybox Remaster (debanding, atmospheric horizon haze, 3D cloud drift, sun/moon/stars)
+    // Strictly depth-masked (isSky > 0.5 for sky dome, here > 0.78 for far horizon haze) — ZERO HUD or foreground leak!
+    if (p.r0.w > 0.01) {
+        float skyStr = p.r0.w;
+        float skyLum = dot(c0, kLum);
+        float minC0 = min(c0.r, min(c0.g, c0.b));
+        float maxC0 = max(c0.r, max(c0.g, c0.b));
+        // Auto-detect arena sky archetype (zero clouds on Outer Space & Hyperbolic Time Chamber white void!)
+        float isWhiteVoid = smoothstep(0.84, 0.94, minC0);
+        float isSpaceSky = smoothstep(0.10, 0.035, skyLum) * (1.0 - smoothstep(0.09, 0.19, maxC0));
+        float isNightSky = clamp(max(nightFactor, smoothstep(0.24, 0.11, skyLum) * (1.0 - isSpaceSky)), 0.0, 1.0);
+        float isSunset = smoothstep(0.07, 0.22, c0.r - c0.b) * (1.0 - isNightSky);
+        float isDaySunset = (1.0 - isWhiteVoid) * (1.0 - isSpaceSky) * (1.0 - isNightSky * 0.85);
+
+        if (isSky > 0.5 && isWhiteVoid < 0.85) {
+            // 4A. Smooth 16-bit PS2 sky debanding (strictly sky-to-sky neighbors so mountain silhouettes stay razor sharp!)
+            vec2 pxS = 1.6 / texSz;
+            float dL = step(0.995, far_of(vUv - vec2(pxS.x, 0.0)));
+            float dR = step(0.995, far_of(vUv + vec2(pxS.x, 0.0)));
+            vec3 sL = textureLod(src, vUv - vec2(pxS.x, 0.0), 0.0).rgb;
+            vec3 sR = textureLod(src, vUv + vec2(pxS.x, 0.0), 0.0).rgb;
+            float wSum = 2.0 + dL + dR;
+            vec3 smoothSky = (c * 2.0 + sL * dL + sR * dR) / wSum;
+            float dither = (sky_hash(floor(gl_FragCoord.xy)) - 0.5) * (1.2 / 255.0);
+            c = mix(c, smoothSky, 0.55 * skyStr) + dither;
+
+            // Subtle atmospheric zenith depth & warm horizon luminescence on Day/Sunset
+            float horizonBand = smoothstep(0.10, 0.52, sUv.y) * (1.0 - smoothstep(0.55, 0.82, sUv.y));
+            float zenithBand = 1.0 - smoothstep(0.0, 0.34, sUv.y);
+            if (isDaySunset > 0.05) {
+                vec3 zenithTint = mix(vec3(0.86, 0.94, 1.12), vec3(0.94, 0.88, 1.06), isSunset);
+                vec3 horizGlow = mix(vec3(0.08, 0.12, 0.16), vec3(0.16, 0.09, 0.04), isSunset);
+                c = mix(c, c * zenithTint, zenithBand * 0.28 * isDaySunset * skyStr);
+                c += horizGlow * horizonBand * 0.38 * isDaySunset * skyStr;
+
+                // 4B. Subtle volumetric high-altitude cloud drift in 3D dome perspective (never washes original clouds!)
+                if (sUv.y < 0.60) {
+                    float perspY = 1.0 / max(0.20 + (0.62 - sUv.y) * 1.45, 0.16);
+                    vec2 domeUv = vec2((sUv.x - 0.5) * (1.4 + perspY * 0.85), perspY * 1.15);
+                    float drift = p.r1.x * 0.028;
+                    float n1 = sky_noise(domeUv * 1.9 + vec2(drift, drift * 0.22));
+                    float n2 = sky_noise(domeUv * 4.1 - vec2(drift * 1.6, -drift * 0.35));
+                    float cloud = smoothstep(0.54, 0.84, n1 * 0.68 + n2 * 0.32);
+                    float cloudFade = (1.0 - smoothstep(0.36, 0.58, sUv.y)) * smoothstep(0.02, 0.14, sUv.y);
+                    // Attenuate where PS2 sky already has bright clouds so we add wispy depth, not whiteout!
+                    float clearMask = 1.0 - smoothstep(0.68, 0.90, maxC0);
+                    vec3 cloudCol = mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.82, 0.64), isSunset);
+                    c = mix(c, cloudCol, cloud * cloudFade * clearMask * 0.24 * isDaySunset * skyStr);
+                }
+
+                // 4C-1. Soft atmospheric sun halo where bright solar sky regions exist
+                float sunHot = smoothstep(0.76, 0.96, maxC0) * (1.0 - smoothstep(0.45, 0.72, sUv.y));
+                vec3 sunCol = mix(vec3(1.0, 0.96, 0.84), vec3(1.0, 0.76, 0.42), isSunset);
+                c += sunCol * sunHot * 0.14 * isDaySunset * skyStr;
+            }
+
+            // 4C-2. Crisp twinkling starfield & cinematic moonlight glow on Night & Outer Space maps!
+            float starSky = clamp(max(isSpaceSky, isNightSky * (1.0 - smoothstep(0.14, 0.28, skyLum))), 0.0, 1.0);
+            if (starSky > 0.05 && sUv.y < 0.66) {
+                vec2 starGrid = sUv * vec2(165.0, 92.0);
+                vec2 sCell = floor(starGrid);
+                vec2 sFrac = fract(starGrid) - 0.5;
+                float sRnd = sky_hash(sCell);
+                if (sRnd > 0.968) {
+                    vec2 sOff = (vec2(sky_hash(sCell + 7.1), sky_hash(sCell + 19.3)) - 0.5) * 0.55;
+                    float sDist = length(sFrac - sOff);
+                    float starCore = 1.0 - smoothstep(0.06, 0.26, sDist);
+                    float twinkle = 0.68 + 0.32 * sin(p.r1.x * (1.8 + sRnd * 3.0) + sRnd * 40.0);
+                    vec3 starTint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.95, 0.84), fract(sRnd * 37.0));
+                    float starBright = starCore * twinkle * (0.55 + 0.45 * isSpaceSky) * starSky * skyStr;
+                    c += starTint * starBright;
+                }
+                // Soft cinematic moonlight sky glow around bright moon patches on Night maps
+                float moonHot = smoothstep(0.42, 0.78, maxC0) * isNightSky;
+                c += vec3(0.58, 0.74, 1.0) * moonHot * 0.18 * skyStr;
+            }
+        } else if (isSky < 0.5 && here > 0.76 && isWhiteVoid < 0.5 && isSpaceSky < 0.5) {
+            // 4D. Soft atmospheric horizon haze uniting distant arena rim seamlessly into sky horizon!
+            float hazeT = smoothstep(0.78, 0.985, here) * (1.0 - smoothstep(0.58, 0.86, sUv.y));
+            vec3 dayHaze = mix(vec3(0.56, 0.76, 0.96), vec3(0.95, 0.68, 0.52), smoothstep(0.06, 0.20, avg.r - avg.b));
+            vec3 hazeCol = mix(dayHaze, vec3(0.11, 0.17, 0.30), nightFactor);
+            c = mix(c, hazeCol, hazeT * 0.22 * skyStr);
+        }
     }
 
     // 3. Dynamic Ki / Beam / Aura Lighting projected onto fighters & terrain (ZERO fake 2D circles/rings/arcs!)

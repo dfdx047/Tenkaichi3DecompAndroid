@@ -833,5 +833,7 @@
     <string name="remaster_maxpower_storm_sub">Escurecimento do céu, raios e trovões ao atingir Max Power (apenas visual; mantém aura e buffs intactos).</string>
     <string name="remaster_grass_title">Grama 3D &amp; Vento Orgânico</string>
     <string name="remaster_grass_leve">Leve (Relevo 3x + Vento)</string>
-    <string name="remaster_grass_alto">Alto (Grama 3D 5x + Vento)</string>
+    <string name="remaster_grass_alto">Alto (Grama 3D 4x + Vento)</string>
+    <string name="remaster_skybox">Skybox Remasterizado</string>
+    <string name="remaster_skybox_sub">Debanding no céu, névoa atmosférica no horizonte, nuvens suaves em movimento, halo solar, luar e estrelas.</string>
 </resources>

@@ -834,5 +834,7 @@
     <string name="remaster_maxpower_storm_sub">Dark sky, lightning and thunder when a fighter enters Max Power (visual only; keeps aura &amp; buffs intact).</string>
     <string name="remaster_grass_title">3D Grass &amp; Organic Wind</string>
     <string name="remaster_grass_leve">Light (3x Relief + Wind)</string>
-    <string name="remaster_grass_alto">High (5x 3D Grass + Wind)</string>
+    <string name="remaster_grass_alto">High (4x 3D Grass + Wind)</string>
+    <string name="remaster_skybox">Remastered Skybox</string>
+    <string name="remaster_skybox_sub">Sky debanding, atmospheric horizon haze, soft drifting clouds, sun halo, moonlight &amp; starfield.</string>
 </resources>

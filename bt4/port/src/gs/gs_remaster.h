@@ -58,7 +58,8 @@ typedef struct DrRemasterConfig {
     int bloom;         /* 0/1: Surgical emissive-only HDR bloom (never washes sky/HUD) */
     int cas;           /* 0/1: AMD CAS / SGSR final sharpening */
     int maxpower_storm;/* 1=ON (default), 0=OFF: disables Max Power storm darkening/lightning/thunder */
-    int grass;         /* 0=Off, 1=Light (3x 3D shells + wind), 2=High (5x 3D shells + wind) */
+    int grass;         /* 0=Off, 1=Light (3x 3D shells + wind), 2=High (4x 3D shells + wind) */
+    int skybox;        /* 0/1: Real Skybox Remaster (debanding, horizon haze, 3D cloud drift, sun/moon/stars) */
 } DrRemasterConfig;
 
 typedef struct DrRemasterStats {

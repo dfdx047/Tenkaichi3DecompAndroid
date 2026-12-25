@@ -226,6 +226,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.REMASTER_BLOOM, 0)
                     vm.setting(EngineSettings.REMASTER_CAS, 0)
                     vm.setting(EngineSettings.REMASTER_GRASS, 0)
+                    vm.setting(EngineSettings.REMASTER_SKYBOX, 0)
                 } else {
                     vm.setting(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
                     vm.setting(EngineSettings.REMASTER_TEX_HD, if (p >= 2) 2 else 1)
@@ -239,6 +240,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                     vm.setting(EngineSettings.REMASTER_BLOOM, 1)
                     vm.setting(EngineSettings.REMASTER_CAS, 1)
                     vm.setting(EngineSettings.REMASTER_GRASS, if (p >= 2) 2 else 1)
+                    vm.setting(EngineSettings.REMASTER_SKYBOX, 1)
                 }
             }
             Text(
@@ -315,6 +317,11 @@ fun GraphicsScreen(vm: AppViewModel) {
                     exact = true,
                     onSelect = { vm.setting(EngineSettings.REMASTER_GRASS, it) },
                 )
+                ToggleRow(
+                    stringResource(R.string.remaster_skybox),
+                    stringResource(R.string.remaster_skybox_sub),
+                    get(EngineSettings.REMASTER_SKYBOX, 1) != 0,
+                ) { vm.setting(EngineSettings.REMASTER_SKYBOX, if (it) 1 else 0) }
                 var showAdv by remember { mutableStateOf(false) }
                 OutlinedButton(
                     onClick = { showAdv = !showAdv },

@@ -380,9 +380,11 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
             if (p == 0) {
                 v.set(EngineSettings.REMASTER_STYLE, 0)
                 v.set(EngineSettings.REMASTER_GRASS, 0)
+                v.set(EngineSettings.REMASTER_SKYBOX, 0)
             } else {
                 v.set(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
                 v.set(EngineSettings.REMASTER_GRASS, if (p >= 2) 2 else 1)
+                v.set(EngineSettings.REMASTER_SKYBOX, 1)
             }
         }
 
@@ -414,6 +416,17 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
                 ),
                 selected = v.get(EngineSettings.REMASTER_GRASS, if (remPreset >= 2) 2 else 1).coerceIn(0, 2),
             ) { v.set(EngineSettings.REMASTER_GRASS, it) }
+
+            CompactDivider()
+            CompactSwitch(
+                title = l.t("Remastered Skybox", "Skybox Remasterizado", "Skybox Remasterizado"),
+                subtitle = l.t(
+                    "Sky debanding, atmospheric horizon haze, drifting clouds, sun & starfield.",
+                    "Debanding no céu, névoa de horizonte, nuvens suaves, sol e estrelas.",
+                    "Suavizado del cielo, niebla de horizonte, nubes suaves, sol y estrellas.",
+                ),
+                checked = v.get(EngineSettings.REMASTER_SKYBOX, 1) != 0,
+            ) { v.set(EngineSettings.REMASTER_SKYBOX, if (it) 1 else 0) }
         }
 
         CompactDivider()

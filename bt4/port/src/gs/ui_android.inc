@@ -239,6 +239,7 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_tex_hd", 0);
                 save_setting("remaster_aniso", 0);
                 save_setting("remaster_grass", 0);
+                save_setting("remaster_skybox", 0);
             } else {
                 save_setting("remaster_style", rp >= 2 ? 2 : 1);
                 save_setting("remaster_tex_hd", rp >= 2 ? 2 : 1);
@@ -252,6 +253,7 @@ static void page_video(PortVideo &v) {
                 save_setting("remaster_bloom", 1);
                 save_setting("remaster_cas", 1);
                 save_setting("remaster_grass", rp >= 2 ? 2 : 1);
+                save_setting("remaster_skybox", 1);
             }
             Remaster_RefreshConfig();
         }
@@ -292,6 +294,13 @@ static void page_video(PortVideo &v) {
                 };
                 if (achoice(T("3D Grass & Wind", "Grama 3D & Vento", "Hierba 3D y Viento"), NULL, &gr, grNames, grVals, 3)) {
                     save_setting("remaster_grass", gr);
+                    Remaster_RefreshConfig();
+                }
+            }
+            {
+                bool sb = gDrRemaster.skybox != 0;
+                if (aswitch(T("Remastered Skybox", "Skybox Remasterizado", "Skybox Remasterizado"), NULL, &sb)) {
+                    save_setting("remaster_skybox", sb ? 1 : 0);
                     Remaster_RefreshConfig();
                 }
             }
@@ -1006,6 +1015,7 @@ static void nm_snapshot(void) {
     nm_put("remaster_maxpower_storm", gDrRemaster.maxpower_storm);
     nm_put("storm", gDrRemaster.maxpower_storm);
     nm_put("remaster_grass", gDrRemaster.grass);
+    nm_put("remaster_skybox", gDrRemaster.skybox);
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0 || (Port_TagNetwork() && !Port_TagLocalBattle())); /* (as mods.c: the drawer's speed hides) */
     {
