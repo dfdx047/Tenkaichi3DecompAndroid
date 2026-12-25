@@ -265,12 +265,15 @@ int PortGame_Voice(int c,int jp) {
 }
 int PortGame_VoiceLine(int c,int line,int jp) {
 #ifdef DRAGONRAGE_BTBR
-    /* Exact SLBR_220.78 @ 0x00265E68: Beta 5 always forces PT-BR voice bank (0xCC32),
-       since JP voice slots (0x8D4E..) were cleared in PAK3BR2. Clamp extra PAK3BR4 chars
-       to prevent indexing past PAK3BR2 end (0x10BF8). */
+    /* Exact BOOT/DBSP.BIN @ 0x003C1E74 (verified against PAK3BR2.AFS):
+       - Base roster 0..164: 0xCC32 + 100 * c + line (10,590 PT-BR lines)
+       - Extra roster 165..252: 0xCC32 + 100 * c + line - 0x7F58 = 0x8D4E + 100 * (c - 165) + line (3,728 PT-BR lines) */
     (void)jp;
-    if (c < 0 || c >= 161) {
+    if (c < 0 || c >= 253 || (c >= 161 && c < 165)) {
         return 0xCC32 + line;
+    }
+    if (c >= 165) {
+        return 0x8D4E + 100 * (c - 165) + line;
     }
     return 0xCC32 + 100 * c + line;
 #else

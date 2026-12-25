@@ -645,7 +645,12 @@ void BtlPartner_HandleEvents(FxObj *obj, FxChr *chr) {
         }
     }
     if (kind >= 0) {
+#ifdef DRAGONRAGE_BTBR
+        extern s32 PortGame_VoiceLine(s32 c, s32 line, s32 jp);
+        BtlCharSnd_RequestAt(&pos, 7, PortGame_VoiceLine(obj->chara, kind, 1), 200.0f, 1500.0f);
+#else
         BtlCharSnd_RequestAt(&pos, 7, sound + obj->chara * 100 + kind, 200.0f, 1500.0f);
+#endif
     }
     if (mask >= 0) {
         BtlObj_SetSubState(obj, 2, mask);
@@ -663,11 +668,21 @@ void BtlPartner_HandleEvents(FxObj *obj, FxChr *chr) {
     }
     if (on >= 0) {
         if (BtlObjAnim_TestEvent(obj, 0x8000)) {
+#ifdef DRAGONRAGE_BTBR
+            extern s32 PortGame_VoiceLine(s32 c, s32 line, s32 jp);
+            BtlCharSnd_RequestAt(&pos, 7, PortGame_VoiceLine(*BtlMember_GetActive(chr), on, 1), 200.0f, 1500.0f);
+#else
             BtlCharSnd_RequestAt(&pos, 7, sound + *BtlMember_GetActive(chr) * 100 + on, 200.0f, 1500.0f);
+#endif
             BtlObj_SetSubState(obj, 2, on);
         }
         if (BtlObjAnim_TestEvent(obj, 0x8000000000)) {
+#ifdef DRAGONRAGE_BTBR
+            extern s32 PortGame_VoiceLine(s32 c, s32 line, s32 jp);
+            BtlCharSnd_RequestAt(&pos, 7, PortGame_VoiceLine(*BtlMember_GetActive(chr), on + 1, 1), 200.0f, 1500.0f);
+#else
             BtlCharSnd_RequestAt(&pos, 7, sound + (on + *BtlMember_GetActive(chr) * 100) + 1, 200.0f, 1500.0f);
+#endif
             BtlObj_SetSubState(obj, 2, on + 1);
         }
     }

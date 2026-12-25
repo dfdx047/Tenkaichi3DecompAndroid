@@ -34,6 +34,14 @@ extern MenuUtilProgress *gProgress;
 /* Plays menu voice line `base + line` (in the language of the save's bit 0) and starts its mouth movement,
    if a lip data pack is given. */
 void Voice_PlayWithSubtitle(LipPack *pack, s32 base, s32 line) {
+#ifdef DRAGONRAGE_BTBR
+    /* Exact SLBR_220.78 @ 0x002614E0 (beqz NOP'd): Beta 5 keeps all 895 PT-BR narrator/menu/story-guide
+       lines in Set 1 (+VOICE_LANG2_OFFSET = +0x55C); Set 0 has 0 non-dummy files. */
+    Voice_Play(0, base + line + VOICE_LANG2_OFFSET, 0x80, 0);
+    if (pack != NULL) {
+        LipSync_Start((u8 *)pack + ((((u32 *)pack)[line * 2 + 2] >> 2) << 2));
+    }
+#else
     if (gSaveData->flags & 1) {
         Voice_Play(0, base + line + VOICE_LANG2_OFFSET, 0x80, 0);
         if (pack != NULL) {
@@ -45,6 +53,7 @@ void Voice_PlayWithSubtitle(LipPack *pack, s32 base, s32 line) {
             LipSync_Start((u8 *)pack + ((((u32 *)pack)[line * 2 + 1] >> 2) << 2));
         }
     }
+#endif
 }
 
 /* Stops the menu voice and its mouth movement. */

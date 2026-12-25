@@ -77,7 +77,12 @@ extern int Btbr_StageFile(int kind, int stage);
 #define STGGRID_ID_LOCKED 0x24
 #define STGGRID_ID_EMPTY 0x25
 #else
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_StageFile(int kind, int stage);
+#define TS_STAGE_PICTURE(id) Btbr_StageFile(3, (id))
+#else
 #define TS_STAGE_PICTURE(id) (TS_STAGE_FILE + ((id) < 0x24 || PortGame_IsBT4() ? (id) : (id) - 0x24))
+#endif
 /* include/battle/view_a.h holds these; repeated here (pulling it in clashes with the menu headers). The PC build
    moves the locked / empty markers up so added stages keep their own ids. */
 #define STGGRID_ID_LOCKED (PortGame_IsBT4() ? 0xFE : 0x3E)
@@ -391,12 +396,15 @@ static void PortTs_ZwSetChips(s32 side) {
 
         if (at < sTsZwCount) {
             id = Port_SkinChara(sTsZwSkin[at]);
-            id = id >= 0 && id < TS_RANDOM ? id : 0;
+            id = GRID_REAL_CHAR(id) ? id : 0;
             t = PortTs_ZwChipTex(at);
         }
         gTeamSel->side[side]->chip[1][i] = gTeamSel->side[side]->chip[0][i];
         gTeamSel->side[side]->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gTeamSel->chipPack[0]) ? id : TS_RANDOM;
+            res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, cid + 1);
+        }
         gTeamSel->sideTex[side][18 + i] = gTeamSel->sideTex[side][slot[i]];
         gTeamSel->sideTex[side][slot[i]] = t != NULL ? t : res->tex;
     }
@@ -432,7 +440,10 @@ void TeamSel_SetChips(s32 side) {
 
         gTeamSel->side[side]->chip[1][i] = gTeamSel->side[side]->chip[0][i];
         gTeamSel->side[side]->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gTeamSel->chipPack[0]) ? id : TS_RANDOM;
+            res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, cid + 1);
+        }
         gTeamSel->sideTex[side][18 + i] = gTeamSel->sideTex[side][slot[i]];
         gTeamSel->sideTex[side][slot[i]] = res->tex;
 #ifdef PORT
@@ -461,7 +472,10 @@ void TeamSel_SetGridFormChips(s32 side) {
         }
         gTeamSel->side[side]->chip[1][i] = gTeamSel->side[side]->chip[0][i];
         gTeamSel->side[side]->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gTeamSel->chipPack[0]) ? id : TS_RANDOM;
+            res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, cid + 1);
+        }
         gTeamSel->sideTex[side][18 + i] = gTeamSel->sideTex[side][slot[i]];
         gTeamSel->sideTex[side][slot[i]] = res->tex;
     }
@@ -478,7 +492,10 @@ void TeamSel_SetCustomChips(s32 side) {
 
         gTeamSel->side[side]->chip[1][i] = gTeamSel->side[side]->chip[0][i];
         gTeamSel->side[side]->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gTeamSel->chipPack[0]) ? id : TS_RANDOM;
+            res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, cid + 1);
+        }
         gTeamSel->sideTex[side][18 + i] = gTeamSel->sideTex[side][slot[i]];
         gTeamSel->sideTex[side][slot[i]] = res->tex;
     }
@@ -502,7 +519,10 @@ void TeamSel_SetFormChips(s32 side) {
         }
         gTeamSel->side[side]->chip[1][i] = gTeamSel->side[side]->chip[0][i];
         gTeamSel->side[side]->chip[0][i] = id;
-        res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gTeamSel->chipPack[0]) ? id : TS_RANDOM;
+            res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, cid + 1);
+        }
         gTeamSel->sideTex[side][18 + i] = gTeamSel->sideTex[side][slot[i]];
         gTeamSel->sideTex[side][slot[i]] = res->tex;
     }
@@ -520,7 +540,8 @@ void TeamSel_SetTeamTex(s32 side) {
         gTeamSel->teamTex[side][slot[i]] = NULL;
         if (i < gTeamSel->side[side]->memberCount) {
             s32 id = gTeamSel->side[side]->member[i].chara;
-            MTexRes *res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, id + 1);
+            s32 cid = (id >= 0 && (u32)(id + 1) < gTeamSel->chipPack[0]) ? id : TS_RANDOM;
+            MTexRes *res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, cid + 1);
 
             gTeamSel->teamTex[side][slot[i]] = res->tex;
 #ifdef PORT
@@ -555,7 +576,9 @@ void TeamSel_UpdateFaceLoad(void) {
             if(id>=0) {
 #ifdef DRAGONRAGE_BTBR
                 extern int Btbr_PortraitFile(int chara, int costume);
-                File_LoadSync(Btbr_PortraitFile(id, 0), gTeamSel->faceFile[i], 0x20000);
+                s32 cur = gTeamSel->side[i]->cur;
+                s32 cos = (cur >= 0 && cur < TS_MEMBER_MAX) ? gTeamSel->side[i]->member[cur].color : 0;
+                File_LoadSync(Btbr_PortraitFile(id, cos), gTeamSel->faceFile[i], 0x20000);
 #else
                 File_LoadSync(id+TS_FACE_FILE,gTeamSel->faceFile[i],0x16800);
 #endif
@@ -600,7 +623,8 @@ void TeamSel_UpdateFaceLoad(void) {
             {
                 extern int Btbr_PortraitFile(int chara, int costume);
                 TeamSelSide *fs = gTeamSel->side[gTeamSel->faceSide];
-                File_Request(Btbr_PortraitFile(fs->chara, 0),
+                s32 cos = (fs->cur >= 0 && fs->cur < TS_MEMBER_MAX) ? fs->member[fs->cur].color : 0;
+                File_Request(Btbr_PortraitFile(fs->chara, cos),
                              gTeamSel->faceFile[gTeamSel->faceSide], 0x20000);
             }
 #elif defined(PORT)
@@ -958,10 +982,21 @@ void TeamSel_Init(s32 section) {
     gTeamSel->nameText = MPACK_AT(gTeamSel->res, 43);
     gTeamSel->formText = MPACK_AT(gTeamSel->res, 44);
     gTeamSel->chipPack = (u32 *)MPACK_AT(gTeamSel->res, 45);
+#ifdef DRAGONRAGE_BTBR
+    {
+        s32 chipLimit = (s32)gTeamSel->chipPack[0];
+        if (chipLimit > 256) { chipLimit = 256; }
+        for (i = 0; i < chipLimit; i++) {
+            res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, i + 1);
+            Res_RelocateOffsets(&res, res, res);
+        }
+    }
+#else
     for (i = 0; i < (PortGame_IsBT4() ? 250 : TS_CELL_MAX); i++) {
         res = (MTexRes *)MPACK_AT(gTeamSel->chipPack, i + 1);
         Res_RelocateOffsets(&res, res, res);
     }
+#endif
 #ifdef PORT
     {
         extern void PortMods_PatchSelect(void *names, void *forms, u32 *chips);
@@ -1229,7 +1264,9 @@ void TeamSel_Init(s32 section) {
 #ifdef DRAGONRAGE_BTBR
         {
             extern int Btbr_PortraitFile(int chara, int costume);
-            File_LoadSync(Btbr_PortraitFile(gTeamSel->side[i]->chara, 0), gTeamSel->faceFile[i], 0x20000);
+            s32 cur = gTeamSel->side[i]->cur;
+            s32 cos = (cur >= 0 && cur < TS_MEMBER_MAX) ? gTeamSel->side[i]->member[cur].color : 0;
+            File_LoadSync(Btbr_PortraitFile(gTeamSel->side[i]->chara, cos), gTeamSel->faceFile[i], 0x20000);
         }
 #else
         File_LoadSync(gTeamSel->side[i]->chara + TS_FACE_FILE, gTeamSel->faceFile[i], 0x16800);
@@ -1363,7 +1400,7 @@ static void TeamSel_PortStageFrame(void) {
 
             memset(s.team[k], 0, sizeof(s.team[k]));
             for (i = 0; i < n && i < 5; i++) {
-                s32 chara = gTsProgress->team[k].member[i].chara, sk = sTsMemberSkin[k][i];
+                s32 chara = gTeamSel->side[k]->member[i].chara, sk = sTsMemberSkin[k][i];
                 s32 code = sk >= 0 ? PORT_SKIN_CODE(sk, 0) : 0;
 
                 if (chara < 0) {
@@ -1372,7 +1409,7 @@ static void TeamSel_PortStageFrame(void) {
 #ifdef DRAGONRAGE_BTBR
                 {
                     extern int Btbr_PortraitFile(int chara, int costume);
-                    s.team[k][m].file = chara >= TS_RANDOM ? -1 : Btbr_PortraitFile(chara, 0);
+                    s.team[k][m].file = !GRID_REAL_CHAR(chara) ? -1 : Btbr_PortraitFile(chara, gTeamSel->side[k]->member[i].color);
                 }
 #else
                 s.team[k][m].file = chara >= TS_RANDOM ? -1 : sk >= 0 ? Port_SkinFile(chara, code, 10, 0) : chara + TS_FACE_FILE;
@@ -2741,7 +2778,7 @@ f32 TeamSel_Input(s32 *result) {
                     if (sTsZwPick[CUR_N] >= 0) { /* a warrior: its fighter, the tile's item sets */
                         s32 ch = Port_SkinChara(sTsZwPick[CUR_N]);
 
-                        CUR_MEMBER.chara = ch >= 0 && ch < TS_RANDOM ? ch : 0;
+                        CUR_MEMBER.chara = GRID_REAL_CHAR(ch) ? ch : 0;
                         if (CUR_MEMBER.plate != 0) {
                             CUR_ITEMS = TS_SAVE->custom[CUR_MEMBER.row * TS_COLS + CUR_MEMBER.col].set[CUR_MEMBER.plate - 1];
                         } else {

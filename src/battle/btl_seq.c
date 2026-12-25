@@ -831,7 +831,23 @@ s32 BtlSeqIntroTalk_Setup(BtlSeqTalkCtx *ctx) {
     u8 *tbl1 = obj1->talkTbl;
 
     if (tbl0 != NULL && tbl1 != NULL) {
+#ifdef DRAGONRAGE_BTBR
+        /* Exact BOOT/DBSP.BIN @ 0x003C1A30..0x003C1A8C: walk talkTbl words up to opponent's chara id;
+           if a 0-word terminator is reached earlier (base chars vs extra chars >= 165), fall back to generic intro. */
+        s32 ok = 1;
+        s32 k;
+        for (k = 0; k < obj1->chara; k++) {
+            if (((u32 *)tbl0)[k] == 0) { ok = 0; break; }
+        }
+        if (ok) {
+            for (k = 0; k < obj0->chara; k++) {
+                if (((u32 *)tbl1)[k] == 0) { ok = 0; break; }
+            }
+        }
+        if (ok && tbl0[obj1->chara * 4] != 0xFF) {
+#else
         if (tbl0[obj1->chara * 4] != 0xFF) {
+#endif
             if (tbl0[obj1->chara * 4 + 1] == 0) {
                 ctx->side[0] = 0;
                 ctx->side[1] = 1;

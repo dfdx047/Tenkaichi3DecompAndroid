@@ -265,11 +265,14 @@ static void PortZw_SetChips(s32 side, s32 forms) {
         }
         if (skin >= 0) {
             id = Port_SkinChara(skin);
-            id = id >= 0 && id < MCHR_RANDOM ? id : 0;
+            id = GRID_REAL_CHAR(id) ? id : 0;
         }
         gCharSel->side[side]->prevChip[i] = gCharSel->side[side]->chip[i];
         gCharSel->side[side]->chip[i] = id;
-        res = (MTexRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gCharSel->chipPack[0]) ? id : MCHR_RANDOM;
+            res = (MTexRes *)MPACK_AT(gCharSel->chipPack, cid + 1);
+        }
         t = NULL;
         if (skin >= 0) {
             t = PortZw_ChipTex(skin);
@@ -382,7 +385,10 @@ void CharSel_SetRowChips(s32 side) {
 
         gCharSel->side[side]->prevChip[i] = gCharSel->side[side]->chip[i];
         gCharSel->side[side]->chip[i] = id;
-        res = (MTexRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gCharSel->chipPack[0]) ? id : MCHR_RANDOM;
+            res = (MTexRes *)MPACK_AT(gCharSel->chipPack, cid + 1);
+        }
         gCharSel->sideTex[side][18 + i] = gCharSel->sideTex[side][slot[i]];
         gCharSel->sideTex[side][slot[i]] = res->tex;
 #ifdef PORT
@@ -409,7 +415,10 @@ void CharSel_SetCellFormChips(s32 side) {
         }
         gCharSel->side[side]->prevChip[i] = gCharSel->side[side]->chip[i];
         gCharSel->side[side]->chip[i] = id;
-        res = (MTexRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gCharSel->chipPack[0]) ? id : MCHR_RANDOM;
+            res = (MTexRes *)MPACK_AT(gCharSel->chipPack, cid + 1);
+        }
         gCharSel->sideTex[side][18 + i] = gCharSel->sideTex[side][slot[i]];
         gCharSel->sideTex[side][slot[i]] = res->tex;
     }
@@ -426,7 +435,10 @@ void CharSel_SetCustomChips(s32 side) {
 
         gCharSel->side[side]->prevChip[i] = gCharSel->side[side]->chip[i];
         gCharSel->side[side]->chip[i] = id;
-        res = (MTexRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gCharSel->chipPack[0]) ? id : MCHR_RANDOM;
+            res = (MTexRes *)MPACK_AT(gCharSel->chipPack, cid + 1);
+        }
         gCharSel->sideTex[side][18 + i] = gCharSel->sideTex[side][slot[i]];
         gCharSel->sideTex[side][slot[i]] = res->tex;
     }
@@ -448,7 +460,10 @@ void CharSel_SetFormChips(s32 side) {
         }
         gCharSel->side[side]->prevChip[i] = gCharSel->side[side]->chip[i];
         gCharSel->side[side]->chip[i] = id;
-        res = (MTexRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+        {
+            s32 cid = (id >= 0 && (u32)(id + 1) < gCharSel->chipPack[0]) ? id : MCHR_RANDOM;
+            res = (MTexRes *)MPACK_AT(gCharSel->chipPack, cid + 1);
+        }
         gCharSel->sideTex[side][18 + i] = gCharSel->sideTex[side][slot[i]];
         gCharSel->sideTex[side][slot[i]] = res->tex;
     }
@@ -801,9 +816,19 @@ void CharSel_Init(s32 section) {
     gCharSel->nameText = MPACK_AT(gCharSel->res, 43);
     gCharSel->formText = MPACK_AT(gCharSel->res, 44);
     gCharSel->chipPack = (u32 *)MPACK_AT(gCharSel->res, 45);
+#ifdef DRAGONRAGE_BTBR
+    {
+        s32 chipLimit = (s32)gCharSel->chipPack[0];
+        if (chipLimit > 256) { chipLimit = 256; }
+        for (i = 0; i < chipLimit; i++) {
+            CS_RES(gCharSel->chipPack, i + 1);
+        }
+    }
+#else
     for (i = 0; i < (PortGame_IsBT4() ? 250 : MCHR_CELL_MAX); i++) {
         CS_RES(gCharSel->chipPack, i + 1);
     }
+#endif
 #ifdef PORT
     PortMods_PatchSelect(gCharSel->nameText, gCharSel->formText, gCharSel->chipPack); /* the mods' names and faces (port_modmgr2.c) */
 #endif
@@ -1241,7 +1266,14 @@ static void CharSel_PortStageFrame(void) {
 
             memset(s.team[k], 0, sizeof(s.team[k]));
             s.teamCount[k] = 1;
+#ifdef DRAGONRAGE_BTBR
+            {
+                extern int Btbr_PortraitFile(int chara, int costume);
+                s.team[k][0].file = GRID_REAL_CHAR(chara) ? Btbr_PortraitFile(chara, sd->colorPlate) : -1;
+            }
+#else
             s.team[k][0].file = chara >= 0 && chara < MCHR_RANDOM ? Port_SkinFile(chara, gPortSelSkin[k], 10, 0) : -1;
+#endif
             PortCharSel_Name(s.team[k][0].name, sizeof(s.team[k][0].name), gCharSel->nameText, chara, gPortSelSkin[k], k);
         }
         s.role[0] = gCharSel->players == 2 ? SS_ROLE_CPU : SS_ROLE_P1;
@@ -2431,7 +2463,7 @@ void CharSel_Input(s32 *running) {
                 if (sZwSel[CS_N] >= 0) { /* a custom character: it, in its costume, with the capsules chosen (the tile's sets) */
                     s32 chara = Port_SkinChara(sZwSel[CS_N]);
 
-                    CS_SIDE->picked = chara >= 0 && chara < MCHR_RANDOM ? chara : 0;
+                    CS_SIDE->picked = GRID_REAL_CHAR(chara) ? chara : 0;
                     CS_SIDE->chara = CS_SIDE->picked;
                     CS_SIDE->colorPlate = PORT_SKIN_CODE(sZwSel[CS_N], CS_SIDE->colorPlate);
                     gPortSelSkin[CS_N] = CS_SIDE->colorPlate;

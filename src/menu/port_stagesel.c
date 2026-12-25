@@ -58,8 +58,16 @@ extern int atoi(const char *);
 
 #define SS_STAGES 35      /* the disc's stages with a picture (ids 0..34) */
 #define SS_RANDOM 0x23    /* the "random" stage */
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_StageSelectable(int id);
+#define SS_LOCKED 0x4C    /* BTBR has 76 stages (0..75); 0x24/0x25 are locked/empty */
+#define SS_MAX 96         /* cells of the grid at most */
+#define SS_VALID_STAGE(id) ((id) >= 0 && (id) < SS_LOCKED && ((id) == SS_RANDOM || Btbr_StageSelectable(id)))
+#else
 #define SS_LOCKED 0x3E    /* from here on: locked, empty */
 #define SS_MAX 72         /* cells of the grid at most */
+#define SS_VALID_STAGE(id) ((id) >= 0 && (id) < SS_LOCKED)
+#endif
 #define SS_SONGS 72
 #define SS_NAME 48
 
@@ -462,7 +470,7 @@ static MTexRes *Ss_IsoGet(s32 stage) {
         }
         return NULL;
     }
-    if (stage < 0 || stage >= SS_LOCKED) {
+    if (!SS_VALID_STAGE(stage)) {
         return NULL;
     }
     for (i = 0; i < SS_ISO_CACHE; i++) {
@@ -480,7 +488,7 @@ static s32 Ss_IsoAsk(s32 stage) {
     void *file, *unpacked;
     MTexRes *res;
 
-    if (stage < 0 || stage >= SS_LOCKED || stage == SS_RANDOM) {
+    if (!SS_VALID_STAGE(stage) || stage == SS_RANDOM) {
         return 0;
     }
     for (i = 0; i < SS_ISO_CACHE; i++) {
@@ -952,7 +960,7 @@ void PortStageSel_Frame(const SsView *v) {
     n = v->count < SS_MAX ? v->count : SS_MAX;
     sListN = 0;
     for (k = 0; k < n && v->ids != NULL; k++) {
-        if (v->ids[k] < SS_LOCKED) {
+        if (SS_VALID_STAGE(v->ids[k])) {
             sList[sListN++] = k;
         }
     }
@@ -1608,7 +1616,7 @@ static void Ss_Preload(void) {
         if (rapid && k > 0) {
             break;
         }
-        if (id >= 0 && id < SS_LOCKED && id != SS_RANDOM) {
+        if (SS_VALID_STAGE(id) && id != SS_RANDOM) {
             if (sIsoCooldown == 0 && Ss_IsoAsk(id)) {
                 sIsoCooldown = (k == 0) ? 2 : 5;
                 return;

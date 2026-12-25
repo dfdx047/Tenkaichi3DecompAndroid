@@ -431,10 +431,143 @@ static void Cs_Tex(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, s32 u0, s32 v0,
     Sprite_DrawList(res, 0, 0, list);
 }
 
+#ifdef DRAGONRAGE_BTBR
+extern int Btbr_PortraitFile(int chara, int costume);
+
+#define CS_BTBR_CHIPS 48
+typedef struct CsBtbrChip {
+    s32 chara; /* -1 = unused */
+    u32 stamp;
+    void *data;
+    MTexRes *pic;
+    s32 w, h;
+} CsBtbrChip;
+static PORT_HOST CsBtbrChip sBtbrChips[CS_BTBR_CHIPS];
+static PORT_HOST s32 sBtbrChipsInit;
+static PORT_HOST u32 sBtbrChipTick;
+static PORT_HOST s32 sBtbrLoadBudget;
+
+static void Cs_BtbrChipsClear(void) {
+    s32 i;
+    int had = 0;
+    if (!sBtbrChipsInit) {
+        for (i = 0; i < CS_BTBR_CHIPS; i++) {
+            sBtbrChips[i].chara = -1;
+        }
+        sBtbrChipsInit = 1;
+        return;
+    }
+    for (i = 0; i < CS_BTBR_CHIPS; i++) {
+        if (sBtbrChips[i].data != NULL) {
+            had = 1;
+            break;
+        }
+    }
+    if (had) {
+        sceGsSyncPath(0, 0);
+    }
+    for (i = 0; i < CS_BTBR_CHIPS; i++) {
+        if (sBtbrChips[i].data != NULL) {
+            Heap_Free(sBtbrChips[i].data);
+        }
+        sBtbrChips[i].chara = -1;
+        sBtbrChips[i].stamp = 0;
+        sBtbrChips[i].data = NULL;
+        sBtbrChips[i].pic = NULL;
+        sBtbrChips[i].w = 0;
+        sBtbrChips[i].h = 0;
+    }
+    sBtbrChipTick = 0;
+}
+
+static CsBtbrChip *Cs_BtbrChipGet(s32 id) {
+    s32 i, slot = 0;
+    u32 oldest = 0xFFFFFFFFu;
+    void *packed, *unpacked;
+    MTexRes *res;
+    u64 tex0;
+    int fileId;
+
+    if (!sBtbrChipsInit) {
+        for (i = 0; i < CS_BTBR_CHIPS; i++) {
+            sBtbrChips[i].chara = -1;
+        }
+        sBtbrChipsInit = 1;
+    }
+    for (i = 0; i < CS_BTBR_CHIPS; i++) {
+        if (sBtbrChips[i].chara == id) {
+            sBtbrChips[i].stamp = ++sBtbrChipTick;
+            return sBtbrChips[i].pic != NULL ? &sBtbrChips[i] : NULL;
+        }
+    }
+    if (sBtbrLoadBudget <= 0) {
+        return NULL;
+    }
+    sBtbrLoadBudget--;
+    for (i = 0; i < CS_BTBR_CHIPS; i++) {
+        if (sBtbrChips[i].chara < 0) {
+            slot = i;
+            break;
+        }
+        if (sBtbrChips[i].stamp < oldest) {
+            oldest = sBtbrChips[i].stamp;
+            slot = i;
+        }
+    }
+    if (sBtbrChips[slot].data != NULL) {
+        sceGsSyncPath(0, 0);
+        Heap_Free(sBtbrChips[slot].data);
+        sBtbrChips[slot].data = NULL;
+        sBtbrChips[slot].pic = NULL;
+    }
+    sBtbrChips[slot].chara = id;
+    sBtbrChips[slot].stamp = ++sBtbrChipTick;
+    fileId = Btbr_PortraitFile(id, 0);
+    if (fileId < 0 || fileId == 0x399) {
+        return NULL;
+    }
+    packed = File_LoadSync(fileId, NULL, 0);
+    if (packed == NULL) {
+        return NULL;
+    }
+    unpacked = Sprite_Unpack(packed, NULL, NULL);
+    Heap_Free(packed);
+    if (unpacked == NULL) {
+        return NULL;
+    }
+    res = (MTexRes *)unpacked;
+    Res_RelocateOffsets(&res, res, res);
+    if (res->tex == NULL) {
+        Heap_Free(unpacked);
+        return NULL;
+    }
+    tex0 = *(u64 *)(res->tex + 0x30);
+    sBtbrChips[slot].data = unpacked;
+    sBtbrChips[slot].pic = res;
+    sBtbrChips[slot].w = 1 << (s32)((tex0 >> 26) & 0xF);
+    sBtbrChips[slot].h = 1 << (s32)((tex0 >> 30) & 0xF);
+    return &sBtbrChips[slot];
+}
+#endif
+
 /* A roster chip: the disc's chips hold their picture in 48 x 41 of their 64 x 64 (x 8..55, y 11..51). */
 static void Cs_ChipAlpha(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey, s32 alpha) {
 #ifdef DRAGONRAGE_BTBR
-    if (id < 0 || sV.chipPack == NULL || (u32)(id + 1) >= *(u32 *)sV.chipPack) {
+    if (id < 0 || sV.chipPack == NULL) {
+        return;
+    }
+    if ((u32)(id + 1) >= *(u32 *)sV.chipPack) {
+        if (CS_IS_CHARA(id)) {
+            CsBtbrChip *c = Cs_BtbrChipGet(id);
+            if (c != NULL && c->pic != NULL && c->w > 0 && c->h > 0) {
+                /* Portrait is 1x2 (e.g. 256x512); crop upper torso/head squarely into the grid cell. */
+                s32 u0 = c->w / 8;
+                s32 u1 = c->w - c->w / 8;
+                s32 v0 = c->h / 24;
+                s32 v1 = (c->h * 42) / 100;
+                Cs_Tex(c->pic, x0, y0, x1, y1, u0, v0, u1, v1, grey, alpha);
+            }
+        }
         return;
     }
 #else
@@ -1199,6 +1332,9 @@ void PortCharSel_Begin(s32 allow) {
 
 /* Right before the screen's Term (and before the battle is set up). */
 void PortCharSel_End(void) {
+#ifdef DRAGONRAGE_BTBR
+    Cs_BtbrChipsClear();
+#endif
     if (sInScene) {
         Port_MenuScene3D(0);
         sInScene = 0;
@@ -1218,6 +1354,9 @@ void PortCharSel_End(void) {
 void PortCharSel_Abandon(void) {
     extern void PortStageSel_Off(void); /* menu/port_stagesel.c */
 
+#ifdef DRAGONRAGE_BTBR
+    Cs_BtbrChipsClear();
+#endif
     PortStageSel_Off();
     if (s3D) {
         ChrView_PortEnd();
@@ -1251,6 +1390,9 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
     sV = sViews[0];
     sNow = 0;
     sTick++;
+#ifdef DRAGONRAGE_BTBR
+    sBtbrLoadBudget = 4;
+#endif
     sInScene = scene;
     Port_MenuScene3D(scene);
     if (!scene) {

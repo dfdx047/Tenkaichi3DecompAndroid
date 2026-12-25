@@ -2749,9 +2749,11 @@ void BtlObj_BindTables(BObj *obj) {
     }
     mdl->unkA4 = BObjFile_GetEntry(&slot->file[0], gProgress->unk00 + 0x2D);
     base = 0x64;
+#ifndef DRAGONRAGE_BTBR
     if (!(gSaveData->flags & 1)) {
         base = 0;
     }
+#endif
     for (i = 0; i < 100; i++) {
         mdl->lip[i] = BObjFile_GetEntry(&slot->file[0], base + 0x35 + i);
     }
@@ -2922,9 +2924,11 @@ void BtlObj_BindCommonTables(BObj *obj) {
     u32 *p;
 
     first = 0x64;
+#ifndef DRAGONRAGE_BTBR
     if (!(gSaveData->flags & 1)) {
         first = 0;
     }
+#endif
     res = gCommonRes;
     mdl = &obj->mdl;
     /* Entry 0xE + first + i, written the way the original's address arithmetic comes out. */
