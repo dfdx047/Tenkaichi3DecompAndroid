@@ -70,3 +70,39 @@ Todas as medições foram capturadas ao vivo no overlay nativo de desempenho do 
 - **Vídeo Showcase Discord (6.4 MB, ≤ 8 MB):** [`dumps/discord_videos/dragonrage_remaster_showcase_discord.mp4`](../dumps/discord_videos/dragonrage_remaster_showcase_discord.mp4)
 - **8 Thumbnails Auditadas do Vídeo:** `dumps/remaster/video_thumbs/thumb_01.png` .. `thumb_08.png`
 - **APK Release Oficial Assinado:** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)
+
+---
+
+## 6. Ciclo de Correções Reais em Dispositivo & Evolução 3D (Etapas 1–5)
+
+Após testes reais em dispositivo, executamos 5 etapas focadas em **eliminar 100% de overlays/efeitos 2D falsos**, **corrigir a causa raiz das riscas na tela**, adicionar **controle dedicado da Tempestade no Ki Máximo**, implementar **Grama 3D real com relevo (Shell Texturing)** e **Skybox Remasterizado**, mantendo intactos todos os recursos já aprovados (grading, 4 estilos de arte, luz dinâmica de Ki, Bloom emissivo limpo, Texturas HD 2×/4× com prioridade para Packs, Aniso 8×/16×, sombras de contato/SSAO, Remaster Noturno e Água Viva).
+
+### 6.1 Commits Locais em `main` (Sem `git push`)
+
+| Etapa | Commit | O que foi corrigido / implementado e validado em hardware real |
+|---|---|---|
+| **Etapa 1 — Remoção 100% de VFX/Riscas 2D** | `0b7a2729` | Removidos 100% dos overlays 2D screen-space em `grade.frag` (BT3/BTBR e BT4): círculos/anéis de choque, arcos elétricos 2D, pedrinhas 2D, speedlines radiais, nuvens/crateras/riscas de explosão 2D e faixas/partículas 2D de vento (`ribbon1/2`, `pGrid`), além dos halos 2D fixos. Mantido apenas realce nos **efeitos nativos reais do jogo** (`CLASS_VFX_ENERGY` em `gs_draw.c` com soft-knee HDR + Bloom emissivo cirúrgico ancorado na luminância real da cena). **Zero riscas na tela e zero desalinhamento em ataques.** |
+| **Etapa 2 — Toggle "Tempestade no Ki Máximo (Max Power)"** | `765aa5cc` | Adicionado toggle dedicado trilíngue (`remaster_maxpower_storm`, sincronizado com `storm`) no **Launcher** (`SettingsScreen.kt`), no **Menu Rápido in-game Android** (`GameMenu.kt` + `MenuBridge` `Ui_NmGet`/`Ui_NmSet`) e no menu ImGui (`ui_android.inc`). Conectado ao vivo em `PortStorm_Draw` (`src/battle/stg_c.c` e `bt4/src/battle/stg_c.c`) e ao `skyStormAllow` do `grade.frag`. **Quando Desligado:** remove instantaneamente o escurecimento do céu, raios e trovões ao entrar em Max Power, mantendo 100% intactos os buffs, duração, aura do lutador e determinismo online (0 desync). |
+| **Etapa 3 — Grama 3D Real (Shell Texturing) & Vento Orgânico** | `4fee933e` | **Zero desenho 2D:** novos shaders dedicados `grass.vert` e `grass.frag` com **hardware GPU instancing (`gl_InstanceIndex`)** extrudando camadas 3D reais (`3x` no Leve / `4x` no Alto) diretamente da malha 3D de terreno VU4 (`GsGpu_DrawVu4`), filtrando triângulos planos voltados para cima (`|N.y| > 0.80`, `avgY > -650`) e classificação cromática da textura original (grama verde de Plains/Islands/Kami/Cell e grama azul-turquesa de Namek — **zero grama em concreto/pedra do Torneio Mundial, areia, água, falésias ou lutadores**). Amostra a textura original do terreno (100% compatível com Texture Packs HD e noite/pôr do sol), aplica sombreamento raiz→ponta com AO e vento 3D orgânico (`height²` + rajadas de Ki) e micro-balanço 3D em copas de árvores (`vu4.vert`). Agrupado na fila `sGrassQueue` (1 único bind de pipeline por frame, mantendo 100% do coalescing VU4 e reduzindo o tempo de draw de `1.82 ms` para `0.67 ms`!). |
+| **Etapa 4 — Skybox Remasterizado (`CLASS_SKY`)** | `c92012da` | Novo toggle trilíngue `Skybox Remasterizado` (`remaster_skybox`) no Launcher e Menu Rápido in-game. Aplica debanding 16-bit + suavização estrita céu-com-céu (sem halo em montanhas), névoa atmosférica suave no horizonte distante (`here > 0.78`), nuvens volumétricas sutis em deriva na perspectiva 3D do domo celeste (desligadas automaticamente no **Espaço Sideral** e **Sala do Tempo**), halo solar em mapas Dia/Pôr do Sol e campo estelar cintilante + luar cinematográfico em mapas Noturnos/Espaço, respeitando 100% o depth buffer e blindagem da HUD. |
+| **Etapa 5 — Validação Integrada, APK Release & Relatório** | *(este commit)* | APK oficial assinado atualizado em `APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk` (`290 MB`, com `libbt2.so`, `libbt3.so`, `libbt4dec.so` e `libbtbr.so` verificados via `unzip -l`), instalado e validado em combate real no RP5 e RG Cube nas 3 engines + BT2 intacto + Menu Rápido in-game ao vivo. |
+
+### 6.2 Benchmarks Reais Pós-Correções (Etapas 1–5 Integradas)
+
+| Dispositivo | Engine / Arena | Configuração Ativa | FPS | Velocidade | CPU / Temp | GPU / Temp | Validação Visual |
+|---|---|---|---|---|---|---|---|
+| **RP5 (Adreno 650, 3× 60 FPS)** | BT3 · Planície (Dia) | Ultra + Grama 3D 4× + Skybox + VFX Limpo | **56–60 FPS** | **96–100%** | 5% · 52–56°C | 80–83% · 57–60°C | Grama 3D real ao redor das botas, céu suave, zero riscas, `draws 0.67 ms` |
+| **RP5 (Adreno 650, 3× 60 FPS)** | BT3 · Torneio Mundial (`disc_4`) | Ultra + Grama 3D 4× + Skybox | **58–60 FPS** | **93–98%** | 5% · 52°C | 77–78% · 56°C | **Zero grama** no piso de concreto/pedra |
+| **RP5 (Adreno 650, 3× 60 FPS)** | BT3 · Cidade Noturna (`disc_30`) | Ultra + Remaster Noturno + Skybox | **58 FPS** | **100%** | 5% · 53°C | 80% · 58°C | Estrelas nítidas atrás dos prédios, zero nuvens diurnas, grama só no gramado |
+| **RP5 (Adreno 650, 3× 60 FPS)** | BT3 · Espaço Sideral (`disc_16`) | Ultra + Skybox | **59 FPS** | **98%** | 5% · 53°C | 79% · 59°C | Campo estelar cósmico limpo, **zero nuvens**, zero névoa, zero grama na plataforma |
+| **RP5 (Adreno 650, 3× 60 FPS)** | **BT4 (`libbt4dec.so`)** · Pôr do Sol | Ultra + Grama 3D 4× + Skybox | **54–60 FPS** | **97–99%** | 5% · 50°C | 72–76% · 50°C | Céu pôr do sol suave, grama 3D limpa, aura sem 2D, HUD BT4 blindada |
+| **RP5 (Adreno 650, 3× 60 FPS)** | **BTBR (`libbtbr.so`)** · Arena Aberta | Ultra + Grama 3D 4× + Skybox | **60 FPS** | **100%** | 10% · 55°C | 86% · 60°C | **60 FPS cravados**, botas fisicamente dentro da grama 3D, zero grama em rochas |
+| **RG Cube (Mali-G57, 720×720)** | BT3 · Planície (Dia) | **Remaster Leve** + Grama 3D 3× + Skybox | **30 FPS** | **100%** | 15–16% · 44°C | 46°C | **30 FPS cravados**, zero NaN no Mali-G57, grama 3D e skybox limpos |
+
+### 6.3 Provas Visuais Salvas (`dumps/remaster_fix/`)
+
+- **Etapa 1 (VFX Limpo / Zero 2D / Zero Riscas):** `dumps/remaster_fix/etapa1_vfx_limpo/` (`01`..`05`: BT3 SSJ + x20 Kaioken Kamehameha, BT4, BTBR, RG Cube Mali-G57)
+- **Etapa 2 (Max Power Storm ON vs OFF + Menu Rápido):** `dumps/remaster_fix/etapa2_maxpower_toggle/` (`01`..`04`)
+- **Etapa 3 (Grama 3D Shell Texturing Antes × Depois + 4 Arenas + Mali-G57):** `dumps/remaster_fix/etapa3_grama_3d/` (`00`..`05`: Plains OFF/ON, Namek, Islands, Torneio Mundial sem grama, RG Cube Leve 3×)
+- **Etapa 4 (Skybox Remasterizado Dia, Pôr do Sol, Noite, Espaço + Mali-G57):** `dumps/remaster_fix/etapa4_skybox/` (`01`..`05`)
+- **Etapa 5 (Validação Final Integrada BT3/BT4/BTBR + Menu Rápido Completo + RG Cube):** `dumps/remaster_fix/etapa5_final/` (`01`..`05`)
