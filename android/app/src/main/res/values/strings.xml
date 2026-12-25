@@ -4,6 +4,8 @@
     <string name="nav_home">Home</string>
     <string name="nav_textures">Textures</string>
     <string name="nav_mods">Mods</string>
+    <string name="nav_studio">Creation Studio</string>
+    <string name="more_studio">Create Addon fighters, powers, voices, animations &amp; maps (BT3, BT4, BTBR)</string>
     <string name="nav_achievements">Achievements</string>
     <string name="more_achievements">RetroAchievements progress, badges &amp; account sync</string>
     <string name="achievements_sub">RetroAchievements (Game #%1$d) · Corner unlock alerts + SFX</string>

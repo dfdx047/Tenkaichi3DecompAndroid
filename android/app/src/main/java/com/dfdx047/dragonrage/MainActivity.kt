@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -103,6 +104,7 @@ import com.dfdx047.dragonrage.ui.screens.Bt2SavesScreen
 import com.dfdx047.dragonrage.ui.screens.AchievementsScreen
 import com.dfdx047.dragonrage.ui.screens.AchievementCornerOverlay
 import com.dfdx047.dragonrage.ui.screens.CheatsScreen
+import com.dfdx047.dragonrage.ui.screens.CreationStudioScreen
 import com.dfdx047.dragonrage.ui.screens.OnboardingWizardDialog
 import com.dfdx047.dragonrage.ui.screens.ControlsScreen
 import com.dfdx047.dragonrage.ui.screens.DebugScreen
@@ -438,6 +440,7 @@ private enum class Dest(val route: String, val label: Int, val icon: ImageVector
     CONTROLS("controls", R.string.nav_controls, Icons.Rounded.SportsEsports, main = true),
     DRIVERS("drivers", R.string.nav_drivers, Icons.Rounded.DeveloperBoard, main = true),
     MORE("more", R.string.nav_more, Icons.Rounded.GridView, main = true),
+    STUDIO("studio", R.string.nav_studio, Icons.Rounded.AutoAwesome, main = false, bt4 = true, info = R.string.more_studio),
     TEXTURES("textures", R.string.nav_textures, Icons.Rounded.Texture, main = false, info = R.string.more_textures),
     MODS("mods", R.string.nav_mods, Icons.Rounded.Extension, main = false, bt4 = true, info = R.string.more_mods),
     ACHIEVEMENTS("achievements", R.string.nav_achievements, Icons.Rounded.EmojiEvents, main = false, info = R.string.more_achievements),
@@ -485,8 +488,9 @@ private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
         composable(Dest.CONTROLS.route) { ControlsScreen(vm) }
         composable(Dest.DRIVERS.route) { DriversScreen(vm) }
         composable(Dest.MORE.route) { MoreScreen(pages) { nav.navigate(it.route) { launchSingleTop = true } } }
+        composable(Dest.STUDIO.route) { CreationStudioScreen(vm) }
         composable(Dest.TEXTURES.route) { TexturesScreen(vm) }
-        composable(Dest.MODS.route) { ModsScreen(vm) }
+        composable(Dest.MODS.route) { ModsScreen(vm, onOpenStudio = { nav.navigate(Dest.STUDIO.route) { launchSingleTop = true } }) }
         composable(Dest.ACHIEVEMENTS.route) { AchievementsScreen(vm.game) }
         composable(Dest.CHEATS.route) { CheatsScreen(vm) }
         composable(Dest.SAVES.route) { SavesScreen(vm) }
@@ -508,7 +512,7 @@ private fun Bt2App(bt2: Bt2ViewModel, onSwitchGame: () -> Unit) {
     // files may have been changed from outside (file manager, adb) while the app was in the background
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bt2.refresh() }
 
-    val pages = Dest.entries.toList()
+    val pages = Dest.entries.filter { it != Dest.STUDIO }
     GameShell(
         nav = nav,
         pages = pages,
@@ -572,12 +576,16 @@ private fun GameShell(
         ctl.actions.collect { act ->
             when (act) {
                 LauncherAction.PREV_TAB -> {
-                    val idx = mainPages.indexOfFirst { it.route == lit }.coerceAtLeast(0)
-                    go(mainPages[(idx + mainPages.size - 1) % mainPages.size])
+                    if (ctl.subTabHandler?.invoke(-1) != true) {
+                        val idx = mainPages.indexOfFirst { it.route == lit }.coerceAtLeast(0)
+                        go(mainPages[(idx + mainPages.size - 1) % mainPages.size])
+                    }
                 }
                 LauncherAction.NEXT_TAB -> {
-                    val idx = mainPages.indexOfFirst { it.route == lit }.coerceAtLeast(0)
-                    go(mainPages[(idx + 1) % mainPages.size])
+                    if (ctl.subTabHandler?.invoke(1) != true) {
+                        val idx = mainPages.indexOfFirst { it.route == lit }.coerceAtLeast(0)
+                        go(mainPages[(idx + 1) % mainPages.size])
+                    }
                 }
                 LauncherAction.QUICK_PLAY -> {
                     if (current == Dest.HOME.route) {
@@ -657,7 +665,7 @@ private fun GameShell(
                 Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopCenter) {
                     NavHost(
                         nav, startDestination = Dest.HOME.route,
-                        modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+                        modifier = Modifier.widthIn(max = if (current == Dest.STUDIO.route) 1280.dp else 760.dp).fillMaxSize(),
                         builder = graph,
                     )
                     AchievementCornerOverlay(Modifier.align(Alignment.TopEnd))

@@ -573,27 +573,16 @@ internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, enable
     }
 }
 
-/** A slider over whole steps that writes only when the finger lifts. */
+/** Anti-trap step slider (touch + physical controller: Left/Right steps value, Up/Down ALWAYS releases focus). */
 @Composable
 internal fun StepSlider(label: String, format: (Int) -> String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
-    var drag by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    Column {
-        Row {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(
-                format(drag.roundToInt()),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Slider(
-            value = drag,
-            onValueChange = { drag = it },
-            onValueChangeFinished = { onChange(drag.roundToInt()) },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            steps = (range.last - range.first - 1).coerceAtLeast(0),
-            modifier = Modifier.gamepadFocusRing(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
-        )
-    }
+    com.dfdx047.dragonrage.ui.components.AntiTrapSlider(
+        label = label,
+        format = format,
+        value = value,
+        range = range,
+        onChange = onChange,
+    )
 }
 
 @Composable

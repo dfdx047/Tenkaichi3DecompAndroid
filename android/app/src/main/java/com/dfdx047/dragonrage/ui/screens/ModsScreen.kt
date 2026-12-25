@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
@@ -93,12 +94,14 @@ import com.dfdx047.dragonrage.data.formatBytes
 import kotlinx.coroutines.launch
 import com.dfdx047.dragonrage.ui.components.EmptyState
 import com.dfdx047.dragonrage.ui.components.ScreenTitle
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
 import com.dfdx047.dragonrage.ui.theme.Dbz
 
 private const val GITHUB_SCRIPTS_URL = "https://github.com/dfdx047/Tenkaichi3DecompAndroid/tree/main/lua_scripts"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ModsScreen(vm: AppViewModel) {
+fun ModsScreen(vm: AppViewModel, onOpenStudio: () -> Unit = {}) {
     val characters by vm.characterMods.collectAsStateWithLifecycle()
     val mods by vm.fileMods.collectAsStateWithLifecycle()
     val stages by vm.stages.collectAsStateWithLifecycle()
@@ -181,16 +184,35 @@ fun ModsScreen(vm: AppViewModel) {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = { showNewAddonDialog = true }, modifier = Modifier.weight(1f)) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Button(
+                                            onClick = onOpenStudio,
+                                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.SaiyanGold, contentColor = Color.Black),
+                                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                        ) {
+                                            Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(6.dp))
+                                            Text("Abrir Estúdio de Criação")
+                                        }
+                                        OutlinedButton(
+                                            onClick = { showNewAddonDialog = true },
+                                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                        ) {
                                             Icon(Icons.Rounded.PersonAdd, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.size(6.dp))
-                                            Text("Novo Addon", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("Novo Addon Rápido")
                                         }
-                                        OutlinedButton(onClick = { showNewCostumeDialog = true }, modifier = Modifier.weight(1f)) {
+                                        OutlinedButton(
+                                            onClick = { showNewCostumeDialog = true },
+                                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                        ) {
                                             Icon(Icons.Rounded.Checkroom, null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.size(6.dp))
-                                            Text("Traje Extra 5+", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("Traje Extra (Slot 5+)")
                                         }
                                     }
                                     addonNotice?.let { msg ->

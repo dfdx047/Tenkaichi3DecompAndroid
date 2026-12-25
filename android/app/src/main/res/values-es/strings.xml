@@ -3,6 +3,8 @@
     <string name="nav_home">Inicio</string>
     <string name="nav_textures">Texturas</string>
     <string name="nav_mods">Mods</string>
+    <string name="nav_studio">Estudio de Creación</string>
+    <string name="more_studio">Crea personajes Addon, poderes, voces, animaciones y mapas (BT3, BT4, BTBR)</string>
     <string name="nav_achievements">Logros</string>
     <string name="more_achievements">Progreso de RetroAchievements, trofeos y cuenta</string>
     <string name="achievements_sub">RetroAchievements (Juego #%1$d) · Aviso en esquina + sonido</string>

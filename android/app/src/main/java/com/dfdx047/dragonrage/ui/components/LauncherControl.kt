@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,12 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -50,12 +54,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,6 +93,8 @@ enum class LauncherAction {
 @Stable
 class LauncherController {
     @Volatile var capturingGamepadBind: Boolean = false
+    /** Optional sub-tab interceptor (e.g. inside Creation Studio so L1/R1 cycles Studio tabs cleanly). */
+    @Volatile var subTabHandler: ((Int) -> Boolean)? = null
     var recentGamepad by mutableStateOf(hasPhysicalGamepad())
         private set
     var detectedStyle by mutableStateOf(detectGamepadStyle())
@@ -217,6 +231,128 @@ fun Modifier.gamepadFocusRing(
                 Modifier
             },
         )
+}
+
+/**
+ * Anti-Trap Slider for Touch + Physical Controller (Gamepad / D-Pad / Analog Stick):
+ * - Left / Right adjusts the value cleanly step-by-step (with SFX feedback).
+ * - Up / Down IMMEDIATELY releases focus to the neighbor above/below (NEVER traps focus!).
+ * - Inner Material3 Slider has `canFocus = false` so touch dragging works smoothly while
+ *   physical controller focus stays deterministic on the outer container.
+ * - Labels wrap cleanly without ellipses or overlap even on 720x720 screens.
+ */
+@Composable
+fun AntiTrapSlider(
+    label: String,
+    format: (Int) -> String,
+    value: Int,
+    range: IntRange,
+    step: Int = 1,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    onChange: (Int) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val clamped = value.coerceIn(range.first, range.last)
+    var drag by remember(clamped) { mutableFloatStateOf(clamped.toFloat()) }
+    val safeStep = step.coerceAtLeast(1)
+
+    fun stepBy(delta: Int) {
+        val next = (drag.roundToInt() + delta * safeStep).coerceIn(range.first, range.last)
+        if (next != drag.roundToInt()) {
+            drag = next.toFloat()
+            LauncherAudio.get(ctx).playSfx(LauncherAudio.Sfx.MOVE)
+            onChange(next)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .gamepadFocusRing(RoundedCornerShape(12.dp), color = accent)
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.DirectionLeft -> {
+                        stepBy(-1)
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        stepBy(1)
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        focusManager.moveFocus(FocusDirection.Up)
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        focusManager.moveFocus(FocusDirection.Down)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .focusable()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(accent.copy(alpha = 0.16f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = format(drag.roundToInt()),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(
+                onClick = { stepBy(-1) },
+                modifier = Modifier.size(30.dp).focusProperties { canFocus = false },
+            ) {
+                Icon(Icons.Rounded.Remove, contentDescription = "Diminuir $label", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Slider(
+                value = drag,
+                onValueChange = { raw ->
+                    val snapped = ((raw - range.first) / safeStep).roundToInt() * safeStep + range.first
+                    drag = snapped.coerceIn(range.first, range.last).toFloat()
+                },
+                onValueChangeFinished = { onChange(drag.roundToInt().coerceIn(range.first, range.last)) },
+                valueRange = range.first.toFloat()..range.last.toFloat(),
+                steps = (((range.last - range.first) / safeStep) - 1).coerceAtLeast(0),
+                modifier = Modifier.weight(1f).focusProperties { canFocus = false },
+            )
+            IconButton(
+                onClick = { stepBy(1) },
+                modifier = Modifier.size(30.dp).focusProperties { canFocus = false },
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Aumentar $label", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 /** Sleek floating frosted-glass controller HUD capsule (auto-hidden when touching screen or in Touch-Only mode). */
