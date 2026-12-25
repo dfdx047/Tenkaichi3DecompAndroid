@@ -255,6 +255,46 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             }
         }
 
+        // 2b. Direct .pak file (character model/animation/effect/costume pak): install as dynamic Addon Character (no original overwritten!)
+        if (ext == "pak") {
+            val tmp = uniqueFile(paths.temp, safeName(fileName))
+            try {
+                resolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                    ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+                if (tmp.length() < 64L) {
+                    throw IllegalArgumentException("Arquivo .pak vazio ou corrompido: $fileName.")
+                }
+                val baseName = safeName(fileName.substringBeforeLast('.'))
+                if (preferCharacter) {
+                    val addons = AddonManager(context, paths)
+                    addons.createAddonCharacter(
+                        name = baseName.replace('_', ' '),
+                        baseFighter = "Goku (Mid)",
+                        pakFiles = listOf(tmp),
+                    )
+                }
+                val dest = uniqueChild(paths.charMods, baseName)
+                val target = File(dest, "pzs3us1/${safeName(fileName)}")
+                target.parentFile?.mkdirs()
+                tmp.copyTo(target, overwrite = true)
+                File(dest, "character.txt").writeText("name=${baseName.replace('_', ' ')}\nslot=${fileName}\naddon=1\n")
+                writeState(charStateFile, listCharacterMods().map { it.id to it.enabled })
+                apply(onProgress)
+                return@withContext ImportResult.Character(listCharacterMods().first { it.dir == dest })
+            } finally {
+                tmp.delete()
+            }
+        }
+
+        // 2c. Direct texture / portrait image (.dds, .png, .jpg, .jpeg) -> textures/Imported_Textures/
+        if (ext in setOf("dds", "png", "jpg", "jpeg")) {
+            val texDir = File(paths.textures, "Imported_Textures").apply { mkdirs() }
+            val dest = uniqueFile(texDir, safeName(fileName))
+            resolver.openInputStream(uri)?.use { input -> dest.outputStream().use { input.copyTo(it) } }
+                ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+            return@withContext ImportResult.Extras(ExtraKind.STAGE, 1)
+        }
+
         // 3. Direct Lua script (.lua)
         if (ext == "lua") {
             val folder = safeName(fileName.substringBeforeLast('.'))
@@ -266,16 +306,48 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             return@withContext ImportResult.Scripts(1)
         }
 
-        if (ext != "zip") {
-            throw IllegalArgumentException(context.getString(R.string.err_mod_format))
+        if (ext !in setOf("zip", "7z", "rar", "drmod")) {
+            throw IllegalArgumentException(
+                "Formato não suportado (.$ext). Formatos aceitos: .zip, .7z, .rar, .drmod, .pak, .unk, .dds, .png, .jpg, .lua e áudios (.adx/.mp3/.wav/.ogg)."
+            )
         }
 
         val name = safeName(fileName.substringBeforeLast('.'))
         val staging = uniqueChild(paths.temp, name)
         try {
-            val files = resolver.openInputStream(uri)?.use { input ->
-                unzip(input, staging, onBytes = { onProgress(context.getString(R.string.progress_extracting, formatBytes(it))) })
-            } ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+            val files: Int = when (ext) {
+                "7z" -> {
+                    val tmp7z = uniqueFile(paths.temp, safeName(fileName))
+                    try {
+                        onProgress("Copiando arquivo .7z…")
+                        resolver.openInputStream(uri)?.use { input -> tmp7z.outputStream().use { input.copyTo(it) } }
+                            ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+                        onProgress("Extraindo .7z (nativo ARM64)…")
+                        val rc = ChdNative.extract7z(tmp7z.absolutePath, staging.absolutePath)
+                        if (rc < 0) {
+                            throw IllegalArgumentException("Falha ao extrair .7z (código $rc). Verifique se o arquivo não está corrompido ou protegido por senha.")
+                        }
+                        rc
+                    } finally {
+                        tmp7z.delete()
+                    }
+                }
+                "rar" -> {
+                    onProgress("Extraindo .rar (nativo ARM64)…")
+                    val pfd = resolver.openFileDescriptor(uri, "r")
+                        ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+                    val res = pfd.use { NativeTexExtractor.extractRarFd(it.fd, staging.absolutePath, null) }
+                    if (res.status != 0) {
+                        throw IllegalArgumentException("Falha ao extrair .rar (código ${res.status}). Verifique se não está corrompido ou com senha.")
+                    }
+                    res.totalFiles.toInt()
+                }
+                else -> {
+                    resolver.openInputStream(uri)?.use { input ->
+                        unzip(input, staging, onBytes = { onProgress(context.getString(R.string.progress_extracting, formatBytes(it))) })
+                    } ?: throw IllegalStateException(context.getString(R.string.err_open_file))
+                }
+            }
             if (files == 0) throw IllegalArgumentException(context.getString(R.string.err_zip_empty))
 
             // Strip __MACOSX / hidden metadata before classifying
@@ -292,16 +364,37 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
                 } else break
             }
 
+            // A0) Z Warriors / Estúdio DragonRage Addon Character package (warrior.txt / addon.json / studio.json)
+            val hasWarriorTxt = all.any { it.name.equals("warrior.txt", true) || it.name.equals("addon.json", true) || it.name.equals("studio.json", true) }
+            if (hasWarriorTxt) {
+                paths.mods.mkdirs()
+                val dest = uniqueChild(paths.mods, name)
+                if (!root.renameTo(dest)) root.copyRecursively(dest, overwrite = true)
+                val modTxt = File(dest, "mod.txt")
+                if (!modTxt.exists()) {
+                    modTxt.writeText("name=${name.replace('_', ' ')}\non=1\naddon=1\n")
+                }
+                // Also register visible entry in charMods list for unified UI management
+                val cm = uniqueChild(paths.charMods, name)
+                cm.mkdirs()
+                File(cm, "character.txt").writeText("name=${name.replace('_', ' ')}\naddon_dir=${dest.name}\n")
+                writeState(charStateFile, listCharacterMods().map { it.id to it.enabled })
+                return@withContext ImportResult.Character(listCharacterMods().first { it.dir == cm })
+            }
+
             // A) Dedicated Character Mod archive (has character.txt / character_mod marker, or imported from Characters tab)
             val hasCharMeta = all.any { it.name.equals("character.txt", true) }
             val hasGameData = root.listFiles().orEmpty().any { looksLikeGameData(it.name) }
             val hasTextures = root.listFiles().orEmpty().any { it.isDirectory && it.name.equals("textures", true) }
             val hasLua = all.any { it.name.equals("mod.lua", true) }
-            if (hasCharMeta || (preferCharacter && (hasGameData || hasTextures || hasLua || payload.any { looksLikeCharacterFile(it.name) }))) {
+            val hasPak = payload.any { it.extension.equals("pak", true) }
+            if (hasCharMeta || hasPak || (preferCharacter && (hasGameData || hasTextures || hasLua || payload.any { looksLikeCharacterFile(it.name) }))) {
                 val dest = uniqueChild(paths.charMods, name)
                 if (!root.renameTo(dest)) root.copyRecursively(dest, overwrite = true)
-                // Loose character .unk files at root -> place under pzs3us1/ so plat_file.c overrides them
-                dest.listFiles().orEmpty().filter { it.isFile && it.extension.equals("unk", true) && looksLikeCharacterFile(it.name) }.forEach { f ->
+                // Loose character .unk/.pak files at root -> place under pzs3us1/ so plat_file.c overrides them
+                dest.listFiles().orEmpty().filter {
+                    it.isFile && (it.extension.equals("pak", true) || (it.extension.equals("unk", true) && looksLikeCharacterFile(it.name)))
+                }.forEach { f ->
                     val into = File(dest, "pzs3us1/${f.name}")
                     into.parentFile?.mkdirs()
                     if (!f.renameTo(into)) { f.copyTo(into, overwrite = true); f.delete() }
@@ -312,6 +405,14 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
                 writeState(charStateFile, listCharacterMods().map { it.id to it.enabled })
                 apply(onProgress)
                 return@withContext ImportResult.Character(listCharacterMods().first { it.dir == dest })
+            }
+
+            // A2) Direct Texture Pack (.dds / .png inside archive without gamedata/lua/stages)
+            val texFiles = all.filter { it.extension.lowercase() in setOf("dds", "png") }
+            if (texFiles.isNotEmpty() && !hasGameData && !hasLua && payload.none { it.extension.equals("unk", true) }) {
+                val dest = uniqueChild(paths.textures, name)
+                if (!root.renameTo(dest)) root.copyRecursively(dest, overwrite = true)
+                return@withContext ImportResult.Extras(ExtraKind.STAGE, texFiles.size)
             }
 
             // B) Stage or Song archive (ignore README/preview files, auto-convert non-native audio -> ADX, merge manifests!)
@@ -446,7 +547,9 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         setLuaModFlag(mod.folder, null)
     }
 
-    private fun looksLikeGameData(name: String) = name.lowercase().let { it.startsWith("pzs3") || it.startsWith("pzs4") || it == "disc" }
+    private fun looksLikeGameData(name: String) = name.lowercase().let {
+        it.startsWith("pzs3") || it.startsWith("pzs4") || it.startsWith("pak3br") || it == "disc" || it == "data"
+    }
 
     // ---- stages and songs
 

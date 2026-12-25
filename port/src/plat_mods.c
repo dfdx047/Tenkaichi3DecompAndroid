@@ -11315,16 +11315,35 @@ void Port_PickPicture(void) {
 
 /* A picture file as a surface, read with fopen and decoded from memory: SDL_LoadSurface takes a path that is not a whole
    one (the game's "gamedata/mods/...") as an asset inside the APK on Android, where it finds nothing. */
+extern uint8_t *dr_image_decode_rgba(const uint8_t *buf, size_t len, int *out_w, int *out_h);
+extern void dr_image_free(void *p);
+
 static SDL_Surface *load_pic(const char *path) {
     long len = 0;
     uint8_t *d = read_all(path, &len);
     SDL_IOStream *io;
-    SDL_Surface *s;
+    SDL_Surface *s = NULL;
+    int iw = 0, ih = 0;
+    uint8_t *px;
 
     if (d == NULL || len <= 0) {
         free(d);
         SDL_SetError("could not open %s", path);
         return NULL;
+    }
+    /* Universal PNG (full alpha) + JPG/JPEG + BMP + GIF + TGA decoder via stb_image */
+    px = dr_image_decode_rgba(d, (size_t)len, &iw, &ih);
+    if (px != NULL && iw > 0 && ih > 0) {
+        s = SDL_CreateSurface(iw, ih, SDL_PIXELFORMAT_RGBA32);
+        if (s != NULL) {
+            int y;
+            for (y = 0; y < ih; y++) {
+                memcpy((uint8_t *)s->pixels + (size_t)y * (size_t)s->pitch, px + (size_t)y * (size_t)iw * 4, (size_t)iw * 4);
+            }
+        }
+        dr_image_free(px);
+        free(d);
+        return s;
     }
     io = SDL_IOFromConstMem(d, (size_t)len);
     s = io != NULL ? SDL_LoadSurface_IO(io, true) : NULL; /* (closes the stream) */
@@ -11840,6 +11859,39 @@ int Port_ModArtSet2(int i, int x, int y, int zoom, int zoomY) {
         m->art[3] = zoomY;
         free(m->chipData);
         m->chipData = NULL;
+        if (m->warrior) {
+            /* Automatically sync Battle HUD face (64x32 + 256x128 HD) from the imported PNG/JPG portrait, preserving alpha. */
+            uint8_t hud64[64 * 32 * 4];
+            uint8_t *hud256 = (uint8_t *)malloc(256 * 128 * 4);
+            int hx, hy;
+            char hpath[760];
+            FILE *hfp;
+            /* Upper head/face region of the 256x512 portrait: x in [24..232], y in [20..180] */
+            for (hy = 0; hy < 32; hy++) {
+                int sy = 20 + (hy * 160) / 32;
+                for (hx = 0; hx < 64; hx++) {
+                    int sx = 24 + (hx * 208) / 64;
+                    memcpy(&hud64[(hy * 64 + hx) * 4], &rgba[(sy * ART_W + sx) * 4], 4);
+                }
+            }
+            snprintf(hpath, sizeof(hpath), "%s/hud_photo.raw", m->dir);
+            hfp = fopen(hpath, "wb");
+            if (hfp != NULL) { fwrite(hud64, 1, sizeof(hud64), hfp); fclose(hfp); }
+            if (hud256 != NULL) {
+                for (hy = 0; hy < 128; hy++) {
+                    int sy = 20 + (hy * 160) / 128;
+                    for (hx = 0; hx < 256; hx++) {
+                        int sx = 24 + (hx * 208) / 256;
+                        memcpy(&hud256[(hy * 256 + hx) * 4], &rgba[(sy * ART_W + sx) * 4], 4);
+                    }
+                }
+                snprintf(hpath, sizeof(hpath), "%s/hud_photo_hd.raw", m->dir);
+                hfp = fopen(hpath, "wb");
+                if (hfp != NULL) { fwrite(hud256, 1, 256 * 128 * 4, hfp); fclose(hfp); }
+                free(hud256);
+            }
+            warrior_hud_photo(m->dir);
+        }
         write_settings(m);
         rebuild();
     }
@@ -11877,9 +11929,12 @@ int Port_ModArtSource(int i, uint32_t pathAddr) {
     FILE *fp;
     SDL_Surface *s;
 
-    if (m == NULL || ext == NULL || strlen(ext) > 5) {
-        fprintf(stderr, "bt3: portrait: source refused: %s (mod %d, path \"%.120s\")\n", m == NULL ? "no such warrior/mod" : "no usable file name extension", i, path);
+    if (m == NULL) {
+        fprintf(stderr, "bt3: portrait: source refused: no such warrior/mod (mod %d, path \"%.120s\")\n", i, path);
         return 0;
+    }
+    if (ext == NULL || strlen(ext) > 6 || strchr(ext, '/') != NULL) {
+        ext = ".png"; /* fallback extension; load_pic sniffs PNG/JPEG/BMP bytes directly */
     }
     s = load_pic(path);
     if (s == NULL) {

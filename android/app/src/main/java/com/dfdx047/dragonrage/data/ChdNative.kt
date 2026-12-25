@@ -26,6 +26,13 @@ object ChdNative {
         if (handle != 0L) nativeClose(handle)
     }
 
+    /** Extracts a .7z archive (LZMA/LZMA2/BCJ/Delta/Copy) into destDir. Returns file count >= 0, or < 0 on error. */
+    fun extract7z(srcPath: String, destDir: String): Int =
+        if (available) nativeExtract7z(srcPath, destDir) else -1
+
+    @JvmStatic
+    private external fun nativeExtract7z(srcPath: String, destDir: String): Int
+
     @JvmStatic
     private external fun nativeOpenFd(fd: Int): Long
 

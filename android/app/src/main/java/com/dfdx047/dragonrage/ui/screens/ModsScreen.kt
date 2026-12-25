@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -30,12 +31,14 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
@@ -58,12 +62,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -73,13 +79,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.AppViewModel
 import com.dfdx047.dragonrage.R
+import com.dfdx047.dragonrage.data.AddonCharacter
+import com.dfdx047.dragonrage.data.AddonManager
 import com.dfdx047.dragonrage.data.CharacterMod
+import com.dfdx047.dragonrage.data.ExtraCostumeAddon
 import com.dfdx047.dragonrage.data.ExtraItem
 import com.dfdx047.dragonrage.data.ExtraKind
 import com.dfdx047.dragonrage.data.FileMod
 import com.dfdx047.dragonrage.data.Game
+import com.dfdx047.dragonrage.data.GamePaths
 import com.dfdx047.dragonrage.data.ScriptMod
 import com.dfdx047.dragonrage.data.formatBytes
+import kotlinx.coroutines.launch
 import com.dfdx047.dragonrage.ui.components.EmptyState
 import com.dfdx047.dragonrage.ui.components.ScreenTitle
 import com.dfdx047.dragonrage.ui.theme.Dbz
@@ -93,6 +104,32 @@ fun ModsScreen(vm: AppViewModel) {
     val stages by vm.stages.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
     val scripts by vm.scriptMods.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val addonMgr = remember(vm.game) { AddonManager(ctx, GamePaths(ctx, vm.game)) }
+    var addonRefresh by remember { mutableIntStateOf(0) }
+    val addonChars = remember(vm.game, addonRefresh) { addonMgr.listAddonCharacters() }
+    val extraCostumes = remember(vm.game, addonRefresh) { addonMgr.listExtraCostumes() }
+    var portraitTarget by remember { mutableStateOf<AddonCharacter?>(null) }
+    var addonNotice by remember { mutableStateOf<String?>(null) }
+    var showNewAddonDialog by remember { mutableStateOf(false) }
+    var showNewCostumeDialog by remember { mutableStateOf(false) }
+    val pickPortrait = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = portraitTarget
+        if (uri != null && target != null) {
+            scope.launch {
+                runCatching {
+                    addonMgr.importPortraitImage(target.dir, uri)
+                }.onSuccess {
+                    addonRefresh++
+                    addonNotice = "Retrato PNG/JPG importado para ${target.name} (Seleção + HUD de Batalha atualizados com alpha preservado!)."
+                }.onFailure { e ->
+                    addonNotice = "Erro ao importar retrato: ${e.message}"
+                }
+            }
+        }
+        portraitTarget = null
+    }
     val uriHandler = LocalUriHandler.current
     var tab by rememberSaveable(vm.game) { mutableIntStateOf(if (vm.game == Game.BT4) 3 else 0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -126,7 +163,115 @@ fun ModsScreen(vm: AppViewModel) {
                 }
                 when (tab) {
                     0 -> {
-                        if (characters.isEmpty()) item {
+                        item(key = "addon_actions") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                border = BorderStroke(1.dp, Dbz.SaiyanGold.copy(alpha = 0.4f)),
+                                shape = RoundedCornerShape(16.dp),
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        "Personagens Addon & Trajes Extras (sem sobrescrever)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Dbz.SaiyanGold,
+                                    )
+                                    Text(
+                                        "Formatos suportados: .zip · .7z · .rar · .pak · .unk · .drmod · .dds · .png · .jpg (com transparência PNG para Seleção e HUD).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { showNewAddonDialog = true }, modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Rounded.PersonAdd, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(6.dp))
+                                            Text("Novo Addon", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        OutlinedButton(onClick = { showNewCostumeDialog = true }, modifier = Modifier.weight(1f)) {
+                                            Icon(Icons.Rounded.Checkroom, null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(6.dp))
+                                            Text("Traje Extra 5+", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    addonNotice?.let { msg ->
+                                        Text(msg, style = MaterialTheme.typography.bodySmall, color = Dbz.SaiyanGold)
+                                    }
+                                }
+                            }
+                        }
+                        if (addonChars.isNotEmpty()) {
+                            itemsIndexed(addonChars, key = { _, a -> "addon_${a.id}" }) { _, a ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(a.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "Addon · Base: ${a.baseFighter}" +
+                                                    (if (a.hasCustomPortrait) " · Retrato HD ✓" else "") +
+                                                    (if (a.extraCostumes > 0) " · +${a.extraCostumes} traje(s)" else ""),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        IconButton(onClick = {
+                                            portraitTarget = a
+                                            pickPortrait.launch(arrayOf("image/png", "image/jpeg", "image/*"))
+                                        }) {
+                                            Icon(Icons.Rounded.Image, contentDescription = "Importar retrato PNG/JPG", tint = Dbz.SaiyanGold)
+                                        }
+                                        Switch(
+                                            checked = a.enabled,
+                                            onCheckedChange = {
+                                                addonMgr.setAddonEnabled(a, it)
+                                                addonRefresh++
+                                            },
+                                        )
+                                        IconButton(onClick = {
+                                            addonMgr.deleteAddonCharacter(a)
+                                            addonRefresh++
+                                        }) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Remover addon")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (extraCostumes.isNotEmpty()) {
+                            itemsIndexed(extraCostumes, key = { _, c -> "cos_${c.id}" }) { _, c ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${c.baseFighter} · ${c.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "Traje Extra (Slot ${c.slotNumber}) — preserva Trajes 1–4 originais",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        IconButton(onClick = {
+                                            addonMgr.deleteExtraCostume(c)
+                                            addonRefresh++
+                                        }) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Remover traje extra")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (characters.isEmpty() && addonChars.isEmpty() && extraCostumes.isEmpty()) item {
                             EmptyState(
                                 Icons.Rounded.Person, stringResource(R.string.chars_empty),
                                 stringResource(R.string.chars_empty_text),
@@ -213,6 +358,66 @@ fun ModsScreen(vm: AppViewModel) {
             text = { Text(stringResource(R.string.add)) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
+        if (showNewAddonDialog) {
+            var newName by remember { mutableStateOf("") }
+            var baseChar by remember { mutableStateOf("Goku (Mid)") }
+            AlertDialog(
+                onDismissRequest = { showNewAddonDialog = false },
+                title = { Text("Novo Personagem Addon") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Cria um novo slot dinâmico em Z Warriors sem sobrescrever nenhum lutador original.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Nome do personagem") }, singleLine = true)
+                        OutlinedTextField(value = baseChar, onValueChange = { baseChar = it }, label = { Text("Lutador base (moveset/corpo)") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            addonMgr.createAddonCharacter(name = newName.trim(), baseFighter = baseChar.trim().ifEmpty { "Goku (Mid)" })
+                            addonRefresh++
+                            addonNotice = "Personagem Addon \"${newName.trim()}\" criado em slot dinâmico! Toque no ícone de imagem para importar retrato PNG/JPG."
+                            showNewAddonDialog = false
+                        },
+                    ) { Text("Criar Addon") }
+                },
+                dismissButton = { TextButton(onClick = { showNewAddonDialog = false }) { Text("Cancelar") } },
+            )
+        }
+        if (showNewCostumeDialog) {
+            var baseChar by remember { mutableStateOf("Goku (Mid)") }
+            var cosName by remember { mutableStateOf("Traje Extra") }
+            AlertDialog(
+                onDismissRequest = { showNewCostumeDialog = false },
+                title = { Text("Adicionar Traje Extra (Slot 5+)") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Adiciona um traje extra (5, 6, 7...) preservando todos os trajes originais 1–4.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedTextField(value = baseChar, onValueChange = { baseChar = it }, label = { Text("Personagem base") }, singleLine = true)
+                        OutlinedTextField(value = cosName, onValueChange = { cosName = it }, label = { Text("Nome do traje extra") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = baseChar.isNotBlank() && cosName.isNotBlank(),
+                        onClick = {
+                            val c = addonMgr.installExtraCostume(baseChar.trim(), cosName.trim(), normalPak = null)
+                            addonRefresh++
+                            addonNotice = "Traje Extra (Slot ${c.slotNumber}) criado para ${c.baseFighter} sem sobrescrever os Trajes 1–4!"
+                            showNewCostumeDialog = false
+                        },
+                    ) { Text("Adicionar") }
+                },
+                dismissButton = { TextButton(onClick = { showNewCostumeDialog = false }) { Text("Cancelar") } },
+            )
+        }
     }
 
     deleteChar?.let { m ->
