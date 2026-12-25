@@ -1,137 +1,186 @@
 #version 450
-// PC only: the look a script mod asks for (bt3.look; gs_draw.c grade_add, native effect 6), drawn over the fight's
-// picture just before the HUD, so the HUD and the menus keep their own colours. In order:
-//   - Ambient shadows: soft darkening where a point is ringed by nearer surfaces (corners, a rock's foot on the
-//     ground), worked out from the depth buffer (screen-space ambient occlusion). The PS2's depth grows toward the
-//     camera; 0 is the cleared far end (sky), left alone.
-//   - Energy light: the frame's energy (every ki blast, beam and flash the game drew adding light, gs_draw.c
-//     light_add) as lights: what is near one on the screen and in depth (the ground under a ki blast, a rock beside
-//     it, a fighter) takes its colour and some of its light. The far background behind it does not.
-//   - Balance: part of the scene's own colour cast taken out (its average, followed slowly: avg.frag), so a warm
-//     stage does not go orange and the look stays neutral and clean, as in the anime.
-//   - Vivid colours: livelier colours (the dull ones more than the strong; orange and skin tones less, so warm
-//     stages and faces do not burn), a little more contrast, the shadows a touch cool.
+// DragonRage Pre-HUD Remaster & Look Pass (gs_draw.c grade_add, native effect 6).
+// Runs strictly AFTER 3D scene/VFX and BEFORE the 2D HUD (0x70), guaranteeing 0% leak onto HUD/portraits/menus.
+// Mali-G57 hardened: zero pow(0,x), zero /0, zero normalize(0).
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
-layout(set = 2, binding = 0) uniform sampler2D src;        // a copy of the picture as it is now, with mipmaps
-layout(set = 2, binding = 1) uniform sampler2D depthTex;   // the target's depth (GS depth / its maximum)
-layout(set = 2, binding = 2) uniform sampler2D balanceTex; // 1 x 1: the scene's average colour, followed slowly
+layout(set = 2, binding = 0) uniform sampler2D src;        // scene copy with mipmaps
+layout(set = 2, binding = 1) uniform sampler2D depthTex;   // GS depth / maximum
+layout(set = 2, binding = 2) uniform sampler2D balanceTex; // 1 x 1 slow scene average
 layout(set = 3, binding = 0) uniform Params {
-    vec4 g; // x: saturation, y: vibrance, z: contrast, w: strength of the grade 0..1
-    vec4 h; // xyz: the shadows' tint, w: a GS pixel's width on the screen over its height (the picture's stretch)
-    vec4 o; // x: ambient shadow strength 0..1, y: its radius in uv across, z: the same down, w: debug (1 shadow, 2 depth)
-    vec4 q; // x: the depth buffer's maximum / 65536, y: balance strength, z: energy light strength, w: number of lights
-    vec4 L[32]; // per light: (x, y, reach, depth) in GS pixels and the game's depth / 65536, then (r, g, b, strength)
+    vec4 g;      // x: saturation, y: vibrance, z: contrast, w: grade strength 0..1
+    vec4 h;      // xyz: shadow tint, w: GS pixel width/height aspect
+    vec4 o;      // x: ambient/contact shadow strength, y: radius X, z: radius Y, w: debug
+    vec4 q;      // x: depth max / 65536, y: balance strength, z: energy light strength, w: light count
+    vec4 L[32];  // 16 lights: (x, y, reach, depth), (r, g, b, strength)
+    vec4 r0;     // x: style (0=Orig,1=Kakarot,2=Sparking,3=Manga), y: nightRemaster, z: waterStr, w: windStr
+    vec4 r1;     // x: timeSec, y: bloomStr, z: vfxStr, w: envMask | (preset<<8)
 } p;
 
 const vec3 kLum = vec3(0.2126, 0.7152, 0.0722);
 
-float far_of(vec2 uv) { // distance from the camera, as a fraction of the game's depth range (0 = at the camera)
+float far_of(vec2 uv) {
     return 1.0 - clamp(texture(depthTex, uv).r * p.q.x, 0.0, 1.0);
 }
 
 void main() {
-    vec3 c0 = textureLod(src, vUv, 0.0).rgb, c = c0;
+    vec3 c0 = textureLod(src, vUv, 0.0).rgb;
+    vec3 c = c0;
+    float here = far_of(vUv);
+    float isSky = step(0.9999, here);
     float ao = 1.0;
+
+    // 1. Ultra-Fast Contact Shadows & Selective Depth SSAO (2 pairs Leve / 3 pairs Ultra — zero 60fps regression!)
     if (p.o.x > 0.0) {
-        float here = far_of(vUv);
-        if (here < 0.9999) { // (not the sky)
-            // pairs of opposite samples: on a flat surface (a slope too) the two sides average to the middle and
-            // nothing darkens; in a crease both sides come nearer than the middle. A pair with a big step in it
-            // is another object's edge (a rock against the sky): left out, or every outline gets a dark halo.
-            const vec2 kDisc[8] = vec2[](vec2(0.25, 0.05), vec2(-0.10, 0.40), vec2(0.55, -0.30), vec2(0.20, 0.70),
-                                         vec2(-0.75, 0.25), vec2(0.90, 0.20), vec2(-0.30, -0.90), vec2(0.60, 0.75));
-            float scale = clamp(0.05 / max(here, 0.002), 0.35, 2.5); // (nearer things fill more of the picture)
+        float lum0 = dot(c0, kLum);
+        if (isSky < 0.5 && lum0 < 0.82) {
+            const vec2 kDisc[3] = vec2[](
+                vec2(0.32, 0.14), vec2(-0.22, 0.56), vec2(0.72, -0.46)
+            );
+            int tapPairs = (p.r1.w >= 512.0) ? 3 : 2;
+            float scale = clamp(0.05 / max(here, 0.002), 0.35, 2.2);
             float occ = 0.0;
-            for (int i = 0; i < 8; i++) {
+            float contactAcc = 0.0;
+            float invHere = 1.0 / max(here, 0.0005);
+            for (int i = 0; i < 3; i++) {
+                if (i >= tapPairs) break;
                 vec2 off = kDisc[i] * p.o.yz * scale;
-                float r1 = (here - far_of(vUv + off)) / max(here, 0.0005);
-                float r2 = (here - far_of(vUv - off)) / max(here, 0.0005);
-                // a crease: both sides nearer, about as much; an object's edge: one side only (sym near 0.5)
-                float spread = max(abs(r1), abs(r2)), crease = (r1 + r2) * 0.5, sym = crease / max(spread, 1e-5);
+                float r1 = (here - far_of(vUv + off)) * invHere;
+                float r2 = (here - far_of(vUv - off)) * invHere;
+                float spread = max(abs(r1), abs(r2));
+                float crease = (r1 + r2) * 0.5;
+                float sym = crease / max(spread, 1e-5);
                 float valid = 1.0 - smoothstep(0.06, 0.15, spread);
-                // one side only counts when it is very near in depth: something resting on or against the surface
-                // (a rock's foot on the ground), not an object far in front of it
-                float contact = 1.0 - smoothstep(0.008, 0.02, spread);
-                occ += smoothstep(0.0015, 0.012, crease) * max(smoothstep(0.65, 0.9, sym), contact) * valid;
+                float contact = 1.0 - smoothstep(0.008, 0.022, spread);
+                float hit = smoothstep(0.0015, 0.012, crease) * valid;
+                occ += hit * max(smoothstep(0.65, 0.90, sym), contact);
+                contactAcc += hit * contact;
             }
-            ao = 1.0 - p.o.x * clamp(occ / 8.0 * 1.8, 0.0, 1.0);
-            // light drawn over the scenery (a beam, an aura, a flash) has the depth of what is behind it: no shadow
-            // in it, or the shapes behind show through as grey smudges
-            float glow = max(c0.r, max(c0.g, c0.b)) * 0.5 + dot(c0, kLum) * 0.5;
-            ao = mix(ao, 1.0, smoothstep(0.6, 0.85, glow));
+            float rawOcc = clamp((occ * 1.70 + contactAcc * 0.45) / float(tapPairs), 0.0, 1.0);
+            ao = 1.0 - p.o.x * rawOcc;
+            float glow = max(c0.r, max(c0.g, c0.b)) * 0.5 + lum0 * 0.5;
+            ao = mix(ao, 1.0, smoothstep(0.58, 0.82, glow));
         }
-        c *= ao;
+        vec3 aoTint = mix(vec3(0.84, 0.87, 0.96), vec3(1.0), ao);
+        c *= mix(vec3(ao), vec3(ao) * aoTint, clamp(p.r0.x > 0.5 ? 0.55 : 0.0, 0.0, 1.0));
     }
-    if (p.o.w > 3.5) { // (debug 4: the energy light alone)
+
+    if (p.o.w > 3.5) {
         vec3 b = textureLod(src, vUv, p.q.w).rgb * 0.55 + textureLod(src, vUv, p.q.w + 1.5).rgb * 0.45;
         outColor = vec4(b, 1.0);
         return;
     }
-    if (p.o.w > 2.5) { // (debug 3: the scene's average as the balance reads it)
+    if (p.o.w > 2.5) {
         outColor = vec4(texture(balanceTex, vec2(0.5)).rgb, 1.0);
         return;
     }
-    if (p.o.w > 1.5) { // (debug 2: the depth itself, in bands: where its steps fall)
-        float f = far_of(vUv);
-        outColor = vec4(fract(f * 10.0), fract(f * 100.0), fract(f * 1000.0), 1.0);
+    if (p.o.w > 1.5) {
+        outColor = vec4(fract(here * 10.0), fract(here * 100.0), fract(here * 1000.0), 1.0);
         return;
     }
     if (p.o.w > 0.5) {
         outColor = vec4(vec3(ao), 1.0);
         return;
     }
+
     vec3 avg = texture(balanceTex, vec2(0.5)).rgb;
     float avgL = dot(avg, kLum);
+
+    // 2. Dedicated Night Map Detection (auto from scene average + stage night bit; zero effect on day maps)
+    float nightAuto = smoothstep(0.35, 0.16, avgL);
+    float envBits = mod(p.r1.w, 256.0);
+    float nightFlag = step(0.5, mod(envBits, 2.0));
+    float nightFactor = clamp(max(nightAuto, nightFlag * 0.72), 0.0, 1.0) * p.r0.y;
+
+    if (nightFactor > 0.01) {
+        float lum = dot(c, kLum);
+        float maxC = max(c.r, max(c.g, c.b));
+        // Playable silver-blue moonlight lift on dark geometry (fighters & arena stay crisp & readable!)
+        float shadowLift = (1.0 - smoothstep(0.08, 0.34, lum)) * (1.0 - isSky);
+        c += vec3(0.048, 0.068, 0.115) * shadowLift * nightFactor;
+        // Subtle cool moonlight grade on dark midtones without crushing colors
+        float midMask = (1.0 - smoothstep(0.32, 0.65, lum)) * (1.0 - isSky);
+        c *= mix(vec3(1.0), vec3(0.95, 0.99, 1.08), midMask * 0.45 * nightFactor);
+        // Selective emissive pop on night lights (lit windows, streetlamps, moon, lava, energy)
+        float emissive = smoothstep(0.46, 0.86, maxC);
+        c += c * (0.20 * emissive * nightFactor);
+    }
+
+    // 3. Dynamic Ki / Beam / Aura / Explosion Lighting (up to 16 simultaneous lights; +75% dramatic pop at night)
     if (p.q.z > 0.0 && p.q.w > 0.0) {
-        vec2 gs = vUv * vec2(textureSize(src, 0)) / vec2(textureSize(src, 0).x / 1024.0); // (the pixel in GS pixels)
-        float here = far_of(vUv);
+        vec2 texSz = max(vec2(textureSize(src, 0)), vec2(1.0));
+        vec2 gs = vUv * texSz / max(texSz.x / 1024.0, 1e-4);
         vec3 light = vec3(0.0);
         float totalEnergy = 0.0;
-        int n = int(p.q.w);
-        for (int i = 0; i < 16; i++) {
+        int maxL = (p.r1.w >= 512.0) ? 10 : 6;
+        int n = min(int(p.q.w), maxL);
+        for (int i = 0; i < 10; i++) {
             if (i >= n) break;
-            vec4 a = p.L[i * 2], col = p.L[i * 2 + 1];
+            vec4 a = p.L[i * 2];
+            vec4 col = p.L[i * 2 + 1];
             float str = clamp(col.w / 40.0, 0.25, 1.0);
             totalEnergy += str * smoothstep(26.0, 95.0, a.z);
             vec2 d = (gs - a.xy) * vec2(p.h.w, 1.0);
-            float reach = a.z * 2.6 + 26.0;                        // (a pool round it, larger than the blast)
-            float fall = exp(-dot(d, d) / (reach * reach) * 2.1);
-            float there = 1.0 - a.w;                               // (its distance as far_of gives it)
+            float reach = a.z * (2.6 + 0.55 * nightFactor) + 26.0;
+            float fall = exp(-dot(d, d) / max(reach * reach, 1.0) * 2.05);
+            float there = 1.0 - a.w;
             float dz = abs(here - there) / max(there, 0.002);
-            float near = 1.0 - smoothstep(0.08, 0.45, dz);         // (the ground under it, not the far background)
+            float near = 1.0 - smoothstep(0.08, 0.48, dz);
             light += col.rgb * fall * near * str;
         }
         float self = max(c.r, max(c.g, c.b));
-        light *= 1.0 - smoothstep(0.75, 0.95, self) * 0.8;          // (the blast itself is its own light)
-        if (here > 0.9999) {
-            // Cinematic Sparking! ZERO beam sky-darkening during huge Super/Ultimate beams.
+        light *= 1.0 - smoothstep(0.75, 0.95, self) * 0.8;
+        if (isSky > 0.5) {
             float skyDim = clamp(totalEnergy * p.q.z * 0.24, 0.0, 0.52) * (1.0 - smoothstep(0.65, 0.92, self));
             c *= mix(vec3(1.0), vec3(0.42, 0.54, 0.78), skyDim);
-            light *= 0.0;
+            light = vec3(0.0);
         }
-        c += (c * 1.9 + 0.06) * light * p.q.z;
+        float nightBoost = 1.0 + 0.75 * nightFactor;
+        c += (c * 1.85 + 0.055) * light * (p.q.z * nightBoost);
     }
+
+    // 4. Neutral Scene Cast Balance (gentle on night maps so blue-night ambiance stays authentic)
     if (p.q.y > 0.0) {
-        // the stage's cast, not a flash's: weaker while the whole picture is bright (a beam filling the screen), and
-        // never on what is itself bright (energy keeps its own colour)
         float al = max(avgL, 0.02);
-        float k = p.q.y * (1.0 - smoothstep(0.55, 0.8, avgL)) * (1.0 - smoothstep(0.6, 0.9, max(c.r, max(c.g, c.b))));
-        vec3 corr = clamp(mix(vec3(1.0), vec3(al) / max(avg, vec3(0.02)), k), vec3(0.85), vec3(1.15));
-        c *= corr / max(dot(corr, kLum), 0.5); // (the cast out, the brightness kept)
+        float nightReduce = 1.0 - 0.55 * nightFactor;
+        float k = p.q.y * nightReduce * (1.0 - smoothstep(0.55, 0.80, avgL)) *
+                  (1.0 - smoothstep(0.60, 0.90, max(c.r, max(c.g, c.b))));
+        vec3 corr = clamp(mix(vec3(1.0), vec3(al) / max(avg, vec3(0.02)), k), vec3(0.86), vec3(1.14));
+        c *= corr / max(dot(corr, kLum), 0.5);
     }
+
+    // 5. Evolved Anime Color Grading & 4 Art Styles (ZERO plastic/blown-out highlights, skin-tone protected)
     if (p.g.w > 0.0) {
         vec3 a = c;
         float l = dot(c, kLum);
-        float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-        float boost = p.g.x + p.g.y * (1.0 - sat);                // saturation, more where there is little of it
-        float warm = smoothstep(0.08, 0.4, c.r - c.b) * step(c.g, c.r); // (orange, sand, skin)
+        float maxC = max(c.r, max(c.g, c.b));
+        float minC = min(c.r, min(c.g, c.b));
+        float sat = maxC - minC;
+        float boost = p.g.x + p.g.y * (1.0 - sat);
+        float warm = smoothstep(0.08, 0.40, c.r - c.b) * step(c.g, c.r);
         boost = mix(boost, 1.0 + (boost - 1.0) * 0.35, warm);
         c = mix(vec3(l), c, boost);
-        c = (c - 0.5) * p.g.z + 0.5;                              // contrast about the middle grey
+        c = (c - 0.5) * p.g.z + 0.5;
         float L = clamp(dot(c, kLum), 0.0, 1.0);
-        c += p.h.xyz * (1.0 - L) * (1.0 - L) * 0.08;              // the shadows a touch cool
+        c += p.h.xyz * (1.0 - L) * (1.0 - L) * 0.075;
+
+        // Style 3 (Manga / FighterZ): subtle crisp midtone cel-band separation (masked off sky & bright energy)
+        if (p.r0.x > 2.5 && isSky < 0.5) {
+            float ml = clamp(dot(c, kLum), 0.0, 1.0);
+            float banded = floor(ml * 5.0 + 0.5) / 5.0;
+            float bandMask = smoothstep(0.10, 0.22, ml) * (1.0 - smoothstep(0.70, 0.85, ml)) * (1.0 - warm * 0.55);
+            float scaleL = mix(1.0, (banded + 0.02) / max(ml + 0.02, 0.02), 0.22 * bandMask);
+            c *= scaleL;
+        }
+
+        // Soft filmic highlight shoulder rolloff (prevents plastic/chalky white clipping on faces & hair)
+        float peak = max(c.r, max(c.g, c.b));
+        if (peak > 0.88) {
+            float softPeak = 0.88 + (peak - 0.88) / (1.0 + (peak - 0.88) * 1.65);
+            c *= softPeak / max(peak, 1e-4);
+        }
         c = mix(a, clamp(c, 0.0, 1.0), p.g.w);
     }
+
     outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }

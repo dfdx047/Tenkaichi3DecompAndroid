@@ -97,7 +97,7 @@ static SDL_GPUGraphicsPipeline *sOutlinePipe, *sKeyPipe;
 /* A script mod's look pass (native effect 6, shaders/grade.frag; gs_draw.c grade_add): its pipeline and the copy of
    the picture it reads, and the scene's average colour followed slowly (avg.frag) for its colour balance. */
 static SDL_GPUGraphicsPipeline *sGradePipe, *sAvgPipe;
-static SDL_GPUTexture *sGradeCopy, *sBalance; /* (the copy has mipmaps; sBalance: 1 x 1) */
+static SDL_GPUTexture *sGradeCopy, *sBalance, *sSmallAvg; /* sGradeCopy: num_levels=1; sSmallAvg: 64x64 fast downsample; sBalance: 1x1 */
 static SDL_GPUSampler *sGradeSampler;         /* linear, between mipmaps too */
 static Uint32 sGradeW, sGradeH, sGradeLevels;
 static int sBalanceFresh = 1;
@@ -998,6 +998,7 @@ static void init_failed(void) {
         DROP(SDL_ReleaseGPUGraphicsPipeline, sAvgPipe);
         DROP(SDL_ReleaseGPUSampler, sGradeSampler);
         DROP(SDL_ReleaseGPUTexture, sBalance);
+        DROP(SDL_ReleaseGPUTexture, sSmallAvg);
         DROP(SDL_ReleaseGPUShader, sVs); DROP(SDL_ReleaseGPUShader, sFs);
         DROP(SDL_ReleaseGPUShader, sFsNz); DROP(SDL_ReleaseGPUShader, sFsWb);
         DROP(SDL_ReleaseGPUShader, sFsNd); DROP(SDL_ReleaseGPUShader, sFsNzNd); DROP(SDL_ReleaseGPUShader, sFsFast);
@@ -3045,40 +3046,70 @@ static void vk_frame_end(void) {
                     tci.width = w;
                     tci.height = h;
                     tci.layer_count_or_depth = 1;
-                    tci.num_levels = sGradeLevels; /* (the blur of the energy light and the scene's average) */
+                    tci.num_levels = 1; /* 60fps mobile opt: zero full-res mipmap generation! */
                     sGradeCopy = SDL_CreateGPUTexture(sDev, &tci);
                     sGradeW = w;
                     sGradeH = h;
+                }
+                if (sSmallAvg == NULL) {
+                    SDL_GPUTextureCreateInfo sci;
+                    SDL_zero(sci);
+                    sci.type = SDL_GPU_TEXTURETYPE_2D;
+                    sci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+                    sci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+                    sci.width = 64;
+                    sci.height = 64;
+                    sci.layer_count_or_depth = 1;
+                    sci.num_levels = 1;
+                    sSmallAvg = SDL_CreateGPUTexture(sDev, &sci);
                 }
                 if (sGradeCopy != NULL) {
                     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
                     SDL_GPUTextureLocation from, to;
                     SDL_GPUColorTargetInfo ft;
                     SDL_GPUTextureSamplerBinding fs[3];
-                    float params[16 + GS_LIGHTS * 8];
+                    float params[24 + GS_LIGHTS * 8];
                     SDL_zero(from);
                     SDL_zero(to);
                     from.texture = sTgCol[d->target];
                     to.texture = sGradeCopy;
-                    SDL_CopyGPUTextureToTexture(cp, &from, &to, w, h, 1, false);
+                    {
+                        Uint32 cw = (Uint32)(512 * SCALE);
+                        Uint32 ch = (Uint32)(448 * SCALE);
+                        if (cw > w) cw = w;
+                        if (ch > h) ch = h;
+                        SDL_CopyGPUTextureToTexture(cp, &from, &to, cw, ch, 1, false);
+                    }
                     SDL_EndGPUCopyPass(cp);
-                    SDL_GenerateMipmapsForGPUTexture(cmd, sGradeCopy);
-                    {   /* the scene's average into the slow one (the first time: taken as it is) */
+                    if (sSmallAvg != NULL && (sBalanceFresh || (gGsFrame & 7u) == 0u)) {
+                        Uint32 cw = (Uint32)(512 * SCALE);
+                        Uint32 ch = (Uint32)(448 * SCALE);
+                        SDL_GPUBlitInfo bi;
                         SDL_GPUColorTargetInfo bt;
                         SDL_GPUTextureSamplerBinding bs;
                         SDL_FColor k;
-                        /* a level where the picture (512 x 448 GS pixels of the sTW x sTH buffer) is ~8 texels across */
-                        float lod[4] = {6.0f, 512.0f / (float)sTW, 448.0f / (float)sTH, 0.0f};
-                        for (Uint32 sc3 = SCALE; sc3 > 1; sc3 >>= 1) { lod[0] += 1.0f; }
+                        float lod[4] = {0.0f, 1.0f, 1.0f, 0.0f};
+                        if (cw > w) cw = w;
+                        if (ch > h) ch = h;
+                        SDL_zero(bi);
+                        bi.source.texture = sTgCol[d->target];
+                        bi.source.w = cw;
+                        bi.source.h = ch;
+                        bi.destination.texture = sSmallAvg;
+                        bi.destination.w = 64;
+                        bi.destination.h = 64;
+                        bi.load_op = SDL_GPU_LOADOP_DONT_CARE;
+                        bi.filter = SDL_GPU_FILTER_LINEAR;
+                        SDL_BlitGPUTexture(cmd, &bi);
                         SDL_zero(bt);
                         bt.texture = sBalance;
                         bt.load_op = sBalanceFresh ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
                         bt.store_op = SDL_GPU_STOREOP_STORE;
                         pass = SDL_BeginGPURenderPass(cmd, &bt, 1, NULL);
                         SDL_BindGPUGraphicsPipeline(pass, sAvgPipe);
-                        k.r = k.g = k.b = k.a = sBalanceFresh ? 1.0f : 0.06f;
+                        k.r = k.g = k.b = k.a = sBalanceFresh ? 1.0f : 0.30f;
                         SDL_SetGPUBlendConstants(pass, k);
-                        bs.texture = sGradeCopy;
+                        bs.texture = sSmallAvg;
                         bs.sampler = sGradeSampler;
                         SDL_BindGPUFragmentSamplers(pass, 0, &bs, 1);
                         SDL_PushGPUFragmentUniformData(cmd, 0, lod, sizeof(lod));
@@ -3094,7 +3125,11 @@ static void vk_frame_end(void) {
                     pass = SDL_BeginGPURenderPass(cmd, &ft, 1, NULL);
                     {
                         SDL_GPUViewport vp = {0.0f, 0.0f, (float)(sTW * SCALE), (float)(sTH * SCALE), 0.0f, 1.0f};
+                        SDL_Rect gradeRect = {0, 0, (int)(512 * SCALE), (int)(448 * SCALE)};
+                        if ((Uint32)gradeRect.w > w) gradeRect.w = (int)w;
+                        if ((Uint32)gradeRect.h > h) gradeRect.h = (int)h;
                         SDL_SetGPUViewport(pass, &vp);
+                        SDL_SetGPUScissor(pass, &gradeRect);
                     }
                     SDL_BindGPUGraphicsPipeline(pass, sGradePipe);
                     fs[0].texture = sGradeCopy;
@@ -3120,6 +3155,8 @@ static void vk_frame_end(void) {
                             o[0] = l->x; o[1] = l->y; o[2] = l->rad; o[3] = l->z;
                             o[4] = l->r; o[5] = l->g; o[6] = l->b; o[7] = l->w;
                         }
+                        memcpy(params + 16 + GS_LIGHTS * 8, gDrGradeR0, sizeof(float) * 4);
+                        memcpy(params + 20 + GS_LIGHTS * 8, gDrGradeR1, sizeof(float) * 4);
                     }
                     SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
                     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);

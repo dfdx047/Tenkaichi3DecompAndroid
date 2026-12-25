@@ -70,6 +70,8 @@ typedef struct DrRemasterStats {
 
 extern DrRemasterConfig gDrRemaster;
 extern DrRemasterStats gDrRemasterStats;
+extern float gDrGradeR0[4];
+extern float gDrGradeR1[4];
 
 /* Load/refresh config from Port_Setting() (safe to call every frame or on settings change). */
 void Remaster_RefreshConfig(void);
@@ -100,6 +102,23 @@ uint32_t Remaster_DetectEnvFlags(int stageId, float avgR, float avgG, float avgB
 
 /* Current organic gusting wind strength (0.0 calm .. 1.0 peak gust) and wind phase time (seconds). */
 void Remaster_WindState(float *outStrength, float *outDirX, float *outTimeSec);
+
+/* Fase 2: Evolved Cel-Shading ramp sharpening (0 = PS2 original, 62 = Kakarot, 78 = Sparking! ZERO, 94 = Manga). */
+int Remaster_ToonSharp(void);
+
+/* Fase 2: Dynamic Ki/Beam energy vibrancy & light collection strength (0 when preset == Classic). */
+int Remaster_EffectiveEnergy(void);
+int Remaster_EffectiveEnergyLight(void);
+
+/* Fase 2: Subtle directional rim light (ZERO thick outlines) dynamically tinted toward active Ki/Beam lights. */
+void Remaster_RimLight(int *outStrength, float *outR, float *outG, float *outB,
+                       float bestLightR, float bestLightG, float bestLightB, float bestLightW);
+
+/* Fase 2..4: Fill grade.frag Remaster parameters (r0/r1 + style/shadow/night overrides).
+ * Returns 1 if Remaster requires the pre-HUD grade pass even when Mods_Look() is idle. */
+int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
+                         int *balancePercent, int *energyLightPercent,
+                         float r0[4], float r1[4]);
 
 #ifdef __cplusplus
 }

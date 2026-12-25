@@ -354,6 +354,10 @@ unsigned int PortStages_StudioLighting(int stageId) {
 int PortStages_FindBySlug(const char *slug) {
     int i;
     if (slug == NULL || slug[0] == '\0') return -1;
+    if (strncmp(slug, "disc_", 5) == 0) {
+        int id = atoi(slug + 5);
+        if (id >= 0 && id < PORT_STAGE_FIRST) return id;
+    }
     PortStages_Init();
     for (i = 0; i < gPortExtraStageCount; i++) {
         if (sStudioMeta[i].slug[0] != '\0' && strcmp(sStudioMeta[i].slug, slug) == 0) {

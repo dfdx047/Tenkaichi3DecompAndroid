@@ -1908,7 +1908,8 @@ static GsTex texture_get(int ctx, int menuHd) {
     if (menuHd) { gen ^= 0xB7404D00u + (uint32_t)sMenuHD; }
     if (originalBootText) { gen ^= 0xB007F017u; }
     gen ^= bits <= 8 ? MenuLabels_ArtKey() : 0; /* the chosen language's menu art ready: decoded again */
-    int toonSharp = sToonWanted ? Mods_Look()->shading : 0; /* (a fighter's shading ramp, redrawn: its own copy) */
+    int remToon = Remaster_ToonSharp();
+    int toonSharp = sToonWanted ? (Mods_Look()->shading > remToon ? Mods_Look()->shading : remToon) : 0; /* (a fighter's shading ramp, redrawn: its own copy) */
     if (toonSharp > 0) { gen ^= 0x70017000u + (uint32_t)toonSharp * 0x9E3779B1u; }
     if (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.tex_hd > 0) {
         gen ^= 0x52454D00u + (uint32_t)gDrRemaster.tex_hd * 0x010101u;
@@ -2042,7 +2043,7 @@ static GsTex texture_get(int ctx, int menuHd) {
             }
         }
     }
-    if(px==NULL && replaced && !gPortMenuMode && Mods_Look()->energy_light>0)
+    if(px==NULL && replaced && !gPortMenuMode && (Mods_Look()->energy_light>0 || Remaster_EffectiveEnergyLight()>0))
         texture_light_average(tbp,tbw,psm,tw,th,cbp,cpsm,bits,sTexAvg);
     if (px != NULL && !replaced && bits <= 8) {
         MenuLabels_ArtSwap((unsigned char *)px, (int)tw, (int)th); /* the European picture, in the chosen language */
@@ -3249,14 +3250,16 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             }
         }
     }
-    {   /* the look a script mod asked for (bt3.look): a fight's draws that add light (Cs * (As, Ad or FIX) + Cd: ki
+    {   /* the look a script mod or Remaster asked for: a fight's draws that add light (Cs * (As, Ad or FIX) + Cd: ki
            blasts, beams, sparks, flashes), not the HUD's and not the menus' */
         const ModsLook *lk = Mods_Look();
+        int effEnergy = lk->energy > Remaster_EffectiveEnergy() ? lk->energy : Remaster_EffectiveEnergy();
+        int effEnergyLight = lk->energy_light > Remaster_EffectiveEnergyLight() ? lk->energy_light : Remaster_EffectiveEnergyLight();
         uint64_t a = gGs.alpha[ctx];
-        if ((lk->energy > 0 || lk->energy_light > 0) && !gPortMenuMode && gsAnchor == 0 && ((gGs.prim >> 6) & 1) &&
+        if ((effEnergy > 0 || effEnergyLight > 0) && !gPortMenuMode && gsAnchor == 0 && ((gGs.prim >> 6) & 1) &&
             d.tex != gsWhite && (a & 3) == 0 && ((a >> 2) & 3) == 2 && ((a >> 6) & 3) == 1) {
             uint32_t k;
-            if (lk->energy_light > 0 && !d.tex_is_target && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp) {
+            if (effEnergyLight > 0 && !d.tex_is_target && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp) {
                 /* a light of the frame, for the grade pass */
                 float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, z = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f, nv = 0.0f;
                 const float *ta = sLast != NULL && sLast->tex == d.tex ? sLast->avg : NULL;
@@ -3274,8 +3277,8 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
                     light_add(x0, y0, x1, y1, z / nv * gsZMax / 65536.0f, r * 2.0f, g * 2.0f, b * 2.0f);
                 }
             }
-            if (lk->energy > 0) { /* livelier and stronger: it feeds the glow more too */
-                float m = 1.0f + 0.55f * lk->energy / 100.0f, sat = 1.0f + 0.35f * lk->energy / 100.0f;
+            if (effEnergy > 0) { /* livelier and stronger: it feeds the glow more too */
+                float m = 1.0f + 0.55f * effEnergy / 100.0f, sat = 1.0f + 0.35f * effEnergy / 100.0f;
                 for (k = d.first; k < gsVertCount; k++) {
                     float r = gsVerts[k].r, g = gsVerts[k].g, b = gsVerts[k].b, l = (r + g + b) / 3.0f;
                     r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
@@ -3677,33 +3680,49 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     gsVuUni[gsVuUniCount++] = u;
     d.object=sPresentationObject;
     gsDraws[gsDrawCount++] = d;
-    /* A script mod's rim light (bt3.look): after a fighter's shading layer, in the picture itself, the same triangles
-       again (layer 6 of shaders/vu0.vert): light added along the edges of the silhouette, more on the side facing
-       the light, nothing written to depth. */
-    if (Mods_Look()->rim > 0 && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp && gsDrawCount < MAX_DRAWS &&
+    /* Rim light (script mod or Remaster Fase 2 dynamic Ki rim): after a fighter's shading layer, subtle backlit edge
+       sheen (layer 6 of shaders/vu0.vert), ZERO thick outlines, dynamically tinted toward active Ki/Beam lights. */
+    if (layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp && gsDrawCount < MAX_DRAWS &&
         gsVuUniCount < MAX_VU_UNIFORMS) {
         const ModsLook *lk = Mods_Look();
-        GsDraw r = d;
-        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx];
-        gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48; /* Cs * As + Cd */
-        gGs.prim = prim | (1ull << 6);              /* (blending on) */
-        gGs.zbuf[ctx] = zbuf | (1ull << 32);        /* (depth not written) */
-        r.pipeline = pipeline_get(ctx, 0, 1, 0);
-        gGs.alpha[ctx] = alpha;
-        gGs.prim = prim;
-        gGs.zbuf[ctx] = zbuf;
-        r.tex = gsWhite;
-        r.mode[0] = 0; /* untextured: the colour the shader gives */
-        r.mode[3] = 0; /* no alpha test */
-        r.misc[1] = 0.0f;
-        u.misc[3] = 6.0f;
-        u.light2[0] = (float)(lk->rim_color >> 24 & 0xFF);
-        u.light2[1] = (float)(lk->rim_color >> 16 & 0xFF);
-        u.light2[2] = (float)(lk->rim_color >> 8 & 0xFF);
-        u.light2[3] = lk->rim / 100.0f * 1.4f;
-        r.uniform = (int)gsVuUniCount;
-        gsVuUni[gsVuUniCount++] = u;
-        gsDraws[gsDrawCount++] = r;
+        int rimStr = lk->rim;
+        float rimR = (float)(lk->rim_color >> 24 & 0xFF);
+        float rimG = (float)(lk->rim_color >> 16 & 0xFF);
+        float rimB = (float)(lk->rim_color >> 8 & 0xFF);
+        if (rimStr <= 0 && gDrRemaster.preset > DR_REMASTER_CLASSIC) {
+            float br = 0.0f, bg = 0.0f, bb = 0.0f, bw = 0.0f;
+            if (sLightFrame == gGsFrame && sLightCount > 0) {
+                for (int li = 0; li < sLightCount; li++) {
+                    if (sLights[li].w > bw) {
+                        bw = sLights[li].w; br = sLights[li].r; bg = sLights[li].g; bb = sLights[li].b;
+                    }
+                }
+            }
+            Remaster_RimLight(&rimStr, &rimR, &rimG, &rimB, br, bg, bb, bw);
+        }
+        if (rimStr > 0) {
+            GsDraw r = d;
+            uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx];
+            gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48; /* Cs * As + Cd */
+            gGs.prim = prim | (1ull << 6);              /* (blending on) */
+            gGs.zbuf[ctx] = zbuf | (1ull << 32);        /* (depth not written) */
+            r.pipeline = pipeline_get(ctx, 0, 1, 0);
+            gGs.alpha[ctx] = alpha;
+            gGs.prim = prim;
+            gGs.zbuf[ctx] = zbuf;
+            r.tex = gsWhite;
+            r.mode[0] = 0; /* untextured: the colour the shader gives */
+            r.mode[3] = 0; /* no alpha test */
+            r.misc[1] = 0.0f;
+            u.misc[3] = 6.0f;
+            u.light2[0] = rimR;
+            u.light2[1] = rimG;
+            u.light2[2] = rimB;
+            u.light2[3] = rimStr / 100.0f * 1.35f;
+            r.uniform = (int)gsVuUniCount;
+            gsVuUni[gsVuUniCount++] = u;
+            gsDraws[gsDrawCount++] = r;
+        }
     }
 }
 
@@ -3797,14 +3816,17 @@ static void grade_add(void) {
     const ModsLook *lk = Mods_Look();
     GsDraw g;
     float k = lk->vivid / 100.0f;
+    float r0[4] = {0}, r1[4] = {0};
+    int remNeed = 0;
     int ls;
 
-    if ((lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0) || !grade_supported() ||
-        sGradeFrame == gGsFrame || gsDrawCount >= MAX_DRAWS || gGsMainFbp < 0) {
+    if ((lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0 && gDrRemaster.preset <= DR_REMASTER_CLASSIC) ||
+        !grade_supported() || sGradeFrame == gGsFrame || gsDrawCount >= MAX_DRAWS || gGsMainFbp < 0) {
         return;
     }
-    /* Energy-only needs no copy, mip chain or fullscreen pass without lights. */
-    if(lk->vivid<=0 && lk->ambient<=0 && (sLightFrame!=gGsFrame || sLightCount==0))return;
+    /* Energy-only needs no copy, mip chain or fullscreen pass without lights (unless Remaster active). */
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC && lk->vivid <= 0 && lk->ambient <= 0 &&
+        (sLightFrame != gGsFrame || sLightCount == 0)) return;
     memset(&g, 0, sizeof(g));
     g.native = 6;
     g.scissor[2]=512*SCALE;g.scissor[3]=448*SCALE; /* displayed picture, not unused target padding */
@@ -3830,6 +3852,10 @@ static void grade_add(void) {
     g.rect[3] = (float)Port_PageAspectMilli() / 1000.0f * 448.0f / 512.0f; /* a GS pixel's width over its height */
     g.mode[0] = lk->vivid / 2;  /* the balance: half of the scene's colour cast out, with the vivid colours */
     g.mode[1] = lk->energy_light;
+    remNeed = Remaster_GradeParams(g.misc, g.rect, &g.orig[0], &g.mode[0], &g.mode[1], r0, r1);
+    if (!remNeed && lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0) {
+        return;
+    }
     ls = sLightSet++ % GS_LIGHT_SETS; /* the frame's lights, as a set of their own for the pass */
     gsGradeLightCount[ls] = sLightFrame == gGsFrame ? sLightCount : 0;
     memcpy(gsGradeLights[ls], sLights, sizeof(sLights));

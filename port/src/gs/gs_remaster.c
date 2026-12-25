@@ -9,6 +9,8 @@ extern int Port_Setting(const char *name, int def);
 
 DrRemasterConfig gDrRemaster;
 DrRemasterStats gDrRemasterStats;
+float gDrGradeR0[4];
+float gDrGradeR1[4];
 
 static int sInited = 0;
 static uint32_t sLastRefreshFrame = 0xFFFFFFFFu;
@@ -332,18 +334,20 @@ uint32_t Remaster_DetectEnvFlags(int stageId, float avgR, float avgG, float avgB
         f |= DR_ENV_NIGHT;
     }
     switch (stageId) {
-        case 0: /* Wasteland */ f |= DR_ENV_DUST_ROCK; break;
-        case 1: /* Rocky Area */ f |= DR_ENV_DUST_ROCK; break;
-        case 2: /* Namek */ f |= DR_ENV_WATER | DR_ENV_FOLIAGE; break;
-        case 3: /* Destroyed Namek */ f |= DR_ENV_EMBERS | DR_ENV_NIGHT; break;
-        case 4: /* Kami Lookout */ f |= DR_ENV_FOLIAGE; break;
-        case 5: /* World Tournament */ f |= DR_ENV_FOLIAGE; break;
-        case 6: /* Cell Games */ f |= DR_ENV_DUST_ROCK; break;
-        case 7: /* Hyperbolic Time Chamber */ f = 0; break;
-        case 8: /* City Ruins */ f |= DR_ENV_DUST_ROCK; break;
-        case 9: /* Islands / Archipelago */ f |= DR_ENV_WATER | DR_ENV_FOLIAGE; break;
-        case 11: /* Glacier / Mountain Road */ f |= DR_ENV_SNOW; break;
-        case 14: case 15: case 16: /* Night / Dusk variants */ f |= DR_ENV_NIGHT; break;
+        case 0: case 1: case 6: case 9: case 15: case 19: case 23: case 25: case 28: case 29: case 31:
+            f |= DR_ENV_DUST_ROCK; break;
+        case 2: case 11: case 12: /* Namek, Islands, Kame House */
+            f |= DR_ENV_WATER | DR_ENV_FOLIAGE; break;
+        case 3: case 18: /* Dying Namek, Hell */
+            f |= DR_ENV_EMBERS | DR_ENV_NIGHT; break;
+        case 4: case 5: case 7: case 10: case 17: case 20: case 22: case 27: case 33:
+            f |= DR_ENV_FOLIAGE; break;
+        case 8: /* Hyperbolic Time Chamber */
+            f = 0; break;
+        case 14: case 21: /* Glacier, Muscle Tower */
+            f |= DR_ENV_SNOW; break;
+        case 13: case 16: case 24: case 26: case 30: case 32: /* Night / Space variants */
+            f |= DR_ENV_NIGHT; break;
         default: break;
     }
     gDrRemasterStats.envFlags = f;
@@ -354,4 +358,121 @@ void Remaster_WindState(float *outStrength, float *outDirX, float *outTimeSec) {
     if (outStrength) *outStrength = (gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.wind) ? sWindGust : 0.0f;
     if (outDirX) *outDirX = sWindDirX;
     if (outTimeSec) *outTimeSec = sWindTimeSec;
+}
+
+int Remaster_ToonSharp(void) {
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
+    switch (gDrRemaster.style) {
+        case DR_STYLE_KAKAROT:  return 62;
+        case DR_STYLE_SPARKING: return 78;
+        case DR_STYLE_MANGA:    return 94;
+        default:                return 0;
+    }
+}
+
+int Remaster_EffectiveEnergy(void) {
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
+    if (!gDrRemaster.vfx) return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 28 : 18;
+    return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 55 : 35;
+}
+
+int Remaster_EffectiveEnergyLight(void) {
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
+    return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 95 : 72;
+}
+
+void Remaster_RimLight(int *outStrength, float *outR, float *outG, float *outB,
+                       float bestLightR, float bestLightG, float bestLightB, float bestLightW) {
+    float r = 242.0f, g = 246.0f, b = 255.0f;
+    int str = 0;
+    /* 60fps mobile optimization: emit extra VU0 rim pass ONLY when active Ki/Aura/Beam light is present
+     * (zero duplicated fighter draw calls during neutral movement, vivid colored Ki rim during attacks!). */
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || gDrRemaster.style == DR_STYLE_ORIGINAL || bestLightW <= 6.0f) {
+        if (outStrength) *outStrength = 0;
+        return;
+    }
+    {
+        float mixK = bestLightW / 32.0f;
+        float mx = fmaxf(bestLightR, fmaxf(bestLightG, bestLightB));
+        if (mixK > 1.0f) mixK = 1.0f;
+        if (mx > 0.05f) {
+            r = fminf(255.0f, (bestLightR / mx) * 255.0f);
+            g = fminf(255.0f, (bestLightG / mx) * 255.0f);
+            b = fminf(255.0f, (bestLightB / mx) * 255.0f);
+            str = (int)((gDrRemaster.preset >= DR_REMASTER_ULTRA ? 46.0f : 32.0f) * mixK);
+        }
+    }
+    if (outStrength) *outStrength = str;
+    if (outR) *outR = r;
+    if (outG) *outG = g;
+    if (outB) *outB = b;
+}
+
+int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
+                         int *balancePercent, int *energyLightPercent,
+                         float r0[4], float r1[4]) {
+    float windStr = 0.0f, windDir = 1.0f, timeSec = 0.0f;
+    uint32_t env = gDrRemasterStats.envFlags;
+
+    r0[0] = 0.0f; r0[1] = 0.0f; r0[2] = 0.0f; r0[3] = 0.0f;
+    r1[0] = 0.0f; r1[1] = 0.0f; r1[2] = 0.0f; r1[3] = 0.0f;
+
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) {
+        memset(gDrGradeR0, 0, sizeof(gDrGradeR0));
+        memset(gDrGradeR1, 0, sizeof(gDrGradeR1));
+        return 0;
+    }
+
+    Remaster_WindState(&windStr, &windDir, &timeSec);
+    if (gDrRemasterStats.classDraws[DR_CLASS_WATER] > 24u) {
+        env |= DR_ENV_WATER;
+    }
+
+    /* Art Style palette tuning (strictly non-plastic, skin-safe, anime-faithful) */
+    if (misc[3] <= 0.0f) {
+        switch (gDrRemaster.style) {
+            case DR_STYLE_KAKAROT:
+                misc[0] = 1.14f; misc[1] = 0.22f; misc[2] = 1.06f; misc[3] = 1.0f;
+                rect[0] = -0.25f; rect[1] = -0.10f; rect[2] = 0.65f;
+                if (*balancePercent < 38) *balancePercent = 38;
+                break;
+            case DR_STYLE_SPARKING:
+                misc[0] = 1.22f; misc[1] = 0.30f; misc[2] = 1.12f; misc[3] = 1.0f;
+                rect[0] = -0.38f; rect[1] = -0.18f; rect[2] = 0.85f;
+                if (*balancePercent < 44) *balancePercent = 44;
+                break;
+            case DR_STYLE_MANGA:
+                misc[0] = 1.18f; misc[1] = 0.16f; misc[2] = 1.17f; misc[3] = 1.0f;
+                rect[0] = -0.30f; rect[1] = -0.15f; rect[2] = 0.55f;
+                if (*balancePercent < 34) *balancePercent = 34;
+                break;
+            default: /* DR_STYLE_ORIGINAL */
+                break;
+        }
+    }
+
+    /* Soft Contact Shadows + Selective Depth SSAO (scaled cleanly for Leve vs Ultra) */
+    if (gDrRemaster.shadows) {
+        float targetAo = (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 0.56f : 0.42f;
+        if (*ambientStrength < targetAo) *ambientStrength = targetAo;
+    }
+
+    /* Dynamic Ki Lighting */
+    {
+        int el = Remaster_EffectiveEnergyLight();
+        if (*energyLightPercent < el) *energyLightPercent = el;
+    }
+
+    r0[0] = (float)gDrRemaster.style;
+    r0[1] = gDrRemaster.night_remaster ? 1.0f : 0.0f;
+    r0[2] = 0.0f; /* Fase 3 enables waterStrength */
+    r0[3] = 0.0f; /* Fase 3 enables windStrength */
+
+    r1[0] = timeSec;
+    r1[1] = 0.0f; /* Fase 4 enables surgical emissive bloom */
+    r1[2] = 0.0f; /* Fase 4 enables evolved VFX/destruction */
+    r1[3] = (float)((env & 0xFFu) | ((uint32_t)(gDrRemaster.preset & 3) << 8));
+    memcpy(gDrGradeR0, r0, sizeof(gDrGradeR0));
+    memcpy(gDrGradeR1, r1, sizeof(gDrGradeR1));
+    return 1;
 }
