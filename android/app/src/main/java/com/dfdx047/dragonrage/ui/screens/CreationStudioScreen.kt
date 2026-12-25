@@ -156,6 +156,7 @@ fun CreationStudioScreen(
     onSelectTargetGame: ((Game) -> Unit)? = null,
     onOpenGameSetup: ((Game) -> Unit)? = null,
     onReplayGuide: (() -> Unit)? = null,
+    suppressTargetPicker: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val uiPrefs = remember { UiPrefs.get(ctx) }
@@ -910,7 +911,7 @@ fun CreationStudioScreen(
         }
 
         // 6. FIRST-ENTRY / TARGET GAME PICKER CARD (BT3 | BT4 | BTBR — never BT2)
-        if (showTargetPickerCard && onSelectTargetGame != null) {
+        if (showTargetPickerCard && !suppressTargetPicker && onSelectTargetGame != null) {
             StudioTargetGamePickerOverlay(
                 activeGame = vm.game,
                 gameIsoReady = gameIsoReady,

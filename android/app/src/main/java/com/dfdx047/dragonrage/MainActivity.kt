@@ -62,8 +62,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,6 +111,8 @@ import com.dfdx047.dragonrage.ui.screens.AchievementsScreen
 import com.dfdx047.dragonrage.ui.screens.AchievementCornerOverlay
 import com.dfdx047.dragonrage.ui.screens.CheatsScreen
 import com.dfdx047.dragonrage.ui.screens.CreationStudioScreen
+import com.dfdx047.dragonrage.ui.screens.STUDIO_GUIDE_TOTAL_STEPS
+import com.dfdx047.dragonrage.ui.screens.StudioGuideOverlay
 import com.dfdx047.dragonrage.ui.screens.OnboardingWizardDialog
 import com.dfdx047.dragonrage.ui.screens.ControlsScreen
 import com.dfdx047.dragonrage.ui.screens.DebugScreen
@@ -144,6 +148,7 @@ class MainActivity : ComponentActivity() {
 
     @Volatile private var onWelcomeScreen = true
     @Volatile private var onStudioHub = false
+    @Volatile private var studioGuideKeyHandler: ((Int, Boolean, Boolean) -> Boolean)? = null
 
     // Analog stick & HAT D-Pad repeat engine for seamless full-launcher controller navigation
     private val repeatHandler = Handler(Looper.getMainLooper())
@@ -173,11 +178,53 @@ class MainActivity : ComponentActivity() {
             var chosen by rememberSaveable { mutableStateOf<String?>(null) }
             var studioGameId by rememberSaveable { mutableStateOf(uiPrefs.studioGame.id) }
             val ui by uiPrefs.state.collectAsStateWithLifecycle()
+            var showStudioGuide by rememberSaveable { mutableStateOf(!ui.studioGuideSeenV1) }
+            var studioGuideStep by rememberSaveable { mutableIntStateOf(0) }
             val game = chosen?.let { Game.of(it) }
             val hubPager = rememberPagerState(initialPage = 0, pageCount = { 2 })
             val hubScope = rememberCoroutineScope()
             onWelcomeScreen = game == null && hubPager.currentPage == 0
             onStudioHub = game == null && hubPager.currentPage == 1
+
+            // Gamepad navigation exclusively bound to the Esfera Guia overlay while active
+            DisposableEffect(game, showStudioGuide, studioGuideStep) {
+                if (game == null && showStudioGuide) {
+                    studioGuideKeyHandler = { code, isConfirm, isBack ->
+                        when {
+                            isBack || code == KeyEvent.KEYCODE_BUTTON_START || code == KeyEvent.KEYCODE_ESCAPE -> {
+                                launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                                uiPrefs.setStudioGuideSeenV1(true)
+                                showStudioGuide = false
+                                true
+                            }
+                            code == KeyEvent.KEYCODE_BUTTON_X || code == KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                if (studioGuideStep > 0) {
+                                    launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                                    studioGuideStep--
+                                }
+                                true
+                            }
+                            isConfirm || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER ||
+                                code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                launcherAudio.playSfx(LauncherAudio.Sfx.CONFIRM)
+                                if (studioGuideStep >= STUDIO_GUIDE_TOTAL_STEPS - 1) {
+                                    uiPrefs.setStudioGuideSeenV1(true)
+                                    showStudioGuide = false
+                                } else {
+                                    studioGuideStep++
+                                }
+                                true
+                            }
+                            else -> true
+                        }
+                    }
+                } else {
+                    studioGuideKeyHandler = null
+                }
+                onDispose {
+                    studioGuideKeyHandler = null
+                }
+            }
 
             LaunchedEffect(ui) { launcherAudio.applyPrefs(ui) }
             LaunchedEffect(game, onStudioHub, studioGameId) {
@@ -209,49 +256,78 @@ class MainActivity : ComponentActivity() {
             ) {
                 DragonRageTheme(mode = ui.theme, dynamicColor = ui.dynamicColor, game = game ?: studioTargetGame) {
                     if (game == null) {
-                        HorizontalPager(
-                            state = hubPager,
-                            // Swipe left on Page 0 glides into Studio; disabled on Page 1 so 3D 360° touch orbit never conflicts!
-                            userScrollEnabled = hubPager.currentPage == 0,
-                            beyondViewportPageCount = 0,
-                            modifier = Modifier.fillMaxSize(),
-                        ) { page ->
-                            if (page == 0) {
-                                WelcomeScreen(
-                                    last = uiPrefs.game,
-                                    onOpenStudio = {
-                                        hubScope.launch { hubPager.animateScrollToPage(1) }
-                                    },
-                                ) { g ->
-                                    uiPrefs.setGame(g)
-                                    chosen = g.id
-                                }
-                            } else {
-                                val studioVm = remember(studioTargetGame) {
-                                    ViewModelProvider(
-                                        this@MainActivity,
-                                        AppViewModel.factory(application, studioTargetGame),
-                                    )["game-${studioTargetGame.id}", AppViewModel::class.java]
-                                }
-                                BackHandler(enabled = hubPager.currentPage == 1) {
-                                    launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
-                                    hubScope.launch { hubPager.animateScrollToPage(0) }
-                                }
-                                CreationStudioScreen(
-                                    vm = studioVm,
-                                    onBack = {
+                        Box(Modifier.fillMaxSize()) {
+                            HorizontalPager(
+                                state = hubPager,
+                                // Swipe left on Page 0 glides into Studio; disabled on Page 1 (or during Guide) so 3D 360° touch orbit never conflicts!
+                                userScrollEnabled = hubPager.currentPage == 0 && !showStudioGuide,
+                                beyondViewportPageCount = 0,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { page ->
+                                if (page == 0) {
+                                    WelcomeScreen(
+                                        last = uiPrefs.game,
+                                        onOpenStudio = {
+                                            hubScope.launch { hubPager.animateScrollToPage(1) }
+                                        },
+                                    ) { g ->
+                                        uiPrefs.setGame(g)
+                                        chosen = g.id
+                                    }
+                                } else {
+                                    val studioVm = remember(studioTargetGame) {
+                                        ViewModelProvider(
+                                            this@MainActivity,
+                                            AppViewModel.factory(application, studioTargetGame),
+                                        )["game-${studioTargetGame.id}", AppViewModel::class.java]
+                                    }
+                                    BackHandler(enabled = hubPager.currentPage == 1 && !showStudioGuide) {
                                         launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
                                         hubScope.launch { hubPager.animateScrollToPage(0) }
+                                    }
+                                    CreationStudioScreen(
+                                        vm = studioVm,
+                                        onBack = {
+                                            launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                                            hubScope.launch { hubPager.animateScrollToPage(0) }
+                                        },
+                                        onSelectTargetGame = { target ->
+                                            uiPrefs.setStudioGame(target)
+                                            studioGameId = target.id
+                                        },
+                                        onOpenGameSetup = { target ->
+                                            uiPrefs.setGame(target)
+                                            uiPrefs.setStudioGame(target)
+                                            studioGameId = target.id
+                                            chosen = target.id
+                                        },
+                                        onReplayGuide = {
+                                            launcherAudio.playSfx(LauncherAudio.Sfx.CONFIRM)
+                                            studioGuideStep = 0
+                                            showStudioGuide = true
+                                            hubScope.launch { hubPager.animateScrollToPage(0) }
+                                        },
+                                        suppressTargetPicker = showStudioGuide,
+                                    )
+                                }
+                            }
+
+                            if (showStudioGuide) {
+                                StudioGuideOverlay(
+                                    step = studioGuideStep,
+                                    onStepChange = { next ->
+                                        launcherAudio.playSfx(if (next > studioGuideStep) LauncherAudio.Sfx.CONFIRM else LauncherAudio.Sfx.BACK)
+                                        studioGuideStep = next
                                     },
-                                    onSelectTargetGame = { target ->
-                                        uiPrefs.setStudioGame(target)
-                                        studioGameId = target.id
+                                    onEnsureHubPage = { targetPage ->
+                                        if (hubPager.currentPage != targetPage) {
+                                            hubScope.launch { hubPager.animateScrollToPage(targetPage) }
+                                        }
                                     },
-                                    onOpenGameSetup = { target ->
-                                        uiPrefs.setGame(target)
-                                        uiPrefs.setStudioGame(target)
-                                        studioGameId = target.id
-                                        chosen = target.id
+                                    onDismiss = {
+                                        launcherAudio.playSfx(LauncherAudio.Sfx.CONFIRM)
+                                        uiPrefs.setStudioGuideSeenV1(true)
+                                        showStudioGuide = false
                                     },
                                 )
                             }
@@ -285,10 +361,20 @@ class MainActivity : ComponentActivity() {
                             chosen = null
                         }
                         CompositionLocalProvider(LocalLiteUi provides liteUi) {
-                            DragonRageApp(vm, onSwitchGame = {
-                                launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
-                                chosen = null
-                            })
+                            DragonRageApp(
+                                vm = vm,
+                                onSwitchGame = {
+                                    launcherAudio.playSfx(LauncherAudio.Sfx.BACK)
+                                    chosen = null
+                                },
+                                onReplayGuide = {
+                                    launcherAudio.playSfx(LauncherAudio.Sfx.CONFIRM)
+                                    studioGuideStep = 0
+                                    showStudioGuide = true
+                                    chosen = null
+                                    hubScope.launch { hubPager.animateScrollToPage(0) }
+                                },
+                            )
                         }
                     }
                 }
@@ -407,6 +493,20 @@ class MainActivity : ComponentActivity() {
             (code == KeyEvent.KEYCODE_BUTTON_B && nintendo)
         val isBack = (code == KeyEvent.KEYCODE_BUTTON_B && !nintendo) ||
             (code == KeyEvent.KEYCODE_BUTTON_A && nintendo)
+
+        // 0. Esfera Guia interactive onboarding overlay (consumes gamepad & desktop keys while visible)
+        val guideHandler = studioGuideKeyHandler
+        if (guideHandler != null && (fromGamepad || code in listOf(
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_ESCAPE,
+            ))
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                guideHandler(code, isConfirm, isBack)
+            }
+            return true
+        }
 
         // 1. Welcome screen navigation (D-Pad / Stick = choose game; L1/R1 = direct to DragonRage Studio; A/Start = enter)
         if (onWelcomeScreen && (fromGamepad || code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))) {
@@ -530,7 +630,7 @@ private enum class Dest(val route: String, val label: Int, val icon: ImageVector
 }
 
 @Composable
-private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
+private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit, onReplayGuide: () -> Unit = {}) {
     // Budokai Tenkaichi 4 has no cheats page; BT3 and BTBR expose their isolated pages (Mods, Textures, Saves, Settings, etc.)
     val pages = Dest.entries.filter { vm.game == Game.BT3 || vm.game == Game.BTBR || it.bt4 }
     val nav = rememberNavController()
@@ -578,6 +678,7 @@ private fun DragonRageApp(vm: AppViewModel, onSwitchGame: () -> Unit) {
                         onSwitchGame()
                     }
                 },
+                onReplayGuide = onReplayGuide,
             )
         }
         composable(Dest.TEXTURES.route) { TexturesScreen(vm) }
