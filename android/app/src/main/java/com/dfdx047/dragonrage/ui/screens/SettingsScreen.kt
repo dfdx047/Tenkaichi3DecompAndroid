@@ -293,6 +293,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onChange = { i ->
                     vm.setting(EngineSettings.SCALE4, steps[i])
                     vm.setting(EngineSettings.SCALE, (steps[i] + 2) / 4)
+                    vm.setting(EngineSettings.DYNAMIC_START, 0)
                 },
             )
             Hint(stringResource(R.string.help_resolution), stringResource(R.string.resolution))
@@ -432,6 +433,14 @@ fun SettingsScreen(vm: AppViewModel) {
             StepSlider(stringResource(R.string.music), { "${it * 10}%" }, music / 10, 0..20) { vm.setting(EngineSettings.MUSIC, it * 10) }
             val fx = get(EngineSettings.EFFECTS, 100)
             StepSlider(stringResource(R.string.sfx), { "${it * 10}%" }, fx / 10, 0..20) { vm.setting(EngineSettings.EFFECTS, it * 10) }
+            if (vm.game != Game.BT2) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ToggleRow(
+                    stringResource(R.string.spu_fast_title),
+                    stringResource(R.string.spu_fast_desc),
+                    get(EngineSettings.SPU_FAST, 0) != 0,
+                ) { vm.setting(EngineSettings.SPU_FAST, if (it) 1 else 0) }
+            }
         }
 
         if (vm.game == Game.BT3) { // (online: the BT3 engine's; server mode is on Home)

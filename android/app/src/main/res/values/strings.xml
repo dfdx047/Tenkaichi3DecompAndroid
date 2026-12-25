@@ -628,4 +628,6 @@
     <string name="help_fast_postfx">Renders glow and blur work buffers at half resolution with fast bilinear sampling while keeping anime shading and outlines crisp. Auto-ON for Adreno 600–619 and Mali-G57.</string>
     <string name="drs_title">Dynamic Resolution (DRS 0.75x–1.0x)</string>
     <string name="help_drs">Automatically scales internal resolution down to 75% during heavy effects to hold 60 FPS on mid/low GPUs, then restores full resolution when frame time drops.</string>
+    <string name="spu_fast_title">SPU2 Low-End Interpolation</string>
+    <string name="spu_fast_desc">Lighter sound-effect mixing for entry-level CPUs (keeps voice quality and anti-clipping intact).</string>
 </resources>

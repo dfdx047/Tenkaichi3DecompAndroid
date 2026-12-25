@@ -627,4 +627,6 @@
     <string name="help_fast_postfx">Renderiza os buffers de brilho e blur em meia resolução com filtragem rápida mantendo o visual anime e contornos limpos. Automático em Adreno 600–619 e Mali-G57.</string>
     <string name="drs_title">Resolução Dinâmica (DRS 0.75x–1.0x)</string>
     <string name="help_drs">Ajusta automaticamente a resolução interna até 75% em explosões pesadas para segurar 60 FPS em GPUs de entrada/médias, retornando ao normal quando alivia.</string>
+    <string name="spu_fast_title">SPU2 Leve (Low-End)</string>
+    <string name="spu_fast_desc">Interpolação mais leve nos efeitos sonoros para poupar CPU em celulares modestos (preserva a dublagem limpa).</string>
 </resources>

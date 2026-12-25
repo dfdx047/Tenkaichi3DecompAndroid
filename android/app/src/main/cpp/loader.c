@@ -573,8 +573,8 @@ static void begin_pass(void *cmd, const DrPassBegin *begin, uint32_t contents) {
 #define CACHE_MOST (64u << 20) /* bytes: a bigger cache is neither read nor written */
 #define CACHE_QUIET_MS 3000    /* written once no pipeline was made for this long */
 typedef struct {
-    char magic[8]; /* "DRVKPC1" */
-    uint32_t vendor, device, driver, unused;
+    char magic[8]; /* "DRVKPC2" */
+    uint32_t vendor, device, driver, devNameHash;
     uint8_t uuid[VK_UUID_SIZE];
     uint64_t size, sum; /* the driver's data after this header: bytes, FNV-1a */
 } DrCacheHead;
@@ -625,10 +625,12 @@ static void *cache_read(size_t *size) {
         say("pipeline cache: none yet (%s)", sCachePath);
         return NULL;
     }
-    if (fread(&h, sizeof(h), 1, fp) != 1 || memcmp(h.magic, "DRVKPC1", 8) != 0) {
-        why = "not a file of this loader";
+    if (fread(&h, sizeof(h), 1, fp) != 1 || memcmp(h.magic, "DRVKPC2", 8) != 0) {
+        why = "not a v2 cache file of this loader";
     } else if (!sCachePropsOk || h.vendor != sCacheProps.vendorID || h.device != sCacheProps.deviceID ||
-               h.driver != sCacheProps.driverVersion || memcmp(h.uuid, sCacheProps.pipelineCacheUUID, VK_UUID_SIZE) != 0) {
+               h.driver != sCacheProps.driverVersion ||
+               h.devNameHash != (uint32_t)fnv64((const uint8_t *)sCacheProps.deviceName, strnlen(sCacheProps.deviceName, VK_MAX_PHYSICAL_DEVICE_NAME_SIZE)) ||
+               memcmp(h.uuid, sCacheProps.pipelineCacheUUID, VK_UUID_SIZE) != 0) {
         why = "made with another GPU or driver";
     } else if (h.size == 0 || h.size > CACHE_MOST) {
         why = "of a wrong size";
@@ -661,10 +663,11 @@ static void cache_write(unsigned made) {
     if (sCache != VK_NULL_HANDLE && sRealCacheData(sCacheDevice, sCache, &size, NULL) == VK_SUCCESS && size > 0 &&
         size <= CACHE_MOST && (data = malloc(size)) != NULL && sRealCacheData(sCacheDevice, sCache, &size, data) == VK_SUCCESS) {
         memset(&h, 0, sizeof(h));
-        memcpy(h.magic, "DRVKPC1", 8);
+        memcpy(h.magic, "DRVKPC2", 8);
         h.vendor = sCacheProps.vendorID;
         h.device = sCacheProps.deviceID;
         h.driver = sCacheProps.driverVersion;
+        h.devNameHash = (uint32_t)fnv64((const uint8_t *)sCacheProps.deviceName, strnlen(sCacheProps.deviceName, VK_MAX_PHYSICAL_DEVICE_NAME_SIZE));
         memcpy(h.uuid, sCacheProps.pipelineCacheUUID, VK_UUID_SIZE);
         h.size = size;
         h.sum = fnv64(data, size);

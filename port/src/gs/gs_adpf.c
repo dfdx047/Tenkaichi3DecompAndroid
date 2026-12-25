@@ -159,6 +159,10 @@ static void adpf_start(int64_t target) {
     }
 }
 
+int GsAdpf_ThermalLevel(void) {
+    return sHeat;
+}
+
 /* One frame's work (without the waiting for the next frame) and the time a frame may take, in nanoseconds. From
    the thread that does the frame's work (always the same one). */
 void GsAdpf_Frame(uint64_t workNs, uint64_t targetNs) {
@@ -192,6 +196,9 @@ void GsAdpf_Frame(uint64_t workNs, uint64_t targetNs) {
     pReportActual(sSession, (int64_t)workNs);
 }
 #else
+int GsAdpf_ThermalLevel(void) {
+    return 0;
+}
 void GsAdpf_AddThread(void) {
 }
 void GsAdpf_Frame(uint64_t workNs, uint64_t targetNs) {

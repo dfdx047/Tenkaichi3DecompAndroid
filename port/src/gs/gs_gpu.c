@@ -16,7 +16,8 @@
  * frame-buffer masks, 16-bit targets' precision.
  */
 #ifdef __ANDROID__
-#include <unistd.h> /* _exit */
+#include <fcntl.h>
+#include <unistd.h> /* _exit, write, close */
 #endif
 #include <pthread.h>
 #include <SDL3/SDL.h>
@@ -745,27 +746,48 @@ static int pipeline_create(uint32_t key, int remember) {
     return sPipeCount++;
 }
 
-/* Creates every pipeline an earlier run used. */
+/* Creates every pipeline an earlier run used, plus a safe warm-up set of common Passada 2 keys. */
 static void pipelines_preload(void) {
+    /* Curated common 2D UI, 3D gsnz, and Passada 2 gsfast (bit 30) keys so first-run fights avoid mid-frame hitches. */
+    static const uint32_t kWarmupKeys[] = {
+        0x48901400u, /* 3D VU0 opaque, depth write + GEQUAL, gsfast (bit 30) */
+        0x48901401u, /* 3D VU0 alpha-blended, depth write + GEQUAL, gsfast */
+        0x48A01400u, /* 3D VU4 opaque, gsfast */
+        0x48B01400u, /* 3D VU6 opaque, gsfast */
+        0x08901400u, /* 3D VU0 gsnz opaque */
+        0x08800400u, /* 2D GS opaque gsnz */
+        0x18800400u, /* 2D GS opaque depthless */
+        0x38800400u, /* 2D GS opaque depthless + noAux */
+    };
     FILE *f = fopen(pipeline_file(), "r");
     unsigned key;
-    int i, n = 0;
+    int i, n = 0, nw = 0;
     uint64_t t0 = gpu_now();
 
-    if (f == NULL) {
-        return;
+    if (f != NULL) {
+        while (fscanf(f, "%x", &key) == 1) {
+            if (!sShadowStencil) { key &= ~(1u << 24); }
+            for (i = 0; i < sPipeCount && sPipes[i].key != key; i++) {
+            }
+            if (i == sPipeCount && (key & ~0x7FFF7FFFu) == 0) {
+                pipeline_create(key, 0);
+                n++;
+            }
+        }
+        fclose(f);
     }
-    while (fscanf(f, "%x", &key) == 1) {
+    for (size_t w = 0; w < sizeof(kWarmupKeys) / sizeof(kWarmupKeys[0]); w++) {
+        key = kWarmupKeys[w];
         if (!sShadowStencil) { key &= ~(1u << 24); }
         for (i = 0; i < sPipeCount && sPipes[i].key != key; i++) {
         }
         if (i == sPipeCount && (key & ~0x7FFF7FFFu) == 0) {
             pipeline_create(key, 0);
-            n++;
+            nw++;
         }
     }
-    fclose(f);
-    fprintf(stderr, "bt3: %d pipelines of earlier runs created in %.0f ms (%s)\n", n, (double)(gpu_now() - t0) / 1e6, pipeline_file());
+    fprintf(stderr, "bt3: %d pipelines of earlier runs (+%d warmup) created in %.0f ms (%s)\n",
+            n, nw, (double)(gpu_now() - t0) / 1e6, pipeline_file());
 }
 
 /* The pipeline of a key gs_draw.c derived from GS state: cached here, created on first sight. */
@@ -1515,6 +1537,7 @@ static void poll_events(void) {
         if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
             extern volatile int gPortInBackground;
             gPortInBackground = 1;
+            GsGpu_DrsFlush();
             window_away();
             continue;
         }
@@ -2343,12 +2366,110 @@ static int pipe_no_aux(int p) {
     return sPipes[p].noAux - 1;
 }
 
+/* ---- Lightweight signal-safe circular Flight Recorder for VK_ERROR_DEVICE_LOST diagnostics ---- */
+typedef struct {
+    uint32_t frame;
+    uint32_t draws;
+    uint32_t pipeKey;
+    uint16_t stage; /* 1=acquire, 2=upload, 3=replay, 4=submit, 5=present */
+    uint8_t scale4;
+    uint8_t thermal;
+} FlightEntry;
+#define FLIGHT_CAP 64u
+static FlightEntry sFlight[FLIGHT_CAP];
+static volatile uint32_t sFlightHead;
+
+static void flight_mark(uint16_t stage, uint32_t draws, uint32_t pipeKey) {
+    uint32_t idx = sFlightHead++ & (FLIGHT_CAP - 1u);
+    sFlight[idx].frame = gGsFrame;
+    sFlight[idx].draws = draws;
+    sFlight[idx].pipeKey = pipeKey;
+    sFlight[idx].stage = stage;
+    sFlight[idx].scale4 = (uint8_t)gsScale4;
+    sFlight[idx].thermal = (uint8_t)GsAdpf_ThermalLevel();
+}
+
+#ifdef __ANDROID__
+static void flight_write_u32(int fd, uint32_t v, int hex) {
+    char buf[16];
+    int n = 0;
+    if (hex) {
+        static const char hx[] = "0123456789abcdef";
+        for (int s = 28; s >= 0; s -= 4) buf[n++] = hx[(v >> s) & 15u];
+    } else {
+        char tmp[16];
+        int k = 0;
+        if (v == 0) tmp[k++] = '0';
+        while (v > 0) { tmp[k++] = (char)('0' + (v % 10u)); v /= 10u; }
+        while (k > 0) buf[n++] = tmp[--k];
+    }
+    (void)write(fd, buf, (size_t)n);
+}
+
+static void flight_write_str(int fd, const char *s) {
+    size_t n = 0;
+    if (!s) return;
+    while (s[n]) n++;
+    if (n) (void)write(fd, s, n);
+}
+
+static void flight_dump(const char *what, const char *why) {
+    int fd = open("vk_device_lost.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    int fds[2] = { 2, fd };
+    for (int f = 0; f < 2; f++) {
+        int out = fds[f];
+        if (out < 0) continue;
+        flight_write_str(out, "=== VK_ERROR_DEVICE_LOST FLIGHT RECORDER ===\nreason: ");
+        flight_write_str(out, what ? what : "");
+        flight_write_str(out, " (");
+        flight_write_str(out, why ? why : "");
+        flight_write_str(out, ")\n");
+        uint32_t head = sFlightHead;
+        uint32_t start = head > FLIGHT_CAP ? head - FLIGHT_CAP : 0;
+        for (uint32_t k = start; k < head; k++) {
+            const FlightEntry *e = &sFlight[k & (FLIGHT_CAP - 1u)];
+            flight_write_str(out, "  f="); flight_write_u32(out, e->frame, 0);
+            flight_write_str(out, " st="); flight_write_u32(out, e->stage, 0);
+            flight_write_str(out, " d="); flight_write_u32(out, e->draws, 0);
+            flight_write_str(out, " s4="); flight_write_u32(out, e->scale4, 0);
+            flight_write_str(out, " th="); flight_write_u32(out, e->thermal, 0);
+            flight_write_str(out, " pk=0x"); flight_write_u32(out, e->pipeKey, 1);
+            flight_write_str(out, "\n");
+        }
+    }
+    if (fd >= 0) close(fd);
+}
+#endif
+
+static SDL_GPUTransferBuffer *sUpBuf;
+static uint32_t sUpBufSize, sUpSmallFrames;
+static SDL_GPUTransferBuffer *sMovieTb;
+static uint32_t sMovieIdleFrames;
+
+static void staging_trim(int aggressive) {
+    if (sDev == NULL) return;
+    if (sUpBuf != NULL && (aggressive || (sUpBufSize > (4u << 20) && sUpSmallFrames >= 60))) {
+        SDL_ReleaseGPUTransferBuffer(sDev, sUpBuf);
+        sUpBuf = NULL;
+        sUpBufSize = 0;
+        sUpSmallFrames = 0;
+    }
+    if (sMovieTb != NULL && (aggressive || sMovieIdleFrames >= 60)) {
+        SDL_ReleaseGPUTransferBuffer(sDev, sMovieTb);
+        sMovieTb = NULL;
+        sMovieIdleFrames = 0;
+    }
+}
+
 /* The graphics chip lost (VK_ERROR_DEVICE_LOST: the driver gave the device up after a hang or a fault; a TECNO KI5k,
    Mali-G57, in BT4 at the end of a long fight at 53% speed, 1.1.0): nothing works on it again, and the game stood
    frozen on its last picture for good. It ends instead, as the port ends on its other fatal errors, with a line the
    launcher knows at its next start (LastRun.kt: a lighter graphics profile or a lower resolution suggested). The wait
    gives the loader's log thread (a pipe read on a thread of its own) time to write the line into bt3_log.txt. */
 static void gpu_gone(const char *what, const char *why) {
+#ifdef __ANDROID__
+    flight_dump(what, why);
+#endif
     fprintf(stderr, "bt3: the graphics chip %s (%s): the game ends\n", what, why != NULL ? why : "");
     fflush(stderr);
     SDL_Delay(300);
@@ -2504,6 +2625,16 @@ static void vk_frame_end(void) {
         }
     }
     sEndT[0] = gpu_now();
+    {
+        extern int gPortInMenus;
+        static int sPrevInMenus = 1;
+        if (!sPrevInMenus && gPortInMenus) {
+            staging_trim(1);
+            dead_tex_release(1);
+        }
+        sPrevInMenus = gPortInMenus;
+    }
+    flight_mark(1, gsDrawCount, 0);
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     /* uploads: this frame's vertices and the textures decoded for it */
     /* (the buffers grown first where this frame needs more: gpu_buf_grow; what still does not fit is not drawn) */
@@ -2570,19 +2701,14 @@ static void vk_frame_end(void) {
        fresh one (cycle) while the last frame's is still being read. Grown past 4 MB by a load, it is let go once
        120 frames in a row needed no more than that: kept, the load's peak (and SDL's cycled copies of it) stayed in
        the phone's memory for the rest of the run. */
-    static SDL_GPUTransferBuffer *sUpBuf;
-    static uint32_t sUpBufSize, sUpSmallFrames;
     uint32_t upTotal = 0;
     for (i = 0; i < sPendingCount; i++) {
         upTotal += ((sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4) + 15) & ~15u;
     }
     sUpSmallFrames = upTotal <= (4u << 20) ? sUpSmallFrames + 1 : 0;
-    if (sUpBuf != NULL && sUpBufSize > (4u << 20) && sUpSmallFrames >= 120) {
-        SDL_ReleaseGPUTransferBuffer(sDev, sUpBuf);
-        sUpBuf = NULL;
-        sUpBufSize = 0;
-    }
+    staging_trim(0);
     if (sPendingCount != 0) {
+        flight_mark(2, (uint32_t)sPendingCount, upTotal);
         uint32_t total = upTotal, at = 0;
         uint8_t *p;
         if (sUpBuf == NULL || total > sUpBufSize) {
@@ -2623,11 +2749,12 @@ static void vk_frame_end(void) {
     sPendingCount = 0;
     /* A picture the game uploaded straight into a display buffer (a movie frame): from GS memory into a 512 x 448
        texture here, then scaled into that buffer's texture before the frame's draws (a fade goes on top). */
+    if (gGsFbUploads == 0) {
+        sMovieIdleFrames++;
+    } else {
+        sMovieIdleFrames = 0;
+    }
     for (i = 0; i < 2; i++) {
-        /* (one upload buffer kept for the whole run: a movie uploads every frame, and a buffer made and let go for
-           each was a 1 MB allocation of the driver's per picture; mapped with cycle, SDL hands a fresh one while the
-           last frame's is still being read, as for the textures above) */
-        static SDL_GPUTransferBuffer *tb;
         SDL_GPUTextureTransferInfo src;
         SDL_GPUTextureRegion dst;
         uint32_t *px, x, y, fbp = i ? 0x70 : 0;
@@ -2646,14 +2773,14 @@ static void vk_frame_end(void) {
             ci.num_levels = 1;
             sFbTex[i] = SDL_CreateGPUTexture(sDev, &ci);
         }
-        if (tb == NULL) {
+        if (sMovieTb == NULL) {
             SDL_GPUTransferBufferCreateInfo ti;
             SDL_zero(ti);
             ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
             ti.size = sTW * sTH * 4; /* (sTW, sTH are set once, at the start) */
-            tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
+            sMovieTb = SDL_CreateGPUTransferBuffer(sDev, &ti);
         }
-        px = tb != NULL ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
+        px = sMovieTb != NULL ? SDL_MapGPUTransferBuffer(sDev, sMovieTb, true) : NULL;
         if (px == NULL) {
             continue;
         }
@@ -2663,9 +2790,9 @@ static void vk_frame_end(void) {
             (void)y;
             Gs_ReadRect32(fbp * 32, 8, sTW, sTH, px, 0xFF000000u);
         }
-        SDL_UnmapGPUTransferBuffer(sDev, tb);
+        SDL_UnmapGPUTransferBuffer(sDev, sMovieTb);
         SDL_zero(src);
-        src.transfer_buffer = tb;
+        src.transfer_buffer = sMovieTb;
         SDL_zero(dst);
         dst.texture = sFbTex[i];
         dst.w = sTW;
@@ -2676,6 +2803,7 @@ static void vk_frame_end(void) {
     SDL_EndGPUCopyPass(copy);
     gGsFbUploads = 0;
     sEndT[1] = gpu_now();
+    flight_mark(3, gsDrawCount, 0);
     /* replay the frame */
     lastPipe = lastUni = lastSampler = -1;
     if (aux_plan_on()) {

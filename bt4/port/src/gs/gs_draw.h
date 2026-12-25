@@ -155,6 +155,8 @@ extern int gGsFastPostFx;       /* Passada 2: 0.5x half-res glow/blur work buffe
 extern int gGsDrs;              /* Passada 2: optional Dynamic Resolution Scaling 0.75x..1.0x (setting "drs") */
 extern uint32_t gGsMergedDraws; /* Passada 2: draws coalesced per frame */
 void GsGpu_DrsTick(double frameMs);
+void GsGpu_DrsFlush(void);
+int GsAdpf_ThermalLevel(void);
 /* created / spent since the front end last cleared them (gs_core.c's slow-frame report) */
 extern unsigned gGpuNewTex, gGpuNewTexPixels, gGpuNewPipes;
 extern unsigned gGpuTexReplaced; /* textures taken from a texture pack so far */

@@ -2250,6 +2250,21 @@ int gGsFastPostFx = 0; /* Passada 2: 0.5x half-res glow/blur work buffers & fast
 int gGsDrs = 0;        /* Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x) */
 uint32_t gGsMergedDraws = 0;
 static int sDrsBaseScale4 = 0;
+static int sDrsLastSaved = 0;
+static int sDrsWasInFight = 0;
+
+void GsGpu_DrsFlush(void) {
+    extern void Port_SettingSave(const char *name, int value), Port_SettingsWrite(void);
+    if (!gGsDrs || sDrsBaseScale4 < 4 || gsScale4 < 3 || gsScale4 > sDrsBaseScale4) {
+        return;
+    }
+    if (gsScale4 != sDrsLastSaved) {
+        sDrsLastSaved = gsScale4;
+        Port_SettingSave("dynamic_start", gsScale4);
+        Port_SettingsWrite();
+        fprintf(stderr, "bt3: drs: remembered dynamic_start=%d (base %d)\n", gsScale4, sDrsBaseScale4);
+    }
+}
 
 void GsGpu_DrsTick(double frameMs) {
     extern int gPortInMenus;
@@ -2257,32 +2272,51 @@ void GsGpu_DrsTick(double frameMs) {
     extern int Ui_Pauses(void);
     static double avgMs = 16.0;
     static int highCnt = 0, lowCnt = 0, cooldown = 0;
-    if (!gGsDrs || sDrsBaseScale4 < 4 || gPortInMenus || Ui_Pauses() || frameMs <= 0.5 || frameMs > 250.0) {
+    if (!gGsDrs || sDrsBaseScale4 < 4) {
+        highCnt = lowCnt = 0;
+        return;
+    }
+    if (gPortInMenus || Ui_Pauses()) {
+        if (sDrsWasInFight && gPortInMenus) {
+            sDrsWasInFight = 0;
+            GsGpu_DrsFlush();
+        }
+        highCnt = lowCnt = 0;
+        return;
+    }
+    sDrsWasInFight = 1;
+    if (frameMs <= 0.5 || frameMs > 250.0) {
         highCnt = lowCnt = 0;
         return;
     }
     avgMs = avgMs * 0.90 + frameMs * 0.10;
     if (cooldown > 0) { cooldown--; return; }
-    double budget = gsInterp >= 1 ? 16.2 : 32.5;
-    int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
-    if (minS4 < 3) minS4 = 3;
-    if (avgMs > budget * 1.08 && gsScale4 > minS4) {
-        lowCnt = 0;
-        if (++highCnt >= 24) {
-            gsPendingScale4 = gsScale4 - 1;
-            highCnt = 0;
-            cooldown = 60;
-        }
-    } else if (avgMs < budget * 0.78 && gsScale4 < sDrsBaseScale4) {
-        highCnt = 0;
-        if (++lowCnt >= 96) {
-            gsPendingScale4 = gsScale4 + 1;
+    {
+        int thermal = GsAdpf_ThermalLevel();
+        double budget = gsInterp >= 1 ? 16.2 : 32.5;
+        double downThresh = thermal >= 2 ? budget * 0.90 : thermal == 1 ? budget * 1.02 : budget * 1.08;
+        double upThresh = thermal >= 1 ? budget * 0.72 : budget * 0.78;
+        int downFrames = thermal >= 2 ? 12 : 24;
+        int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
+        if (minS4 < 3) minS4 = 3;
+        if (avgMs > downThresh && gsScale4 > minS4) {
             lowCnt = 0;
-            cooldown = 60;
+            if (++highCnt >= downFrames) {
+                gsPendingScale4 = gsScale4 - 1;
+                highCnt = 0;
+                cooldown = 60;
+            }
+        } else if (thermal < 2 && avgMs < upThresh && gsScale4 < sDrsBaseScale4) {
+            highCnt = 0;
+            if (++lowCnt >= 96) {
+                gsPendingScale4 = gsScale4 + 1;
+                lowCnt = 0;
+                cooldown = 60;
+            }
+        } else {
+            highCnt = 0;
+            lowCnt = 0;
         }
-    } else {
-        highCnt = 0;
-        lowCnt = 0;
     }
 }
 
@@ -4423,8 +4457,18 @@ renderer_ready:
     gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
     gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
     sDrsBaseScale4 = gsScale4;
+    if (gGsDrs && sDrsBaseScale4 >= 4) {
+        int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
+        int savedStart = Port_Setting("dynamic_start", 0);
+        if (minS4 < 3) minS4 = 3;
+        if (savedStart >= minS4 && savedStart <= sDrsBaseScale4) {
+            gsScale4 = savedStart;
+            sDrsLastSaved = savedStart;
+            fprintf(stderr, "bt3: drs: starting from remembered dynamic_start=%d (base %d)\n", savedStart, sDrsBaseScale4);
+        }
+    }
     if (gGsFastPostFx || gGsDrs) {
-        fprintf(stderr, "bt3: gpu passada 2: fast_postfx=%d drs=%d base_scale4=%d\n", gGsFastPostFx, gGsDrs, sDrsBaseScale4);
+        fprintf(stderr, "bt3: gpu passada 2: fast_postfx=%d drs=%d base_scale4=%d start_scale4=%d\n", gGsFastPostFx, gGsDrs, sDrsBaseScale4, gsScale4);
     }
     sTexPackOn = Port_Setting("texture_pack", 1) != 0;
     sSmooth2d = getenv("BT3_2D_SMOOTH") != NULL ? atoi(getenv("BT3_2D_SMOOTH")) != 0 : Port_Setting("smooth_2d", 1) != 0;

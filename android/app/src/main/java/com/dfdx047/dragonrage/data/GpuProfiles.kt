@@ -119,6 +119,7 @@ object GpuProfiles {
         val tagLite: Int,
         val fastPostFx: Int = 0,
         val drs: Int = 0,
+        val spuFast: Int = 0,
     )
 
     /** Settings keys that belong to a graphics preset; editing any of them re-evaluates the active preset. */
@@ -150,7 +151,7 @@ object GpuProfiles {
         Preset.ULTRA_LITE -> PresetSpec(
             scale4 = 3, interp = 0, zeroFg = 0, fragDepth = 0,
             fxOff = 1 or 2 or 4 or 8 or 16 or 32, glow = 0, glare = 0, filter = 0, lite = 1, tagLite = 1,
-            fastPostFx = 1, drs = 0,
+            fastPostFx = 1, drs = 0, spuFast = 1,
         )
         Preset.BALANCED -> PresetSpec(
             scale4 = 6, interp = 0, zeroFg = 0, fragDepth = 0,
@@ -165,10 +166,10 @@ object GpuProfiles {
         Preset.LOW_END_60 -> PresetSpec(
             // Passada 2 Auto Profile "60 FPS Low-End (Adreno 600-619 / SD665 & Mali-G57)":
             // 1.0x base with optional DRS 0.75x-1.0x, 60 FPS smooth motion, Fast Post-FX 0.5x glow/blur,
-            // frag_depth off (Early-Z), anime outlines & shading preserved cleanly.
+            // frag_depth off (Early-Z), low-end SPU2 interpolation, anime outlines & shading preserved cleanly.
             scale4 = 4, interp = 1, zeroFg = 0, fragDepth = 0,
             fxOff = 32, glow = 30, glare = 30, filter = 0, lite = 0, tagLite = 1,
-            fastPostFx = 1, drs = 1,
+            fastPostFx = 1, drs = 1, spuFast = 1,
         )
     }
 
@@ -240,6 +241,8 @@ object GpuProfiles {
         s.set(EngineSettings.FILTER, p.filter)
         s.set(EngineSettings.FAST_POSTFX, if (p.fastPostFx) 1 else 0)
         s.set(EngineSettings.DRS, if (p.drs) 1 else 0)
+        s.set(EngineSettings.DYNAMIC_START, 0)
+        s.set(EngineSettings.SPU_FAST, if (p.tier <= 1) 1 else 0)
         // (ADPF is left as the player set it, on when never set: a preset turned it back on for players who had
         // switched it off because the phone got hot, 1.1.0)
         if (p.lite) {
@@ -278,6 +281,8 @@ object GpuProfiles {
         s.set(EngineSettings.TAG_LITE, spec.tagLite)
         s.set(EngineSettings.FAST_POSTFX, spec.fastPostFx)
         s.set(EngineSettings.DRS, spec.drs)
+        s.set(EngineSettings.DYNAMIC_START, 0)
+        s.set(EngineSettings.SPU_FAST, spec.spuFast)
         s.set(EngineSettings.GPU_PRESET, preset.ordinal)
     }
 }

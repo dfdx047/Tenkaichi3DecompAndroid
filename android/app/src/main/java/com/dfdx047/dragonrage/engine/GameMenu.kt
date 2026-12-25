@@ -347,7 +347,7 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
                 v.set("dr_lite", spec.lite, fromPreset = true)
                 v.set("tag_lite", spec.tagLite, fromPreset = true)
                 v.set(EngineSettings.GPU_PRESET, preset.ordinal, fromPreset = true)
-                (activity as? GameActivity)?.let { it.applyPreferredRefreshRate(it.pictureRate(v.get("interp", 0), spec.zeroFg)) }
+                (activity as? GameActivity)?.let { it.applyPreferredRefreshRate(it.pictureRate(v.get("interp", 0), spec.zeroFg), spec.zeroFg >= 2) }
             }
             SmallPillButton(l.t("Auto", "Auto", "Auto"), selected = activePreset == GpuProfiles.Preset.AUTO.ordinal) {
                 applyPreset(GpuProfiles.Preset.AUTO)
@@ -471,7 +471,7 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
                 ) {
                     v.set("zero_fg", it)
                     if (it > 0) v.set("interp", 0)
-                    (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(0, it)) }
+                    (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(0, it), it >= 2) }
                 }
                 if (curFg >= 2) {
                     CompactDivider()
@@ -493,7 +493,7 @@ private fun PerformanceTab(activity: Activity, l: OverlayLang, v: MenuValues, bt
             ) {
                 v.set("interp", it)
                 if (it > 0) v.set("zero_fg", 0)
-                (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(it, 0)) }
+                (activity as? GameActivity)?.let { a -> a.applyPreferredRefreshRate(a.pictureRate(it, 0), zeroFgActive = false) }
             }
 
             CompactDivider()

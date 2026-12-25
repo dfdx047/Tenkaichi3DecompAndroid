@@ -160,9 +160,9 @@ HARD = [CLANG] + TARGET + ["-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", 
 def port_source(f):
     o = OBJ / ("pc_" + f.stem + ".o")
     names = ["-include", "vu0_names.h", "-DREF_VU0_EXTERN_ARITH"] if f.parent.name == "port" and f.parent.parent.name == "src" else []
-    hard = f.name in ("plat_libm.c", "plat_fastvec.c")
+    hard = f.name in ("plat_libm.c", "plat_fastvec.c", "dr_chd.c")
     cmd = [CLANG] + TARGET + ["-std=gnu99", "-c", "-O2", "-g1", "-fPIE", "-fno-strict-aliasing", "-ffp-contract=off", "-fno-builtin", "-w",
-                              "-fms-extensions", "-DBT3_ANDROID=1", "-DDR_HAVE_CHD=1"] + BTBR_FLAGS + ["-Iinclude", "-Iport/include", "-Iport/src", f"-I{SDL3 / 'include'}"]
+                              "-fms-extensions", "-DBT3_ANDROID=1", "-DDR_HAVE_CHD=1"] + BTBR_FLAGS + ["-Iinclude", "-Iport/include", "-Iport/src", "-Ithird_party/libchdr/include", f"-I{SDL3 / 'include'}"]
     if not hard:
         cmd += SOFT + ["-DSF_FAST_CALLS", "-include", "math.h", "-include", "stdlib.h", "-include", "port_libm.h"]
     cmd += names

@@ -90,6 +90,7 @@ static Bank sBanks[BANK_COUNT];
 static Voice sVoices[VOICES];
 static SDL_AudioStream *sStream;
 static int sMono, sTried;
+static int sSpuFast;
 static int sTestAudio;
 static uint64_t sTestSamples[BANK_COUNT];
 
@@ -195,6 +196,19 @@ static void SDLCALL mix(void *user, SDL_AudioStream *stream, int additional, int
             if (!v->on || sBanks[v->bank].paused) {
                 continue;
             }
+            if (v->fade <= 0.0f) {
+                v->on = 0;
+                continue;
+            }
+            if (sSpuFast && v->gl == 0.0f && v->gr == 0.0f) {
+                v->frac += v->step * (double)n;
+                while (v->frac >= (double)v->have) {
+                    v->frac -= (double)v->have;
+                    decode_block(v);
+                    if (v->ended) { v->on = 0; break; }
+                }
+                continue;
+            }
             for (i = 0; i < n; i++) {
                 float s, a, b;
                 int ip;
@@ -210,9 +224,13 @@ static void SDLCALL mix(void *user, SDL_AudioStream *stream, int additional, int
                     break;
                 }
                 ip = (int)v->frac;
-                a = (float)(ip == 0 ? v->prev : v->buf[ip - 1]);
-                b = (float)v->buf[ip];
-                s = (a + (b - a) * (float)(v->frac - (double)ip)) * v->fade;
+                if (sSpuFast) {
+                    s = (float)v->buf[ip] * v->fade;
+                } else {
+                    a = (float)(ip == 0 ? v->prev : v->buf[ip - 1]);
+                    b = (float)v->buf[ip];
+                    s = (a + (b - a) * (float)(v->frac - (double)ip)) * v->fade;
+                }
                 acc[i * 2] += s * v->gl;
                 acc[i * 2 + 1] += s * v->gr;
                 if (sTestAudio && s != 0 && (v->gl > 0 || v->gr > 0)) sTestSamples[v->bank]++;
@@ -247,6 +265,14 @@ static int stream_ready(void) {
             return 0;
         }
         sTried = 1;
+        {
+            extern int Port_Setting(const char *name, int def);
+            const char *ef = getenv("BT3_SPU_FAST");
+            sSpuFast = ef != NULL ? atoi(ef) != 0 : Port_Setting("spu_fast", 0) != 0;
+            if (sSpuFast) {
+                fprintf(stderr, "bt3: spu2 low-end interpolation: on\n");
+            }
+        }
         sTestAudio = getenv("BT3_TAG_TEST_AUDIO") != NULL;
         spec.format = SDL_AUDIO_S16;
         spec.channels = 2;

@@ -156,12 +156,15 @@ open class GameActivity : SDLActivity() {
                 android.util.Log.i("bt3", "sustained performance mode: ${pm.isSustainedPerformanceModeSupported}")
             }
         }
-        // A refresh rate for Smooth motion (interp) or ZeroFG: see applyPreferredRefreshRate
+        // A refresh rate for Smooth motion (interp) or ZeroFG: real 60 Hz when ZeroFG is off (60 FPS target),
+        // or maximum supported panel Hz when ZeroFG is active.
         if (usesGameMenu()) {
             runCatching {
                 val esNow = EngineSettings(paths.settings)
-                val rate = pictureRate(esNow.get(EngineSettings.INTERP, 0), esNow.get(EngineSettings.ZERO_FG, 0))
-                if (rate > 30) applyPreferredRefreshRate(rate)
+                val zfg = esNow.get(EngineSettings.ZERO_FG, 0)
+                val interp = esNow.get(EngineSettings.INTERP, 0)
+                val rate = pictureRate(interp, zfg)
+                applyPreferredRefreshRate(rate, zfg >= 2)
             }
         }
         // Phase 7: RetroAchievements in-game corner unlock banner + chime SFX
@@ -239,28 +242,43 @@ open class GameActivity : SDLActivity() {
         if (zeroFg >= 2) 30 * zeroFg.coerceAtMost(4) else if (interp > 0) 30 shl interp.coerceAtMost(3) else 30
 
     /** Switches display refresh rate live when Smooth motion or ZeroFG is toggled (BT2: 60 for either). */
-    fun applyPreferredRefreshRate(wantHighHz: Boolean) = applyPreferredRefreshRate(if (wantHighHz) 60 else 0)
+    fun applyPreferredRefreshRate(wantHighHz: Boolean) = applyPreferredRefreshRate(if (wantHighHz) 60 else 0, zeroFgActive = false)
 
-    /** The screen's fastest mode whose rate is a whole multiple of [fps] (60 pictures: 120 Hz, not 144: on a RedMagic's
-     *  144 Hz each picture stayed 2 or 3 refreshes and 60 looked uneven, "oscillating", 1.1.0); none such (90 on a
-     *  60/120 screen): the fastest, as before. [fps] 30 or less: the system's choice again. */
-    fun applyPreferredRefreshRate(fps: Int) {
+    /** Real panel refresh rate control (GT3 Revisited):
+     *  - When [zeroFgActive] is false and target is <= 60 FPS: request a true ~60 Hz display mode (avoiding 120/144 Hz
+     *    power waste & uneven pacing on high-refresh phones).
+     *  - When [zeroFgActive] is true (or [fps] > 60): request the highest supported refresh rate (or highest whole multiple). */
+    fun applyPreferredRefreshRate(fps: Int, zeroFgActive: Boolean = false) {
         runCatching {
             val disp = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
             val cur = disp?.mode
-            if (fps > 30) {
-                val modes = disp?.supportedModes
-                    ?.filter { cur == null || (it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight) }
-                    .orEmpty()
-                fun whole(hz: Float): Boolean { val k = hz / fps; return k >= 0.98f && kotlin.math.abs(k - kotlin.math.round(k)) < 0.02f }
-                val best = modes.filter { whole(it.refreshRate) }.maxByOrNull { it.refreshRate } ?: modes.maxByOrNull { it.refreshRate }
-                if (best != null && window.attributes.preferredDisplayModeId != best.modeId) {
-                    window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
-                    android.util.Log.i("bt3", "display: $fps pictures a second -> mode ${best.modeId} at ${best.refreshRate} Hz " +
-                        "(was ${cur?.refreshRate} Hz; modes ${modes.joinToString { it.refreshRate.toInt().toString() }})")
+            val modes = disp?.supportedModes
+                ?.filter { cur == null || (it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight) }
+                .orEmpty()
+            if (modes.isEmpty()) return@runCatching
+            fun whole(hz: Float, target: Int): Boolean {
+                val k = hz / target
+                return k >= 0.98f && kotlin.math.abs(k - kotlin.math.round(k)) < 0.02f
+            }
+            val best = if (zeroFgActive || fps > 60) {
+                val target = fps.coerceAtLeast(60)
+                modes.filter { whole(it.refreshRate, target) }.maxByOrNull { it.refreshRate }
+                    ?: modes.maxByOrNull { it.refreshRate }
+            } else {
+                // Target <= 60 FPS with ZeroFG OFF -> lock panel to real 60 Hz when available
+                modes.filter { it.refreshRate in 58.0f..62.5f }.minByOrNull { kotlin.math.abs(it.refreshRate - 60.0f) }
+                    ?: modes.filter { whole(it.refreshRate, 60) }.minByOrNull { it.refreshRate }
+            }
+            if (best != null && window.attributes.preferredDisplayModeId != best.modeId) {
+                window.attributes = window.attributes.also {
+                    it.preferredDisplayModeId = best.modeId
+                    it.preferredRefreshRate = best.refreshRate
                 }
-            } else if (window.attributes.preferredDisplayModeId != 0) {
-                window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
+                android.util.Log.i(
+                    "bt3",
+                    "display: target ${fps}fps (zeroFg=$zeroFgActive) -> mode ${best.modeId} at ${best.refreshRate} Hz " +
+                        "(was ${cur?.refreshRate} Hz; modes ${modes.joinToString { it.refreshRate.toInt().toString() }})"
+                )
             }
         }
     }
