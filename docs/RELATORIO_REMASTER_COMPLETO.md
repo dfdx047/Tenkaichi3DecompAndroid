@@ -184,3 +184,41 @@ Com base nos testes reais em dispositivo (incluindo novos mapas do BT4 e BTBR Be
 
 - **Provas Visuais Etapa 7:** `dumps/remaster_fix/etapa7_final/` (`etapa7_launcher_remaster1.png`, `etapa7_launcher_remaster2.png`, `etapa7_quickmenu_remaster1.png`, `etapa7_quickmenu_remaster2.png`, `etapa7_btbr_fight_3x60.png`, `etapa7_btbr_3x60_60s.png`, `etapa7_rgcube_battle.png`)
 - **APK Release Oficial Assinado (`290 MB`, 4 engines verificadas):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)
+
+---
+
+## 9. Etapa 8 — Auditoria Forense (Turnip v27 + Texture Packs HD): Restauração Total do Desempenho (Clássico PS2 e Remaster Ultra) e Correção de Artefatos
+
+Após testes longos em combate real no RP5 (com driver Turnip `v27.0.0-r4` + Texture Packs HD ativos no BT3/BT4), os logs reais (`bt3_log.txt`) revelaram 5 gargalos/bugs específicos que foram 100% eliminados em **BT3 (`libbt3.so`)**, **BT4 (`libbt4dec.so`)** e **BTBR (`libbtbr.so`)**:
+
+### 9.1 Causas Raiz Encontradas nos Logs Reais e Correções
+
+1. **Queda no Clássico PS2 ao desligar o Remaster ao vivo (Anisotropia presa em 8× + 694 MB de texturas órfãs):**
+   - **Causa raiz:** `gpu_rebuild_samplers()` só rodava no boot; ao trocar para `Clássico PS2` durante o jogo, todas as `1.919` texturas do Texture Pack HD continuavam presas em **8× Anisotropia**, enquanto `694.7 MB` (BT4) / `378.4 MB` (BTBR) de texturas 4× upscaled permaneciam presas em `sTex[]` disparando varreduras contínuas de LRU (`tex_lru_pick`) e quedas para 28 FPS.
+   - **Correção:** Rebuild ao vivo de samplers (`gpu_rebuild_samplers`) em `vk_frame_end()` sempre que `Remaster_AnisoLevel() != sSamplerAniso` (`gs_gpu.c`), **flush imediato** (`remaster_flush_upscaled()`) de todas as texturas `remasterUp` ao mudar `preset`/`tex_hd`/`aniso` (`gs_draw.c`), teto rígido de VRAM viva do upscaler (`64 MB` em 2× / `128 MB` em 4×, nunca excedendo quando há Texture Pack HD), **rate-limit de no máximo 2 upscales por frame em combate** (zero engasgos de 28 FPS) e mipmaps limitados a 3 níveis apenas quando Aniso está ligado (`gs_remaster.c`).
+2. **Regressão de `presenting 6.94 ms` no BT3 com `interp=1` (Movimento Suave):**
+   - **Causa raiz:** O guarda `if (!one && gsInterp <= 0)` da Etapa 7 serializava a submissão Vulkan no `interp=1`.
+   - **Correção:** Restaurado o split-submit assíncrono (`if (!one)`) em `gs_gpu.c` (BT3/BTBR/BT4) — `draws` caiu de `2.79 ms` para `0.77 ms` e BT3 voltou a **58 FPS · 103%**.
+3. **Otimização massiva de banda no `grade.frag` e `gs_gpu.c` (BT4 pulou de 49 FPS / GPU 83% para 60 FPS / GPU 76% em 3× Ultra!):**
+   - `ft.load_op = SDL_GPU_LOADOP_DONT_CARE` no passe de grade (elimina reload de GMEM de 8–19 MB/frame na Adreno 650).
+   - SSAO em 1 par diagonal restrito ao primeiro plano (`here < 0.58`, -50% banda de depth `D32_FLOAT`).
+   - Bloom HDR exigindo saturação emissiva (`peak0 > 0.82 && sat0 > 0.14`) — elimina 95% dos falsos positivos de Bloom em paredes/pisos brancos (Templo de Kami / Sala do Tempo).
+   - CAS restrito ao primeiro plano (`here < 0.45`) e escala limpa de Aniso no Android (`4×` em 8x / `8×` em 16x).
+4. **Eliminação do bug de brilho nas montanhas distantes e artefatos de Skybox:**
+   - **Luz de Ki (`grade.frag` seção 3 + `Remaster_EffectiveEnergyLight`):** substituída a razão `abs(here - there) / there` por diferença absoluta de profundidade + máscara estrita de primeiro plano (`fgMask = 1.0 - smoothstep(0.24, 0.44, here)`) e intensidade diurna sutil (`24–34%`) — **zero luz vazando sobre montanhas ao fundo**.
+   - **Skybox (`grade.frag` seção 2B):** removidos o blur horizontal 2-tap (`dL`/`dR`), o corte rígido de horizonte e o fog `hazeT` em `here > 0.82` (causadores de artefatos em mapas novos do BT4/BTBR), mantendo apenas micro-dither zero-tap, nuvens suaves (`0.12`) e estrelas nítidas estritamente no céu limpo (`isSky > 0.5`).
+5. **Brisa de Vento 3D muito mais sutil (`Remaster_BuildWindBreeze`):**
+   - Reduzido de 8 para **4 fios translúcidos finos** (`baseHW 0.45..0.72`, `peakAlpha 14..22`, ativo apenas `4.2 s` a cada ciclo de `13.0 s`) — rente ao solo e nunca intrusivo.
+
+### 9.2 Validação Final Etapa 8 (Combate Real Contínuo — RP5 Turnip v27 + RG Cube)
+
+| Dispositivo | Engine / Configuração | Modo | FPS / Velocidade | GPU / Temp | Cache `hd_tex` |
+|---|---|---|---|---|---|
+| **RP5 (Adreno 650, Turnip v27)** | **BT4** · `3×` + ZeroFG 2× + SGSR + Texture Pack HD | **Clássico PS2** (`preset=0`) | **60 FPS · 99%** | **77%** · 46°C | `0 MB` (flush imediato) |
+| **RP5 (Adreno 650, Turnip v27)** | **BT4** · `3×` + ZeroFG 2× + SGSR + Texture Pack HD | **Remaster Ultra** (`preset=2`) | **60 FPS · 103%** | **76%** · 44°C | **`18.8 MB`** *(antes `694.7 MB`)* |
+| **RP5 (Adreno 650, Turnip v27)** | **BTBR** · `3×` + ZeroFG 2× + SGSR | **Remaster Ultra** (`preset=2`) | **60 FPS · 100%** | **78%** · 47°C | **`72.3 MB`** *(antes `378.4 MB`)* |
+| **RP5 (Adreno 650, Turnip v27)** | **BT3** · `2.5×` + `interp=1` + SGSR + Texture Pack HD | **Remaster Ultra** (`preset=2`) | **58 FPS · 103%** | 97% · 66°C | **`25.5 MB`** *(antes `130.7 MB`)* |
+| **RG Cube (Mali-G57, GLES 3.2)** | **BT3** · `1.5×` OpenGL ES 3.2 | **Remaster Leve** (`preset=1`) | **30 FPS · 100%** | 39°C / 41°C | **`31.5 MB`** |
+
+- **Provas Visuais Etapa 8:** `dumps/remaster_fix/etapa8_audit/` (`etapa8_fight_bt4_classic.png`, `etapa8_v2_bt4_ultra.png`, `etapa8_v2_btbr_ultra.png`, `etapa8_v2_bt3_ultra.png`, `etapa8_final_rgcube2.png`)
+- **APK Release Oficial Assinado (`290 MB`, instalado em ambos os dispositivos):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)

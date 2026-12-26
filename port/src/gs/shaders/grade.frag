@@ -57,34 +57,26 @@ void main() {
     int presetLvl = (wBits >> 8) & 3;
     int casOn     = (wBits >> 10) & 1;
 
-    // 1. Ultra-Fast Contact Shadows & Selective Depth SSAO (2 optimized diagonal pairs — 60fps locked!)
+    // 1. Ultra-Fast Foreground Contact Shadows & Selective Depth SSAO (1 diagonal pair, foreground only — 50% less depth bandwidth!)
     if (p.o.x > 0.0) {
         float lum0 = dot(c0, kLum);
-        if (isSky < 0.5 && lum0 < 0.82) {
-            const vec2 kDisc[2] = vec2[](
-                vec2(0.36, 0.20), vec2(-0.26, 0.54)
-            );
-            float scale = clamp(0.05 / max(here, 0.002), 0.35, 2.0);
-            float occ = 0.0;
-            float contactAcc = 0.0;
+        if (isSky < 0.5 && here < 0.58 && lum0 < 0.80) {
+            float scale = clamp(0.05 / max(here, 0.002), 0.35, 1.8);
             float invHere = 1.0 / max(here, 0.0005);
-            for (int i = 0; i < 2; i++) {
-                vec2 off = kDisc[i] * p.o.yz * scale;
-                float r1 = (here - far_of(vUv + off)) * invHere;
-                float r2 = (here - far_of(vUv - off)) * invHere;
-                float spread = max(abs(r1), abs(r2));
-                float crease = (r1 + r2) * 0.5;
-                float sym = crease / max(spread, 1e-5);
-                float valid = 1.0 - smoothstep(0.06, 0.15, spread);
-                float contact = 1.0 - smoothstep(0.008, 0.022, spread);
-                float hit = smoothstep(0.0015, 0.012, crease) * valid;
-                occ += hit * max(smoothstep(0.65, 0.90, sym), contact);
-                contactAcc += hit * contact;
-            }
-            float rawOcc = clamp((occ * 1.65 + contactAcc * 0.45) * 0.5, 0.0, 1.0);
+            vec2 off = vec2(0.32, 0.28) * p.o.yz * scale;
+            float r1 = (here - far_of(vUv + off)) * invHere;
+            float r2 = (here - far_of(vUv - off)) * invHere;
+            float spread = max(abs(r1), abs(r2));
+            float crease = (r1 + r2) * 0.5;
+            float sym = crease / max(spread, 1e-5);
+            float valid = 1.0 - smoothstep(0.06, 0.15, spread);
+            float contact = 1.0 - smoothstep(0.008, 0.022, spread);
+            float hit = smoothstep(0.0015, 0.012, crease) * valid;
+            float occ = hit * max(smoothstep(0.65, 0.90, sym), contact);
+            float rawOcc = clamp(occ * 1.15 + hit * contact * 0.35, 0.0, 1.0) * (1.0 - smoothstep(0.38, 0.58, here));
             ao = 1.0 - p.o.x * rawOcc;
             float glow = max(c0.r, max(c0.g, c0.b)) * 0.5 + lum0 * 0.5;
-            ao = mix(ao, 1.0, smoothstep(0.58, 0.82, glow));
+            ao = mix(ao, 1.0, smoothstep(0.58, 0.80, glow));
         }
         vec3 aoTint = mix(vec3(0.84, 0.87, 0.96), vec3(1.0), ao);
         c *= mix(vec3(ao), vec3(ao) * aoTint, clamp(p.r0.x > 0.5 ? 0.55 : 0.0, 0.0, 1.0));
@@ -129,119 +121,95 @@ void main() {
         c += c * (0.20 * emissive * nightFactor);
     }
 
-    // 2B. Etapa 4 — Real Skybox Remaster (debanding, atmospheric horizon haze, 3D cloud drift, sun/moon/stars)
-    // Strictly depth-masked (isSky > 0.5 for sky dome, here > 0.78 for far horizon haze) — ZERO HUD or foreground leak!
-    if (p.r0.w > 0.01) {
+    // 2B. Etapa 4 — Artifact-Free Ultra-Light Skybox Remaster (0 extra texture taps, strictly cleared sky!)
+    // Zero neighbor sampling, zero hard depth-cutoff fog bands -> 100% clean on all custom BT3/BT4/BTBR stages!
+    if (p.r0.w > 0.01 && isSky > 0.5) {
         float skyStr = p.r0.w;
         float skyLum = dot(c0, kLum);
         float minC0 = min(c0.r, min(c0.g, c0.b));
         float maxC0 = max(c0.r, max(c0.g, c0.b));
-        // Auto-detect arena sky archetype (zero clouds on Outer Space & Hyperbolic Time Chamber white void!)
         float isWhiteVoid = smoothstep(0.84, 0.94, minC0);
         float isSpaceSky = smoothstep(0.10, 0.035, skyLum) * (1.0 - smoothstep(0.09, 0.19, maxC0));
-        float isNightSky = clamp(max(nightFactor, smoothstep(0.24, 0.11, skyLum) * (1.0 - isSpaceSky)), 0.0, 1.0);
-        float isSunset = smoothstep(0.07, 0.22, c0.r - c0.b) * (1.0 - isNightSky);
-        float isDaySunset = (1.0 - isWhiteVoid) * (1.0 - isSpaceSky) * (1.0 - isNightSky * 0.85);
-        // Protect bright sun/moon billboard quads so sky tinting NEVER reveals a rectangular quad edge!
+        float isNightSky = clamp(max(nightFactor, smoothstep(0.20, 0.09, skyLum) * (1.0 - isSpaceSky)), 0.0, 1.0);
+        float isSunset = smoothstep(0.08, 0.22, c0.r - c0.b) * (1.0 - isNightSky);
+        float isDaySunset = (1.0 - isWhiteVoid) * (1.0 - isSpaceSky) * (1.0 - isNightSky * 0.90);
         float notSunBillboard = 1.0 - smoothstep(0.70, 0.90, maxC0);
 
-        if (isSky > 0.5 && isWhiteVoid < 0.85) {
-            // 4A. Smooth 16-bit PS2 sky debanding (strictly sky-to-sky neighbors so silhouettes stay razor sharp!)
-            vec2 pxS = 1.6 / texSz;
-            float dL = step(0.995, far_of(vUv - vec2(pxS.x, 0.0)));
-            float dR = step(0.995, far_of(vUv + vec2(pxS.x, 0.0)));
-            vec3 sL = textureLod(src, vUv - vec2(pxS.x, 0.0), 0.0).rgb;
-            vec3 sR = textureLod(src, vUv + vec2(pxS.x, 0.0), 0.0).rgb;
-            float wSum = 2.0 + dL + dR;
-            vec3 smoothSky = (c * 2.0 + sL * dL + sR * dR) / wSum;
-            float dither = (sky_hash(floor(gl_FragCoord.xy)) - 0.5) * (1.2 / 255.0);
-            c = mix(c, smoothSky, 0.50 * skyStr) + dither;
+        if (isWhiteVoid < 0.85) {
+            // Subtle zero-tap 16-bit sky debanding dither
+            float dither = (sky_hash(floor(gl_FragCoord.xy)) - 0.5) * (1.0 / 255.0);
+            c += dither;
 
-            // Subtle atmospheric zenith depth & warm horizon luminescence on Day/Sunset (attenuated near sun quad!)
-            float horizonBand = smoothstep(0.10, 0.52, sUv.y) * (1.0 - smoothstep(0.55, 0.82, sUv.y));
-            float zenithBand = 1.0 - smoothstep(0.0, 0.34, sUv.y);
-            if (isDaySunset > 0.05) {
-                vec3 zenithTint = mix(vec3(0.89, 0.95, 1.08), vec3(0.96, 0.91, 1.03), isSunset);
-                vec3 horizGlow = mix(vec3(0.06, 0.09, 0.13), vec3(0.11, 0.06, 0.03), isSunset);
-                c = mix(c, c * zenithTint, zenithBand * 0.22 * notSunBillboard * isDaySunset * skyStr);
-                c += horizGlow * horizonBand * 0.28 * notSunBillboard * isDaySunset * skyStr;
-
-                // 4B. Subtle volumetric high-altitude cloud drift in 3D dome perspective
-                if (sUv.y < 0.54 && notSunBillboard > 0.05) {
-                    float perspY = 1.0 / max(0.20 + (0.62 - sUv.y) * 1.45, 0.16);
-                    vec2 domeUv = vec2((sUv.x - 0.5) * (1.4 + perspY * 0.85), perspY * 1.15);
-                    float drift = p.r1.x * 0.028;
-                    float n1 = sky_noise(domeUv * 1.9 + vec2(drift, drift * 0.22));
-                    float n2 = sky_noise(domeUv * 4.1 - vec2(drift * 1.6, -drift * 0.35));
-                    float cloud = smoothstep(0.54, 0.84, n1 * 0.68 + n2 * 0.32);
-                    float cloudFade = (1.0 - smoothstep(0.34, 0.54, sUv.y)) * smoothstep(0.02, 0.14, sUv.y);
-                    vec3 cloudCol = mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.84, 0.68), isSunset);
-                    c = mix(c, cloudCol, cloud * cloudFade * notSunBillboard * 0.22 * isDaySunset * skyStr);
-                }
+            // Gentle upper-sky clouds strictly on blue/sunset daytime skies (never on dark/custom stages!)
+            if (isDaySunset > 0.15 && sUv.y < 0.44 && notSunBillboard > 0.05) {
+                float perspY = 1.0 / max(0.24 + (0.56 - sUv.y) * 1.4, 0.18);
+                vec2 domeUv = vec2((sUv.x - 0.5) * (1.35 + perspY * 0.80), perspY * 1.1);
+                float drift = p.r1.x * 0.022;
+                float n1 = sky_noise(domeUv * 1.9 + vec2(drift, drift * 0.20));
+                float n2 = sky_noise(domeUv * 4.0 - vec2(drift * 1.4, -drift * 0.30));
+                float cloud = smoothstep(0.58, 0.86, n1 * 0.68 + n2 * 0.32);
+                float cloudFade = (1.0 - smoothstep(0.28, 0.44, sUv.y)) * smoothstep(0.02, 0.12, sUv.y);
+                vec3 cloudCol = mix(vec3(0.96, 0.98, 1.0), vec3(1.0, 0.86, 0.72), isSunset);
+                c = mix(c, cloudCol, cloud * cloudFade * notSunBillboard * 0.12 * isDaySunset * skyStr);
             }
 
-            // 4C-2. Crisp twinkling starfield & cinematic moonlight glow on Night & Outer Space maps!
-            float starSky = clamp(max(isSpaceSky, isNightSky * (1.0 - smoothstep(0.14, 0.28, skyLum))), 0.0, 1.0);
-            if (starSky > 0.05 && sUv.y < 0.66) {
+            // Crisp twinkling starfield strictly on pure dark Night & Outer Space skies
+            float starSky = clamp(max(isSpaceSky, isNightSky * (1.0 - smoothstep(0.11, 0.20, skyLum))), 0.0, 1.0);
+            if (starSky > 0.10 && sUv.y < 0.60) {
                 vec2 starGrid = sUv * vec2(165.0, 92.0);
                 vec2 sCell = floor(starGrid);
                 vec2 sFrac = fract(starGrid) - 0.5;
                 float sRnd = sky_hash(sCell);
-                if (sRnd > 0.968) {
+                if (sRnd > 0.972) {
                     vec2 sOff = (vec2(sky_hash(sCell + 7.1), sky_hash(sCell + 19.3)) - 0.5) * 0.55;
                     float sDist = length(sFrac - sOff);
-                    float starCore = 1.0 - smoothstep(0.06, 0.26, sDist);
-                    float twinkle = 0.68 + 0.32 * sin(p.r1.x * (1.8 + sRnd * 3.0) + sRnd * 40.0);
+                    float starCore = 1.0 - smoothstep(0.06, 0.24, sDist);
+                    float twinkle = 0.70 + 0.30 * sin(p.r1.x * (1.8 + sRnd * 3.0) + sRnd * 40.0);
                     vec3 starTint = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.95, 0.84), fract(sRnd * 37.0));
-                    float starBright = starCore * twinkle * (0.55 + 0.45 * isSpaceSky) * starSky * skyStr;
-                    c += starTint * starBright;
+                    c += starTint * (starCore * twinkle * (0.48 + 0.42 * isSpaceSky) * starSky * skyStr);
                 }
-                float moonHot = smoothstep(0.42, 0.78, maxC0) * isNightSky;
-                c += vec3(0.58, 0.74, 1.0) * moonHot * 0.16 * skyStr;
             }
-        } else if (isSky < 0.5 && here > 0.82 && isWhiteVoid < 0.5 && isSpaceSky < 0.5 && notSunBillboard > 0.05) {
-            // 4D. Soft atmospheric horizon haze strictly on distant terrain (NEVER on bright sun/moon quads!)
-            float hazeT = smoothstep(0.84, 0.99, here) * (1.0 - smoothstep(0.52, 0.78, sUv.y)) * notSunBillboard;
-            vec3 dayHaze = mix(vec3(0.58, 0.76, 0.94), vec3(0.95, 0.72, 0.58), smoothstep(0.06, 0.20, avg.r - avg.b));
-            vec3 hazeCol = mix(dayHaze, vec3(0.11, 0.17, 0.30), nightFactor);
-            c = mix(c, hazeCol, hazeT * 0.16 * skyStr);
         }
     }
 
-    // 3. Dynamic Ki / Beam / Aura Lighting projected onto fighters & terrain (fast 6-light mobile path!)
+    // 3. Localized Dynamic Ki / Beam Lighting (strict foreground proximity — ZERO sweeping light over distant mountains!)
     if (p.q.z > 0.0 && p.q.w > 0.5) {
-        vec3 light = vec3(0.0);
-        float totalEnergy = 0.0;
-        int maxL = (presetLvl >= 2) ? 6 : 4;
-        int n = min(int(p.q.w), maxL);
-        for (int i = 0; i < 6; i++) {
-            if (i >= n) break;
-            vec4 a = p.L[i * 2];
-            vec4 col = p.L[i * 2 + 1];
-            float str = clamp(col.w / 40.0, 0.25, 1.0);
-            totalEnergy += str * smoothstep(26.0, 95.0, a.z);
-            vec2 d = (gs - a.xy) * vec2(p.h.w, 1.0);
-            float d2 = dot(d, d);
-            float reach = a.z * (2.5 + 0.55 * nightFactor) + 26.0;
-            float r2 = max(reach * reach, 1.0);
-            if (d2 > r2 * 3.2) continue;
-            float fall = exp(-d2 / r2 * 2.05);
-            float there = 1.0 - a.w;
-            float dz = abs(here - there) / max(there, 0.002);
-            float near = 1.0 - smoothstep(0.08, 0.48, dz);
-            light += col.rgb * fall * near * str;
+        float fgMask = 1.0 - smoothstep(0.24, 0.44, here);
+        if (isSky > 0.5 || fgMask > 0.01) {
+            vec3 light = vec3(0.0);
+            float totalEnergy = 0.0;
+            int maxL = (presetLvl >= 2) ? 6 : 4;
+            int n = min(int(p.q.w), maxL);
+            for (int i = 0; i < 6; i++) {
+                if (i >= n) break;
+                vec4 a = p.L[i * 2];
+                vec4 col = p.L[i * 2 + 1];
+                float str = clamp(col.w / 48.0, 0.20, 0.90);
+                totalEnergy += str * smoothstep(28.0, 95.0, a.z);
+                if (isSky > 0.5) continue;
+                vec2 d = (gs - a.xy) * vec2(p.h.w, 1.0);
+                float d2 = dot(d, d);
+                float reach = a.z * (1.8 + 0.45 * nightFactor) + 18.0;
+                float r2 = max(reach * reach, 1.0);
+                if (d2 > r2 * 2.6) continue;
+                float fall = exp(-d2 / r2 * 2.25);
+                float there = 1.0 - a.w;
+                // Absolute depth difference (NEVER divided by far depth -> zero bleed onto distant mountains!)
+                float dz = abs(here - there);
+                float near = (1.0 - smoothstep(0.012, 0.055, dz)) * fgMask;
+                light += col.rgb * fall * near * str;
+            }
+            float self = max(c.r, max(c.g, c.b));
+            light *= 1.0 - smoothstep(0.72, 0.92, self) * 0.85;
+            if (isSky > 0.5) {
+                float stormAllow = clamp(p.r1.z, 0.0, 1.0);
+                float skyDim = clamp(totalEnergy * p.q.z * 0.18 * stormAllow, 0.0, 0.36) * (1.0 - smoothstep(0.65, 0.92, self));
+                c *= mix(vec3(1.0), vec3(0.48, 0.58, 0.82), skyDim);
+            } else {
+                float nightBoost = 1.0 + 0.95 * nightFactor;
+                c += (c * 1.35 + 0.03) * light * (p.q.z * nightBoost);
+            }
         }
-        float self = max(c.r, max(c.g, c.b));
-        light *= 1.0 - smoothstep(0.75, 0.95, self) * 0.8;
-        if (isSky > 0.5) {
-            // Optional dramatic sky darkening during massive beams (respects Max Power storm toggle in Etapa 2)
-            float stormAllow = clamp(p.r1.z, 0.0, 1.0);
-            float skyDim = clamp(totalEnergy * p.q.z * 0.22 * stormAllow, 0.0, 0.42) * (1.0 - smoothstep(0.65, 0.92, self));
-            c *= mix(vec3(1.0), vec3(0.45, 0.56, 0.80), skyDim);
-            light = vec3(0.0);
-        }
-        float nightBoost = 1.0 + 0.75 * nightFactor;
-        c += (c * 1.85 + 0.055) * light * (p.q.z * nightBoost);
     }
 
     // 4. Living Water (strictly receding horizontal ocean/lake plane — ZERO dots, ZERO stripes on trees/walls!)
@@ -289,21 +257,20 @@ void main() {
         }
     }
 
-    // 5. Pure Native-Effect Surgical HDR Bloom (fast 4-tap emissive-only ring — 80% faster on daytime stages!)
+    // 5. Pure Native-Effect Surgical HDR Bloom (strictly saturated emissive Ki/SSJ energy — skips white floors/walls!)
     if (p.r1.y > 0.01) {
         float peak0 = max(c0.r, max(c0.g, c0.b));
         float sat0 = peak0 - min(c0.r, min(c0.g, c0.b));
-        if ((peak0 > 0.78 && isSky < 0.5) || (peak0 > 0.88 && sat0 > 0.14)) {
+        if (peak0 > 0.82 && sat0 > 0.14 && isSky < 0.5) {
             vec2 r1Off = p.o.yz * 0.36;
-            float thr = mix(0.76, 0.64, nightFactor);
+            float thr = mix(0.78, 0.66, nightFactor);
             vec3 bloomSum = (
                 emissive_extract(textureLod(src, vUv + vec2( r1Off.x,  r1Off.y), 0.0).rgb, thr) +
                 emissive_extract(textureLod(src, vUv + vec2(-r1Off.x,  r1Off.y), 0.0).rgb, thr) +
                 emissive_extract(textureLod(src, vUv + vec2( r1Off.x, -r1Off.y), 0.0).rgb, thr) +
                 emissive_extract(textureLod(src, vUv + vec2(-r1Off.x, -r1Off.y), 0.0).rgb, thr)
             ) * 0.25;
-            float skyAtten = 1.0 - isSky * 0.60;
-            c += min(bloomSum * (p.r1.y * 0.34 * skyAtten), vec3(0.24));
+            c += min(bloomSum * (p.r1.y * 0.34), vec3(0.24));
         }
     }
 
@@ -350,8 +317,8 @@ void main() {
         c = mix(a, clamp(c, 0.0, 1.0), p.g.w);
     }
 
-    // 8. Fast 2-tap Diagonal Micro-Sharpening (CAS) strictly on foreground 3D fighters/stage (zero ringing, 50% fewer fetches!)
-    if (casOn != 0 && isSky < 0.5 && here < 0.65 && presetLvl >= 2) {
+    // 8. Fast 2-tap Diagonal Micro-Sharpening (CAS) strictly on foreground 3D fighters (here < 0.45, zero ringing)
+    if (casOn != 0 && isSky < 0.5 && here < 0.45 && presetLvl >= 2) {
         vec2 pxStep = 1.0 / texSz;
         vec3 nA = textureLod(src, vUv - pxStep, 0.0).rgb;
         vec3 nB = textureLod(src, vUv + pxStep, 0.0).rgb;

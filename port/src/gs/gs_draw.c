@@ -260,11 +260,17 @@ unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last 
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
 static int sInBattleHud = 0; /* Remaster Fase 1: set on GsGpu_Native(0x70) so all HUD draws are shielded */
+static int sLastRemTexKey = -1;
+static uint64_t sRemUpLiveBytes = 0;
+static int sRemUpThisFrame = 0;
+static void remaster_flush_upscaled(void);
 
 void GsGpu_ListStart(void) {
     gsNoToon = 0; /* (a list begins with the toon layer on, whatever a skipped picture left: GsGpu_Native returns early there) */
     sInBattleHud = 0;
     Remaster_BeginFrame(gGsFrame);
+    remaster_flush_upscaled();
+    sRemUpThisFrame = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
@@ -291,6 +297,7 @@ typedef struct Tex {
     int pack;                /* a texture pack's replacement still being read (gs_texpack.c), or -1 */
     uint32_t packAlpha;      /* and the amax it will have */
     int hasMips;             /* Remaster Fase 1: generated mipmap pyramid for 3D anisotropic sampling */
+    uint8_t remasterUp;      /* 1: upscaled or mipmapped by Remaster (flushed cleanly when switching to Classic PS2) */
     float avg[3];            /* its average colour, weighted by alpha, 0..1 (an energy light's colour is in its texture) */
 } Tex;
 static uint64_t sTexBytes; /* the cache's textures' sizes, together */
@@ -331,6 +338,42 @@ static void tex_lru_pick(const Tex *t, int count, unsigned now, uint64_t bytes, 
 }
 /* TEX_LRU_END */
 static Tex *sLast; /* the entry the previous lookup returned */
+
+static void remaster_flush_upscaled(void) {
+    int remKey = (gDrRemaster.preset > DR_REMASTER_CLASSIC) ? (gDrRemaster.tex_hd | (Remaster_AnisoLevel() << 4)) : 0;
+    int i, n;
+    if (sLastRemTexKey >= 0 && remKey != sLastRemTexKey && gsTexCount > 0 && sBackend != NULL) {
+        int dropped = 0;
+        for (n = 0, i = 0; i < gsTexCount; i++) {
+            if (sTex[i].remasterUp) {
+                sBackend->texDestroy(sTex[i].tex);
+                sTexBytes = (sTexBytes >= sTex[i].bytes) ? (sTexBytes - sTex[i].bytes) : 0;
+                dropped++;
+            } else {
+                sTex[n++] = sTex[i];
+            }
+        }
+        if (dropped > 0) {
+            gsTexCount = n;
+            sLast = NULL;
+            memset(sTexBucket, 0, sizeof(sTexBucket));
+            for (i = 0; i < gsTexCount; i++) {
+                uint32_t h = ((uint32_t)(sTex[i].tex0 ^ (sTex[i].tex0 >> 17) ^ (sTex[i].tex0 >> 35)) ^
+                              (uint32_t)(sTex[i].texa * 2654435761u) ^ (sTex[i].gen * 40503u)) & (TEX_BUCKETS - 1);
+                while (sTexBucket[h] != 0) { h = (h + 1) & (TEX_BUCKETS - 1); }
+                sTexBucket[h] = (uint16_t)(i + 1);
+            }
+            fprintf(stderr, "remaster: flushed %d cached HD/mip textures on mode change (remKey=%d)\n", dropped, remKey);
+        }
+    }
+    sLastRemTexKey = remKey;
+    sRemUpLiveBytes = 0;
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC) {
+        for (i = 0; i < gsTexCount; i++) {
+            if (sTex[i].remasterUp) sRemUpLiveBytes += sTex[i].bytes;
+        }
+    }
+}
 
 /* ---- The look script mods ask for (gs/mods.c bt3.look, mods.h ModsLook). Only the picture changes, never the fight.
 
@@ -1715,15 +1758,23 @@ static GsTex texture_get(int ctx) {
             rh = sh;
         }
     }
-    /* Remaster Fase 1: Cached procedural Anime HD Upscaler (runs ONCE on decode, strictly when !replaced). */
-    if (!replaced && !menuText && !battleText && !gsChipUp && px != NULL && rw == tw && rh == th && gDrRemaster.tex_hd > 0) {
+    /* Remaster Fase 1: Cached procedural Anime HD Upscaler (runs ONCE on decode, strictly when !replaced).
+     * Rate-limited during live fights (<= 2/frame) & tightly capped by live sRemUpLiveBytes (zero 28 FPS stalls!). */
+    int didRemUp = 0;
+    if (!replaced && !menuText && !battleText && !gsChipUp && px != NULL && rw == tw && rh == th &&
+        gDrRemaster.preset > DR_REMASTER_CLASSIC && gDrRemaster.tex_hd > 0 &&
+        (gPortMenuMode || sRemUpThisFrame < 2)) {
+        uint64_t effUsed = (sTexPackOn && TexPack_Count() != 0) ? (sRemUpLiveBytes + (64ull << 20)) : sRemUpLiveBytes;
         uint32_t uw = 0, uh = 0;
-        uint32_t *up = Remaster_UpscaleTexture(px, tw, th, &uw, &uh, sTexBytes);
+        uint32_t *up = Remaster_UpscaleTexture(px, tw, th, &uw, &uh, effUsed);
         if (up != NULL) {
             free(px);
             px = up;
             rw = uw;
             rh = uh;
+            didRemUp = 1;
+            sRemUpThisFrame++;
+            sRemUpLiveBytes += (uint64_t)rw * rh * 4u;
         }
     }
     gGpuTexNs += gpu_now() - tex_t0;
@@ -1741,6 +1792,7 @@ static GsTex texture_get(int ctx) {
             return gsWhite;
         }
         t->hasMips = (!replaced && mipLevels > 1) ? 1 : 0;
+        t->remasterUp = (didRemUp || t->hasMips) ? 1 : 0;
         if (!replaced) {
             uint64_t upBytes = (uint64_t)rw * rh * 4u;
             /* every texture as it is decoded, raw RGBA with a small header (looking at the game's art); BT3_TEX_DUMP_W=<n>: only those at least n wide */

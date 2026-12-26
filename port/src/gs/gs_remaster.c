@@ -147,7 +147,7 @@ uint32_t Remaster_BuildWindBreeze(const float screenMtx[16], float groundY,
                                   float *outVerts, uint32_t maxVerts,
                                   uint32_t *outIdx, uint32_t baseVert, uint32_t maxIdx,
                                   uint32_t *outVertCount) {
-    enum { DR_WIND_RIBBONS = 8, DR_WIND_SEGS = 14, DR_WIND_PTS = DR_WIND_SEGS + 1 };
+    enum { DR_WIND_RIBBONS = 4, DR_WIND_SEGS = 12, DR_WIND_PTS = DR_WIND_SEGS + 1 };
     float inv[16];
     float eyeX, eyeY, eyeZ, eyeW;
     float fwdX, fwdY, fwdZ, fwdLen;
@@ -188,15 +188,15 @@ uint32_t Remaster_BuildWindBreeze(const float screenMtx[16], float groundY,
         }
     }
 
-    /* Natural intermittent breeze cycle (~3.2s calm breather, ~8.8s smooth rolling anime wind wave). */
-    cycle = fmodf(sWindTimeSec + 2.5f, 12.0f);
-    if (cycle < 3.2f) {
+    /* Natural subtle intermittent breeze (~8.8s calm, ~4.2s soft brief anime wind whisper). */
+    cycle = fmodf(sWindTimeSec + 1.5f, 13.0f);
+    if (cycle < 8.8f) {
         return 0;
     }
     {
-        float u = (cycle - 3.2f) / 8.8f; /* 0..1 */
+        float u = (cycle - 8.8f) / 4.2f; /* 0..1 */
         float env = sinf(u * 3.14159265f);
-        gustEnv = dr_smoothstep(0.0f, 0.22f, u) * dr_smoothstep(1.0f, 0.78f, u) * (0.76f + 0.24f * env);
+        gustEnv = dr_smoothstep(0.0f, 0.28f, u) * dr_smoothstep(1.0f, 0.72f, u) * (0.70f + 0.30f * env);
     }
     if (gustEnv < 0.03f) {
         return 0;
@@ -249,14 +249,14 @@ uint32_t Remaster_BuildWindBreeze(const float screenMtx[16], float groundY,
         if (rFade < 0.04f) continue;
         if (vCount + DR_WIND_PTS * 3u > maxVerts || iCount + DR_WIND_SEGS * 12u > maxIdx) break;
 
-        /* Low ground-skimming positions (rasteiro no chao: ~0.08m..0.56m above ground, NEVER floating in mid-screen!) */
-        baseLat = (fmodf(seed * 4.37f, 1.0f) - 0.5f) * 170.0f;
-        baseSpan = -110.0f + life * 220.0f + (fmodf(seed * 2.91f, 1.0f) - 0.5f) * 35.0f;
-        baseH = 0.8f + fmodf(seed * 5.13f, 1.0f) * 4.8f;
-        ribLen = 68.0f + fmodf(seed * 3.71f, 1.0f) * 42.0f;
-        baseHW = 1.10f + fmodf(seed * 2.27f, 1.0f) * 0.70f; /* ~11..18 cm slender silky anime breeze */
-        /* Soft translucent anime white alpha in PS2 0..128 units */
-        peakAlpha = (42.0f + fmodf(seed * 6.17f, 1.0f) * 16.0f) * rFade;
+        /* Ultra-subtle ground-skimming wind wisps (rasteiro no chao, delicado e nunca intrusivo) */
+        baseLat = (fmodf(seed * 4.37f, 1.0f) - 0.5f) * 180.0f;
+        baseSpan = -105.0f + life * 210.0f + (fmodf(seed * 2.91f, 1.0f) - 0.5f) * 35.0f;
+        baseH = 0.6f + fmodf(seed * 5.13f, 1.0f) * 3.6f;
+        ribLen = 52.0f + fmodf(seed * 3.71f, 1.0f) * 32.0f;
+        baseHW = 0.45f + fmodf(seed * 2.27f, 1.0f) * 0.27f; /* ~4.5..7.2 cm delicate translucent thread */
+        /* Very soft translucent anime white alpha in PS2 0..128 units */
+        peakAlpha = (14.0f + fmodf(seed * 6.17f, 1.0f) * 8.0f) * rFade;
         curveAmp = 5.5f + fmodf(seed * 3.19f, 1.0f) * 5.0f;
         swirlDir = (r & 1) ? 1.0f : -1.0f;
 
@@ -418,11 +418,11 @@ int Remaster_MipLevels(uint32_t w, uint32_t h, int is3dCandidate) {
     int lv = 1;
     uint32_t m;
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !is3dCandidate) return 1;
-    if (gDrRemaster.aniso <= 1 && gDrRemaster.tex_hd <= 0) return 1;
-    if (w < 16 || h < 16) return 1;
-    /* Keep 4-level mipmap pyramid (cuts Adreno/Mali texture cache thrashing on 2x/4x HD textures!). */
+    /* Only build mipmaps when anisotropic filtering is explicitly enabled (avoids 4x upload overhead & VRAM bloat). */
+    if (Remaster_AnisoLevel() <= 1) return 1;
+    if (w < 32 || h < 32) return 1;
     m = w < h ? w : h;
-    while (m >= 16 && lv < 4) {
+    while (m >= 32 && lv < 3) {
         m >>= 1;
         lv++;
     }
@@ -553,24 +553,27 @@ uint32_t *Remaster_UpscaleTexture(const uint32_t *src, uint32_t w, uint32_t h,
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || gDrRemaster.tex_hd <= 0 || src == NULL) {
         return NULL;
     }
-    /* Skip 1D toon ramps, tiny lookup textures, or already-HD surfaces */
+    /* Skip 1D toon ramps, tiny lookup textures, or already-large textures (>128px would explode VRAM at 4x!) */
     if (w < 16 || h < 16 || w > 256 || h > 256) {
         return NULL;
     }
-    /* Strict LRU memory cap: 96 MB on Leve (RG Cube / 4-6 GB), 224 MB on Ultra (RP5) */
-    budget = (gDrRemaster.tex_hd >= 2) ? (224ull * 1024ull * 1024ull) : (96ull * 1024ull * 1024ull);
+    /* Strict live Remaster-only VRAM cap: 64 MB on 2x Anime, 128 MB on 4x Ultra (never thrashes 768 MB cache!). */
+    budget = (gDrRemaster.tex_hd >= 2) ? (128ull * 1024ull * 1024ull) : (64ull * 1024ull * 1024ull);
     if (currentUpscaledBytes >= budget) {
         return NULL;
     }
     w1 = w * 2;
     h1 = h * 2;
+    if (currentUpscaledBytes + (uint64_t)w1 * h1 * 4u > budget) {
+        return NULL;
+    }
     p1 = (uint32_t *)malloc((size_t)w1 * h1 * 4u);
     if (p1 == NULL) return NULL;
     upscale_anime_2x_pass(src, w, h, p1);
 
-    /* 4x Ultra: run second 2x pass when result fits safely within 512x512 & budget */
-    if (gDrRemaster.tex_hd >= 2 && w1 <= 256 && h1 <= 256 &&
-        currentUpscaledBytes + (uint64_t)(w1 * 2u) * (h1 * 2u) * 4u < budget) {
+    /* 4x Ultra: run second 2x pass ONLY for textures <= 128x128 (max output 512x512, never 1024x1024!). */
+    if (gDrRemaster.tex_hd >= 2 && w <= 128 && h <= 128 &&
+        currentUpscaledBytes + (uint64_t)(w1 * 2u) * (h1 * 2u) * 4u <= budget) {
         w2 = w1 * 2;
         h2 = h1 * 2;
         p2 = (uint32_t *)malloc((size_t)w2 * h2 * 4u);
@@ -652,9 +655,9 @@ void Remaster_TrackBurst(float peakX, float peakY, float peakRad, float totalW) 
 }
 
 int Remaster_EffectiveEnergyLight(void) {
-    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC) return 0;
-    if (gDrRemaster.preset == DR_REMASTER_CUSTOM && !gDrRemaster.vfx) return 0;
-    return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 95 : 72;
+    if (gDrRemaster.preset <= DR_REMASTER_CLASSIC || !gDrRemaster.vfx) return 0;
+    /* Keep daytime Ki lighting subtle & localized (zero sweeping bright spots over distant mountains!). */
+    return (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 34 : 24;
 }
 
 void Remaster_RimLight(int *outStrength, float *outR, float *outG, float *outB,

@@ -78,11 +78,11 @@ static void gpu_rebuild_samplers(int aniso) {
         si.address_mode_u = (i & 2) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_v = (i & 4) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        /* Only enable anisotropy on linear + mipmapped 3D samplers ((i & 9) == 9); cap at 8x on Android for Adreno TPL1 efficiency. */
+        /* Only enable anisotropy on linear + mipmapped 3D samplers ((i & 9) == 9); scale cleanly on Android (4x/8x) for Adreno TPL1 speed. */
         if ((i & 9) == 9 && aniso > 1) {
             si.enable_anisotropy = true;
 #ifdef __ANDROID__
-            si.max_anisotropy = (float)(aniso > 8 ? 8 : aniso);
+            si.max_anisotropy = (aniso >= 16) ? 8.0f : 4.0f;
 #else
             si.max_anisotropy = (float)aniso;
 #endif
@@ -2654,6 +2654,13 @@ static void vk_frame_end(void) {
     }
     sEndT[0] = gpu_now();
     {
+        int wantAniso = Remaster_AnisoLevel();
+        if (wantAniso != sSamplerAniso && sDev != NULL) {
+            SDL_WaitForGPUIdle(sDev);
+            gpu_rebuild_samplers(wantAniso);
+        }
+    }
+    {
         extern int gPortInMenus;
         static int sPrevInMenus = 1;
         if (!sPrevInMenus && gPortInMenus) {
@@ -3125,7 +3132,7 @@ static void vk_frame_end(void) {
                     }
                     SDL_zero(ft);
                     ft.texture = sTgCol[d->target];
-                    ft.load_op = SDL_GPU_LOADOP_LOAD;
+                    ft.load_op = SDL_GPU_LOADOP_DONT_CARE;
                     ft.store_op = SDL_GPU_STOREOP_STORE;
                     pass = SDL_BeginGPURenderPass(cmd, &ft, 1, NULL);
                     {
@@ -3568,25 +3575,12 @@ static void vk_frame_end(void) {
         if (one < 0) {
             one = getenv("BT3_GPU_ONE_SUBMIT") != NULL && atoi(getenv("BT3_GPU_ONE_SUBMIT")) != 0;
         }
-#ifdef __ANDROID__
-        /* With 3D interp active on Android Vulkan, keep 1 submit per picture to avoid Adreno 650 queue-hang storms. */
-        {
-            extern int gsInterp;
-            if (!one && gsInterp <= 0) {
-                if (!SDL_SubmitGPUCommandBuffer(cmd)) {
-                    gpu_lost_check();
-                }
-                cmd = SDL_AcquireGPUCommandBuffer(sDev);
-            }
-        }
-#else
         if (!one) {
             if (!SDL_SubmitGPUCommandBuffer(cmd)) {
                 gpu_lost_check();
             }
             cmd = SDL_AcquireGPUCommandBuffer(sDev);
         }
-#endif
     }
     sEndT[5] = gpu_now();
     acquired = false;
