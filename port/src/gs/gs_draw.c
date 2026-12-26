@@ -62,19 +62,25 @@ static GsBackend *sBackend;
    game's thread while it waits inside a blank (the start of an online match, gs/net.c), so that the window shows
    something and does not look hung. The frame being recorded is set aside and left as it was for the blank's own
    end. At most every 1/30 s. Nothing of the game's state is touched (the renderer's memory is not part of it). */
+extern int gsAnchor;
+extern unsigned gsNative, gsSkipped;
+
 void Gs_HoldFrame(void) {
     static uint64_t last;
     uint64_t now = SDL_GetTicksNS();
     uint32_t draws = gsDrawCount, verts = gsVertCount, vuVerts = gsVuVertCount, vuIdx = gsVuIdxCount, vuUni = gsVuUniCount;
+    unsigned targetDraws[MAX_TARGETS], skipped = gsSkipped, native = gsNative;
+    int anchor = gsAnchor, i;
 
     if (sBackend == NULL || now - last < 33000000ull) {
         return;
     }
-    last = now;
-    if (Gs_RenderThreaded() && !Gs_OnRenderThread() && GsGpu_BackendIsGl()) {
-        return; /* (OpenGL on the render thread: its context is that thread's) */
+    /* Never call sBackend->frameEnd() from the game thread when the render thread owns sDev / ImGui / GL context. */
+    if (Gs_RenderThreaded() && !Gs_OnRenderThread()) {
+        return;
     }
-    Gs_RenderIdle(); /* (from the game's thread: the list and the back end are the render thread's while it runs one) */
+    last = now;
+    for (i = 0; i < gsTargetCount; i++) { targetDraws[i] = gsTargets[i].draws; }
     gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
     sBackend->frameEnd();
     gsDrawCount = draws;
@@ -82,6 +88,10 @@ void Gs_HoldFrame(void) {
     gsVuVertCount = vuVerts;
     gsVuIdxCount = vuIdx;
     gsVuUniCount = vuUni;
+    gsAnchor = anchor;
+    gsSkipped = skipped;
+    gsNative = native;
+    for (i = 0; i < gsTargetCount; i++) { gsTargets[i].draws = targetDraws[i]; }
 }
 static int sSmooth2d = 1; /* the setting "2D filtering" (smooth_2d; BT3_2D_SMOOTH=0/1 wins): 1 smooth */
 static int sWholeFrame; /* the draw being set up shows a frame the game read back (the cross-fade) */
@@ -530,7 +540,9 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
         return memo[slot].hash;
     }
     for (i = 0; i < count; i++) {
-        h = (h ^ Gs_VramRead(cbp, 1, cpsm, i & 15, i >> 4)) * 16777619u;
+        uint32_t cx = count == 256 ? (i & 15) : (i & 7);
+        uint32_t cy = count == 256 ? (i >> 4) : (i >> 3);
+        h = (h ^ Gs_VramRead(cbp, 1, cpsm, cx, cy)) * 16777619u;
     }
     memo[slot].key = key + 1;
     memo[slot].gen0 = g0;
@@ -1298,13 +1310,28 @@ static int pack_budget_take(const TexPackImage *pack) {
 
 /* A pack's levels into a new texture (the back end takes a copy of each). */
 static GsTex pack_texture(const TexPackImage *pack) {
-    GsTex tex = sBackend->texCreate(pack->w, pack->h, pack->format, pack->levels); /* (4: an ASTC copy, Android) */
+    void *copies[16];
+    GsTex tex;
     int level;
-    for (level = 0; tex != 0 && level < pack->levels; level++) {
+    if (pack->levels <= 0 || pack->levels > 16) {
+        return 0;
+    }
+    for (level = 0; level < pack->levels; level++) {
+        copies[level] = malloc(pack->bytes[level]);
+        if (copies[level] == NULL) {
+            while (level > 0) { free(copies[--level]); }
+            return 0;
+        }
+        memcpy(copies[level], pack->data[level], pack->bytes[level]);
+    }
+    tex = sBackend->texCreate(pack->w, pack->h, pack->format, pack->levels); /* (4: an ASTC copy, Android) */
+    if (tex == 0) {
+        for (level = 0; level < pack->levels; level++) { free(copies[level]); }
+        return 0;
+    }
+    for (level = 0; level < pack->levels; level++) {
         uint32_t lw = pack->w >> level ? pack->w >> level : 1, lh = pack->h >> level ? pack->h >> level : 1;
-        void *buf = malloc(pack->bytes[level]);
-        memcpy(buf, pack->data[level], pack->bytes[level]);
-        sBackend->texUpload(tex, level, lw, lh, pack->format, buf, pack->bytes[level]);
+        sBackend->texUpload(tex, level, lw, lh, pack->format, copies[level], pack->bytes[level]);
     }
     return tex;
 }
@@ -1903,6 +1930,9 @@ static GsTex clut_texture(uint32_t cbp) {
         sCluts[old].hash = 0;
     }
     upload = malloc(sizeof(px));
+    if (upload == NULL) {
+        return 0;
+    }
     memcpy(upload, px, sizeof(px));
     tex = sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1);
     if (tex == 0) {
@@ -1948,7 +1978,11 @@ static uint32_t blend_key(uint64_t alpha, int abe) {
    test): the fragment shader without `discard`, which lets tile-based GPUs (Mali, Adreno) drop hidden pixels before
    shading them. (26 and 28 are the back end's: gs_gpu.c.)
    flags: 1 the flat-shadow stencil mask, 2 never discards. */
+#ifdef __ANDROID__
+int gGsFragDepth = 0; /* 0: Early-Z / HSR enabled on Android mobile TBDR GPUs by default (setting "frag_depth") */
+#else
 int gGsFragDepth = 1; /* 0: no draw writes depth from the fragment shader (Android, weak GPUs: setting "frag_depth") */
+#endif
 int gGsFastPostFx = 0; /* Passada 2: 0.5x half-res glow/blur work buffers & fast bilinear (no 16-tap block filter) */
 int gGsDrs = 0;        /* Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x) */
 uint32_t gGsMergedDraws = 0;
@@ -1969,11 +2003,13 @@ void GsGpu_DrsFlush(void) {
     }
 }
 
-void GsGpu_DrsTick(double frameMs) {
+void GsGpu_DrsTick(double workMs) {
     extern int gPortInMenus;
     extern int gsInterp;
+    extern int gsZeroFg;
     extern int Ui_Pauses(void);
-    static double avgMs = 16.0;
+    extern int Port_PaceBehindUs(void);
+    static double avgWorkMs = 8.0;
     static int highCnt = 0, lowCnt = 0, cooldown = 0;
     if (!gGsDrs || sDrsBaseScale4 < 4) {
         highCnt = lowCnt = 0;
@@ -1988,28 +2024,29 @@ void GsGpu_DrsTick(double frameMs) {
         return;
     }
     sDrsWasInFight = 1;
-    if (frameMs <= 0.5 || frameMs > 250.0) {
+    if (workMs < 0.0 || workMs > 250.0) {
         highCnt = lowCnt = 0;
         return;
     }
-    avgMs = avgMs * 0.90 + frameMs * 0.10;
+    avgWorkMs = avgWorkMs * 0.90 + workMs * 0.10;
     if (cooldown > 0) { cooldown--; return; }
     {
         int thermal = GsAdpf_ThermalLevel();
-        double budget = gsInterp >= 1 ? 16.2 : 32.5;
-        double downThresh = thermal >= 2 ? budget * 0.90 : thermal == 1 ? budget * 1.02 : budget * 1.08;
-        double upThresh = thermal >= 1 ? budget * 0.72 : budget * 0.78;
+        int behindUs = Port_PaceBehindUs();
+        double workBudget = (gsInterp >= 1 || gsZeroFg >= 2) ? 13.0 : 24.0;
+        double downThresh = thermal >= 2 ? workBudget * 0.85 : thermal == 1 ? workBudget * 0.95 : workBudget * 1.05;
+        double upThresh = thermal >= 1 ? workBudget * 0.65 : workBudget * 0.72;
         int downFrames = thermal >= 2 ? 12 : 24;
         int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
         if (minS4 < 3) minS4 = 3;
-        if (avgMs > downThresh && gsScale4 > minS4) {
+        if ((avgWorkMs > downThresh || behindUs > 6000) && gsScale4 > minS4) {
             lowCnt = 0;
             if (++highCnt >= downFrames) {
                 gsPendingScale4 = gsScale4 - 1;
                 highCnt = 0;
                 cooldown = 60;
             }
-        } else if (thermal < 2 && avgMs < upThresh && gsScale4 < sDrsBaseScale4) {
+        } else if (thermal < 2 && avgWorkMs < upThresh && behindUs < 1500 && gsScale4 < sDrsBaseScale4) {
             highCnt = 0;
             if (++lowCnt >= 96) {
                 gsPendingScale4 = gsScale4 + 1;
@@ -2651,16 +2688,21 @@ int GsDraw_DateRegion(uint32_t k, int *rx, int *ry, int *rw, int *rh) {
     return 1;
 }
 
-/* Gs_StateBack (gs_core.c) moved every page's upload generation on by `delta`, so that nothing decoded from the
-   pages in between is taken for them. The buffers the game draws into keep their standing: one that was drawn
-   since the last upload over it still is. */
+static void interp_scale_changed(void);
+
+/* Gs_StateBack (gs_core.c) restored GS memory: invalidate GPU render targets (avoiding ghost frames in SNAP_FBP)
+   and reset Smooth Motion interpolation history cleanly (aligned with BT4). */
 void GsGpu_PagesMoved(uint32_t delta) {
     int i;
+    (void)delta;
     for (i = 0; i < gsTargetCount; i++) {
-        if (gsTargets[i].gen != 0) { /* (0: its page was never uploaded to, and stays 0) */
-            gsTargets[i].gen += delta;
-        }
+        gsTargets[i].cleared = 0;
+        gsTargets[i].stale = 1;
+        gsTargets[i].draws = 0;
+        gsTargets[i].gen = 0;
     }
+    gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
+    interp_scale_changed();
 }
 
 /* The game's HUD pieces being drawn (markers 0x72 .. 0x77, src/battle/hud_a.c): bit 0 the gauges with the faces,
@@ -3349,8 +3391,14 @@ static void grade_add(void) {
     int ls;
 
     if ((lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0 && gDrRemaster.preset <= DR_REMASTER_CLASSIC) ||
-        sBackend != &sVulkanBackend || sGradeFrame == gGsFrame || gsDrawCount >= MAX_DRAWS || gGsMainFbp < 0) {
+        (sBackend != &sVulkanBackend && sBackend != &sGlBackend) || sGradeFrame == gGsFrame || gsDrawCount >= MAX_DRAWS || gGsMainFbp < 0) {
         return;
+    }
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC) {
+        float sr = sWindSkyCount > 0 ? sWindSkyR / (float)sWindSkyCount : 0.5f;
+        float sg = sWindSkyCount > 0 ? sWindSkyG / (float)sWindSkyCount : 0.5f;
+        float sb = sWindSkyCount > 0 ? sWindSkyB / (float)sWindSkyCount : 0.5f;
+        Remaster_DetectEnvFlags(Remaster_GetStageId(), sr, sg, sb);
     }
     memset(&g, 0, sizeof(g));
     g.native = 6;
@@ -3758,6 +3806,8 @@ void GsGpu_SetSettings(const PortVideo *v) {
             sUserScale4 = q;
             q = screen_scale_bound(q);
         }
+        sDrsBaseScale4 = q;
+        sDrsLastSaved = 0;
         gsPendingScale4 = q; /* applied between two frames */
     }
     if (v->aspectMilli != now.aspectMilli) {
@@ -3910,6 +3960,19 @@ int GsGpu_Init(void) {
     }
     gsScale4 = gsScale4 < 2 ? 2 : gsScale4 > 32 ? 32 : gsScale4;
     gsPendingScale4 = 0;
+    gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
+    gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
+    sDrsBaseScale4 = gsScale4;
+    if (gGsDrs && sDrsBaseScale4 >= 4) {
+        int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
+        int savedStart = Port_Setting("dynamic_start", 0);
+        if (minS4 < 3) minS4 = 3;
+        if (savedStart >= minS4 && savedStart <= sDrsBaseScale4) {
+            gsScale4 = savedStart;
+            sDrsLastSaved = savedStart;
+            fprintf(stderr, "bt3: drs: starting from remembered dynamic_start=%d (base %d)\n", savedStart, sDrsBaseScale4);
+        }
+    }
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);
     gsVuIdx = malloc(MAX_VU_IDX * sizeof(uint32_t));
@@ -3937,12 +4000,24 @@ int GsGpu_Init(void) {
 #endif
     sBackend = sb;
     if (!sb->init()) {
-        /* The chosen renderer cannot start (no Vulkan driver, an old graphics card): the other one is tried,
-           unless one was asked for by name. */
+        /* The chosen renderer cannot start (no Vulkan driver, an old graphics card): retry Vulkan briefly
+           (parity with BT4, handles transient swapchain/driver startup right after exit), then fall back. */
         GsBackend *other = sb == &sVulkanBackend ? &sGlBackend : &sVulkanBackend;
         sBackend = NULL;
         if (api != NULL) {
             return 0;
+        }
+        if (sb == &sVulkanBackend) {
+            int tries;
+            for (tries = 1; tries <= 2; tries++) {
+                SDL_Delay(250);
+                sBackend = sb;
+                if (sb->init()) {
+                    fprintf(stderr, "bt3: Vulkan started on try %d (after %d ms)\n", tries + 1, tries * 250);
+                    goto renderer_ready;
+                }
+                sBackend = NULL;
+            }
         }
         fprintf(stderr, "bt3: the %s renderer could not start; trying %s\n", sb == &sVulkanBackend ? "Vulkan" : "OpenGL",
                 other == &sVulkanBackend ? "Vulkan" : "OpenGL");
@@ -3953,6 +4028,7 @@ int GsGpu_Init(void) {
             return 0;
         }
     }
+renderer_ready:
     gsWhite = sb->whiteTex();
     gsFxOff = (unsigned)(getenv("BT3_FX_OFF") != NULL ? atoi(getenv("BT3_FX_OFF")) : Port_Setting("fx_off", 0)) & 255;
     gsGlowPercent = getenv("BT3_GLOW") != NULL ? atoi(getenv("BT3_GLOW")) : Port_Setting("glow", GLOW_DEFAULT);
@@ -3965,20 +4041,11 @@ int GsGpu_Init(void) {
     MenuText_SetBattleFontId(Port_Setting("battle_font_id", 0));
     MenuText_SetSharedFontId(Port_Setting("text_font_id", 0));
     gGsAstcOn = getenv("BT3_ASTC") != NULL ? atoi(getenv("BT3_ASTC")) != 0 : Port_Setting("astc", 0) != 0;
+#ifdef __ANDROID__
+    gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 0) != 0;
+#else
     gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 1) != 0;
-    gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
-    gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
-    sDrsBaseScale4 = gsScale4;
-    if (gGsDrs && sDrsBaseScale4 >= 4) {
-        int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
-        int savedStart = Port_Setting("dynamic_start", 0);
-        if (minS4 < 3) minS4 = 3;
-        if (savedStart >= minS4 && savedStart <= sDrsBaseScale4) {
-            gsScale4 = savedStart;
-            sDrsLastSaved = savedStart;
-            fprintf(stderr, "bt3: drs: starting from remembered dynamic_start=%d (base %d)\n", savedStart, sDrsBaseScale4);
-        }
-    }
+#endif
     if (gGsFastPostFx || gGsDrs) {
         fprintf(stderr, "bt3: gpu passada 2: fast_postfx=%d drs=%d base_scale4=%d start_scale4=%d\n", gGsFastPostFx, gGsDrs, sDrsBaseScale4, gsScale4);
     }
@@ -4041,7 +4108,12 @@ static unsigned gInterpCuts, gInterpStatic, gInterpNotMutual;
 static unsigned gInterpFollowed, gInterpThrough; /* ticks left without in-between pictures because the camera's way crossed the scenery */
 static unsigned gInterpPaired, gInterpUnpaired, gInterpCamera; /* blocks blended / without a partner / of those, moved by the camera's change (BT3_INTERP_LOG) */
 
-#define INTERP_SCISSOR_ID(d) ((((uint32_t)(d)->scissor[0] * 73856093u) ^ ((uint32_t)(d)->scissor[1] * 19349663u) ^ ((uint32_t)(d)->scissor[2] * 83492791u) ^ ((uint32_t)(d)->scissor[3] * 2971215073u)) | 1u)
+static uint32_t interp_target_role(const GsDraw *d) {
+    if (d->target < 0 || d->target >= gsTargetCount) return 0u;
+    uint32_t fbp = gsTargets[d->target].fbp;
+    return gGsMainFbp >= 0 && fbp == (uint32_t)gGsMainFbp ? 1u : fbp + 2u;
+}
+#define INTERP_SCISSOR_ID(d) ((((uint32_t)(d)->scissor[0] * 73856093u) ^ ((uint32_t)(d)->scissor[1] * 19349663u) ^ ((uint32_t)(d)->scissor[2] * 83492791u) ^ ((uint32_t)(d)->scissor[3] * 2971215073u) ^ (interp_target_role(d) * 0x9E3779B9u)) | 1u)
 /* What a uniform block draws, as a number that is the same in the next picture: the kind of each of its draws and
    the first vertices of each (they are in model space: the same mesh has the same numbers every frame, wherever it
    stands in the list; the stage's pieces come and go with what the camera sees, so the place in the list is no
@@ -4980,7 +5052,7 @@ blend:
                 /* it stands as it stood: its bones are this picture's to the last bit (pieces of scenery laid over
                    each other must come out at exactly the same depth) */
                 memcpy(o->boneA, c->boneA, 40 * sizeof(float));
-            } else if (sInterpSig[i] != 0x53484457u && (c->misc[3] <= 1.0f || c->misc[3] == 5.0f)) { /* (a model's two bones: not the shadow's and other programs' use of these slots) */
+            } else if (sInterpSig[i] != 0x53484457u && (c->misc[3] <= 1.0f || c->misc[3] == 5.0f || c->misc[3] == 6.0f)) { /* (a model's two bones: layers 0/1/5/6 including Rim Light) */
                 /* Layer 5 is the reflection of a shiny model (program 1's second texture), drawn over the same
                    triangles as its layer 0. With the plain average of the matrices above, its triangles were a
                    little smaller and elsewhere than the layer's under it, in the in-between pictures only: the

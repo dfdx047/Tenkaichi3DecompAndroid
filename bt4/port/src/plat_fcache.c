@@ -9,6 +9,9 @@
  * is closed when another is needed.
  * (Its variables must NOT be part of the saved state: port/tools/make_state.py leaves this file out.)
  */
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #include <ctype.h>
 #include <errno.h>
 #include <stdint.h>
@@ -102,6 +105,33 @@ static int chd_stream_close(void *cookie) {
     return 0;
 }
 
+#if defined(__GLIBC__) && !defined(__ANDROID__)
+static ssize_t chd_cookie_read(void *cookie, char *buf, size_t n) {
+    ChdFileStream *s = (ChdFileStream *)cookie;
+    if (!s || !sDiscChd || n == 0 || s->pos >= s->size) return 0;
+    int64_t rem = s->size - s->pos;
+    size_t want = (int64_t)n > rem ? (size_t)rem : n;
+    int64_t got = dr_chd_read(sDiscChd, s->base + (uint64_t)s->pos, buf, want);
+    if (got <= 0) return 0;
+    s->pos += got;
+    return (ssize_t)got;
+}
+
+static int chd_cookie_seek(void *cookie, off64_t *off, int whence) {
+    ChdFileStream *s = (ChdFileStream *)cookie;
+    int64_t next = s->pos;
+    if (whence == SEEK_SET) next = (int64_t)*off;
+    else if (whence == SEEK_CUR) next = s->pos + (int64_t)*off;
+    else if (whence == SEEK_END) next = s->size + (int64_t)*off;
+    else return -1;
+    if (next < 0) next = 0;
+    if (next > s->size) next = s->size;
+    s->pos = next;
+    *off = (off64_t)next;
+    return 0;
+}
+#endif
+
 #ifdef __ANDROID__
 extern FILE *funopen(const void *, int (*)(void *, char *, int),
                      int (*)(void *, const char *, int),
@@ -118,6 +148,15 @@ FILE *Port_ChdOpenSpan(uint64_t chd_off, long span) {
     FILE *fp = funopen(s, chd_stream_read, NULL, chd_stream_seek, chd_stream_close);
     if (!fp) free(s);
     return fp;
+#elif defined(__GLIBC__)
+    ChdFileStream *s = (ChdFileStream *)calloc(1, sizeof(*s));
+    if (!s) return NULL;
+    s->base = chd_off;
+    s->size = (int64_t)span;
+    cookie_io_functions_t funcs = { chd_cookie_read, NULL, chd_cookie_seek, chd_stream_close };
+    FILE *fp = fopencookie(s, "rb", funcs);
+    if (!fp) free(s);
+    return fp;
 #else
     FILE *fp = tmpfile();
     if (!fp) return NULL;
@@ -130,6 +169,27 @@ FILE *Port_ChdOpenSpan(uint64_t chd_off, long span) {
     return fp;
 #endif
 }
+
+int Port_ChdFindIso(const char *iso_rel, uint64_t *off_out, uint64_t *size_out) {
+    if (iso_rel == NULL || chd_mount() == NULL) return 0;
+    return dr_chd_iso_find(sDiscChd, iso_rel, off_out, size_out);
+}
+
+uint8_t *Port_ChdReadFile(const char *iso_rel, size_t *size_out) {
+    uint64_t off = 0, sz = 0;
+    uint8_t *buf;
+    if (iso_rel == NULL || chd_mount() == NULL || !dr_chd_iso_find(sDiscChd, iso_rel, &off, &sz) || sz == 0 || sz > (64u << 20)) {
+        return NULL;
+    }
+    buf = (uint8_t *)malloc((size_t)sz);
+    if (buf == NULL) return NULL;
+    if (dr_chd_read(sDiscChd, off, buf, (size_t)sz) != (int64_t)sz) {
+        free(buf);
+        return NULL;
+    }
+    if (size_out != NULL) *size_out = (size_t)sz;
+    return buf;
+}
 #else
 #ifdef __ANDROID__
 extern FILE *funopen(const void *, int (*)(void *, char *, int),
@@ -138,6 +198,12 @@ extern FILE *funopen(const void *, int (*)(void *, char *, int),
                      int (*)(void *));
 #endif
 FILE *Port_ChdOpenSpan(uint64_t chd_off, long span) { (void)chd_off; (void)span; return NULL; }
+int Port_ChdFindIso(const char *iso_rel, uint64_t *off_out, uint64_t *size_out) {
+    (void)iso_rel; (void)off_out; (void)size_out; return 0;
+}
+uint8_t *Port_ChdReadFile(const char *iso_rel, size_t *size_out) {
+    (void)iso_rel; (void)size_out; return NULL;
+}
 #endif
 
 int Port_AfsSpan(const char *rel, char *path, unsigned n, long *base, long *size) {
@@ -185,9 +251,43 @@ int Port_AfsSpan(const char *rel, char *path, unsigned n, long *base, long *size
             }
             fclose(fp);
         }
+#ifdef DR_HAVE_CHD
+        else if (chd_mount() != NULL) {
+            char isoRel[128];
+            uint64_t afsOff = 0, afsSz = 0;
+            int m = snprintf(isoRel, sizeof(isoRel), "DATA/");
+            for (pl = 0; part[pl] != '\0' && m < (int)sizeof(isoRel) - 5; pl++) {
+                isoRel[m++] = (char)toupper((unsigned char)part[pl]);
+            }
+            snprintf(isoRel + m, sizeof(isoRel) - (size_t)m, ".AFS");
+            if (dr_chd_iso_find(sDiscChd, isoRel, &afsOff, &afsSz) &&
+                dr_chd_read(sDiscChd, afsOff, head, 8) == 8 && memcmp(head, "AFS", 4) == 0) {
+                uint32_t count = (uint32_t)head[4] | (uint32_t)head[5] << 8 | (uint32_t)head[6] << 16 | (uint32_t)head[7] << 24;
+                uint8_t *raw = count < 0x100000 ? malloc((size_t)count * 8) : NULL;
+                if (raw != NULL && dr_chd_read(sDiscChd, afsOff + 8, raw, (size_t)count * 8) == (int64_t)((size_t)count * 8)) {
+                    sAfs[i].toc = malloc((size_t)count * 8);
+                    for (k = 0; sAfs[i].toc != NULL && k < (int)count * 2; k++) {
+                        sAfs[i].toc[k] = (uint32_t)raw[k * 4] | (uint32_t)raw[k * 4 + 1] << 8 | (uint32_t)raw[k * 4 + 2] << 16 |
+                                         (uint32_t)raw[k * 4 + 3] << 24;
+                    }
+                    sAfs[i].count = sAfs[i].toc != NULL ? count : 0;
+                    sAfs[i].from_chd = 1;
+                    sAfs[i].chd_off = afsOff;
+                    fprintf(stderr, "bt4: CHD archive %s: %u files\n", isoRel, sAfs[i].count);
+                }
+                free(raw);
+            }
+        }
+#endif
     }
     if (sAfs[i].toc == NULL || (uint32_t)index >= sAfs[i].count) {
         return 0;
+    }
+    if (sAfs[i].from_chd) {
+        snprintf(path, n, "chd:%llu", (unsigned long long)(sAfs[i].chd_off + (uint64_t)sAfs[i].toc[index * 2]));
+        *base = 0;
+        *size = (long)sAfs[i].toc[index * 2 + 1];
+        return 2;
     }
     snprintf(path, n, "%s", sAfs[i].path);
     *base = (long)sAfs[i].toc[index * 2];
@@ -233,6 +333,14 @@ static FILE *open_loose(const char *rel, char *path, size_t n) {
             fp = fopen(path, "rb");
         }
     }
+    if (fp == NULL && !getenv("BT4_SAFE_MODE")) {
+        extern const char *Port_ModRedirect(const char *rel);
+        const char *modp = Port_ModRedirect(rel);
+        if (modp != NULL) {
+            snprintf(path, n, "%s", modp);
+            fp = fopen(path, "rb");
+        }
+    }
     if(fp==NULL&&getenv("BT4_PTBR_ROOT")){
         snprintf(path,n,"%s/gamedata/mods/%s",getenv("BT4_PTBR_ROOT"),rel);fp=fopen(path,"rb");
     }
@@ -261,16 +369,6 @@ static int slot_of(const char *rel) {
     FILE *fp;
     uint8_t *packed = NULL;
     int studioStageId = -1;
-    {
-        extern int PortStages_StudioIdForRel(const char *rel);
-        studioStageId = PortStages_StudioIdForRel(rel);
-    }
-    {
-        extern int PortStages_Alias(const char *rel, char *out, unsigned n);
-        if (PortStages_Alias(rel, redir, (unsigned)sizeof(redir)) && strncmp(redir, "@disc:", 6) == 0) {
-            rel = redir + 6;
-        }
-    }
     int from_chd = 0;
     uint64_t chd_base = 0;
     long size = -1;
@@ -287,21 +385,38 @@ static int slot_of(const char *rel) {
             return i;
         }
     }
-    fp = open_loose(rel, path, sizeof(path));
-    if (!fp) packed = Port_BankLoad(path, &size);
-    if (fp == NULL && packed == NULL && Port_AfsSpan(rel, path, (unsigned)sizeof(path), &base, &span)) { /* inside the archive */
-        fp = fopen(path, "rb");
+    {
+        extern int PortStages_StudioIdForRel(const char *rel);
+        studioStageId = PortStages_StudioIdForRel(rel);
     }
-#ifdef DR_HAVE_CHD
-    if (fp == NULL && packed == NULL && chd_mount() != NULL && strncmp(rel, "disc/", 5) == 0) {
-        uint64_t foff = 0, fsz = 0;
-        if (dr_chd_iso_find(sDiscChd, rel + 5, &foff, &fsz)) {
-            from_chd = 1;
-            chd_base = foff;
-            size = (long)fsz;
+    {
+        extern int PortStages_Alias(const char *rel, char *out, unsigned n);
+        if (PortStages_Alias(rel, redir, (unsigned)sizeof(redir)) && strncmp(redir, "@disc:", 6) == 0) {
+            rel = redir + 6;
         }
     }
+    fp = open_loose(rel, path, sizeof(path));
+    if (!fp) packed = Port_BankLoad(path, &size);
+    if (fp == NULL && packed == NULL) {
+        int afs_r = Port_AfsSpan(rel, path, (unsigned)sizeof(path), &base, &span);
+        if (afs_r == 1) { /* inside loose AFS archive */
+            fp = fopen(path, "rb");
+        }
+#ifdef DR_HAVE_CHD
+        else if (afs_r == 2 && strncmp(path, "chd:", 4) == 0 && chd_mount() != NULL) {
+            from_chd = 1;
+            chd_base = strtoull(path + 4, NULL, 10);
+            size = span;
+        } else if (chd_mount() != NULL && strncmp(rel, "disc/", 5) == 0) {
+            uint64_t foff = 0, fsz = 0;
+            if (dr_chd_iso_find(sDiscChd, rel + 5, &foff, &fsz)) {
+                from_chd = 1;
+                chd_base = foff;
+                size = (long)fsz;
+            }
+        }
 #endif
+    }
     if (fp == NULL && packed == NULL && !from_chd) {
         /* the game asks again and again for a file it cannot do without (a modified disc of another layout: a
            phone's log grew to 120 MB of this one line): said the first times, then at every power of two */

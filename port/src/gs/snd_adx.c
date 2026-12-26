@@ -150,12 +150,38 @@ static int disc_blanks(const char *path) {
    not make their copy wait longer or shorter than the other's. With "Skip logos" fixed this was the other way two
    copies came apart: one voice line of another length on one side and the fight began on another blank
    (2026-10-13). What is HEARD is the player's own file, as long as it lasts. Outside a match nothing changes. */
-static void view_start(Player *p, const char *path, int found) {
+static int disc_blanks_id(int patid, int fid, const char *fname, const char *path) {
+    if (patid == 2 && fid >= 0 && fid < ADXLEN_COUNT) {
+        return kAdxLen[fid];
+    }
+    if (fname != NULL) {
+        char clean[128];
+        int n = 0, i;
+        const char *p = fname;
+        const char *sl = strrchr(p, '/');
+        if (sl != NULL) p = sl + 1;
+        sl = strrchr(p, '\\');
+        if (sl != NULL) p = sl + 1;
+        for (; *p != '\0' && *p != ';' && n < (int)sizeof(clean) - 1; p++) {
+            clean[n++] = (char)(*p >= 'a' && *p <= 'z' ? *p - 'a' + 'A' : *p);
+        }
+        clean[n] = '\0';
+        for (i = 0; i < (int)(sizeof(kAdxLenLoose) / sizeof(kAdxLenLoose[0])); i++) {
+            if (strcmp(clean, kAdxLenLoose[i].name) == 0) {
+                return kAdxLenLoose[i].blanks;
+            }
+        }
+    }
+    return disc_blanks(path);
+}
+
+static void view_start_id(Player *p, int patid, int fid, const char *fname, const char *path, int found) {
     PortAdxView *v = &gPortAdxView[p - sPlayers];
     int own = found ? adx_blanks(path) : 0, blanks = own;
+    int orig = disc_blanks_id(patid, fid, fname, path);
 
-    if (by_ticks() && Port_NetActive() && disc_blanks(path) != 0) {
-        blanks = disc_blanks(path);
+    if (by_ticks() && Port_NetActive() && orig != 0) {
+        blanks = orig;
         if (blanks != own) {
             static int said;
             if (!said++) {
@@ -170,6 +196,10 @@ static void view_start(Player *p, const char *path, int found) {
     if (getenv("BT3_SND_VERBOSE") != NULL && by_ticks()) {
         fprintf(stderr, "adx: player %d: %s counts as %d blanks (this copy's file: %d)\n", (int)(p - sPlayers), path, blanks, own);
     }
+}
+
+static void view_start(Player *p, const char *path, int found) {
+    view_start_id(p, -1, -1, NULL, path, found);
 }
 static SDL_AudioDeviceID sDevice;
 static int sMono, sTried;
@@ -226,6 +256,7 @@ static int device(void) {
 
 /* The game paused (the settings window): all sound stops where it is, and goes on after. */
 void Port_AudioPause(int on) {
+    extern void PortMa_EnginePause(int paused);
     if (sDevice != 0) {
         if (on) {
             SDL_PauseAudioDevice(sDevice);
@@ -233,6 +264,7 @@ void Port_AudioPause(int on) {
             SDL_ResumeAudioDevice(sDevice);
         }
     }
+    PortMa_EnginePause(on);
 }
 
 /* What the port's other sound code mixes into: the opened device, or 0. */
@@ -540,16 +572,22 @@ static void stop(Player *p) {
    near-silent files each (0x87CA..0x87D3, 0x8D26..0x8D2F); 0x8D30 and on are the fight's streamed effects (the
    clash, a transformation's, the moves', a stage's), played the same for both voice sets: until 0.1.38 the range
    ran on to 0x8D4D, and online a player with the second set heard a guide's line in the place of those effects. */
-static const char *voice_own_path(const char *path, char *buf, size_t size) {
+static const char *voice_own_path_id(int patid, int fid_in, const char *path, char *buf, size_t size) {
     extern int Port_NetVoiceAlt(void); /* net.c */
-    const char *dir = strstr(path, "pzs3us2/"), *num;
-    int fid, id, other = 0;
+    const char *dir = strstr(path, "pzs3us2/"), *num = NULL;
+    int fid = -1, id, other = 0;
 
-    if (dir == NULL || !Port_NetVoiceAlt()) {
+    if (!Port_NetVoiceAlt()) {
         return path;
     }
-    num = dir + 8;
-    if (sscanf(num, "%d.bin", &fid) != 1) {
+    if (patid == 2 && fid_in >= 0) {
+        fid = fid_in;
+    } else if (dir != NULL) {
+        num = dir + 8;
+        if (sscanf(num, "%d.bin", &fid) != 1) {
+            return path;
+        }
+    } else {
         return path;
     }
     id = fid + 0xD48;
@@ -562,8 +600,12 @@ static const char *voice_own_path(const char *path, char *buf, size_t size) {
     } else {
         return path;
     }
-    snprintf(buf, size, "%.*s%05d.bin", (int)(num - path), path, other - 0xD48);
-    {
+    if (patid == 2 && fid_in >= 0) {
+        if (!Port_FilePath(2, other - 0xD48, NULL, buf, (int)size)) {
+            return path;
+        }
+    } else {
+        snprintf(buf, size, "%.*s%05d.bin", (int)(num - path), path, other - 0xD48);
         FILE *fp = fopen(buf, "rb");
         if (fp == NULL) {
             return path; /* (not there: the default one) */
@@ -576,14 +618,14 @@ static const char *voice_own_path(const char *path, char *buf, size_t size) {
     return buf;
 }
 
-static void start(Player *p, const char *path) {
+static void start_id(Player *p, int patid, int fid, const char *path) {
     SDL_AudioSpec spec;
     FILE *fp;
     long size;
     uint32_t header, highpass;
     char own[512];
 
-    path = voice_own_path(path, own, sizeof(own));
+    path = voice_own_path_id(patid, fid, path, own, sizeof(own));
 
     if (gPortResim && (p->stream != NULL || p->ma != NULL) && strcmp(p->path, path) == 0) {
         return; /* a frame that is only being re-run starts the stream that is playing already: it plays on */
@@ -701,6 +743,10 @@ static void start(Player *p, const char *path) {
     }
 }
 
+static void start(Player *p, const char *path) {
+    start_id(p, -1, -1, path);
+}
+
 /* Battle music is presentation, not a source of rollback inputs. The game
    sees one continuing music channel; advancing this local playlist never
    touches its RNG, file queue, or recorded voice timings. */
@@ -753,8 +799,10 @@ void Port_BattleMusicBegin(int random, unsigned unlocked) {
             int file=PORT_BGM_FILE(track);
             char path[512];
             if(Port_FilePath(PortGame_Partition(file),PortGame_FileIndex(file),NULL,path,sizeof(path))) {
-                FILE *f=fopen(path,"rb");unsigned char header[2];
-                int valid=f && fread(header,1,2,f)==2 && header[0]==0x80 && !header[1];
+                long fsz = 0;
+                FILE *f = Port_OpenSpan(path, &fsz);
+                unsigned char header[2];
+                int valid = f != NULL && ((fread(header,1,2,f)==2 && header[0]==0x80 && !header[1]) || PortMa_Format(path));
                 if(f)fclose(f);
                 if(valid && battleSongCount<24+PORT_SONG_MAX)
                     snprintf(battleSongs[battleSongCount++],512,"%s",path);
@@ -768,11 +816,18 @@ void Port_BattleMusicBegin(int random, unsigned unlocked) {
 void Port_BattleMusicTick(void) {
     Player *p=&sPlayers[0]; int ended=0, random, index=-1,i,n=0;
     char path[512];
-    if(gPortResim || !p->stream || !p->battleMusic)return;
-    SDL_LockAudioStream(p->stream);
-    ended=p->stat==ADXT_STAT_PLAYEND && !p->paused;
-    SDL_UnlockAudioStream(p->stream);
-    if(!ended || SDL_GetAudioStreamAvailable(p->stream)>0)return;
+    if(gPortResim || !p->battleMusic)return;
+    if (p->ma != NULL) {
+        ended = PortMa_AtEnd(p->ma) && !p->paused;
+        if (!ended) return;
+    } else if (p->stream != NULL) {
+        SDL_LockAudioStream(p->stream);
+        ended=p->stat==ADXT_STAT_PLAYEND && !p->paused;
+        SDL_UnlockAudioStream(p->stream);
+        if(!ended || SDL_GetAudioStreamAvailable(p->stream)>0)return;
+    } else {
+        return;
+    }
     random=p->randomMusic;snprintf(path,sizeof(path),"%s",p->path);
     if(random && battleSongCount>1) {
         /* Reservoir sampling excludes the song that just ended. */
@@ -815,11 +870,11 @@ void ADXT_StartAfs(void *adxt, int patid, int fid) {
         int found = Port_FilePath(patid, fid, NULL, path, sizeof(path));
         if (found) {
             extern void PortA11y_StreamStart(const char *path); /* a11y_game.c: a voice with its line shown as text */
-            start(adxt, path);
+            start_id(adxt, patid, fid, path);
             PortA11y_StreamStart(path);
         }
-        if (found || (by_ticks() && Port_NetActive() && disc_blanks(path) != 0)) { /* (a match: counted even when this copy lacks the file) */
-            view_start(adxt, path, found);
+        if (found || (by_ticks() && Port_NetActive() && disc_blanks_id(patid, fid, NULL, path) != 0)) { /* (a match: counted even when this copy lacks the file) */
+            view_start_id(adxt, patid, fid, NULL, path, found);
         }
     }
 }
@@ -832,8 +887,8 @@ void ADXT_StartFname(void *adxt, char *fname) {
         if (found) {
             start(adxt, path);
         }
-        if (found || (by_ticks() && Port_NetActive() && disc_blanks(path) != 0)) {
-            view_start(adxt, path, found);
+        if (found || (by_ticks() && Port_NetActive() && disc_blanks_id(-1, -1, fname, path) != 0)) {
+            view_start_id(adxt, -1, -1, fname, path, found);
         }
     }
 }

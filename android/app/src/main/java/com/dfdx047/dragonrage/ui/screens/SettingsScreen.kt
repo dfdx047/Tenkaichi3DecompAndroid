@@ -159,15 +159,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 }
                 benchResult?.let { res ->
                     Button(
-                        onClick = {
-                            vm.applyGraphicsPreset(res.recommendedPreset)
-                            vm.setRenderer(res.recommendedRenderer)
-                            vm.setting(EngineSettings.SCALE4, res.recommendedScale4)
-                            vm.setting(EngineSettings.SCALE, (res.recommendedScale4 + 2) / 4)
-                            vm.setting(EngineSettings.FAST_POSTFX, if (res.recommendedFastPostFx) 1 else 0)
-                            vm.setting(EngineSettings.DRS, if (res.recommendedDrs) 1 else 0)
-                            vm.setLite(res.recommendedLite)
-                        },
+                        onClick = { vm.applyBenchmarkRecommendation(res) },
                         modifier = Modifier.gamepadFocusRing(),
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -218,34 +210,35 @@ fun GraphicsScreen(vm: AppViewModel) {
                 else -> get(key, 0)
             }
             fun applyRemasterPreset(p: Int) {
-                vm.setting(EngineSettings.REMASTER_PRESET, p)
+                val batch = linkedMapOf(EngineSettings.REMASTER_PRESET to p)
                 if (p == 0) {
-                    vm.setting(EngineSettings.REMASTER_STYLE, 0)
-                    vm.setting(EngineSettings.REMASTER_TEX_HD, 0)
-                    vm.setting(EngineSettings.REMASTER_ANISO, 0)
-                    vm.setting(EngineSettings.REMASTER_SHADOWS, 0)
-                    vm.setting(EngineSettings.REMASTER_NIGHT, 0)
-                    vm.setting(EngineSettings.REMASTER_WATER, 0)
-                    vm.setting(EngineSettings.REMASTER_WIND, 0)
-                    vm.setting(EngineSettings.REMASTER_VFX, 0)
-                    vm.setting(EngineSettings.REMASTER_DESTRUCT, 0)
-                    vm.setting(EngineSettings.REMASTER_BLOOM, 0)
-                    vm.setting(EngineSettings.REMASTER_CAS, 0)
-                    vm.setting(EngineSettings.REMASTER_SKYBOX, 0)
+                    batch[EngineSettings.REMASTER_STYLE] = 0
+                    batch[EngineSettings.REMASTER_TEX_HD] = 0
+                    batch[EngineSettings.REMASTER_ANISO] = 0
+                    batch[EngineSettings.REMASTER_SHADOWS] = 0
+                    batch[EngineSettings.REMASTER_NIGHT] = 0
+                    batch[EngineSettings.REMASTER_WATER] = 0
+                    batch[EngineSettings.REMASTER_WIND] = 0
+                    batch[EngineSettings.REMASTER_VFX] = 0
+                    batch[EngineSettings.REMASTER_DESTRUCT] = 0
+                    batch[EngineSettings.REMASTER_BLOOM] = 0
+                    batch[EngineSettings.REMASTER_CAS] = 0
+                    batch[EngineSettings.REMASTER_SKYBOX] = 0
                 } else if (p == 1 || p == 2) {
-                    vm.setting(EngineSettings.REMASTER_STYLE, if (p >= 2) 2 else 1)
-                    vm.setting(EngineSettings.REMASTER_TEX_HD, if (p >= 2) 2 else 1)
-                    vm.setting(EngineSettings.REMASTER_ANISO, if (p >= 2) 16 else 8)
-                    vm.setting(EngineSettings.REMASTER_SHADOWS, 1)
-                    vm.setting(EngineSettings.REMASTER_NIGHT, 1)
-                    vm.setting(EngineSettings.REMASTER_WATER, 1)
-                    vm.setting(EngineSettings.REMASTER_WIND, 1)
-                    vm.setting(EngineSettings.REMASTER_VFX, 1)
-                    vm.setting(EngineSettings.REMASTER_DESTRUCT, 1)
-                    vm.setting(EngineSettings.REMASTER_BLOOM, 1)
-                    vm.setting(EngineSettings.REMASTER_CAS, 1)
-                    vm.setting(EngineSettings.REMASTER_SKYBOX, 1)
+                    batch[EngineSettings.REMASTER_STYLE] = if (p >= 2) 2 else 1
+                    batch[EngineSettings.REMASTER_TEX_HD] = if (p >= 2) 2 else 1
+                    batch[EngineSettings.REMASTER_ANISO] = if (p >= 2) 16 else 8
+                    batch[EngineSettings.REMASTER_SHADOWS] = 1
+                    batch[EngineSettings.REMASTER_NIGHT] = 1
+                    batch[EngineSettings.REMASTER_WATER] = 1
+                    batch[EngineSettings.REMASTER_WIND] = 1
+                    batch[EngineSettings.REMASTER_VFX] = 1
+                    batch[EngineSettings.REMASTER_DESTRUCT] = 1
+                    batch[EngineSettings.REMASTER_BLOOM] = 1
+                    batch[EngineSettings.REMASTER_CAS] = 1
+                    batch[EngineSettings.REMASTER_SKYBOX] = 1
                 }
+                vm.settingsBatch(batch)
             }
             fun setManualRemaster(changedKey: String, newVal: Int) {
                 val cur = linkedMapOf(
@@ -294,8 +287,8 @@ fun GraphicsScreen(vm: AppViewModel) {
                     isUltra -> 2
                     else -> 3
                 }
-                cur.forEach { (k, v) -> vm.setting(k, v) }
-                vm.setting(EngineSettings.REMASTER_PRESET, nextPreset)
+                cur[EngineSettings.REMASTER_PRESET] = nextPreset
+                vm.settingsBatch(cur)
             }
             Text(
                 stringResource(R.string.remaster_sub),
@@ -483,7 +476,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onSelect = { vm.setting(EngineSettings.CAMERA_STYLE, it) },
             )
             Hint(stringResource(R.string.camera_style_hint), stringResource(R.string.camera_style_title))
-            if (bt3) {
+            if (bt3 || vm.game == Game.BTBR) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ToggleRow(
                     stringResource(R.string.stage_select_new),
@@ -593,7 +586,7 @@ fun GraphicsScreen(vm: AppViewModel) {
             ToggleRow(stringResource(R.string.frame_skip), stringResource(R.string.frame_skip_text), get(EngineSettings.FRAME_SKIP, 1) != 0) {
                 vm.setting(EngineSettings.FRAME_SKIP, if (it) 1 else 0)
             }
-            ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.help_frag_depth), get(EngineSettings.FRAG_DEPTH, 1) != 0) {
+            ToggleRow(stringResource(R.string.frag_depth), stringResource(R.string.help_frag_depth), get(EngineSettings.FRAG_DEPTH, 0) != 0) {
                 vm.setting(EngineSettings.FRAG_DEPTH, if (it) 1 else 0)
             }
             ToggleRow(stringResource(R.string.fast_postfx), stringResource(R.string.help_fast_postfx), get(EngineSettings.FAST_POSTFX, 0) != 0) {
@@ -672,7 +665,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
 
-        if (vm.game == Game.BT3) { // (online: the BT3 engine's; server mode is on Home)
+        if (vm.game != Game.BT2) { // Netplay options for BT3, BT4, and BTBR
             SectionCard(stringResource(R.string.online_server_title), Icons.Rounded.Public, accent = MaterialTheme.colorScheme.secondary) {
                 Text(stringResource(R.string.netplay_delay), style = MaterialTheme.typography.titleSmall)
                 ChipRow(

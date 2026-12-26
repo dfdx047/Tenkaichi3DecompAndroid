@@ -190,8 +190,8 @@ def gs_source(f):
 def cxx_source(f):
     o = OBJ / ("cxx_" + f.stem + ".o")
     imgui = ROOT / "port/third_party/imgui"
-    r = run([str(LLVM / "bin/clang++")] + TARGET + ["-std=c++17", "-c", "-O2", "-g1", "-fPIE", "-fno-exceptions", "-fno-rtti", "-w", "-DBT3_ANDROID=1",
-                                                   f"-I{imgui}", f"-I{ROOT / 'port/src/gs'}", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}", str(f), "-o", str(o)])
+    r = run([str(LLVM / "bin/clang++")] + TARGET + ["-std=c++17", "-c", "-O2", "-g1", "-fPIE", "-fno-exceptions", "-fno-rtti", "-w", "-DBT3_ANDROID=1"] + BTBR_FLAGS +
+                                                  [f"-I{imgui}", f"-I{ROOT / 'port/src/gs'}", f"-I{GEN / 'gs'}", f"-I{SDL3 / 'include'}", str(f), "-o", str(o)])
     return (o if r.returncode == 0 else None), f.name, r.stderr
 
 

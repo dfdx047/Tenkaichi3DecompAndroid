@@ -1168,7 +1168,8 @@ static void present_picture(int best) {
                 gUiPresentH = h;
             }
             glViewport(dx, dy, w, h);
-            glDisable(GL_SCISSOR_TEST);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(dx, dy, w, h);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);

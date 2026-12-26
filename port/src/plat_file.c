@@ -151,10 +151,16 @@ int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size) {
     if (fp == NULL) {
         /* inside the archive (plat_fcache.c): "<archive>#<offset>+<size>", which Port_OpenSpan opens */
         extern int Port_AfsSpan(const char *rel, char *path, unsigned n, long *base, long *size);
+        extern int Port_ChdFindIso(const char *iso_rel, uint64_t *off_out, uint64_t *size_out);
         char afs[400];
         long base, span;
+        uint64_t chdOff = 0, chdSz = 0;
         if (fname == NULL && Port_AfsSpan(rel, afs, (unsigned)sizeof(afs), &base, &span)) {
             snprintf(out, (size_t)size, "%s#%ld+%ld", afs, base, span);
+            return 1;
+        }
+        if (fname != NULL && strncmp(rel, "disc/", 5) == 0 && Port_ChdFindIso(rel + 5, &chdOff, &chdSz) && chdSz > 0) {
+            snprintf(out, (size_t)size, "chd:%llu#0+%llu", (unsigned long long)chdOff, (unsigned long long)chdSz);
             return 1;
         }
         return 0;

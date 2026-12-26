@@ -155,6 +155,14 @@ int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size) {
         }
     }
     if(R5_ModernPath(rel,out,size))return 1;
+    if (!getenv("BT4_SAFE_MODE") && Port_ModRedirect(rel) != NULL) {
+        snprintf(out, (size_t)size, "%s", Port_ModRedirect(rel));
+        fp = fopen(out, "rb");
+        if (fp != NULL) {
+            fclose(fp);
+            return 1;
+        }
+    }
     if(getenv("BT4_PTBR_ROOT")){
         snprintf(out,(size_t)size,"%s/gamedata/mods/%s",getenv("BT4_PTBR_ROOT"),rel);
         fp=fopen(out,"rb");if(fp){fclose(fp);return 1;}
@@ -171,10 +179,16 @@ int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size) {
         }
         /* inside the archive (plat_fcache.c): "<archive>#<offset>+<size>", which Port_OpenSpan opens */
         extern int Port_AfsSpan(const char *rel, char *path, unsigned n, long *base, long *size);
+        extern int Port_ChdFindIso(const char *iso_rel, uint64_t *off_out, uint64_t *size_out);
         char afs[400];
         long base, span;
+        uint64_t chdOff = 0, chdSz = 0;
         if (fname == NULL && Port_AfsSpan(rel, afs, (unsigned)sizeof(afs), &base, &span)) {
             snprintf(out, (size_t)size, "%s#%ld+%ld", afs, base, span);
+            return 1;
+        }
+        if (fname != NULL && strncmp(rel, "disc/", 5) == 0 && Port_ChdFindIso(rel + 5, &chdOff, &chdSz) && chdSz > 0) {
+            snprintf(out, (size_t)size, "chd:%llu#0+%llu", (unsigned long long)chdOff, (unsigned long long)chdSz);
             return 1;
         }
         return 0;
@@ -251,7 +265,7 @@ int ADXF_GetPtStat(int ptid) {
 int Port_FileReadRaw(int ptid, int flid, void *buf, int cap) {
     char rel[128];
 
-    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", partition_dir(ptid), flid);
     if (Port_FileSize(rel) < 0) {
         return 0;
     }
@@ -264,7 +278,7 @@ int Port_FileSizeRaw(int ptid, int flid) {
     char rel[128];
     long size;
 
-    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", partition_dir(ptid), flid);
     size = Port_FileSize(rel);
     return size < 0 ? -1 : size > 0x7FFFFFFF ? 0x7FFFFFFF : (int)size;
 }
@@ -275,7 +289,7 @@ int Port_FileReadRawStart(int ptid, int flid, void *buf, int cap) {
     extern int Port_FcacheReadStart(const char *rel, void *buf, int cap);
     char rel[128];
 
-    snprintf(rel, sizeof(rel), "%s/%05d.bin", sPartDir[ptid & 7], flid);
+    snprintf(rel, sizeof(rel), "%s/%05d.bin", partition_dir(ptid), flid);
     return Port_FcacheReadStart(rel, buf, cap);
 }
 

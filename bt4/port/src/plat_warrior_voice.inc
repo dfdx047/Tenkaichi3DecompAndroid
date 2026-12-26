@@ -8,7 +8,7 @@ extern int PortMa_VoiceValid(const char *path);
 extern void Voice_PlayLocal(int player, const char *path, int vol, int pan);
 extern void Voice_Stop(int player);
 
-static char sWarriorVoiceDir[2][640];
+static char sWarriorVoiceDir[16][640];
 static SDL_AudioStream *sWarriorRecording;
 static uint8_t sWarriorRecordBuffer[WARRIOR_RECORD_BYTES];
 static int sWarriorRecordBytes;
@@ -156,7 +156,7 @@ void Port_WarriorVoicePreview(int mod, int slot) {
 /* Returns zero to let the supplied fighter's original line play. */
 int Port_WarriorVoiceActive(int player, int slot) {
     char path[720];
-    if (player < 0 || player > 1) return 0;
+    if (player < 0 || player >= 16) return 0;
     return warrior_voice_status(sWarriorVoiceDir[player], slot, path, sizeof(path));
 }
 
@@ -165,7 +165,7 @@ int Port_WarriorVoiceApply(int player, int slot, int volume, int pan) {
     char path[720];
     const char *dir;
     int status;
-    if (player < 0 || player > 1) return 0;
+    if (player < 0 || player >= 16) return 0;
     dir = sWarriorVoiceDir[player];
     status = warrior_voice_status(dir, slot, path, sizeof(path));
     if (status == 1 && !gPortResim) Voice_PlayLocal(player, path, volume * warrior_voice_volume(dir, slot) / 100, pan);

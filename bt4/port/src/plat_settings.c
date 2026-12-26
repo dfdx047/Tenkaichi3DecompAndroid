@@ -13,6 +13,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #define MAX_SETTINGS 4096 /* per-fighter rules and bindings can exceed 250 */
 static struct { char name[24]; int value; } sSet[MAX_SETTINGS];
@@ -161,19 +164,34 @@ void Port_SettingTextSave(const char *name, const char *value) {
 }
 
 void Port_SettingsWrite(void) {
+    const char *dst;
+    char tmp[1024];
     FILE *fp;
-    int i;
+    int i, ok = 1;
 
     pthread_mutex_lock(&sLock);
-    fp = sDirty && path() != NULL ? fopen(path(), "w") : NULL;
-    if (fp != NULL) {
-        for (i = 0; i < sCount; i++) {
-            fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value);
+    dst = sDirty ? path() : NULL;
+    if (dst != NULL) {
+        snprintf(tmp, sizeof(tmp), "%s.tmp", dst);
+        fp = fopen(tmp, "w");
+        if (fp != NULL) {
+            for (i = 0; i < sCount; i++) {
+                if (fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value) < 0) { ok = 0; }
+            }
+            for (i = 0; i < sTextCount; i++) {
+                if (fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value) < 0) { ok = 0; }
+            }
+            if (fflush(fp) != 0) { ok = 0; }
+#ifndef _WIN32
+            fsync(fileno(fp));
+#endif
+            if (fclose(fp) != 0) { ok = 0; }
+            if (ok && rename(tmp, dst) != 0) {
+                remove(tmp);
+            } else if (!ok) {
+                remove(tmp);
+            }
         }
-        for (i = 0; i < sTextCount; i++) {
-            fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value);
-        }
-        fclose(fp);
     }
     sDirty = 0;
     pthread_mutex_unlock(&sLock);

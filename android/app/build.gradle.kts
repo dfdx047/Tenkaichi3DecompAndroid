@@ -100,6 +100,8 @@ android {
             useLegacyPackaging = true
             keepDebugSymbols += "**/libbt3.so"
             keepDebugSymbols += "**/libbtbr.so"
+            keepDebugSymbols += "**/libbt4dec.so"
+            keepDebugSymbols += "**/libbt2.so"
         }
     }
 }

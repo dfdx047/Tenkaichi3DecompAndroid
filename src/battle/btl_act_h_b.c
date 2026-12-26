@@ -65,7 +65,7 @@ s32 BtlAct_Throw(BtlActHChr *chr, s32 phase) {
     }
     if (phase == 1) {
 #ifdef DRAGONRAGE_BTBR
-        if (++chr->work[18] > 240) {
+        if (chr->actionFrame > 240) {
             printf("[btbr] BtlAct_Throw watchdog abort: anim=0x%X\n", BtlAnim_GetId(chr));
             BtlAct_Request(chr, 0xB);
         }
@@ -133,7 +133,7 @@ s32 BtlAct_Thrown(BtlActHChr *chr, s32 phase) {
     }
     if (phase == 1) {
 #ifdef DRAGONRAGE_BTBR
-        if (++chr->work[18] > 240) {
+        if (chr->actionFrame > 240) {
             printf("[btbr] BtlAct_Thrown watchdog abort: anim=0x%X\n", BtlAnim_GetId(chr));
             BtlAct_QueueReaction(chr, chr->react.unk4);
             BtlAct_Request(chr, BtlAct_GetQueued(chr));
@@ -205,7 +205,7 @@ void BtlAct_SlamThrow(BtlActHChr *chr, s32 phase) {
     }
     if (phase == 1) {
 #ifdef DRAGONRAGE_BTBR
-        if (++chr->work[18] > 240) {
+        if (chr->actionFrame > 240) {
             printf("[btbr] BtlAct_SlamThrow watchdog abort: anim=0x%X\n", BtlAnim_GetId(chr));
             BtlAct_Request(chr, 0xB);
         }
@@ -333,7 +333,7 @@ s32 BtlAct_SlamThrown(BtlActHChr *chr, s32 phase) {
     }
     if (phase == 1) {
 #ifdef DRAGONRAGE_BTBR
-        if (++chr->work[18] > 240) {
+        if (chr->actionFrame > 240) {
             printf("[btbr] BtlAct_SlamThrown watchdog abort: anim=0x%X\n", BtlAnim_GetId(chr));
             BtlAct_Request(chr, 0xE6);
         }

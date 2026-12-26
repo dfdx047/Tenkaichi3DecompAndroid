@@ -2132,11 +2132,11 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
     s32 *stepB = &chr->work[2];
     s32 slot = BtlAct_GetCurrentClass(chr);
 #ifdef DRAGONRAGE_BTBR
-    static s32 sRushTotal[4];
-    static s32 sRushStall[4];
-    static s32 sRushLastLevel[4];
-    static f32 sRushLastFrame[4];
-    s32 pid = (chr->player >= 0 && chr->player < 4) ? chr->player : 0;
+    static s32 sRushTotal[16];
+    static s32 sRushStall[16];
+    static s32 sRushLastLevel[16];
+    static f32 sRushLastFrame[16];
+    s32 pid = (chr->player >= 0 && chr->player < 16) ? chr->player : 0;
 #endif
 
     if (phase == 0) {

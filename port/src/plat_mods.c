@@ -865,7 +865,23 @@ static FILE *disc_open(const char *path) {
     }
     snprintf(afs + m, sizeof(afs) - (size_t)m, ".AFS");
     if ((in = fopen(afs, "rb")) == NULL) {
-        return NULL;
+#ifdef DR_HAVE_CHD
+        extern int Port_ChdFindIso(const char *iso_rel, uint64_t *off_out, uint64_t *size_out);
+        extern FILE *Port_ChdOpenSpan(uint64_t chd_off, long span);
+        char isoRel[128];
+        uint64_t afsOff = 0, afsSz = 0;
+        int im = snprintf(isoRel, sizeof(isoRel), "DATA/");
+        for (c = (int)n + 1; path + c < p && im < (int)sizeof(isoRel) - 5; c++) {
+            isoRel[im++] = (char)toupper((unsigned char)path[c]);
+        }
+        snprintf(isoRel + im, sizeof(isoRel) - (size_t)im, ".AFS");
+        if (Port_ChdFindIso(isoRel, &afsOff, &afsSz) && afsSz >= 8) {
+            in = Port_ChdOpenSpan(afsOff, (long)(afsSz > 0x7FFFFFFFull ? 0x7FFFFFFFull : afsSz));
+        }
+#endif
+        if (in == NULL) {
+            return NULL;
+        }
     }
     if (fread(head, 1, 8, in) != 8 || memcmp(head, "AFS", 3) != 0) {
         fclose(in);
@@ -2591,12 +2607,13 @@ static void warrior_tint_fx(uint8_t *p, uint32_t n, uint32_t bgr) {
 
 /* ---- the aura's colour (aura=): read when a fight loads its fighters (Port_SkinVoiceSet), asked for by the aura
    (src/battle/eft_n.c) ---- */
-static int sAuraAs[2]; /* per player: 0x1000000 | 0xBBGGRR, 0 its own */
-static int sTransAs[2][4]; /* per player: each form's transformation aura colour (formaura<n>=), 0 the game's */
+#define MAX_SKIN_PLAYERS 16
+static int sAuraAs[MAX_SKIN_PLAYERS]; /* per player: 0x1000000 | 0xBBGGRR, 0 its own */
+static int sTransAs[MAX_SKIN_PLAYERS][4]; /* per player: each form's transformation aura colour (formaura<n>=), 0 the game's */
 int32_t gPortTfIndex;      /* (btl_char_fx.c: the form a fighter turns into, for its effect) */
 
 int Port_SkinTransColourOf(int player, int index) {
-    return player >= 0 && player < 2 && index >= 0 && index < 4 ? sTransAs[player][index] : 0;
+    return player >= 0 && player < MAX_SKIN_PLAYERS && index >= 0 && index < 4 ? sTransAs[player][index] : 0;
 }
 
 /* The transformation aura colours of warrior.txt in folder dir (formaura1= ..). */
@@ -2637,7 +2654,7 @@ static int warrior_aura_of(const char *dir) {
 }
 
 int Port_SkinAuraOf(int player) {
-    return player >= 0 && player < 2 ? sAuraAs[player] : 0;
+    return player >= 0 && player < MAX_SKIN_PLAYERS ? sAuraAs[player] : 0;
 }
 
 /* The donors' model files a warrior takes single parts from (their first costume; .d NULL: not used). */
@@ -5736,7 +5753,7 @@ static void warrior_build(const char *dir, const char *name) {
         for (k = 0; k < 12; k++) { /* (a layer over the body: its damaged version is not made for that body) */
             tx |= ws.layer[k] >= 0 || (k < 4 && ws.xlayer[k] >= 0);
         }
-        if (ws.damage <= 0 && ws.look[0][0] == ' ' && (ws.colours > 0 || tx || is_dir(pd))) {
+        if (ws.damage <= 0 && ws.look[0][0] == '\0' && (ws.colours > 0 || tx || is_dir(pd))) {
             ws.damage = 1;
         }
     }
@@ -7368,7 +7385,7 @@ int Port_WarriorViewScale(int i) {
         return cache[i];
     }
     mod_file(&sMod[i], 0, path, sizeof(path));
-    if (path[0] == ' ' || stat(path, &st) != 0) {
+    if (path[0] == '\0' || stat(path, &st) != 0) {
         return 100;
     }
     cacheChecked[i] = now;
@@ -7377,7 +7394,7 @@ int Port_WarriorViewScale(int i) {
     }
     memset(&mp, 0, sizeof(mp));
     memset(&tp, 0, sizeof(tp));
-    if (path[0] != ' ' && (mp.d = read_all(path, &len)) != NULL && len >= 8) {
+    if (path[0] != '\0' && (mp.d = read_all(path, &len)) != NULL && len >= 8) {
         mp.len = len;
         memcpy(&mp.n, mp.d, 4);
         if (target_of(&sMod[i]) >= 0 && warrior_open(&tp, MODEL_FILE + target_of(&sMod[i]) * 10)) {
@@ -7933,6 +7950,8 @@ void Port_FighterMove(int chara, int slot, uint32_t outAddr, int size) {
     snprintf(out, (size_t)size, "%s", cache[chara][slot]);
 }
 
+static volatile int sModListLock;
+
 void Port_ModRescan(void) {
     char path[512], line[512];
     DIR *d;
@@ -7940,6 +7959,8 @@ void Port_ModRescan(void) {
     FILE *fp;
     int i;
 
+    while (__sync_lock_test_and_set(&sModListLock, 1)) {
+    }
     for (i = 0; i < sModCount; i++) {
         free(sMod[i].chipData);
         sMod[i].chipData = NULL;
@@ -7973,6 +7994,7 @@ void Port_ModRescan(void) {
         closedir(d);
     }
     qsort(sMod, (size_t)sModCount, sizeof(Mod), by_name);
+    __sync_lock_release(&sModListLock);
     warrior_sort();
     snprintf(path, sizeof(path), "%s/mods/enabled.txt", root());
     fp = fopen(path, "r");
@@ -8409,11 +8431,20 @@ const char *Port_ModRedirect(const char *rel) {
             }
             if (path[0] == '\0') { /* what the mod does not bring is its template's */
                 int orig = kind < 10 ? MODEL_FILE + t * 10 + kind : kind == 10 ? FACE_FILE + t : DATA_FILE + t * 2 + (kind - KIND_FACE);
+                extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size);
 #ifdef DRAGONRAGE_BTBR
                 btbr_fallback_file(root(), orig - 1, path, sizeof(path));
 #else
                 snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", root(), orig - 1);
 #endif
+                {
+                    FILE *chk = fopen(path, "rb");
+                    if (chk != NULL) {
+                        fclose(chk);
+                    } else {
+                        Port_FilePath(1, orig - 1, NULL, path, (int)sizeof(path));
+                    }
+                }
             }
             if (kind < 8) { /* (a model: with a fusion scene's motions, when it needs them) */
                 return motion_path(path, id, REF_MOD + (int)(m - sMod));
@@ -9349,7 +9380,7 @@ static void swizzle8_in(uint8_t *mem, uint8_t *idx, uint8_t *data, int w, int h,
     uint32_t tbw = (uint32_t)w / 64, dbw = (uint32_t)upw / 64;
 
     if (toData) {
-        memset(mem, 0, sizeof(mem));
+        memset(mem, 0, 1 << 20);
         for (y = 0; y < h; y++) {
             for (x = 0; x < w; x++) {
                 mem[addr8(tbw, (uint32_t)x, (uint32_t)y) & 0xFFFFF] = idx[y * w + x];
@@ -9446,15 +9477,19 @@ int Port_ZwHdPath(uint32_t key, char *out, int max) {
         fclose(fp);
         return 1;
     }
+    while (__sync_lock_test_and_set(&sModListLock, 1)) {
+    }
     for (i = 0; i < sModCount; i++) {
         if ((hd_key(sMod[i].dir, 0) >> 4) == (key >> 4)) {
             snprintf(out, (size_t)max, "%s/hd_%u.png", sMod[i].dir, key & 15);
             if ((fp = fopen(out, "rb")) != NULL) {
                 fclose(fp);
+                __sync_lock_release(&sModListLock);
                 return 1;
             }
         }
     }
+    __sync_lock_release(&sModListLock);
     return 0;
 }
 
@@ -11709,8 +11744,13 @@ static void art_quantize(const uint8_t *rgba, uint8_t *idx, uint8_t *pal, int co
 /* Philip Gage's byte-pair compression, in the layout bpe_decode (and the game) expands. malloc'ed. */
 static uint8_t *bpe_pack(const uint8_t *data, uint32_t len, uint32_t *outLen) {
     static int count[65536];
-    uint8_t *out = malloc(len + len / 8 + 4096), *o = out + 8;
+    uint8_t *out = malloc(len + len / 8 + 4096), *o;
     uint32_t at;
+    if (out == NULL) {
+        if (outLen != NULL) *outLen = 0;
+        return NULL;
+    }
+    o = out + 8;
 
     for (at = 0; at < len; at += 4096) {
         uint8_t buf[4096], tmp[4096], left[256], right[256], used[256];
@@ -12124,12 +12164,21 @@ static int png_write(const char *path, const uint8_t *rgba, int w, int h) {
         return 0;
     }
     raw = malloc(rawLen);
+    if (raw == NULL) {
+        fclose(fp);
+        return 0;
+    }
     for (y = 0; y < h; y++) {
         raw[pos++] = 0;
         memcpy(raw + pos, rgba + (size_t)y * w * 4, (size_t)w * 4);
         pos += (size_t)w * 4;
     }
     z = malloc(rawLen + rawLen / 65535 * 5 + 16);
+    if (z == NULL) {
+        free(raw);
+        fclose(fp);
+        return 0;
+    }
     z[o++] = 0x78;
     z[o++] = 0x01;
     for (pos = 0; pos < rawLen;) {
@@ -12422,11 +12471,14 @@ int Port_SkinItems(int code, uint32_t outAddr) {
 
 /* The voice that plays for player `voice` (0, 1) when the game asks for `chara`'s: a fighter of the game that a new
    fighter of a fight stands in for speaks with that one's voice (Port_SkinVoiceSet at the fight's load). */
-static int sVoiceAs[2][2] = {{-1, -1}, {-1, -1}}; /* per player: the character asked for, the one heard */
+static int sVoiceAs[MAX_SKIN_PLAYERS][2] = {
+    {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1},
+    {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}
+}; /* per player: the character asked for, the one heard */
 
 /* Per player: its techniques' sizes in percent (Blast 2 (1), Blast 2 (2), Ultimate: the Fine-tune's size; 0 as the
    game has it), for the effects (src/battle/eft_a.c PortTech_Scale). */
-static int sTechSize[2][3];
+static int sTechSize[MAX_SKIN_PLAYERS][3];
 
 static void warrior_techsize_of(const char *dir, int *out) {
     static int32_t set[5], lab[5][16];
@@ -12460,7 +12512,7 @@ static void warrior_techsize_of(const char *dir, int *out) {
 }
 
 /* Per player: each technique's body glow (0x1000000 | 0xBBGGRR, 0 none), for src/battle/btl_obj.c. */
-static int sTechGlow[2][5];
+static int sTechGlow[MAX_SKIN_PLAYERS][5];
 
 static void warrior_glow_of(const char *dir, int *out) {
     char path[600], line[256];
@@ -12487,17 +12539,17 @@ static void warrior_glow_of(const char *dir, int *out) {
 }
 
 int Port_SkinTechGlow(int player, int cls) {
-    return player >= 0 && player < 2 && cls >= 0 && cls <= 4 ? sTechGlow[player][cls] : 0;
+    return player >= 0 && player < MAX_SKIN_PLAYERS && cls >= 0 && cls <= 4 ? sTechGlow[player][cls] : 0;
 }
 
 int Port_SkinTechSize(int player, int slot) {
-    return player >= 0 && player < 2 && slot >= 2 && slot <= 4 ? sTechSize[player][slot - 2] : 0;
+    return player >= 0 && player < MAX_SKIN_PLAYERS && slot >= 2 && slot <= 4 ? sTechSize[player][slot - 2] : 0;
 }
 
 void Port_SkinVoiceSet(int player, int chara, int code) {
     Mod *m;
 
-    if (player < 0 || player > 1) {
+    if (player < 0 || player >= MAX_SKIN_PLAYERS) {
         return;
     }
     sVoiceAs[player][0] = chara;
@@ -12519,7 +12571,7 @@ void Port_SkinVoiceSet(int player, int chara, int code) {
 }
 
 int Port_SkinVoiceOf(int player, int chara) {
-    if (player >= 0 && player < 2 && sVoiceAs[player][0] == chara && sVoiceAs[player][1] >= 0) {
+    if (player >= 0 && player < MAX_SKIN_PLAYERS && sVoiceAs[player][0] == chara && sVoiceAs[player][1] >= 0) {
         return sVoiceAs[player][1];
     }
     return chara;
@@ -13006,7 +13058,7 @@ int Port_WarriorMotion(int i, int anim, uint32_t outAddr, int max) {
 
         memset(&mp, 0, sizeof(mp));
         mod_file(&sMod[i], 0, path, sizeof(path));
-        if (path[0] != ' ' && path[0] != ' ' && (mp.d = read_all(path, &ml)) != NULL && ml >= 8) {
+        if (path[0] != '\0' && path[0] != ' ' && (mp.d = read_all(path, &ml)) != NULL && ml >= 8) {
             mp.len = ml;
             memcpy(&mp.n, mp.d, 4);
             wpart = mp.n > 0x1A && mp.n < 4096 ? warrior_part(&mp, 0x1A, &ps) : NULL;
@@ -13589,7 +13641,7 @@ static int mod_ref_usable(const Mod *m) {
         return 0;
     }
     mod_file(m, 0, path, sizeof(path));
-    return path[0] != ' ';
+    return path[0] != '\0';
 }
 
 /* How many mod fighters there are (mod `skip`, the warrior being made, left out). */

@@ -56,15 +56,21 @@ static GsBackend *sBackend;
    game's thread while it waits inside a blank (the start of an online match, gs/net.c), so that the window shows
    something and does not look hung. The frame being recorded is set aside and left as it was for the blank's own
    end. At most every 1/30 s. Nothing of the game's state is touched (the renderer's memory is not part of it). */
+extern int gsAnchor;
+extern unsigned gsNative, gsSkipped;
+
 void Gs_HoldFrame(void) {
     static uint64_t last;
     uint64_t now = SDL_GetTicksNS();
     uint32_t draws = gsDrawCount, verts = gsVertCount, vuVerts = gsVuVertCount, vuIdx = gsVuIdxCount, vuUni = gsVuUniCount;
+    unsigned targetDraws[MAX_TARGETS], skipped = gsSkipped, native = gsNative;
+    int anchor = gsAnchor, i;
 
     if (sBackend == NULL || now - last < 33000000ull) {
         return;
     }
     last = now;
+    for (i = 0; i < gsTargetCount; i++) { targetDraws[i] = gsTargets[i].draws; }
     gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
     sBackend->frameEnd();
     gsDrawCount = draws;
@@ -72,6 +78,10 @@ void Gs_HoldFrame(void) {
     gsVuVertCount = vuVerts;
     gsVuIdxCount = vuIdx;
     gsVuUniCount = vuUni;
+    gsAnchor = anchor;
+    gsSkipped = skipped;
+    gsNative = native;
+    for (i = 0; i < gsTargetCount; i++) { gsTargets[i].draws = targetDraws[i]; }
 }
 static int sSmooth2d = 1; /* the setting "2D filtering" (smooth_2d; BT3_2D_SMOOTH=0/1 wins): 1 smooth */
 static int sWholeFrame; /* the draw being set up shows a frame the game read back (the cross-fade) */
@@ -725,7 +735,11 @@ static uint32_t blend_key(uint64_t alpha, int abe) {
    `discard`, which lets tile-based GPUs (Mali, Adreno) drop hidden pixels before shading them.
    flags: 1 the flat-shadow stencil mask, 2 never discards, 4 (BT2's copy) the pass of the pixels that fail the
    alpha test (TEST.AFAIL, see GsGpu_Draw). */
+#ifdef __ANDROID__
+int gGsFragDepth = 0; /* 0: Early-Z / HSR enabled on Android mobile TBDR GPUs by default (setting "frag_depth") */
+#else
 int gGsFragDepth = 1; /* 0: no draw writes depth from the fragment shader (Android, weak GPUs: setting "frag_depth") */
+#endif
 static int pipeline_get(int ctx, int topo, int vu, int flags) {
     uint64_t test = gGs.test[ctx], zb = gGs.zbuf[ctx];
     int zte = (test >> 16) & 1, ztst = (test >> 17) & 3, zwrite = !((zb >> 32) & 1);
@@ -1251,11 +1265,14 @@ int GsDraw_DateRegion(uint32_t k, int *rx, int *ry, int *rw, int *rh) {
    since the last upload over it still is. */
 void GsGpu_PagesMoved(uint32_t delta) {
     int i;
+    (void)delta;
     for (i = 0; i < gsTargetCount; i++) {
-        if (gsTargets[i].gen != 0) { /* (0: its page was never uploaded to, and stays 0) */
-            gsTargets[i].gen += delta;
-        }
+        gsTargets[i].cleared = 0;
+        gsTargets[i].stale = 1;
+        gsTargets[i].draws = 0;
+        gsTargets[i].gen = 0;
     }
+    gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
 }
 
 /* BT2's copy, a diagnostic ("dump_frame = 0"): the 3D draws with a 4- or 8-bit texture of the frame after the first
@@ -2318,7 +2335,11 @@ int GsGpu_Init(void) {
     MenuText_SetBattleFontId(Port_Setting("battle_font_id", 0));
     MenuText_SetSharedFontId(Port_Setting("text_font_id", 0));
     gGsAstcOn = getenv("BT3_ASTC") != NULL ? atoi(getenv("BT3_ASTC")) != 0 : Port_Setting("astc", 0) != 0;
+#ifdef __ANDROID__
+    gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 0) != 0;
+#else
     gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 1) != 0;
+#endif
     sTexPackOn = Port_Setting("texture_pack", 1) != 0;
     sSmooth2d = getenv("BT3_2D_SMOOTH") != NULL ? atoi(getenv("BT3_2D_SMOOTH")) != 0 : Port_Setting("smooth_2d", 1) != 0;
     gPortMusicPercent = Port_Setting("music", 100);

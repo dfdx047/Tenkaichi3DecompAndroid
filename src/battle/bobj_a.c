@@ -381,6 +381,8 @@ static struct {
     const u8 *part;
 } sPortWarrior[PORT_WARRIOR_OBJS];
 
+static s32 sPortWarriorNext;
+
 static void PortWarrior_Bind(void *obj, const u8 *part) {
     s32 i, slot = -1;
 
@@ -397,7 +399,10 @@ static void PortWarrior_Bind(void *obj, const u8 *part) {
         }
     }
     if (slot < 0) {
-        return;
+        if (part == NULL) {
+            return;
+        }
+        slot = sPortWarriorNext++ % PORT_WARRIOR_OBJS;
     }
     sPortWarrior[slot].obj = part != NULL ? obj : NULL;
     sPortWarrior[slot].part = part;

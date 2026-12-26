@@ -66,6 +66,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -89,6 +91,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     private val packs = TexturePacks(app, paths, resolver)
     private val mods = Mods(app, paths, resolver)
     private val settings = EngineSettings(paths.settings)
+    private val settingsMutex = Mutex()
     private val ui = UiPrefs.get(app)
 
     val uiState = ui.state
@@ -529,10 +532,12 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun setRenderer(choice: Int) = viewModelScope.launch(Dispatchers.IO) {
-        diary.info("settings", "renderer: $choice (0 automatic, 1 Vulkan, 2 OpenGL ES), GPU ${_gpuName.value}")
-        settings.set(EngineSettings.RENDERER, choice)
-        runCatching { Renderer.apply(settings, paths) }
-        _settings.value = settings.snapshot()
+        settingsMutex.withLock {
+            diary.info("settings", "renderer: $choice (0 automatic, 1 Vulkan, 2 OpenGL ES), GPU ${_gpuName.value}")
+            settings.set(EngineSettings.RENDERER, choice)
+            runCatching { Renderer.apply(settings, paths) }
+            _settings.value = settings.snapshot()
+        }
     }
 
     fun refreshAll() {
@@ -544,9 +549,14 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             _stages.value = mods.listExtras(ExtraKind.STAGE)
             _songs.value = mods.listExtras(ExtraKind.SONG)
             _scripts.value = mods.listScripts()
-            _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), drivers.selected())
-            settings.load()
-            _settings.value = settings.snapshot()
+            _drivers.value = drivers.list()
+            val selDriver = drivers.selected()
+            _driver.value = selDriver?.id
+            _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), selDriver)
+            settingsMutex.withLock {
+                settings.load()
+                _settings.value = settings.snapshot()
+            }
             _touch.value = touchStore.load() // (the game's own quick menu may have changed it)
         }
     }
@@ -829,26 +839,41 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun applyOnboardingHardware(isSnapdragon: Boolean) = viewModelScope.launch(Dispatchers.IO) {
-        if (isSnapdragon) {
-            settings.set(EngineSettings.RENDERER, 0) // Vulkan
-            settings.set(EngineSettings.SCALE, 2)
-            settings.set(EngineSettings.SCALE4, 8)
-            settings.set(EngineSettings.ZERO_FG, 2)
-            settings.set(EngineSettings.ZERO_FG_PROFILE, 1) // Balanced
-            settings.set(EngineSettings.INTERP, 0)
-            diary.info("onboarding", "applied Snapdragon/Adreno defaults (Vulkan, 2x, ZeroFG 2x Balanced)")
-            say("Perfil Snapdragon (Adreno) aplicado: Vulkan + ZeroFG 2.0 Equilibrado.")
-        } else {
-            settings.set(EngineSettings.RENDERER, 1) // OpenGL ES (stable on Mali)
-            settings.set(EngineSettings.SCALE, 1)
-            settings.set(EngineSettings.SCALE4, 4)
-            settings.set(EngineSettings.ZERO_FG, 2)
-            settings.set(EngineSettings.ZERO_FG_PROFILE, 0) // Performance
-            settings.set(EngineSettings.INTERP, 0)
-            diary.info("onboarding", "applied Mali defaults (OpenGL ES, 1x, ZeroFG 2x Performance)")
-            say("Perfil Mali/Exynos aplicado: OpenGL ES estável + ZeroFG 2.0 Desempenho.")
+        settingsMutex.withLock {
+            if (isSnapdragon) {
+                settings.setAll(
+                    mapOf(
+                        EngineSettings.RENDERER to Renderer.VULKAN,
+                        EngineSettings.SCALE to 2,
+                        EngineSettings.SCALE4 to 8,
+                        EngineSettings.ZERO_FG to 2,
+                        EngineSettings.ZERO_FG_PROFILE to 1, // Balanced
+                        EngineSettings.INTERP to 0,
+                        EngineSettings.FRAG_DEPTH to 0,
+                        EngineSettings.FAST_POSTFX to 1,
+                    ),
+                )
+                runCatching { Renderer.apply(settings, paths) }
+                diary.info("onboarding", "applied Snapdragon/Adreno defaults (Vulkan, 2x, ZeroFG 2x Balanced)")
+                say("Perfil Snapdragon (Adreno) aplicado: Vulkan + ZeroFG 2.0 Equilibrado.")
+            } else {
+                settings.setAll(
+                    mapOf(
+                        EngineSettings.RENDERER to Renderer.OPENGL,
+                        EngineSettings.SCALE to 1,
+                        EngineSettings.SCALE4 to 4,
+                        EngineSettings.ZERO_FG to 0, // ZeroFG is Vulkan-only
+                        EngineSettings.INTERP to 0,
+                        EngineSettings.FRAG_DEPTH to 0,
+                        EngineSettings.FAST_POSTFX to 1,
+                    ),
+                )
+                runCatching { Renderer.apply(settings, paths) }
+                diary.info("onboarding", "applied Mali defaults (OpenGL ES, 1x, Fast Post-FX)")
+                say("Perfil Mali/Exynos aplicado: OpenGL ES estável + 1x + Fast Post-FX.")
+            }
+            _settings.value = settings.snapshot()
         }
-        _settings.value = settings.snapshot()
     }
 
     fun reopenOnboarding() = ui.setOnboardingDone(false)
@@ -1015,41 +1040,84 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     /** One-tap graphics preset (Auto / Ultra Light / Balanced / Quality) for casual & power users. */
     fun applyGraphicsPreset(preset: GpuProfiles.Preset) = viewModelScope.launch(Dispatchers.IO) {
-        val gpu = _gpuName.value
-        diary.info("settings", "applied preset $preset for GPU $gpu")
-        GpuProfiles.applyPreset(preset, gpu, settings)
-        _settings.value = settings.snapshot()
-        say(
-            when (preset) {
-                GpuProfiles.Preset.AUTO -> str(R.string.gpu_opt_done)
-                else -> str(R.string.gpu_opt_done)
-            },
-        )
-    }
-
-    /** Lite mode: on, it also sets the glow and the glare to 0 (the chains at 0 are left out); off, it leaves them. */
-    fun setLite(on: Boolean) = viewModelScope.launch(Dispatchers.IO) {
-        settings.set(EngineSettings.LITE, if (on) 1 else 0)
-        if (on) {
-            settings.set(EngineSettings.GLOW, 0)
-            settings.set(EngineSettings.GLARE, 0)
+        settingsMutex.withLock {
+            val gpu = _gpuName.value
+            diary.info("settings", "applied preset $preset for GPU $gpu")
+            GpuProfiles.applyPreset(preset, gpu, settings)
+            _settings.value = settings.snapshot()
         }
-        val matched = GpuProfiles.activePreset(_gpuName.value, settings.snapshot(), ignoreSaved = true)
-        settings.set(EngineSettings.GPU_PRESET, matched)
-        _settings.value = settings.snapshot()
+        say(str(R.string.gpu_opt_done))
     }
 
-    fun setting(name: String, value: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
-            settings.set(name, value)
-            // Smooth motion (interp) and ZeroFG are alternative frame-multiplication modes: enabling one turns off the other
-            if (name == EngineSettings.ZERO_FG && value > 0) settings.set(EngineSettings.INTERP, 0)
-            else if (name == EngineSettings.INTERP && value > 0) settings.set(EngineSettings.ZERO_FG, 0)
-            if (name in GpuProfiles.PRESET_KEYS) {
+    /** Atomically applies a GPU benchmark recommendation in a single serialized write. */
+    fun applyBenchmarkRecommendation(res: com.dfdx047.dragonrage.data.GpuBenchmark.Result) = viewModelScope.launch(Dispatchers.IO) {
+        settingsMutex.withLock {
+            val gpu = _gpuName.value
+            diary.info("settings", "applied GPU benchmark rec: renderer=${res.recommendedRenderer}, scale4=${res.recommendedScale4}, preset=${res.recommendedPreset}")
+            GpuProfiles.applyPreset(res.recommendedPreset, gpu, settings)
+            val overrides = linkedMapOf(
+                EngineSettings.RENDERER to res.recommendedRenderer,
+                EngineSettings.SCALE4 to res.recommendedScale4,
+                EngineSettings.SCALE to (res.recommendedScale4 + 2) / 4,
+                EngineSettings.FAST_POSTFX to if (res.recommendedFastPostFx) 1 else 0,
+                EngineSettings.DRS to if (res.recommendedDrs) 1 else 0,
+                EngineSettings.LITE to if (res.recommendedLite) 1 else 0,
+                EngineSettings.DYNAMIC_START to 0,
+            )
+            if (res.recommendedLite) {
+                overrides[EngineSettings.GLOW] = 0
+                overrides[EngineSettings.GLARE] = 0
+            }
+            settings.setAll(overrides)
+            runCatching { Renderer.apply(settings, paths) }
+            val matched = GpuProfiles.activePreset(gpu, settings.snapshot(), ignoreSaved = true)
+            settings.set(EngineSettings.GPU_PRESET, matched)
+            _settings.value = settings.snapshot()
+        }
+        say(str(R.string.gpu_opt_done))
+    }
+
+    /** Atomically writes a batch of settings (e.g. Complete Remaster presets) under the settings mutex. */
+    fun settingsBatch(entries: Map<String, Int>) = viewModelScope.launch(Dispatchers.IO) {
+        settingsMutex.withLock {
+            settings.setAll(entries)
+            if (entries.keys.any { it in GpuProfiles.PRESET_KEYS }) {
                 val matched = GpuProfiles.activePreset(_gpuName.value, settings.snapshot(), ignoreSaved = true)
                 settings.set(EngineSettings.GPU_PRESET, matched)
             }
             _settings.value = settings.snapshot()
+        }
+    }
+
+    /** Lite mode: on, it also sets the glow and the glare to 0 (the chains at 0 are left out); off, it leaves them. */
+    fun setLite(on: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+        settingsMutex.withLock {
+            val batch = linkedMapOf(EngineSettings.LITE to if (on) 1 else 0)
+            if (on) {
+                batch[EngineSettings.GLOW] = 0
+                batch[EngineSettings.GLARE] = 0
+            }
+            settings.setAll(batch)
+            val matched = GpuProfiles.activePreset(_gpuName.value, settings.snapshot(), ignoreSaved = true)
+            settings.set(EngineSettings.GPU_PRESET, matched)
+            _settings.value = settings.snapshot()
+        }
+    }
+
+    fun setting(name: String, value: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            settingsMutex.withLock {
+                val batch = linkedMapOf(name to value)
+                // Smooth motion (interp) and ZeroFG are alternative frame-multiplication modes: enabling one turns off the other
+                if (name == EngineSettings.ZERO_FG && value > 0) batch[EngineSettings.INTERP] = 0
+                else if (name == EngineSettings.INTERP && value > 0) batch[EngineSettings.ZERO_FG] = 0
+                settings.setAll(batch)
+                if (name in GpuProfiles.PRESET_KEYS) {
+                    val matched = GpuProfiles.activePreset(_gpuName.value, settings.snapshot(), ignoreSaved = true)
+                    settings.set(EngineSettings.GPU_PRESET, matched)
+                }
+                _settings.value = settings.snapshot()
+            }
         }
     }
 

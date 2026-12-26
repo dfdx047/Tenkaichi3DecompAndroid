@@ -17,7 +17,7 @@
 #include <libchdr/chd.h>
 #include <libchdr/cdrom.h>
 
-#define DR_CHD_CACHE_SLOTS 8
+#define DR_CHD_CACHE_SLOTS 32
 #define DR_ISO_SECTOR 2048u
 
 typedef struct {
@@ -174,7 +174,7 @@ static DrChd *open_internal(int own_fd) {
         c->is_cd_mode = 0;
         c->units_per_hunk = c->hunk_bytes / DR_ISO_SECTOR;
         if (c->units_per_hunk == 0) c->units_per_hunk = 1;
-        c->logical_size = hdr->logicalbytes;
+        c->logical_size = hdr->logicalbytes ? hdr->logicalbytes : (uint64_t)hdr->totalhunks * (uint64_t)hdr->hunkbytes;
         c->sector_data_off = 0u;
     }
 

@@ -128,6 +128,15 @@ static void engine_stop(void) {
         ma_engine_stop(&sEngine);
     }
 }
+void PortMa_EnginePause(int paused) {
+    if (sEngineState == 1) {
+        if (paused) {
+            ma_engine_stop(&sEngine);
+        } else {
+            ma_engine_start(&sEngine);
+        }
+    }
+}
 /* The engine, made the first time a native stream starts (so a run without one never touches a device here). */
 static int engine(void) {
     if (sEngineState == 0) {

@@ -34,10 +34,8 @@ class EngineSettings(private val file: File) {
             if (v != null && name.isNotEmpty() && name.length < 24) {
                 values[name] = v
             } else if (raw.length >= 2 && raw.startsWith("\"") && raw.endsWith("\"") && name.isNotEmpty() && name.length < 24) {
-                // Keep text settings (net_name, menu_lang, game_language, etc.) intact when saving int settings.
-                if (name != "bt4_profile_id" && name != "bt4_profile_key") {
-                    textValues[name] = raw
-                }
+                // Keep all text settings (net_name, menu_lang, game_language, bt4_profile_id, bt4_profile_key, etc.) intact.
+                textValues[name] = raw
             } else if (line.isNotBlank()) {
                 otherLines.add(line)
             }
@@ -58,6 +56,19 @@ class EngineSettings(private val file: File) {
         write()
     }
 
+    @Synchronized
+    fun setAll(entries: Map<String, Int>) {
+        var changed = false
+        for ((name, value) in entries) {
+            require(name.length < 24) { "setting name too long: $name" }
+            if (values[name] != value) {
+                values[name] = value
+                changed = true
+            }
+        }
+        if (changed) write()
+    }
+
     private fun write() {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
@@ -66,7 +77,11 @@ class EngineSettings(private val file: File) {
             for ((k, raw) in textValues) append(k).append('=').append(raw).append('\n')
             for (line in otherLines) append(line).append('\n')
         }
-        tmp.writeText(content)
+        java.io.FileOutputStream(tmp).use { fos ->
+            fos.write(content.toByteArray(Charsets.UTF_8))
+            fos.flush()
+            runCatching { fos.fd.sync() }
+        }
         if (!tmp.renameTo(file)) {
             file.writeText(content)
             tmp.delete()

@@ -964,6 +964,7 @@ static void filter_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, SDL_GPUG
     SDL_GPUColorTargetInfo ct;
     SDL_GPUTextureSamplerBinding tb;
     SDL_GPUViewport vp = {x, y, w, h, 0.0f, 1.0f};
+    SDL_Rect sc = {(int)x, (int)y, (int)w, (int)h};
     SDL_GPURenderPass *pass;
     SDL_zero(ct);
     ct.texture = dst;
@@ -973,6 +974,7 @@ static void filter_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, SDL_GPUG
     pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     SDL_BindGPUGraphicsPipeline(pass, pipe);
     SDL_SetGPUViewport(pass, &vp);
+    SDL_SetGPUScissor(pass, &sc);
     tb.texture = src;
     tb.sampler = smp;
     SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);

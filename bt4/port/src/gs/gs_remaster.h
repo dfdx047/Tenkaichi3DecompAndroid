@@ -84,6 +84,7 @@ int Remaster_MaxPowerStormEnabled(void);
 
 /* Notify Remaster of the active arena stage ID (for auto-disabling wind in Outer Space / Time Chamber). */
 void Remaster_SetStageId(int stageId);
+int Remaster_GetStageId(void);
 
 /* Etapa 2 (Breeze): Build 6..8 independent 3D world-space curved white anime wind ribbons in 1 draw call.
  * 100% independent of map geometry (never alters or touches any stage mesh); works in Vulkan & OpenGL ES 3.2.

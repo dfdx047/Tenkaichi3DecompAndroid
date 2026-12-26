@@ -117,23 +117,38 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
     const uint8_t *sesq = chunk(b->sq, "Sesq", 0x4000), *setb = chunk(b->hd, "Setb", 0x8000), *vagi = chunk(b->hd, "Vagi", 0x8000);
     uint32_t timbre = (uint32_t)id, vag, o;
 
-    if (vagi == NULL) {
+    if (id < 0 || vagi == NULL) {
         return 0;
     }
     if (sesq != NULL) {
-        const uint8_t *seq = sesq + le32(sesq + 0x34 + 4 * (uint32_t)id);
-        if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
-            timbre = seq[0x13];
+        uint32_t sesqSz = le32(sesq + 8);
+        if (sesqSz < 0x38 || sesqSz > 0x400000u) { sesqSz = 0x4000u; }
+        if (0x34u + 4u * (uint32_t)id + 4u <= sesqSz) {
+            uint32_t seqOff = le32(sesq + 0x34 + 4 * (uint32_t)id);
+            if (seqOff + 0x14u <= sesqSz && sesq[seqOff + 0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
+                timbre = sesq[seqOff + 0x13];
+            }
         }
     }
     vag = timbre;
     if (setb != NULL && timbre <= setb[0x22]) {
-        vag = le16(setb + 0x24 + timbre * setb[0x20]);
+        uint32_t setbSz = le32(setb + 8);
+        if (setbSz < 0x26 || setbSz > 0x400000u) { setbSz = 0x8000u; }
+        if (0x24u + timbre * (uint32_t)setb[0x20] + 2u <= setbSz) {
+            vag = le16(setb + 0x24 + timbre * setb[0x20]);
+        }
     }
-    if (vag > le32(vagi + 0x0C)) {
-        return 0;
+    {
+        uint32_t vagiSz = le32(vagi + 8);
+        if (vagiSz < 0x14 || vagiSz > 0x400000u) { vagiSz = 0x8000u; }
+        if (vag > le32(vagi + 0x0C) || 0x10u + 4u * vag + 4u > vagiSz) {
+            return 0;
+        }
+        o = le32(vagi + 0x10 + 4 * vag);
+        if (o + 6u > vagiSz) {
+            return 0;
+        }
     }
-    o = le32(vagi + 0x10 + 4 * vag);
     *start = b->spu + le32(vagi + o);
     *rate = le16(vagi + o + 4);
     return *start + 16 <= SPU_TOTAL && *rate != 0;
@@ -542,16 +557,14 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 #define VOICE_BANK_OTHER (0xBDA - 1)
 
 static uint8_t *bank_file(int flid, long *size) {
+    extern FILE *Port_OpenSpan(const char *path, long *size);
     char path[512];
     uint8_t *b = NULL;
     FILE *fp;
 
-    if (!Port_FilePath(1, flid, NULL, path, sizeof(path)) || (fp = fopen(path, "rb")) == NULL) {
+    if (!Port_FilePath(1, flid, NULL, path, sizeof(path)) || (fp = Port_OpenSpan(path, size)) == NULL) {
         return NULL;
     }
-    fseek(fp, 0, SEEK_END);
-    *size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
     if (*size > 0x50 && (b = malloc((size_t)*size)) != NULL && fread(b, 1, (size_t)*size, fp) != (size_t)*size) {
         free(b);
         b = NULL;

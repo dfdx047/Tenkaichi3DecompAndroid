@@ -157,23 +157,38 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
     const uint8_t *sesq = chunk(b->sq, "Sesq", 0x4000), *setb = chunk(b->hd, "Setb", 0x8000), *vagi = chunk(b->hd, "Vagi", 0x8000);
     uint32_t timbre = (uint32_t)id, vag, o;
 
-    if (vagi == NULL) {
+    if (id < 0 || vagi == NULL) {
         return 0;
     }
     if (sesq != NULL) {
-        const uint8_t *seq = sesq + le32(sesq + 0x34 + 4 * (uint32_t)id);
-        if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
-            timbre = seq[0x13];
+        uint32_t sesqSz = le32(sesq + 8);
+        if (sesqSz < 0x38 || sesqSz > 0x400000u) { sesqSz = 0x4000u; }
+        if (0x34u + 4u * (uint32_t)id + 4u <= sesqSz) {
+            uint32_t seqOff = le32(sesq + 0x34 + 4 * (uint32_t)id);
+            if (seqOff + 0x14u <= sesqSz && sesq[seqOff + 0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
+                timbre = sesq[seqOff + 0x13];
+            }
         }
     }
     vag = timbre;
     if (setb != NULL && timbre <= setb[0x22]) {
-        vag = le16(setb + 0x24 + timbre * setb[0x20]);
+        uint32_t setbSz = le32(setb + 8);
+        if (setbSz < 0x26 || setbSz > 0x400000u) { setbSz = 0x8000u; }
+        if (0x24u + timbre * (uint32_t)setb[0x20] + 2u <= setbSz) {
+            vag = le16(setb + 0x24 + timbre * setb[0x20]);
+        }
     }
-    if (vag > le32(vagi + 0x0C)) {
-        return 0;
+    {
+        uint32_t vagiSz = le32(vagi + 8);
+        if (vagiSz < 0x14 || vagiSz > 0x400000u) { vagiSz = 0x8000u; }
+        if (vag > le32(vagi + 0x0C) || 0x10u + 4u * vag + 4u > vagiSz) {
+            return 0;
+        }
+        o = le32(vagi + 0x10 + 4 * vag);
+        if (o + 6u > vagiSz) {
+            return 0;
+        }
     }
-    o = le32(vagi + 0x10 + 4 * vag);
     *start = b->spu + le32(vagi + o);
     *rate = le16(vagi + o + 4);
     return *start + 16 <= SPU_TOTAL && *rate != 0;
@@ -562,17 +577,23 @@ extern int gPortVariant;
 #define VOICE_BANK_OTHER PortVoice_Bank(0,1,gPortVariant!=0)
 
 static uint8_t *bank_file(int flid, long *size) {
+    extern FILE *Port_OpenSpan(const char *path, long *size);
     char path[512];
     uint8_t *b = NULL;
     FILE *fp;
 
     const int part=gPortVariant?0:1,index=flid-(gPortVariant?0x10CC0:1);
-    if (!Port_FilePath(part, index, NULL, path, sizeof(path)) || (fp = Port_BankFopen(path, "rb")) == NULL) {
+    if (!Port_FilePath(part, index, NULL, path, sizeof(path))) {
         return NULL;
     }
-    fseek(fp, 0, SEEK_END);
-    *size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    fp = Port_OpenSpan(path, size);
+    if (fp == NULL) {
+        fp = Port_BankFopen(path, "rb");
+        if (fp == NULL) return NULL;
+        fseek(fp, 0, SEEK_END);
+        *size = ftell(fp);
+        fseek(fp, 0, SEEK_SET);
+    }
     if (*size > 0x50 && (b = malloc((size_t)*size)) != NULL && fread(b, 1, (size_t)*size, fp) != (size_t)*size) {
         free(b);
         b = NULL;
@@ -609,14 +630,20 @@ static int bank_parts(const uint8_t *b, long size, uint32_t *hd, uint32_t *hdSiz
 /* Each Tag Team actor keeps its actual character bank, independent of the
  * original two hardware slots. Loading happens before combat / on form swaps. */
 void Port_SeActorFile(int actor,int file){
+    extern FILE *Port_OpenSpan(const char *path, long *size);
     uint8_t *data;FILE *fp;char path[512];long size;
     uint32_t hd=0,hs=0,sq=0,ss=0,smp=0,bs=0;int part,index;
     if(actor<0||actor>=10||file<=0||sActorFileIds[actor]==file)return;
     if(file>=0x20000){part=3;index=file-0x20000;}
     else if(file>=0x10CC0){part=0;index=file-0x10CC0;}
     else if(file>=0xD48){part=2;index=file-0xD48;}else{part=1;index=file-1;}
-    if(!Port_FilePath(part,index,NULL,path,sizeof(path))||(fp=fopen(path,"rb"))==NULL)return;
-    fseek(fp,0,SEEK_END);size=ftell(fp);rewind(fp);
+    if(!Port_FilePath(part,index,NULL,path,sizeof(path)))return;
+    fp = Port_OpenSpan(path, &size);
+    if (fp == NULL) {
+        fp = Port_BankFopen(path, "rb");
+        if (fp == NULL) return;
+        fseek(fp,0,SEEK_END);size=ftell(fp);rewind(fp);
+    }
     if(size<64||size>4*1024*1024){fclose(fp);return;}
     data=malloc((size_t)size);if(!data){fclose(fp);return;}
     if(fread(data,1,size,fp)!=(size_t)size){fclose(fp);free(data);return;}fclose(fp);

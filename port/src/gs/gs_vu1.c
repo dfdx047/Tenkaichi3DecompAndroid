@@ -779,6 +779,8 @@ void GsVu1_Call(int addr) {
             sHle++;
             return;
         }
+        /* Setup was skipped on MSCALF 0; run setup now so vu.pc lands on program 0's batch entry before interpreting. */
+        run(0);
     }
     run(addr < 0 ? vu.pc : (uint32_t)addr);
 }

@@ -42,16 +42,18 @@ void main() {
 precision mediump float;
 in vec2 vUv;
 uniform float uPhase;
+uniform sampler2D uPrev;
 out vec4 oCol;
 void main() {
     vec2 p = vUv * 6.0 - 3.0;
-    float acc = 0.0;
+    vec3 prev = texture(uPrev, vUv).rgb;
+    float acc = (prev.r + prev.g + prev.b) * 0.05;
     for (int i = 0; i < 16; i++) {
         float fi = float(i) * 0.37 + uPhase;
         vec2 q = vec2(sin(p.x * 1.9 + fi), cos(p.y * 1.7 - fi));
         acc += dot(q, q) * 0.0625 / (0.25 + length(p - q));
     }
-    vec3 col = vec3(acc * 0.9, acc * 0.55 + 0.15 * sin(uPhase), 0.3 + 0.5 * acc);
+    vec3 col = mix(prev, vec3(acc * 0.9, acc * 0.55 + 0.15 * sin(uPhase), 0.3 + 0.5 * acc), 0.65);
     oCol = vec4(col, 0.35);
 }
 """
@@ -93,6 +95,7 @@ void main() {
             val prog = buildProgram(VERT_SRC, FRAG_SRC)
             if (prog == 0) return@withContext fallbackResult(gpuName, "Shader compile failed")
             val uPhase = GLES30.glGetUniformLocation(prog, "uPhase")
+            val uPrev = GLES30.glGetUniformLocation(prog, "uPrev")
 
             val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, -1f, 1f, 1f, -1f, 1f)
             val vb = ByteBuffer.allocateDirect(quad.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -102,21 +105,48 @@ void main() {
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo[0])
             GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, quad.size * 4, vb, GLES30.GL_STATIC_DRAW)
 
+            // Ping-pong FBOs so every pass depends on the previous pass's rasterized pixels (prevents TBDR dead-draw culling)
+            val tex = IntArray(2)
+            val fbo = IntArray(2)
+            GLES30.glGenTextures(2, tex, 0)
+            GLES30.glGenFramebuffers(2, fbo, 0)
+            for (k in 0..1) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[k])
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, size, size, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[k])
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[k], 0)
+                GLES30.glClearColor(0.1f, 0.1f, 0.1f, 1.0f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            }
+
             GLES30.glViewport(0, 0, size, size)
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glUseProgram(prog)
+            GLES30.glUniform1i(uPrev, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glEnableVertexAttribArray(0)
             GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 8, 0)
 
+            val readBuf = ByteBuffer.allocateDirect(4)
+            var ping = 0
             // Warm-up passes (wake GPU clocks)
             repeat(8) { w ->
+                val dst = ping xor 1
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[dst])
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[ping])
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
                 repeat(6) { layer ->
                     GLES30.glUniform1f(uPhase, w * 0.2f + layer * 0.4f)
                     GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
                 }
+                ping = dst
             }
+            GLES30.glReadPixels(size / 2, size / 2, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, readBuf)
             GLES30.glFinish()
 
             // Timed measurement: ~40 frames or max 1.1s of 10-layer overdraw (mimics BT3 fight aura/glow passes)
@@ -125,18 +155,28 @@ void main() {
             val maxFrames = 42
             val maxNs = 1_100_000_000L
             while (frames < maxFrames && (System.nanoTime() - t0) < maxNs) {
+                val dst = ping xor 1
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[dst])
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[ping])
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
                 for (layer in 0 until 10) {
                     GLES30.glUniform1f(uPhase, frames * 0.17f + layer * 0.31f)
                     GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
                 }
+                ping = dst
                 GLES30.glFlush()
                 frames++
             }
+            // Force TBDR tile resolve of the final chained output before stopping the clock
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[ping])
+            GLES30.glReadPixels(size / 2, size / 2, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, readBuf)
             GLES30.glFinish()
             val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
             val avgMs = (elapsedMs / frames.coerceAtLeast(1)).coerceAtLeast(0.1)
 
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glDeleteFramebuffers(2, fbo, 0)
+            GLES30.glDeleteTextures(2, tex, 0)
             GLES30.glDeleteBuffers(1, vbo, 0)
             GLES30.glDeleteProgram(prog)
 
@@ -152,7 +192,7 @@ void main() {
                 avgMs <= 18.0 -> Triple(4, GpuProfiles.Preset.LOW_END_60, false) // 1x 60 FPS Low-End (Adreno 610-619 / SD665 / Mali-G57/G68)
                 else -> Triple(4, GpuProfiles.Preset.ULTRA_LITE, true)           // 1x Lite (Mali-G52 / weak GPU)
             }
-            val fastPost = avgMs > 6.5 || GpuProfiles.wantsFastPostFx(gpuName)
+            val fastPost = avgMs > 3.5 || GpuProfiles.wantsFastPostFx(gpuName) || (knownProfile?.fastPostFx == true)
             val useDrs = preset == GpuProfiles.Preset.LOW_END_60
             // Vulkan is faster on Adreno, Xclipse, and modern Mali with our tile/auxless/area opts;
             // keep OpenGL ES recommendation only on known weak Mali-G52 / Midgard chips if Vulkan is slower.

@@ -122,10 +122,20 @@ static int hd_lookup(uint32_t psm, uint32_t cbp, uint32_t cpsm) {
     }
     if (k == sHdN) {
         if (sHdN == HD_MAX) {
-            return -1;
+            int old = -1, j;
+            for (j = 0; j < HD_MAX; j++) {
+                if (sHd[j].state != 1 && (old < 0 || sHd[j].used < sHd[old].used)) {
+                    old = j;
+                }
+            }
+            if (old < 0) {
+                return -1;
+            }
+            k = old;
+        } else {
+            sHdN++;
+            memset(&sHd[k], 0, sizeof(sHd[k]));
         }
-        sHdN++;
-        memset(&sHd[k], 0, sizeof(sHd[k]));
     }
     if (sLock != NULL) {
         SDL_LockMutex(sLock);
@@ -177,6 +187,11 @@ static int find(uint64_t tex, uint64_t clut, uint32_t bits, int pal) {
     return -1;
 }
 
+static int find_image(uint64_t tex, uint64_t clut, uint32_t bits, int pal) {
+    int id = find(tex, clut, bits, pal);
+    return id >= 0 ? id : find(tex, clut, bits ^ 0x4000u, pal);
+}
+
 /* "1dd4c76113969303-56e3d4469d2ad392-00005e54.dds" */
 static void add(const char *dir, const char *name) {
     size_t n = strlen(name);
@@ -215,11 +230,20 @@ static void add(const char *dir, const char *name) {
     e.held = 0;
     memset(&e.img, 0, sizeof(e.img));
     e.path = malloc(strlen(dir) + n + 1);
+    if (e.path == NULL) {
+        return;
+    }
     strcpy(e.path, dir);
     strcat(e.path, name);
     if (sCount == sCap) {
-        sCap = sCap ? sCap * 2 : 4096;
-        sEntries = realloc(sEntries, sCap * sizeof(Entry));
+        uint32_t newCap = sCap ? sCap * 2 : 4096;
+        Entry *grown = realloc(sEntries, newCap * sizeof(Entry));
+        if (grown == NULL) {
+            free(e.path);
+            return;
+        }
+        sEntries = grown;
+        sCap = newCap;
     }
     sEntries[sCount++] = e;
 }
@@ -230,6 +254,9 @@ static SDL_EnumerationResult SDLCALL walk(void *userdata, const char *dir, const
     SDL_PathInfo info;
 
     (void)userdata;
+    if (path == NULL) {
+        return SDL_ENUM_CONTINUE;
+    }
     snprintf(path, n, "%s%s", dir, name);
     if (SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
         strcat(path, "/");
@@ -384,6 +411,9 @@ void TexPack_Init(void) {
 #endif
     n = strlen(root);
     dir = malloc(n + 2);
+    if (dir == NULL) {
+        return;
+    }
 
     if (root[0] == '\0' || !SDL_GetPathInfo(root, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
         fprintf(stderr, "bt3: texture pack: no folder %s\n", root);
@@ -477,7 +507,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
     while ((1u << hl) < th) { hl++; }
     bits = psm | wl << 6 | hl << 10 | (tcc & 1) << 14;
     if (!pal) {
-        return find(tex, 0, bits, 0);
+        return find_image(tex, 0, bits, 0);
     }
     if (cpsm != 0) {
         return -1; /* 16-bit palettes are expanded with TEXA there: not seen in this game */
@@ -497,9 +527,9 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                 *maxAlpha = clut[i] >> 24;
             }
         }
-        id = find(tex, XXH3_64bits(&clut[lo], (hi - lo + 1) * 4), bits, 1);
+        id = find_image(tex, XXH3_64bits(&clut[lo], (hi - lo + 1) * 4), bits, 1);
         if (id < 0) {
-            id = find(tex, XXH3_64bits(clut, count * 4), bits, 1);
+            id = find_image(tex, XXH3_64bits(clut, count * 4), bits, 1);
         }
         if (getenv("BT3_TEX_LOG") != NULL) { /* which textures a pack has and which it has not, by the name it would need */
             fprintf(stderr, "texpack: %s %ux%u %u-bit %llx-%llx-%08x%s%s\n", id >= 0 ? "found  " : "missing", tw, th, psm == 0x13 ? 8u : 4u,
@@ -537,6 +567,10 @@ static int load_png(const char *path, TexPackImage *img) {
         }
     }
     f = SDL_malloc(total);
+    if (f == NULL) {
+        SDL_DestroySurface(rgba);
+        return 0;
+    }
     for (y = 0; y < h; y++) {
         memcpy(f + y * w * 4, (const uint8_t *)rgba->pixels + y * (uint32_t)rgba->pitch, w * 4);
     }
@@ -658,7 +692,7 @@ void TexPack_Free(TexPackImage *img) {
 
 /* A file read for this GPU, on the reader's thread: on Android its ASTC copy if gs_astc.cpp made one (and one asked
    for if not), and on a GPU without DXT the DXT unpacked to plain pixels here, not in the frame (gs_draw.c). */
-extern int gGsNoBcTextures, gGsAstcTextures;
+extern int gGsNoBcTextures, gGsAstcTextures, gGsAstcOn;
 #ifdef __ANDROID__
 extern int GsAstc_Load(const char *src, TexPackImage *img);
 extern void GsAstc_Queue(const char *src);
@@ -666,7 +700,7 @@ extern void GsAstc_Queue(const char *src);
 static int load_for_gpu(const char *path, TexPackImage *img) {
 #ifdef __ANDROID__
     const uint32_t maxSide = 2048; /* (levels above it left out: memory) */
-    if (GsAstc_Load(path, img)) {
+    if (gGsAstcOn && gGsAstcTextures && GsAstc_Load(path, img)) {
         return 1;
     }
 #else
@@ -676,7 +710,7 @@ static int load_for_gpu(const char *path, TexPackImage *img) {
         return 0;
     }
 #ifdef __ANDROID__
-    if (gGsAstcTextures && (img->format == 0 || gGsNoBcTextures)) {
+    if (gGsAstcOn && gGsAstcTextures && (img->format == 0 || gGsNoBcTextures)) {
         GsAstc_Queue(path); /* an ASTC copy for the next time, made in the background */
     }
 #endif
@@ -718,7 +752,7 @@ static int SDLCALL reader(void *unused) {
         TexPackImage img;
         int ok;
         SDL_LockMutex(sLock);
-        while (sHead == sTail) {
+        while (sHead == sTail || sHeldBytes > sBudget) {
             SDL_WaitCondition(sWake, sLock);
         }
         id = sQueue[sTail++ & (QUEUE - 1)];
@@ -734,7 +768,10 @@ static int SDLCALL reader(void *unused) {
 /* Over the budget: the files asked for longest ago leave memory, down to three quarters of it (not `keep`, the one
    just asked for). Only this thread frees them; the reader only adds. Called with sLock held. */
 static void trim(uint32_t keep) {
-    while (sHeldBytes > sBudget / 4 * 3 && sHeldCount > 1) {
+    if (sHeldBytes <= sBudget) {
+        return;
+    }
+    while (sHeldBytes > sBudget / 4 * 3 && sHeldCount > 0) {
         uint32_t i, old = sHeldCount;
         for (i = 0; i < sHeldCount; i++) {
             if (sHeld[i] != keep && (old == sHeldCount || ent(sHeld[i])->used < ent(sHeld[old])->used)) {
@@ -753,6 +790,9 @@ static void trim(uint32_t keep) {
             sHeld[old] = sHeld[--sHeldCount];
         }
     }
+    if (sHeldBytes <= sBudget && sWake != NULL) {
+        SDL_SignalCondition(sWake);
+    }
 }
 
 int TexPack_Get(int id, TexPackImage *img) {
@@ -767,6 +807,9 @@ int TexPack_Get(int id, TexPackImage *img) {
         sSync = getenv("BT3_PACK_SYNC") != NULL && atoi(getenv("BT3_PACK_SYNC")) != 0;
         sBudget = mb != NULL && atoi(mb) > 0 ? (size_t)atoi(mb) << 20 : TEXPACK_BUDGET;
         sHeld = malloc((sCount + HD_MAX) * sizeof(uint32_t));
+        if (sHeld == NULL) {
+            return -1;
+        }
         sLock = SDL_CreateMutex();
         sWake = SDL_CreateCondition();
         if (!sSync && sLock != NULL && sWake != NULL) {
@@ -778,6 +821,7 @@ int TexPack_Get(int id, TexPackImage *img) {
     }
     e = ent((uint32_t)id);
     SDL_LockMutex(sLock);
+    trim((uint32_t)id);
     e->used = ++sTick;
     if (e->state == 0 && sSync) {
         TexPackImage read;

@@ -546,16 +546,26 @@ static void Port_LoadGameData(void) {
             }
         }
     } else {
+        extern uint8_t *Port_ChdReadFile(const char *iso_rel, size_t *size_out);
 #ifdef DRAGONRAGE_BTBR
     snprintf(path, sizeof(path), "%s/disc/SLBR_220.78", root);
     elf = read_file(path, &elfSize);
     if (elf == NULL) {
+        elf = Port_ChdReadFile("SLBR_220.78", &elfSize);
+    }
+    if (elf == NULL) {
         snprintf(path, sizeof(path), "%s/disc/SLUS_216.78", root);
         elf = read_file(path, &elfSize);
+    }
+    if (elf == NULL) {
+        elf = Port_ChdReadFile("SLUS_216.78", &elfSize);
     }
 #else
     snprintf(path, sizeof(path), "%s/disc/SLUS_216.78", root);
     elf = read_file(path, &elfSize);
+    if (elf == NULL) {
+        elf = Port_ChdReadFile("SLUS_216.78", &elfSize);
+    }
 #endif
     if (elf == NULL || elfSize < 0x34 || memcmp(elf, "\177ELF", 4) != 0) {
         data_fail("the game's program was not found", path);
@@ -581,12 +591,21 @@ static void Port_LoadGameData(void) {
     snprintf(path, sizeof(path), "%s/disc/BOOT/DBSP.BIN", root);
     src[1] = read_file(path, &srcSize[1]);
     if (src[1] == NULL) {
+        src[1] = Port_ChdReadFile("BOOT/DBSP.BIN", &srcSize[1]);
+    }
+    if (src[1] == NULL) {
         snprintf(path, sizeof(path), "%s/disc/BIN/DBZP.BIN", root);
         src[1] = read_file(path, &srcSize[1]);
+    }
+    if (src[1] == NULL) {
+        src[1] = Port_ChdReadFile("BIN/DBZP.BIN", &srcSize[1]);
     }
 #else
     snprintf(path, sizeof(path), "%s/disc/BIN/DBZP.BIN", root);
     src[1] = read_file(path, &srcSize[1]);
+    if (src[1] == NULL) {
+        src[1] = Port_ChdReadFile("BIN/DBZP.BIN", &srcSize[1]);
+    }
 #endif
     if (src[1] == NULL) {
         data_fail("the game's menu program was not found", path);

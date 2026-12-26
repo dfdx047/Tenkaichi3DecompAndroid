@@ -494,10 +494,26 @@ int Port_StageFits(const char *rel, long size) {
         Remaster_SetStageId(100);
         return size <= Port_StageBufSize(); /* an added stage */
     }
+    if (strncmp(rel, "pzs4us1/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1) {
+        /* BT4 stage models in PZS4US1.AFS: 1522..1556 (single) and 1561..1595 (split), plus extended BT4 stages */
+        if (index >= 1522 && index <= 1556) {
+            Remaster_SetStageId(index - 1522);
+            return size <= Port_StageBufSize();
+        }
+        if (index >= 1561 && index <= 1595) {
+            Remaster_SetStageId(index - 1561);
+            return size <= Port_StageBufSize();
+        }
+        if (index >= 1522 && index <= 1650) {
+            Remaster_SetStageId(100);
+            return size <= Port_StageBufSize();
+        }
+        return 1;
+    }
     if (strncmp(rel, "pzs3us1/", 8) != 0 || sscanf(rel + 8, "%d", &index) != 1) {
         return 1;
     }
-    /* the disc's stage models: 368..402 for one screen, 407..441 split (a file in mods/ may stand in for one) */
+    /* fallback for BT3-named stage overrides: 368..402 single, 407..441 split */
     if ((index >= 368 && index <= 402) || (index >= 407 && index <= 441)) {
         Remaster_SetStageId(index <= 402 ? (index - 368) : (index - 407));
         return size <= Port_StageBufSize();

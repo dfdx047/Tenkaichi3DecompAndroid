@@ -22,6 +22,12 @@ static int   sCurrentStageId = -1;
 void Remaster_SetStageId(int stageId) {
     sCurrentStageId = stageId;
 }
+int Remaster_GetStageId(void) {
+    return sCurrentStageId;
+}
+int Remaster_IsActive(void) {
+    return gDrRemaster.preset > DR_REMASTER_CLASSIC;
+}
 static float sBurstX = 256.0f;
 static float sBurstY = 224.0f;
 static float sBurstDecay = 0.0f;

@@ -749,6 +749,8 @@ extern void PortThunder_Play(int which, float volume, float pan);
 extern void PortThunder_Hold(int held);
 extern void PortThunder_Stop(void);
 extern int Remaster_MaxPowerStormEnabled(void);
+extern int Remaster_IsActive(void);
+extern int gPortResim;
 
 #include "port_storm.h"
 #define STORM (*PortStorm_State())
@@ -812,6 +814,9 @@ static void PortStorm_Draw(void) {
     f32 f;
     u64 now;
 
+    if (gPortResim != 0) {
+        return;
+    }
     STORM.on = Remaster_MaxPowerStormEnabled();
     if (!STORM.on || TagTeam_Active() || TagNet_Enabled()) {
         if (STORM.level > 0.0f || STORM.flash >= 0 || STORM.thunderIn >= 0) {
@@ -888,12 +893,14 @@ static void PortStorm_Draw(void) {
     if (STORM.level <= 0.0f) {
         return;
     }
-    /* the sky clouds over: the whole picture a little darker and bluer (the stage's own tints do the same) */
-    c.x = 34.0f;
-    c.y = 40.0f;
-    c.z = 58.0f;
-    c.w = 80.0f * STORM.level;
-    GfxPost_DrawTintRect(0x44, &c);
+    /* When Remaster is active, grade.frag already dims the sky cleanly (skyDim); avoid stacking a second full-screen darken rect on top. */
+    if (!Remaster_IsActive()) {
+        c.x = 34.0f;
+        c.y = 40.0f;
+        c.z = 58.0f;
+        c.w = 80.0f * STORM.level;
+        GfxPost_DrawTintRect(0x44, &c);
+    }
     if (STORM.flash < 0) {
         return;
     }

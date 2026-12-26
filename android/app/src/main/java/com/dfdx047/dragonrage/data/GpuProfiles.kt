@@ -37,6 +37,7 @@ object GpuProfiles {
     // Checked in order (the first that matches).
     private val rules = listOf(
         // Qualcomm Adreno
+        Rule("adreno.*x1", 0, 0, 4),
         Rule("adreno", 300, 499, 0), Rule("adreno", 500, 512, 0), Rule("adreno", 530, 530, 1), Rule("adreno", 540, 540, 2),
         Rule("adreno", 600, 612, 0), Rule("adreno", 613, 620, 1), Rule("adreno", 630, 630, 2), Rule("adreno", 640, 644, 2),
         Rule("adreno", 650, 669, 3), Rule("adreno", 680, 699, 3), Rule("adreno", 702, 712, 1), Rule("adreno", 720, 729, 2),
@@ -71,7 +72,8 @@ object GpuProfiles {
     /** The tier of a GPU by its name; -1 when it is not known. */
     fun tierOf(gpu: String): Int {
         val n = gpu.lowercase().replace("(tm)", "").replace(Regex("\\s+"), " ").trim()
-        val number = Regex("""(\d{3})""").find(n)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val number = Regex("""\b(\d{2,4})\b""").find(n)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("""(\d{3})""").find(n)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         for (r in rules) {
             if (!Regex(r.family).containsMatchIn(n)) continue
             if (r.from == 0 && r.to == 0 || number in r.from..r.to) {
@@ -197,7 +199,7 @@ object GpuProfiles {
             ?: ((map[EngineSettings.SCALE] ?: EngineSettings.SCALE_DEFAULT) * 4)
         val curInterp = map[EngineSettings.INTERP] ?: 0
         val curZeroFg = map[EngineSettings.ZERO_FG] ?: 0
-        val curFragDepth = map[EngineSettings.FRAG_DEPTH] ?: 1
+        val curFragDepth = map[EngineSettings.FRAG_DEPTH] ?: 0
         val curFxOff = map[EngineSettings.FX_OFF] ?: 0
         val curGlow = map[EngineSettings.GLOW] ?: EngineSettings.GLOW_DEFAULT
         val curFilter = map[EngineSettings.FILTER] ?: 0
@@ -248,57 +250,54 @@ object GpuProfiles {
 
     /** Writes the profile's settings; the tier is kept so automatic first-run profiling runs once. */
     fun apply(p: Profile, s: EngineSettings) {
-        s.set(EngineSettings.SCALE4, p.scale4)
-        s.set(EngineSettings.SCALE, (p.scale4 + 2) / 4)
-        s.set(EngineSettings.INTERP, p.interp)
-        s.set(EngineSettings.ZERO_FG, p.zeroFg)
-        s.set(EngineSettings.FRAG_DEPTH, p.fragDepth)
-        s.set(EngineSettings.FX_OFF, p.fxOffAdd)
-        s.set(EngineSettings.FILTER, p.filter)
-        s.set(EngineSettings.FAST_POSTFX, if (p.fastPostFx) 1 else 0)
-        s.set(EngineSettings.DRS, if (p.drs) 1 else 0)
-        s.set(EngineSettings.DYNAMIC_START, 0)
-        s.set(EngineSettings.SPU_FAST, if (p.tier <= 1) 1 else 0)
-        // (ADPF is left as the player set it, on when never set: a preset turned it back on for players who had
-        // switched it off because the phone got hot, 1.1.0)
-        if (p.lite) {
-            s.set(EngineSettings.LITE, 1)
-            s.set(EngineSettings.GLOW, 0)
-            s.set(EngineSettings.GLARE, 0)
-            s.set(EngineSettings.TAG_LITE, 1)
-        } else {
-            s.set(EngineSettings.LITE, 0)
-            s.set(EngineSettings.GLOW, if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT)
-            s.set(EngineSettings.GLARE, if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT)
-            s.set(EngineSettings.TAG_LITE, if (p.tier <= 1) 1 else 0)
-        }
-        s.set(EngineSettings.GPU_TIER, p.tier)
-        s.set(EngineSettings.GPU_PRESET, Preset.AUTO.ordinal)
+        val batch = linkedMapOf(
+            EngineSettings.SCALE4 to p.scale4,
+            EngineSettings.SCALE to (p.scale4 + 2) / 4,
+            EngineSettings.INTERP to p.interp,
+            EngineSettings.ZERO_FG to p.zeroFg,
+            EngineSettings.FRAG_DEPTH to p.fragDepth,
+            EngineSettings.FX_OFF to p.fxOffAdd,
+            EngineSettings.FILTER to p.filter,
+            EngineSettings.FAST_POSTFX to if (p.fastPostFx) 1 else 0,
+            EngineSettings.DRS to if (p.drs) 1 else 0,
+            EngineSettings.DYNAMIC_START to 0,
+            EngineSettings.SPU_FAST to if (p.tier <= 1) 1 else 0,
+            EngineSettings.LITE to if (p.lite) 1 else 0,
+            EngineSettings.GLOW to if (p.lite) 0 else if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT,
+            EngineSettings.GLARE to if (p.lite) 0 else if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT,
+            EngineSettings.TAG_LITE to if (p.lite || p.tier <= 1) 1 else 0,
+            EngineSettings.GPU_TIER to p.tier,
+            EngineSettings.GPU_PRESET to Preset.AUTO.ordinal,
+        )
+        s.setAll(batch)
     }
 
     /** One-tap preset for non-technical players (both launcher and in-game side menu). */
     fun applyPreset(preset: Preset, gpu: String, s: EngineSettings) {
         if (preset == Preset.AUTO) {
-            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0)
+            val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, zeroFg = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0, fastPostFx = true)
             apply(p, s)
             return
         }
         val spec = specFor(preset, gpu)
-        s.set(EngineSettings.SCALE4, spec.scale4)
-        s.set(EngineSettings.SCALE, (spec.scale4 + 2) / 4)
-        if (!keepsInterp(preset)) s.set(EngineSettings.INTERP, spec.interp)
-        s.set(EngineSettings.ZERO_FG, spec.zeroFg)
-        s.set(EngineSettings.FRAG_DEPTH, spec.fragDepth)
-        s.set(EngineSettings.FX_OFF, spec.fxOff)
-        s.set(EngineSettings.GLOW, spec.glow)
-        s.set(EngineSettings.GLARE, spec.glare)
-        s.set(EngineSettings.FILTER, spec.filter)
-        s.set(EngineSettings.LITE, spec.lite)
-        s.set(EngineSettings.TAG_LITE, spec.tagLite)
-        s.set(EngineSettings.FAST_POSTFX, spec.fastPostFx)
-        s.set(EngineSettings.DRS, spec.drs)
-        s.set(EngineSettings.DYNAMIC_START, 0)
-        s.set(EngineSettings.SPU_FAST, spec.spuFast)
-        s.set(EngineSettings.GPU_PRESET, preset.ordinal)
+        val batch = linkedMapOf(
+            EngineSettings.SCALE4 to spec.scale4,
+            EngineSettings.SCALE to (spec.scale4 + 2) / 4,
+            EngineSettings.ZERO_FG to spec.zeroFg,
+            EngineSettings.FRAG_DEPTH to spec.fragDepth,
+            EngineSettings.FX_OFF to spec.fxOff,
+            EngineSettings.GLOW to spec.glow,
+            EngineSettings.GLARE to spec.glare,
+            EngineSettings.FILTER to spec.filter,
+            EngineSettings.LITE to spec.lite,
+            EngineSettings.TAG_LITE to spec.tagLite,
+            EngineSettings.FAST_POSTFX to spec.fastPostFx,
+            EngineSettings.DRS to spec.drs,
+            EngineSettings.DYNAMIC_START to 0,
+            EngineSettings.SPU_FAST to spec.spuFast,
+            EngineSettings.GPU_PRESET to preset.ordinal,
+        )
+        if (!keepsInterp(preset)) batch[EngineSettings.INTERP] = spec.interp
+        s.setAll(batch)
     }
 }

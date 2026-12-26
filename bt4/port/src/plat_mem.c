@@ -527,8 +527,14 @@ static void Port_LoadGameData(void) {
     if (listSize < 16 + (size_t)count * 16) {
         data_fail("damaged file", path);
     }
-    snprintf(path, sizeof(path), "%s/disc/SLUS_219.78", root);
-    elf = read_file(path, &elfSize);
+    {
+        extern uint8_t *Port_ChdReadFile(const char *iso_rel, size_t *size_out);
+        snprintf(path, sizeof(path), "%s/disc/SLUS_219.78", root);
+        elf = read_file(path, &elfSize);
+        if (elf == NULL) {
+            elf = Port_ChdReadFile("SLUS_219.78", &elfSize);
+        }
+    }
     if (elf == NULL || elfSize < 0x34 || memcmp(elf, "\177ELF", 4) != 0) {
         data_fail("the game's program was not found", path);
     }
@@ -549,8 +555,14 @@ static void Port_LoadGameData(void) {
         }
         free(elf);
     }
-    snprintf(path, sizeof(path), "%s/disc/BIN/DBZP.BIN", root);
-    src[1] = read_file(path, &srcSize[1]);
+    {
+        extern uint8_t *Port_ChdReadFile(const char *iso_rel, size_t *size_out);
+        snprintf(path, sizeof(path), "%s/disc/BIN/DBZP.BIN", root);
+        src[1] = read_file(path, &srcSize[1]);
+        if (src[1] == NULL) {
+            src[1] = Port_ChdReadFile("BIN/DBZP.BIN", &srcSize[1]);
+        }
+    }
     if (src[1] == NULL) {
         data_fail("the game's menu program was not found", path);
     }
@@ -644,9 +656,9 @@ unsigned Port_GameBigAlloc(int size) {
 
 unsigned Port_GameBigCapacity(unsigned addr) {
 #if PORT_LOW_REGION
-    if (sLowArena != NULL && addr >= Port_Addr(sLowArena) + 16 && addr < Port_Addr(sLowNext)) {
-        const uint64_t *header = (const uint64_t *)Port_Ptr(addr) - 2;
-        return (unsigned)(header[0] - 16);
+    if (sLowArena != NULL && addr >= Port_Addr(sLowArena) + 64 && addr < Port_Addr(sLowNext)) {
+        const uint64_t *header = (const uint64_t *)Port_Ptr(addr) - 8;
+        return header[0] > 64 ? (unsigned)(header[0] - 64) : 0;
     }
 #else
     (void)addr;
@@ -761,7 +773,7 @@ int Port_DmaReadable(uint32_t addr, uint32_t bytes) {
 #else
     if (addr >= 0x70000000u && end <= 0x70004000u) return 1;
 #if PORT_LOW_REGION
-    if (addr >= STACK_BASE && end <= STACK_BASE + STACK_SIZE) return 1;
+    if (addr >= STACK_AT && end <= STACK_AT + STACK_SIZE) return 1;
 #endif
     const uintptr_t pageSize = (uintptr_t)getpagesize();
     const uintptr_t start = (uintptr_t)Port_Ptr(addr);

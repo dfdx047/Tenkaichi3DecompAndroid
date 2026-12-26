@@ -139,7 +139,11 @@ BTBR_API int Btbr_DecodePtinfo(int ptid, const uint8_t first4[4], const char *be
     *outToc = NULL;
     *outCount = 0;
 
-    fp = fopen(beta5Path, "rb");
+    {
+        extern FILE *Port_OpenSpan(const char *path, long *size);
+        long b5sz = 0;
+        fp = Port_OpenSpan(beta5Path, &b5sz);
+    }
     if (fp == NULL) {
         return 0;
     }

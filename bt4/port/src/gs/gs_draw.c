@@ -99,11 +99,11 @@ void Gs_HoldFrame(void) {
     if (sBackend == NULL || now - last < 33000000ull) {
         return;
     }
-    last = now;
-    if (Gs_RenderThreaded() && !Gs_OnRenderThread() && GsGpu_BackendIsGl()) {
-        return; /* (OpenGL on the render thread: its context is that thread's) */
+    /* Never call sBackend->frameEnd() from the game thread when the render thread owns sDev / ImGui / GL context. */
+    if (Gs_RenderThreaded() && !Gs_OnRenderThread()) {
+        return;
     }
-    Gs_RenderIdle(); /* (from the game's thread: the list and the back end are the render thread's while it runs one) */
+    last = now;
     for (int i = 0; i < gsTargetCount; ++i) targetDraws[i] = gsTargets[i].draws;
     if (audit) {
         target = gGsMainFbp >= 0 ? GsDraw_TargetGet((uint32_t)gGsMainFbp, 0) : -1;
@@ -1546,22 +1546,59 @@ static void texture_cache_reindex(void) {
    Retire only textures absent from four completed frame lists. A single active
    scene may exceed the budget: never destroy a texture referenced by that scene.
    A small eviction band avoids repeatedly throwing out the entire warm cache. */
+/* Respect TEX_BYTES_CAP (384-768 MB scaled by RAM & dr_lite), 120-frame retention (900 for remasterUp),
+   and LRU eviction via tex_lru_pick() so warm fight/HD textures are never prematurely purged after 4 frames. */
 static void texture_cache_trim(void) {
-    uint64_t budget=192ull<<20,target;
-    unsigned i,n=0,retired=0;
-    const char *setting=getenv("BT3_TEXTURE_CACHE_MB");
-    if(setting) {int mb=atoi(setting);if(mb>=32&&mb<=2048)budget=(uint64_t)mb<<20;}
-    if(sTextureBytes<=budget)return;
-    target=budget-budget/8;
-    for(i=0;i<(unsigned)gsTexCount;++i) {
-        Tex *t=&sTex[i];
-        if(sTextureBytes>target && gGsFrame-t->last>4) {
-            sTextureBytes-=t->bytes;sBackend->texDestroy(t->tex);++retired;
-        } else sTex[n++]=*t;
+    uint64_t budget = TEX_BYTES_CAP;
+    int capCount = TEX_CAP;
+    const char *setting = getenv("BT3_TEXTURE_CACHE_MB");
+    if (setting) {
+        int mb = atoi(setting);
+        if (mb >= 32 && mb <= 2048) budget = (uint64_t)mb << 20;
     }
-    if(retired) {gsTexCount=n;texture_cache_reindex();}
-    if(getenv("BT3_MEMORY_LOG"))fprintf(stderr,"texture working set: frame=%u MiB=%llu entries=%d retired=%u\n",
-        gGsFrame,(unsigned long long)(sTextureBytes>>20),gsTexCount,retired);
+    if (sTextureBytes <= budget && gsTexCount < capCount) return;
+    {
+        static uint8_t drop[MAX_TEX];
+        int i, n = 0, retired = 0;
+        uint64_t leftBytes = sTextureBytes;
+        int leftCount = gsTexCount;
+        memset(drop, 0, (size_t)gsTexCount);
+        /* First pass: expire textures unused for > 120 frames (900 frames for remasterUp) */
+        for (i = 0; i < gsTexCount; ++i) {
+            unsigned ttl = sTex[i].remasterUp ? 900u : 120u;
+            if (gGsFrame - sTex[i].last > ttl) {
+                drop[i] = 1;
+                leftBytes -= sTex[i].bytes;
+                leftCount--;
+            }
+        }
+        /* Second pass: if still over cap, use LRU picker to bring down to 7/8 cap (never evicting current frame) */
+        if (leftBytes > budget || leftCount >= capCount) {
+            static uint8_t lruDrop[MAX_TEX];
+            tex_lru_pick(sTex, gsTexCount, gGsFrame, sTextureBytes, budget, capCount, lruDrop);
+            for (i = 0; i < gsTexCount; ++i) {
+                if (lruDrop[i]) drop[i] = 1;
+            }
+        }
+        for (i = 0; i < gsTexCount; ++i) {
+            if (drop[i] && sTex[i].last != gGsFrame) {
+                if (sTex[i].remasterUp && sRemUpLiveBytes >= sTex[i].bytes) sRemUpLiveBytes -= sTex[i].bytes;
+                sTextureBytes -= sTex[i].bytes;
+                sBackend->texDestroy(sTex[i].tex);
+                ++retired;
+            } else {
+                sTex[n++] = sTex[i];
+            }
+        }
+        if (retired) {
+            gsTexCount = n;
+            texture_cache_reindex();
+        }
+        if (getenv("BT3_MEMORY_LOG")) {
+            fprintf(stderr, "texture working set: frame=%u MiB=%llu/%llu entries=%d retired=%d\n",
+                    gGsFrame, (unsigned long long)(sTextureBytes >> 20), (unsigned long long)(budget >> 20), gsTexCount, retired);
+        }
+    }
 }
 
 /* Retire only older HD art when its cache exceeds 192 MiB. Keep this frame's draw references alive. */
@@ -1632,7 +1669,7 @@ static GsTex pack_texture(const TexPackImage *pack) {
         }
         memcpy(copies[level], pack->data[level], pack->bytes[level]);
     }
-    tex = sBackend->texCreate(pack->w, pack->h, pack->format & 3, pack->levels);
+    tex = sBackend->texCreate(pack->w, pack->h, pack->format, pack->levels);
     if (tex == 0) {
         for (level = 0; level < pack->levels; level++) free(copies[level]);
         return 0;
@@ -1676,7 +1713,7 @@ static void pack_arrived(Tex *c) {
         sBackend->texDestroy(old[oldTail++ & 255].tex);
     }
     got = TexPack_Get(c->pack, &pack);
-    if (got < 0 || !sTexPackOn) {
+    if (got < 0 || (!sTexPackOn && !TexPack_IsHd(c->pack))) {
         c->pack = -1;
         return;
     }
@@ -2051,7 +2088,8 @@ static GsTex texture_get(int ctx, int menuHd) {
     tex_t0 = gpu_now();
     selectedFont = MenuText_WantsTexture((int)tw, (int)th, bits <= 8, (int)tbp, (int)cbp);
     /* a texture pack's replacement for this texture, if there is one (gs_texpack.c) */
-    if (sTexPackOn && TexPack_Count() != 0) {
+    TexPack_SetStatic(sTexPackOn);
+    if ((sTexPackOn && TexPack_Count() != 0) || bits == 8) {
         int id = TexPack_Lookup(tbp, tbw, psm, tw, th, (uint32_t)((t0 >> 34) & 1), cbp, cpsm, &packMaxAlpha);
         int got = id >= 0 ? TexPack_Get(id, &pack) : -1;
         if (got > 0 && sBackend->texSlotsLeft() >= pack.levels && pack_budget_take(&pack)) {
@@ -2321,6 +2359,9 @@ static GsTex clut_texture(uint32_t cbp) {
         sCluts[old].hash = 0;
     }
     upload = malloc(sizeof(px));
+    if (upload == NULL) {
+        return 0;
+    }
     tex = upload != NULL ? sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1) : 0;
     if (tex == 0) {
         free(upload);
@@ -2366,7 +2407,11 @@ static uint32_t blend_key(uint64_t alpha, int abe) {
    test): the fragment shader without `discard`, which lets tile-based GPUs (Mali, Adreno) drop hidden pixels before
    shading them. (26 and 28 are the back end's: gs_gpu.c.)
    flags: 1 the flat-shadow stencil mask, 2 never discards. */
+#ifdef __ANDROID__
+int gGsFragDepth = 0; /* 0: Early-Z / HSR enabled on Android mobile TBDR GPUs by default (setting "frag_depth") */
+#else
 int gGsFragDepth = 1; /* 0: no draw writes depth from the fragment shader (Android, weak GPUs: setting "frag_depth") */
+#endif
 int gGsFastPostFx = 0; /* Passada 2: 0.5x half-res glow/blur work buffers & fast bilinear (no 16-tap block filter) */
 int gGsDrs = 0;        /* Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x) */
 uint32_t gGsMergedDraws = 0;
@@ -2387,11 +2432,13 @@ void GsGpu_DrsFlush(void) {
     }
 }
 
-void GsGpu_DrsTick(double frameMs) {
+void GsGpu_DrsTick(double workMs) {
     extern int gPortInMenus;
     extern int gsInterp;
+    extern int gsZeroFg;
     extern int Ui_Pauses(void);
-    static double avgMs = 16.0;
+    extern int Port_PaceBehindUs(void);
+    static double avgWorkMs = 8.0;
     static int highCnt = 0, lowCnt = 0, cooldown = 0;
     if (!gGsDrs || sDrsBaseScale4 < 4) {
         highCnt = lowCnt = 0;
@@ -2406,28 +2453,29 @@ void GsGpu_DrsTick(double frameMs) {
         return;
     }
     sDrsWasInFight = 1;
-    if (frameMs <= 0.5 || frameMs > 250.0) {
+    if (workMs < 0.0 || workMs > 250.0) {
         highCnt = lowCnt = 0;
         return;
     }
-    avgMs = avgMs * 0.90 + frameMs * 0.10;
+    avgWorkMs = avgWorkMs * 0.90 + workMs * 0.10;
     if (cooldown > 0) { cooldown--; return; }
     {
         int thermal = GsAdpf_ThermalLevel();
-        double budget = gsInterp >= 1 ? 16.2 : 32.5;
-        double downThresh = thermal >= 2 ? budget * 0.90 : thermal == 1 ? budget * 1.02 : budget * 1.08;
-        double upThresh = thermal >= 1 ? budget * 0.72 : budget * 0.78;
+        int behindUs = Port_PaceBehindUs();
+        double workBudget = (gsInterp >= 1 || gsZeroFg >= 2) ? 13.0 : 24.0;
+        double downThresh = thermal >= 2 ? workBudget * 0.85 : thermal == 1 ? workBudget * 0.95 : workBudget * 1.05;
+        double upThresh = thermal >= 1 ? workBudget * 0.65 : workBudget * 0.72;
         int downFrames = thermal >= 2 ? 12 : 24;
         int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
         if (minS4 < 3) minS4 = 3;
-        if (avgMs > downThresh && gsScale4 > minS4) {
+        if ((avgWorkMs > downThresh || behindUs > 6000) && gsScale4 > minS4) {
             lowCnt = 0;
             if (++highCnt >= downFrames) {
                 gsPendingScale4 = gsScale4 - 1;
                 highCnt = 0;
                 cooldown = 60;
             }
-        } else if (thermal < 2 && avgMs < upThresh && gsScale4 < sDrsBaseScale4) {
+        } else if (thermal < 2 && avgWorkMs < upThresh && behindUs < 1500 && gsScale4 < sDrsBaseScale4) {
             highCnt = 0;
             if (++lowCnt >= 96) {
                 gsPendingScale4 = gsScale4 + 1;
@@ -3122,7 +3170,9 @@ void GsGpu_PagesMoved(uint32_t delta) {
     int i;
     (void)delta;
     for (i = 0; i < gsTargetCount; i++) {
-        gsTargets[i].cleared = gsTargets[i].stale = gsTargets[i].draws = 0;
+        gsTargets[i].cleared = 0;
+        gsTargets[i].stale = 1;
+        gsTargets[i].draws = 0;
         gsTargets[i].gen = 0;
     }
     gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
@@ -3922,7 +3972,7 @@ void Port_TagHudTrace(int actor,int front,int kind,const float *basis,const floa
 /* Both SDL GPU backends replay native grade passes in vk_frame_end.
    OpenGL and the retired legacy backend do not implement this pass. */
 static int grade_supported(void) {
-    if(sBackend==&sVulkanBackend)return 1;
+    if(sBackend==&sVulkanBackend || sBackend==&sGlBackend)return 1;
 #ifdef _WIN32
     if(sBackend==&sDirect3D12Backend)return 1;
 #endif
@@ -3939,6 +3989,12 @@ static void grade_add(void) {
     if ((lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0 && gDrRemaster.preset <= DR_REMASTER_CLASSIC) ||
         !grade_supported() || sGradeFrame == gGsFrame || gsDrawCount >= MAX_DRAWS || gGsMainFbp < 0) {
         return;
+    }
+    if (gDrRemaster.preset > DR_REMASTER_CLASSIC) {
+        float sr = sWindSkyCount > 0 ? sWindSkyR / (float)sWindSkyCount : 0.5f;
+        float sg = sWindSkyCount > 0 ? sWindSkyG / (float)sWindSkyCount : 0.5f;
+        float sb = sWindSkyCount > 0 ? sWindSkyB / (float)sWindSkyCount : 0.5f;
+        Remaster_DetectEnvFlags(Remaster_GetStageId(), sr, sg, sb);
     }
     /* Energy-only needs no copy, mip chain or fullscreen pass without lights (unless Remaster active). */
     if (gDrRemaster.preset <= DR_REMASTER_CLASSIC && lk->vivid <= 0 && lk->ambient <= 0 &&
@@ -4442,6 +4498,8 @@ void GsGpu_SetSettings(const PortVideo *v) {
             sUserScale4 = q;
             q = sScreenAside || q >= sScreenFloor4 ? q : sScreenFloor4;
         }
+        sDrsBaseScale4 = q;
+        sDrsLastSaved = 0;
         gsPendingScale4 = q; /* applied between two frames */
     }
     if (v->aspectMilli != now.aspectMilli) {
@@ -4605,6 +4663,19 @@ int GsGpu_Init(void) {
     }
     gsScale4 = gsScale4 < 2 ? 2 : gsScale4 > 32 ? 32 : gsScale4;
     gsPendingScale4 = 0;
+    gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
+    gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
+    sDrsBaseScale4 = gsScale4;
+    if (gGsDrs && sDrsBaseScale4 >= 4) {
+        int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
+        int savedStart = Port_Setting("dynamic_start", 0);
+        if (minS4 < 3) minS4 = 3;
+        if (savedStart >= minS4 && savedStart <= sDrsBaseScale4) {
+            gsScale4 = savedStart;
+            sDrsLastSaved = savedStart;
+            fprintf(stderr, "bt3: drs: starting from remembered dynamic_start=%d (base %d)\n", savedStart, sDrsBaseScale4);
+        }
+    }
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);
     gsVuIdx = malloc(MAX_VU_IDX * sizeof(uint32_t));
@@ -4701,20 +4772,11 @@ renderer_ready:
     MenuText_SetBattleFontId(Port_Setting("battle_font_id", 0));
     MenuText_SetSharedFontId(Port_Setting("text_font_id", 0));
     gGsAstcOn = getenv("BT3_ASTC") != NULL ? atoi(getenv("BT3_ASTC")) != 0 : Port_Setting("astc", 0) != 0;
+#ifdef __ANDROID__
+    gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 0) != 0;
+#else
     gGsFragDepth = getenv("BT3_FRAG_DEPTH") != NULL ? atoi(getenv("BT3_FRAG_DEPTH")) != 0 : Port_Setting("frag_depth", 1) != 0;
-    gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
-    gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
-    sDrsBaseScale4 = gsScale4;
-    if (gGsDrs && sDrsBaseScale4 >= 4) {
-        int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
-        int savedStart = Port_Setting("dynamic_start", 0);
-        if (minS4 < 3) minS4 = 3;
-        if (savedStart >= minS4 && savedStart <= sDrsBaseScale4) {
-            gsScale4 = savedStart;
-            sDrsLastSaved = savedStart;
-            fprintf(stderr, "bt3: drs: starting from remembered dynamic_start=%d (base %d)\n", savedStart, sDrsBaseScale4);
-        }
-    }
+#endif
     if (gGsFastPostFx || gGsDrs) {
         fprintf(stderr, "bt3: gpu passada 2: fast_postfx=%d drs=%d base_scale4=%d start_scale4=%d\n", gGsFastPostFx, gGsDrs, sDrsBaseScale4, gsScale4);
     }
@@ -5680,7 +5742,7 @@ blend:
                 /* it stands as it stood: its bones are this picture's to the last bit (pieces of scenery laid over
                    each other must come out at exactly the same depth) */
                 memcpy(o->boneA, c->boneA, 40 * sizeof(float));
-            } else if (sInterpSig[i] != 0x53484457u && (c->misc[3] <= 1.0f || c->misc[3] == 5.0f)) { /* (a model's two bones: not the shadow's and other programs' use of these slots) */
+            } else if (sInterpSig[i] != 0x53484457u && (c->misc[3] <= 1.0f || c->misc[3] == 5.0f || c->misc[3] == 6.0f)) { /* (a model's two bones: layers 0/1/5/6 including Rim Light) */
                 /* Layer 5 is the reflection of a shiny model (program 1's second texture), drawn over the same
                    triangles as its layer 0. With the plain average of the matrices above, its triangles were a
                    little smaller and elsewhere than the layer's under it, in the in-between pictures only: the

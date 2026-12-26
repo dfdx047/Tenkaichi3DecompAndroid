@@ -111,6 +111,12 @@ static SDL_GPUTexture *sGradeCopy, *sBalance, *sSmallAvg; /* sGradeCopy: num_lev
 static SDL_GPUSampler *sGradeSampler;         /* linear, between mipmaps too */
 static Uint32 sGradeW, sGradeH, sGradeLevels;
 static int sBalanceFresh = 1;
+static SDL_GPUTexture *sUpTex;      /* FSR: the upscaled picture between its two passes */
+static Uint32 sUpW, sUpH;
+static SDL_GPUTexture *sZfgTex[2];
+static SDL_GPUTexture *sZfgOut;
+static Uint32 sZfgW, sZfgH;
+static int sZfgReady;               /* 0..2 valid history frames */
 static SDL_GPUTexture *sFbTex[2]; /* pictures uploaded into the two display buffers (movies) */
 static SDL_GPUShader *sFxVs, *sDclutFs;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
@@ -503,6 +509,14 @@ static void scale_changed(void) {
     }
     SDL_ReleaseGPUTexture(sDev, sAuxCopy);
     SDL_ReleaseGPUTexture(sDev, sDateCopy);
+    if (sGradeCopy != NULL) { SDL_ReleaseGPUTexture(sDev, sGradeCopy); sGradeCopy = NULL; sGradeW = sGradeH = 0; }
+    if (sUpTex != NULL) { SDL_ReleaseGPUTexture(sDev, sUpTex); sUpTex = NULL; sUpW = sUpH = 0; }
+    for (i = 0; i < 2; i++) {
+        if (sZfgTex[i] != NULL) { SDL_ReleaseGPUTexture(sDev, sZfgTex[i]); sZfgTex[i] = NULL; }
+    }
+    if (sZfgOut != NULL) { SDL_ReleaseGPUTexture(sDev, sZfgOut); sZfgOut = NULL; }
+    sZfgW = sZfgH = 0;
+    sZfgReady = 0;
     copies_create();
 }
 
@@ -1661,8 +1675,6 @@ static void clamp_scissor(SDL_Rect *r) {
 /* --- the picture onto the screen, through the chosen filter (gsFilter) ------------------------------------- */
 
 static SDL_GPUGraphicsPipeline *sPresentPipe, *sSgsrPipe, *sEasuPipe, *sRcasPipe;
-static SDL_GPUTexture *sUpTex;      /* FSR: the upscaled picture between its two passes */
-static Uint32 sUpW, sUpH;
 static int sFilterReady;            /* 1 made, -1 could not be made (the plain blit is used) */
 
 static SDL_GPUGraphicsPipeline *present_pipe(const unsigned char *code, size_t size, SDL_GPUTextureFormat fmt) {
@@ -1720,6 +1732,7 @@ static void filter_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, SDL_GPUG
     SDL_GPUColorTargetInfo ct;
     SDL_GPUTextureSamplerBinding tb;
     SDL_GPUViewport vp = {x, y, w, h, 0.0f, 1.0f};
+    SDL_Rect sc = {(int)x, (int)y, (int)w, (int)h};
     SDL_GPURenderPass *pass;
     SDL_zero(ct);
     ct.texture = dst;
@@ -1729,6 +1742,7 @@ static void filter_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, SDL_GPUG
     pass = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
     SDL_BindGPUGraphicsPipeline(pass, pipe);
     SDL_SetGPUViewport(pass, &vp);
+    SDL_SetGPUScissor(pass, &sc);
     tb.texture = src;
     tb.sampler = smp;
     SDL_BindGPUFragmentSamplers(pass, 0, &tb, 1);
@@ -1737,9 +1751,9 @@ static void filter_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *dst, SDL_GPUG
     SDL_EndGPURenderPass(pass);
 }
 
-/* The shown picture through the filter; 0 if the plain blit has to do it. */
-static int show_filtered(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swap, Uint32 dx, Uint32 dy, Uint32 w, Uint32 h) {
-    float texW = (float)sTW * SCALE, texH = (float)sTH * SCALE, inW = 512.0f * SCALE, inH = 448.0f * SCALE;
+/* The shown picture (from any source texture) through the active screen filter; 0 if plain blit is needed. */
+static int show_filtered_tex(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *srcTex, float texW, float texH, float inW, float inH,
+                             SDL_GPUTexture *swap, Uint32 dx, Uint32 dy, Uint32 w, Uint32 h) {
     SDL_GPUSampler *lin = sSamplers[7], *near = sSamplers[6];
     if (gsFilter == 0 || w == 0 || h == 0 || !filters_make()) {
         return 0;
@@ -1767,7 +1781,6 @@ static int show_filtered(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *sw
                 return 0;
             }
         }
-        /* FsrEasuCon (ffx_fsr1.h): the shown part (512 x 448 GS pixels) of the target, to w x h */
         e.con0[0] = fbits(inW / (float)w);
         e.con0[1] = fbits(inH / (float)h);
         e.con0[2] = fbits(0.5f * inW / (float)w - 0.5f);
@@ -1784,8 +1797,7 @@ static int show_filtered(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *sw
         e.con3[1] = fbits(4.0f / texH);
         e.con3[2] = e.con3[3] = 0;
         memset(e.origin, 0, sizeof(e.origin));
-        filter_pass(cmd, sUpTex, sEasuPipe, sTgCol[best], lin, &e, sizeof(e), 0.0f, 0.0f, (float)w, (float)h, 0);
-        /* FsrRcasCon: sharpness in stops (0 the most); 0.25 keeps the game's own look */
+        filter_pass(cmd, sUpTex, sEasuPipe, srcTex, lin, &e, sizeof(e), 0.0f, 0.0f, (float)w, (float)h, 0);
         memset(&r, 0, sizeof(r));
         r.con[0] = fbits(exp2f(-0.25f));
         r.origin[0] = (float)dx;
@@ -1795,16 +1807,21 @@ static int show_filtered(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *sw
     }
     if (gsFilter == 4 && sSgsrPipe != NULL) { /* Snapdragon GSR: one pass */
         struct { float info[4], region[4]; } g = {{1.0f / texW, 1.0f / texH, texW, texH}, {inW / texW, inH / texH, 0.0f, 0.0f}};
-        filter_pass(cmd, swap, sSgsrPipe, sTgCol[best], lin, &g, sizeof(g), (float)dx, (float)dy, (float)w, (float)h, 1);
+        filter_pass(cmd, swap, sSgsrPipe, srcTex, lin, &g, sizeof(g), (float)dx, (float)dy, (float)w, (float)h, 1);
         return 1;
     }
     {   /* bilinear, sharp bilinear, FXAA (and FSR or GSR if their pipelines could not be made) */
         struct { float tex[4], region[4]; int32_t mode[4]; } u = {
             {1.0f / texW, 1.0f / texH, texW, texH}, {inW / texW, inH / texH, (float)w / inW, (float)h / inH},
             {gsFilter == 1 || gsFilter == 2 ? gsFilter : 0, 0, 0, 0}};
-        filter_pass(cmd, swap, sPresentPipe, sTgCol[best], lin, &u, sizeof(u), (float)dx, (float)dy, (float)w, (float)h, 1);
+        filter_pass(cmd, swap, sPresentPipe, srcTex, lin, &u, sizeof(u), (float)dx, (float)dy, (float)w, (float)h, 1);
         return 1;
     }
+}
+
+/* The shown picture through the filter; 0 if the plain blit has to do it. */
+static int show_filtered(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swap, Uint32 dx, Uint32 dy, Uint32 w, Uint32 h) {
+    return show_filtered_tex(cmd, sTgCol[best], (float)sTW * SCALE, (float)sTH * SCALE, 512.0f * SCALE, 448.0f * SCALE, swap, dx, dy, w, h);
 }
 
 static void show_target(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swap, Uint32 sw, Uint32 sh) {
@@ -1847,13 +1864,9 @@ static void show_target(SDL_GPUCommandBuffer *cmd, int best, SDL_GPUTexture *swa
 
 /* --- ZeroFG v1.3 GPU optical-flow frame generation (Vulkan / SDL3 GPU) ------------------------------------ */
 static SDL_GPUGraphicsPipeline *sZfgPipe;
-static SDL_GPUTexture *sZfgTex[2];
-static SDL_GPUTexture *sZfgOut;
-static Uint32 sZfgW, sZfgH;
 static int sZfgPipeState;     /* 0 uninitialized, 1 ready, -1 unavailable */
 static int sZfgIdx;
 static int sZfgPrevIdx, sZfgCurrIdx;
-static int sZfgReady;
 static float sZfgFirstPhase;
 
 static int zfg_make(void) {
@@ -2001,7 +2014,7 @@ static void zfg_present_pass(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Ui
     SDL_PushGPUFragmentUniformData(cmd, 0, &uni, sizeof(uni));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
-    {
+    if (!show_filtered_tex(cmd, sZfgOut, (float)sZfgW, (float)sZfgH, (float)sZfgW, (float)sZfgH, swap, dx, dy, w, h)) {
         SDL_GPUBlitInfo bl;
         SDL_zero(bl);
         bl.source.texture = sZfgOut;
@@ -2040,6 +2053,7 @@ void GsGpu_ZeroFgReset(void) {
 
 static uint64_t sHb[6], sHbPass, sHbCopy;
 static unsigned sHbN;
+static int sLastOvlTarget = -1;
 static void gpu_lost_check(void);
 
 int GsGpu_ZeroFgShow(float phase, int cut) {
@@ -2065,6 +2079,9 @@ int GsGpu_ZeroFgShow(float phase, int cut) {
             show_target(cmd, sLastShown, swap, sw, sh);
         } else {
             zfg_present_pass(cmd, swap, sw, sh, phase, cut);
+        }
+        if (sLastOvlTarget >= 0 && sLastOvlTarget == sLastShown && gsOverlayCount > 0) {
+            overlay_replay(cmd, swap, sw, sh, sLastOvlTarget);
         }
         Ui_Draw(cmd, swap);
     }
@@ -3048,7 +3065,7 @@ static void vk_frame_end(void) {
                     SDL_GPUTextureLocation from, to;
                     SDL_GPUColorTargetInfo ft;
                     SDL_GPUTextureSamplerBinding fs[3];
-                    float params[24 + GS_LIGHTS * 8];
+                    float params[28 + GS_LIGHTS * 8];
                     SDL_zero(from);
                     SDL_zero(to);
                     from.texture = sTgCol[d->target];
@@ -3137,6 +3154,10 @@ static void vk_frame_end(void) {
                         }
                         memcpy(params + 16 + GS_LIGHTS * 8, gDrGradeR0, sizeof(float) * 4);
                         memcpy(params + 20 + GS_LIGHTS * 8, gDrGradeR1, sizeof(float) * 4);
+                        params[24 + GS_LIGHTS * 8] = 512.0f / (float)sTW;
+                        params[25 + GS_LIGHTS * 8] = 448.0f / (float)sTH;
+                        params[26 + GS_LIGHTS * 8] = (float)sTW;
+                        params[27 + GS_LIGHTS * 8] = (float)sTH;
                     }
                     SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
                     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -3607,6 +3628,7 @@ static void vk_frame_end(void) {
                 show_target(cmd, best, swap, sw, sh);
             }
         }
+        sLastOvlTarget = ovlTarget;
         if (ovlTarget >= 0 && ovlTarget == best) {
             overlay_replay(cmd, swap, sw, sh, ovlTarget);
         }
@@ -3758,13 +3780,14 @@ static void vk_frame_end(void) {
         targets_refill(gDrawStartNs != 0 ? gpu_now() - gDrawStartNs : ~0ull); /* (and spare render targets) */
     }
     {   /* BT3_GS_VERBOSE: once a second, where the end of the frame spends its time */
-        static uint64_t sum[6], prevFrameNs;
+        static uint64_t sum[6];
         static int count;
+        extern uint64_t gDrawStartNs;
         uint64_t now = gpu_now();
-        if (prevFrameNs != 0) {
-            GsGpu_DrsTick((double)(now - prevFrameNs) / 1e6);
+        if (gDrawStartNs != 0 && sEndT[5] >= gDrawStartNs) {
+            uint64_t workNs = (sEndT[5] - gDrawStartNs) + (sEndT[4] >= sEndT[3] ? (sEndT[4] - sEndT[3]) : 0);
+            GsGpu_DrsTick((double)workNs / 1e6);
         }
-        prevFrameNs = now;
         gGsMergedDraws = 0;
         sum[0] += sEndT[1] - sEndT[0];
         sum[1] += sEndT[2] - sEndT[1];

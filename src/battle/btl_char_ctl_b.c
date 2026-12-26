@@ -1,5 +1,8 @@
 #include "common.h"
 #include "battle/btl_char_ctl.h"
+#ifdef DRAGONRAGE_BTBR
+#include "battle/battle.h"
+#endif
 
 /*
  * Character change requests and the "time stopped" word: 0x1D60A0..0x1D6438.
@@ -96,25 +99,31 @@ void BtlChange_Update(void) {
     } else {
         q->timeStop = 1;
 #ifdef DRAGONRAGE_BTBR
-        if (q->cur == sLastCur && q->state == sLastState) {
-            sStallFrames++;
-            if (sStallFrames > 180) {
-                extern int fprintf(void *, const char *, ...);
-                extern void *stderr;
-                fprintf(stderr, "btbr: BtlChange watchdog aborted stalled req (player=%d kind=%d chara=%d state=%d loaded=%d)\n",
-                        q->cur->player, q->cur->kind, q->cur->chara, q->state, q->loaded);
-                q->state = BTL_CHANGE_IDLE;
-                q->loaded = 0;
-                q->cur = NULL;
-                q->timeStop = 0;
-                sStallFrames = 0;
-                sLastCur = NULL;
-                sLastState = -1;
+        {
+            BattleWork *bw = Battle_GetWork();
+            int paused = bw != NULL && (bw->flags & BATTLE_FLAG_PAUSE) != 0;
+            if (!paused) {
+                if (q->cur == sLastCur && q->state == sLastState) {
+                    sStallFrames++;
+                    if (sStallFrames > 420) {
+                        extern int fprintf(void *, const char *, ...);
+                        extern void *stderr;
+                        fprintf(stderr, "btbr: BtlChange watchdog aborted stalled req (player=%d kind=%d chara=%d state=%d loaded=%d)\n",
+                                q->cur->player, q->cur->kind, q->cur->chara, q->state, q->loaded);
+                        q->state = BTL_CHANGE_IDLE;
+                        q->loaded = 0;
+                        q->cur = NULL;
+                        q->timeStop = 0;
+                        sStallFrames = 0;
+                        sLastCur = NULL;
+                        sLastState = -1;
+                    }
+                } else {
+                    sLastCur = q->cur;
+                    sLastState = q->state;
+                    sStallFrames = 0;
+                }
             }
-        } else {
-            sLastCur = q->cur;
-            sLastState = q->state;
-            sStallFrames = 0;
         }
 #endif
     }

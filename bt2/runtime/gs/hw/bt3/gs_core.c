@@ -165,6 +165,57 @@ static uint32_t vram_rw(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint
     }
 }
 
+/* Write one pixel and mark its 8 KB VRAM page dirty only if the stored word actually changed. */
+static void vram_write_dirty(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y, uint32_t v, uint64_t dirtyPages[8]) {
+    uint32_t a, idx, *w, old, nv;
+    uint32_t zx = 0;
+
+    if (bw == 0) { bw = 1; }
+    if ((psm & 0x30) == 0x30) { zx = 0x18; psm &= 0x0F; }
+    switch (psm) {
+    case 0x02: case 0x0A:
+        a = ((bp + ((y >> 1) & ~0x1Fu) * bw + ((x >> 1) & ~0x1Fu) +
+              ((psm == 0x0A ? kBlock16S : kBlock16)[(y >> 3) & 7][(x >> 4) & 3] ^ zx)) << 7) + kCol16[y & 7][x & 15];
+        idx = (a >> 1) & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        nv = (old & ~(0xFFFFu << ((a & 1) * 16))) | (v & 0xFFFF) << ((a & 1) * 16);
+        break;
+    case 0x13:
+        a = ((bp + ((y >> 1) & ~0x1Fu) * (bw >> 1) + ((x >> 2) & ~0x1Fu) + kBlock32[(y >> 4) & 3][(x >> 4) & 7]) << 8) + sCol8[y & 15][x & 15];
+        idx = (a >> 2) & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        nv = (old & ~(0xFFu << ((a & 3) * 8))) | (v & 0xFF) << ((a & 3) * 8);
+        break;
+    case 0x14:
+        a = ((bp + ((y >> 2) & ~0x1Fu) * (bw >> 1) + ((x >> 2) & ~0x1Fu) + kBlock16[(y >> 4) & 7][(x >> 5) & 3]) << 9) + sCol4[y & 15][x & 31];
+        idx = (a >> 3) & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        nv = (old & ~(0xFu << ((a & 7) * 4))) | (v & 0xF) << ((a & 7) * 4);
+        break;
+    default:
+        a = ((bp + (y & ~0x1Fu) * bw + ((x >> 1) & ~0x1Fu) + (kBlock32[(y >> 3) & 3][(x >> 3) & 7] ^ zx)) << 6) + kCol32[y & 7][x & 7];
+        idx = a & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        switch (psm) {
+        case 0x01: nv = (old & 0xFF000000u) | (v & 0xFFFFFF); break;
+        case 0x1B: nv = (old & 0x00FFFFFFu) | (v << 24); break;
+        case 0x24: nv = (old & 0xF0FFFFFFu) | ((v & 15) << 24); break;
+        case 0x2C: nv = (old & 0x0FFFFFFFu) | ((v & 15) << 28); break;
+        default: nv = v; break;
+        }
+        break;
+    }
+    if (nv != old) {
+        uint32_t pg = (idx >> 11) & 511u;
+        *w = nv;
+        dirtyPages[pg >> 6] |= 1ull << (pg & 63u);
+    }
+}
+
 const uint8_t *Gs_BlockPtr(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y) {
     uint32_t bn;
 
@@ -894,7 +945,7 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, int kick) {
                buffer): the game paints over its fighters' palettes this way, to give them all one alpha before the
                see-through pass. That has to happen in GS memory, where the GPU back end reads palettes from. */
             uint32_t fb = (uint32_t)(gs.frame[ctx] & 0x1FF);
-            if (kick && sGpu && ((gs.frame[ctx] >> 16) & 0x3F) == 1 && gGsPageGen[fb] != 0) {
+            if (kick && sGpu && !(gs.prim & 0x10) && ((gs.frame[ctx] >> 16) & 0x3F) == 1 && gGsPageGen[fb] != 0) {
                 draw_sprite(sf, ctx, &gs.vtx[0], &gs.vtx[1]);
                 gGsPageGen[fb]++;
                 gGsPageGen[(fb + 1) & 511]++;
@@ -1036,6 +1087,7 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
 static void transfer_data_timed(const uint8_t *p, uint32_t bytes) {
     uint32_t dbp = (gs.bitbltbuf >> 32) & 0x3FFF, dbw = (gs.bitbltbuf >> 48) & 0x3F, dpsm = (gs.bitbltbuf >> 56) & 0x3F;
     uint32_t bits, total, i;
+    uint64_t dirtyPages[8] = {0};
 
     if (!gs.transfer || gs.tw == 0) {
         return;
@@ -1051,9 +1103,7 @@ static void transfer_data_timed(const uint8_t *p, uint32_t bytes) {
     }
     bits = (uint32_t)Gs_PsmBits(dpsm);
     total = gs.tw * gs.th;
-    /* The formats textures and palettes come in, a row at a time with the tables (the game uploads the stage's
-       textures again and again in every frame: this loop was a quarter of the renderer's time). The same writes
-       as vram_rw makes. */
+#define MARK_VRAM_BYTE(off_) do { uint32_t _pg = ((uint32_t)(off_) >> 13) & 511u; dirtyPages[_pg >> 6] |= 1ull << (_pg & 63u); } while (0)
     i = 0;
     if (dpsm == 0x00 || dpsm == 0x02 || dpsm == 0x0A || dpsm == 0x13 || dpsm == 0x14) {
         uint32_t bw = dbw ? dbw : 1, count = bytes * 8 / bits;
@@ -1068,34 +1118,57 @@ static void transfer_data_timed(const uint8_t *p, uint32_t bytes) {
                 const uint16_t *in = sIn8[y & 63];
                 uint32_t base = (dbp + (y >> 6) * 32 * (bw >> 1)) << 8;
                 for (j = 0; j < run; j++, x++) {
-                    vram8[(base + ((x >> 7) << 13) + in[x & 127]) & 0x3FFFFF] = p[i + j];
+                    uint32_t off = (base + ((x >> 7) << 13) + in[x & 127]) & 0x3FFFFF;
+                    uint8_t nv = p[i + j];
+                    if (vram8[off] != nv) {
+                        vram8[off] = nv;
+                        MARK_VRAM_BYTE(off);
+                    }
                 }
             } else if (dpsm == 0x14) {
                 const uint16_t *in = sIn4[y & 127];
                 uint32_t base = (dbp + (y >> 7) * 32 * (bw >> 1)) << 9;
                 for (j = 0; j < run; j++, x++) {
                     uint32_t a = base + ((x >> 7) << 14) + in[x & 127], k = i + j;
-                    uint8_t *b = &vram8[(a >> 1) & 0x3FFFFF];
+                    uint32_t off = (a >> 1) & 0x3FFFFF;
+                    uint8_t old = vram8[off];
                     uint32_t c = (p[k >> 1] >> ((k & 1) * 4)) & 15;
-                    *b = (a & 1) ? (uint8_t)((*b & 0x0F) | c << 4) : (uint8_t)((*b & 0xF0) | c);
+                    uint8_t nv = (a & 1) ? (uint8_t)((old & 0x0F) | (c << 4)) : (uint8_t)((old & 0xF0) | c);
+                    if (old != nv) {
+                        vram8[off] = nv;
+                        MARK_VRAM_BYTE(off);
+                    }
                 }
             } else if (dpsm == 0x00) {
                 const uint16_t *in = sIn32[y & 31];
                 uint32_t base = (dbp + (y >> 5) * 32 * bw) << 6;
                 for (j = 0; j < run; j++, x++) {
-                    memcpy(&sVram[(base + ((x >> 6) << 11) + in[x & 63]) & 0xFFFFF], &p[(i + j) * 4], 4);
+                    uint32_t idx = (base + ((x >> 6) << 11) + in[x & 63]) & 0xFFFFF;
+                    uint32_t nv;
+                    memcpy(&nv, &p[(i + j) * 4], 4);
+                    if (sVram[idx] != nv) {
+                        sVram[idx] = nv;
+                        MARK_VRAM_BYTE(idx << 2);
+                    }
                 }
             } else {
                 const uint16_t *in = sIn16[dpsm == 0x0A][y & 63];
                 uint32_t base = (dbp + (y >> 6) * 32 * bw) << 7;
                 for (j = 0; j < run; j++, x++) {
-                    memcpy(&vram16[(base + ((x >> 6) << 12) + in[x & 63]) & 0x1FFFFF], &p[(i + j) * 2], 2);
+                    uint32_t idx = (base + ((x >> 6) << 12) + in[x & 63]) & 0x1FFFFF;
+                    uint16_t nv;
+                    memcpy(&nv, &p[(i + j) * 2], 2);
+                    if (vram16[idx] != nv) {
+                        vram16[idx] = nv;
+                        MARK_VRAM_BYTE(idx << 1);
+                    }
                 }
             }
             i += run;
             gs.tpos += run;
         }
     }
+#undef MARK_VRAM_BYTE
     for (; i * bits < bytes * 8 && gs.tpos < total; gs.tpos++, i++) {
         uint32_t x = gs.tx + gs.tpos % gs.tw, y = gs.ty + gs.tpos / gs.tw, c;
 
@@ -1106,16 +1179,25 @@ static void transfer_data_timed(const uint8_t *p, uint32_t bytes) {
         case 8: c = p[i]; break;
         default: c = (p[i / 2] >> ((i & 1) * 4)) & 15; break;
         }
-        vram_rw(dbp, dbw, dpsm, x, y, 1, c);
+        vram_write_dirty(dbp, dbw, dpsm, x, y, c, dirtyPages);
     }
-    /* which pages changed: every page the rectangle can touch (pages are 8 KB = 32 blocks) */
     {
-        uint32_t rowbytes = (dbw ? dbw : 1) * 64 * bits / 8, first = dbp / 32 + (gs.ty * rowbytes) / 8192;
-        uint32_t last = dbp / 32 + ((gs.ty + gs.th) * rowbytes + 8191) / 8192;
-        for (i = first; i <= last; i++) {
-            gGsPageGen[i & 511]++;
+        int anyDirty = 0;
+        uint32_t w;
+        for (w = 0; w < 8; w++) {
+            uint64_t mask = dirtyPages[w];
+            if (mask != 0) {
+                anyDirty = 1;
+                while (mask != 0) {
+                    unsigned bit = (unsigned)__builtin_ctzll(mask);
+                    gGsPageGen[(w << 6) | bit]++;
+                    mask &= mask - 1;
+                }
+            }
         }
-        gGsStateGen++;
+        if (anyDirty) {
+            gGsStateGen++;
+        }
     }
 }
 

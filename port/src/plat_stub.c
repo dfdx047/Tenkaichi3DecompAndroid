@@ -351,6 +351,28 @@ static void late_wait(void) {
 }
 void Port_VBlank(void) {
     Port_LagMark('W'); /* (the game has come to wait for a blank) */
+    {   /* app in background (Android): stop rendering & audio until foreground returns (not online) */
+        extern volatile int gPortInBackground;
+        extern int Port_NetSession(void);
+        if (GsGpu_Enabled() && gPortInBackground != 0 && !Port_NetSession()) {
+            extern void Gs_RenderIdle(void);
+            extern void Port_AudioPause(int on);
+            extern void GsGpu_PollEvents(void);
+            Gs_RenderIdle();
+            Port_AudioPause(1);
+            while (gPortInBackground != 0) {
+                GsGpu_PollEvents();
+#ifdef _WIN32
+                Sleep(16);
+#else
+                struct timespec ts = {0, 16000000};
+                nanosleep(&ts, NULL);
+#endif
+            }
+            Port_AudioPause(0);
+            sPaceNext = 0;
+        }
+    }
     {   /* the settings window open: the game waits here, between two frames, until it is closed (not online) */
         extern int Ui_Pauses(void);                     /* gs/ui.cpp */
         extern int GsGpu_PauseFrame(void);              /* gs/gs_gpu.c */

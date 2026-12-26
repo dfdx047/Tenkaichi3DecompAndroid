@@ -155,6 +155,12 @@ GL_FUNCS(GL_DECL)
 #define GL_DEPTH_STENCIL 0x84F9
 #define GL_RGBA 0x1908
 #define GL_RGBA8 0x8058
+#ifndef GL_RGBA16F
+#define GL_RGBA16F 0x881A
+#endif
+#ifndef GL_HALF_FLOAT
+#define GL_HALF_FLOAT 0x140B
+#endif
 #define GL_R8 0x8229
 #define GL_DEPTH32F_STENCIL8 0x8CAD
 #define GL_FLOAT_32_UNSIGNED_INT_24_8_REV 0x8DAD
@@ -328,6 +334,9 @@ static int gl_prog_cache_load(GLuint p, uint64_t key) {
             }
             free(buf);
             fclose(fp);
+            if (!ok) {
+                remove("bt3_gl_progcache.bin");
+            }
             return ok;
         }
         if (fseek(fp, (long)len, SEEK_CUR) != 0) break;
@@ -419,6 +428,79 @@ static GLuint make_program(const unsigned char *vsrc, const unsigned char *fsrc,
     return p;
 }
 
+static GLuint make_opt_program(const unsigned char *vsrc, const unsigned char *fsrc, const char *tag, const char *const *samplers, int ns) {
+    int prevFail = sGlFailed;
+    GLuint p;
+    sGlFailed = 0;
+    p = make_program(vsrc, fsrc, tag, samplers, ns, 0);
+    if (sGlFailed) {
+        if (p != 0) { glDeleteProgram(p); p = 0; }
+    }
+    sGlFailed = prevFail;
+    return p;
+}
+
+static GLuint make_filter_program(const unsigned char *fsrc, const char *tag, const char *samplerName) {
+#if GL_ES
+    static const char *vs = "#version 320 es\nprecision highp float;\nout vec2 vUv;\nvoid main() {\n"
+        "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
+        "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
+        "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
+#else
+    static const char *vs = "#version 330 core\nout vec2 vUv;\nvoid main() {\n"
+        "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
+        "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
+        "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
+#endif
+    int prevFail = sGlFailed;
+    char *ft = gl_translate((const char *)fsrc, 0, GL_ES, 0, sHasClipControl);
+    GLuint p = glCreateProgram();
+    GLint ok = 0;
+    uint64_t pkey = sHasProgBin ? gl_prog_hash(vs, ft, tag) : 0;
+    sGlFailed = 0;
+    if (sHasProgBin && gl_prog_cache_load(p, pkey)) {
+        sProgCacheHits++;
+        free(ft);
+    } else {
+        GLuint v = compile(GL_VERTEX_SHADER, vs, tag);
+        GLuint f = compile(GL_FRAGMENT_SHADER, ft, tag);
+        free(ft);
+        if (sGlFailed || v == 0 || f == 0) {
+            if (v) glDeleteShader(v);
+            if (f) glDeleteShader(f);
+            glDeleteProgram(p);
+            sGlFailed = prevFail;
+            return 0;
+        }
+        if (sHasProgBin && glProgramParameteri_ != NULL) {
+            glProgramParameteri_(p, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+        }
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        glGetProgramiv(p, GL_LINK_STATUS, &ok);
+        glDeleteShader(v);
+        glDeleteShader(f);
+        if (!ok) {
+            glDeleteProgram(p);
+            sGlFailed = prevFail;
+            return 0;
+        }
+        if (sHasProgBin) {
+            sProgCacheMisses++;
+            gl_prog_cache_save(p, pkey);
+        }
+    }
+    glUseProgram(p);
+    glUniform1i(glGetUniformLocation(p, samplerName), 0);
+    {
+        GLuint idx = glGetUniformBlockIndex(p, "Params");
+        if (idx != GL_INVALID_INDEX) { glUniformBlockBinding(p, idx, 1); }
+    }
+    sGlFailed = prevFail;
+    return p;
+}
+
 /* The present: one textured full-screen triangle sampling the shown buffer's colour, drawn with the viewport
    set to the letterboxed rectangle. (A textured quad, as the OpenGL framebuffer guide does it, instead of a
    scaled/flipped blit.) */
@@ -469,6 +551,12 @@ static int sWantFetch;    /* the draw being set up tests the destination alpha *
 static GLuint sMainProgNd[8]; /* the same with the fragment shader without its discards (pipeline key bit 27, as the Vulkan back end) */
 static GLuint sMainProgFast[4]; /* Passada 2: specialized FP16 fast-path shader (gsfast.frag, key bit 30) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
+static GLuint sGradeProg, sAvgProg, sFilterPresentProg, sFilterSgsrProg;
+static GLuint sGradeCopy, sGradeCopyFbo, sSmallAvg, sSmallAvgFbo, sBalance, sBalanceFbo;
+static int sGradeCopyW, sGradeCopyH, sGlBalanceFresh = 1;
+static int sGlHasAniso, sGlCurAniso = -1;
+static const char *sGradeSamplers[3] = {"src", "depthTex", "balanceTex"};
+static const char *sAvgSamplers[1] = {"src"};
 #if GL_ES
 #define GL_VBO_SLOTS 3
 static GLuint sVaoGsRing[GL_VBO_SLOTS], sVaoVuRing[GL_VBO_SLOTS];
@@ -642,6 +730,9 @@ static void scale_changed(void) {
     if (sDateCopyFbo != 0) { glDeleteFramebuffers(1, &sDateCopyFbo); }
     if (sAuxCopyFbo != 0) { glDeleteFramebuffers(1, &sAuxCopyFbo); }
     sDateCopy = sAuxCopy = sDateCopyFbo = sAuxCopyFbo = 0;
+    if (sGradeCopy != 0) { glDeleteTextures(1, &sGradeCopy); sGradeCopy = 0; }
+    if (sGradeCopyFbo != 0) { glDeleteFramebuffers(1, &sGradeCopyFbo); sGradeCopyFbo = 0; }
+    sGradeCopyW = sGradeCopyH = 0;
     copies_create();
 }
 
@@ -863,7 +954,9 @@ static void ubo_put(int which, GLuint buf, GLuint binding, const void *p, size_t
     sUboOff[which] = off + (GLintptr)block;
 }
 static void set_params(const void *p, size_t n) {
-    ubo_put(1, sUboParams, 1, p, n, 80);
+    size_t block = (n + 15u) & ~15u;
+    if (block < 80u) { block = 80u; }
+    ubo_put(1, sUboParams, 1, p, n, block);
 }
 static void set_uniform_u(const Vu0Uniform *u) {
     ubo_put(0, sUboU, 0, u, sizeof(Vu0Uniform), sizeof(Vu0Uniform));
@@ -1280,6 +1373,13 @@ static int gl_init(void) {
         gl_give_up();
         return 0;
     }
+    sGradeProg = make_opt_program(kFxVertGlsl, kGradeFragGlsl, "grade", sGradeSamplers, 3);
+    sAvgProg = make_opt_program(kFxVertGlsl, kAvgFragGlsl, "avg", sAvgSamplers, 1);
+    sFilterPresentProg = make_filter_program(kPresentFragGlsl, "filter-present", "src");
+    sFilterSgsrProg = make_filter_program(kSgsrFragGlsl, "filter-sgsr", "ps0");
+    fprintf(stderr, "bt3: gl: remaster/filters: grade=%s avg=%s present=%s sgsr=%s\n",
+            sGradeProg ? "yes" : "no", sAvgProg ? "yes" : "no",
+            sFilterPresentProg ? "yes" : "no", sFilterSgsrProg ? "yes" : "no");
 
 #if GL_ES
     {
@@ -1349,7 +1449,7 @@ static int gl_init(void) {
     glBindBufferBase(GL_UNIFORM_BUFFER, 0, sUboU);
     glGenBuffers(1, &sUboParams);
     glBindBuffer(GL_UNIFORM_BUFFER, sUboParams);
-    glBufferData(GL_UNIFORM_BUFFER, 80, NULL, GL_DYNAMIC_DRAW);
+    glBufferData(GL_UNIFORM_BUFFER, 1024, NULL, GL_DYNAMIC_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, 1, sUboParams);
 #if GL_ES
     ubo_persist_init(sUboU, sUboParams);
@@ -1358,7 +1458,8 @@ static int gl_init(void) {
 
     {
         int wantAniso = Remaster_AnisoLevel();
-        int hasAniso = SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic");
+        sGlHasAniso = SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") != 0;
+        sGlCurAniso = wantAniso;
         for (i = 0; i < 16; i++) {
             int lin = (i & 1) != 0;
             glGenSamplers(1, &sSamplers[i]);
@@ -1367,7 +1468,7 @@ static int gl_init(void) {
             glSamplerParameteri(sSamplers[i], GL_TEXTURE_MIN_FILTER, (i & 8) ? GL_LINEAR_MIPMAP_LINEAR : (lin ? GL_LINEAR : GL_NEAREST));
             glSamplerParameteri(sSamplers[i], GL_TEXTURE_WRAP_S, (i & 2) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
             glSamplerParameteri(sSamplers[i], GL_TEXTURE_WRAP_T, (i & 4) ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-            if ((i & 8) && hasAniso && wantAniso > 1) {
+            if ((i & 8) && sGlHasAniso && wantAniso > 1) {
                 glSamplerParameteri(sSamplers[i], 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, wantAniso);
             }
         }
@@ -1445,15 +1546,37 @@ static void present_picture(int best) {
                 gUiPresentH = h;
             }
             glViewport(dx, dy, w, h);
-            glDisable(GL_SCISSOR_TEST);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(dx, dy, w, h);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            glUseProgram(sPresentProg);
             glBindVertexArray(sVaoGs); /* core profile needs a bound VAO to draw (the present uses no attributes) */
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
             glBindSampler(0, sSamplers[7]); /* linear, clamped */
+            {
+                float texW = (float)(sTW * SCALE), texH = (float)(sTH * SCALE);
+                float inW = 512.0f * (float)SCALE, inH = 448.0f * (float)SCALE;
+                if (gsFilter == 4 && sFilterSgsrProg != 0) {
+                    struct { float info[4], region[4]; } g = {
+                        {1.0f / texW, 1.0f / texH, texW, texH},
+                        {inW / texW, inH / texH, 0.0f, 0.0f}
+                    };
+                    glUseProgram(sFilterSgsrProg);
+                    set_params(&g, sizeof(g));
+                } else if ((gsFilter == 1 || gsFilter == 2) && sFilterPresentProg != 0) {
+                    struct { float tex[4], region[4]; int32_t mode[4]; } u = {
+                        {1.0f / texW, 1.0f / texH, texW, texH},
+                        {inW / texW, inH / texH, (float)w / inW, (float)h / inH},
+                        {gsFilter, 0, 0, 0}
+                    };
+                    glUseProgram(sFilterPresentProg);
+                    set_params(&u, sizeof(u));
+                } else {
+                    glUseProgram(sPresentProg);
+                }
+            }
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
@@ -1521,17 +1644,64 @@ int GsGl_PauseFrame(void) {
     present_picture(sLastBest);
     Ui_DrawGL();
     SDL_GL_SwapWindow(sWindow);
-    {
-        static uint64_t sGlPrevFrameNs;
-        uint64_t nowNs = SDL_GetTicksNS();
-        if (sGlPrevFrameNs != 0) {
-            GsGpu_DrsTick((double)(nowNs - sGlPrevFrameNs) / 1e6);
-        }
-        sGlPrevFrameNs = nowNs;
-        gGsMergedDraws = 0;
-    }
     SDL_Delay(8); /* (nothing moves behind the window: about 100 pictures a second are plenty, and spare the battery) */
     return 1;
+}
+
+static int gl_grade_ensure(int w, int h) {
+    GLenum one[1] = {GL_COLOR_ATTACHMENT0};
+    if (sGradeProg == 0) { return 0; }
+    if (sGradeCopy == 0 || sGradeCopyW != w || sGradeCopyH != h) {
+        if (sGradeCopy != 0) { glDeleteTextures(1, &sGradeCopy); sGradeCopy = 0; }
+        if (sGradeCopyFbo != 0) { glDeleteFramebuffers(1, &sGradeCopyFbo); sGradeCopyFbo = 0; }
+        glGenTextures(1, &sGradeCopy);
+        glBindTexture(GL_TEXTURE_2D, sGradeCopy);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glGenFramebuffers(1, &sGradeCopyFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, sGradeCopyFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sGradeCopy, 0);
+        glDrawBuffers(1, one);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            glDeleteFramebuffers(1, &sGradeCopyFbo); sGradeCopyFbo = 0;
+            glDeleteTextures(1, &sGradeCopy); sGradeCopy = 0;
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            return 0;
+        }
+        sGradeCopyW = w;
+        sGradeCopyH = h;
+    }
+    if (sSmallAvg == 0) {
+        glGenTextures(1, &sSmallAvg);
+        glBindTexture(GL_TEXTURE_2D, sSmallAvg);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glGenFramebuffers(1, &sSmallAvgFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, sSmallAvgFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sSmallAvg, 0);
+        glDrawBuffers(1, one);
+    }
+    if (sBalance == 0) {
+        glGenTextures(1, &sBalance);
+        glBindTexture(GL_TEXTURE_2D, sBalance);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0, GL_RGBA, GL_HALF_FLOAT, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glGenFramebuffers(1, &sBalanceFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, sBalanceFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sBalance, 0);
+        glDrawBuffers(1, one);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            glBindTexture(GL_TEXTURE_2D, sBalance);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sBalance, 0);
+        }
+        sGlBalanceFresh = 1;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return sGradeCopy != 0 && sBalance != 0;
 }
 
 /* ---- the frame ---------------------------------------------------------------------------------- */
@@ -1690,6 +1860,16 @@ static void frame_end(void) {
        back on for the frame's own draws, or every partial scissor (the split screen's halves, the HUD, the
        fighters' shadows) is ignored and the two views overlap across the whole screen. */
     glEnable(GL_SCISSOR_TEST);
+    if (sGlHasAniso) {
+        int wantAniso = Remaster_AnisoLevel();
+        if (wantAniso != sGlCurAniso) {
+            int val = wantAniso > 1 ? wantAniso : 1;
+            for (i = 8; i < 16; i++) {
+                glSamplerParameteri(sSamplers[i], 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, val);
+            }
+            sGlCurAniso = wantAniso;
+        }
+    }
     if (depthless < 0) { /* BT3_GPU_DEPTHLESS=0/1, setting "depthless_passes" (0 automatic: on, 1 on, 2 off) */
         const char *e = getenv("BT3_GPU_DEPTHLESS");
         depthless = e != NULL ? atoi(e) != 0 : Port_Setting("depthless_passes", 0) != 2;
@@ -1792,6 +1972,90 @@ static void frame_end(void) {
             if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
             set_scissor(d->scissor);
             fx_draw();
+            continue;
+        }
+        if (d->native == 6) {
+            int w = sTW * SCALE, h = sTH * SCALE;
+            int cw = 512 * SCALE, ch = 448 * SCALE;
+            if (!gsTargets[d->target].cleared) { continue; }
+            if (cw > w) cw = w;
+            if (ch > h) ch = h;
+            if (gl_grade_ensure(w, h)) {
+                float params[28 + GS_LIGHTS * 8];
+                if (cur >= 0) { GL_DISCARD_TRANSIENT(cur, (int)n); }
+                cur = -1;
+                glDisable(GL_SCISSOR_TEST);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFboColOnly[d->target] != 0 ? sTgFboColOnly[d->target] : sTgFbo[d->target]);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sGradeCopyFbo);
+                glBlitFramebuffer(0, 0, cw, ch, 0, 0, cw, ch, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                sBlitN++;
+                if (sAvgProg != 0 && sSmallAvgFbo != 0 && (d->mode[0] > 0 || gDrGradeR0[1] > 0.01f) && (sGlBalanceFresh || (gGsFrame & 7u) == 0u)) {
+                    float lod[4] = {0.0f, 1.0f, 1.0f, 0.0f};
+                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sSmallAvgFbo);
+                    glBlitFramebuffer(0, 0, cw, ch, 0, 0, 64, 64, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                    glBindFramebuffer(GL_FRAMEBUFFER, sBalanceFbo);
+                    glViewport(0, 0, 1, 1);
+                    glDisable(GL_DEPTH_TEST);
+                    glDisable(GL_STENCIL_TEST);
+                    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                    if (sGlBalanceFresh) {
+                        glDisable(GL_BLEND);
+                    } else {
+                        glEnable(GL_BLEND);
+                        glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+                        glBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+                        glBlendColor(0.0f, 0.0f, 0.0f, 0.30f);
+                    }
+                    glUseProgram(sAvgProg);
+                    sCurProgram = sAvgProg;
+                    sCurPipe = -1;
+                    set_textures(sSmallAvg, 7, 0, 6, 0, 6);
+                    set_params(lod, sizeof(lod));
+                    fx_draw();
+                    sGlBalanceFresh = 0;
+                    lastBlendc = -1.0f;
+                }
+                bind_target(d->target, 0, 1, 1);
+                glViewport(0, 0, w, h);
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(0, 0, cw, ch);
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_STENCIL_TEST);
+                glDisable(GL_BLEND);
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                glUseProgram(sGradeProg);
+                sCurProgram = sGradeProg;
+                sCurPipe = -1;
+                set_textures(sGradeCopy, 7, sTgDep[d->target], 6, sBalance, 6);
+                memcpy(params, d->misc, sizeof(float) * 4);
+                memcpy(params + 4, d->rect, sizeof(float) * 4);
+                memcpy(params + 8, d->orig, sizeof(float) * 4);
+                params[12] = d->blendc;
+                params[13] = (float)d->mode[0] / 100.0f;
+                params[14] = (float)d->mode[1] / 100.0f;
+                {
+                    int set = d->src >= 0 && d->src < GS_LIGHT_SETS ? d->src : 0;
+                    int ln = gsGradeLightCount[set];
+                    params[15] = (float)ln;
+                    for (int li = 0; li < GS_LIGHTS; li++) {
+                        const GsLight *l = &gsGradeLights[set][li];
+                        float *o = params + 16 + li * 8;
+                        if (li >= ln) { memset(o, 0, sizeof(float) * 8); continue; }
+                        o[0] = l->x; o[1] = l->y; o[2] = l->rad; o[3] = l->z;
+                        o[4] = l->r; o[5] = l->g; o[6] = l->b; o[7] = l->w;
+                    }
+                    memcpy(params + 16 + GS_LIGHTS * 8, gDrGradeR0, sizeof(float) * 4);
+                    memcpy(params + 20 + GS_LIGHTS * 8, gDrGradeR1, sizeof(float) * 4);
+                    params[24 + GS_LIGHTS * 8] = 512.0f / (float)sTW;
+                    params[25 + GS_LIGHTS * 8] = 448.0f / (float)sTH;
+                    params[26 + GS_LIGHTS * 8] = (float)sTW;
+                    params[27 + GS_LIGHTS * 8] = (float)sTH;
+                }
+                set_params(params, sizeof(params));
+                haveFu = 0;
+                haveScissor = 0;
+                fx_draw();
+            }
             continue;
         }
         if (d->native) {
@@ -1979,16 +2243,15 @@ static void frame_end(void) {
         sVboFence[sVboSlot] = glFenceSync_(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
 #endif
-    SDL_GL_SwapWindow(sWindow);
     {
-        static uint64_t sGlPrevFrameNs;
-        uint64_t nowNs = SDL_GetTicksNS();
-        if (sGlPrevFrameNs != 0) {
-            GsGpu_DrsTick((double)(nowNs - sGlPrevFrameNs) / 1e6);
+        extern uint64_t gDrawStartNs;
+        uint64_t preSwapNs = SDL_GetTicksNS();
+        if (gDrawStartNs != 0 && preSwapNs >= gDrawStartNs) {
+            GsGpu_DrsTick((double)(preSwapNs - gDrawStartNs) / 1e6);
         }
-        sGlPrevFrameNs = nowNs;
-        gGsMergedDraws = 0;
     }
+    SDL_GL_SwapWindow(sWindow);
+    gGsMergedDraws = 0;
     /* BT3_GL_WINSHOT=<n>: dump the window's own framebuffer every n frames (what the user sees) */
     if (sGlEnvWinshot > 0 && (int)gGsFrame % sGlEnvWinshot == 0) {
         int sw, sh, x, y;
@@ -1996,22 +2259,24 @@ static void frame_end(void) {
         char nm[64];
         FILE *wf;
         SDL_GetWindowSize(sWindow, &sw, &sh);
-        wp = malloc((size_t)sw * sh * 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glReadBuffer(GL_BACK);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, wp);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        snprintf(nm, sizeof(nm), "port/build/shots/window_%05u.ppm", gGsFrame);
-        wf = fopen(nm, "wb");
-        if (wf != NULL) {
-            fprintf(wf, "P6\n%d %d\n255\n", sw, sh);
-            for (y = sh - 1; y >= 0; y--) {
-                for (x = 0; x < sw; x++) { fwrite(&wp[(y * sw + x) * 4], 1, 3, wf); }
+        wp = (sw > 0 && sh > 0) ? malloc((size_t)sw * sh * 4) : NULL;
+        if (wp != NULL) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            glReadBuffer(GL_BACK);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, wp);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            snprintf(nm, sizeof(nm), "port/build/shots/window_%05u.ppm", gGsFrame);
+            wf = fopen(nm, "wb");
+            if (wf != NULL) {
+                fprintf(wf, "P6\n%d %d\n255\n", sw, sh);
+                for (y = sh - 1; y >= 0; y--) {
+                    for (x = 0; x < sw; x++) { fwrite(&wp[(y * sw + x) * 4], 1, 3, wf); }
+                }
+                fclose(wf);
             }
-            fclose(wf);
+            free(wp);
         }
-        free(wp);
     }
     if (sGlEnvVerbose) {
         GLenum e = glGetError();
@@ -2031,29 +2296,31 @@ static void frame_end(void) {
             uint8_t *px = malloc((size_t)w * h * 4);
             char name[64];
             FILE *fp;
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[best]);
-            glReadBuffer(aux ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT0);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glReadPixels(0, 0, w, h, aux ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, px);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
-            fp = fopen(name, "wb");
-            if (fp != NULL) {
-                fprintf(fp, "P6\n%d %d\n255\n", w, h);
-                for (i = 0; i < h; i++) {
-                    uint32_t x;
-                    for (x = 0; x < (uint32_t)w; x++) {
-                        if (aux) {
-                            uint8_t v = px[i * w + x], t[3] = {(uint8_t)(v * 16), (uint8_t)(v * 16), v};
-                            fwrite(t, 1, 3, fp);
-                        } else {
-                            fwrite(&px[(i * w + x) * 4], 1, 3, fp);
+            if (px != NULL) {
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[best]);
+                glReadBuffer(aux ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT0);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(0, 0, w, h, aux ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, px);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
+                fp = fopen(name, "wb");
+                if (fp != NULL) {
+                    fprintf(fp, "P6\n%d %d\n255\n", w, h);
+                    for (i = 0; i < h; i++) {
+                        uint32_t x;
+                        for (x = 0; x < (uint32_t)w; x++) {
+                            if (aux) {
+                                uint8_t v = px[i * w + x], t[3] = {(uint8_t)(v * 16), (uint8_t)(v * 16), v};
+                                fwrite(t, 1, 3, fp);
+                            } else {
+                                fwrite(&px[(i * w + x) * 4], 1, 3, fp);
+                            }
                         }
                     }
+                    fclose(fp);
                 }
-                fclose(fp);
+                free(px);
             }
-            free(px);
         }
     }
 

@@ -14,8 +14,9 @@ layout(set = 3, binding = 0) uniform Params {
     vec4 o;      // x: ambient/contact shadow strength, y: radius X, z: radius Y, w: debug
     vec4 q;      // x: depth max / 65536, y: balance strength, z: energy light strength, w: light count
     vec4 L[32];  // 16 lights: (x, y, reach, depth), (r, g, b, strength)
-    vec4 r0;     // x: style (0=Orig,1=Kakarot,2=Sparking,3=Manga), y: nightRemaster, z: waterStr, w: unused(0)
+    vec4 r0;     // x: style (0=Orig,1=Kakarot,2=Sparking,3=Manga), y: nightRemaster, z: waterStr, w: skyboxStr
     vec4 r1;     // x: timeSec, y: bloomStr, z: skyStormAllow (1=allow, 0=disable), w: packed bitfield (env|preset|cas)
+    vec4 pic;    // x: 512.0/sTW, y: 448.0/sTH, z: sTW, w: sTH (fixes 512x512 vs 1024x1024 target coordinates)
 } p;
 
 const vec3 kLum = vec3(0.2126, 0.7152, 0.0722);
@@ -104,9 +105,10 @@ void main() {
 
     vec3 avg = (p.q.y > 0.0 || p.r0.y > 0.01) ? texture(balanceTex, vec2(0.5)).rgb : vec3(0.5);
     float avgL = dot(avg, kLum);
-    vec2 sUv = clamp(vUv * vec2(2.0, 2.2857), 0.0, 1.0);
     vec2 texSz = max(vec2(textureSize(src, 0)), vec2(1.0));
-    vec2 gs = vUv * texSz / max(texSz.x / 1024.0, 1e-4);
+    vec2 picUv = max(p.pic.xy, vec2(0.01));
+    vec2 sUv = clamp(vUv / picUv, 0.0, 1.0);
+    vec2 gs = sUv * vec2(512.0, 448.0);
 
     // 2. Dedicated Night Map Remaster (auto from scene average + stage night bit; zero effect on day maps)
     float nightAuto = smoothstep(0.35, 0.16, avgL);

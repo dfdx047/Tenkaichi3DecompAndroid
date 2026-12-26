@@ -166,6 +166,59 @@ static uint32_t vram_rw(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint
     }
 }
 
+/* Write one pixel and mark its 8 KB VRAM page dirty only if the stored word actually changed. */
+static void vram_write_dirty(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y, uint32_t v, uint64_t dirtyPages[8]) {
+    uint32_t a, idx, *w, old, nv;
+    uint32_t zx = 0;
+
+    if (bw == 0) { bw = 1; }
+    if ((psm & 0x30) == 0x30) { zx = 0x18; psm &= 0x0F; }
+    switch (psm) {
+    case 0x02: case 0x0A:
+        a = ((bp + ((y >> 1) & ~0x1Fu) * bw + ((x >> 1) & ~0x1Fu) +
+              ((psm == 0x0A ? kBlock16S : kBlock16)[(y >> 3) & 7][(x >> 4) & 3] ^ zx)) << 7) + kCol16[y & 7][x & 15];
+        idx = (a >> 1) & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        nv = (old & ~(0xFFFFu << ((a & 1) * 16))) | (v & 0xFFFF) << ((a & 1) * 16);
+        break;
+    case 0x13:
+        a = ((bp + ((y >> 1) & ~0x1Fu) * (bw >> 1) + ((x >> 2) & ~0x1Fu) + kBlock32[(y >> 4) & 3][(x >> 4) & 7]) << 8) + sCol8[y & 15][x & 15];
+        idx = (a >> 2) & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        nv = (old & ~(0xFFu << ((a & 3) * 8))) | (v & 0xFF) << ((a & 3) * 8);
+        break;
+    case 0x14:
+        a = ((bp + ((y >> 2) & ~0x1Fu) * (bw >> 1) + ((x >> 2) & ~0x1Fu) + kBlock16[(y >> 4) & 7][(x >> 5) & 3]) << 9) + sCol4[y & 15][x & 31];
+        idx = (a >> 3) & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        nv = (old & ~(0xFu << ((a & 7) * 4))) | (v & 0xF) << ((a & 7) * 4);
+        break;
+    default:
+        a = ((bp + (y & ~0x1Fu) * bw + ((x >> 1) & ~0x1Fu) + (kBlock32[(y >> 3) & 3][(x >> 3) & 7] ^ zx)) << 6) + kCol32[y & 7][x & 7];
+        idx = a & 0xFFFFF;
+        w = &sVram[idx];
+        old = *w;
+        switch (psm) {
+        case 0x01: nv = (old & 0xFF000000u) | (v & 0xFFFFFF); break;
+        case 0x1B: nv = (old & 0x00FFFFFFu) | (v << 24); break;
+        case 0x24: nv = (old & 0xF0FFFFFFu) | ((v & 15) << 24); break;
+        case 0x2C: nv = (old & 0x0FFFFFFFu) | ((v & 15) << 28); break;
+        default: nv = v; break;
+        }
+        break;
+    }
+    if (nv != old) {
+        uint32_t pg = (idx >> 11) & 511u;
+        *w = nv;
+        dirtyPages[pg >> 6] |= 1ull << (pg & 63u);
+    }
+}
+
+void Gs_ResetVifGifState(void);
+
 const uint8_t *Gs_BlockPtr(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_t y) {
     uint32_t bn;
 
@@ -221,6 +274,7 @@ void Gs_StateBack(void) {
         gGsPageGen[i] = sKept.gen[i] != 0 ? sKept.gen[i] + sMoved : 0;
     }
     gGsPageEpoch++;
+    Gs_ResetVifGifState();
     GsVu1_StateKeep(1);
     if (sGpu) {
         extern void GsGpu_PagesMoved(uint32_t delta); /* gs_gpu.c */
@@ -770,7 +824,7 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, int kick) {
                buffer): the game paints over its fighters' palettes this way, to give them all one alpha before the
                see-through pass. That has to happen in GS memory, where the GPU back end reads palettes from. */
             uint32_t fb = (uint32_t)(gs.frame[ctx] & 0x1FF);
-            if (kick && sGpu && ((gs.frame[ctx] >> 16) & 0x3F) == 1 && gGsPageGen[fb] != 0) {
+            if (kick && sGpu && !(gs.prim & 0x10) && ((gs.frame[ctx] >> 16) & 0x3F) == 1 && gGsPageGen[fb] != 0) {
                 draw_sprite(sf, ctx, &gs.vtx[0], &gs.vtx[1]);
                 gGsPageGen[fb]++;
                 gGsPageGen[(fb + 1) & 511]++;
@@ -813,6 +867,7 @@ static uint64_t now_ns(void); /* (below) */
 static void transfer_data(const uint8_t *p, uint32_t bytes) {
     uint32_t dbp = (gs.bitbltbuf >> 32) & 0x3FFF, dbw = (gs.bitbltbuf >> 48) & 0x3F, dpsm = (gs.bitbltbuf >> 56) & 0x3F;
     uint32_t bits, total, i;
+    uint64_t dirtyPages[8] = {0};
 
     if (!gs.transfer || gs.tw == 0) {
         return;
@@ -828,9 +883,9 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
     }
     bits = (uint32_t)Gs_PsmBits(dpsm);
     total = gs.tw * gs.th;
-    /* The formats textures and palettes come in, a row at a time with the tables (the game uploads the stage's
-       textures again and again in every frame: this loop was a quarter of the renderer's time). The same writes
-       as vram_rw makes. */
+    /* Real per-page VRAM dirty tracking: the game re-uploads megabytes of identical stage textures every frame.
+       Only mark an 8 KB page dirty when at least one byte in sVram actually changed (also fixes horizontal tx>0 spans). */
+#define MARK_VRAM_BYTE(off_) do { uint32_t _pg = ((uint32_t)(off_) >> 13) & 511u; dirtyPages[_pg >> 6] |= 1ull << (_pg & 63u); } while (0)
     i = 0;
     if (dpsm == 0x00 || dpsm == 0x02 || dpsm == 0x0A || dpsm == 0x13 || dpsm == 0x14) {
         uint32_t bw = dbw ? dbw : 1, count = bytes * 8 / bits;
@@ -845,34 +900,57 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
                 const uint16_t *in = sIn8[y & 63];
                 uint32_t base = (dbp + (y >> 6) * 32 * (bw >> 1)) << 8;
                 for (j = 0; j < run; j++, x++) {
-                    vram8[(base + ((x >> 7) << 13) + in[x & 127]) & 0x3FFFFF] = p[i + j];
+                    uint32_t off = (base + ((x >> 7) << 13) + in[x & 127]) & 0x3FFFFF;
+                    uint8_t nv = p[i + j];
+                    if (vram8[off] != nv) {
+                        vram8[off] = nv;
+                        MARK_VRAM_BYTE(off);
+                    }
                 }
             } else if (dpsm == 0x14) {
                 const uint16_t *in = sIn4[y & 127];
                 uint32_t base = (dbp + (y >> 7) * 32 * (bw >> 1)) << 9;
                 for (j = 0; j < run; j++, x++) {
                     uint32_t a = base + ((x >> 7) << 14) + in[x & 127], k = i + j;
-                    uint8_t *b = &vram8[(a >> 1) & 0x3FFFFF];
+                    uint32_t off = (a >> 1) & 0x3FFFFF;
+                    uint8_t old = vram8[off];
                     uint32_t c = (p[k >> 1] >> ((k & 1) * 4)) & 15;
-                    *b = (a & 1) ? (uint8_t)((*b & 0x0F) | c << 4) : (uint8_t)((*b & 0xF0) | c);
+                    uint8_t nv = (a & 1) ? (uint8_t)((old & 0x0F) | (c << 4)) : (uint8_t)((old & 0xF0) | c);
+                    if (old != nv) {
+                        vram8[off] = nv;
+                        MARK_VRAM_BYTE(off);
+                    }
                 }
             } else if (dpsm == 0x00) {
                 const uint16_t *in = sIn32[y & 31];
                 uint32_t base = (dbp + (y >> 5) * 32 * bw) << 6;
                 for (j = 0; j < run; j++, x++) {
-                    memcpy(&sVram[(base + ((x >> 6) << 11) + in[x & 63]) & 0xFFFFF], &p[(i + j) * 4], 4);
+                    uint32_t idx = (base + ((x >> 6) << 11) + in[x & 63]) & 0xFFFFF;
+                    uint32_t nv;
+                    memcpy(&nv, &p[(i + j) * 4], 4);
+                    if (sVram[idx] != nv) {
+                        sVram[idx] = nv;
+                        MARK_VRAM_BYTE(idx << 2);
+                    }
                 }
             } else {
                 const uint16_t *in = sIn16[dpsm == 0x0A][y & 63];
                 uint32_t base = (dbp + (y >> 6) * 32 * bw) << 7;
                 for (j = 0; j < run; j++, x++) {
-                    memcpy(&vram16[(base + ((x >> 6) << 12) + in[x & 63]) & 0x1FFFFF], &p[(i + j) * 2], 2);
+                    uint32_t idx = (base + ((x >> 6) << 12) + in[x & 63]) & 0x1FFFFF;
+                    uint16_t nv;
+                    memcpy(&nv, &p[(i + j) * 2], 2);
+                    if (vram16[idx] != nv) {
+                        vram16[idx] = nv;
+                        MARK_VRAM_BYTE(idx << 1);
+                    }
                 }
             }
             i += run;
             gs.tpos += run;
         }
     }
+#undef MARK_VRAM_BYTE
     for (; i * bits < bytes * 8 && gs.tpos < total; gs.tpos++, i++) {
         uint32_t x = gs.tx + gs.tpos % gs.tw, y = gs.ty + gs.tpos / gs.tw, c;
 
@@ -883,19 +961,25 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
         case 8: c = p[i]; break;
         default: c = (p[i / 2] >> ((i & 1) * 4)) & 15; break;
         }
-        vram_rw(dbp, dbw, dpsm, x, y, 1, c);
+        vram_write_dirty(dbp, dbw, dpsm, x, y, c, dirtyPages);
     }
-    /* which pages changed: every page the rectangle can touch (pages are 8 KB = 32 blocks). In memory a 24-bit
-       pixel takes 32 bits, and the 8H / 4HL / 4HH formats are bytes or nibbles of 32-bit pixels: counted with their
-       own sizes the last pages of the rectangle were missed, and a texture there could keep its old content. */
     {
-        uint32_t mbits = bits == 24 || dpsm == 0x1B || dpsm == 0x24 || dpsm == 0x2C ? 32 : bits;
-        uint32_t rowbytes = (dbw ? dbw : 1) * 64 * mbits / 8, first = dbp / 32 + (gs.ty * rowbytes) / 8192;
-        uint32_t last = dbp / 32 + ((gs.ty + gs.th) * rowbytes + 8191) / 8192;
-        for (i = first; i <= last; i++) {
-            gGsPageGen[i & 511]++;
+        int anyDirty = 0;
+        uint32_t w;
+        for (w = 0; w < 8; w++) {
+            uint64_t mask = dirtyPages[w];
+            if (mask != 0) {
+                anyDirty = 1;
+                while (mask != 0) {
+                    unsigned bit = (unsigned)__builtin_ctzll(mask);
+                    gGsPageGen[(w << 6) | bit]++;
+                    mask &= mask - 1;
+                }
+            }
         }
-        gGsPageEpoch++;
+        if (anyDirty) {
+            gGsPageEpoch++;
+        }
     }
 }
 
@@ -963,35 +1047,47 @@ int GsGpu_Enabled(void) {
 
 /* ------------------------------------------------------------------------------------------------ GIF */
 
+static uint64_t sGifTagLo, sGifTagHi; /* current tag: persists across runs */
+static uint32_t sGifLoops, sGifReg;   /* loops left, register index within the loop */
+static uint32_t sVifDirect;           /* quadwords of GIF data still to come */
+static uint32_t sVifPend, sVifNeed, sVifHave;
+
+void Gs_ResetVifGifState(void) {
+    sGifLoops = 0;
+    sGifReg = 0;
+    sVifDirect = 0;
+    sVifPend = 0;
+    sVifNeed = 0;
+    sVifHave = 0;
+}
+
 /* One run of GIF data (whole quadwords). */
 void Gs_Gif(const uint8_t *p, uint32_t qwc) {
-    static uint64_t tag_lo, tag_hi; /* current tag: persists across runs */
-    static uint32_t loops, reg;     /* loops left, register index within the loop */
     const uint64_t *q = (const uint64_t *)p;
 
     while (qwc != 0) {
         uint32_t flg, nreg;
 
-        if (loops == 0) {
+        if (sGifLoops == 0) {
             sStat[3]++;
-            tag_lo = q[0];
-            tag_hi = q[1];
+            sGifTagLo = q[0];
+            sGifTagHi = q[1];
             q += 2;
             qwc--;
-            loops = tag_lo & 0x7FFF;
-            reg = 0;
-            if (loops != 0 && ((tag_lo >> 46) & 1) && ((tag_lo >> 58) & 3) == 0) {
-                reg_write(0, (tag_lo >> 47) & 0x7FF);
+            sGifLoops = sGifTagLo & 0x7FFF;
+            sGifReg = 0;
+            if (sGifLoops != 0 && ((sGifTagLo >> 46) & 1) && ((sGifTagLo >> 58) & 3) == 0) {
+                reg_write(0, (sGifTagLo >> 47) & 0x7FF);
             }
             continue;
         }
-        flg = (tag_lo >> 58) & 3;
-        nreg = (tag_lo >> 60) & 15;
+        flg = (sGifTagLo >> 58) & 3;
+        nreg = (sGifTagLo >> 60) & 15;
         if (nreg == 0) {
             nreg = 16;
         }
         if (flg == 0) { /* PACKED: one quadword per register */
-            uint32_t r = (tag_hi >> (4 * reg)) & 15;
+            uint32_t r = (sGifTagHi >> (4 * sGifReg)) & 15;
             uint64_t lo = q[0], hi = q[1];
 
             switch (r) {
@@ -1010,26 +1106,26 @@ void Gs_Gif(const uint8_t *p, uint32_t qwc) {
             }
             q += 2;
             qwc--;
-            if (++reg == nreg) {
-                reg = 0;
-                loops--;
+            if (++sGifReg == nreg) {
+                sGifReg = 0;
+                sGifLoops--;
             }
         } else if (flg == 1) { /* REGLIST: 64 bits per register */
             int half;
-            for (half = 0; half < 2 && loops != 0; half++) {
-                uint32_t r = (tag_hi >> (4 * reg)) & 15;
+            for (half = 0; half < 2 && sGifLoops != 0; half++) {
+                uint32_t r = (sGifTagHi >> (4 * sGifReg)) & 15;
                 if (r != 0xE && r != 0xF) {
                     reg_write(r, q[half]);
                 }
-                if (++reg == nreg) {
-                    reg = 0;
-                    loops--;
+                if (++sGifReg == nreg) {
+                    sGifReg = 0;
+                    sGifLoops--;
                 }
             }
             q += 2;
             qwc--;
         } else { /* IMAGE */
-            uint32_t n = loops < qwc ? loops : qwc;
+            uint32_t n = sGifLoops < qwc ? sGifLoops : qwc;
             extern uint64_t gDrawXferNs; /* (BT3_DRAW_LOG: the time writing pictures into GS memory) */
             int timed = getenv("BT3_DRAW_LOG") != NULL; /* (a clock read costs: only when the log asks for it) */
             uint64_t t0 = timed ? now_ns() : 0;
@@ -1040,7 +1136,7 @@ void Gs_Gif(const uint8_t *p, uint32_t qwc) {
             }
             q += 2 * n;
             qwc -= n;
-            loops -= n;
+            sGifLoops -= n;
         }
     }
 }
@@ -1051,55 +1147,54 @@ void Gs_Gif(const uint8_t *p, uint32_t qwc) {
    A command's data may continue in the next run (the command word often sits in the DMA tag, its data behind):
    DIRECT data is passed on as it comes, the data of the other commands is collected first. */
 static void vif(const uint32_t *w, uint32_t count) {
-    static uint32_t direct;                    /* quadwords of GIF data still to come */
-    static uint32_t pend, need, have, buf[2048]; /* a command waiting for `need` words of data */
+    static uint32_t buf[2048]; /* a command waiting for `sVifNeed` words of data */
     uint32_t i = 0;
 
     while (i < count) {
         uint32_t code, cmd, num, imm;
 
-        if (direct != 0) {
-            uint32_t qwc = (count - i) / 4 < direct ? (count - i) / 4 : direct;
+        if (sVifDirect != 0) {
+            uint32_t qwc = (count - i) / 4 < sVifDirect ? (count - i) / 4 : sVifDirect;
             if (qwc == 0) {
                 break; /* misaligned run: drop it */
             }
             sStat[2] += qwc;
             Gs_Gif((const uint8_t *)&w[i], qwc);
             i += qwc * 4;
-            direct -= qwc;
+            sVifDirect -= qwc;
             continue;
         }
-        if (need != 0 && have == 0 && count - i >= need && need <= 2048) {
+        if (sVifNeed != 0 && sVifHave == 0 && count - i >= sVifNeed && sVifNeed <= 2048) {
             /* The command's data is all here, which is the usual case: used where it lies. (Copying it to `buf`
                first was a fifth of all the copying of a frame; the vertex data is copied again by the unpack.) */
             const uint32_t *b = &w[i];
-            uint32_t c = (pend >> 24) & 0x7F, pn = (pend >> 16) & 0xFF;
+            uint32_t c = (sVifPend >> 24) & 0x7F, pn = (sVifPend >> 16) & 0xFF;
             if (c == 0x20) { GsVu1_SetMask(b[0]); }
             else if (c == 0x30) { GsVu1_SetRow(b); }
             else if (c == 0x31) { GsVu1_SetCol(b); }
-            else if (c == 0x4A) { GsVu1_Program(pend & 0xFFFF, b, need); }
-            else { GsVu1_Unpack(c, pn, pend & 0xFFFF, b); }
-            i += need;
-            need = 0;
+            else if (c == 0x4A) { GsVu1_Program(sVifPend & 0xFFFF, b, sVifNeed); }
+            else { GsVu1_Unpack(c, pn, sVifPend & 0xFFFF, b); }
+            i += sVifNeed;
+            sVifNeed = 0;
             continue;
         }
-        if (need != 0) {
-            uint32_t n = count - i < need - have ? count - i : need - have;
-            if (have + n <= 2048) {
-                memcpy(&buf[have], &w[i], n * 4);
+        if (sVifNeed != 0) {
+            uint32_t n = count - i < sVifNeed - sVifHave ? count - i : sVifNeed - sVifHave;
+            if (sVifHave + n <= 2048) {
+                memcpy(&buf[sVifHave], &w[i], n * 4);
             }
-            have += n;
+            sVifHave += n;
             i += n;
-            if (have == need) {
-                uint32_t c = (pend >> 24) & 0x7F, pn = (pend >> 16) & 0xFF;
-                if (need <= 2048) {
+            if (sVifHave == sVifNeed) {
+                uint32_t c = (sVifPend >> 24) & 0x7F, pn = (sVifPend >> 16) & 0xFF;
+                if (sVifNeed <= 2048) {
                     if (c == 0x20) { GsVu1_SetMask(buf[0]); }
                     else if (c == 0x30) { GsVu1_SetRow(buf); }
                     else if (c == 0x31) { GsVu1_SetCol(buf); }
-                    else if (c == 0x4A) { GsVu1_Program(pend & 0xFFFF, buf, need); }
-                    else { GsVu1_Unpack(c, pn, pend & 0xFFFF, buf); }
+                    else if (c == 0x4A) { GsVu1_Program(sVifPend & 0xFFFF, buf, sVifNeed); }
+                    else { GsVu1_Unpack(c, pn, sVifPend & 0xFFFF, buf); }
                 }
-                need = have = 0;
+                sVifNeed = sVifHave = 0;
             }
             continue;
         }
@@ -1108,7 +1203,7 @@ static void vif(const uint32_t *w, uint32_t count) {
         num = (code >> 16) & 0xFF;
         imm = code & 0xFFFF;
         sStat[1]++;
-        pend = code;
+        sVifPend = code;
         if (sDumpFrame == (int)sFrame && cmd != 0 && cmd != 0x50) {
             fprintf(stderr, "  vif %02x num %3u imm %04x\n", cmd, num, imm);
         }
@@ -1128,13 +1223,13 @@ static void vif(const uint32_t *w, uint32_t count) {
             }
             break;
         }
-        case 0x20: need = 1; break;
-        case 0x30: case 0x31: need = 4; break;
-        case 0x4A: need = (num ? num : 256) * 2; break;
-        case 0x50: case 0x51: direct = imm ? imm : 65536; break;
+        case 0x20: sVifNeed = 1; break;
+        case 0x30: case 0x31: sVifNeed = 4; break;
+        case 0x4A: sVifNeed = (num ? num : 256) * 2; break;
+        case 0x50: case 0x51: sVifDirect = imm ? imm : 65536; break;
         default:
             if (cmd >= 0x60) {
-                need = GsVu1_UnpackWords(cmd, num);
+                sVifNeed = GsVu1_UnpackWords(cmd, num);
             }
             break;
         }
@@ -1231,7 +1326,10 @@ static void run_frozen(void);
 void Port_GsGifChannel(uint32_t addr, uint32_t qwc, int chain);
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte));
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
-static size_t sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
+static uint32_t *sFrozen[2];
+static size_t sFrozenSize[2];
+static size_t sFrozenUsed[2];
+static int sFrozenWrite = 0, sFrozenRead = 0;
 
 /* BT3_GS_RACE=1 (with the render thread): finds data of a frame's list that the game changes while the list is
    being drawn. The list's blocks are hashed when the game hands the list over and again when the drawing is
@@ -1395,13 +1493,21 @@ static void render_stop(void) {
    BT3_PAD_WAIT_MS=<n>: n ms (0: not at all, -1: until the list is done, as before). */
 #define PAD_WAIT_MS 3
 void Gs_RenderListWait(void) {
-    static int limit = -2;
+    extern int Port_LateInput(void);
+    const char *env = getenv("BT3_PAD_WAIT_MS");
+    int limit;
     struct timespec until;
     if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
         return;
     }
-    if (limit == -2) {
-        limit = getenv("BT3_PAD_WAIT_MS") != NULL ? atoi(getenv("BT3_PAD_WAIT_MS")) : PAD_WAIT_MS;
+    if (env != NULL) {
+        limit = atoi(env);
+    } else {
+#ifdef __ANDROID__
+        limit = Port_LateInput() ? PAD_WAIT_MS : 0;
+#else
+        limit = PAD_WAIT_MS;
+#endif
     }
     if (limit == 0) {
         return;
@@ -1647,8 +1753,15 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
     tChain = now_ns();
     if (sThreaded) {
         extern void GsGpu_InterpHurry(int on); /* gs_draw.c: the next list is here: the tick's real picture at once */
+        if (getenv("BT3_GS_RACE") != NULL) {
+            race_walk(tadr, 0);
+        }
+        /* Freeze the next display list into the free ping-pong buffer BEFORE waiting on the render thread,
+           overlapping CPU DMA-copy work with the render thread finishing the in-flight frame. */
+        sFrozenUsed[sFrozenWrite] = 0;
+        walk_chain(tadr, tte, freeze_block);
         GsGpu_InterpHurry(1);
-        render_wait(); /* the previous list must be finished before this one starts (the PS2's sceGsSyncPath) */
+        render_wait(); /* synchronize cleanly before handing over the new buffer and touching shared GS state */
     } else {
         run_chain(tadr, tte);
     }
@@ -1688,8 +1801,9 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
                motion, four fifths without: 59 to 60 pictures a second and 100% there; tighter only made it hotter. */
             {
                 extern int gsInterp; /* gs_draw.c: smooth motion: only the Vulkan back end draws it (GL reads the setting) */
+                extern int GsGpu_ZeroFgActive(void);
                 uint64_t whole = (uint64_t)blanks * (uint64_t)Port_BlankNs();
-                GsAdpf_Frame(work - netNow, GsGpu_Enabled() && !GsGpu_BackendIsGl() && gsInterp > 0 ? whole * 2 / 3 : whole * 4 / 5);
+                GsAdpf_Frame(work - netNow, GsGpu_Enabled() && !GsGpu_BackendIsGl() && (gsInterp > 0 || GsGpu_ZeroFgActive()) ? whole * 2 / 3 : whole * 4 / 5);
             }
         }
         {   /* a frame over budget: where the time went and what was created in it (in an online match a frame of
@@ -1752,11 +1866,8 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
     }
     start = t;
     if (sThreaded) {
-        if (getenv("BT3_GS_RACE") != NULL) {
-            race_walk(tadr, 0);
-        }
-        sFrozenUsed = 0;
-        walk_chain(tadr, tte, freeze_block);
+        sFrozenRead = sFrozenWrite;
+        sFrozenWrite ^= 1;
         render_post(2, tadr, tte);
     }
 }
@@ -1772,44 +1883,41 @@ static void chain_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc,
 
 static void chain_end(void);
 
-/* With the render thread: the frame's list as it was when the game handed it over. The game goes on with the next
-   frame meanwhile and writes over data the list refers to (BT3_GS_RACE found the block of the view the fighters
-   are drawn with: a jumping camera), so every block the list takes, its tag included, is copied on the game's
-   thread at the hand-over, and the render thread works from the copy: what it sees is what the list was at that
-   moment, as without the thread. Each block in sFrozen: qwc, tte, the tag's four words, then the data. */
-static uint32_t *sFrozen;
-static size_t sFrozenSize;
-
+/* Ping-pong double buffer for the render thread (sFrozen[2]). */
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte) {
+    int slot = sFrozenWrite;
     size_t need = 6 + (size_t)qwc * 4;
     uint32_t *o;
 
-    if (sFrozenUsed + need > sFrozenSize) {
-        size_t size = sFrozenSize ? sFrozenSize * 2 : (size_t)1 << 20;
-        while (size < sFrozenUsed + need) {
+    if (sFrozenUsed[slot] + need > sFrozenSize[slot]) {
+        size_t size = sFrozenSize[slot] ? sFrozenSize[slot] * 2 : (size_t)1 << 20;
+        while (size < sFrozenUsed[slot] + need) {
             size *= 2;
         }
-        sFrozen = realloc(sFrozen, size * sizeof(uint32_t));
-        sFrozenSize = size;
+        sFrozen[slot] = realloc(sFrozen[slot], size * sizeof(uint32_t));
+        sFrozenSize[slot] = size;
     }
-    o = sFrozen + sFrozenUsed;
+    o = sFrozen[slot] + sFrozenUsed[slot];
     o[0] = qwc;
     o[1] = (uint32_t)tte;
     memcpy(o + 2, tag, 16);
     memcpy(o + 6, data, (size_t)qwc * 16);
-    sFrozenUsed += need;
+    sFrozenUsed[slot] += need;
 }
 
 static void run_frozen(void) {
-    size_t at = 0;
+    int slot = sFrozenRead;
+    size_t at = 0, used = sFrozenUsed[slot];
+    const uint32_t *buf = sFrozen[slot];
     extern void GsGpu_ListStart(void); /* gs_draw.c: BT3_DRAW_LOG times a picture from here */
 
     GsGpu_ListStart();
-    while (at < sFrozenUsed) {
-        const uint32_t *b = sFrozen + at;
+    while (at < used) {
+        const uint32_t *b = buf + at;
         chain_block(b + 2, b + 6, b[0], (int)b[1]);
         at += 6 + (size_t)b[0] * 4;
     }
+    Gs_ResetVifGifState();
     chain_end();
 }
 
@@ -1830,6 +1938,7 @@ static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag
            into WORLD_ARENA buffers already reused or being overwritten by the async file reader for another fighter.
            The viewer's 3D world never holds game textures or state, so skip any link into it during resimulation. */
         if (gPortResim && Port_WorldOwns(tadr)) {
+            if (block == chain_block) { Gs_ResetVifGifState(); }
             break;
         }
         if (tadr < 0x10000u || (tadr & 0xFu) != 0) {
@@ -1837,6 +1946,7 @@ static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag
                 fprintf(stderr, "bt3: gs: invalid VIF1 DMA tag address 0x%08x; stopping chain\n", tadr);
                 warnedBadDma = 1;
             }
+            if (block == chain_block) { Gs_ResetVifGifState(); }
             break;
         }
         tag = (const uint32_t *)Port_Ptr(tadr);
@@ -1849,11 +1959,13 @@ static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag
                 fprintf(stderr, "bt3: gs: invalid VIF1 DMA ref address 0x%08x (tag 0x%08x); stopping chain\n", addr, tadr);
                 warnedBadDma = 1;
             }
+            if (block == chain_block) { Gs_ResetVifGifState(); }
             break;
         }
         switch (id) {
         case 0: /* REFE */
             if (gPortResim && Port_WorldOwns(addr)) {
+                if (block == chain_block) { Gs_ResetVifGifState(); }
                 return;
             }
             data = (const uint32_t *)Port_Ptr(addr);

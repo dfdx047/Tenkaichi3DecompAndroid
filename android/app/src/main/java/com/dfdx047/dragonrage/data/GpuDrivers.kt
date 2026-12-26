@@ -37,12 +37,12 @@ class GpuDrivers(context: Context, private val resolver: ContentResolver) {
     }
 
     /** Unpacks a driver zip; returns the driver, or null if the zip has no .so in it. */
-    fun import(uri: Uri): GpuDriver? = importFrom { resolver.openInputStream(uri) }
+    fun import(uri: Uri): GpuDriver? = importFrom(uri.lastPathSegment) { resolver.openInputStream(uri) }
 
     /** The same for a zip (or .adpkg, a zip by another name) already in a file: a downloaded one. */
-    fun importFile(file: File): GpuDriver? = importFrom { file.inputStream() }
+    fun importFile(file: File): GpuDriver? = importFrom(file.nameWithoutExtension) { file.inputStream() }
 
-    private fun importFrom(open: () -> java.io.InputStream?): GpuDriver? {
+    private fun importFrom(sourceHint: String? = null, open: () -> java.io.InputStream?): GpuDriver? {
         root.mkdirs()
         val tmp = File(root, ".import").also { it.deleteRecursively(); it.mkdirs() }
         open()?.use { input ->
@@ -62,7 +62,12 @@ class GpuDrivers(context: Context, private val resolver: ContentResolver) {
             tmp.deleteRecursively()
             return null
         }
-        val id = safeName(probe.name + "-" + probe.version).lowercase().replace(' ', '_')
+        val desc = File(tmp, "meta.json").takeIf { it.exists() }
+            ?.let { runCatching { JSONObject(it.readText()).optString("description") }.getOrNull() }.orEmpty()
+        val variantTag = Regex("""\b(gmem|sysmem|autotuner|a6xx|a7xx|a8xx|legacy|patched|nozink)\b""", RegexOption.IGNORE_CASE)
+            .find("$desc ${sourceHint.orEmpty()}")?.groupValues?.get(1)?.lowercase()
+        val baseId = safeName(probe.name + "-" + probe.version).lowercase().replace(' ', '_')
+        val id = if (variantTag != null && !baseId.contains(variantTag)) "${baseId}_$variantTag" else baseId
         val dest = File(root, id)
         dest.deleteRecursively()
         if (!tmp.renameTo(dest)) {
@@ -108,9 +113,10 @@ object DriverLogCheck {
                 it.contains("has no vkGetInstanceProcAddr: the system's driver is used", ignoreCase = true)
         }
         val customLoadedLine = lines.firstOrNull { it.startsWith("custom GPU driver:") }
-        // Only judge the last run if it actually attempted the currently selected driver (or failed loading one)
-        val matchesSelected = (customLoadedLine != null && (customLoadedLine.contains(selected.id, ignoreCase = true) || customLoadedLine.contains(selected.library, ignoreCase = true))) ||
-            (loadFailed != null && (loadFailed.contains(selected.id, ignoreCase = true) || loadFailed.contains(selected.library, ignoreCase = true)))
+        val expectedPath = "${selected.id}/${selected.library}"
+        // Match the selected driver's unique directory ID (not just generic library name like "vulkan.adreno.so")
+        val matchesSelected = (customLoadedLine != null && (customLoadedLine.contains(expectedPath, ignoreCase = true) || customLoadedLine.contains("/${selected.id}/", ignoreCase = true))) ||
+            (loadFailed != null && (loadFailed.contains(expectedPath, ignoreCase = true) || loadFailed.contains("/${selected.id}/", ignoreCase = true)))
         if (!matchesSelected) return null
 
         val gpuLine = lines.firstOrNull { it.startsWith("bt3: GPU:") }
