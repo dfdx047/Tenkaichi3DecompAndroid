@@ -17,6 +17,7 @@ data class StudioFighterBase(
     val bt3Id: Int,
     val isGiant: Boolean = false,
     val bt4Only: Boolean = false,
+    val btbrOnly: Boolean = false,
 )
 
 data class StudioPowerOption(
@@ -656,6 +657,7 @@ data class StudioStageBase(
     val displayName: String,
     val discStageIndex: Int, // BT3/BT4/BTBR base stage index for cloning/geometry inheritance
     val accentHex: String,
+    val btbrOnly: Boolean = false,
 )
 
 object StudioCatalog {
@@ -677,7 +679,19 @@ object StudioCatalog {
         StudioFighterBase("vegito_ssj", "Super Vegito", "Super Vegito", 52),
         StudioFighterBase("bardock", "Bardock", "Bardock", 73),
         StudioFighterBase("great_ape", "Oozaru (Gigante)", "Great Ape", 12, isGiant = true),
+        // BT4 exclusive roster overrides (real BT4 disc IDs in pzs4us1/00003.bin)
+        StudioFighterBase("bt4_beerus", "Beerus (BT4)", "King Vegeta", 71, bt4Only = true),
+        StudioFighterBase("bt4_goku_black", "Goku Black (BT4)", "Frieza Soldier", 99, bt4Only = true),
+        StudioFighterBase("bt4_jiren", "Jiren (BT4)", "Akuman", 151, bt4Only = true),
     )
+
+    fun fightersFor(game: Game): List<StudioFighterBase> = fighters.filter { f ->
+        when (game) {
+            Game.BT4 -> !f.btbrOnly
+            Game.BTBR -> !f.bt4Only
+            else -> !f.bt4Only && !f.btbrOnly
+        }
+    }
 
     val powers: List<StudioPowerOption> = listOf(
         // Blast 1 (L2+○, L2+↑/↓+○)
@@ -749,7 +763,15 @@ object StudioCatalog {
         StudioStageBase("hyperbolic", "Sala do Tempo", 7, "#E2E8F0"),
         StudioStageBase("destroyed_city", "Cidade em Ruínas", 8, "#EF4444"),
         StudioStageBase("space", "Órbita do Planeta Vegeta", 10, "#818CF8"),
+        // BTBR Beta 5 exclusive arenas (real 76-stage 4-bucket disc IDs)
+        StudioStageBase("btbr_top", "Torneio do Poder (Beta 5)", 40, "#A855F7", btbrOnly = true),
+        StudioStageBase("btbr_beerus", "Planeta Beerus (Beta 5)", 48, "#38BDF8", btbrOnly = true),
+        StudioStageBase("btbr_red_ribbon", "Base Red Ribbon (Beta 5)", 59, "#EF4444", btbrOnly = true),
     )
+
+    fun stageBasesFor(game: Game): List<StudioStageBase> = stageBases.filter { s ->
+        !s.btbrOnly || game == Game.BTBR
+    }
 
     val skyPresets = listOf("Dia Claro", "Pôr do Sol", "Noite Estrelada", "Tempestade Vermelha", "Namek Esmeralda", "Vazio Cósmico")
     val weatherPresets = listOf("Limpo", "Vento e Poeira", "Raios / Trovoada", "Brasas / Fogo", "Neve / Neblina")

@@ -391,11 +391,19 @@ fun CreationStudioScreen(
                 if (bmp != null) {
                     scope.launch {
                         runCatching {
-                            val saved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
-                            bmp.recycle()
-                            charSpec = saved
-                            refreshTick++
-                            ctx.getString(R.string.studio_capture_3d_portrait_ok)
+                            if (isStageMode) {
+                                val saved = storage.saveStage(stageSpec, thumbnailBitmap = bmp)
+                                bmp.recycle()
+                                stageSpec = saved
+                                refreshTick++
+                                "Miniatura 3D do mapa salva: ${saved.name}"
+                            } else {
+                                val saved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
+                                bmp.recycle()
+                                charSpec = saved
+                                refreshTick++
+                                ctx.getString(R.string.studio_capture_3d_portrait_ok)
+                            }
                         }.onSuccess { notice = it }.onFailure { notice = it.message }
                     }
                 }
@@ -1346,7 +1354,12 @@ private fun StudioTabContentInline(
                     )
                     Text("Base / Geometria do Cenário", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StudioCatalog.stageBases.forEach { sb ->
+                        val gameEnum = when (gameName.uppercase()) {
+                            "BT4" -> Game.BT4
+                            "BTBR" -> Game.BTBR
+                            else -> Game.BT3
+                        }
+                        StudioCatalog.stageBasesFor(gameEnum).forEach { sb ->
                             FilterChip(
                                 selected = stageSpec.baseStageId == sb.canonicalId,
                                 onClick = { onStageChange(stageSpec.copy(baseStageId = sb.canonicalId)) },
@@ -1355,14 +1368,26 @@ private fun StudioTabContentInline(
                             )
                         }
                     }
-                    OutlinedButton(
-                        onClick = onPickStagePak,
-                        modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(10.dp)),
-                    ) {
-                        Text(
-                            if (stageSpec.importedPakPath.isNotBlank()) "Arquivo .pak importado ✓ (Trocar)"
-                            else "Importar Geometria .pak Customizada (Opcional)",
-                        )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onPickStagePak,
+                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Text(
+                                if (stageSpec.importedPakPath.isNotBlank()) "Mapa .pak ✓"
+                                else "Importar .pak",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Button(
+                            onClick = onCapture3DPortrait,
+                            colors = ButtonDefaults.buttonColors(containerColor = Dbz.KiBlue, contentColor = Color.Black),
+                            modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Capturar Miniatura 3D", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
                     }
                     Text("Céu e Clima", style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

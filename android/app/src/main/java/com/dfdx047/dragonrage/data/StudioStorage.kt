@@ -384,7 +384,18 @@ class StudioStorage(private val context: Context, val game: Game) {
 
         // Ki blasts, aura style, shading, Super Saiyan glow, portraits & alt costume looks
         if (spec.kiBlastEffectsId.isNotBlank()) lines += "effects=${fighterToken(spec.kiBlastEffectsId)}"
-        if (spec.auraFromId.isNotBlank()) lines += "aurafrom=${fighterToken(spec.auraFromId)}"
+        val resolvedAuraFrom = spec.auraFromId.ifBlank {
+            when {
+                spec.auraStyle.contains("SSJ2", true) || spec.auraStyle.contains("Raios", true) -> "gohan_teen_ssj2"
+                spec.auraStyle.contains("Lend", true) || spec.auraStyle.contains("Bio", true) -> "broly_lssj"
+                spec.auraStyle.contains("Deus", true) || spec.auraStyle.contains("Chamas", true) -> "goku_ssj3"
+                spec.auraStyle.contains("Instinto", true) -> "gogeta_ssj4"
+                spec.auraStyle.contains("Sombria", true) || spec.auraStyle.contains("Ros", true) -> "frieza_final"
+                spec.auraStyle.contains("Super", true) -> "vegito_ssj"
+                else -> ""
+            }
+        }
+        if (resolvedAuraFrom.isNotBlank()) lines += "aurafrom=${fighterToken(resolvedAuraFrom)}"
         if (spec.shadeFromId.isNotBlank()) lines += "shadefrom=${fighterToken(spec.shadeFromId)}"
         if (spec.superSaiyanGlow == 1) lines += "dynamic=on" else if (spec.superSaiyanGlow == 2) lines += "dynamic=off"
         if (spec.portraitFighterId.isNotBlank()) lines += "render=${fighterToken(spec.portraitFighterId)}"
@@ -518,9 +529,9 @@ class StudioStorage(private val context: Context, val game: Game) {
 
     /**
      * Saves a Studio Stage Addon into `stages/` without overwriting any original stage.
-     * Writes `<slug>.studio.json` + `<slug>.studio.txt` (read by native stage loader) + valid `.pak` if imported or cloned.
+     * Writes `<slug>.studio.json` + `<slug>.studio.txt` (read by native stage loader) + valid `.unk` if imported + real 3D PNG thumbnail.
      */
-    fun saveStage(spec: StudioStageSpec): StudioStageSpec {
+    fun saveStage(spec: StudioStageSpec, thumbnailBitmap: Bitmap? = null): StudioStageSpec {
         stagesDir.mkdirs()
         val slug = spec.id.takeIf { it.isNotBlank() } ?: uniqueStageSlug(spec.name)
         val saved = spec.copy(id = slug)
@@ -549,8 +560,17 @@ class StudioStorage(private val context: Context, val game: Game) {
                 src.copyTo(unkDst, overwrite = true)
             }
         }
-        // Render a crisp 320x180 preview thumbnail for Stage Select (BT3, BT4, BTBR)
-        renderStagePreviewPng(saved, File(stagesDir, "$slug.png"))
+        // Save real 3D preview capture (320x180) for Stage Select when available; fallback to crisp banner
+        val pngDest = File(stagesDir, "$slug.png")
+        if (thumbnailBitmap != null) {
+            runCatching {
+                val scaled = Bitmap.createScaledBitmap(thumbnailBitmap, 320, 180, true)
+                FileOutputStream(pngDest).use { out -> scaled.compress(Bitmap.CompressFormat.PNG, 94, out) }
+                if (scaled !== thumbnailBitmap) scaled.recycle()
+            }.onFailure { renderStagePreviewPng(saved, pngDest) }
+        } else if (!pngDest.isFile) {
+            renderStagePreviewPng(saved, pngDest)
+        }
         return saved
     }
 
@@ -596,6 +616,7 @@ class StudioStorage(private val context: Context, val game: Game) {
         if (id.isBlank()) return
         File(stagesDir, "$id.studio.json").delete()
         File(stagesDir, "$id.studio.txt").delete()
+        File(stagesDir, "$id.unk").delete()
         File(stagesDir, "$id.pak").delete()
         File(stagesDir, "$id.png").delete()
     }
@@ -664,11 +685,15 @@ class StudioStorage(private val context: Context, val game: Game) {
                 val spec = StudioStageSpec.fromJson(JSONObject(stageJson.readText()))
                 val slug = spec.id.takeIf { it.isNotBlank() && !File(stagesDir, "$it.studio.json").exists() }
                     ?: uniqueStageSlug(spec.name)
-                val pakInTmp = tmpDir.walkTopDown().firstOrNull { it.isFile && it.name.endsWith(".pak") }
+                val pakInTmp = tmpDir.walkTopDown().firstOrNull { it.isFile && (it.name.endsWith(".unk") || it.name.endsWith(".pak")) }
+                val pngInTmp = tmpDir.walkTopDown().firstOrNull { it.isFile && it.name.endsWith(".png") }
+                if (pngInTmp != null) {
+                    pngInTmp.copyTo(File(stagesDir, "$slug.png"), overwrite = true)
+                }
                 val finalSpec = if (pakInTmp != null) {
-                    val dstPak = File(stagesDir, "$slug.pak")
-                    pakInTmp.copyTo(dstPak, overwrite = true)
-                    spec.copy(id = slug, importedPakPath = dstPak.absolutePath)
+                    val dstUnk = File(stagesDir, "$slug.unk")
+                    pakInTmp.copyTo(dstUnk, overwrite = true)
+                    spec.copy(id = slug, importedPakPath = dstUnk.absolutePath)
                 } else {
                     spec.copy(id = slug)
                 }

@@ -103,8 +103,14 @@ private fun CompactFighterRow(
     selectedId: String,
     allowDefaultLabel: String? = null,
     limit: Int = 10,
+    gameName: String = "BT3",
     onSelect: (String) -> Unit,
 ) {
+    val gameEnum = when (gameName.uppercase()) {
+        "BT4" -> com.dfdx047.dragonrage.data.Game.BT4
+        "BTBR" -> com.dfdx047.dragonrage.data.Game.BTBR
+        else -> com.dfdx047.dragonrage.data.Game.BT3
+    }
     Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (allowDefaultLabel != null) {
@@ -115,7 +121,7 @@ private fun CompactFighterRow(
                 modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp)),
             )
         }
-        StudioCatalog.fighters.take(limit).forEach { f ->
+        StudioCatalog.fightersFor(gameEnum).take(limit).forEach { f ->
             FilterChip(
                 selected = selectedId == f.canonicalId,
                 onClick = { onSelect(f.canonicalId) },
@@ -274,7 +280,7 @@ fun StudioBaseBodyParityPanel(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(10.dp)),
                 )
-                CompactFighterRow("Body & Skeleton (ISO)", charSpec.bodyFighterId, limit = 16) { fId ->
+                CompactFighterRow("Body & Skeleton (ISO)", charSpec.bodyFighterId, limit = 20, gameName = gameName) { fId ->
                     onCharChange(charSpec.copy(baseFighterId = fId, bodyFighterId = fId))
                 }
                 Text(stringResource(R.string.zw_body_costume), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
