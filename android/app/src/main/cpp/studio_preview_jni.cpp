@@ -1,12 +1,17 @@
 /*
- * DragonRage Creation Studio — Real Native OpenGL ES 3.0 3D Preview Engine (libstudiopreview.so)
+ * DragonRage Creation Studio — Real Engine / Z Warriors 3D Preview (libstudiopreview.so)
  *
- * Reads real PS2 .pak character models and stage arenas directly from the installed game disc
- * (BT3 / BT4 PZS3US1.AFS, BTBR Beta 5 BETA5.BIN + PAK3BR1/3/4.AFS, or loose .pak files),
- * decodes PS2 GS VRAM textures bit-accurately (PSMT4 / PSMT8 / PSMCT32 / CSM1 CLUTs),
- * applies real-time HSV texture recoloring (hair, outfit, secondary/accent, skin), hair/outfit part swap,
- * battle-damaged mesh loading, animated 3D Ki Aura flames, animated combat poses,
- * and interactive 360° orbit + zoom camera for BOTH Characters and Stages!
+ * - Reads real PS2 .pak character models, animations, and stage arenas directly from the installed
+ *   game disc (BT3 / BT4 PZS3US1.AFS, BTBR Beta 5 BETA5.BIN + PAK3BR1/3/4.AFS, or loose .pak files).
+ * - Uses Z Warriors' real native wp_compose() (all 12 body parts + 7 proportion sliders) and
+ *   warrior_studio_paint() (exact PS2 CLUT + cel-shading ramp recoloring) via studio_paint_bridge.c.
+ * - Decodes real PS2 BPE-compressed skeletal animations (.pak anim archive) with exact two-bone
+ *   VU1 skinning (mix(boneB*(p-pivotB), boneA*(p-pivotA), weight)) — ZERO T-pose!
+ * - Decodes real PS2 Tenkaichi Ki Aura flame, spark, and lightning textures from common file 3
+ *   and renders genuine billboarded billowing anime Ki flames + sparks + crackling lightning arcs
+ *   around the animated skeleton — ZERO fake cone/cylinder!
+ * - Renders real ISO/CHD Stage geometry, sky dome, live lighting/sky/fog, animated 3D weather
+ *   particles (rain, snow, sandstorm, embers/lightning), and real-time arena boundary ring!
  */
 #include <jni.h>
 #include <android/log.h>
@@ -26,19 +31,190 @@
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN,  "Studio3D", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "Studio3D", __VA_ARGS__)
 
+extern "C" {
+int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
+                        const uint8_t *baseTex, uint32_t baseTexSz,
+                        const uint8_t *const *donorMdl12, const uint32_t *donorMdlSz12,
+                        const uint8_t *const *donorTex12, const uint32_t *donorTexSz12,
+                        const int *sizes7,
+                        uint8_t **outMdl, uint32_t *outMdlSz,
+                        uint8_t **outTex, uint32_t *outTexSz);
+void Studio_ApplyNativePaint(uint8_t *tex, uint32_t texSz,
+                             const uint8_t *mdl, uint32_t mdlSz,
+                             uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb);
+}
+
 namespace {
 
-static inline uint32_t rd_u32(const uint8_t *p) {
-    uint32_t v; memcpy(&v, p, 4); return v;
+static inline uint32_t rd_u32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static inline uint16_t rd_u16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static inline uint64_t rd_u64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
+static inline float    rd_f32(const uint8_t *p) { float    v; memcpy(&v, p, 4); return v; }
+
+// ---------------------------------------------------------------------------
+// PS2 BPE Decompressor (exact port of src/sys/bpe.c)
+// ---------------------------------------------------------------------------
+static bool bpe_decode(const uint8_t *src, size_t srcAvail, std::vector<uint8_t> &out) {
+    if (!src || srcAvail < 8) return false;
+    int32_t rawSize = (int32_t)rd_u32(src);
+    int32_t packSize = (int32_t)rd_u32(src + 4);
+    if (rawSize < 148 || rawSize > 512 * 1024 || packSize <= 0 || (size_t)packSize + 8 > srcAvail) {
+        return false;
+    }
+    out.assign((size_t)rawSize, 0);
+    uint8_t left[256], right[256], stack[256];
+    const uint8_t *in = src + 8;
+    const uint8_t *inEnd = in + packSize;
+    uint8_t *dst = out.data();
+    uint8_t *dstEnd = dst + rawSize;
+    while (in < inEnd && dst < dstEnd) {
+        int count = *in++;
+        for (int i = 0; i < 256; i++) left[i] = (uint8_t)i;
+        int c = 0;
+        for (;;) {
+            if (count > 127) {
+                c += count - 127;
+                count = 0;
+            }
+            if (c >= 256) break;
+            for (int i = 0; i <= count && c < 256; i++, c++) {
+                if (in >= inEnd) return true;
+                left[c] = *in++;
+                if (c != left[c]) {
+                    if (in >= inEnd) return true;
+                    right[c] = *in++;
+                }
+            }
+            if (c >= 256) break;
+            if (in >= inEnd) return true;
+            count = *in++;
+        }
+        if (in + 2 > inEnd) return true;
+        int hi = *in++;
+        int blockSize = *in++ + (hi << 8);
+        int sp = 0;
+        for (;;) {
+            if (sp != 0) {
+                c = stack[--sp];
+            } else {
+                if (blockSize-- <= 0 || in >= inEnd) break;
+                c = *in++;
+            }
+            if (c == left[c]) {
+                if (dst >= dstEnd) return true;
+                *dst++ = (uint8_t)c;
+            } else if (sp <= 253) {
+                stack[sp++] = right[c];
+                stack[sp++] = left[c];
+            } else {
+                return true;
+            }
+        }
+    }
+    return true;
 }
-static inline uint16_t rd_u16(const uint8_t *p) {
-    uint16_t v; memcpy(&v, p, 2); return v;
+
+// ---------------------------------------------------------------------------
+// PS2 Math: Quaternion Unpack, Slerp, Matrix (exact match to src/sys/math3d.c)
+// ---------------------------------------------------------------------------
+struct Quat { float x, y, z, w; };
+
+static void quat_unpack(Quat &out, uint64_t packed) {
+    float v[4];
+    int largest = (int)(packed >> 60) & 3;
+    float sum = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        uint32_t bits = (uint32_t)(packed >> (i * 20)) & 0xFFFFFu;
+        v[i] = (bits * (1.0f / 1048575.0f) - 0.5f) * 1.41421356f;
+        sum += v[i] * v[i];
+    }
+    float w = sqrtf(std::max(0.0f, 1.0f - sum));
+    for (int i = 3; i > largest; i--) v[i] = v[i - 1];
+    v[largest] = w;
+    out = {v[0], v[1], v[2], v[3]};
 }
-static inline uint64_t rd_u64(const uint8_t *p) {
-    uint64_t v; memcpy(&v, p, 8); return v;
+
+static Quat quat_slerp(const Quat &a, const Quat &b, float t) {
+    float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    Quat bb = b;
+    if (dot < 0.0f) {
+        dot = -dot;
+        bb = {-b.x, -b.y, -b.z, -b.w};
+    }
+    if (dot > 0.9995f) {
+        Quat r{a.x + (bb.x - a.x) * t, a.y + (bb.y - a.y) * t, a.z + (bb.z - a.z) * t, a.w + (bb.w - a.w) * t};
+        float l = sqrtf(r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w);
+        if (l > 1e-6f) { r.x /= l; r.y /= l; r.z /= l; r.w /= l; }
+        return r;
+    }
+    float th = acosf(std::clamp(dot, -1.0f, 1.0f));
+    float st = sinf(th);
+    float s0 = sinf((1.0f - t) * th) / st;
+    float s1 = sinf(t * th) / st;
+    return {a.x * s0 + bb.x * s1, a.y * s0 + bb.y * s1, a.z * s0 + bb.z * s1, a.w * s0 + bb.w * s1};
 }
-static inline float rd_f32(const uint8_t *p) {
-    float v; memcpy(&v, p, 4); return v;
+
+static void mat4_ident(float m[16]) {
+    memset(m, 0, 64);
+    m[0] = m[5] = m[10] = m[15] = 1.0f;
+}
+
+static void mat4_mul(float out[16], const float a[16], const float b[16]) {
+    float r[16];
+    for (int c = 0; c < 4; c++) {
+        for (int row = 0; row < 4; row++) {
+            r[c * 4 + row] = a[0 * 4 + row] * b[c * 4 + 0]
+                           + a[1 * 4 + row] * b[c * 4 + 1]
+                           + a[2 * 4 + row] * b[c * 4 + 2]
+                           + a[3 * 4 + row] * b[c * 4 + 3];
+        }
+    }
+    memcpy(out, r, 64);
+}
+
+static void quat_to_mtx(float out[16], const Quat &q) {
+    float x = q.x, y = q.y, z = q.z, w = q.w;
+    float xx = x * x, yy = y * y, zz = z * z;
+    mat4_ident(out);
+    // Exact layout of Quat_ToMtx in src/sys/math3d.c (column-major)
+    out[0]  = 1.0f - 2.0f * yy - 2.0f * zz;
+    out[1]  = 2.0f * x * y + 2.0f * w * z;
+    out[2]  = 2.0f * x * z - 2.0f * w * y;
+    out[4]  = 2.0f * x * y - 2.0f * w * z;
+    out[5]  = 1.0f - 2.0f * xx - 2.0f * zz;
+    out[6]  = 2.0f * y * z + 2.0f * w * x;
+    out[8]  = 2.0f * x * z + 2.0f * w * y;
+    out[9]  = 2.0f * y * z - 2.0f * w * x;
+    out[10] = 1.0f - 2.0f * xx - 2.0f * yy;
+}
+
+static void mat4_persp(float m[16], float fovyRad, float aspect, float zn, float zf) {
+    memset(m, 0, 64);
+    float f = 1.0f / tanf(fovyRad * 0.5f);
+    m[0] = f / std::max(0.1f, aspect);
+    m[5] = f;
+    m[10] = (zf + zn) / (zn - zf);
+    m[11] = -1.0f;
+    m[14] = (2.0f * zf * zn) / (zn - zf);
+}
+
+static void mat4_lookat(float m[16], float ex, float ey, float ez, float cx, float cy, float cz) {
+    float fx = cx - ex, fy = cy - ey, fz = cz - ez;
+    float fl = sqrtf(fx * fx + fy * fy + fz * fz);
+    if (fl > 1e-6f) { fx /= fl; fy /= fl; fz /= fl; }
+    float sx = -fz, sy = 0.0f, sz = fx;
+    float sl = sqrtf(sx * sx + sz * sz);
+    if (sl > 1e-6f) { sx /= sl; sz /= sl; } else { sx = 1; sz = 0; }
+    float ux = sy * fz - sz * fy;
+    float uy = sz * fx - sx * fz;
+    float uz = sx * fy - sy * fx;
+    mat4_ident(m);
+    m[0] = sx; m[4] = sy; m[8] = sz;
+    m[1] = ux; m[5] = uy; m[9] = uz;
+    m[2] = -fx; m[6] = -fy; m[10] = -fz;
+    m[12] = -(sx * ex + sy * ey + sz * ez);
+    m[13] = -(ux * ex + uy * ey + uz * ez);
+    m[14] = (fx * ex + fy * ey + fz * ez);
 }
 
 // ---------------------------------------------------------------------------
@@ -144,9 +320,6 @@ static uint32_t expand_rgba(uint32_t c, uint32_t psm) {
     return (c & 0x00FFFFFFu) | (a << 24);
 }
 
-// Uploads one TexEntry GIF transfer packet into sVram at (bp, dbw, dpsm).
-// Format in BT3/BT4/BTBR TexFile: 0x10 VIF/DMA prefix, 0x10 GIF A+D tag, 0x20 TRXPOS, 0x30 TRXREG (upw, uph),
-// 0x40 TRXDIR, 0x50 GIF IMAGE tag, 0x60 raw pixel/CLUT data.
 static void gs_upload_packet(const uint8_t *pkt, size_t pktSize, uint32_t bp, uint32_t bltBits) {
     if (!pkt || pktSize <= 0x60) return;
     uint32_t dbw = bltBits & 0x3Fu;
@@ -159,7 +332,7 @@ static void gs_upload_packet(const uint8_t *pkt, size_t pktSize, uint32_t bp, ui
     if (rrw == 0 || rrh == 0 || rrw > 2048 || rrh > 2048) return;
     const uint8_t *src = pkt + 0x60;
     size_t imgBytes = pktSize - 0x60;
-    if (dpsm == 0x14) { // PSMT4
+    if (dpsm == 0x14) {
         size_t idx = 0;
         for (uint32_t y = 0; y < rrh; y++) {
             for (uint32_t x = 0; x < rrw; x++, idx++) {
@@ -168,7 +341,7 @@ static void gs_upload_packet(const uint8_t *pkt, size_t pktSize, uint32_t bp, ui
                 vram_rw(bp, dbw, dpsm, dsax + x, dsay + y, true, px);
             }
         }
-    } else if (dpsm == 0x13) { // PSMT8
+    } else if (dpsm == 0x13) {
         size_t idx = 0;
         for (uint32_t y = 0; y < rrh; y++) {
             for (uint32_t x = 0; x < rrw; x++, idx++) {
@@ -176,7 +349,7 @@ static void gs_upload_packet(const uint8_t *pkt, size_t pktSize, uint32_t bp, ui
                 vram_rw(bp, dbw, dpsm, dsax + x, dsay + y, true, src[idx]);
             }
         }
-    } else if (dpsm == 0x02 || dpsm == 0x0A) { // 16-bit
+    } else if (dpsm == 0x02 || dpsm == 0x0A) {
         size_t idx = 0;
         for (uint32_t y = 0; y < rrh; y++) {
             for (uint32_t x = 0; x < rrw; x++, idx++) {
@@ -184,7 +357,7 @@ static void gs_upload_packet(const uint8_t *pkt, size_t pktSize, uint32_t bp, ui
                 vram_rw(bp, dbw, dpsm, dsax + x, dsay + y, true, rd_u16(src + idx * 2));
             }
         }
-    } else { // 32-bit (PSMCT32)
+    } else {
         size_t idx = 0;
         for (uint32_t y = 0; y < rrh; y++) {
             for (uint32_t x = 0; x < rrw; x++, idx++) {
@@ -198,9 +371,7 @@ static void gs_upload_packet(const uint8_t *pkt, size_t pktSize, uint32_t bp, ui
 struct DecodedTex {
     int w = 0, h = 0;
     uint32_t tbp = 0, cbp = 0;
-    std::vector<uint8_t> rgba; // original decoded pixels
-    bool isHairTex = false;
-    bool isFaceTex = false;
+    std::vector<uint8_t> rgba;
 };
 
 static bool decode_tex_entry_base(const uint8_t *base, size_t baseSize,
@@ -208,6 +379,7 @@ static bool decode_tex_entry_base(const uint8_t *base, size_t baseSize,
     if (tfSize < 0x20) return false;
     uint32_t count = rd_u32(tf);
     uint32_t entOfs = rd_u32(tf + 4) * 4;
+    if (entOfs == 0 && tfSize >= 0x20) entOfs = rd_u32(tf + 0x10) * 4;
     if (idx < 0 || (uint32_t)idx >= count || entOfs + (size_t)(idx + 1) * 0x40 > baseSize) return false;
     const uint8_t *e = base + entOfs + (size_t)idx * 0x40;
     uint32_t pixOfs = rd_u32(e + 0x00) * 4;
@@ -250,10 +422,10 @@ static bool decode_tex_entry_base(const uint8_t *base, size_t baseSize,
         for (uint32_t x = 0; x < tw; x++) {
             uint32_t c = vram_rw(kTbp, tbw, psm, x, y, false, 0);
             uint32_t rgba;
-            if (psm == 0x14) { // PSMT4
+            if (psm == 0x14) {
                 uint32_t pal = vram_rw(kCbp, 1, cpsm, c & 7u, c >> 3, false, 0);
                 rgba = expand_rgba(pal, cpsm);
-            } else if (psm == 0x13) { // PSMT8 (CSM1 swap)
+            } else if (psm == 0x13) {
                 uint32_t ci = (c & 0xE7u) | ((c & 8u) << 1) | ((c & 0x10u) >> 1);
                 uint32_t pal = vram_rw(kCbp, 1, cpsm, ci & 15u, ci >> 4, false, 0);
                 rgba = expand_rgba(pal, cpsm);
@@ -277,107 +449,6 @@ static bool decode_tex_entry_base(const uint8_t *base, size_t baseSize,
 
 static bool decode_tex_entry(const uint8_t *tf, size_t tfSize, int idx, DecodedTex &out) {
     return decode_tex_entry_base(tf, tfSize, tf, tfSize, idx, out);
-}
-
-// ---------------------------------------------------------------------------
-// HSV Recolor Helper (matches plat_warrior_paint.inc philosophy)
-// ---------------------------------------------------------------------------
-static void rgb_to_hsv(float r, float g, float b, float &h, float &s, float &v) {
-    float mx = std::max(r, std::max(g, b));
-    float mn = std::min(r, std::min(g, b));
-    float d = mx - mn;
-    v = mx;
-    s = (mx > 1e-5f) ? (d / mx) : 0.0f;
-    if (d <= 1e-5f) {
-        h = 0.0f;
-    } else if (mx == r) {
-        h = (g - b) / d / 6.0f;
-    } else if (mx == g) {
-        h = ((b - r) / d + 2.0f) / 6.0f;
-    } else {
-        h = ((r - g) / d + 4.0f) / 6.0f;
-    }
-    if (h < 0.0f) h += 1.0f;
-}
-
-static void hsv_to_rgb(float h, float s, float v, uint8_t &or_, uint8_t &og, uint8_t &ob) {
-    h = h - floorf(h);
-    s = std::clamp(s, 0.0f, 1.0f);
-    v = std::clamp(v, 0.0f, 1.0f);
-    float hf = h * 6.0f;
-    int i = (int)hf;
-    float f = hf - (float)i;
-    float p = v * (1.0f - s);
-    float q = v * (1.0f - s * f);
-    float t = v * (1.0f - s * (1.0f - f));
-    float r, g, b;
-    switch (i % 6) {
-    case 0: r = v; g = t; b = p; break;
-    case 1: r = q; g = v; b = p; break;
-    case 2: r = p; g = v; b = t; break;
-    case 3: r = p; g = q; b = v; break;
-    case 4: r = t; g = p; b = v; break;
-    default: r = v; g = p; b = q; break;
-    }
-    or_ = (uint8_t)std::clamp((int)(r * 255.0f + 0.5f), 0, 255);
-    og  = (uint8_t)std::clamp((int)(g * 255.0f + 0.5f), 0, 255);
-    ob  = (uint8_t)std::clamp((int)(b * 255.0f + 0.5f), 0, 255);
-}
-
-static bool is_skin_tone(float h, float s, float v) {
-    float deg = h * 360.0f;
-    return (deg >= 12.0f && deg <= 42.0f && s >= 0.14f && s <= 0.62f && v >= 0.35f);
-}
-
-static void recolor_rgba(const std::vector<uint8_t> &src, std::vector<uint8_t> &dst,
-                         uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb,
-                         bool isHairTex, bool isFaceTex) {
-    dst = src;
-    if (hairRgb == 0 && outfitRgb == 0 && accentRgb == 0) return;
-
-    float th = 0, ts = 0, tv = 0;
-    float ah = 0, as = 0, av = 0;
-    if (isHairTex && hairRgb != 0) {
-        rgb_to_hsv(((hairRgb >> 16) & 0xFF) / 255.0f, ((hairRgb >> 8) & 0xFF) / 255.0f, (hairRgb & 0xFF) / 255.0f, th, ts, tv);
-    } else if (!isHairTex && !isFaceTex && outfitRgb != 0) {
-        rgb_to_hsv(((outfitRgb >> 16) & 0xFF) / 255.0f, ((outfitRgb >> 8) & 0xFF) / 255.0f, (outfitRgb & 0xFF) / 255.0f, th, ts, tv);
-    }
-    if (!isHairTex && !isFaceTex && accentRgb != 0) {
-        rgb_to_hsv(((accentRgb >> 16) & 0xFF) / 255.0f, ((accentRgb >> 8) & 0xFF) / 255.0f, (accentRgb & 0xFF) / 255.0f, ah, as, av);
-    }
-
-    size_t npx = src.size() / 4;
-    for (size_t i = 0; i < npx; i++) {
-        uint8_t r = src[i * 4 + 0], g = src[i * 4 + 1], b = src[i * 4 + 2], a = src[i * 4 + 3];
-        if (a < 8) continue;
-        float h, s, v;
-        rgb_to_hsv(r / 255.0f, g / 255.0f, b / 255.0f, h, s, v);
-        if (v < 0.08f) continue; // preserve black ink outlines!
-
-        if (isHairTex && hairRgb != 0) {
-            // Paint hair (even dark/black hair gets tinted smoothly to target hair color!)
-            float nv = std::clamp(0.18f + v * (0.25f + tv * 0.85f), 0.08f, 1.0f);
-            float ns = std::clamp(ts * 0.85f + s * 0.15f, 0.0f, 1.0f);
-            hsv_to_rgb(th, ns, nv, dst[i * 4 + 0], dst[i * 4 + 1], dst[i * 4 + 2]);
-        } else if (!isHairTex && !isFaceTex) {
-            if (is_skin_tone(h, s, v)) continue; // keep exposed skin natural!
-            if (s >= 0.22f && outfitRgb != 0) {
-                // Primary colored fabric/gi/armor
-                float nv = std::clamp(v * (0.45f + tv * 0.72f), 0.10f, 1.0f);
-                float ns = std::clamp(ts * 0.80f + s * 0.25f, 0.0f, 1.0f);
-                hsv_to_rgb(th, ns, nv, dst[i * 4 + 0], dst[i * 4 + 1], dst[i * 4 + 2]);
-            } else if (accentRgb != 0 && v >= 0.14f) {
-                // Neutral/undershirt/boots/armor accents
-                float nv = std::clamp(v * (0.45f + av * 0.70f), 0.10f, 1.0f);
-                float ns = std::clamp(as * 0.75f, 0.0f, 1.0f);
-                hsv_to_rgb(ah, ns, nv, dst[i * 4 + 0], dst[i * 4 + 1], dst[i * 4 + 2]);
-            } else if (outfitRgb != 0 && v >= 0.20f) {
-                // Fallback neutral fabric when only primary outfit color chosen
-                float nv = std::clamp(v * (0.50f + tv * 0.65f), 0.10f, 1.0f);
-                hsv_to_rgb(th, ts * 0.45f, nv, dst[i * 4 + 0], dst[i * 4 + 1], dst[i * 4 + 2]);
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -417,7 +488,6 @@ static bool read_whole_file(const std::string &path, std::vector<uint8_t> &out) 
     return got == (size_t)sz;
 }
 
-// Standard CRI AFS file extraction (BT3 / BT4 PZS3US1.AFS)
 static bool read_afs_entry(const std::string &afsPath, int index0, std::vector<uint8_t> &out) {
     if (index0 < 0) return false;
     FILE *fp = fopen(afsPath.c_str(), "rb");
@@ -439,10 +509,9 @@ static bool read_afs_entry(const std::string &afsPath, int index0, std::vector<u
     return got == sz;
 }
 
-// BTBR Beta 5 BETA5.BIN ptinfo cached TOC
 struct BtbrPtCache {
     std::string dir;
-    std::vector<uint32_t> toc[5]; // pairs (offset, size)
+    std::vector<uint32_t> toc[5];
 };
 static BtbrPtCache sBtbrCache;
 
@@ -496,31 +565,175 @@ static bool read_btbr_entry(const std::string &gameDataDir, int ptid, int flid, 
     return read_file_slice(afsPath, off, sz, out);
 }
 
+static bool get_pak_part(const std::vector<uint8_t> &pak, size_t idx, const uint8_t *&ptr, size_t &sz) {
+    if (pak.size() < 16) return false;
+    uint32_t count = rd_u32(pak.data());
+    if (count == 0 || count > 600 || idx >= count) return false;
+    if ((size_t)(count + 2) * 4 > pak.size()) return false;
+    uint32_t o0 = rd_u32(pak.data() + 4 + idx * 4) & ~3u;
+    uint32_t o1 = rd_u32(pak.data() + 4 + (idx + 1) * 4) & ~3u;
+    if (o0 >= o1 || o1 > pak.size()) return false;
+    ptr = pak.data() + o0;
+    sz = o1 - o0;
+    return true;
+}
+
+static bool valid_char_pak(const std::vector<uint8_t> &pak) {
+    const uint8_t *m = nullptr, *t = nullptr;
+    size_t ms = 0, ts = 0;
+    return get_pak_part(pak, 2, m, ms) && ms >= 0x90 && get_pak_part(pak, 11, t, ts) && ts >= 0x20;
+}
+
+struct Bt4ModelCache {
+    std::string dir;
+    std::vector<uint16_t> counts;
+    std::vector<int> starts;
+};
+static Bt4ModelCache sBt4Cache;
+
+static int bt4_model_file_id(const std::string &gameDataDir, int charaId, int costume0, bool damaged) {
+    if (sBt4Cache.dir != gameDataDir) {
+        sBt4Cache.dir = gameDataDir;
+        sBt4Cache.counts.clear();
+        sBt4Cache.starts.clear();
+        std::string p3 = gameDataDir + "/pzs4us1/00003.bin";
+        FILE *fp = fopen(p3.c_str(), "rb");
+        if (fp) {
+            uint8_t hdr[12];
+            if (fread(hdr, 1, 12, fp) == 12) {
+                uint32_t first = rd_u32(hdr + 4), last = rd_u32(hdr + 8);
+                if (first >= 12 && last > first) {
+                    int maxC = std::min<int>(300, (int)((last - first) / 0x3Cu));
+                    std::vector<uint8_t> tbl((size_t)maxC * 0x3Cu);
+                    if (fseeko(fp, (off_t)first, SEEK_SET) == 0 && fread(tbl.data(), 1, tbl.size(), fp) == tbl.size()) {
+                        int id = 0x1612;
+                        sBt4Cache.counts.resize(maxC);
+                        sBt4Cache.starts.resize(maxC);
+                        for (int i = 0; i < maxC; i++) {
+                            uint16_t cnt = rd_u16(tbl.data() + (size_t)i * 0x3Cu + 0x28);
+                            if (cnt > 16) { sBt4Cache.counts.resize(i); sBt4Cache.starts.resize(i); break; }
+                            sBt4Cache.counts[i] = cnt;
+                            sBt4Cache.starts[i] = id;
+                            id += 2 * (int)cnt;
+                        }
+                        LOGI("BT4 roster table loaded: %zu fighters from %s", sBt4Cache.counts.size(), p3.c_str());
+                    }
+                }
+            }
+            fclose(fp);
+        }
+    }
+    if (charaId < 0 || (size_t)charaId >= sBt4Cache.counts.size() || sBt4Cache.counts[charaId] == 0) return -1;
+    int cnt = (int)sBt4Cache.counts[charaId];
+    int c = (costume0 >= 0 && costume0 < cnt) ? costume0 : 0;
+    return sBt4Cache.starts[charaId] + c + (damaged ? cnt : 0);
+}
+
 static bool load_char_pak(const std::string &gameDataDir, const std::string &gameId,
-                          int charaId, bool damaged, std::vector<uint8_t> &out) {
+                          int charaId, int costumeIdx, int damageLevel, std::vector<uint8_t> &out) {
+    if (charaId < 0) charaId = 1;
+    bool damaged = (damageLevel == 1 || damageLevel == 2);
+    // costumeIdx: 0 = default (1p), 1..10 = specific costume 1p..10p
+    int cos0 = (costumeIdx > 0) ? (costumeIdx - 1) : 0;
+
+    if (gameId == "btbr") {
+        int ptid = (charaId < 165) ? 3 : 4;
+        int base = (charaId < 165) ? (charaId * 40 + (charaId >= 81 ? 10 : 0)) : ((charaId - 165) * 45);
+        int stride = (charaId == 79) ? 10 : 8;
+        int c = std::clamp(cos0, 0, stride - 1);
+        int tries[4] = {
+            base + c + (damaged ? stride : 0),
+            base + c,
+            base + (damaged ? stride : 0),
+            base
+        };
+        for (int slot : tries) {
+            if (read_btbr_entry(gameDataDir, ptid, slot, out) && valid_char_pak(out)) return true;
+        }
+        return false;
+    }
+
+    if (gameId == "bt4") {
+        const int kUs2First = 0xD48;
+        int tries[4] = {
+            bt4_model_file_id(gameDataDir, charaId, cos0, damaged),
+            bt4_model_file_id(gameDataDir, charaId, cos0, false),
+            bt4_model_file_id(gameDataDir, charaId, 0, damaged),
+            bt4_model_file_id(gameDataDir, charaId, 0, false)
+        };
+        for (int fileId : tries) {
+            if (fileId <= 0) continue;
+            char loose[512];
+            if (fileId >= kUs2First) {
+                snprintf(loose, sizeof(loose), "%s/pzs4us2/%05d.bin", gameDataDir.c_str(), fileId - kUs2First);
+            } else {
+                snprintf(loose, sizeof(loose), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), fileId - 1);
+            }
+            if (read_whole_file(loose, out) && valid_char_pak(out)) return true;
+        }
+    }
+
+    // BT3 (and fallback for BT4)
+    int c = std::clamp(cos0, 0, 3);
+    int tries[4] = {
+        0x590 + charaId * 10 + c + (damaged ? 4 : 0),
+        0x590 + charaId * 10 + c,
+        0x590 + charaId * 10 + (damaged ? 4 : 0),
+        0x590 + charaId * 10
+    };
+    std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
+    for (int fileId : tries) {
+        int idx0 = fileId - 1;
+        char loose[512];
+        snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
+        if (read_whole_file(loose, out) && valid_char_pak(out)) return true;
+        if (read_afs_entry(afs, idx0, out) && valid_char_pak(out)) return true;
+    }
+    return false;
+}
+
+static bool load_char_anim_pak(const std::string &gameDataDir, const std::string &gameId,
+                               int charaId, std::vector<uint8_t> &out) {
     if (charaId < 0) charaId = 1;
     if (gameId == "btbr") {
         int ptid = (charaId < 165) ? 3 : 4;
         int base = (charaId < 165) ? (charaId * 40 + (charaId >= 81 ? 10 : 0)) : ((charaId - 165) * 45);
         int stride = (charaId == 79) ? 10 : 8;
-        int slot = base + (damaged ? stride : 0);
-        if (read_btbr_entry(gameDataDir, ptid, slot, out)) return true;
-        if (damaged && read_btbr_entry(gameDataDir, ptid, base, out)) return true;
-        return false;
+        int slot = base + stride * 2;
+        if (read_btbr_entry(gameDataDir, ptid, slot, out) && out.size() > 1024) return true;
+        return read_btbr_entry(gameDataDir, 3, 1 * 40 + 16, out);
     }
-    // BT3 / BT4
-    int fileId = 0x590 + charaId * 10 + (damaged ? 4 : 0);
-    int idx0 = fileId - 1;
+    if (gameId == "bt4") {
+        const int kUs2First = 0xD48;
+        char loose[512];
+        int idA = 0x141E + charaId;
+        snprintf(loose, sizeof(loose), "%s/pzs4us2/%05d.bin", gameDataDir.c_str(), idA - kUs2First);
+        if (read_whole_file(loose, out) && out.size() > 1024) return true;
+        int idB = 0x141E + 1;
+        snprintf(loose, sizeof(loose), "%s/pzs4us2/%05d.bin", gameDataDir.c_str(), idB - kUs2First);
+        if (read_whole_file(loose, out) && out.size() > 1024) return true;
+    }
+    int idx0 = (0x590 + charaId * 10 + 8) - 1;
     char loose[512];
     snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
-    if (read_whole_file(loose, out)) return true;
+    if (read_whole_file(loose, out) && out.size() > 1024) return true;
     std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
-    if (read_afs_entry(afs, idx0, out)) return true;
-    if (damaged) {
-        int normIdx = (0x590 + charaId * 10) - 1;
-        if (read_afs_entry(afs, normIdx, out)) return true;
+    if (read_afs_entry(afs, idx0, out) && out.size() > 1024) return true;
+    return read_afs_entry(afs, (0x590 + 1 * 10 + 8) - 1, out);
+}
+
+static bool load_common_fx_pak(const std::string &gameDataDir, const std::string &gameId,
+                               std::vector<uint8_t> &out) {
+    if (gameId == "btbr") {
+        if (read_btbr_entry(gameDataDir, 1, 2, out) && out.size() > 4096) return true;
     }
-    return false;
+    char loose[512];
+    snprintf(loose, sizeof(loose), "%s/pzs4us1/00002.bin", gameDataDir.c_str());
+    if (read_whole_file(loose, out) && out.size() > 4096) return true;
+    snprintf(loose, sizeof(loose), "%s/pzs3us1/00002.bin", gameDataDir.c_str());
+    if (read_whole_file(loose, out) && out.size() > 4096) return true;
+    std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
+    return read_afs_entry(afs, 2, out) && out.size() > 4096;
 }
 
 static bool load_stage_pak(const std::string &gameDataDir, const std::string &gameId,
@@ -536,27 +749,57 @@ static bool load_stage_pak(const std::string &gameDataDir, const std::string &ga
     }
     int idx0 = (0x171 + stageId) - 1;
     char loose[512];
+    snprintf(loose, sizeof(loose), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), idx0);
+    if (read_whole_file(loose, out)) return true;
     snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
     if (read_whole_file(loose, out)) return true;
     std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
     if (read_afs_entry(afs, idx0, out)) return true;
+    snprintf(loose, sizeof(loose), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), 0x0171 - 1);
+    if (read_whole_file(loose, out)) return true;
     return read_afs_entry(afs, 0x0171 - 1, out);
 }
 
 // ---------------------------------------------------------------------------
-// 3D Geometry Structures & Parsers
+// 3D Geometry & Real PS2 Skeletal Animation Structures
 // ---------------------------------------------------------------------------
 struct MeshVertex {
     float x, y, z;
     float nx, ny, nz;
     float u, v;
     float r, g, b, a;
-    float partTag; // 0=body, 1=hair, 2=arms, 3=head
+    float partTag;
+};
+
+struct SkinVertex {
+    float bx, by, bz, weight; // PS2 bind-pose position & two-bone weight
+    float bnx, bny, bnz;      // PS2 bind-pose normal
+    float u, v;
+    int16_t boneRec;          // index into scene.bones[]
+    int16_t parentRec;        // parent index into scene.bones[] (or boneRec if root)
+    float partTag;
+};
+
+struct BoneInfo {
+    int nodeId = 0;
+    int parentIdx = -1;
+    float origin[3] = {0, 0, 0};       // pivotA in PS2 model space
+    float parentOrigin[3] = {0, 0, 0}; // pivotB in PS2 model space
+    float rest[3] = {0, 0, 0};         // local rest translation from parent
+    float worldMtx[16];
+    float parentMtx[16];
+};
+
+struct DecodedAnimClip {
+    std::vector<uint8_t> data;
+    float length = 0.0f;
+    bool valid() const { return data.size() >= 0x94 && length > 0.0f; }
 };
 
 struct DrawGroup {
     int texIdx = -1;
     std::vector<MeshVertex> verts;
+    std::vector<SkinVertex> skinVerts;
     GLuint vbo = 0;
     GLuint texId = 0;
     int vertCount = 0;
@@ -564,94 +807,442 @@ struct DrawGroup {
     bool isSky = false;
 };
 
-static bool get_pak_part(const std::vector<uint8_t> &pak, size_t idx, const uint8_t *&ptr, size_t &sz) {
-    if (pak.size() < 16) return false;
-    uint32_t count = rd_u32(pak.data());
-    if (count == 0 || count > 256 || idx >= count) return false;
-    if ((size_t)(count + 2) * 4 > pak.size()) return false;
-    uint32_t o0 = rd_u32(pak.data() + 4 + idx * 4) & ~3u;
-    uint32_t o1 = rd_u32(pak.data() + 4 + (idx + 1) * 4) & ~3u;
-    if (o0 >= o1 || o1 > pak.size()) return false;
-    ptr = pak.data() + o0;
-    sz = o1 - o0;
-    return true;
-}
-
 struct ParsedScene {
     bool isStage = false;
+    std::vector<uint8_t> rawMdl;
+    std::vector<uint8_t> rawTex;
     std::vector<DecodedTex> textures;
     std::vector<DrawGroup> groups;
-    float centerX = 0, centerY = 0.85f, centerZ = 0;
-    float radius = 1.1f;
-    float minY = 0.0f, maxY = 1.7f;
+    std::vector<BoneInfo> bones;
+    DecodedAnimClip clips[5]; // 0=Combate, 1=Carregar Ki, 2=Ataque, 3=Especial, 4=Vitória
+    float animFrame = 0.0f;
+    int activePose = -1;
+    // Normalization transform (maps PS2 character units to ~1.80 OpenGL Y-up units)
+    float normScale = 0.055f;
+    float baseMinY = 0.0f;
+    float centerX = 0.0f, centerY = 0.90f, centerZ = 0.0f;
+    float radius = 1.05f;
+    float minY = 0.0f, maxY = 1.80f;
+    // Live animated emitter anchor points (in normalized OpenGL Y-up space)
+    std::vector<float> auraAnchors; // triples (x, y, z)
 };
 
-static void append_char_pak_meshes(const std::vector<uint8_t> &pak, bool onlyHair, bool skipHair,
-                                   float offsetX, float offsetY, float offsetZ,
-                                   float *outSkullPivot, ParsedScene &scene) {
-    const uint8_t *mdl = nullptr, *texBuf = nullptr;
-    size_t mdlSz = 0, texSz = 0;
-    if (!get_pak_part(pak, 2, mdl, mdlSz) || mdlSz < 0x90) return;
-    if (!get_pak_part(pak, 11, texBuf, texSz) || texSz < 0x20) return;
+// Sample PS2 BobjAnim track (exact match to src/battle/bobj_a.c)
+static void sample_anim_track(const uint8_t *anim, size_t animSz, uint16_t trackWordOfs,
+                              float frame, const float rest[3], float outPos[3], Quat &outRot) {
+    outPos[0] = rest[0]; outPos[1] = rest[1]; outPos[2] = rest[2];
+    outRot = {0, 0, 0, 1};
+    size_t trkOfs = (size_t)trackWordOfs * 4u;
+    if (trkOfs == 0 || trkOfs + 4 > animSz) return;
 
-    int texBase = (int)scene.textures.size();
-    uint32_t texCount = rd_u32(texBuf);
-    uint8_t faceTexIdx = mdl[0x4C];
-    std::unordered_map<uint32_t, int> keyToTex;
+    const uint8_t *trk = anim + trkOfs;
+    uint16_t flags = rd_u16(trk + 0);
+    uint16_t count = rd_u16(trk + 2);
+    if (count == 0 || count > 2048) return;
+
+    bool rotOnly = (flags & 1u) != 0;
+    if (rotOnly) {
+        size_t keysOfs = trkOfs + 4;
+        size_t timesOfs = trkOfs + 4 + (size_t)count * 8u;
+        if (timesOfs + (size_t)count * 2u > animSz) return;
+        if (count == 1) {
+            uint64_t q64 = (uint64_t)rd_u32(anim + keysOfs) | ((uint64_t)rd_u32(anim + keysOfs + 4) << 32);
+            quat_unpack(outRot, q64);
+            return;
+        }
+        const uint8_t *times = anim + timesOfs;
+        for (int j = 1; j < (int)count; j++) {
+            float t0 = (float)rd_u16(times + (j - 1) * 2);
+            float t1 = (float)rd_u16(times + j * 2);
+            if (frame <= t0) {
+                size_t k0 = keysOfs + (size_t)(j - 1) * 8u;
+                quat_unpack(outRot, (uint64_t)rd_u32(anim + k0) | ((uint64_t)rd_u32(anim + k0 + 4) << 32));
+                return;
+            }
+            if (frame < t1 && t1 > t0) {
+                float u = (frame - t0) / (t1 - t0);
+                size_t k0 = keysOfs + (size_t)(j - 1) * 8u;
+                size_t k1 = keysOfs + (size_t)j * 8u;
+                Quat qa, qb;
+                quat_unpack(qa, (uint64_t)rd_u32(anim + k0) | ((uint64_t)rd_u32(anim + k0 + 4) << 32));
+                quat_unpack(qb, (uint64_t)rd_u32(anim + k1) | ((uint64_t)rd_u32(anim + k1 + 4) << 32));
+                outRot = quat_slerp(qa, qb, u);
+                return;
+            }
+            if (frame == t1 || j == (int)count - 1) {
+                size_t k1 = keysOfs + (size_t)j * 8u;
+                quat_unpack(outRot, (uint64_t)rd_u32(anim + k1) | ((uint64_t)rd_u32(anim + k1 + 4) << 32));
+                if (frame == t1) return;
+            }
+        }
+    } else {
+        // Full track: BobjKey (0x18 bytes each: x,y,z, u32 frame, u32 lo, u32 hi)
+        size_t keysOfs = trkOfs + 4;
+        if (keysOfs + (size_t)count * 0x18u > animSz) return;
+        auto readKey = [&](int idx, float p[3], Quat &q, float &kf) {
+            const uint8_t *kp = anim + keysOfs + (size_t)idx * 0x18u;
+            p[0] = rd_f32(kp + 0); p[1] = rd_f32(kp + 4); p[2] = rd_f32(kp + 8);
+            kf = (float)rd_u32(kp + 12);
+            uint64_t q64 = (uint64_t)rd_u32(kp + 16) | ((uint64_t)rd_u32(kp + 20) << 32);
+            quat_unpack(q, q64);
+        };
+        if (count == 1) {
+            float dummy;
+            readKey(0, outPos, outRot, dummy);
+            return;
+        }
+        for (int j = 1; j < (int)count; j++) {
+            float p0[3], p1[3], t0, t1;
+            Quat q0, q1;
+            readKey(j - 1, p0, q0, t0);
+            readKey(j,     p1, q1, t1);
+            if (frame <= t0) {
+                memcpy(outPos, p0, 12); outRot = q0; return;
+            }
+            if (frame < t1 && t1 > t0) {
+                float u = (frame - t0) / (t1 - t0);
+                for (int k = 0; k < 3; k++) outPos[k] = p0[k] + (p1[k] - p0[k]) * u;
+                outRot = quat_slerp(q0, q1, u);
+                return;
+            }
+            if (frame == t1 || j == (int)count - 1) {
+                memcpy(outPos, p1, 12); outRot = q1;
+                if (frame == t1) return;
+            }
+        }
+    }
+}
+
+static void decode_char_textures(ParsedScene &scene, uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb) {
+    scene.textures.clear();
+    if (scene.rawTex.size() < 0x20 || scene.rawMdl.size() < 0x90) return;
+
+    // Make a working copy of rawTex and run Z Warriors' EXACT native PS2 CLUT + ramp recolorer!
+    std::vector<uint8_t> paintedTex = scene.rawTex;
+    if (hairRgb != 0 || outfitRgb != 0 || accentRgb != 0) {
+        Studio_ApplyNativePaint(paintedTex.data(), (uint32_t)paintedTex.size(),
+                                scene.rawMdl.data(), (uint32_t)scene.rawMdl.size(),
+                                hairRgb, outfitRgb, accentRgb);
+    }
+
+    uint32_t texCount = rd_u32(paintedTex.data());
+    uint8_t baseTexCount = scene.rawMdl[0x4F];
+    if (baseTexCount > 0 && baseTexCount < texCount) texCount = std::max<uint32_t>(baseTexCount, 1u);
     for (uint32_t i = 0; i < texCount && i < 128; i++) {
         DecodedTex dt;
-        if (decode_tex_entry(texBuf, texSz, (int)i, dt)) {
-            dt.isFaceTex = (i == faceTexIdx);
-            int globalIdx = (int)scene.textures.size();
-            uint32_t key = (dt.tbp & 0x3FFFu) | ((dt.cbp & 0x3FFFu) << 16);
-            keyToTex[key] = globalIdx;
+        if (decode_tex_entry(paintedTex.data(), paintedTex.size(), (int)i, dt)) {
             scene.textures.push_back(std::move(dt));
+        } else {
+            scene.textures.emplace_back();
         }
+    }
+}
+
+static bool load_anim_clip(const std::vector<uint8_t> &animPak, const int *candidates, int numCand, DecodedAnimClip &out) {
+    out.data.clear();
+    out.length = 0.0f;
+    for (int i = 0; i < numCand; i++) {
+        int animId = candidates[i];
+        const uint8_t *part = nullptr;
+        size_t partSz = 0;
+        if (!get_pak_part(animPak, (size_t)(animId + 1), part, partSz) || partSz < 16) continue;
+        std::vector<uint8_t> dec;
+        if (bpe_decode(part, partSz, dec) && dec.size() >= 0x94) {
+            uint16_t len = rd_u16(dec.data() + 2);
+            if (len >= 1 && len <= 1200) {
+                out.data = std::move(dec);
+                out.length = (float)len;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void evaluate_character_pose(ParsedScene &scene, int poseIdx, float dtSec, float animPhase) {
+    if (scene.isStage || scene.bones.empty()) return;
+    int pIdx = std::clamp(poseIdx, 0, 4);
+    const DecodedAnimClip &clip = scene.clips[pIdx].valid() ? scene.clips[pIdx] : scene.clips[0];
+
+    if (scene.activePose != pIdx) {
+        scene.activePose = pIdx;
+        scene.animFrame = 0.0f;
+    }
+    if (clip.valid()) {
+        // PS2 BT3 animations run at 30 Hz
+        scene.animFrame += dtSec * 30.0f;
+        if (scene.animFrame >= clip.length) {
+            scene.animFrame = fmodf(scene.animFrame, std::max(1.0f, clip.length));
+        }
+    }
+
+    // Build real hierarchical PS2 bone matrices (exact BtlObjPose_CalcMatrices!)
+    const uint8_t *animBytes = clip.valid() ? clip.data.data() : nullptr;
+    size_t animSz = clip.valid() ? clip.data.size() : 0;
+
+    for (size_t i = 0; i < scene.bones.size(); i++) {
+        BoneInfo &b = scene.bones[i];
+        float parentM[16];
+        if (b.parentIdx >= 0 && b.parentIdx < (int)i) {
+            memcpy(parentM, scene.bones[b.parentIdx].worldMtx, 64);
+        } else {
+            mat4_ident(parentM);
+        }
+        memcpy(b.parentMtx, parentM, 64);
+
+        float localPos[3] = {b.rest[0], b.rest[1], b.rest[2]};
+        Quat localRot = {0, 0, 0, 1};
+
+        if (animBytes && b.nodeId >= 0 && b.nodeId < 71) {
+            uint16_t trkOfs = rd_u16(animBytes + 6 + (size_t)b.nodeId * 2u);
+            if (trkOfs != 0) {
+                sample_anim_track(animBytes, animSz, trkOfs, scene.animFrame, b.rest, localPos, localRot);
+                // Keep character anchored horizontally at X=0, Z=0 so attack/victory animations don't walk off-screen!
+                if (b.nodeId == 0) {
+                    localPos[0] = 0.0f;
+                    localPos[2] = 0.0f;
+                }
+            }
+        } else if (b.nodeId >= 0x47) {
+            // Subtle natural anime hair / cape / tail sway on chain bones!
+            float sway = sinf(animPhase * 3.8f + (float)(b.nodeId & 7) * 0.9f) * 0.035f;
+            float sa = sinf(sway * 0.5f), ca = cosf(sway * 0.5f);
+            localRot = {sa, 0.0f, sa * 0.4f, ca};
+        }
+
+        float localM[16];
+        quat_to_mtx(localM, localRot);
+        localM[12] = localPos[0];
+        localM[13] = localPos[1];
+        localM[14] = localPos[2];
+        mat4_mul(b.worldMtx, parentM, localM);
+    }
+
+    // Two-bone skinning (exact PS2 VU1 vu0.vert formula) + foot-grounding in normalized OpenGL space
+    float minYRaw = 1e9f, maxYRaw = -1e9f;
+    float sumX = 0.0f, sumZ = 0.0f;
+    int footCount = 0;
+
+    // Sample skeleton feet (nodes 11 & 15) & hips (node 0) for stable grounding without jitter
+    for (const auto &b : scene.bones) {
+        if (b.nodeId == 11 || b.nodeId == 15) {
+            float gy = -b.worldMtx[13];
+            minYRaw = std::min(minYRaw, gy);
+            sumX += b.worldMtx[12];
+            sumZ += -b.worldMtx[14];
+            footCount++;
+        }
+    }
+
+    float sc = scene.normScale;
+    float cxRaw = (footCount > 0) ? (sumX / footCount) : 0.0f;
+    float czRaw = (footCount > 0) ? (sumZ / footCount) : 0.0f;
+
+    // Transform all skinned vertices into world-normalized OpenGL Y-up coordinates
+    float realMinY = 1e9f, realMaxY = -1e9f;
+    for (auto &g : scene.groups) {
+        g.verts.resize(g.skinVerts.size());
+        for (size_t i = 0; i < g.skinVerts.size(); i++) {
+            const SkinVertex &sv = g.skinVerts[i];
+            const BoneInfo &ba = scene.bones[sv.boneRec];
+            const BoneInfo &bb = scene.bones[sv.parentRec];
+            float w = std::clamp(sv.weight, 0.0f, 1.0f);
+
+            // Bone A transform: boneA * (pos - pivotA)
+            float dax = sv.bx - ba.origin[0], day = sv.by - ba.origin[1], daz = sv.bz - ba.origin[2];
+            const float *mA = ba.worldMtx;
+            float pax = mA[0] * dax + mA[4] * day + mA[8]  * daz + mA[12];
+            float pay = mA[1] * dax + mA[5] * day + mA[9]  * daz + mA[13];
+            float paz = mA[2] * dax + mA[6] * day + mA[10] * daz + mA[14];
+
+            // Bone B transform: parentMtx * (pos - pivotB)
+            float dbx = sv.bx - ba.parentOrigin[0], dby = sv.by - ba.parentOrigin[1], dbz = sv.bz - ba.parentOrigin[2];
+            const float *mB = ba.parentMtx;
+            float pbx = mB[0] * dbx + mB[4] * dby + mB[8]  * dbz + mB[12];
+            float pby = mB[1] * dbx + mB[5] * dby + mB[9]  * dbz + mB[13];
+            float pbz = mB[2] * dbx + mB[6] * dby + mB[10] * dbz + mB[14];
+            (void)bb;
+
+            float px = pbx + (pax - pbx) * w;
+            float py = pby + (pay - pby) * w;
+            float pz = pbz + (paz - pbz) * w;
+
+            // Normal skinning
+            float nax = mA[0] * sv.bnx + mA[4] * sv.bny + mA[8]  * sv.bnz;
+            float nay = mA[1] * sv.bnx + mA[5] * sv.bny + mA[9]  * sv.bnz;
+            float naz = mA[2] * sv.bnx + mA[6] * sv.bny + mA[10] * sv.bnz;
+            float nbx = mB[0] * sv.bnx + mB[4] * sv.bny + mB[8]  * sv.bnz;
+            float nby = mB[1] * sv.bnx + mB[5] * sv.bny + mB[9]  * sv.bnz;
+            float nbz = mB[2] * sv.bnx + mB[6] * sv.bny + mB[10] * sv.bnz;
+            float nx = nbx + (nax - nbx) * w;
+            float ny = nby + (nay - nby) * w;
+            float nz = nbz + (naz - nbz) * w;
+
+            // Convert PS2 (Y-down, -Z forward) -> OpenGL (Y-up, +Z forward)
+            MeshVertex &mv = g.verts[i];
+            mv.x = (px - cxRaw) * sc;
+            mv.y = (-py) * sc;
+            mv.z = (-pz - czRaw) * sc;
+            mv.nx = nx;
+            mv.ny = -ny;
+            mv.nz = -nz;
+            mv.u = sv.u;
+            mv.v = sv.v;
+            mv.r = mv.g = mv.b = mv.a = 1.0f;
+            mv.partTag = sv.partTag;
+
+            realMinY = std::min(realMinY, mv.y);
+            realMaxY = std::max(realMaxY, mv.y);
+        }
+    }
+
+    // Shift Y so the lowest foot rests cleanly on Y = 0
+    if (realMinY < 1e8f) {
+        for (auto &g : scene.groups) {
+            for (auto &mv : g.verts) mv.y -= realMinY;
+        }
+        scene.minY = 0.0f;
+        scene.maxY = std::max(0.5f, realMaxY - realMinY);
+        scene.centerX = 0.0f;
+        scene.centerY = scene.maxY * 0.50f;
+        scene.centerZ = 0.0f;
+    }
+
+    // Update live aura emitter anchors directly from the animated skeleton bones!
+    scene.auraAnchors.clear();
+    for (const auto &b : scene.bones) {
+        if (b.nodeId == 0 || b.nodeId == 16 || b.nodeId == 17 || b.nodeId == 18 || b.nodeId == 32 ||
+            b.nodeId == 19 || b.nodeId == 33 || b.nodeId == 20 || b.nodeId == 34 ||
+            b.nodeId == 9 || b.nodeId == 13 || b.nodeId == 46 || b.nodeId == 47) {
+            float ax = (b.worldMtx[12] - cxRaw) * sc;
+            float ay = (-b.worldMtx[13]) * sc - (realMinY < 1e8f ? realMinY : 0.0f);
+            float az = (-b.worldMtx[14] - czRaw) * sc;
+            scene.auraAnchors.push_back(ax);
+            scene.auraAnchors.push_back(std::max(0.05f, ay));
+            scene.auraAnchors.push_back(az);
+        }
+    }
+    if (scene.auraAnchors.empty()) {
+        scene.auraAnchors = {0.0f, 0.45f, 0.0f, 0.0f, 0.95f, 0.0f, 0.0f, 1.35f, 0.0f};
+    }
+}
+
+static bool parse_character_scene(const std::string &gameDataDir, const std::string &gameId,
+                                  int bodyId, int costumeIdx, int damageLevel,
+                                  const int partIds12[12], const int sizes7[7],
+                                  const std::string &customBodyPak,
+                                  uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb,
+                                  ParsedScene &scene) {
+    std::vector<uint8_t> bodyPak;
+    if (!customBodyPak.empty() && read_whole_file(customBodyPak, bodyPak) && valid_char_pak(bodyPak)) {
+        LOGI("Loaded custom imported character PAK: %s (%zu bytes)", customBodyPak.c_str(), bodyPak.size());
+    } else if (!load_char_pak(gameDataDir, gameId, bodyId, costumeIdx, damageLevel, bodyPak)) {
+        LOGW("Failed to load char pak bodyId=%d cos=%d dmg=%d game=%s", bodyId, costumeIdx, damageLevel, gameId.c_str());
+        return false;
+    }
+
+    const uint8_t *baseMdl = nullptr, *baseTex = nullptr;
+    size_t baseMdlSz = 0, baseTexSz = 0;
+    if (!get_pak_part(bodyPak, 2, baseMdl, baseMdlSz) || baseMdlSz < 0x90) return false;
+    if (!get_pak_part(bodyPak, 11, baseTex, baseTexSz) || baseTexSz < 0x20) return false;
+
+    // Load any requested donor parts (all 12 Z Warriors slots!) and run real native wp_compose()
+    std::vector<std::vector<uint8_t>> donorPaks(12);
+    const uint8_t *dMdl[12] = {};
+    uint32_t dMdlSz[12] = {};
+    const uint8_t *dTex[12] = {};
+    uint32_t dTexSz[12] = {};
+    bool anyCompose = false;
+    for (int s = 0; s < 12; s++) {
+        if (partIds12[s] >= 0 && partIds12[s] != bodyId) {
+            if (load_char_pak(gameDataDir, gameId, partIds12[s], 0, 0, donorPaks[s])) {
+                const uint8_t *dm = nullptr, *dt = nullptr;
+                size_t dms = 0, dts = 0;
+                if (get_pak_part(donorPaks[s], 2, dm, dms) && get_pak_part(donorPaks[s], 11, dt, dts)) {
+                    dMdl[s] = dm; dMdlSz[s] = (uint32_t)dms;
+                    dTex[s] = dt; dTexSz[s] = (uint32_t)dts;
+                    anyCompose = true;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < 7; i++) {
+        if (sizes7[i] != 100) anyCompose = true;
+    }
+
+    if (anyCompose) {
+        uint8_t *outM = nullptr, *outT = nullptr;
+        uint32_t outMSz = 0, outTSz = 0;
+        if (Studio_ComposeParts(baseMdl, (uint32_t)baseMdlSz, baseTex, (uint32_t)baseTexSz,
+                                dMdl, dMdlSz, dTex, dTexSz, sizes7,
+                                &outM, &outMSz, &outT, &outTSz) && outM && outT) {
+            scene.rawMdl.assign(outM, outM + outMSz);
+            scene.rawTex.assign(outT, outT + outTSz);
+            free(outM);
+            free(outT);
+            LOGI("Native wp_compose OK: mdl=%u tex=%u", outMSz, outTSz);
+        } else {
+            scene.rawMdl.assign(baseMdl, baseMdl + baseMdlSz);
+            scene.rawTex.assign(baseTex, baseTex + baseTexSz);
+        }
+    } else {
+        scene.rawMdl.assign(baseMdl, baseMdl + baseMdlSz);
+        scene.rawTex.assign(baseTex, baseTex + baseTexSz);
+    }
+
+    // Decode textures using Z Warriors' EXACT native PS2 CLUT + cel-shading ramp paint!
+    decode_char_textures(scene, hairRgb, outfitRgb, accentRgb);
+
+    const uint8_t *mdl = scene.rawMdl.data();
+    size_t mdlSz = scene.rawMdl.size();
+
+    std::unordered_map<uint32_t, int> keyToTex;
+    for (int i = 0; i < (int)scene.textures.size(); i++) {
+        const auto &dt = scene.textures[i];
+        if (dt.w <= 0) continue;
+        uint32_t key = (dt.tbp & 0x3FFFu) | ((dt.cbp & 0x3FFFu) << 16);
+        keyToTex[key] = i;
     }
 
     uint32_t recCount = rd_u32(mdl + 8);
     uint32_t recOff = rd_u32(mdl + 0x6C);
-    if (recOff >= mdlSz || recCount == 0 || recCount > 512) return;
+    if (recOff >= mdlSz || recCount == 0 || recCount > 512) return false;
 
-    // First pass: walk records to identify skull pivot (node 47) and hair textures (chains >= 0x47)
-    struct RecInfo { uint32_t off, size; int node, parent; float piv[3]; };
-    std::vector<RecInfo> recs;
+    // Parse full PS2 skeleton hierarchy (BobjBone records)
+    struct RecMeta { uint32_t off, size; };
+    std::vector<RecMeta> recMeta;
     std::vector<int> stack;
     uint32_t cur = recOff;
     for (uint32_t r = 0; r < 512 && cur + 0x40 <= mdlSz; r++) {
         uint32_t rsize = rd_u32(mdl + cur + 0);
-        uint16_t pop = rd_u16(mdl + cur + 4);
-        uint16_t last = rd_u16(mdl + cur + 6);
-        uint16_t node = rd_u16(mdl + cur + 0x0A);
+        uint16_t pop   = rd_u16(mdl + cur + 4);
+        uint16_t last  = rd_u16(mdl + cur + 6);
+        uint16_t node  = rd_u16(mdl + cur + 0x0A);
         if (rsize < 0x40 || cur + rsize > mdlSz) break;
-        RecInfo ri{};
-        ri.off = cur;
-        ri.size = rsize;
-        ri.node = (int)node;
-        ri.parent = stack.empty() ? -1 : stack.back();
-        ri.piv[0] = rd_f32(mdl + cur + 0x10);
-        ri.piv[1] = rd_f32(mdl + cur + 0x14);
-        ri.piv[2] = rd_f32(mdl + cur + 0x18);
-        if (node == 47 && outSkullPivot) {
-            outSkullPivot[0] = ri.piv[0];
-            outSkullPivot[1] = ri.piv[1];
-            outSkullPivot[2] = ri.piv[2];
-        }
-        int myIdx = (int)recs.size();
-        recs.push_back(ri);
+
+        BoneInfo bi{};
+        bi.nodeId = (int)node;
+        bi.parentIdx = stack.empty() ? -1 : stack.back();
+        bi.origin[0] = rd_f32(mdl + cur + 0x10);
+        bi.origin[1] = rd_f32(mdl + cur + 0x14);
+        bi.origin[2] = rd_f32(mdl + cur + 0x18);
+        bi.parentOrigin[0] = rd_f32(mdl + cur + 0x20);
+        bi.parentOrigin[1] = rd_f32(mdl + cur + 0x24);
+        bi.parentOrigin[2] = rd_f32(mdl + cur + 0x28);
+        bi.rest[0] = rd_f32(mdl + cur + 0x30);
+        bi.rest[1] = rd_f32(mdl + cur + 0x34);
+        bi.rest[2] = rd_f32(mdl + cur + 0x38);
+        mat4_ident(bi.worldMtx);
+        mat4_ident(bi.parentMtx);
+
+        int myIdx = (int)scene.bones.size();
+        scene.bones.push_back(bi);
+        recMeta.push_back({cur, rsize});
         stack.push_back(myIdx);
         for (uint16_t p = 0; p < pop && !stack.empty(); p++) stack.pop_back();
         cur += rsize;
         if (last) break;
     }
-
-    // Detect hair textures from chain nodes attached under head (node >= 0x47 whose ancestor is 46/47/48)
-    auto is_hair_chain = [&](int idx) -> bool {
-        if (recs[idx].node < 0x47) return false;
-        int p = recs[idx].parent;
-        while (p >= 0 && recs[p].node >= 0x47) p = recs[p].parent;
-        return p >= 0 && (recs[p].node == 46 || recs[p].node == 47 || recs[p].node == 48);
-    };
 
     std::unordered_map<int, int> texToGroup;
     auto get_group = [&](int texIdx) -> int {
@@ -665,41 +1256,16 @@ static void append_char_pak_meshes(const std::vector<uint8_t> &pak, bool onlyHai
         return gIdx;
     };
 
-    // Mark hair textures first
-    for (size_t r = 0; r < recs.size(); r++) {
-        if (!is_hair_chain((int)r)) continue;
-        uint32_t t = recs[r].off + 0x60, end = recs[r].off + recs[r].size;
-        while (t + 16 <= end) {
-            uint32_t tag = rd_u32(mdl + t), qwc = tag & 0xFFFFu, id = tag >> 28;
-            if (t + 16 + qwc * 16 > end) break;
-            uint32_t words = (qwc * 16 + 8) / 4;
-            const uint8_t *wp = mdl + t + 8;
-            uint32_t p = 0;
-            while (p + 22 <= words && rd_u32(wp + p * 4) == 0x6C058000u) {
-                int nv = (int)(rd_u32(wp + (p + 13) * 4) & 0x7FFFu);
-                if (p + 22 + 12 * (uint32_t)nv + 1 > words) break;
-                uint64_t t0 = (uint64_t)rd_u32(wp + (p + 5) * 4) | ((uint64_t)rd_u32(wp + (p + 6) * 4) << 32);
-                uint32_t key = (uint32_t)(t0 & 0x3FFFu) | ((uint32_t)((t0 >> 37) & 0x3FFFu) << 16);
-                auto it = keyToTex.find(key);
-                if (it != keyToTex.end() && it->second >= texBase && !scene.textures[it->second].isFaceTex) {
-                    scene.textures[it->second].isHairTex = true;
-                }
-                p += 22 + 12 * (uint32_t)nv + 1;
-            }
-            t += 16 + qwc * 16;
-            if (id == 6) break;
-        }
-    }
+    // Parse all triangle strips storing bind-pose positions + weights + bone indices for real skeletal skinning!
+    float minYBind = 1e9f, maxYBind = -1e9f;
+    size_t totalV = 0;
+    for (size_t r = 0; r < scene.bones.size(); r++) {
+        if (recMeta[r].size <= 0x60) continue;
+        int parentIdx = scene.bones[r].parentIdx >= 0 ? scene.bones[r].parentIdx : (int)r;
+        int node = scene.bones[r].nodeId;
+        float partTag = (node >= 0x47) ? 1.0f : (node == 47 || node == 48 || node == 46) ? 3.0f : 0.0f;
 
-    // Parse all triangle strips
-    for (size_t r = 0; r < recs.size(); r++) {
-        if (recs[r].size <= 0x60) continue;
-        bool chainHair = is_hair_chain((int)r);
-        int node = recs[r].node;
-        float partTag = chainHair ? 1.0f : (node == 47 || node == 48 || node == 46) ? 3.0f
-            : (node == 19 || node == 20 || node == 21 || node == 33 || node == 34 || node == 35) ? 2.0f : 0.0f;
-
-        uint32_t t = recs[r].off + 0x60, end = recs[r].off + recs[r].size;
+        uint32_t t = recMeta[r].off + 0x60, end = recMeta[r].off + recMeta[r].size;
         while (t + 16 <= end) {
             uint32_t tag = rd_u32(mdl + t), qwc = tag & 0xFFFFu, id = tag >> 28;
             if (t + 16 + qwc * 16 > end) break;
@@ -715,42 +1281,41 @@ static void append_char_pak_meshes(const std::vector<uint8_t> &pak, bool onlyHai
                 auto it = keyToTex.find(key);
                 if (it != keyToTex.end()) texIdx = it->second;
                 else {
-                    // Fallback match by TBP only
                     uint32_t tbp = key & 0x3FFFu;
-                    for (int k = texBase; k < (int)scene.textures.size(); k++) {
-                        if (scene.textures[k].tbp == tbp) { texIdx = k; break; }
+                    for (int k = 0; k < (int)scene.textures.size(); k++) {
+                        if (scene.textures[k].w > 0 && scene.textures[k].tbp == tbp) { texIdx = k; break; }
                     }
                 }
-                bool stripIsHair = chainHair || ((node == 47 || node == 48 || node == 46) && texIdx >= 0 && scene.textures[texIdx].isHairTex);
-                if (onlyHair && !stripIsHair) { p += 22 + 12 * (uint32_t)nv + 1; continue; }
-                if (skipHair && stripIsHair)  { p += 22 + 12 * (uint32_t)nv + 1; continue; }
-
                 int gIdx = get_group(texIdx);
-                auto &dst = scene.groups[gIdx].verts;
+                auto &dst = scene.groups[gIdx].skinVerts;
                 const uint8_t *vp = wp + (p + 22) * 4;
-                auto readV = [&](int vi) -> MeshVertex {
+                auto readV = [&](int vi) -> SkinVertex {
                     const uint8_t *v = vp + (size_t)vi * 48;
-                    MeshVertex mv;
-                    // PS2 character space has Y downward (feet ~0, head ~-32)
-                    mv.x = rd_f32(v + 0) + offsetX;
-                    mv.y = -(rd_f32(v + 4) + offsetY);
-                    mv.z = -(rd_f32(v + 8) + offsetZ);
-                    mv.nx = rd_f32(v + 16);
-                    mv.ny = -rd_f32(v + 20);
-                    mv.nz = -rd_f32(v + 24);
-                    mv.u = rd_f32(v + 32);
-                    mv.v = rd_f32(v + 36);
-                    mv.r = mv.g = mv.b = mv.a = 1.0f;
-                    mv.partTag = stripIsHair ? 1.0f : partTag;
-                    return mv;
+                    SkinVertex sv;
+                    sv.bx = rd_f32(v + 0);
+                    sv.by = rd_f32(v + 4);
+                    sv.bz = rd_f32(v + 8);
+                    sv.weight = rd_f32(v + 12);
+                    sv.bnx = rd_f32(v + 16);
+                    sv.bny = rd_f32(v + 20);
+                    sv.bnz = rd_f32(v + 24);
+                    sv.u = rd_f32(v + 32);
+                    sv.v = rd_f32(v + 36);
+                    sv.boneRec = (int16_t)r;
+                    sv.parentRec = (int16_t)parentIdx;
+                    sv.partTag = partTag;
+                    minYBind = std::min(minYBind, -sv.by);
+                    maxYBind = std::max(maxYBind, -sv.by);
+                    return sv;
                 };
                 for (int i = 0; i + 2 < nv; i++) {
-                    MeshVertex v0 = readV(i);
-                    MeshVertex v1 = readV((i & 1) ? (i + 2) : (i + 1));
-                    MeshVertex v2 = readV((i & 1) ? (i + 1) : (i + 2));
+                    SkinVertex v0 = readV(i);
+                    SkinVertex v1 = readV((i & 1) ? (i + 2) : (i + 1));
+                    SkinVertex v2 = readV((i & 1) ? (i + 1) : (i + 2));
                     dst.push_back(v0);
                     dst.push_back(v1);
                     dst.push_back(v2);
+                    totalV += 3;
                 }
                 p += 22 + 12 * (uint32_t)nv + 1;
             }
@@ -758,89 +1323,31 @@ static void append_char_pak_meshes(const std::vector<uint8_t> &pak, bool onlyHai
             if (id == 6) break;
         }
     }
-}
-
-static bool parse_character_scene(const std::string &gameDataDir, const std::string &gameId,
-                                  int bodyId, int hairId, bool damaged,
-                                  const std::string &customBodyPak, ParsedScene &scene) {
-    std::vector<uint8_t> bodyPak;
-    if (!customBodyPak.empty() && read_whole_file(customBodyPak, bodyPak)) {
-        LOGI("Loaded custom imported character PAK: %s (%zu bytes)", customBodyPak.c_str(), bodyPak.size());
-    } else if (!load_char_pak(gameDataDir, gameId, bodyId, damaged, bodyPak)) {
-        LOGW("Failed to load char pak bodyId=%d game=%s dir=%s", bodyId, gameId.c_str(), gameDataDir.c_str());
-        return false;
-    }
-    bool swapHair = (hairId >= 0 && hairId != bodyId);
-    std::vector<uint8_t> hairPak;
-    if (swapHair && !load_char_pak(gameDataDir, gameId, hairId, false, hairPak)) {
-        swapHair = false;
-    }
-    float baseSkull[3] = {0, 1.45f, 0};
-    append_char_pak_meshes(bodyPak, false, swapHair, 0, 0, 0, baseSkull, scene);
-    if (swapHair) {
-        float donorSkull[3] = {0, 1.45f, 0};
-        // Peek donor skull pivot first
-        const uint8_t *mdl = nullptr; size_t mdlSz = 0;
-        if (get_pak_part(hairPak, 2, mdl, mdlSz) && mdlSz >= 0x90) {
-            uint32_t rc = rd_u32(mdl + 8), ro = rd_u32(mdl + 0x6C);
-            for (uint32_t r = 0; r < rc && ro + 0x40 <= mdlSz; r++) {
-                uint32_t rs = rd_u32(mdl + ro);
-                if (rs < 0x40 || ro + rs > mdlSz) break;
-                if (rd_u16(mdl + ro + 0x0A) == 47) {
-                    donorSkull[0] = rd_f32(mdl + ro + 0x10);
-                    donorSkull[1] = rd_f32(mdl + ro + 0x14);
-                    donorSkull[2] = rd_f32(mdl + ro + 0x18);
-                    break;
-                }
-                ro += rs;
-            }
-        }
-        append_char_pak_meshes(hairPak, true, false,
-                               baseSkull[0] - donorSkull[0],
-                               baseSkull[1] - donorSkull[1],
-                               baseSkull[2] - donorSkull[2],
-                               nullptr, scene);
-    }
-
-    // Compute bounds & normalize character height to ~1.80 units with feet at Y=0
-    float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
-    size_t totalV = 0;
-    for (auto &g : scene.groups) {
-        for (auto &v : g.verts) {
-            minX = std::min(minX, v.x); maxX = std::max(maxX, v.x);
-            minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
-            minZ = std::min(minZ, v.z); maxZ = std::max(maxZ, v.z);
-            totalV++;
-        }
-    }
     if (totalV == 0) return false;
-    float rawCx = 0.5f * (minX + maxX);
-    float rawCz = 0.5f * (minZ + maxZ);
-    float rawMinY = minY;
-    float rawH = std::max(0.01f, maxY - minY);
-    float normScale = 1.80f / rawH;
-    minX = 1e9f; maxX = -1e9f; minY = 1e9f; maxY = -1e9f; minZ = 1e9f; maxZ = -1e9f;
-    for (auto &g : scene.groups) {
-        for (auto &v : g.verts) {
-            v.x = (v.x - rawCx) * normScale;
-            v.y = (v.y - rawMinY) * normScale;
-            v.z = (v.z - rawCz) * normScale;
-            minX = std::min(minX, v.x); maxX = std::max(maxX, v.x);
-            minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
-            minZ = std::min(minZ, v.z); maxZ = std::max(maxZ, v.z);
-        }
-    }
-    scene.centerX = 0.5f * (minX + maxX);
-    scene.centerY = 0.5f * (minY + maxY);
-    scene.centerZ = 0.5f * (minZ + maxZ);
-    scene.minY = minY;
-    scene.maxY = maxY;
-    float dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
-    scene.radius = std::max(0.55f, 0.5f * sqrtf(dx * dx + dy * dy + dz * dz));
+
+    float rawH = std::max(0.5f, maxYBind - minYBind);
+    scene.normScale = 1.82f / rawH;
+    scene.radius = 1.02f;
     scene.isStage = false;
-    LOGI("Loaded 3D fighter body=%d hair=%d dmg=%d: %zu tris, %zu tex, center=(%.2f,%.2f,%.2f) r=%.2f",
-         bodyId, hairId, (int)damaged, totalV / 3, scene.textures.size(),
-         scene.centerX, scene.centerY, scene.centerZ, scene.radius);
+
+    // Load REAL PS2 BPE-compressed combat animations for this fighter!
+    std::vector<uint8_t> animPak;
+    if (load_char_anim_pak(gameDataDir, gameId, bodyId, animPak)) {
+        static const int kIdle[]    = {0x181, 0x00, 0x01, 0x07};
+        static const int kCharge[]  = {0x37, 0x22, 0x21, 0x181};
+        static const int kAttack[]  = {0x6B, 0x46, 0x6E, 0x6C, 0x48};
+        static const int kSpecial[] = {0x114, 0x93, 0xF7, 0x115, 0xF8};
+        static const int kVictory[] = {0x182, 0x180, 0x181, 0x00};
+        load_anim_clip(animPak, kIdle,    4, scene.clips[0]);
+        load_anim_clip(animPak, kCharge,  4, scene.clips[1]);
+        load_anim_clip(animPak, kAttack,  5, scene.clips[2]);
+        load_anim_clip(animPak, kSpecial, 5, scene.clips[3]);
+        load_anim_clip(animPak, kVictory, 4, scene.clips[4]);
+    }
+
+    evaluate_character_pose(scene, 0, 0.0f, 0.0f);
+    LOGI("Loaded REAL 3D fighter body=%d cos=%d dmg=%d: %zu tris, %zu bones, %zu tex, animIdle=%.0f",
+         bodyId, costumeIdx, damageLevel, totalV / 3, scene.bones.size(), scene.textures.size(), scene.clips[0].length);
     return true;
 }
 
@@ -874,7 +1381,6 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
     float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
     size_t totalV = 0;
 
-    // Parse stage groups 1..5 (skip group 0 sky dome when we draw custom sky, or include scaled)
     for (uint32_t gi = 0; gi < grpCount && gi < 6; gi++) {
         uint32_t gp = grpStart + gi * 8;
         uint16_t matCount = rd_u16(p0 + gp + 2);
@@ -913,7 +1419,6 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
                         auto readV = [&](int vi) -> MeshVertex {
                             const uint8_t *v = p0 + cur + (size_t)vi * 48;
                             MeshVertex mv;
-                            // PS2 stage Y and Z are negated by BtlStage_Relocate
                             mv.x = rd_f32(v + 0);
                             mv.y = -rd_f32(v + 4);
                             mv.z = -rd_f32(v + 8);
@@ -927,7 +1432,6 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
                             mv.partTag = 0;
                             return mv;
                         };
-                        // Skip hidden far-away props (Y > 1e5)
                         bool skip = false;
                         for (int vi = 0; vi < nv; vi++) {
                             float vy = fabsf(rd_f32(p0 + cur + (size_t)vi * 48 + 4));
@@ -938,7 +1442,6 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
                                 MeshVertex v0 = readV(i);
                                 MeshVertex v1 = readV((i & 1) ? (i + 2) : (i + 1));
                                 MeshVertex v2 = readV((i & 1) ? (i + 1) : (i + 2));
-                                // Compute face normal for crisp lighting
                                 float e1x = v1.x - v0.x, e1y = v1.y - v0.y, e1z = v1.z - v0.z;
                                 float e2x = v2.x - v0.x, e2y = v2.y - v0.y, e2z = v2.z - v0.z;
                                 float nx = e1y * e2z - e1z * e2y;
@@ -980,11 +1483,44 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
     float span = std::max(maxX - minX, maxZ - minZ);
     scene.radius = std::clamp(span * 0.28f, 25.0f, 320.0f);
     scene.isStage = true;
-    LOGI("Loaded 3D stage id=%d: %zu tris, %zu tex, center=(%.1f,%.1f,%.1f) r=%.1f",
+    LOGI("Loaded REAL 3D stage id=%d: %zu tris, %zu tex, center=(%.1f,%.1f,%.1f) r=%.1f",
          stageId, totalV / 3, scene.textures.size(),
          scene.centerX, scene.centerY, scene.centerZ, scene.radius);
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Real PS2 Tenkaichi Ki Aura Particles (Billboards + Sparks + Lightning Arcs)
+// ---------------------------------------------------------------------------
+struct AuraFlame {
+    float x, y, z;
+    float vx, vy, vz;
+    float age, life;
+    float width, height;
+    float phase;
+    int texSlot;
+    bool darkCore;
+};
+
+struct AuraSpark {
+    float x, y, z;
+    float vx, vy, vz;
+    float age, life;
+    float size;
+};
+
+struct BillboardVert {
+    float x, y, z;
+    float u, v;
+    float r, g, b, a;
+};
+
+struct WeatherDrop {
+    float x, y, z;
+    float vx, vy, vz;
+    float len, width;
+    float phase;
+};
 
 // ---------------------------------------------------------------------------
 // OpenGL ES 3.0 Renderer State
@@ -993,41 +1529,61 @@ struct PreviewState {
     std::mutex mtx;
     int width = 1, height = 1;
     bool glReady = false;
-    GLuint progMain = 0, progSky = 0, progFx = 0;
+    GLuint progMain = 0, progSky = 0, progFx = 0, progSpr = 0;
     GLuint whiteTex = 0;
-    GLuint pedVbo = 0; int pedVerts = 0;
     GLuint ringVbo = 0; int ringVerts = 0;
-    GLuint auraVbo = 0; int auraVerts = 0;
+    GLuint floorRingVbo = 0; int floorRingVerts = 0;
+    GLuint dynVbo = 0;
+
+    // Real PS2 Aura textures loaded from common file 3 (PZS3US1[2] / PAK3BR1[2])
+    std::string fxLoadedDir, fxLoadedGame;
+    GLuint auraFlameTex[4] = {0, 0, 0, 0};
+    int auraFlameTexCount = 0;
+    GLuint auraSparkTex = 0;
+    GLuint auraBoltTex = 0;
+
+    // Particle pools
+    std::vector<AuraFlame> flames;
+    std::vector<AuraSpark> sparks;
+    std::vector<WeatherDrop> weather;
+    uint32_t rngState = 0x12345678u;
 
     // Scene request
     bool needReloadModel = false;
     bool needRecolor = false;
     bool isStageMode = false;
     std::string gameDataDir, gameId, customStagePak, customBodyPak;
-    int bodyId = 1, hairId = -1, stageId = 0;
-    bool damaged = false;
+    int bodyId = 1, costumeIdx = 0, damageLevel = 0, stageId = 0;
+    int partIds12[12] = {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+    int sizes7[7] = {100,100,100,100,100,100,100};
     uint32_t hairRgb = 0, outfitRgb = 0, accentRgb = 0;
     uint32_t auraRgb = 0xFACC15;
+    int auraStyleIdx = 1; // 0=Clássica, 1=SSJ, 2=SSJ2/Raios, 3=Deus/Chamas, 4=UI, 5=Lendário, 6=Sombria, 7=Off
     float auraIntensity = 1.0f;
     float bodyScale = 1.0f;
     int poseIdx = 0;
 
     // Stage visual overrides
-    int skyMode = 0; // 0=Dia, 1=Entardecer, 2=Noite, 3=Espaço, 4=Tormenta
+    int skyMode = 0; // 0=Dia/Original, 1=Entardecer, 2=Noite, 3=Espaço, 4=Tormenta
     uint32_t ambientRgb = 0xFFFFFF;
-    int weatherMode = 0; // 0=Limpo, 1=Chuva, 2=Neve, 3=Areia, 4=Raios
+    int weatherMode = 0; // 0=Limpo, 1=Chuva, 2=Neve, 3=Areia, 4=Raios/Brasas
     float arenaScale = 1.0f;
 
     // Camera
     float yawDeg = 18.0f;
     float pitchDeg = 10.0f;
     float zoom = 1.0f;
-    float viewOffsetX = 0.0f; // NDC horizontal shift (-0.30 centers model left of right floating drawer)
-    float viewOffsetY = 0.0f; // NDC vertical shift (+0.18 centers model above bottom compact drawer)
+    float viewOffsetX = 0.0f;
+    float viewOffsetY = 0.0f;
     float timeSec = 0.0f;
 
     ParsedScene scene;
     std::vector<GLuint> texIds;
+
+    float randf() {
+        rngState = rngState * 1664525u + 1013904223u;
+        return (float)((rngState >> 8) & 0xFFFFu) * (1.0f / 65535.0f);
+    }
 };
 
 static PreviewState gPrev;
@@ -1080,43 +1636,17 @@ layout(location = 3) in vec4 aCol;
 layout(location = 4) in float aPart;
 uniform mat4 uMvp;
 uniform mat4 uModel;
-uniform float uTime;
-uniform int uPose;
-uniform int uIsStage;
 out vec3 vNorm;
 out vec2 vUv;
 out vec4 vCol;
 out vec3 vWorld;
 void main() {
-    vec3 p = aPos;
-    if (uIsStage == 0) {
-        // Subtle alive anime breathing & pose offsets
-        float breath = sin(uTime * 3.2) * 0.012;
-        if (aPos.y > 0.85) p.y += breath;
-        if (uPose == 1) { // Charge Ki: crouch & lean slightly back
-            p.y -= 0.04;
-            if (aPart == 2.0) { p.x *= 1.08; p.z += 0.05; }
-            p.x += sin(uTime * 28.0) * 0.004;
-        } else if (uPose == 2) { // Attack stance: torso twist forward
-            float ca = cos(0.32), sa = sin(0.32);
-            if (aPos.y > 0.75) {
-                float nx = p.x * ca - p.z * sa;
-                float nz = p.x * sa + p.z * ca;
-                p.x = nx; p.z = nz + 0.06;
-            }
-        } else if (uPose == 3) { // Special / Kamehameha stance
-            if (aPart == 2.0) { p.z += 0.14; p.y += 0.04; }
-            p.y -= 0.05;
-        } else if (uPose == 4) { // Victory: chest proud + float bob
-            p.y += 0.05 + sin(uTime * 2.4) * 0.025;
-        }
-    }
-    vec4 wp = uModel * vec4(p, 1.0);
+    vec4 wp = uModel * vec4(aPos, 1.0);
     vWorld = wp.xyz;
     vNorm = mat3(uModel) * aNorm;
     vUv = aUv;
     vCol = aCol;
-    gl_Position = uMvp * vec4(p, 1.0);
+    gl_Position = uMvp * vec4(aPos, 1.0);
 }
 )";
 
@@ -1130,6 +1660,7 @@ in vec3 vWorld;
 uniform sampler2D uTex;
 uniform int uHasTex;
 uniform int uIsStage;
+uniform int uIsSky;
 uniform vec3 uCamPos;
 uniform vec3 uLightDir;
 uniform vec3 uAmbientTint;
@@ -1142,24 +1673,28 @@ void main() {
     vec4 tex = (uHasTex != 0) ? texture(uTex, vUv) : vec4(0.75, 0.78, 0.84, 1.0);
     if (tex.a < 0.12) discard;
     vec3 base = tex.rgb * vCol.rgb;
+    if (uIsStage != 0 && uIsSky != 0) {
+        fragColor = vec4(clamp(base * uAmbientTint, 0.0, 1.0), tex.a * vCol.a);
+        return;
+    }
     vec3 N = normalize(length(vNorm) > 0.001 ? vNorm : vec3(0.0, 1.0, 0.0));
     vec3 L = normalize(uLightDir);
-    vec3 V = normalize(uCamPos - vWorld);
+    vec3 V = normalize(length(uCamPos - vWorld) > 0.001 ? (uCamPos - vWorld) : vec3(0.0, 0.0, 1.0));
     float ndl = dot(N, L);
     vec3 lit;
     if (uIsStage == 0) {
-        // Budokai Tenkaichi cel shading + Ki aura rim light
-        float cel = smoothstep(-0.08, 0.18, ndl);
-        float shade = mix(0.62, 1.08, cel);
-        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.4);
-        lit = base * shade + uAuraCol * (rim * (0.28 + 0.45 * uAuraStr));
+        // Authentic Budokai Tenkaichi anime 2-band cel shading + subtle aura rim glow
+        float cel = smoothstep(-0.06, 0.16, ndl);
+        float shade = mix(0.64, 1.06, cel);
+        float rim = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 2.8);
+        lit = base * shade + uAuraCol * (rim * 0.42 * uAuraStr);
     } else {
-        float diff = 0.65 + 0.42 * max(ndl, 0.0);
+        float diff = 0.66 + 0.42 * max(ndl, 0.0);
         lit = base * diff * uAmbientTint;
         if (uFogDensity > 0.0001) {
             float dist = length(uCamPos - vWorld);
             float f = 1.0 - exp(-dist * uFogDensity);
-            lit = mix(lit, uFogCol, clamp(f, 0.0, 0.45));
+            lit = mix(lit, uFogCol, clamp(f, 0.0, 0.48));
         }
     }
     fragColor = vec4(clamp(lit, 0.0, 1.0), tex.a * vCol.a);
@@ -1188,18 +1723,15 @@ uniform vec2 uCenterUv;
 uniform float uTime;
 out vec4 fragColor;
 void main() {
-    // Seamless studio cyclorama gradient (infinite curved wall -> soft studio floor)
     vec3 c = (vUv.y > 0.42)
         ? mix(uMidCol, uTopCol, smoothstep(0.42, 1.0, vUv.y))
         : mix(uBotCol, uMidCol, smoothstep(0.0, 0.42, vUv.y));
-    // Soft radial spotlight centered behind the 3D subject
     vec2 diff = (vUv - uCenterUv) * vec2(1.35, 1.0);
     float d = length(diff);
-    float spot = exp(-d * d * 3.2) * (0.24 + 0.04 * sin(uTime * 2.4));
+    float spot = exp(-d * d * 3.4) * (0.20 + 0.03 * sin(uTime * 2.4));
     c += uGlowCol * spot;
-    // Gentle studio floor contact vignette near bottom
     float floorFade = smoothstep(0.32, 0.0, vUv.y);
-    c *= (1.0 - 0.18 * floorFade);
+    c *= (1.0 - 0.16 * floorFade);
     fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 )";
@@ -1210,21 +1742,12 @@ precision highp int;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aCol;
 uniform mat4 uMvp;
-uniform float uTime;
-uniform int uMode; // 0=pedestal, 1=aura, 2=bounds ring
 out vec4 vCol;
 out vec3 vLocal;
 void main() {
-    vec3 p = aPos;
-    if (uMode == 1) {
-        float wave = sin(aPos.y * 8.0 - uTime * 9.0 + atan(aPos.z, aPos.x) * 4.0);
-        p.x *= 1.0 + 0.09 * wave;
-        p.z *= 1.0 + 0.09 * wave;
-        p.y += fract(uTime * 0.65) * 0.04;
-    }
     vCol = aCol;
     vLocal = aPos;
-    gl_Position = uMvp * vec4(p, 1.0);
+    gl_Position = uMvp * vec4(aPos, 1.0);
 }
 )";
 
@@ -1236,65 +1759,222 @@ in vec3 vLocal;
 uniform vec3 uTint;
 uniform float uAlpha;
 uniform float uTime;
-uniform int uMode;
+uniform int uMode; // 0=floor Ki wave ring, 2=stage arena bounds ring
 out vec4 fragColor;
 void main() {
-    if (uMode == 1) {
-        float pulse = 0.65 + 0.35 * sin(vLocal.y * 10.0 - uTime * 11.0);
-        float fade = smoothstep(0.0, 0.25, vLocal.y) * (1.0 - smoothstep(0.75, 1.0, vLocal.y));
-        fragColor = vec4(uTint * (0.9 + 0.4 * pulse), uAlpha * fade * pulse);
-    } else if (uMode == 2) {
-        float scan = 0.55 + 0.45 * sin(vLocal.y * 6.0 - uTime * 5.0);
-        fragColor = vec4(uTint, uAlpha * scan * (1.0 - vLocal.y));
+    if (uMode == 2) {
+        float scan = 0.55 + 0.45 * sin(vLocal.y * 8.0 - uTime * 5.0);
+        float edge = smoothstep(0.0, 0.12, vLocal.y) * (1.0 - smoothstep(0.55, 1.0, vLocal.y));
+        fragColor = vec4(uTint, uAlpha * scan * edge);
     } else {
-        fragColor = vec4(vCol.rgb * uTint, vCol.a * uAlpha);
+        float r = length(vLocal.xz);
+        float wave = 0.55 + 0.45 * sin(r * 16.0 - uTime * 8.0);
+        float ringMask = smoothstep(0.18, 0.45, r) * (1.0 - smoothstep(0.70, 1.0, r));
+        fragColor = vec4(uTint, uAlpha * ringMask * wave);
     }
 }
 )";
 
-// Matrix helpers (column-major)
-static void mat4_ident(float m[16]) {
-    memset(m, 0, 64);
-    m[0] = m[5] = m[10] = m[15] = 1.0f;
+static const char *kSprVS = R"(#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aCol;
+uniform mat4 uVp;
+out vec2 vUv;
+out vec4 vCol;
+void main() {
+    vUv = aUv;
+    vCol = aCol;
+    gl_Position = uVp * vec4(aPos, 1.0);
 }
-static void mat4_mul(float out[16], const float a[16], const float b[16]) {
-    float r[16];
-    for (int c = 0; c < 4; c++) {
-        for (int row = 0; row < 4; row++) {
-            r[c * 4 + row] = a[0 * 4 + row] * b[c * 4 + 0]
-                           + a[1 * 4 + row] * b[c * 4 + 1]
-                           + a[2 * 4 + row] * b[c * 4 + 2]
-                           + a[3 * 4 + row] * b[c * 4 + 3];
+)";
+
+static const char *kSprFS = R"(#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec4 vCol;
+uniform sampler2D uTex;
+uniform int uUseTex;
+uniform int uKind; // 0=anime Ki flame tongue, 1=spark/mote, 2=lightning arc, 3=weather drop
+uniform float uTime;
+out vec4 fragColor;
+void main() {
+    float edgeX = 1.0 - abs(vUv.x * 2.0 - 1.0);
+    float edgeY = sin(clamp(vUv.y, 0.0, 1.0) * 3.14159265);
+    float softEdge = smoothstep(0.0, 0.32, edgeX) * smoothstep(0.0, 0.28, edgeY);
+    if (uKind == 1) {
+        // Soft glowing Ki orb / stardust spark (zero hard square edges)
+        vec2 d = vUv * 2.0 - 1.0;
+        float r = length(d);
+        float core = exp(-r * r * 5.2);
+        float star = max(0.0, 1.0 - abs(d.x) * 4.5) * max(0.0, 1.0 - abs(d.y) * 1.4) * 0.55;
+        float mask = clamp(core + star, 0.0, 1.0) * smoothstep(1.0, 0.2, r);
+        if (mask < 0.02) discard;
+        vec3 col = mix(vCol.rgb, vec3(1.0), core * 0.65);
+        fragColor = vec4(col, mask * vCol.a);
+        return;
+    }
+    if (uKind == 2) {
+        // Crisp glowing SSJ2/SSJ3 electric lightning bolt
+        float core = pow(clamp(edgeX, 0.0, 1.0), 2.4);
+        float halo = pow(clamp(edgeX, 0.0, 1.0), 0.9) * 0.45;
+        float a = (core + halo) * vCol.a;
+        if (a < 0.02) discard;
+        vec3 col = mix(vCol.rgb, vec3(1.0), core * 0.85);
+        fragColor = vec4(col, a);
+        return;
+    }
+    if (uKind == 3) {
+        // Crisp rain/snow/sand/ember weather particle
+        vec2 d = vUv * 2.0 - 1.0;
+        float r = length(d);
+        float mask = smoothstep(1.0, 0.15, r);
+        if (mask < 0.02) discard;
+        fragColor = vec4(vCol.rgb, mask * vCol.a);
+        return;
+    }
+    // uKind == 0: Authentic Budokai Tenkaichi rising jagged anime Ki flame tongue!
+    float v = clamp(vUv.y, 0.0, 1.0); // 0=top flame tip, 1=bottom base
+    float u = vUv.x * 2.0 - 1.0;
+    float sway = sin(v * 9.0 + uTime * 11.0 + vCol.r * 6.0) * 0.16 * (1.0 - v);
+    float jag = sin(v * 18.0 - uTime * 14.0) * 0.09 * (1.0 - v * 0.5);
+    float widthAtY = (0.14 + 0.72 * pow(v, 0.68)) * (1.0 - 0.25 * pow(v, 5.0));
+    float dist = abs(u - sway - jag) / max(0.06, widthAtY);
+    float tongue = pow(max(0.0, 1.0 - dist * dist), 1.65);
+    float vFade = smoothstep(0.0, 0.22, v) * smoothstep(1.0, 0.76, v);
+    float texMod = 1.0;
+    if (uUseTex != 0) {
+        vec4 t = texture(uTex, vec2(vUv.x, fract(vUv.y + uTime * 0.55)));
+        float lum = max(t.r, max(t.g, t.b));
+        texMod = mix(0.62, 1.25, clamp(lum, 0.0, 1.0));
+    }
+    float shape = tongue * vFade * softEdge * texMod;
+    if (shape < 0.02) discard;
+    // Vivid saturated anime outer aura + bright hot inner filament (never blown-out white)
+    float hotCore = pow(clamp(shape, 0.0, 1.0), 2.8) * 0.42;
+    vec3 col = mix(vCol.rgb, vec3(1.0), hotCore);
+    fragColor = vec4(col, clamp(shape, 0.0, 1.0) * vCol.a);
+}
+)";
+
+static GLuint upload_rgba_tex(int w, int h, const uint8_t *rgba, bool clampEdge = false) {
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, clampEdge ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, clampEdge ? GL_CLAMP_TO_EDGE : GL_REPEAT);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    return id;
+}
+
+// High-craft anime flame / spark / lightning procedural fallbacks ONLY if common file 3 is unreadable
+static GLuint make_fallback_flame_tex() {
+    const int W = 64, H = 96;
+    std::vector<uint8_t> px(W * H * 4, 0);
+    for (int y = 0; y < H; y++) {
+        float v = (float)y / (float)(H - 1); // 0=top tip, 1=bottom base
+        for (int x = 0; x < W; x++) {
+            float u = ((float)x / (float)(W - 1)) * 2.0f - 1.0f;
+            float taper = 0.20f + 0.65f * powf(v, 0.72f) * (1.0f - 0.35f * powf(v, 4.0f));
+            float wisp = sinf(v * 11.0f) * 0.12f * (1.0f - v);
+            float dx = fabsf(u - wisp) / std::max(0.08f, taper);
+            float core = std::max(0.0f, 1.0f - dx * dx);
+            float vertFade = sinf(v * 3.14159265f);
+            float intensity = powf(core, 1.55f) * powf(std::max(0.0f, vertFade), 0.75f);
+            uint8_t c = (uint8_t)std::clamp((int)(intensity * 255.0f), 0, 255);
+            size_t o = ((size_t)y * W + x) * 4;
+            px[o + 0] = c; px[o + 1] = c; px[o + 2] = c; px[o + 3] = c;
         }
     }
-    memcpy(out, r, 64);
+    return upload_rgba_tex(W, H, px.data(), true);
 }
-static void mat4_persp(float m[16], float fovyRad, float aspect, float zn, float zf) {
-    memset(m, 0, 64);
-    float f = 1.0f / tanf(fovyRad * 0.5f);
-    m[0] = f / std::max(0.1f, aspect);
-    m[5] = f;
-    m[10] = (zf + zn) / (zn - zf);
-    m[11] = -1.0f;
-    m[14] = (2.0f * zf * zn) / (zn - zf);
+
+static GLuint make_fallback_spark_tex() {
+    const int S = 32;
+    std::vector<uint8_t> px(S * S * 4, 0);
+    for (int y = 0; y < S; y++) {
+        float dy = ((float)y / (S - 1)) * 2.0f - 1.0f;
+        for (int x = 0; x < S; x++) {
+            float dx = ((float)x / (S - 1)) * 2.0f - 1.0f;
+            float r = sqrtf(dx * dx + dy * dy);
+            float v = powf(std::max(0.0f, 1.0f - r), 2.2f);
+            uint8_t c = (uint8_t)std::clamp((int)(v * 255.0f), 0, 255);
+            size_t o = ((size_t)y * S + x) * 4;
+            px[o + 0] = 255; px[o + 1] = 255; px[o + 2] = 255; px[o + 3] = c;
+        }
+    }
+    return upload_rgba_tex(S, S, px.data(), true);
 }
-static void mat4_lookat(float m[16], float ex, float ey, float ez, float cx, float cy, float cz) {
-    float fx = cx - ex, fy = cy - ey, fz = cz - ez;
-    float fl = sqrtf(fx * fx + fy * fy + fz * fz);
-    if (fl > 1e-6f) { fx /= fl; fy /= fl; fz /= fl; }
-    float sx = -fz, sy = 0.0f, sz = fx; // cross(f, (0,1,0)) = (-fz, 0, fx)
-    float sl = sqrtf(sx * sx + sz * sz);
-    if (sl > 1e-6f) { sx /= sl; sz /= sl; } else { sx = 1; sz = 0; }
-    float ux = sy * fz - sz * fy;
-    float uy = sz * fx - sx * fz;
-    float uz = sx * fy - sy * fx;
-    mat4_ident(m);
-    m[0] = sx; m[4] = sy; m[8] = sz;
-    m[1] = ux; m[5] = uy; m[9] = uz;
-    m[2] = -fx; m[6] = -fy; m[10] = -fz;
-    m[12] = -(sx * ex + sy * ey + sz * ez);
-    m[13] = -(ux * ex + uy * ey + uz * ez);
-    m[14] = (fx * ex + fy * ey + fz * ez);
+
+static void load_real_ps2_aura_textures(PreviewState &st) {
+    if (st.fxLoadedDir == st.gameDataDir && st.fxLoadedGame == st.gameId && st.auraFlameTexCount > 0) return;
+    st.fxLoadedDir = st.gameDataDir;
+    st.fxLoadedGame = st.gameId;
+
+    for (int i = 0; i < 4; i++) {
+        if (st.auraFlameTex[i]) { glDeleteTextures(1, &st.auraFlameTex[i]); st.auraFlameTex[i] = 0; }
+    }
+    if (st.auraSparkTex) { glDeleteTextures(1, &st.auraSparkTex); st.auraSparkTex = 0; }
+    if (st.auraBoltTex)  { glDeleteTextures(1, &st.auraBoltTex);  st.auraBoltTex = 0; }
+    st.auraFlameTexCount = 0;
+
+    std::vector<uint8_t> commonPak;
+    if (load_common_fx_pak(st.gameDataDir, st.gameId, commonPak)) {
+        // Common entry 3 = REAL PS2 Tenkaichi Aura Flame sheets (part index 2 in 0-based get_pak_part)
+        const uint8_t *flPtr = nullptr; size_t flSz = 0;
+        if (get_pak_part(commonPak, 2, flPtr, flSz) && flSz > 0x40) {
+            uint32_t cnt = std::min<uint32_t>(rd_u32(flPtr), 8u);
+            for (uint32_t i = 0; i < cnt && st.auraFlameTexCount < 4; i++) {
+                DecodedTex dt;
+                if (decode_tex_entry(flPtr, flSz, (int)i, dt) && dt.w >= 16 && dt.h >= 16) {
+                    // Convert PS2 grayscale/colored flame sheet to clean alpha-masked white flame for vibrant tinting
+                    for (size_t p = 0; p < dt.rgba.size(); p += 4) {
+                        uint8_t lum = std::max(dt.rgba[p], std::max(dt.rgba[p + 1], dt.rgba[p + 2]));
+                        uint8_t a = std::max(lum, dt.rgba[p + 3]);
+                        dt.rgba[p] = dt.rgba[p + 1] = dt.rgba[p + 2] = a;
+                        dt.rgba[p + 3] = a;
+                    }
+                    st.auraFlameTex[st.auraFlameTexCount++] = upload_rgba_tex(dt.w, dt.h, dt.rgba.data(), true);
+                }
+            }
+            LOGI("Decoded %d REAL PS2 Tenkaichi Aura Flame textures from common file 3!", st.auraFlameTexCount);
+        }
+        // Common entry 2 = REAL PS2 Aura Spark sheet (part index 1)
+        const uint8_t *spPtr = nullptr; size_t spSz = 0;
+        if (get_pak_part(commonPak, 1, spPtr, spSz) && spSz > 0x40) {
+            DecodedTex dt;
+            if (decode_tex_entry(spPtr, spSz, 0, dt) && dt.w >= 8 && dt.h >= 8) {
+                for (size_t p = 0; p < dt.rgba.size(); p += 4) {
+                    uint8_t lum = std::max(dt.rgba[p], std::max(dt.rgba[p + 1], dt.rgba[p + 2]));
+                    dt.rgba[p] = dt.rgba[p + 1] = dt.rgba[p + 2] = 255;
+                    dt.rgba[p + 3] = std::max(lum, dt.rgba[p + 3]);
+                }
+                st.auraSparkTex = upload_rgba_tex(dt.w, dt.h, dt.rgba.data(), true);
+            }
+        }
+        // Common entry 5 = REAL PS2 SSJ2/SSJ3 Lightning Bolt sheet (part index 4)
+        const uint8_t *btPtr = nullptr; size_t btSz = 0;
+        if (get_pak_part(commonPak, 4, btPtr, btSz) && btSz > 0x40) {
+            DecodedTex dt;
+            if (decode_tex_entry(btPtr, btSz, 0, dt) && dt.w >= 8 && dt.h >= 8) {
+                for (size_t p = 0; p < dt.rgba.size(); p += 4) {
+                    uint8_t lum = std::max(dt.rgba[p], std::max(dt.rgba[p + 1], dt.rgba[p + 2]));
+                    dt.rgba[p] = dt.rgba[p + 1] = dt.rgba[p + 2] = 255;
+                    dt.rgba[p + 3] = std::max(lum, dt.rgba[p + 3]);
+                }
+                st.auraBoltTex = upload_rgba_tex(dt.w, dt.h, dt.rgba.data(), true);
+            }
+        }
+    }
+    if (st.auraFlameTexCount == 0) {
+        st.auraFlameTex[0] = make_fallback_flame_tex();
+        st.auraFlameTexCount = 1;
+    }
+    if (!st.auraSparkTex) st.auraSparkTex = make_fallback_spark_tex();
+    if (!st.auraBoltTex)  st.auraBoltTex  = st.auraSparkTex;
 }
 
 static void free_scene_gl(PreviewState &st) {
@@ -1307,27 +1987,21 @@ static void free_scene_gl(PreviewState &st) {
     }
 }
 
-static void upload_recolored_textures(PreviewState &st) {
+static void upload_scene_textures(PreviewState &st) {
     if (st.texIds.size() != st.scene.textures.size()) {
         if (!st.texIds.empty()) glDeleteTextures((GLsizei)st.texIds.size(), st.texIds.data());
         st.texIds.assign(st.scene.textures.size(), 0);
         if (!st.texIds.empty()) glGenTextures((GLsizei)st.texIds.size(), st.texIds.data());
     }
-    std::vector<uint8_t> tmp;
     for (size_t i = 0; i < st.scene.textures.size(); i++) {
         const auto &dt = st.scene.textures[i];
         if (dt.w <= 0 || dt.h <= 0 || dt.rgba.empty()) continue;
-        const uint8_t *px = dt.rgba.data();
-        if (!st.scene.isStage) {
-            recolor_rgba(dt.rgba, tmp, st.hairRgb, st.outfitRgb, st.accentRgb, dt.isHairTex, dt.isFaceTex);
-            px = tmp.data();
-        }
         glBindTexture(GL_TEXTURE_2D, st.texIds[i]);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dt.w, dt.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dt.w, dt.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, dt.rgba.data());
     }
     for (auto &g : st.scene.groups) {
         g.texId = (g.texIdx >= 0 && (size_t)g.texIdx < st.texIds.size() && st.scene.textures[g.texIdx].w > 0)
@@ -1340,53 +2014,46 @@ static void upload_scene_gl(PreviewState &st) {
         if (g.verts.empty()) continue;
         glGenBuffers(1, &g.vbo);
         glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
-        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(g.verts.size() * sizeof(MeshVertex)), g.verts.data(), GL_STATIC_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(g.verts.size() * sizeof(MeshVertex)),
+                     g.verts.data(), st.scene.isStage ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW);
         g.vertCount = (int)g.verts.size();
     }
-    upload_recolored_textures(st);
+    upload_scene_textures(st);
+}
+
+static void update_skinned_vbos(PreviewState &st) {
+    for (auto &g : st.scene.groups) {
+        if (!g.vbo || g.verts.empty()) continue;
+        glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(g.verts.size() * sizeof(MeshVertex)), g.verts.data());
+    }
 }
 
 static void build_static_fx_buffers(PreviewState &st) {
-    // Pedestal disc (Z Warriors style circular platform)
-    std::vector<float> ped;
-    const int segs = 40;
-    const float rad = 0.72f;
-    for (int i = 0; i < segs; i++) {
-        float a0 = (float)i / segs * 6.2831853f;
-        float a1 = (float)(i + 1) / segs * 6.2831853f;
-        // top disc triangle
-        float v[3][7] = {
-            {0, 0, 0, 0.28f, 0.34f, 0.48f, 0.85f},
-            {cosf(a0) * rad, 0, sinf(a0) * rad, 0.14f, 0.19f, 0.30f, 0.90f},
-            {cosf(a1) * rad, 0, sinf(a1) * rad, 0.14f, 0.19f, 0.30f, 0.90f},
-        };
-        for (int k = 0; k < 3; k++) ped.insert(ped.end(), v[k], v[k] + 7);
+    // Subtle flat ground Ki energy wave ring (NOT a vertical cone/cylinder!)
+    std::vector<float> floorRing;
+    const int fSegs = 40;
+    for (int i = 0; i < fSegs; i++) {
+        float a0 = (float)i / fSegs * 6.2831853f;
+        float a1 = (float)(i + 1) / fSegs * 6.2831853f;
+        float r0 = 0.16f, r1 = 0.92f;
+        float p00[7] = {cosf(a0) * r0, 0.0f, sinf(a0) * r0, 1, 1, 1, 1};
+        float p10[7] = {cosf(a1) * r0, 0.0f, sinf(a1) * r0, 1, 1, 1, 1};
+        float p01[7] = {cosf(a0) * r1, 0.0f, sinf(a0) * r1, 1, 1, 1, 1};
+        float p11[7] = {cosf(a1) * r1, 0.0f, sinf(a1) * r1, 1, 1, 1, 1};
+        floorRing.insert(floorRing.end(), p00, p00 + 7);
+        floorRing.insert(floorRing.end(), p10, p10 + 7);
+        floorRing.insert(floorRing.end(), p11, p11 + 7);
+        floorRing.insert(floorRing.end(), p00, p00 + 7);
+        floorRing.insert(floorRing.end(), p11, p11 + 7);
+        floorRing.insert(floorRing.end(), p01, p01 + 7);
     }
-    glGenBuffers(1, &st.pedVbo);
-    glBindBuffer(GL_ARRAY_BUFFER, st.pedVbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(ped.size() * sizeof(float)), ped.data(), GL_STATIC_DRAW);
-    st.pedVerts = (int)(ped.size() / 7);
+    glGenBuffers(1, &st.floorRingVbo);
+    glBindBuffer(GL_ARRAY_BUFFER, st.floorRingVbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(floorRing.size() * sizeof(float)), floorRing.data(), GL_STATIC_DRAW);
+    st.floorRingVerts = (int)(floorRing.size() / 7);
 
-    // Aura shell cylinder (open flame cone around fighter)
-    std::vector<float> aura;
-    const int aSegs = 28;
-    for (int i = 0; i < aSegs; i++) {
-        float a0 = (float)i / aSegs * 6.2831853f;
-        float a1 = (float)(i + 1) / aSegs * 6.2831853f;
-        float rBot = 0.56f, rTop = 0.34f;
-        float p00[7] = {cosf(a0) * rBot, 0.0f, sinf(a0) * rBot, 1, 1, 1, 1};
-        float p10[7] = {cosf(a1) * rBot, 0.0f, sinf(a1) * rBot, 1, 1, 1, 1};
-        float p01[7] = {cosf(a0) * rTop, 1.0f, sinf(a0) * rTop, 1, 1, 1, 1};
-        float p11[7] = {cosf(a1) * rTop, 1.0f, sinf(a1) * rTop, 1, 1, 1, 1};
-        aura.insert(aura.end(), p00, p00 + 7); aura.insert(aura.end(), p10, p10 + 7); aura.insert(aura.end(), p11, p11 + 7);
-        aura.insert(aura.end(), p00, p00 + 7); aura.insert(aura.end(), p11, p11 + 7); aura.insert(aura.end(), p01, p01 + 7);
-    }
-    glGenBuffers(1, &st.auraVbo);
-    glBindBuffer(GL_ARRAY_BUFFER, st.auraVbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(aura.size() * sizeof(float)), aura.data(), GL_STATIC_DRAW);
-    st.auraVerts = (int)(aura.size() / 7);
-
-    // Arena bounds ring (radius 1.0, height 0..1)
+    // Stage arena bounds visual ring (radius 1.0, height 0..1)
     std::vector<float> ring;
     const int rSegs = 48;
     for (int i = 0; i < rSegs; i++) {
@@ -1403,6 +2070,8 @@ static void build_static_fx_buffers(PreviewState &st) {
     glBindBuffer(GL_ARRAY_BUFFER, st.ringVbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(ring.size() * sizeof(float)), ring.data(), GL_STATIC_DRAW);
     st.ringVerts = (int)(ring.size() / 7);
+
+    glGenBuffers(1, &st.dynVbo);
 }
 
 static void init_gl(PreviewState &st) {
@@ -1410,16 +2079,312 @@ static void init_gl(PreviewState &st) {
     st.progMain = link_program(kMainVS, kMainFS);
     st.progSky  = link_program(kSkyVS, kSkyFS);
     st.progFx   = link_program(kFxVS, kFxFS);
+    st.progSpr  = link_program(kSprVS, kSprFS);
 
     uint8_t white[4] = {255, 255, 255, 255};
-    glGenTextures(1, &st.whiteTex);
-    glBindTexture(GL_TEXTURE_2D, st.whiteTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
+    st.whiteTex = upload_rgba_tex(1, 1, white, false);
     build_static_fx_buffers(st);
+
+    // Initialize particle pools
+    st.flames.resize(48);
+    for (auto &f : st.flames) { f.age = 10.0f; f.life = 0.5f; }
+    st.sparks.resize(26);
+    for (auto &s : st.sparks) { s.age = 10.0f; s.life = 0.6f; }
+    st.weather.resize(110);
+    for (auto &w : st.weather) { w.y = -1e9f; }
+
     st.glReady = true;
+}
+
+static void push_billboard_quad(std::vector<BillboardVert> &out,
+                                float cx, float cy, float cz,
+                                float rx, float ry, float rz,
+                                float ux, float uy, float uz,
+                                float halfW, float halfH,
+                                float r, float g, float b, float a) {
+    float p0[3] = {cx - rx * halfW - ux * halfH, cy - ry * halfW - uy * halfH, cz - rz * halfW - uz * halfH};
+    float p1[3] = {cx + rx * halfW - ux * halfH, cy + ry * halfW - uy * halfH, cz + rz * halfW - uz * halfH};
+    float p2[3] = {cx + rx * halfW + ux * halfH, cy + ry * halfW + uy * halfH, cz + rz * halfW + uz * halfH};
+    float p3[3] = {cx - rx * halfW + ux * halfH, cy - ry * halfW + uy * halfH, cz - rz * halfW + uz * halfH};
+    out.push_back({p0[0], p0[1], p0[2], 0, 1, r, g, b, a});
+    out.push_back({p1[0], p1[1], p1[2], 1, 1, r, g, b, a});
+    out.push_back({p2[0], p2[1], p2[2], 1, 0, r, g, b, a});
+    out.push_back({p0[0], p0[1], p0[2], 0, 1, r, g, b, a});
+    out.push_back({p2[0], p2[1], p2[2], 1, 0, r, g, b, a});
+    out.push_back({p3[0], p3[1], p3[2], 0, 0, r, g, b, a});
+}
+
+static void draw_sprite_batch(PreviewState &st, const float vp[16], GLuint tex,
+                              const std::vector<BillboardVert> &verts, bool additive, int kind = 0) {
+    if (verts.empty()) return;
+    glUseProgram(st.progSpr);
+    glUniformMatrix4fv(glGetUniformLocation(st.progSpr, "uVp"), 1, GL_FALSE, vp);
+    glUniform1i(glGetUniformLocation(st.progSpr, "uTex"), 0);
+    glUniform1i(glGetUniformLocation(st.progSpr, "uUseTex"), tex ? 1 : 0);
+    glUniform1i(glGetUniformLocation(st.progSpr, "uKind"), kind);
+    glUniform1f(glGetUniformLocation(st.progSpr, "uTime"), st.timeSec);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex ? tex : st.whiteTex);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glBindBuffer(GL_ARRAY_BUFFER, st.dynVbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(verts.size() * sizeof(BillboardVert)), verts.data(), GL_STREAM_DRAW);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BillboardVert), (void*)offsetof(BillboardVert, x));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(BillboardVert), (void*)offsetof(BillboardVert, u));
+    glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(BillboardVert), (void*)offsetof(BillboardVert, r));
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts.size());
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glDisableVertexAttribArray(2);
+}
+
+static void update_and_draw_real_aura(PreviewState &st, const float vp[16],
+                                      float camRightX, float camRightY, float camRightZ,
+                                      float camFwdX, float camFwdZ,
+                                      float auraCol[3], float bodySc) {
+    // Style 7 = Off, or intensity <= 0.05
+    if (st.auraStyleIdx == 7 || st.auraIntensity <= 0.05f) return;
+
+    const float dt = 0.016f;
+    float inten = std::clamp(st.auraIntensity, 0.15f, 2.0f);
+    int nAnchors = (int)(st.scene.auraAnchors.size() / 3);
+    if (nAnchors <= 0) return;
+
+    // Style-driven Tenkaichi aura characteristics
+    float flameSpeed = 1.65f;
+    float flameSizeMul = 1.0f;
+    float spreadMul = 1.0f;
+    bool hasDarkCore = (st.auraStyleIdx == 6); // Sombria / Rosé
+    bool hasLightning = (st.auraStyleIdx == 2 || st.auraStyleIdx == 5 || st.auraStyleIdx == 6 ||
+                         (st.auraStyleIdx == 4 && inten >= 0.9f) || inten >= 1.38f);
+    if (st.auraStyleIdx == 0) { flameSpeed = 1.25f; flameSizeMul = 0.85f; } // Clássica
+    else if (st.auraStyleIdx == 1) { flameSpeed = 1.85f; flameSizeMul = 1.05f; } // Super Saiyajin
+    else if (st.auraStyleIdx == 2) { flameSpeed = 2.15f; flameSizeMul = 1.12f; } // SSJ2 / Raios
+    else if (st.auraStyleIdx == 3) { flameSpeed = 2.25f; flameSizeMul = 1.18f; spreadMul = 1.12f; } // Deus / Chamas
+    else if (st.auraStyleIdx == 4) { flameSpeed = 1.45f; flameSizeMul = 1.05f; spreadMul = 1.15f; } // Instinto Superior
+    else if (st.auraStyleIdx == 5) { flameSpeed = 2.50f; flameSizeMul = 1.32f; spreadMul = 1.25f; } // Lendário / Bio
+
+    // 1. Subtle flat ground Ki energy ring under feet
+    if (st.floorRingVbo) {
+        float fm[16], fmvp[16];
+        mat4_ident(fm);
+        float rSc = bodySc * (0.85f + 0.30f * inten);
+        fm[0] = rSc; fm[5] = 1.0f; fm[10] = rSc;
+        fm[12] = 0.0f; fm[13] = 0.01f; fm[14] = 0.0f;
+        mat4_mul(fmvp, vp, fm);
+        glUseProgram(st.progFx);
+        glUniformMatrix4fv(glGetUniformLocation(st.progFx, "uMvp"), 1, GL_FALSE, fmvp);
+        glUniform3fv(glGetUniformLocation(st.progFx, "uTint"), 1, auraCol);
+        glUniform1f(glGetUniformLocation(st.progFx, "uAlpha"), std::clamp(0.28f * inten, 0.08f, 0.45f));
+        glUniform1f(glGetUniformLocation(st.progFx, "uTime"), st.timeSec);
+        glUniform1i(glGetUniformLocation(st.progFx, "uMode"), 0);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        glDepthMask(GL_FALSE);
+        glBindBuffer(GL_ARRAY_BUFFER, st.floorRingVbo);
+        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 28, (void*)0);
+        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 28, (void*)12);
+        glDrawArrays(GL_TRIANGLES, 0, st.floorRingVerts);
+        glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
+    }
+
+    // 2. Update & draw 36 REAL PS2 Tenkaichi billboard flame tongues framing the fighter's silhouette
+    int activeFlames = std::clamp((int)(16 + 18 * inten), 10, (int)st.flames.size());
+    std::vector<BillboardVert> darkVerts;
+    std::vector<BillboardVert> flameBatches[4];
+    for (int i = 0; i < activeFlames; i++) {
+        AuraFlame &f = st.flames[i];
+        f.age += dt;
+        if (f.age >= f.life) {
+            int ai = (int)(st.randf() * nAnchors) % nAnchors;
+            float ax = st.scene.auraAnchors[ai * 3 + 0] * bodySc;
+            float ay = st.scene.auraAnchors[ai * 3 + 1] * bodySc;
+            float az = st.scene.auraAnchors[ai * 3 + 2] * bodySc;
+            float ang = st.randf() * 6.2831853f;
+            // Frame around the fighter's silhouette & bias slightly behind so face/chest stay razor-clear!
+            float rad = (0.28f + st.randf() * 0.24f) * bodySc * spreadMul;
+            f.x = ax + cosf(ang) * rad + camFwdX * (0.26f * bodySc);
+            f.y = std::max(0.04f, ay * 0.82f + (st.randf() - 0.55f) * 0.22f * bodySc);
+            f.z = az + sinf(ang) * rad + camFwdZ * (0.26f * bodySc);
+            f.vx = cosf(ang) * (0.10f + st.randf() * 0.16f) * spreadMul;
+            f.vy = (0.85f + st.randf() * 0.95f) * flameSpeed * bodySc;
+            f.vz = sinf(ang) * (0.10f + st.randf() * 0.16f) * spreadMul;
+            f.life = 0.26f + st.randf() * 0.30f;
+            f.age = st.randf() * 0.08f;
+            f.width = (0.22f + st.randf() * 0.20f) * bodySc * flameSizeMul;
+            f.height = (0.46f + st.randf() * 0.44f) * bodySc * flameSizeMul * (0.80f + 0.22f * inten);
+            f.phase = st.randf() * 6.2831853f;
+            f.texSlot = i % std::max(1, st.auraFlameTexCount);
+            f.darkCore = hasDarkCore && ((i % 3) == 0);
+        } else {
+            float sway = sinf(st.timeSec * 12.0f + f.phase) * 0.18f * dt;
+            f.x += f.vx * dt + sway;
+            f.y += f.vy * dt;
+            f.z += f.vz * dt;
+            f.vy *= 0.992f;
+        }
+        float t = std::clamp(f.age / std::max(0.05f, f.life), 0.0f, 1.0f);
+        float alphaEnv = sinf(t * 3.14159265f);
+        float w = f.width * (0.90f + 0.28f * t) * (1.0f - 0.40f * t * t);
+        float h = f.height * (0.68f + 0.72f * t);
+        if (f.darkCore) {
+            push_billboard_quad(darkVerts, f.x, f.y + h * 0.32f, f.z,
+                                camRightX, camRightY, camRightZ, 0.0f, 1.0f, 0.0f,
+                                w * 0.95f, h * 0.85f,
+                                auraCol[0] * 0.14f, auraCol[1] * 0.04f, auraCol[2] * 0.22f,
+                                alphaEnv * 0.38f);
+        } else {
+            float a = alphaEnv * std::clamp(0.11f + 0.11f * inten, 0.08f, 0.28f);
+            push_billboard_quad(flameBatches[f.texSlot], f.x, f.y + h * 0.32f, f.z,
+                                camRightX, camRightY, camRightZ, 0.0f, 1.0f, 0.0f,
+                                w, h, auraCol[0], auraCol[1], auraCol[2], a);
+        }
+    }
+    if (!darkVerts.empty()) {
+        draw_sprite_batch(st, vp, st.auraFlameTex[0], darkVerts, false, 0);
+    }
+    for (int t = 0; t < st.auraFlameTexCount && t < 4; t++) {
+        draw_sprite_batch(st, vp, st.auraFlameTex[t], flameBatches[t], true, 0);
+    }
+
+    // 3. Rising glowing Ki sparks / Ultra Instinct stardust motes
+    int activeSparks = std::clamp((int)(10 + 14 * inten), 6, (int)st.sparks.size());
+    std::vector<BillboardVert> sparkVerts;
+    for (int i = 0; i < activeSparks; i++) {
+        AuraSpark &s = st.sparks[i];
+        s.age += dt;
+        if (s.age >= s.life) {
+            float ang = st.randf() * 6.2831853f;
+            float rad = (0.34f + st.randf() * 0.38f) * bodySc;
+            s.x = cosf(ang) * rad;
+            s.y = (0.05f + st.randf() * 0.85f) * bodySc;
+            s.z = sinf(ang) * rad;
+            s.vx = cosf(ang) * 0.16f;
+            s.vy = (0.85f + st.randf() * 1.15f) * bodySc;
+            s.vz = sinf(ang) * 0.16f;
+            s.life = 0.45f + st.randf() * 0.55f;
+            s.age = 0.0f;
+            s.size = (0.026f + st.randf() * 0.032f) * bodySc * (st.auraStyleIdx == 4 ? 1.35f : 1.0f);
+        } else {
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.z += s.vz * dt;
+        }
+        float t = s.age / std::max(0.05f, s.life);
+        float a = sinf(t * 3.14159265f) * std::clamp(0.45f + 0.30f * inten, 0.30f, 0.82f);
+        push_billboard_quad(sparkVerts, s.x, s.y, s.z,
+                            camRightX, camRightY, camRightZ, 0.0f, 1.0f, 0.0f,
+                            s.size, s.size * 1.65f,
+                            std::min(1.0f, auraCol[0] * 0.65f + 0.35f),
+                            std::min(1.0f, auraCol[1] * 0.65f + 0.35f),
+                            std::min(1.0f, auraCol[2] * 0.65f + 0.35f), a);
+    }
+    draw_sprite_batch(st, vp, st.auraSparkTex, sparkVerts, true, 1);
+
+    // 4. Crackling 3D Jagged Super Saiyan Lightning Arcs (EftBolt style!)
+    if (hasLightning) {
+        std::vector<BillboardVert> boltVerts;
+        int boltCount = (st.auraStyleIdx == 2 || st.auraStyleIdx == 5) ? 4 : 2;
+        uint32_t tick = (uint32_t)(st.timeSec * 14.0f);
+        for (int b = 0; b < boltCount; b++) {
+            uint32_t h = (tick * 2654435761u) ^ ((uint32_t)b * 0x9E3779B9u);
+            if ((h & 3u) == 0u) continue;
+            auto hr = [&]() -> float { h = h * 1664525u + 1013904223u; return ((h >> 8) & 0xFFFFu) / 65535.0f; };
+            float ang0 = hr() * 6.2831853f;
+            float r0 = (0.34f + hr() * 0.24f) * bodySc;
+            float y0 = (0.22f + hr() * 1.15f) * bodySc;
+            float x0 = cosf(ang0) * r0, z0 = sinf(ang0) * r0;
+            float ang1 = ang0 + (hr() - 0.5f) * 1.8f;
+            float r1 = (0.36f + hr() * 0.26f) * bodySc;
+            float y1 = std::clamp(y0 + (hr() - 0.35f) * 0.72f * bodySc, 0.12f, 1.80f * bodySc);
+            float x1 = cosf(ang1) * r1, z1 = sinf(ang1) * r1;
+
+            const int segs = 5;
+            float px = x0, py = y0, pz = z0;
+            for (int s = 1; s <= segs; s++) {
+                float u = (float)s / segs;
+                float nx = x0 + (x1 - x0) * u;
+                float ny = y0 + (y1 - y0) * u;
+                float nz = z0 + (z1 - z0) * u;
+                if (s < segs) {
+                    nx += (hr() - 0.5f) * 0.16f * bodySc;
+                    ny += (hr() - 0.5f) * 0.14f * bodySc;
+                    nz += (hr() - 0.5f) * 0.16f * bodySc;
+                }
+                float dx = nx - px, dy = ny - py, dz = nz - pz;
+                float sl = sqrtf(dx * dx + dy * dy + dz * dz);
+                if (sl > 1e-4f) {
+                    float sx = camRightX * 0.016f * bodySc;
+                    float sy = camRightY * 0.016f * bodySc;
+                    float sz = camRightZ * 0.016f * bodySc;
+                    float cr = std::min(1.0f, 0.55f + auraCol[0] * 0.45f);
+                    float cg = std::min(1.0f, 0.75f + auraCol[1] * 0.35f);
+                    float cb = 1.0f;
+                    float a = 0.88f;
+                    boltVerts.push_back({px - sx, py - sy, pz - sz, 0, 0, cr, cg, cb, a});
+                    boltVerts.push_back({px + sx, py + sy, pz + sz, 1, 0, cr, cg, cb, a});
+                    boltVerts.push_back({nx + sx, ny + sy, nz + sz, 1, 1, cr, cg, cb, a});
+                    boltVerts.push_back({px - sx, py - sy, pz - sz, 0, 0, cr, cg, cb, a});
+                    boltVerts.push_back({nx + sx, ny + sy, nz + sz, 1, 1, cr, cg, cb, a});
+                    boltVerts.push_back({nx - sx, ny - sy, nz - sz, 0, 1, cr, cg, cb, a});
+                }
+                px = nx; py = ny; pz = nz;
+            }
+        }
+        draw_sprite_batch(st, vp, st.auraBoltTex, boltVerts, true, 2);
+    }
+}
+
+static void update_and_draw_stage_weather(PreviewState &st, const float vp[16],
+                                          float camRightX, float camRightY, float camRightZ) {
+    if (!st.scene.isStage || st.weatherMode == 0) return;
+    const float dt = 0.016f;
+    float R = st.scene.radius * 1.15f;
+    float cx = st.scene.centerX, cy = st.scene.centerY, cz = st.scene.centerZ;
+    std::vector<BillboardVert> verts;
+    float cr = 0.85f, cg = 0.92f, cb = 1.0f, ca = 0.65f;
+    if (st.weatherMode == 1) { cr = 0.68f; cg = 0.84f; cb = 1.0f; ca = 0.58f; } // Chuva
+    else if (st.weatherMode == 2) { cr = 0.96f; cg = 0.98f; cb = 1.0f; ca = 0.78f; } // Neve
+    else if (st.weatherMode == 3) { cr = 0.88f; cg = 0.72f; cb = 0.45f; ca = 0.52f; } // Areia/Poeira
+    else if (st.weatherMode == 4) { cr = 1.0f; cg = 0.58f; cb = 0.22f; ca = 0.82f; } // Raios/Brasas
+
+    for (auto &w : st.weather) {
+        if (w.y < st.scene.minY - R * 0.2f || w.y > st.scene.minY + R * 1.4f) {
+            w.x = cx + (st.randf() - 0.5f) * 2.0f * R;
+            w.z = cz + (st.randf() - 0.5f) * 2.0f * R;
+            w.y = (st.weatherMode == 4) ? (st.scene.minY + st.randf() * R * 0.35f)
+                                        : (st.scene.minY + R * (0.25f + st.randf() * 0.95f));
+            w.phase = st.randf() * 6.2831853f;
+            if (st.weatherMode == 1) { // Rain
+                w.vx = R * 0.08f; w.vy = -R * 1.35f; w.vz = 0.0f;
+                w.width = R * 0.0055f; w.len = R * 0.065f;
+            } else if (st.weatherMode == 2) { // Snow
+                w.vx = (st.randf() - 0.5f) * R * 0.12f; w.vy = -R * 0.22f; w.vz = (st.randf() - 0.5f) * R * 0.12f;
+                w.width = R * 0.014f; w.len = R * 0.014f;
+            } else if (st.weatherMode == 3) { // Sandstorm
+                w.vx = R * 0.95f; w.vy = -R * 0.06f; w.vz = R * 0.18f;
+                w.width = R * 0.032f; w.len = R * 0.014f;
+            } else { // Embers / Lightning
+                w.vx = (st.randf() - 0.5f) * R * 0.18f; w.vy = R * (0.28f + st.randf() * 0.35f); w.vz = (st.randf() - 0.5f) * R * 0.18f;
+                w.width = R * 0.015f; w.len = R * 0.024f;
+            }
+        } else {
+            w.x += (w.vx + sinf(st.timeSec * 2.5f + w.phase) * R * 0.04f) * dt;
+            w.y += w.vy * dt;
+            w.z += w.vz * dt;
+            if (w.x > cx + R) w.x -= 2.0f * R;
+            if (w.x < cx - R) w.x += 2.0f * R;
+        }
+        push_billboard_quad(verts, w.x, w.y, w.z,
+                            camRightX, camRightY, camRightZ, 0.0f, 1.0f, 0.0f,
+                            w.width, w.len, cr, cg, cb, ca);
+    }
+    draw_sprite_batch(st, vp, st.auraSparkTex, verts, st.weatherMode == 4 || st.weatherMode == 1, 3);
 }
 
 static void draw_sky(PreviewState &st) {
@@ -1428,37 +2393,40 @@ static void draw_sky(PreviewState &st) {
     glUseProgram(st.progSky);
     float top[3], mid[3], bot[3], glow[3];
     if (!st.isStageMode) {
-        top[0] = 0.05f; top[1] = 0.08f; top[2] = 0.16f;
-        mid[0] = 0.10f; mid[1] = 0.15f; mid[2] = 0.27f;
-        bot[0] = 0.04f; bot[1] = 0.06f; bot[2] = 0.11f;
+        top[0] = 0.04f; top[1] = 0.07f; top[2] = 0.14f;
+        mid[0] = 0.09f; mid[1] = 0.14f; mid[2] = 0.25f;
+        bot[0] = 0.03f; bot[1] = 0.05f; bot[2] = 0.10f;
         glow[0] = ((st.auraRgb >> 16) & 0xFF) / 255.0f;
         glow[1] = ((st.auraRgb >> 8) & 0xFF) / 255.0f;
         glow[2] = (st.auraRgb & 0xFF) / 255.0f;
+        if (st.auraStyleIdx == 7 || st.auraIntensity <= 0.05f) {
+            glow[0] = 0.25f; glow[1] = 0.45f; glow[2] = 0.80f;
+        }
     } else {
         switch (st.skyMode) {
         case 1: // Entardecer
             top[0] = 0.22f; top[1] = 0.11f; top[2] = 0.26f;
-            mid[0] = 0.88f; mid[1] = 0.42f; mid[2] = 0.20f;
-            bot[0] = 0.35f; bot[1] = 0.18f; bot[2] = 0.14f;
-            glow[0] = 1.0f; glow[1] = 0.65f; glow[2] = 0.25f;
+            mid[0] = 0.90f; mid[1] = 0.44f; mid[2] = 0.20f;
+            bot[0] = 0.36f; bot[1] = 0.18f; bot[2] = 0.14f;
+            glow[0] = 1.0f; glow[1] = 0.68f; glow[2] = 0.28f;
             break;
         case 2: // Noite
             top[0] = 0.02f; top[1] = 0.04f; top[2] = 0.12f;
-            mid[0] = 0.07f; mid[1] = 0.12f; mid[2] = 0.28f;
+            mid[0] = 0.07f; mid[1] = 0.13f; mid[2] = 0.30f;
             bot[0] = 0.02f; bot[1] = 0.03f; bot[2] = 0.08f;
-            glow[0] = 0.35f; glow[1] = 0.55f; glow[2] = 1.0f;
+            glow[0] = 0.38f; glow[1] = 0.58f; glow[2] = 1.0f;
             break;
-        case 3: // Espaço
-            top[0] = 0.02f; top[1] = 0.01f; top[2] = 0.06f;
-            mid[0] = 0.12f; mid[1] = 0.06f; mid[2] = 0.24f;
+        case 3: // Espaço / Cósmico
+            top[0] = 0.02f; top[1] = 0.01f; top[2] = 0.07f;
+            mid[0] = 0.14f; mid[1] = 0.06f; mid[2] = 0.28f;
             bot[0] = 0.01f; bot[1] = 0.01f; bot[2] = 0.04f;
-            glow[0] = 0.72f; glow[1] = 0.35f; glow[2] = 1.0f;
+            glow[0] = 0.74f; glow[1] = 0.35f; glow[2] = 1.0f;
             break;
         case 4: // Tormenta
-            top[0] = 0.10f; top[1] = 0.13f; top[2] = 0.16f;
-            mid[0] = 0.24f; mid[1] = 0.29f; mid[2] = 0.34f;
+            top[0] = 0.09f; top[1] = 0.12f; top[2] = 0.16f;
+            mid[0] = 0.24f; mid[1] = 0.29f; mid[2] = 0.36f;
             bot[0] = 0.09f; bot[1] = 0.11f; bot[2] = 0.14f;
-            glow[0] = 0.55f; glow[1] = 0.78f; glow[2] = 1.0f;
+            glow[0] = 0.58f; glow[1] = 0.80f; glow[2] = 1.0f;
             break;
         default: // Dia Claro
             top[0] = 0.14f; top[1] = 0.44f; top[2] = 0.86f;
@@ -1486,6 +2454,10 @@ static void draw_sky(PreviewState &st) {
 
 static void render_frame(PreviewState &st) {
     if (!st.glReady) return;
+    if (!st.gameDataDir.empty()) {
+        load_real_ps2_aura_textures(st);
+    }
+
     if (st.needReloadModel) {
         st.needReloadModel = false;
         st.needRecolor = false;
@@ -1494,17 +2466,28 @@ static void render_frame(PreviewState &st) {
         if (st.isStageMode) {
             parse_stage_scene(st.gameDataDir, st.gameId, st.stageId, st.customStagePak, st.scene);
         } else {
-            parse_character_scene(st.gameDataDir, st.gameId, st.bodyId, st.hairId, st.damaged, st.customBodyPak, st.scene);
+            parse_character_scene(st.gameDataDir, st.gameId, st.bodyId, st.costumeIdx, st.damageLevel,
+                                  st.partIds12, st.sizes7, st.customBodyPak,
+                                  st.hairRgb, st.outfitRgb, st.accentRgb, st.scene);
         }
         upload_scene_gl(st);
     } else if (st.needRecolor) {
         st.needRecolor = false;
         if (!st.scene.isStage) {
-            upload_recolored_textures(st);
+            decode_char_textures(st.scene, st.hairRgb, st.outfitRgb, st.accentRgb);
+            upload_scene_textures(st);
         }
     }
 
-    st.timeSec += 0.016f;
+    const float dt = 0.016f;
+    st.timeSec += dt;
+
+    // Step REAL PS2 skeletal animation every frame!
+    if (!st.scene.isStage && !st.scene.bones.empty()) {
+        evaluate_character_pose(st.scene, st.poseIdx, dt, st.timeSec);
+        update_skinned_vbos(st);
+    }
+
     glViewport(0, 0, st.width, st.height);
     glClearColor(0.05f, 0.08f, 0.14f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -1513,90 +2496,73 @@ static void render_frame(PreviewState &st) {
 
     float aspect = (float)st.width / (float)std::max(1, st.height);
     float proj[16], view[16], model[16], vp[16], mvp[16];
-    float distBase = st.scene.isStage ? (st.scene.radius * 1.45f) : (st.scene.radius * 2.80f);
+    float bodySc = st.scene.isStage ? 1.0f : std::clamp(st.bodyScale, 0.55f, 1.85f);
+    float charHeight = std::max(1.4f, st.scene.maxY * bodySc);
+    float aspectPad = (aspect < 1.15f) ? 1.28f : 1.0f;
+    float distBase = st.scene.isStage ? (st.scene.radius * 1.45f) : (charHeight * 2.15f * aspectPad);
     float dist = distBase / std::clamp(st.zoom, 0.45f, 2.8f);
     float yaw = st.yawDeg * 0.01745329f;
     float pitch = std::clamp(st.pitchDeg, -30.0f, 65.0f) * 0.01745329f;
-    float cx = st.scene.centerX, cy = st.scene.centerY + (st.scene.isStage ? 0.0f : 0.08f), cz = st.scene.centerZ;
+    float cx = st.scene.centerX;
+    float cy = st.scene.isStage ? st.scene.centerY : (charHeight * 0.50f);
+    float cz = st.scene.centerZ;
     float ex = cx + dist * cosf(pitch) * sinf(yaw);
     float ey = cy + dist * sinf(pitch);
     float ez = cz + dist * cosf(pitch) * cosf(yaw);
+    float camFwdX = -sinf(yaw), camFwdZ = -cosf(yaw);
 
     float zn = st.scene.isStage ? 1.0f : 0.05f;
     float zf = st.scene.isStage ? 8000.0f : 50.0f;
     mat4_persp(proj, 38.0f * 0.01745329f, aspect, zn, zf);
-    // Frustum shift so the 3D subject sits centered in the unobstructed area of the full-screen showroom
     proj[8] -= st.viewOffsetX;
     proj[9] -= st.viewOffsetY;
     mat4_lookat(view, ex, ey, ez, cx, cy, cz);
     mat4_mul(vp, proj, view);
     mat4_ident(model);
     if (!st.scene.isStage) {
-        float sc = std::clamp(st.bodyScale, 0.55f, 1.85f);
-        model[0] = sc; model[5] = sc; model[10] = sc;
-        // Keep feet anchored at minY
-        model[13] = st.scene.minY * (1.0f - sc);
+        model[0] = bodySc; model[5] = bodySc; model[10] = bodySc;
     }
     mat4_mul(mvp, vp, model);
+
+    // Camera right vector (row 0 of view matrix) for crisp camera-facing billboards
+    float camRightX = view[0], camRightY = view[4], camRightZ = view[8];
 
     float auraCol[3] = {
         ((st.auraRgb >> 16) & 0xFF) / 255.0f,
         ((st.auraRgb >> 8) & 0xFF) / 255.0f,
         (st.auraRgb & 0xFF) / 255.0f,
     };
+    float effectiveAuraStr = (st.auraStyleIdx == 7) ? 0.0f : std::clamp(st.auraIntensity, 0.0f, 2.0f);
+
     float ambTint[3] = {
         ((st.ambientRgb >> 16) & 0xFF) / 255.0f,
         ((st.ambientRgb >> 8) & 0xFF) / 255.0f,
         (st.ambientRgb & 0xFF) / 255.0f,
     };
-    if (st.skyMode == 2) { ambTint[0] *= 0.62f; ambTint[1] *= 0.72f; ambTint[2] *= 0.95f; }
-    else if (st.skyMode == 1) { ambTint[0] *= 1.10f; ambTint[1] *= 0.80f; ambTint[2] *= 0.62f; }
-    else if (st.skyMode == 3) { ambTint[0] *= 0.80f; ambTint[1] *= 0.75f; ambTint[2] *= 1.05f; }
-    else if (st.skyMode == 4) { ambTint[0] *= 0.72f; ambTint[1] *= 0.78f; ambTint[2] *= 0.85f; }
+    if (st.skyMode == 2)      { ambTint[0] *= 0.62f; ambTint[1] *= 0.72f; ambTint[2] *= 0.96f; }
+    else if (st.skyMode == 1) { ambTint[0] *= 1.12f; ambTint[1] *= 0.80f; ambTint[2] *= 0.62f; }
+    else if (st.skyMode == 3) { ambTint[0] *= 0.80f; ambTint[1] *= 0.74f; ambTint[2] *= 1.06f; }
+    else if (st.skyMode == 4) { ambTint[0] *= 0.72f; ambTint[1] *= 0.78f; ambTint[2] *= 0.86f; }
 
     float fogCol[3] = {0.55f, 0.72f, 0.92f};
     float fogDens = 0.0f;
     if (st.scene.isStage) {
-        if (st.weatherMode == 1) { fogCol[0]=0.35f; fogCol[1]=0.45f; fogCol[2]=0.60f; fogDens = 0.0007f; }
-        else if (st.weatherMode == 2) { fogCol[0]=0.85f; fogCol[1]=0.90f; fogCol[2]=0.96f; fogDens = 0.0008f; }
-        else if (st.weatherMode == 3) { fogCol[0]=0.78f; fogCol[1]=0.62f; fogCol[2]=0.38f; fogDens = 0.0009f; }
-        else if (st.weatherMode == 4) { fogCol[0]=0.32f; fogCol[1]=0.26f; fogCol[2]=0.52f; fogDens = 0.0006f; }
+        if (st.weatherMode == 1)      { fogCol[0]=0.35f; fogCol[1]=0.46f; fogCol[2]=0.62f; fogDens = 0.00075f; }
+        else if (st.weatherMode == 2) { fogCol[0]=0.86f; fogCol[1]=0.91f; fogCol[2]=0.97f; fogDens = 0.00085f; }
+        else if (st.weatherMode == 3) { fogCol[0]=0.80f; fogCol[1]=0.64f; fogCol[2]=0.38f; fogDens = 0.00095f; }
+        else if (st.weatherMode == 4) { fogCol[0]=0.30f; fogCol[1]=0.24f; fogCol[2]=0.48f; fogDens = 0.00065f; }
     }
 
-    // 1. Character pedestal
-    if (!st.scene.isStage && st.pedVbo) {
-        float pedModel[16], pedMvp[16];
-        mat4_ident(pedModel);
-        pedModel[12] = cx; pedModel[13] = st.scene.minY - 0.01f; pedModel[14] = cz;
-        mat4_mul(pedMvp, vp, pedModel);
-        glUseProgram(st.progFx);
-        glUniformMatrix4fv(glGetUniformLocation(st.progFx, "uMvp"), 1, GL_FALSE, pedMvp);
-        glUniform3f(glGetUniformLocation(st.progFx, "uTint"), 0.85f + auraCol[0]*0.3f, 0.85f + auraCol[1]*0.3f, 0.85f + auraCol[2]*0.3f);
-        glUniform1f(glGetUniformLocation(st.progFx, "uAlpha"), 0.92f);
-        glUniform1f(glGetUniformLocation(st.progFx, "uTime"), st.timeSec);
-        glUniform1i(glGetUniformLocation(st.progFx, "uMode"), 0);
-        glBindBuffer(GL_ARRAY_BUFFER, st.pedVbo);
-        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 28, (void*)0);
-        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 28, (void*)12);
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDrawArrays(GL_TRIANGLES, 0, st.pedVerts);
-        glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
-    }
-
-    // 2. Main 3D PS2 Model (Character or Stage)
+    // 1. Main 3D PS2 Model (Character with REAL skeletal animation OR Real Stage ISO Geometry + Sky Dome!)
     glUseProgram(st.progMain);
     glUniformMatrix4fv(glGetUniformLocation(st.progMain, "uMvp"), 1, GL_FALSE, mvp);
     glUniformMatrix4fv(glGetUniformLocation(st.progMain, "uModel"), 1, GL_FALSE, model);
-    glUniform1f(glGetUniformLocation(st.progMain, "uTime"), st.timeSec);
-    glUniform1i(glGetUniformLocation(st.progMain, "uPose"), st.poseIdx);
     glUniform1i(glGetUniformLocation(st.progMain, "uIsStage"), st.scene.isStage ? 1 : 0);
     glUniform3f(glGetUniformLocation(st.progMain, "uCamPos"), ex, ey, ez);
     glUniform3f(glGetUniformLocation(st.progMain, "uLightDir"), 0.55f, 0.85f, 0.65f);
     glUniform3fv(glGetUniformLocation(st.progMain, "uAmbientTint"), 1, ambTint);
     glUniform3fv(glGetUniformLocation(st.progMain, "uAuraCol"), 1, auraCol);
-    glUniform1f(glGetUniformLocation(st.progMain, "uAuraStr"), st.auraIntensity);
+    glUniform1f(glGetUniformLocation(st.progMain, "uAuraStr"), effectiveAuraStr);
     glUniform3fv(glGetUniformLocation(st.progMain, "uFogCol"), 1, fogCol);
     glUniform1f(glGetUniformLocation(st.progMain, "uFogDensity"), fogDens);
     glUniform1i(glGetUniformLocation(st.progMain, "uTex"), 0);
@@ -1614,10 +2580,12 @@ static void render_frame(PreviewState &st) {
         }
         for (const auto &g : st.scene.groups) {
             if (!g.vbo || g.vertCount <= 0) continue;
-            if (st.scene.isStage && g.isSky) continue; // Custom sky dome replaces static sky
+            // Render REAL disc sky dome when skyMode == 0 (Original/Dia); swap to custom sky dome for Night/Sunset/Space/Storm
+            if (st.scene.isStage && g.isSky && st.skyMode != 0) continue;
             if (g.transparent != transPass) continue;
             glBindTexture(GL_TEXTURE_2D, g.texId ? g.texId : st.whiteTex);
             glUniform1i(glGetUniformLocation(st.progMain, "uHasTex"), (g.texId && g.texId != st.whiteTex) ? 1 : 0);
+            glUniform1i(glGetUniformLocation(st.progMain, "uIsSky"), g.isSky ? 1 : 0);
             glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
             glEnableVertexAttribArray(0);
             glEnableVertexAttribArray(1);
@@ -1641,49 +2609,35 @@ static void render_frame(PreviewState &st) {
     drawGroups(false);
     drawGroups(true);
 
-    // 3. Additive 3D Ki Aura around Character OR 3D Arena Bounds Ring on Stage
-    glUseProgram(st.progFx);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    glDepthMask(GL_FALSE);
-    if (!st.scene.isStage && st.auraVbo && st.auraIntensity > 0.1f) {
-        float aModel[16], aMvp[16];
-        mat4_ident(aModel);
-        float h = (st.scene.maxY - st.scene.minY) * std::clamp(st.bodyScale, 0.55f, 1.85f) * 1.16f;
-        float rScale = (0.75f + 0.35f * st.auraIntensity) * std::clamp(st.bodyScale, 0.55f, 1.85f);
-        aModel[0] = rScale; aModel[5] = h; aModel[10] = rScale;
-        aModel[12] = cx; aModel[13] = st.scene.minY - 0.02f; aModel[14] = cz;
-        mat4_mul(aMvp, vp, aModel);
-        glUniformMatrix4fv(glGetUniformLocation(st.progFx, "uMvp"), 1, GL_FALSE, aMvp);
-        glUniform3fv(glGetUniformLocation(st.progFx, "uTint"), 1, auraCol);
-        glUniform1f(glGetUniformLocation(st.progFx, "uAlpha"), std::clamp(0.24f * st.auraIntensity, 0.08f, 0.50f));
-        glUniform1f(glGetUniformLocation(st.progFx, "uTime"), st.timeSec);
-        glUniform1i(glGetUniformLocation(st.progFx, "uMode"), 1);
-        glBindBuffer(GL_ARRAY_BUFFER, st.auraVbo);
-        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 28, (void*)0);
-        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 28, (void*)12);
-        glDrawArrays(GL_TRIANGLES, 0, st.auraVerts);
-        glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
-    } else if (st.scene.isStage && st.ringVbo) {
-        float rModel[16], rMvp[16];
-        mat4_ident(rModel);
-        float ringR = st.scene.radius * 0.72f * std::clamp(st.arenaScale, 0.65f, 1.75f);
-        float ringH = st.scene.radius * 0.25f;
-        rModel[0] = ringR; rModel[5] = ringH; rModel[10] = ringR;
-        rModel[12] = cx; rModel[13] = st.scene.minY; rModel[14] = cz;
-        mat4_mul(rMvp, vp, rModel);
-        glUniformMatrix4fv(glGetUniformLocation(st.progFx, "uMvp"), 1, GL_FALSE, rMvp);
-        glUniform3f(glGetUniformLocation(st.progFx, "uTint"), 0.22f, 0.80f, 1.0f);
-        glUniform1f(glGetUniformLocation(st.progFx, "uAlpha"), 0.45f);
-        glUniform1f(glGetUniformLocation(st.progFx, "uTime"), st.timeSec);
-        glUniform1i(glGetUniformLocation(st.progFx, "uMode"), 2);
-        glBindBuffer(GL_ARRAY_BUFFER, st.ringVbo);
-        glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 28, (void*)0);
-        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 28, (void*)12);
-        glDrawArrays(GL_TRIANGLES, 0, st.ringVerts);
-        glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
+    // 2. REAL Tenkaichi Billboard Flame + Spark + Lightning Aura (ZERO cylinder!) OR Stage Bounds + Weather!
+    if (!st.scene.isStage) {
+        update_and_draw_real_aura(st, vp, camRightX, camRightY, camRightZ, camFwdX, camFwdZ, auraCol, bodySc);
+    } else {
+        if (st.ringVbo) {
+            float rModel[16], rMvp[16];
+            mat4_ident(rModel);
+            float ringR = st.scene.radius * 0.72f * std::clamp(st.arenaScale, 0.65f, 1.85f);
+            float ringH = st.scene.radius * 0.24f;
+            rModel[0] = ringR; rModel[5] = ringH; rModel[10] = ringR;
+            rModel[12] = cx; rModel[13] = st.scene.minY; rModel[14] = cz;
+            mat4_mul(rMvp, vp, rModel);
+            glUseProgram(st.progFx);
+            glUniformMatrix4fv(glGetUniformLocation(st.progFx, "uMvp"), 1, GL_FALSE, rMvp);
+            glUniform3f(glGetUniformLocation(st.progFx, "uTint"), 0.22f, 0.85f, 1.0f);
+            glUniform1f(glGetUniformLocation(st.progFx, "uAlpha"), 0.50f);
+            glUniform1f(glGetUniformLocation(st.progFx, "uTime"), st.timeSec);
+            glUniform1i(glGetUniformLocation(st.progFx, "uMode"), 2);
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            glDepthMask(GL_FALSE);
+            glBindBuffer(GL_ARRAY_BUFFER, st.ringVbo);
+            glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 28, (void*)0);
+            glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 28, (void*)12);
+            glDrawArrays(GL_TRIANGLES, 0, st.ringVerts);
+            glDisableVertexAttribArray(0); glDisableVertexAttribArray(1);
+        }
+        update_and_draw_stage_weather(st, vp, camRightX, camRightY, camRightZ);
     }
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -1701,6 +2655,11 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeOnSurfaceCre
     std::lock_guard<std::mutex> lk(gPrev.mtx);
     gPrev.glReady = false;
     gPrev.texIds.clear();
+    gPrev.auraFlameTexCount = 0;
+    for (int i = 0; i < 4; i++) gPrev.auraFlameTex[i] = 0;
+    gPrev.auraSparkTex = 0;
+    gPrev.auraBoltTex = 0;
+    gPrev.fxLoadedDir.clear();
     for (auto &g : gPrev.scene.groups) { g.vbo = 0; g.texId = 0; }
     init_gl(gPrev);
     gPrev.needReloadModel = true;
@@ -1720,11 +2679,12 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeOnDrawFrame(
 }
 
 JNIEXPORT void JNICALL
-Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacter(
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacterEx(
     JNIEnv *env, jclass, jstring jGameData, jstring jGameId,
-    jint bodyId, jint hairId, jboolean damaged, jstring jCustomBodyPak,
+    jint bodyId, jint costumeIdx, jint damageLevel,
+    jintArray jPartIds12, jintArray jSizes7, jstring jCustomBodyPak,
     jint hairRgb, jint outfitRgb, jint accentRgb,
-    jint auraRgb, jfloat auraIntensity, jfloat bodyScale, jint poseIdx
+    jint auraRgb, jint auraStyleIdx, jfloat auraIntensity, jfloat bodyScale, jint poseIdx
 ) {
     const char *gd = jGameData ? env->GetStringUTFChars(jGameData, nullptr) : "";
     const char *gi = jGameId ? env->GetStringUTFChars(jGameId, nullptr) : "bt3";
@@ -1734,29 +2694,72 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacter
     if (jGameId) env->ReleaseStringUTFChars(jGameId, gi);
     if (jCustomBodyPak) env->ReleaseStringUTFChars(jCustomBodyPak, cb);
 
+    int parts[12] = {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+    int sizes[7] = {100,100,100,100,100,100,100};
+    if (jPartIds12 && env->GetArrayLength(jPartIds12) >= 12) {
+        jint *arr = env->GetIntArrayElements(jPartIds12, nullptr);
+        if (arr) {
+            for (int i = 0; i < 12; i++) parts[i] = (int)arr[i];
+            env->ReleaseIntArrayElements(jPartIds12, arr, JNI_ABORT);
+        }
+    }
+    if (jSizes7 && env->GetArrayLength(jSizes7) >= 7) {
+        jint *arr = env->GetIntArrayElements(jSizes7, nullptr);
+        if (arr) {
+            for (int i = 0; i < 7; i++) sizes[i] = (int)arr[i];
+            env->ReleaseIntArrayElements(jSizes7, arr, JNI_ABORT);
+        }
+    }
+
     std::lock_guard<std::mutex> lk(gPrev.mtx);
     bool geomChanged = gPrev.isStageMode || gPrev.gameDataDir != sGd || gPrev.gameId != sGi ||
-                       gPrev.bodyId != (int)bodyId || gPrev.hairId != (int)hairId ||
-                       gPrev.damaged != (damaged == JNI_TRUE) || gPrev.customBodyPak != sCb;
-    bool colChanged = gPrev.hairRgb != (uint32_t)hairRgb ||
-                      gPrev.outfitRgb != (uint32_t)outfitRgb ||
-                      gPrev.accentRgb != (uint32_t)accentRgb;
+                       gPrev.bodyId != (int)bodyId || gPrev.costumeIdx != (int)costumeIdx ||
+                       gPrev.damageLevel != (int)damageLevel || gPrev.customBodyPak != sCb ||
+                       memcmp(gPrev.partIds12, parts, sizeof(parts)) != 0 ||
+                       memcmp(gPrev.sizes7, sizes, sizeof(sizes)) != 0;
+    bool colChanged = gPrev.hairRgb != ((uint32_t)hairRgb & 0x00FFFFFFu) ||
+                      gPrev.outfitRgb != ((uint32_t)outfitRgb & 0x00FFFFFFu) ||
+                      gPrev.accentRgb != ((uint32_t)accentRgb & 0x00FFFFFFu);
     gPrev.isStageMode = false;
     gPrev.gameDataDir = sGd;
     gPrev.gameId = sGi;
     gPrev.customBodyPak = sCb;
     gPrev.bodyId = (int)bodyId;
-    gPrev.hairId = (int)hairId;
-    gPrev.damaged = (damaged == JNI_TRUE);
+    gPrev.costumeIdx = (int)costumeIdx;
+    gPrev.damageLevel = (int)damageLevel;
+    memcpy(gPrev.partIds12, parts, sizeof(parts));
+    memcpy(gPrev.sizes7, sizes, sizeof(sizes));
     gPrev.hairRgb = (uint32_t)hairRgb & 0x00FFFFFFu;
     gPrev.outfitRgb = (uint32_t)outfitRgb & 0x00FFFFFFu;
     gPrev.accentRgb = (uint32_t)accentRgb & 0x00FFFFFFu;
     gPrev.auraRgb = (uint32_t)auraRgb & 0x00FFFFFFu;
+    gPrev.auraStyleIdx = (int)auraStyleIdx;
     gPrev.auraIntensity = (float)auraIntensity;
     gPrev.bodyScale = (float)bodyScale;
     gPrev.poseIdx = (int)poseIdx;
     if (geomChanged) gPrev.needReloadModel = true;
     else if (colChanged) gPrev.needRecolor = true;
+}
+
+// Legacy signature compatibility wrapper
+JNIEXPORT void JNICALL
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacter(
+    JNIEnv *env, jclass cls, jstring jGameData, jstring jGameId,
+    jint bodyId, jint hairId, jboolean damaged, jstring jCustomBodyPak,
+    jint hairRgb, jint outfitRgb, jint accentRgb,
+    jint auraRgb, jfloat auraIntensity, jfloat bodyScale, jint poseIdx
+) {
+    jintArray parts = env->NewIntArray(12);
+    jint p[12] = {hairId, -1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+    env->SetIntArrayRegion(parts, 0, 12, p);
+    jintArray sizes = env->NewIntArray(7);
+    jint s[7] = {100,100,100,100,100,100,100};
+    env->SetIntArrayRegion(sizes, 0, 7, s);
+    Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacterEx(
+        env, cls, jGameData, jGameId, bodyId, 0, damaged ? 2 : 0, parts, sizes,
+        jCustomBodyPak, hairRgb, outfitRgb, accentRgb, auraRgb, 1, auraIntensity, bodyScale, poseIdx);
+    env->DeleteLocalRef(parts);
+    env->DeleteLocalRef(sizes);
 }
 
 JNIEXPORT void JNICALL

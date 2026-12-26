@@ -70,6 +70,25 @@ object StudioPreviewNative {
     @JvmStatic external fun nativeOnSurfaceChanged(width: Int, height: Int)
     @JvmStatic external fun nativeOnDrawFrame()
 
+    @JvmStatic external fun nativeSetCharacterEx(
+        gameDataDir: String,
+        gameId: String,
+        bodyId: Int,
+        costumeIdx: Int,
+        damageLevel: Int,
+        partIds12: IntArray,
+        sizes7: IntArray,
+        customBodyPak: String,
+        hairRgb: Int,
+        outfitRgb: Int,
+        accentRgb: Int,
+        auraRgb: Int,
+        auraStyleIdx: Int,
+        auraIntensity: Float,
+        bodyScale: Float,
+        poseIdx: Int,
+    )
+
     @JvmStatic external fun nativeSetCharacter(
         gameDataDir: String,
         gameId: String,
@@ -122,6 +141,8 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
     )
 
     @Volatile var pendingSnapshot: ((Bitmap?) -> Unit)? = null
+    @Volatile var snapOffsetX: Float = 0f
+    @Volatile var snapOffsetY: Float = 0f
     private var glW = 0
     private var glH = 0
 
@@ -147,11 +168,14 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                     if (cb != null && glW > 64 && glH > 64) {
                         pendingSnapshot = null
                         val bmp = runCatching {
-                            val side = minOf(glW, glH)
-                            val cx = (glW / 2) - (side / 2)
-                            val cy = (glH / 2) - (side / 2)
+                            // Crop cleanly around the 3D character's upper body/face at the exact viewport offset!
+                            val side = (minOf(glW, glH) * 0.62f).toInt().coerceAtLeast(128).coerceAtMost(minOf(glW, glH))
+                            val centerX = (glW * (0.5f + snapOffsetX * 0.5f)).toInt()
+                            val centerY = (glH * (0.54f + snapOffsetY * 0.5f)).toInt()
+                            val rx = (centerX - side / 2).coerceIn(0, (glW - side).coerceAtLeast(0))
+                            val ry = (centerY - side / 2).coerceIn(0, (glH - side).coerceAtLeast(0))
                             val buf = ByteBuffer.allocateDirect(side * side * 4).order(ByteOrder.nativeOrder())
-                            GLES30.glReadPixels(cx.coerceAtLeast(0), cy.coerceAtLeast(0), side, side, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                            GLES30.glReadPixels(rx, ry, side, side, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
                             val raw = IntArray(side * side)
                             buf.asIntBuffer().get(raw)
                             // Flip vertically & convert ABGR -> ARGB
@@ -278,6 +302,17 @@ private fun weatherPresetToIndex(preset: String): Int = when {
     else -> 0
 }
 
+private fun auraStyleToIndex(style: String): Int = when {
+    style.contains("Deslig", ignoreCase = true) || style.contains("Off", ignoreCase = true) || style.contains("Sem", ignoreCase = true) -> 7
+    style.contains("Sombria", ignoreCase = true) || style.contains("Ros", ignoreCase = true) || style.contains("Dark", ignoreCase = true) -> 6
+    style.contains("Lend", ignoreCase = true) || style.contains("Bio", ignoreCase = true) -> 5
+    style.contains("Instinto", ignoreCase = true) || style.contains("Ultra", ignoreCase = true) -> 4
+    style.contains("Deus", ignoreCase = true) || style.contains("God", ignoreCase = true) || style.contains("Chama", ignoreCase = true) -> 3
+    style.contains("SSJ2", ignoreCase = true) || style.contains("Raio", ignoreCase = true) || style.contains("Elét", ignoreCase = true) -> 2
+    style.contains("Super", ignoreCase = true) || style.contains("SSJ", ignoreCase = true) -> 1
+    else -> 0
+}
+
 /**
  * Full-Screen Infinite Cyclorama 3D Showroom (occupies 100% of screen behind floating Studio UI).
  * Supports touch 360° orbit + 2-finger pinch zoom + right stick orbit + L2/R2 zoom + R3 reset.
@@ -288,13 +323,18 @@ fun FullScreenStudio3DShowroom(
     gameDataDir: String,
     gameId: String,
     bodyId: Int,
-    hairId: Int,
-    damaged: Boolean,
+    bodyCostume: Int = 0,
+    damageLevel: Int = 0,
+    partFighterIds12: IntArray = IntArray(12) { -1 },
+    bodySizes7: IntArray = IntArray(7) { 100 },
+    hairId: Int = -1,
+    damaged: Boolean = false,
     customBodyPak: String = "",
     hairColorHex: String,
     outfitColorHex: String,
     accentColorHex: String,
     auraColorHex: String,
+    auraStyle: String = "Super Saiyajin",
     auraIntensityPct: Int,
     bodyScalePct: Int,
     poseIdx: Int,
@@ -311,16 +351,25 @@ fun FullScreenStudio3DShowroom(
     modifier: Modifier = Modifier,
 ) {
     val glViewRef = remember { arrayOfNulls<InteractiveStudioGLView>(1) }
+    val partsKey = remember(partFighterIds12, hairId) {
+        val merged = partFighterIds12.copyOf(12)
+        if (merged[0] < 0 && hairId >= 0) merged[0] = hairId
+        merged.joinToString(",")
+    }
+    val sizesKey = remember(bodySizes7) { bodySizes7.joinToString(",") }
 
     LaunchedEffect(snapshotRequestTick) {
         if (snapshotRequestTick > 0 && onSnapshotCaptured != null) {
+            glViewRef[0]?.snapOffsetX = viewportOffsetX
+            glViewRef[0]?.snapOffsetY = viewportOffsetY
             glViewRef[0]?.pendingSnapshot = onSnapshotCaptured
         }
     }
 
     LaunchedEffect(
         isStageMode, gameDataDir, gameId,
-        bodyId, hairId, damaged, customBodyPak, hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraIntensityPct, bodyScalePct, poseIdx,
+        bodyId, bodyCostume, damageLevel, partsKey, sizesKey, damaged, customBodyPak,
+        hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraStyle, auraIntensityPct, bodyScalePct, poseIdx,
         stageDiscIndex, stageCustomPak, skyPreset, lightingHex, weatherPreset, arenaBoundsPct,
     ) {
         if (!StudioPreviewNative.loaded) return@LaunchedEffect
@@ -336,17 +385,23 @@ fun FullScreenStudio3DShowroom(
                 arenaScale = arenaBoundsPct / 100f,
             )
         } else {
-            StudioPreviewNative.nativeSetCharacter(
+            val mergedParts = partFighterIds12.copyOf(12)
+            if (mergedParts[0] < 0 && hairId >= 0) mergedParts[0] = hairId
+            val effDamage = if (damageLevel > 0) damageLevel else if (damaged) 2 else 0
+            StudioPreviewNative.nativeSetCharacterEx(
                 gameDataDir = gameDataDir,
                 gameId = gameId,
                 bodyId = bodyId,
-                hairId = hairId,
-                damaged = damaged,
+                costumeIdx = bodyCostume,
+                damageLevel = effDamage,
+                partIds12 = mergedParts,
+                sizes7 = bodySizes7,
                 customBodyPak = customBodyPak,
                 hairRgb = parseRgbInt(hairColorHex, 0),
                 outfitRgb = parseRgbInt(outfitColorHex, 0),
                 accentRgb = parseRgbInt(accentColorHex, 0),
                 auraRgb = parseRgbInt(auraColorHex, 0xFACC15),
+                auraStyleIdx = auraStyleToIndex(auraStyle),
                 auraIntensity = auraIntensityPct / 100f,
                 bodyScale = bodyScalePct / 100f,
                 poseIdx = poseIdx,
@@ -358,6 +413,8 @@ fun FullScreenStudio3DShowroom(
         if (StudioPreviewNative.loaded) {
             StudioPreviewNative.nativeSetViewportOffset(viewportOffsetX, viewportOffsetY)
         }
+        glViewRef[0]?.snapOffsetX = viewportOffsetX
+        glViewRef[0]?.snapOffsetY = viewportOffsetY
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0E18))) {

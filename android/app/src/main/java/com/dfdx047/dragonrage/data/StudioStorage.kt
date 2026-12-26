@@ -172,7 +172,7 @@ class StudioStorage(private val context: Context, val game: Game) {
                     k == "body" -> {
                         bodyId = resolveFighter(v)
                         val cosM = Regex("costume\\s+(\\d+)", RegexOption.IGNORE_CASE).find(v)
-                        if (cosM != null) bodyCos = cosM.groupValues[1].toIntOrNull()?.coerceIn(0, 4) ?: 0
+                        if (cosM != null) bodyCos = cosM.groupValues[1].toIntOrNull()?.coerceIn(0, 10) ?: 0
                     }
                     k == "moves" -> movesId = resolveFighter(v)
                     k == "stance" -> stanceId = resolveFighter(v)
@@ -334,7 +334,7 @@ class StudioStorage(private val context: Context, val game: Game) {
             return found?.bt3Id?.toString() ?: id
         }
 
-        val bodyLine = if (spec.bodyCostume in 1..4) "body=${fighterToken(spec.bodyFighterId)}, costume ${spec.bodyCostume}" else "body=${body.bt3Id}"
+        val bodyLine = if (spec.bodyCostume in 1..10) "body=${fighterToken(spec.bodyFighterId)}, costume ${spec.bodyCostume}" else "body=${body.bt3Id}"
         val titleClean = spec.title.trim().ifEmpty { "Studio Addon" }
 
         val lines = mutableListOf(

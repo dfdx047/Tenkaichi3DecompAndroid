@@ -278,15 +278,16 @@ fun StudioBaseBodyParityPanel(
                     onCharChange(charSpec.copy(baseFighterId = fId, bodyFighterId = fId))
                 }
                 Text(stringResource(R.string.zw_body_costume), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    (0..4).forEach { cIdx ->
+                val maxCostume = if (gameName.equals("BTBR", ignoreCase = true)) 10 else 4
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (0..maxCostume).forEach { cIdx ->
                         FilterChip(
                             selected = charSpec.bodyCostume == cIdx,
                             onClick = { onCharChange(charSpec.copy(bodyCostume = cIdx)) },
                             label = {
                                 Text(
                                     if (cIdx == 0) stringResource(R.string.zw_costume_default)
-                                    else stringResource(R.string.zw_costume_n, cIdx),
+                                    else "${cIdx}P",
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                             },
@@ -523,14 +524,34 @@ fun StudioBaseBodyParityPanel(
                     allowDefaultLabel = stringResource(R.string.zw_same_as_body),
                     limit = 10,
                 ) { onCharChange(charSpec.copy(auraFromId = it)) }
+                Text("Estilo da Aura (Tempo Real)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "Clássica",
+                        "Super Saiyajin",
+                        "SSJ2 / Raios",
+                        "Deus / Chamas",
+                        "Instinto Superior",
+                        "Lendário / Bio",
+                        "Sombria / Rosé",
+                        "Desligada",
+                    ).forEach { st ->
+                        FilterChip(
+                            selected = charSpec.auraStyle.equals(st, ignoreCase = true),
+                            onClick = { onCharChange(charSpec.copy(auraStyle = st)) },
+                            label = { Text(st, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                }
                 CompactColorRow("Aura Color", charSpec.auraColorHex, allowOriginal = false) {
                     onCharChange(charSpec.copy(auraColorHex = it))
                 }
                 AntiTrapSlider(
                     label = "Aura",
                     format = { "$it%" },
-                    value = charSpec.auraIntensityPct,
-                    range = 20..200,
+                    value = charSpec.auraIntensityPct.coerceIn(0, 200),
+                    range = 0..200,
                     step = 10,
                     accent = Dbz.SaiyanGold,
                     onChange = { onCharChange(charSpec.copy(auraIntensityPct = it)) },

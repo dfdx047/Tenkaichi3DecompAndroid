@@ -336,6 +336,26 @@ fun CreationStudioScreen(
     val viewportOffX = if (showPakImporter && splitView) -0.46f else if (!hideHud && splitView) -0.36f else 0.0f
     val viewportOffY = if (showPakImporter && !splitView) 0.30f else if (!hideHud && !splitView && compactDrawerOpen) 0.24f else if (splitView && !hideHud) -0.05f else 0.0f
 
+    val partFighterIds12 = remember(charSpec.parts, charSpec.hairFighterId) {
+        IntArray(12) { idx ->
+            val key = StudioCatalog.partSlots12.getOrNull(idx)?.first.orEmpty()
+            val cid = charSpec.parts[key]?.takeIf { it.isNotBlank() }
+                ?: if (key == "hair" && charSpec.hairFighterId.isNotBlank()) charSpec.hairFighterId else ""
+            if (cid.isNotBlank()) StudioCatalog.fighterById(cid).bt3Id else -1
+        }
+    }
+    val bodySizes7 = remember(charSpec.bodySizes) {
+        intArrayOf(
+            charSpec.bodySizes["headsize"] ?: 100,
+            charSpec.bodySizes["hairsize"] ?: 100,
+            charSpec.bodySizes["handsize"] ?: 100,
+            charSpec.bodySizes["footsize"] ?: 100,
+            charSpec.bodySizes["armbuild"] ?: 100,
+            charSpec.bodySizes["torsobuild"] ?: 100,
+            charSpec.bodySizes["legbuild"] ?: 100,
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. FULL-SCREEN INFINITE CYCLORAMA 3D SHOWROOM (100% of screen behind floating Studio UI)
         FullScreenStudio3DShowroom(
@@ -343,6 +363,10 @@ fun CreationStudioScreen(
             gameDataDir = storage.paths.gameData.absolutePath,
             gameId = vm.game.id,
             bodyId = bodyFighter.bt3Id,
+            bodyCostume = charSpec.bodyCostume,
+            damageLevel = charSpec.damageLevel,
+            partFighterIds12 = partFighterIds12,
+            bodySizes7 = bodySizes7,
             hairId = hairFighterId,
             damaged = charSpec.battleDamaged,
             customBodyPak = effectiveCustomBodyPak,
@@ -350,6 +374,7 @@ fun CreationStudioScreen(
             outfitColorHex = charSpec.outfitColorHex,
             accentColorHex = charSpec.accentColorHex,
             auraColorHex = charSpec.auraColorHex,
+            auraStyle = charSpec.auraStyle,
             auraIntensityPct = charSpec.auraIntensityPct,
             bodyScalePct = charSpec.bodyScale,
             poseIdx = charSpec.previewPose,
