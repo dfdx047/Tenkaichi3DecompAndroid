@@ -1399,6 +1399,103 @@ private fun StudioTabContentInline(
                             )
                         }
                     }
+                    var bgmPlaying by remember { mutableStateOf(false) }
+                    val bgmPlayerRef = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
+                    val bgmToneRef = remember { arrayOfNulls<Thread>(1) }
+                    val bgmStopFlag = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+                    fun stopBgmPreview() {
+                        bgmStopFlag.set(true)
+                        runCatching { bgmPlayerRef[0]?.stop(); bgmPlayerRef[0]?.release() }
+                        bgmPlayerRef[0] = null
+                        bgmToneRef[0] = null
+                        bgmPlaying = false
+                    }
+                    androidx.compose.runtime.DisposableEffect(stageSpec.bgmTrack, stageSpec.customBgmPath) {
+                        onDispose { stopBgmPreview() }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (bgmPlaying) {
+                                stopBgmPreview()
+                            } else {
+                                stopBgmPreview()
+                                bgmStopFlag.set(false)
+                                bgmPlaying = true
+                                val customFile = stageSpec.customBgmPath.takeIf { it.isNotBlank() }?.let { File(it) }
+                                if (customFile != null && customFile.isFile) {
+                                    runCatching {
+                                        val mp = android.media.MediaPlayer().apply {
+                                            setDataSource(customFile.absolutePath)
+                                            isLooping = true
+                                            prepare()
+                                            start()
+                                        }
+                                        bgmPlayerRef[0] = mp
+                                    }.onFailure { stopBgmPreview() }
+                                } else {
+                                    val trackIdx = StudioCatalog.bgmTracks.indexOf(stageSpec.bgmTrack).coerceAtLeast(0)
+                                    val t = Thread {
+                                        runCatching {
+                                            val sr = 22050
+                                            val notes = when (trackIdx % 5) {
+                                                0 -> doubleArrayOf(220.0, 261.6, 329.6, 392.0, 329.6, 440.0, 392.0, 329.6)
+                                                1 -> doubleArrayOf(196.0, 246.9, 293.7, 392.0, 349.2, 293.7, 246.9, 196.0)
+                                                2 -> doubleArrayOf(164.8, 196.0, 220.0, 246.9, 261.6, 246.9, 220.0, 196.0)
+                                                3 -> doubleArrayOf(293.7, 349.2, 440.0, 523.3, 440.0, 392.0, 349.2, 293.7)
+                                                else -> doubleArrayOf(146.8, 174.6, 220.0, 261.6, 220.0, 196.0, 174.6, 146.8)
+                                            }
+                                            val chunkLen = sr / 4
+                                            val minBuf = android.media.AudioTrack.getMinBufferSize(
+                                                sr,
+                                                android.media.AudioFormat.CHANNEL_OUT_MONO,
+                                                android.media.AudioFormat.ENCODING_PCM_16BIT,
+                                            ).coerceAtLeast(chunkLen * 2)
+                                            val at = android.media.AudioTrack.Builder()
+                                                .setAudioAttributes(
+                                                    android.media.AudioAttributes.Builder()
+                                                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                                                        .build(),
+                                                )
+                                                .setAudioFormat(
+                                                    android.media.AudioFormat.Builder()
+                                                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                                                        .setSampleRate(sr)
+                                                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                                                        .build(),
+                                                )
+                                                .setBufferSizeInBytes(minBuf)
+                                                .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                                                .build()
+                                            at.play()
+                                            val pcm = ShortArray(chunkLen)
+                                            var step = 0
+                                            while (!bgmStopFlag.get() && step < 32) {
+                                                val f = notes[step % notes.size]
+                                                for (i in 0 until chunkLen) {
+                                                    val env = if (i < 400) i / 400.0 else if (i > chunkLen - 600) (chunkLen - i) / 600.0 else 1.0
+                                                    val s = kotlin.math.sin(2.0 * Math.PI * f * i / sr) * 0.55 +
+                                                        kotlin.math.sin(2.0 * Math.PI * (f * 0.5) * i / sr) * 0.30
+                                                    pcm[i] = (s * env * 6500.0).toInt().coerceIn(-32767, 32767).toShort()
+                                                }
+                                                at.write(pcm, 0, pcm.size)
+                                                step++
+                                            }
+                                            at.stop()
+                                            at.release()
+                                        }
+                                        bgmPlaying = false
+                                    }.apply { isDaemon = true; start() }
+                                    bgmToneRef[0] = t
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().gamepadFocusRing(RoundedCornerShape(10.dp)),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (bgmPlaying) "⏹ Parar Prévia BGM (${stageSpec.bgmTrack})" else "▶ Ouvir Prévia BGM (${stageSpec.bgmTrack})")
+                    }
                     AntiTrapSlider(
                         label = "Distância de Spawn dos Lutadores",
                         format = { "${it}%" },

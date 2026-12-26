@@ -322,7 +322,7 @@ extern "C" int Port_TagStageRepair(void *file,int capacity) {
    the same words: a file seen before is only multiplied. */
 static struct { bool valid=false; uint64_t hash=0; size_t capacity=0, bytes=0; std::vector<size_t> fields; } sScaleCache;
 extern "C" int Port_TagStageScale(void *file,int capacity,int percent) {
-    if(percent<=100) return 100;
+    if(percent==100 || percent<50) return 100;
     if(!file || capacity<128 || capacity>128*1024*1024) return 100;
     auto t0=std::chrono::steady_clock::now();
     uint64_t hash=XXH3_64bits(file,size_t(capacity));

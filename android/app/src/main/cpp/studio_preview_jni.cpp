@@ -747,16 +747,19 @@ static bool load_stage_pak(const std::string &gameDataDir, const std::string &ga
         if (read_btbr_entry(gameDataDir, 1, fid - 1, out) && out.size() > 65536) return true;
         return read_btbr_entry(gameDataDir, 1, 0x0171 - 1, out);
     }
+    if (gameId == "bt4") {
+        char loose4[512];
+        snprintf(loose4, sizeof(loose4), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), 1522 + stageId);
+        if (read_whole_file(loose4, out) && out.size() > 65536) return true;
+        snprintf(loose4, sizeof(loose4), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), 1522);
+        if (read_whole_file(loose4, out) && out.size() > 65536) return true;
+    }
     int idx0 = (0x171 + stageId) - 1;
     char loose[512];
-    snprintf(loose, sizeof(loose), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), idx0);
-    if (read_whole_file(loose, out)) return true;
     snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
     if (read_whole_file(loose, out)) return true;
     std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
     if (read_afs_entry(afs, idx0, out)) return true;
-    snprintf(loose, sizeof(loose), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), 0x0171 - 1);
-    if (read_whole_file(loose, out)) return true;
     return read_afs_entry(afs, 0x0171 - 1, out);
 }
 

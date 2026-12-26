@@ -255,10 +255,16 @@ FILE *Port_FileOpenHost(const char *rel, char *path, size_t n) {
 static int slot_of(const char *rel) {
     char path[512];
     char redir[128];
+    const char *cacheKey = rel;
     int i, old = 0;
     long base = 0, span = -1;
     FILE *fp;
     uint8_t *packed = NULL;
+    int studioStageId = -1;
+    {
+        extern int PortStages_StudioIdForRel(const char *rel);
+        studioStageId = PortStages_StudioIdForRel(rel);
+    }
     {
         extern int PortStages_Alias(const char *rel, char *out, unsigned n);
         if (PortStages_Alias(rel, redir, (unsigned)sizeof(redir)) && strncmp(redir, "@disc:", 6) == 0) {
@@ -269,13 +275,13 @@ static int slot_of(const char *rel) {
     uint64_t chd_base = 0;
     long size = -1;
     static int last;
-    if ((sSlot[last].fp || sSlot[last].packed || sSlot[last].from_chd) && strcmp(sSlot[last].rel, rel) == 0) {
+    if ((sSlot[last].fp || sSlot[last].packed || sSlot[last].from_chd) && strcmp(sSlot[last].rel, cacheKey) == 0) {
         sSlot[last].used = ++sClock;
         return last;
     }
 
     for (i = 0; i < SLOTS; i++) {
-        if ((sSlot[i].fp || sSlot[i].packed || sSlot[i].from_chd) && strcmp(sSlot[i].rel, rel) == 0) {
+        if ((sSlot[i].fp || sSlot[i].packed || sSlot[i].from_chd) && strcmp(sSlot[i].rel, cacheKey) == 0) {
             sSlot[i].used = ++sClock;
             last = i;
             return i;
@@ -324,7 +330,7 @@ static int slot_of(const char *rel) {
     if (sSlot[old].fp != NULL) {
         fclose(sSlot[old].fp);
     }
-    snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", rel);
+    snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", cacheKey);
     free(sSlot[old].packed);
     sSlot[old].fp = fp;
     sSlot[old].packed = packed;
@@ -338,10 +344,41 @@ static int slot_of(const char *rel) {
         size = ftell(fp);
     }
     sSlot[old].size = size;
+    if (studioStageId >= 0 && size > 256 && size <= 16L * 1024L * 1024L) {
+        extern void PortStages_ApplyStudioLook(int stageId, void *file, int capacity);
+        uint8_t *buf = sSlot[old].packed;
+        if (!buf) {
+            buf = (uint8_t *)malloc((size_t)size);
+            if (buf) {
+                size_t got = 0;
+#ifdef DR_HAVE_CHD
+                if (from_chd && sDiscChd != NULL) {
+                    int64_t r = dr_chd_read(sDiscChd, chd_base, buf, (size_t)size);
+                    got = r > 0 ? (size_t)r : 0;
+                } else
+#endif
+                if (fp && fseek(fp, base, SEEK_SET) == 0) {
+                    got = fread(buf, 1, (size_t)size, fp);
+                }
+                if ((long)got == size) {
+                    if (fp) { fclose(fp); }
+                    sSlot[old].fp = NULL;
+                    sSlot[old].from_chd = 0;
+                    sSlot[old].packed = buf;
+                } else {
+                    free(buf);
+                    buf = NULL;
+                }
+            }
+        }
+        if (buf) {
+            PortStages_ApplyStudioLook(studioStageId, buf, (int)size);
+        }
+    }
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);
-        if (!Port_StageFits(rel, sSlot[old].size)) {
+        if (!Port_StageFits(cacheKey, sSlot[old].size)) {
             fprintf(stderr, "bt3: the stage file %s is %ld bytes; the game has room for %d. It cannot be loaded.\n", path, sSlot[old].size,
                     Port_StageBufSize());
             fflush(NULL);
