@@ -1618,13 +1618,18 @@ static GsTex texture_get(int ctx) {
         /* full (by count, or by size: a texture pack's replacements are large): drop everything not used for two
            seconds; failing that, the least recently used ones (tex_lru_pick), never one this frame uses */
         unsigned keep = gGsFrame > 120 ? gGsFrame - 120 : 0;
+        unsigned keepRem = gGsFrame > 900 ? gGsFrame - 900 : 0; /* keep HD stage/fighter textures 15s so VFX churn doesn't force re-upscale dips */
         int n;
         for (n = 0, i = 0; i < (uint32_t)gsTexCount; i++) {
-            if (sTex[i].last >= keep) {
+            unsigned thresh = sTex[i].remasterUp ? keepRem : keep;
+            if (sTex[i].last >= thresh) {
                 sTex[n++] = sTex[i];
             } else {
                 sBackend->texDestroy(sTex[i].tex);
                 sTexBytes -= sTex[i].bytes;
+                if (sTex[i].remasterUp & 2u) {
+                    sRemUpLiveBytes = (sRemUpLiveBytes > sTex[i].bytes) ? (sRemUpLiveBytes - sTex[i].bytes) : 0;
+                }
             }
         }
         gsTexCount = n;
@@ -1637,6 +1642,9 @@ static GsTex texture_get(int ctx) {
                 } else {
                     sBackend->texDestroy(sTex[i].tex);
                     sTexBytes -= sTex[i].bytes;
+                    if (sTex[i].remasterUp & 2u) {
+                        sRemUpLiveBytes = (sRemUpLiveBytes > sTex[i].bytes) ? (sRemUpLiveBytes - sTex[i].bytes) : 0;
+                    }
                 }
             }
             gsTexCount = n;
@@ -1792,7 +1800,7 @@ static GsTex texture_get(int ctx) {
             return gsWhite;
         }
         t->hasMips = (!replaced && mipLevels > 1) ? 1 : 0;
-        t->remasterUp = (didRemUp || t->hasMips) ? 1 : 0;
+        t->remasterUp = (uint8_t)((t->hasMips ? 1u : 0u) | (didRemUp ? 2u : 0u));
         if (!replaced) {
             uint64_t upBytes = (uint64_t)rw * rh * 4u;
             /* every texture as it is decoded, raw RGBA with a small header (looking at the game's art); BT3_TEX_DUMP_W=<n>: only those at least n wide */

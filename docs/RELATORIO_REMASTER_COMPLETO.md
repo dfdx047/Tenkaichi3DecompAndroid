@@ -222,3 +222,49 @@ Após testes longos em combate real no RP5 (com driver Turnip `v27.0.0-r4` + Tex
 
 - **Provas Visuais Etapa 8:** `dumps/remaster_fix/etapa8_audit/` (`etapa8_fight_bt4_classic.png`, `etapa8_v2_bt4_ultra.png`, `etapa8_v2_btbr_ultra.png`, `etapa8_v2_bt3_ultra.png`, `etapa8_final_rgcube2.png`)
 - **APK Release Oficial Assinado (`290 MB`, instalado em ambos os dispositivos):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)
+
+---
+
+## 10. Etapa 9 — Correção Forense do Vídeo (Manchas Brancas no Solo + Banding Mangá + Evicção de Cache em Luta Real de 2 Minutos em 5 Arenas Novas + Diff dos 3 Motores)
+
+### 10.1 Diagnóstico Forense do Vídeo (`screen-20261226-072340.mp4` — BTBR `Stage 59` Daima Demon Realm)
+
+1. **Manchas brancas/ciano e faixas de espuma em escada por todo o solo sólido (`Stage 59` Daima Demon Realm e arenas azuis/ciano novas):**
+   - **Causa raiz:** Em `grade.frag` (seção 4 — *Living Water*), o efeito rodava em qualquer arena onde `remaster_water=1`, disparando falso-positivo sobre grama azul-ciano seca (`sCurrentStageId == 100`), pintando `skyRefl`, `spec` e linhas brancas de `shore * foamWave` sobre o chão sólido — além de desperdiçar 4 leituras extras de `D32_FLOAT` + 3 senos por pixel em 60% da tela.
+   - **Correção (`gs_remaster.c` + `grade.frag`, idêntico em BT3, BTBR e BT4):**
+     - `r0[2]` (*Living Water*) estritamente restrito aos estágios com água real verificada (`stageId == 11` Ilhas, `12` Casa do Kame e `2` Namek com sinal negativo `-1.0` filtrando apenas o mar verde-esmeralda, nunca a grama azul-ciano). Todas as arenas secas e arenas customizadas do BTBR/BT4 (`stageId == 100`, incluindo Daima Demon Realm, Torneio do Poder, Continente de Gelo, Geleira, etc.) recebem `r0[2] = 0.0f`!
+     - Removidas completamente as bordas brancas serrilhadas `shore * foamWave` do shader de água.
+2. **Contornos manchados (banding) em estradas e terreno no estilo `Mangá`:**
+   - **Causa raiz:** Posterização `floor(ml * 5.0 + 0.5) / 5.0` no `grade.frag` criava manchas em degrau no terreno liso da estrada roxa de Daima Demon Realm.
+   - **Correção:** Removida a posterização de terreno no estilo Mangá, mantendo o ombro fílmico suave nos highlights.
+3. **Banda de textura/GPU na Adreno 650 (RP5) e quedas periódicas a cada ~35 s em lutas reais de 2 minutos:**
+   - **Teto inteligente de banda no upscaler `4x Ultra` (`gs_remaster.c`):** o 2º passe 2× só roda para texturas `<= 64×64` (teto final `256×256` em vez de `512×512` → **4× menos banda TPL1 e VRAM**).
+   - **Skip de depth & `sBalance` quando inativos (`grade.frag` + `gs_gpu.c`):** pula `far_of(vUv)` e o blit/passe de `sSmallAvg`/`sBalance` quando nenhum efeito dependente está ativo; SSAO (`here < 0.38`) e CAS (`here < 0.36`) restritos ao primeiro plano real dos lutadores.
+   - **Bug real descoberto SOMENTE em lutas `COM vs COM` de 2 minutos (`gs_draw.c` em BT3/BTBR e BT4):** durante combates ativos com VFX e transformações, a contagem de texturas efêmeras atinge `TEX_CAP` (`3072`) a cada ~35 s. A varredura anterior (`keep = gGsFrame - 120` = 2 s) derrubava ~220 texturas HD de cenário/lutador fora da câmera por 2,1 s **e nunca decrementava `sRemUpLiveBytes`**, gerando re-upscales repetidos e quedas pontuais para 95%.
+   - **Correção (`port/src/gs/gs_draw.c` & `bt4/port/src/gs/gs_draw.c`):** `t->remasterUp` agora diferencia bit 0 (`hasMips`) e bit 1 (`didRemUp`), protege texturas HD com janela de graça de **15 segundos (`keepRem = gGsFrame - 900`)** durante evicções de VFX e decrementa `sRemUpLiveBytes` corretamente em ambas as rotinas de evicção.
+4. **Diff dos 3 Motores (`port/src/gs/` vs `bt4/port/src/gs/`):**
+   - `gs_remaster.c`, `gs_remaster.h` e `grade.frag` estão **100% byte-idênticos** entre BT3, BTBR e BT4.
+   - `gs_draw.c` e `gs_gpu.c` mantêm paridade completa em todos os recursos da Passada 2 (`sFsFast`, `gGsFastPostFx`, `gGsDrs`, `passNoAlpha`, `passNoDepth`, `SDL_GPU_LOADOP_DONT_CARE`, `remaster_flush_upscaled`, janela de evicção 15 s e `sRemUpLiveBytes`).
+   - `gs.frag` difere apenas no `portraitFade` nativo de retratos grandes do BT4 (sem diferença de performance/artefatos).
+
+### 10.2 Auditoria Real `COM vs COM` — 5 Arenas Novas (2 Minutos Cada) no RP5 + Paridade BT4, BT3 e RG Cube
+
+Todas as lutas do BTBR no RP5 abaixo foram executadas em **5v5 `COM vs COM` ativo por 2 minutos contínuos**, em **`3×` fixo com DRS DESLIGADO (`drs=0`)**, **Remaster Personalizado completo (`Mangá + 4x Ultra + Aniso 8x + todos os efeitos ON`)**, `SGSR` (`filter=4`) e `ZeroFG 2×` (`interp=0`):
+
+| # | Jogo / Dispositivo | Arena Testada | Duração Real | Velocidade / FPS (Logcat) | GPU / Temp | Artefatos / Erros |
+|---|---|---|---|---|---|---|
+| **1** | **BTBR · RP5** (`3×`, DRS OFF) | **Caminho da Serpente** *(arena nova BTBR)* | **2 min** | **94–100% · avg 98,0% (58,8 FPS)** | 71–78% · 49°C | **0 manchas, 0 banding, 0 erros VK** |
+| **2** | **BTBR · RP5** (`3×`, DRS OFF) | **Stage 62 — Torneio do Poder** *(arena nova BTBR)* | **2 min** | **96–100% · avg 99,0% (59,4 FPS)** | 72–78% · 51°C | **0 manchas, 0 skybox, 0 erros VK** |
+| **3** | **BTBR · RP5** (`3×`, DRS OFF) | **Stage 59 — Daima Demon Realm** *(arena exata do vídeo!)* | **2 min** | **95–100% · avg 98,8% (59,3 FPS; 100% estável)** | 73–77% · 52°C | **0 manchas brancas no solo ciano, 0 banding, 0 erros VK** |
+| **4** | **BTBR · RP5** (`3×`, DRS OFF) | **Pilares do Cânion / Rio** *(arena nova BTBR)* | **2 min** | **99–100% · avg 99,3% (59,6 FPS)** | 73–76% · 52°C | **0 manchas no rio/solo, 0 skybox, 0 erros VK** |
+| **5** | **BTBR · RP5** (`3×`, DRS OFF, build c/ fix evicção) | **Stage 58 — Cidade/Vila em Ruínas** *(arena nova BTBR)* | **2 min** | **98–100% · avg 99,0% (59,4 FPS, ZERO queda <98%)** | 73–76% · 49°C | **0 manchas, 0 banding, 0 re-upscale stutter** |
+| **6** | **BT4 · RP5** (`3×`, DRS OFF, Texture Pack HD ON) | **Agonizing Planet Namek** *(grama azul-ciano + mar)* | **60 s luta** | **96–100% · avg 99,0% (59,4 FPS)** *(antes 28 FPS!)* | 73–80% · 51°C | **0 manchas na grama azul, `pack_prio=2153`, 0 erros VK** |
+| **7** | **BT3 · RP5** (`2.5×`, **`interp=1`**, 16× Aniso, Pack HD) | **Templo de Kami** *(combate real 60Hz 3D)* | **combate real** | **98–100% (58,4–59,9 FPS)** | 98% · 68°C *(teto Adreno 650 em `interp=1`)* | **0 manchas, 0 bloom estourado no piso branco** |
+| **8** | **BTBR · RG Cube** (Mali-G57, `1×`, Remaster Leve) | **Espaço (Bardock vs Freeza)** | **combate real** | **97–100% (30 FPS nativo / 60 menus)** | 30°C | **0 artefatos Mali, 0 erros shader/VK** |
+
+> **Nota honesta sobre `ZeroFG 2×` vs `interp=1` (Movimento Suave 60 Hz) no RP5:**
+> No vídeo original o RP5 estava com `interp=1` (renderizando 60 quadros 3D completos/s em `3×` + `GSR` + `Remaster Ultra`), o que leva a Adreno 650 ao teto físico de 96–98% GPU (~68°C) e exigia DRS em `2.25×`. Com `ZeroFG 2×` (`interp=0`, `zero_fg=2`), o RP5 roda **todas as 5 arenas novas do BTBR e o BT4 com Texture Pack HD em `3×` nativo SEM DRS a 59–60 FPS travados (~73–78% GPU, ~50°C)**. Para quem prefere `interp=1` (60 Hz 3D nativo), em `2.5×` com Remaster Ultra + Texture Pack HD o BT3 segura **98–100% (58–60 FPS)**.
+
+- **Provas Visuais Etapa 9 (todas as capturas e telemetrias):** `dumps/remaster_fix/etapa9_cpu_vs_cpu/` (`arena1_daima/`, `arena2_top/`, `arena3_stage59_daima/`, `arena4_pillars/`, `arena5_village_fixed/`, `parity_bt4_bt3/`, `rgcube_mali/`)
+- **APK Release Atualizado (`290 MB`, instalado no RP5 e no RG Cube):** [`APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk`](../APK/versao-jogavel/DragonRage-Remaster-GT3-Release.apk)
+

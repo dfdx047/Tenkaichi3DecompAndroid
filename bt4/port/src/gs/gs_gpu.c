@@ -3061,7 +3061,7 @@ static void vk_frame_end(void) {
                         SDL_CopyGPUTextureToTexture(cp, &from, &to, cw, ch, 1, false);
                     }
                     SDL_EndGPUCopyPass(cp);
-                    if (sSmallAvg != NULL && (sBalanceFresh || (gGsFrame & 7u) == 0u)) {
+                    if (sSmallAvg != NULL && (d->mode[0] > 0 || gDrGradeR0[1] > 0.01f) && (sBalanceFresh || (gGsFrame & 7u) == 0u)) {
                         Uint32 cw = (Uint32)(512 * SCALE);
                         Uint32 ch = (Uint32)(448 * SCALE);
                         SDL_GPUBlitInfo bi;

@@ -47,20 +47,23 @@ float sky_noise(vec2 p) {
 void main() {
     vec3 c0 = textureLod(src, vUv, 0.0).rgb;
     vec3 c = c0;
-    float here = far_of(vUv);
-    float isSky = step(0.9999, here);
-    float ao = 1.0;
-
     // Unpack Remaster bitfield cleanly
     int wBits     = int(p.r1.w + 0.5);
     int envInt    = wBits & 255;
     int presetLvl = (wBits >> 8) & 3;
     int casOn     = (wBits >> 10) & 1;
 
+    // Skip D32_FLOAT depth fetch completely when no depth-dependent effect is enabled!
+    bool needDepth = (p.o.x > 0.0) || (p.o.w > 0.5) || (p.r0.w > 0.01) || (abs(p.r0.z) > 0.01) ||
+                     (p.q.z > 0.0 && p.q.w > 0.5) || (casOn != 0 && presetLvl >= 2);
+    float here = needDepth ? far_of(vUv) : 0.25;
+    float isSky = needDepth ? step(0.9999, here) : 0.0;
+    float ao = 1.0;
+
     // 1. Ultra-Fast Foreground Contact Shadows & Selective Depth SSAO (1 diagonal pair, foreground only — 50% less depth bandwidth!)
     if (p.o.x > 0.0) {
         float lum0 = dot(c0, kLum);
-        if (isSky < 0.5 && here < 0.58 && lum0 < 0.80) {
+        if (isSky < 0.5 && here < 0.38 && lum0 < 0.80) {
             float scale = clamp(0.05 / max(here, 0.002), 0.35, 1.8);
             float invHere = 1.0 / max(here, 0.0005);
             vec2 off = vec2(0.32, 0.28) * p.o.yz * scale;
@@ -73,7 +76,7 @@ void main() {
             float contact = 1.0 - smoothstep(0.008, 0.022, spread);
             float hit = smoothstep(0.0015, 0.012, crease) * valid;
             float occ = hit * max(smoothstep(0.65, 0.90, sym), contact);
-            float rawOcc = clamp(occ * 1.15 + hit * contact * 0.35, 0.0, 1.0) * (1.0 - smoothstep(0.38, 0.58, here));
+            float rawOcc = clamp(occ * 1.15 + hit * contact * 0.35, 0.0, 1.0) * (1.0 - smoothstep(0.24, 0.38, here));
             ao = 1.0 - p.o.x * rawOcc;
             float glow = max(c0.r, max(c0.g, c0.b)) * 0.5 + lum0 * 0.5;
             ao = mix(ao, 1.0, smoothstep(0.58, 0.80, glow));
@@ -99,7 +102,7 @@ void main() {
         return;
     }
 
-    vec3 avg = texture(balanceTex, vec2(0.5)).rgb;
+    vec3 avg = (p.q.y > 0.0 || p.r0.y > 0.01) ? texture(balanceTex, vec2(0.5)).rgb : vec3(0.5);
     float avgL = dot(avg, kLum);
     vec2 sUv = clamp(vUv * vec2(2.0, 2.2857), 0.0, 1.0);
     vec2 texSz = max(vec2(textureSize(src, 0)), vec2(1.0));
@@ -212,47 +215,45 @@ void main() {
         }
     }
 
-    // 4. Living Water (strictly receding horizontal ocean/lake plane — ZERO dots, ZERO stripes on trees/walls!)
-    if (p.r0.z > 0.01 && isSky < 0.5 && here > 0.06 && sUv.y > 0.36) {
-        float blueWater = smoothstep(0.12, 0.30, c0.b - c0.r) * smoothstep(0.04, 0.16, c0.b - c0.g * 0.88) *
-                          smoothstep(0.18, 0.42, c0.b) * (1.0 - smoothstep(0.24, 0.48, c0.r));
-        float tealWater = smoothstep(0.12, 0.28, c0.g - c0.r) * smoothstep(0.10, 0.24, c0.b - c0.r) *
-                          (1.0 - smoothstep(0.20, 0.42, c0.r)) * smoothstep(0.22, 0.44, c0.g);
-        float chromaMask = clamp(max(blueWater, tealWater * 0.72), 0.0, 1.0);
-        if (chromaMask > 0.06) {
+    // 4. Living Water (STRICTLY verified water stages: Islands/Kame House ocean or Namek emerald sea — ZERO white blotches on dry grass!)
+    if (abs(p.r0.z) > 0.01 && isSky < 0.5 && here > 0.08 && sUv.y > 0.36) {
+        float waterStr = abs(p.r0.z);
+        float chromaMask;
+        if (p.r0.z < 0.0) {
+            // Planet Namek: emerald-green sea ONLY (strictly rejects Namek's cyan-blue grass!)
+            chromaMask = smoothstep(0.06, 0.18, c0.g - c0.b) * smoothstep(0.14, 0.30, c0.g - c0.r) *
+                         (1.0 - smoothstep(0.20, 0.36, c0.r)) * smoothstep(0.22, 0.42, c0.g);
+        } else {
+            // Islands / Kame House: deep ocean blue ONLY
+            chromaMask = smoothstep(0.14, 0.32, c0.b - c0.r) * smoothstep(0.05, 0.18, c0.b - c0.g * 0.90) *
+                         smoothstep(0.20, 0.44, c0.b) * (1.0 - smoothstep(0.22, 0.44, c0.r));
+        }
+        if (chromaMask > 0.08) {
             float dUp   = far_of(vUv + vec2(0.0, -p.o.z * 0.65));
             float dDown = far_of(vUv + vec2(0.0,  p.o.z * 0.65));
             float dL    = far_of(vUv + vec2(-p.o.y * 0.55, 0.0));
             float dR    = far_of(vUv + vec2( p.o.y * 0.55, 0.0));
             float invH = 1.0 / max(here, 0.005);
-            // Must be flat horizontally AND receding vertically (rejects 100% of vertical blue trees, rocks, walls & fighters!)
             float horizSlope = abs(dL - dR) * invH;
-            float flatHoriz  = 1.0 - smoothstep(0.012, 0.040, horizSlope);
+            float flatHoriz  = 1.0 - smoothstep(0.010, 0.032, horizSlope);
             float vertRecede = smoothstep(0.0012, 0.0065, (dUp - dDown) * invH) * step(here + 0.0003, dUp);
-            float waterMask = chromaMask * flatHoriz * vertRecede * smoothstep(0.06, 0.14, here) * p.r0.z;
-            if (waterMask > 0.02) {
+            float waterMask = chromaMask * flatHoriz * vertRecede * smoothstep(0.08, 0.16, here) * waterStr;
+            if (waterMask > 0.03) {
                 float t = p.r1.x;
                 float persp = 1.0 / max(1.0 - here * 0.52, 0.30);
                 vec2 wp = vec2(sUv.x * 16.0, (sUv.y - 0.24) * 20.0 * persp);
-                // Smooth organic flowing multi-directional wave bands (ZERO checkerboard/polka-dot grid!)
                 float w1 = sin(wp.x * 1.13 + wp.y * 1.91 + t * 1.85);
                 float w2 = sin(wp.x * -0.77 + wp.y * 2.63 - t * 1.45 + w1 * 0.65);
-                float w3 = sin(wp.x * 1.67 + wp.y * 0.89 + t * 2.25);
-                float wave = w1 * 0.45 + w2 * 0.35 + w3 * 0.20;
+                float wave = w1 * 0.58 + w2 * 0.42;
 
-                float fresnel = clamp(0.14 + (1.0 - smoothstep(0.34, 0.88, sUv.y)) * 0.34, 0.0, 0.48);
+                float fresnel = clamp(0.10 + (1.0 - smoothstep(0.36, 0.88, sUv.y)) * 0.24, 0.0, 0.34);
                 vec3 skyRefl = mix(vec3(0.46, 0.74, 0.98), vec3(0.18, 0.30, 0.50), nightFactor);
-                c = mix(c, c * 0.90 + skyRefl * 0.24, waterMask * fresnel * 0.34);
-                c += wave * vec3(0.022, 0.036, 0.048) * waterMask;
+                c = mix(c, c * 0.94 + skyRefl * 0.16, waterMask * fresnel * 0.28);
+                c += wave * vec3(0.018, 0.028, 0.038) * waterMask;
 
-                float spec = smoothstep(0.76, 0.98, wave);
+                float spec = smoothstep(0.82, 0.99, wave);
                 vec3 specCol = mix(vec3(1.0, 0.97, 0.90), vec3(0.74, 0.86, 1.0), nightFactor);
-                c += specCol * spec * 0.15 * waterMask;
-
-                float shoreDiff = abs(here - dUp);
-                float shore = smoothstep(0.003, 0.012, shoreDiff) * (1.0 - smoothstep(0.018, 0.042, shoreDiff));
-                float foamWave = 0.65 + 0.35 * sin(wp.x * 2.1 + t * 2.4);
-                c = mix(c, mix(vec3(0.84, 0.94, 1.0), vec3(0.52, 0.65, 0.82), nightFactor), shore * foamWave * 0.34 * waterMask);
+                c += specCol * spec * 0.11 * waterMask;
             }
         }
     }
@@ -300,15 +301,7 @@ void main() {
         float L = clamp(dot(c, kLum), 0.0, 1.0);
         c += p.h.xyz * (1.0 - L) * (1.0 - L) * 0.075;
 
-        if (p.r0.x > 2.5 && isSky < 0.5) {
-            float ml = clamp(dot(c, kLum), 0.0, 1.0);
-            float banded = floor(ml * 5.0 + 0.5) / 5.0;
-            float bandMask = smoothstep(0.10, 0.22, ml) * (1.0 - smoothstep(0.70, 0.85, ml)) * (1.0 - warm * 0.55);
-            float scaleL = mix(1.0, (banded + 0.02) / max(ml + 0.02, 0.02), 0.22 * bandMask);
-            c *= scaleL;
-        }
-
-        // Soft filmic highlight shoulder rolloff (preserves clean detail in bright energy & hair)
+        // Soft filmic highlight shoulder rolloff (preserves clean detail in bright energy & hair; zero blotchy terrain banding!)
         float peak = max(c.r, max(c.g, c.b));
         if (peak > 0.88) {
             float softPeak = 0.88 + (peak - 0.88) / (1.0 + (peak - 0.88) * 1.65);
@@ -317,8 +310,8 @@ void main() {
         c = mix(a, clamp(c, 0.0, 1.0), p.g.w);
     }
 
-    // 8. Fast 2-tap Diagonal Micro-Sharpening (CAS) strictly on foreground 3D fighters (here < 0.45, zero ringing)
-    if (casOn != 0 && isSky < 0.5 && here < 0.45 && presetLvl >= 2) {
+    // 8. Fast 2-tap Diagonal Micro-Sharpening (CAS) strictly on foreground 3D fighters (here < 0.36, zero ringing)
+    if (casOn != 0 && isSky < 0.5 && here < 0.36 && presetLvl >= 2) {
         vec2 pxStep = 1.0 / texSz;
         vec3 nA = textureLod(src, vUv - pxStep, 0.0).rgb;
         vec3 nB = textureLod(src, vUv + pxStep, 0.0).rgb;

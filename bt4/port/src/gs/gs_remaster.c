@@ -571,8 +571,8 @@ uint32_t *Remaster_UpscaleTexture(const uint32_t *src, uint32_t w, uint32_t h,
     if (p1 == NULL) return NULL;
     upscale_anime_2x_pass(src, w, h, p1);
 
-    /* 4x Ultra: run second 2x pass ONLY for textures <= 128x128 (max output 512x512, never 1024x1024!). */
-    if (gDrRemaster.tex_hd >= 2 && w <= 128 && h <= 128 &&
+    /* 4x Ultra: run second 2x pass ONLY for small textures <= 64x64 (max output 256x256 -> 4x less Adreno TPL1 bandwidth & VRAM!). */
+    if (gDrRemaster.tex_hd >= 2 && w <= 64 && h <= 64 &&
         currentUpscaledBytes + (uint64_t)(w1 * 2u) * (h1 * 2u) * 4u <= budget) {
         w2 = w1 * 2;
         h2 = h1 * 2;
@@ -753,7 +753,15 @@ int Remaster_GradeParams(float misc[4], float rect[4], float *ambientStrength,
 
     r0[0] = (float)gDrRemaster.style;
     r0[1] = gDrRemaster.night_remaster ? 1.0f : 0.0f;
-    r0[2] = gDrRemaster.water ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.75f) : 0.0f;
+    /* Living Water STRICTLY on verified water arenas (11=Islands, 12=Kame House, 2=Namek emerald sea only via negative sign).
+     * NEVER runs on dry blue/teal stages (Daima Demon Realm, Ice Continent, Glacier, custom BTBR/BT4 arenas) -> zero white ground blotches! */
+    if (gDrRemaster.water && (sCurrentStageId == 11 || sCurrentStageId == 12)) {
+        r0[2] = (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.75f;
+    } else if (gDrRemaster.water && sCurrentStageId == 2) {
+        r0[2] = (gDrRemaster.preset >= DR_REMASTER_ULTRA) ? -1.0f : -0.75f; /* negative: emerald sea only, never blue grass */
+    } else {
+        r0[2] = 0.0f;
+    }
     r0[3] = gDrRemaster.skybox ? ((gDrRemaster.preset >= DR_REMASTER_ULTRA) ? 1.0f : 0.78f) : 0.0f; /* Etapa 4: Real Skybox Remaster */
 
     r1[0] = timeSec;
