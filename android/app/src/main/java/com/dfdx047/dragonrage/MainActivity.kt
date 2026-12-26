@@ -1,5 +1,6 @@
 package com.dfdx047.dragonrage
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -141,10 +142,17 @@ import com.dfdx047.dragonrage.ui.theme.DragonRageTheme
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_RETURN_TO_STUDIO = "dr_return_to_studio"
+        const val EXTRA_STUDIO_GAME = "dr_studio_game"
+    }
+
     private val bt2: Bt2ViewModel by viewModels() // (Budokai Tenkaichi 2's own: its folder, settings and pages)
     private lateinit var uiPrefs: UiPrefs
     private lateinit var launcherAudio: LauncherAudio
     private val launcherController = LauncherController()
+    private val returnToStudioTick = mutableIntStateOf(0)
+    private val returnToStudioGame = mutableStateOf<String?>(null)
 
     @Volatile private var onWelcomeScreen = true
     @Volatile private var onStudioHub = false
@@ -161,11 +169,27 @@ class MainActivity : ComponentActivity() {
         override fun onInputDeviceChanged(deviceId: Int) = launcherController.refreshDevices()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStudioReturnIntent(intent)
+    }
+
+    private fun handleStudioReturnIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_RETURN_TO_STUDIO, false) == true) {
+            val g = intent.getStringExtra(EXTRA_STUDIO_GAME)
+            if (!g.isNullOrBlank()) returnToStudioGame.value = g
+            returnToStudioTick.intValue++
+            intent.removeExtra(EXTRA_RETURN_TO_STUDIO)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         uiPrefs = UiPrefs.get(this)
         launcherAudio = LauncherAudio.get(this)
+        handleStudioReturnIntent(intent)
         com.dfdx047.dragonrage.data.UpdateNotifier.ensureChannel(this)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
             !com.dfdx047.dragonrage.data.UpdateNotifier.hasPermission(this)
@@ -181,8 +205,21 @@ class MainActivity : ComponentActivity() {
             var showStudioGuide by rememberSaveable { mutableStateOf(!ui.studioGuideSeenV1) }
             var studioGuideStep by rememberSaveable { mutableIntStateOf(0) }
             val game = chosen?.let { Game.of(it) }
-            val hubPager = rememberPagerState(initialPage = 0, pageCount = { 2 })
+            val hubPager = rememberPagerState(initialPage = if (returnToStudioTick.intValue > 0) 1 else 0, pageCount = { 2 })
             val hubScope = rememberCoroutineScope()
+            LaunchedEffect(returnToStudioTick.intValue) {
+                if (returnToStudioTick.intValue > 0) {
+                    returnToStudioGame.value?.let { gid ->
+                        val g = Game.of(gid).let { if (it == Game.BT2) Game.BT3 else it }
+                        studioGameId = g.id
+                        uiPrefs.setStudioGame(g)
+                    }
+                    chosen = null
+                    if (hubPager.currentPage != 1) {
+                        hubPager.scrollToPage(1)
+                    }
+                }
+            }
             onWelcomeScreen = game == null && hubPager.currentPage == 0
             onStudioHub = game == null && hubPager.currentPage == 1
 

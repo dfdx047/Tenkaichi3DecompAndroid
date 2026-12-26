@@ -53,9 +53,26 @@ void BtlChange_Reset(void) {
     memset(&gBtlChars->change, 0, sizeof(BtlChangeQueue));
 }
 
+/* Forces abort of a stalled change request (BTBR Beta 5 anti-softlock safety). */
+void BtlChange_ForceAbort(s32 player) {
+    BtlChangeQueue *q = &gBtlChars->change;
+
+    if (q->cur != NULL && (player < 0 || q->cur->player == player)) {
+        q->state = BTL_CHANGE_IDLE;
+        q->loaded = 0;
+        q->cur = NULL;
+        q->timeStop = 0;
+    }
+}
+
 /* Once per frame: retires a finished request, starts the next one, and sets the time-stop word while one is active. */
 void BtlChange_Update(void) {
     BtlChangeQueue *q = &gBtlChars->change;
+#ifdef DRAGONRAGE_BTBR
+    static s32 sLastState = -1;
+    static void *sLastCur = NULL;
+    static s32 sStallFrames = 0;
+#endif
 
     if (q->state == BTL_CHANGE_DONE) {
         q->state = BTL_CHANGE_IDLE;
@@ -71,8 +88,35 @@ void BtlChange_Update(void) {
             q->loaded = 0;
             q->timeStop = 1;
         }
+#ifdef DRAGONRAGE_BTBR
+        sLastCur = q->cur;
+        sLastState = q->state;
+        sStallFrames = 0;
+#endif
     } else {
         q->timeStop = 1;
+#ifdef DRAGONRAGE_BTBR
+        if (q->cur == sLastCur && q->state == sLastState) {
+            sStallFrames++;
+            if (sStallFrames > 180) {
+                extern int fprintf(void *, const char *, ...);
+                extern void *stderr;
+                fprintf(stderr, "btbr: BtlChange watchdog aborted stalled req (player=%d kind=%d chara=%d state=%d loaded=%d)\n",
+                        q->cur->player, q->cur->kind, q->cur->chara, q->state, q->loaded);
+                q->state = BTL_CHANGE_IDLE;
+                q->loaded = 0;
+                q->cur = NULL;
+                q->timeStop = 0;
+                sStallFrames = 0;
+                sLastCur = NULL;
+                sLastState = -1;
+            }
+        } else {
+            sLastCur = q->cur;
+            sLastState = q->state;
+            sStallFrames = 0;
+        }
+#endif
     }
 }
 

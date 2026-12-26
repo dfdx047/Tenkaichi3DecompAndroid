@@ -913,6 +913,17 @@ void BtlObjAnim_Play(BobjObj *obj, s32 layer, s32 anim, s32 reset) {
         l->data = data;
     }
     if (l->data == NULL) {
+#ifdef DRAGONRAGE_BTBR
+        /* Beta 5 custom chars may omit optional throw/rush animation slots;
+           update id + zero length so action state machines advance cleanly instead of hanging. */
+        l->id = anim;
+        l->length = 0.0f;
+        if (layer == 0) {
+            ap->manual = 1;
+            ap->frame = 0.0f;
+            ap->prevFrame = 0.0f;
+        }
+#endif
         return;
     }
     if (anim < BOBJ_ANIM_MAX) { /* (a decoded copy; the model's own motions are used in place and stay as they are) */
@@ -965,6 +976,15 @@ void BtlObjAnim_PlayFrom(BobjObj *obj, BobjObj *other, s32 anim, s32 useTable) {
         memset(ap->layer[0].cursor, 0, sizeof(ap->layer[0].cursor));
         BtlObjAnim_Retarget(ap->layer[0].data, obj, other, useTable, 0);
     }
+#ifdef DRAGONRAGE_BTBR
+    else {
+        ap->manual = 1;
+        ap->layer[0].id = anim;
+        ap->layer[0].length = 0.0f;
+        ap->frame = 0.0f;
+        ap->prevFrame = 0.0f;
+    }
+#endif
 }
 
 /* One decoded motion buffer. */

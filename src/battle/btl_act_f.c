@@ -2131,9 +2131,22 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
     s32 *stepA = &chr->work[3];
     s32 *stepB = &chr->work[2];
     s32 slot = BtlAct_GetCurrentClass(chr);
+#ifdef DRAGONRAGE_BTBR
+    static s32 sRushTotal[4];
+    static s32 sRushStall[4];
+    static s32 sRushLastLevel[4];
+    static f32 sRushLastFrame[4];
+    s32 pid = (chr->player >= 0 && chr->player < 4) ? chr->player : 0;
+#endif
 
     if (phase == 0) {
         s32 anim = 0;
+#ifdef DRAGONRAGE_BTBR
+        sRushTotal[pid] = 0;
+        sRushStall[pid] = 0;
+        sRushLastLevel[pid] = -1;
+        sRushLastFrame[pid] = -1.0f;
+#endif
 
         switch (BtlAct_GetCurrent(chr)) {
             case 0x12D:
@@ -2377,7 +2390,43 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                 BtlChar_SetFxBit(chr, 0x14);
             }
         }
-        chr->stepFrame[level] = BtlAnim_GetFrame(chr);
+        if (level >= 0 && level < 5) {
+            chr->stepFrame[level] = BtlAnim_GetFrame(chr);
+        }
+#ifdef DRAGONRAGE_BTBR
+        {
+            f32 curF = BtlAnim_GetFrame(chr);
+            sRushTotal[pid]++;
+            if (level != sRushLastLevel[pid] || curF != sRushLastFrame[pid]) {
+                sRushLastLevel[pid] = level;
+                sRushLastFrame[pid] = curF;
+                sRushStall[pid] = 0;
+            } else {
+                sRushStall[pid]++;
+            }
+            /* Systemic Beta 5 anti-softlock guard: if any custom rush/grab step stalls with zero
+             * animation progress for >120 frames (4s) or exceeds 480 frames (16s) total, safely
+             * advance or conclude the sequence so the final impact & fight continue cleanly. */
+            if (chr->work[1] == 0 && (sRushStall[pid] > 120 || sRushTotal[pid] > 480)) {
+                extern void BtlChange_ForceAbort(s32 player);
+                extern int fprintf(void *, const char *, ...);
+                extern void *stderr;
+                fprintf(stderr,
+                        "btbr: SuperRushSequence watchdog (player=%d atk=%d tech=0x%x level=%d/%d stepA=%d stepB=%d anim=%d frame=%.1f stall=%d total=%d flag31=%d)\n",
+                        chr->player, (chr->work[0] & 1), chr->thr.tech, level, chr->thr.unk10, *stepA, *stepB,
+                        BtlAnim_GetId(chr), (double)curF, sRushStall[pid], sRushTotal[pid], BtlChar_TestFlag(chr, 0x31));
+                BtlChange_ForceAbort(chr->thr.atkSide);
+                BtlChange_ForceAbort(chr->thr.defSide);
+                BtlChar_SetHeldFlag(chr, 0x31);
+                if (sRushTotal[pid] > 480 || level >= chr->thr.unk10 - 1 || chr->thr.unk10 <= 0) {
+                    chr->work[1] = 1;
+                } else {
+                    BtlAnim_Request(chr, BtlAnim_GetId(chr) + 1, 0.0f);
+                }
+                sRushStall[pid] = 0;
+            }
+        }
+#endif
         if (chr->work[1] != 0 && (chr->work[0] & 1) && (BtlSuper_GetFlags(chr, slot) & 0x2000)) {
             BtlMember_Damage(chr, BtlMember_GetActiveGauge(chr)->health - 1, 0x5B);
             BtlMember_GetActiveGauge(chr)->unk4C[slot]++;
@@ -2768,6 +2817,12 @@ void BtlAct_SuperRushFinishHandler(ActGChr *chr, s32 phase) {
         if (BtlAnim_Advance(chr, 0)) {
             chr->work[1] = 1;
         }
+#ifdef DRAGONRAGE_BTBR
+        if (chr->work[1] == 0 && chr->actionFrame > 240) {
+            ChrCam_EndCut(chr);
+            chr->work[1] = 1;
+        }
+#endif
         BtlMove_Step(chr, 6, 6, 7, 0.0f, BTL_KMH(100.0f));
         BtlMove_BrakeVertical(chr);
         BtlSuper_SetRushFlags(chr);
@@ -2873,7 +2928,17 @@ void BtlAct_SuperRushCaughtHandler(ActGChr *chr, s32 phase) {
             if (!BtlChar_TestFlag(chr, 0xAF)) {
                 chr->work[1] = 1;
             }
+#ifdef DRAGONRAGE_BTBR
+            else if (chr->actionFrame > 240) {
+                chr->work[1] = 1;
+            }
+#endif
         }
+#ifdef DRAGONRAGE_BTBR
+        else if (chr->actionFrame > 240) {
+            chr->work[1] = 1;
+        }
+#endif
         if (chr->work[1] != 0) {
             s32 next;
 

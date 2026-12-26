@@ -68,6 +68,8 @@ open class GameActivity : SDLActivity() {
     private var speedByHotkey = 0 // what the hotkey set last (the engine writes its settings file later: gameSpeedNow)
     private var lastQuitHotkeyMs = 0L
     @Volatile private var cachedHotkeys: Map<String, Int>? = null
+    private val quitting = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var launchedFromStudio = false
 
     /** Auto touch/gamepad input controller for the in-game side drawer across BT3, BT4, and BT2. */
     val overlayController = LauncherController()
@@ -322,6 +324,7 @@ open class GameActivity : SDLActivity() {
             if (testReq.isFile) {
                 val kv = com.dfdx047.dragonrage.data.AddonManager.readKeyValues(testReq)
                 if (kv["active"] == "1") {
+                    launchedFromStudio = true
                     android.system.Os.setenv("BT3_STUDIO_ACTIVE", "1", true)
                     kv["char_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_CHAR", it, true) }
                     kv["stage_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_STAGE", it, true) }
@@ -526,10 +529,19 @@ open class GameActivity : SDLActivity() {
     }
 
 
+    override fun pauseNativeThread() {
+        // When exiting to launcher/Studio, skip SDL's blocking nativePause() (Android_PauseSem) so
+        // the Android UI main thread can never deadlock against a paused/busy SDL/Vulkan/audio thread.
+        if (quitting.get()) return
+        super.pauseNativeThread()
+    }
+
     override fun onPause() {
         perfOverlay.hide()
         stopDrawerAxisRepeat()
-        runCatching { nativeSetOnlineBackground(true) }
+        if (!quitting.get()) {
+            runCatching { nativeSetOnlineBackground(true) }
+        }
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
         runCatching { (getSystemService(INPUT_SERVICE) as InputManager).unregisterInputDeviceListener(devices) }
         handler.removeCallbacks(watchMenu)
@@ -879,15 +891,32 @@ open class GameActivity : SDLActivity() {
      */
     @Suppress("unused")
     fun quitToApp() {
+        if (!quitting.compareAndSet(false, true)) return
+        val fromStudio = launchedFromStudio
+        val gameId = padGame.id
         runOnUiThread {
-            TouchBridge.setPad(0, 128, 128, 128, 128)
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            )
+            runCatching { perfOverlay.hide() }
+            runCatching { stopDrawerAxisRepeat() }
+            runCatching { handler.removeCallbacks(watchMenu) }
+            runCatching { menu?.close(resume = false) }
+            runCatching { MenuBridge.open(false) }
+            runCatching { TouchBridge.setPad(0, 128, 128, 128, 128) }
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_RETURN_TO_STUDIO, fromStudio)
+                        .putExtra(MainActivity.EXTRA_STUDIO_GAME, gameId)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            }
+            runCatching { finish() }
         }
-        // a moment for the launcher to be started, then this process goes (the engine's saves are closed as they are written)
-        Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 450)
+        // Dedicated background watchdog thread (never on Looper.getMainLooper()) so even if Android/SDL/AudioTrack
+        // stalls during activity teardown, the isolated engine process always terminates cleanly in <300 ms.
+        Thread({
+            runCatching { Thread.sleep(260L) }
+            Process.killProcess(Process.myPid())
+        }, "dr-quit-watchdog").apply { isDaemon = true }.start()
     }
 
     /** The list of where the game's data tables come from (made with the engine, android.py) next to the game's files. */
