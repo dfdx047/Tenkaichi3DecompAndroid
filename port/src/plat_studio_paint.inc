@@ -8,33 +8,62 @@
  */
 #include <math.h>
 
+#define ST_PAINT_ACTIVE 0x01000000u
+
 static uint32_t st_rgb_to_bgr(uint32_t rgb) {
+    rgb &= 0x00FFFFFFu;
     return ((rgb & 0xFFu) << 16) | (rgb & 0xFF00u) | ((rgb >> 16) & 0xFFu);
 }
 
 static int st_zone_is_skin(const WarriorZone *zn) {
-    float h = 0.0f, s = 0.0f, v = 0.0f;
+    float h = 0.0f, s = 0.0f, v = 0.0f, hDeg;
     if (zn->n <= 0) return 0;
     warrior_hsv(zn->r / zn->n, zn->g / zn->n, zn->b / zn->n, &h, &s, &v);
-    return (h >= 8.0f && h <= 46.0f && s >= 0.14f && s <= 0.64f && v >= 0.40f);
+    hDeg = h * 360.0f;
+    return (hDeg >= 8.0f && hDeg <= 46.0f && s >= 0.14f && s <= 0.64f && v >= 0.40f);
 }
 
 /* Recolors CLUTs + cel-shading ramps inside part[11] using native wc_analyse/warrior_paint.
-   hairRgb / outfitRgb / accentRgb are 0x00RRGGBB (0 = leave original). */
+   hairRgb / outfitRgb / accentRgb: 0 = leave original; non-zero (with optional ST_PAINT_ACTIVE bit 24 so
+   pure black #000000 = 0x01000000 works!) paints the corresponding zone group. */
 static void warrior_studio_paint(uint8_t *tex, uint32_t size, const uint8_t *mdl, uint32_t mdlSize,
                                  uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb) {
     static WcInfo in;
     int z, p, k, r, painted = 0;
+    int domZone = -1, domWeight = -1;
+    float domHue = 0.0f;
 
     if ((hairRgb == 0 && outfitRgb == 0 && accentRgb == 0) || tex == NULL || size < 0x40) {
         return;
     }
     wc_analyse(tex, size, mdl, mdlSize, &in);
+
+    /* Pass 1: find the dominant chromatic outfit zone (largest non-skin/non-hair/non-outline zone)
+       so outfitRgb paints the main Gi/armor family and accentRgb paints secondary chromatic details
+       (sash, boots, undershirt, wristbands) + eligible neutral zones! */
+    for (z = 0; z < in.zones; z++) {
+        const WarriorZone *zn = &in.zn[z];
+        if (zn->n <= 0) continue;
+        if (zn->cls == 2 || zn->apart || (zn->flags & WC_HAIR)) continue;
+        if (zn->face || zn->cls == 1 || (zn->flags & (WC_SKIN | WC_FACE | WC_EYES))) continue;
+        if (zn->grey != 0) continue;
+        if (st_zone_is_skin(zn)) continue;
+        if (zn->n > domWeight) {
+            float hs = 0.0f, sv = 0.0f, vv = 0.0f;
+            warrior_hsv(zn->r / zn->n, zn->g / zn->n, zn->b / zn->n, &hs, &sv, &vv);
+            domWeight = zn->n;
+            domZone = z;
+            domHue = hs;
+        }
+    }
+
+    /* Pass 2: paint hair, dominant outfit family, and secondary/neutral accent zones */
     for (z = 0; z < in.zones; z++) {
         const WarriorZone *zn = &in.zn[z];
         uint32_t targetRgb = 0;
         uint32_t bgr;
 
+        if (zn->n <= 0) continue;
         if (zn->cls == 2 || zn->apart || (zn->flags & WC_HAIR)) {
             targetRgb = hairRgb;
         } else if (zn->face || zn->cls == 1 || (zn->flags & (WC_SKIN | WC_FACE | WC_EYES))) {
@@ -42,9 +71,19 @@ static void warrior_studio_paint(uint8_t *tex, uint32_t size, const uint8_t *mdl
         } else if (zn->grey == 2) {
             continue; /* preserve black ink outlines */
         } else if (st_zone_is_skin(zn)) {
-            continue; /* extra fallback skin guard */
+            continue; /* extra fallback skin guard (with h * 360.0f degrees) */
         } else if (zn->grey == 0) {
-            targetRgb = outfitRgb;
+            if (domZone >= 0 && z != domZone && accentRgb != 0) {
+                float zh = 0.0f, zs = 0.0f, zv = 0.0f;
+                warrior_hsv(zn->r / zn->n, zn->g / zn->n, zn->b / zn->n, &zh, &zs, &zv);
+                if (warrior_hue_gap(zh, domHue) > 26.0f) {
+                    targetRgb = accentRgb;
+                } else {
+                    targetRgb = outfitRgb;
+                }
+            } else {
+                targetRgb = outfitRgb;
+            }
         } else if (zn->grey == 1) {
             targetRgb = accentRgb != 0 ? accentRgb : outfitRgb;
         }
@@ -88,8 +127,11 @@ static void warrior_studio_paint(uint8_t *tex, uint32_t size, const uint8_t *mdl
         painted++;
     }
     wp_shade_regen(tex, size);
-    fprintf(stderr, "bt3: studio_paint: painted %d/%d zones (hair=#%06x outfit=#%06x accent=#%06x)\n",
-            painted, in.zones, hairRgb, outfitRgb, accentRgb);
+    fprintf(stderr, "bt3: studio_paint: painted %d/%d zones (hair=#%06x[%d] outfit=#%06x[%d] accent=#%06x[%d])\n",
+            painted, in.zones,
+            hairRgb & 0xFFFFFFu, hairRgb != 0,
+            outfitRgb & 0xFFFFFFu, outfitRgb != 0,
+            accentRgb & 0xFFFFFFu, accentRgb != 0);
     fflush(stderr);
 }
 
@@ -123,7 +165,7 @@ static FILE *btbr_disc_open_pzs3us1(const char *rootDir, int index0) {
     if (id >= MODEL_FILE && id < MODEL_FILE + 253 * 10) {
         int c = (id - MODEL_FILE) / 10;
         int slot = (id - MODEL_FILE) % 10;
-        int cbase = (c < 165) ? (c * 40 + (c >= 81 ? 10 : 0)) : ((c - 165) * 45);
+        int cbase = (c < 165) ? (c * 40 + (c >= 80 ? 10 : 0)) : ((c - 165) * 45);
         int stride = (c == 79) ? 10 : 8;
         ptid = (c < 165) ? 3 : 4;
         if (slot < 4) flid = cbase + slot;

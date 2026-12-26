@@ -60,7 +60,11 @@ void Battle_ResetWork(void) {
     BattleResult_Clear();
     BtlEvent_Reset();
 #ifdef PORT
-    Bgm_Play(PORT_BGM_FILE(Battle_GetBgm()));
+    {
+        extern s32 Battle_GetStage(void);
+        extern s32 PortStages_StudioBgmFile(s32 stageId, s32 defaultFileId);
+        Bgm_Play(PortStages_StudioBgmFile(Battle_GetStage(), PORT_BGM_FILE(Battle_GetBgm())));
+    }
     { extern void Port_BattleMusicBegin(s32,u32); extern int gPortBattleMusicRandom;
       Port_BattleMusicBegin(gPortBattleMusicRandom,gSaveData->bgmBits); }
 #else

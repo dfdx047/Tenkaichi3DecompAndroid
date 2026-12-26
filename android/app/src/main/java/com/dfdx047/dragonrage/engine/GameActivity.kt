@@ -55,6 +55,7 @@ import org.libsdl.app.SDLControllerManager
  */
 open class GameActivity : SDLActivity() {
     private external fun nativeSetOnlineBackground(paused: Boolean)
+    private external fun nativePrepareQuit()
     private var wifiLock: WifiManager.WifiLock? = null
     protected lateinit var paths: GamePaths
     private lateinit var store: TouchStore
@@ -70,6 +71,8 @@ open class GameActivity : SDLActivity() {
     @Volatile private var cachedHotkeys: Map<String, Int>? = null
     private val quitting = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile private var launchedFromStudio = false
+    @Volatile private var launchedStudioTab = "CHARACTER"
+    @Volatile private var launchedStudioSlug = ""
 
     /** Auto touch/gamepad input controller for the in-game side drawer across BT3, BT4, and BT2. */
     val overlayController = LauncherController()
@@ -139,6 +142,7 @@ open class GameActivity : SDLActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        activeInstance = java.lang.ref.WeakReference(this)
         paths = gamePaths().also { it.ensure() }
         prepareEngine()
         requestedOrientation = orientationFlag()
@@ -325,12 +329,15 @@ open class GameActivity : SDLActivity() {
                 val kv = com.dfdx047.dragonrage.data.AddonManager.readKeyValues(testReq)
                 if (kv["active"] == "1") {
                     launchedFromStudio = true
+                    launchedStudioTab = kv["tab"]?.takeIf { it.isNotBlank() } ?: if (!kv["stage_id"].isNullOrBlank()) "STAGE" else "CHARACTER"
+                    launchedStudioSlug = kv["slug"]?.takeIf { it.isNotBlank() }
+                        ?: if (launchedStudioTab == "STAGE") kv["stage_id"].orEmpty() else kv["char_id"].orEmpty()
                     android.system.Os.setenv("BT3_STUDIO_ACTIVE", "1", true)
                     kv["char_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_CHAR", it, true) }
                     kv["stage_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_STAGE", it, true) }
                     kv["dummy_mode"]?.let { android.system.Os.setenv("BT3_STUDIO_DUMMY", it, true) }
                     kv["infinite_ki"]?.let { android.system.Os.setenv("BT3_STUDIO_INF_KI", it, true) }
-                    android.util.Log.i("bt3", "studio test launch: char=${kv["char_id"]} stage=${kv["stage_id"]} dummy=${kv["dummy_mode"]} infKi=${kv["infinite_ki"]}")
+                    android.util.Log.i("bt3", "studio test launch: tab=$launchedStudioTab slug=$launchedStudioSlug char=${kv["char_id"]} stage=${kv["stage_id"]} dummy=${kv["dummy_mode"]} infKi=${kv["infinite_ki"]}")
                 }
                 testReq.delete()
             }
@@ -550,6 +557,7 @@ open class GameActivity : SDLActivity() {
     }
 
     override fun onDestroy() {
+        if (activeInstance?.get() === this) activeInstance = null
         runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
         super.onDestroy()
     }
@@ -884,6 +892,12 @@ open class GameActivity : SDLActivity() {
         "0\n"
     }
 
+    /** JNI entry point invoked by native Port_StudioExit() to return cleanly to Creation Studio. */
+    @Suppress("unused")
+    fun requestQuitFromNative() {
+        quitToApp()
+    }
+
     /**
      * "Quit to launcher" of the in-game window (port/src/gs/ui.cpp, through JNI on the engine's thread): the launcher
      * comes forward and the game's own process ends. A game cannot be started again in the same process (the engine
@@ -894,18 +908,30 @@ open class GameActivity : SDLActivity() {
         if (!quitting.compareAndSet(false, true)) return
         val fromStudio = launchedFromStudio
         val gameId = padGame.id
+        val studioTab = launchedStudioTab
+        val studioSlug = launchedStudioSlug
+        // Immediately pause native engine + audio thread before tearing down the surface
+        runCatching { nativePrepareQuit() }
+        runCatching { TouchBridge.setPad(0, 128, 128, 128, 128) }
+        // Close MenuBridge off the UI thread so it can never stall teardown
+        Thread({
+            runCatching { MenuBridge.open(false) }
+        }, "dr-menu-close").apply { isDaemon = true }.start()
         runOnUiThread {
             runCatching { perfOverlay.hide() }
             runCatching { stopDrawerAxisRepeat() }
             runCatching { handler.removeCallbacks(watchMenu) }
             runCatching { menu?.close(resume = false) }
-            runCatching { MenuBridge.open(false) }
-            runCatching { TouchBridge.setPad(0, 128, 128, 128, 128) }
+            // Hide/detach video SurfaceView BEFORE resuming MainActivity so SurfaceFlinger/GPU driver
+            // finishes releasing the Vulkan/GLES swapchain before InteractiveStudioGLView starts EGL.
+            runCatching { mSurface?.visibility = android.view.View.GONE }
             runCatching {
                 startActivity(
                     Intent(this, MainActivity::class.java)
                         .putExtra(MainActivity.EXTRA_RETURN_TO_STUDIO, fromStudio)
                         .putExtra(MainActivity.EXTRA_STUDIO_GAME, gameId)
+                        .putExtra(MainActivity.EXTRA_STUDIO_TAB, studioTab)
+                        .putExtra(MainActivity.EXTRA_STUDIO_SLUG, studioSlug)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
             }
@@ -915,6 +941,7 @@ open class GameActivity : SDLActivity() {
         // stalls during activity teardown, the isolated engine process always terminates cleanly in <300 ms.
         Thread({
             runCatching { Thread.sleep(260L) }
+            runCatching { android.system.Os.kill(Process.myPid(), android.system.OsConstants.SIGKILL) }
             Process.killProcess(Process.myPid())
         }, "dr-quit-watchdog").apply { isDaemon = true }.start()
     }
@@ -1259,5 +1286,12 @@ open class GameActivity : SDLActivity() {
 
     companion object {
         private const val REQ_PICK_PICTURE = 0x5A57
+        @Volatile private var activeInstance: java.lang.ref.WeakReference<GameActivity>? = null
+
+        @JvmStatic
+        @Suppress("unused")
+        fun requestQuitActiveFromNative() {
+            activeInstance?.get()?.quitToApp()
+        }
     }
 }

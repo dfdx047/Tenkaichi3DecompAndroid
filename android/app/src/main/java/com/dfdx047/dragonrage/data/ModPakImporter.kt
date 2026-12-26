@@ -66,26 +66,43 @@ object ModPakImporter {
     private const val BT3_MODEL_FILE_1BASED = 0x590
     private const val BT3_FIGHTER_COUNT = 161
 
-    private val BT3_COMMON_NAMES = mapOf(
-        0 to "Goku (Early)", 1 to "Goku (Mid)", 2 to "Goku (Mid) SSJ",
-        3 to "Goku (End)", 4 to "Goku (End) SSJ", 5 to "Goku (End) SSJ2", 6 to "Goku (End) SSJ3",
-        7 to "Goku (GT)", 8 to "Goku (GT) SSJ", 9 to "Goku (GT) SSJ3", 10 to "Goku (GT) SSJ4",
-        11 to "Kid Gohan", 12 to "Teen Gohan", 13 to "Teen Gohan SSJ", 14 to "Teen Gohan SSJ2",
-        15 to "Gohan", 16 to "Gohan SSJ", 17 to "Gohan SSJ2", 18 to "Ultimate Gohan",
-        21 to "Piccolo (Early)", 22 to "Piccolo (End)",
-        29 to "Vegeta (Scouter)", 31 to "Vegeta", 32 to "Vegeta SSJ", 33 to "Super Vegeta",
-        34 to "Vegeta (2nd Form)", 35 to "Vegeta (2nd Form) SSJ", 36 to "Vegeta (2nd Form) SSJ2",
-        37 to "Majin Vegeta", 38 to "Vegeta (GT) SSJ4",
-        39 to "Trunks (Sword)", 40 to "Trunks (Sword) SSJ", 41 to "Trunks (Fighting)", 42 to "Trunks (Fighting) SSJ",
-        47 to "Future Gohan", 48 to "Future Gohan SSJ",
-        54 to "Vegito", 55 to "Super Vegito", 56 to "Super Gogeta", 57 to "Gogeta SSJ4",
-        58 to "Gotenks", 59 to "Gotenks SSJ", 60 to "Gotenks SSJ3",
-        74 to "Frieza (1st Form)", 77 to "Frieza (Final Form)", 78 to "Frieza (100% Full Power)",
-        82 to "Android 17", 83 to "Android 18", 87 to "Perfect Cell", 88 to "Super Perfect Cell",
-        91 to "Majin Buu", 93 to "Super Buu", 96 to "Kid Buu",
-        106 to "Broly", 107 to "Broly SSJ", 108 to "Broly LSSJ",
-        109 to "Bardock", 112 to "Cooler (Final Form)", 119 to "Super Janemba", 121 to "Tapion",
-        125 to "Baby Vegeta", 128 to "Super 17", 130 to "Omega Shenron",
+    // Exact 161 BT3 fighter names aligned 1:1 with port/src/plat_mods_names.inc (indices 0..160)
+    private val BT3_COMMON_NAMES: List<String> = listOf(
+        "Goku (Early)", "Goku (Med)", "Goku (Med) Super Saiyan",
+        "Goku (End)", "Goku (End) Super Saiyan", "Goku (End) Super Saiyan 2", "Goku (End) Super Saiyan 3",
+        "Goku (GT)", "Goku (GT) Super Saiyan", "Goku (GT) Super Saiyan 3", "Goku (GT) Super Saiyan 4",
+        "Kid Goku", "Great Ape", "Kid Gohan", "Teen Gohan", "Teen Gohan Super Saiyan", "Teen Gohan Super Saiyan 2",
+        "Gohan", "Gohan Super Saiyan", "Gohan Super Saiyan 2", "Great Saiyaman", "Ultimate Gohan",
+        "Piccolo (Early)", "Piccolo (End)", "Nail", "Krillin", "Yamcha", "Tien", "Chiaotzu",
+        "Vegeta (Scouter)", "Vegeta (Scouter) Great Ape", "Vegeta", "Vegeta Super Saiyan", "Super Vegeta",
+        "Vegeta (2nd Form)", "Vegeta (2nd Form) Super Saiyan", "Vegeta (2nd Form) Super Saiyan 2",
+        "Majin Vegeta", "Vegeta (2nd Form) Super Saiyan 4",
+        "Trunks (Sword)", "Trunks (Sword) Super Saiyan", "Trunks", "Trunks Super Saiyan", "Super Trunks",
+        "Kid Trunks", "Kid Trunks Super Saiyan", "Goten", "Goten Super Saiyan",
+        "Gotenks", "Gotenks Super Saiyan", "Gotenks Super Saiyan 3",
+        "Vegito", "Super Vegito", "Super Gogeta", "Gogeta Super Saiyan 4",
+        "Mr Satan", "Videl", "Great Saiyaman 2", "Supreme Kai", "Kibito Kai",
+        "Yajirobe", "Paikuhan", "Tapion", "Pan", "Uub", "Majuub",
+        "Master Roshi", "Master Roshi Full Power", "Grandpa Gohan", "Namu", "Hatchan",
+        "King Vegeta", "King Vegeta Great Ape", "Bardock", "Bardock Great Ape",
+        "Celipa", "Celipa Great Ape", "Raditz", "Raditz Great Ape", "Saibamen",
+        "Nappa", "Nappa Great Ape", "Zarbon", "Zarbon Transformed", "Dodoria", "Cui",
+        "Ginyu", "Recoome", "Burter", "Jeice", "Guldo",
+        "Frieza 1st Form", "Frieza 2nd Form", "Frieza 3rd Form", "Frieza Final Form", "Frieza 100% Power",
+        "Mecha Frieza", "King Cold", "Appule", "Frieza Soldier",
+        "Android 16", "Android 17", "Android 18", "Android 19", "Android 2",
+        "Cell 1st Form", "Cell 2nd Form", "Perfect Cell", "Super Perfect Cell", "Cell Jr",
+        "Babidi", "Dabura", "Majin Buu", "Evil Buu", "Super Buu",
+        "Super Buu Gotenks Absorbed", "Super Buu Gohan Absorbed", "Kid Buu",
+        "Garlic Jr", "Super Garlic Jr", "Wheelo", "Turles", "Turles Great Ape",
+        "Slug", "Slug Giant", "Sauza", "Cooler", "Cooler Final Form", "Metal Cooler",
+        "Android 13", "Android 13 Fusion", "Broly", "Broly Super Saiyan", "Broly Legendary Super Saiyan",
+        "Zangya", "Bojack", "Bojack 100% Power", "Janemba", "Super Janemba", "Hildegarn",
+        "Baby Vegeta", "Super Baby 1", "Super Baby 2", "Super Baby Great Ape",
+        "Super 17", "Nuova Shenron", "Shin Shenron", "Omega Shenron",
+        "Taopaipai", "Cyborg Tao", "General Blue", "Akuman", "Pilaf Machine", "Pilaf Machine Fusion",
+        "Tambourine", "Demon King Piccolo", "Arale", "Chichi", "Spopovich",
+        "Future Gohan", "Future Gohan Super Saiyan",
     )
 
     fun previewCacheDir(context: Context): File =
@@ -710,7 +727,7 @@ object ModPakImporter {
             val chara = (id1 - BT3_MODEL_FILE_1BASED) / 10
             val slot = (id1 - BT3_MODEL_FILE_1BASED) % 10
             if (slot in 0..7) {
-                val fighterName = BT3_COMMON_NAMES[chara] ?: "Fighter #$chara"
+                val fighterName = BT3_COMMON_NAMES.getOrNull(chara) ?: "Fighter #$chara"
                 val cos = (slot % 4) + 1
                 val dmgTag = if (slot >= 4) " Damaged" else ""
                 val suggested = StudioCatalog.fighters.firstOrNull { it.bt3Id == chara }?.canonicalId ?: "goku_end"

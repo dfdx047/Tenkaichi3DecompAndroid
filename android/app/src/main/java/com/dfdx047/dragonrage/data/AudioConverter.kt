@@ -381,4 +381,108 @@ object AudioConverter {
         System.arraycopy(tag, 0, h, HEADER_SIZE - 6, tag.size)
         return h
     }
+
+    /**
+     * Decodes any Android-supported audio (.ogg, .mp3, .m4a, .opus, .flac, .wav) via MediaExtractor + MediaCodec
+     * and writes a clean 16-bit PCM RIFF WAV file for Creation Studio custom voices (compatible with BT3, BT4 & BTBR).
+     */
+    fun convertUriToWav(context: Context, uri: Uri, outFile: File) {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(context, uri, null)
+            var trackIdx = -1
+            var format: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                if (f.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")) {
+                    trackIdx = i
+                    format = f
+                    break
+                }
+            }
+            if (trackIdx < 0 || format == null) throw IllegalArgumentException("No audio track found.")
+            extractor.selectTrack(trackIdx)
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+            codec = MediaCodec.createDecoderByType(mime).apply {
+                configure(format, null, null, 0)
+                start()
+            }
+            outFile.parentFile?.mkdirs()
+            var dataBytes = 0L
+            BufferedOutputStream(FileOutputStream(outFile), 32 * 1024).use { bos ->
+                bos.write(ByteArray(44)) // placeholder WAV header
+                val info = MediaCodec.BufferInfo()
+                var inputDone = false
+                var outputDone = false
+                val maxBytes = 12L * 1024L * 1024L // cap at ~12 MB (~1 min stereo) for voice cues
+                while (!outputDone && dataBytes < maxBytes) {
+                    if (!inputDone) {
+                        val inIdx = codec.dequeueInputBuffer(10_000)
+                        if (inIdx >= 0) {
+                            val inBuf = codec.getInputBuffer(inIdx)!!
+                            val n = extractor.readSampleData(inBuf, 0)
+                            if (n < 0) {
+                                codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                codec.queueInputBuffer(inIdx, 0, n, extractor.sampleTime, 0)
+                                extractor.advance()
+                            }
+                        }
+                    }
+                    val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                    when {
+                        outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            val of = codec.outputFormat
+                            if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
+                        }
+                        outIdx >= 0 -> {
+                            if (info.size > 0) {
+                                val outBuf = codec.getOutputBuffer(outIdx)!!
+                                outBuf.position(info.offset)
+                                outBuf.limit(info.offset + info.size)
+                                val chunk = ByteArray(info.size)
+                                outBuf.get(chunk)
+                                bos.write(chunk)
+                                dataBytes += chunk.size
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                        }
+                    }
+                }
+                bos.flush()
+            }
+            // Write final 44-byte RIFF PCM WAV header
+            RandomAccessFile(outFile, "rw").use { raf ->
+                val hdr = ByteArray(44)
+                val bb = java.nio.ByteBuffer.wrap(hdr).order(ByteOrder.LITTLE_ENDIAN)
+                val byteRate = sampleRate * channels * 2
+                val blockAlign = channels * 2
+                bb.put("RIFF".toByteArray(Charsets.US_ASCII))
+                bb.putInt((36L + dataBytes).toInt())
+                bb.put("WAVE".toByteArray(Charsets.US_ASCII))
+                bb.put("fmt ".toByteArray(Charsets.US_ASCII))
+                bb.putInt(16)
+                bb.putShort(1) // PCM
+                bb.putShort(channels.toShort())
+                bb.putInt(sampleRate)
+                bb.putInt(byteRate)
+                bb.putShort(blockAlign.toShort())
+                bb.putShort(16)
+                bb.put("data".toByteArray(Charsets.US_ASCII))
+                bb.putInt(dataBytes.toInt())
+                raf.seek(0)
+                raf.write(hdr)
+            }
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+        }
+    }
 }

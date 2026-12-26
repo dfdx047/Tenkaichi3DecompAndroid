@@ -200,7 +200,7 @@ private fun GameOverlayScreen(
         if (gpu.isNotEmpty()) append(" · ").append(gpu)
     }
 
-    val showNetBanner = !bt4 && (v.get("lobby_match", 0) != 0 || v.get("spectating", 0) != 0)
+    val showNetBanner = v.get("lobby_match", 0) != 0 || v.get("spectating", 0) != 0
 
     OverlaySideDrawer(
         game = game,

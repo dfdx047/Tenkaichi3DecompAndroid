@@ -145,6 +145,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_RETURN_TO_STUDIO = "dr_return_to_studio"
         const val EXTRA_STUDIO_GAME = "dr_studio_game"
+        const val EXTRA_STUDIO_TAB = "dr_studio_tab"
+        const val EXTRA_STUDIO_SLUG = "dr_studio_slug"
     }
 
     private val bt2: Bt2ViewModel by viewModels() // (Budokai Tenkaichi 2's own: its folder, settings and pages)
@@ -153,6 +155,8 @@ class MainActivity : ComponentActivity() {
     private val launcherController = LauncherController()
     private val returnToStudioTick = mutableIntStateOf(0)
     private val returnToStudioGame = mutableStateOf<String?>(null)
+    private val returnToStudioTab = mutableStateOf<String?>(null)
+    private val returnToStudioSlug = mutableStateOf<String?>(null)
 
     @Volatile private var onWelcomeScreen = true
     @Volatile private var onStudioHub = false
@@ -179,6 +183,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_RETURN_TO_STUDIO, false) == true) {
             val g = intent.getStringExtra(EXTRA_STUDIO_GAME)
             if (!g.isNullOrBlank()) returnToStudioGame.value = g
+            returnToStudioTab.value = intent.getStringExtra(EXTRA_STUDIO_TAB)
+            returnToStudioSlug.value = intent.getStringExtra(EXTRA_STUDIO_SLUG)
             returnToStudioTick.intValue++
             intent.removeExtra(EXTRA_RETURN_TO_STUDIO)
         }
@@ -345,6 +351,9 @@ class MainActivity : ComponentActivity() {
                                             hubScope.launch { hubPager.animateScrollToPage(0) }
                                         },
                                         suppressTargetPicker = showStudioGuide,
+                                        returnFromGameTick = returnToStudioTick.intValue,
+                                        returnStudioTab = returnToStudioTab.value,
+                                        returnStudioSlug = returnToStudioSlug.value,
                                     )
                                 }
                             }

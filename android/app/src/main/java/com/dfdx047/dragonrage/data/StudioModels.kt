@@ -18,7 +18,14 @@ data class StudioFighterBase(
     val isGiant: Boolean = false,
     val bt4Only: Boolean = false,
     val btbrOnly: Boolean = false,
-)
+) {
+    /** Resolves the native fighter ID for the target game (translates moved BT3 slots to native BT4 IDs). */
+    fun idFor(game: Game): Int = when {
+        game != Game.BT4 -> bt3Id
+        bt4Only -> bt3Id // Already a native BT4 disc slot (e.g. Beerus=71, Goku Black=99, Jiren=151)
+        else -> StudioCatalog.bt3ToBt4Id(bt3Id)
+    }
+}
 
 data class StudioPowerOption(
     val canonicalId: String,
@@ -31,7 +38,12 @@ data class StudioPowerOption(
     val defaultDamage: Int,
     val requiresGiant: Boolean = false,
     val bt4Only: Boolean = false,
-)
+) {
+    fun sourceFighterIdFor(game: Game): Int = when {
+        game != Game.BT4 || bt4Only -> sourceFighterId
+        else -> StudioCatalog.bt3ToBt4Id(sourceFighterId)
+    }
+}
 
 enum class PowerSlotType { BLAST1, BLAST2, ULTIMATE }
 
@@ -841,8 +853,21 @@ object StudioCatalog {
         StudioZItemPreset(95, "King Kai Training"),
     )
 
+    /** Exact BT3 -> BT4 fighter ID translation table matching bt4/port/src/plat_mods.c bt3_to_bt4(). */
+    fun bt3ToBt4Id(id: Int): Int = when (id) {
+        34 -> 31; 35 -> 32; 57 -> 165; 59 -> 191; 64 -> 196; 68 -> 177; 69 -> 179
+        70 -> 178; 71 -> 167; 72 -> 168; 74 -> 173; 76 -> 172; 78 -> 169; 79 -> 184
+        81 -> 170; 85 -> 79; 98 -> 222; 99 -> 223; 104 -> 185; 108 -> 107; 110 -> 193
+        113 -> 192; 118 -> 182; 119 -> 183; 122 -> 171; 125 -> 186; 131 -> 188; 132 -> 189
+        133 -> 190; 134 -> 187; 135 -> 166; 139 -> 195; 146 -> 197; 149 -> 181; 150 -> 175
+        151 -> 174; 154 -> 180; 157 -> 176; 158 -> 194
+        else -> id
+    }
+
     fun fighterById(id: String): StudioFighterBase = fighters.firstOrNull { it.canonicalId == id } ?: fighters.first()
-    fun fighterByBt3Id(bt3Id: Int): StudioFighterBase? = fighters.firstOrNull { it.bt3Id == bt3Id }
+    fun fighterByBt3Id(bt3Id: Int): StudioFighterBase? = fighters.firstOrNull { !it.bt4Only && it.bt3Id == bt3Id }
+    fun fighterByGameId(id: Int, game: Game): StudioFighterBase? =
+        fightersFor(game).firstOrNull { it.idFor(game) == id } ?: fighterByBt3Id(id)
     fun powerById(id: String): StudioPowerOption = powers.firstOrNull { it.canonicalId == id } ?: powers.first()
     fun stageBaseById(id: String): StudioStageBase = stageBases.firstOrNull { it.canonicalId == id } ?: stageBases.first()
 

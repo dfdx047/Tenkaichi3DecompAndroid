@@ -14,6 +14,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,18 +36,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dfdx047.dragonrage.ui.theme.Dbz
+import kotlinx.coroutines.delay
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -69,6 +77,9 @@ object StudioPreviewNative {
     @JvmStatic external fun nativeOnSurfaceCreated()
     @JvmStatic external fun nativeOnSurfaceChanged(width: Int, height: Int)
     @JvmStatic external fun nativeOnDrawFrame()
+    @JvmStatic external fun nativeRelease()
+    @JvmStatic external fun nativeSetTransparentCapture(enabled: Boolean)
+    @JvmStatic external fun nativeSetExtraLayers(slots4: IntArray, fighters4: IntArray, costumes4: IntArray)
 
     @JvmStatic external fun nativeSetCharacterEx(
         gameDataDir: String,
@@ -141,6 +152,7 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
     )
 
     @Volatile var pendingSnapshot: ((Bitmap?) -> Unit)? = null
+    @Volatile var snapTransparent: Boolean = true
     @Volatile var snapOffsetX: Float = 0f
     @Volatile var snapOffsetY: Float = 0f
     private var glW = 0
@@ -163,12 +175,16 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                 }
 
                 override fun onDrawFrame(gl: GL10?) {
-                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnDrawFrame()
                     val cb = pendingSnapshot
+                    val captureAlpha = snapTransparent
                     if (cb != null && glW > 64 && glH > 64) {
                         pendingSnapshot = null
+                        if (StudioPreviewNative.loaded) {
+                            if (captureAlpha) StudioPreviewNative.nativeSetTransparentCapture(true)
+                            StudioPreviewNative.nativeOnDrawFrame()
+                        }
                         val bmp = runCatching {
-                            // Crop cleanly around the 3D character's upper body/face at the exact viewport offset!
+                            // Crop cleanly around the 3D subject at the exact viewport offset!
                             val side = (minOf(glW, glH) * 0.62f).toInt().coerceAtLeast(128).coerceAtMost(minOf(glW, glH))
                             val centerX = (glW * (0.5f + snapOffsetX * 0.5f)).toInt()
                             val centerY = (glH * (0.54f + snapOffsetY * 0.5f)).toInt()
@@ -178,7 +194,7 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                             GLES30.glReadPixels(rx, ry, side, side, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
                             val raw = IntArray(side * side)
                             buf.asIntBuffer().get(raw)
-                            // Flip vertically & convert ABGR -> ARGB
+                            // Flip vertically & convert ABGR -> ARGB, preserving true alpha for character portraits!
                             val pixels = IntArray(side * side)
                             for (y in 0 until side) {
                                 val srcRow = (side - 1 - y) * side
@@ -188,13 +204,20 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                                     val r = px and 0xFF
                                     val g = (px ushr 8) and 0xFF
                                     val b = (px ushr 16) and 0xFF
-                                    pixels[dstRow + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                    val a = if (captureAlpha) ((px ushr 24) and 0xFF) else 0xFF
+                                    pixels[dstRow + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
                                 }
                             }
                             val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
                             Bitmap.createScaledBitmap(full, 256, 256, true).also { if (it != full) full.recycle() }
                         }.getOrNull()
+                        if (StudioPreviewNative.loaded && captureAlpha) {
+                            StudioPreviewNative.nativeSetTransparentCapture(false)
+                            StudioPreviewNative.nativeOnDrawFrame()
+                        }
                         Handler(Looper.getMainLooper()).post { cb(bmp) }
+                    } else {
+                        if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnDrawFrame()
                     }
                 }
             },
@@ -286,11 +309,18 @@ private fun parseRgbInt(hex: String, defaultVal: Int = 0): Int {
     return runCatching { AndroidColor.parseColor(hex) and 0x00FFFFFF }.getOrDefault(defaultVal)
 }
 
+/** Encodes a paint color with an explicit active flag (bit 24) so pure black #000000 is distinguished from "original" (0). */
+private fun parsePaintColorInt(hex: String): Int {
+    if (hex.isBlank()) return 0
+    return runCatching { 0x01000000 or (AndroidColor.parseColor(hex) and 0x00FFFFFF) }.getOrDefault(0)
+}
+
 private fun skyPresetToIndex(preset: String): Int = when {
     preset.contains("Pôr", ignoreCase = true) || preset.contains("Entardecer", ignoreCase = true) -> 1
     preset.contains("Noite", ignoreCase = true) -> 2
     preset.contains("Cósmico", ignoreCase = true) || preset.contains("Espaço", ignoreCase = true) -> 3
     preset.contains("Tempestade", ignoreCase = true) || preset.contains("Tormenta", ignoreCase = true) -> 4
+    preset.contains("Namek", ignoreCase = true) || preset.contains("Esmeralda", ignoreCase = true) -> 5
     else -> 0
 }
 
@@ -326,6 +356,9 @@ fun FullScreenStudio3DShowroom(
     bodyCostume: Int = 0,
     damageLevel: Int = 0,
     partFighterIds12: IntArray = IntArray(12) { -1 },
+    extraSlots4: IntArray = IntArray(4) { -1 },
+    extraFighters4: IntArray = IntArray(4) { -1 },
+    extraCostumes4: IntArray = IntArray(4) { 0 },
     bodySizes7: IntArray = IntArray(7) { 100 },
     hairId: Int = -1,
     damaged: Boolean = false,
@@ -346,20 +379,102 @@ fun FullScreenStudio3DShowroom(
     arenaBoundsPct: Int,
     viewportOffsetX: Float,
     viewportOffsetY: Float,
+    returnFromGameTick: Int = 0,
     snapshotRequestTick: Int = 0,
     onSnapshotCaptured: ((Bitmap?) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val hostView = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val glViewRef = remember { arrayOfNulls<InteractiveStudioGLView>(1) }
+    var glViewMounted by remember { mutableStateOf<InteractiveStudioGLView?>(null) }
+    var glMountReady by remember(returnFromGameTick) { mutableStateOf(returnFromGameTick == 0) }
+    var windowFocused by remember { mutableStateOf(hostView.hasWindowFocus()) }
+    var isResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
+    DisposableEffect(hostView) {
+        windowFocused = hostView.hasWindowFocus()
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            windowFocused = hasFocus
+        }
+        hostView.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+        onDispose {
+            hostView.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+        }
+    }
+
+    // Deterministic grace gate when returning from GameActivity: wait for MainActivity window focus + 140 ms
+    // so SurfaceFlinger & GPU driver complete GameActivity's Vulkan/GLES swapchain teardown first!
+    LaunchedEffect(returnFromGameTick, windowFocused, isResumed) {
+        if (returnFromGameTick > 0 && !glMountReady) {
+            var waited = 0
+            while (!hostView.hasWindowFocus() && waited < 900) {
+                delay(20)
+                waited += 20
+            }
+            windowFocused = hostView.hasWindowFocus()
+            delay(140)
+            glMountReady = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isResumed = true
+                    windowFocused = hostView.hasWindowFocus()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    isResumed = false
+                    glViewRef[0]?.onPause()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glViewRef[0]?.let { gv ->
+                gv.queueEvent {
+                    if (StudioPreviewNative.loaded) StudioPreviewNative.nativeRelease()
+                }
+                gv.onPause()
+            }
+            glViewRef[0] = null
+            glViewMounted = null
+        }
+    }
+
+    // Keep GLSurfaceView pause/resume strictly synchronized with BOTH Activity lifecycle & window focus,
+    // guaranteeing GLThread never remains stranded in mPaused=true after Splash or GameActivity return.
+    LaunchedEffect(glViewMounted, isResumed, windowFocused) {
+        val gv = glViewMounted ?: return@LaunchedEffect
+        val liveFocused = windowFocused || hostView.hasWindowFocus()
+        if (isResumed && liveFocused) {
+            gv.onResume()
+            gv.requestRender()
+        } else if (!isResumed) {
+            gv.onPause()
+        }
+    }
+
     val partsKey = remember(partFighterIds12, hairId) {
         val merged = partFighterIds12.copyOf(12)
         if (merged[0] < 0 && hairId >= 0) merged[0] = hairId
         merged.joinToString(",")
     }
+    val extrasKey = remember(extraSlots4, extraFighters4, extraCostumes4) {
+        "${extraSlots4.joinToString(",")}|${extraFighters4.joinToString(",")}|${extraCostumes4.joinToString(",")}"
+    }
     val sizesKey = remember(bodySizes7) { bodySizes7.joinToString(",") }
 
     LaunchedEffect(snapshotRequestTick) {
         if (snapshotRequestTick > 0 && onSnapshotCaptured != null) {
+            glViewRef[0]?.snapTransparent = !isStageMode
             glViewRef[0]?.snapOffsetX = viewportOffsetX
             glViewRef[0]?.snapOffsetY = viewportOffsetY
             glViewRef[0]?.pendingSnapshot = onSnapshotCaptured
@@ -367,12 +482,12 @@ fun FullScreenStudio3DShowroom(
     }
 
     LaunchedEffect(
-        isStageMode, gameDataDir, gameId,
-        bodyId, bodyCostume, damageLevel, partsKey, sizesKey, damaged, customBodyPak,
+        glMountReady, isStageMode, gameDataDir, gameId,
+        bodyId, bodyCostume, damageLevel, partsKey, extrasKey, sizesKey, damaged, customBodyPak,
         hairColorHex, outfitColorHex, accentColorHex, auraColorHex, auraStyle, auraIntensityPct, bodyScalePct, poseIdx,
         stageDiscIndex, stageCustomPak, skyPreset, lightingHex, weatherPreset, arenaBoundsPct,
     ) {
-        if (!StudioPreviewNative.loaded) return@LaunchedEffect
+        if (!glMountReady || !StudioPreviewNative.loaded) return@LaunchedEffect
         if (isStageMode) {
             StudioPreviewNative.nativeSetStage(
                 gameDataDir = gameDataDir,
@@ -388,6 +503,11 @@ fun FullScreenStudio3DShowroom(
             val mergedParts = partFighterIds12.copyOf(12)
             if (mergedParts[0] < 0 && hairId >= 0) mergedParts[0] = hairId
             val effDamage = if (damageLevel > 0) damageLevel else if (damaged) 2 else 0
+            StudioPreviewNative.nativeSetExtraLayers(
+                slots4 = extraSlots4.copyOf(4),
+                fighters4 = extraFighters4.copyOf(4),
+                costumes4 = extraCostumes4.copyOf(4),
+            )
             StudioPreviewNative.nativeSetCharacterEx(
                 gameDataDir = gameDataDir,
                 gameId = gameId,
@@ -397,9 +517,9 @@ fun FullScreenStudio3DShowroom(
                 partIds12 = mergedParts,
                 sizes7 = bodySizes7,
                 customBodyPak = customBodyPak,
-                hairRgb = parseRgbInt(hairColorHex, 0),
-                outfitRgb = parseRgbInt(outfitColorHex, 0),
-                accentRgb = parseRgbInt(accentColorHex, 0),
+                hairRgb = parsePaintColorInt(hairColorHex),
+                outfitRgb = parsePaintColorInt(outfitColorHex),
+                accentRgb = parsePaintColorInt(accentColorHex),
                 auraRgb = parseRgbInt(auraColorHex, 0xFACC15),
                 auraStyleIdx = auraStyleToIndex(auraStyle),
                 auraIntensity = auraIntensityPct / 100f,
@@ -418,12 +538,46 @@ fun FullScreenStudio3DShowroom(
     }
 
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF0A0E18))) {
-        if (StudioPreviewNative.loaded) {
+        if (StudioPreviewNative.loaded && glMountReady) {
             AndroidView(
-                factory = { ctx -> InteractiveStudioGLView(ctx).also { glViewRef[0] = it } },
+                factory = { ctx ->
+                    InteractiveStudioGLView(ctx).also { gv ->
+                        glViewRef[0] = gv
+                        glViewMounted = gv
+                        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            gv.onPause()
+                        } else {
+                            gv.onResume()
+                            gv.requestRender()
+                        }
+                        // Force an immediate ViewRootImpl traversal so dynamically mounted SurfaceView
+                        // creates its SurfaceFlinger layer on the very next vsync without waiting for touch!
+                        val pokeSurface = Runnable {
+                            gv.requestLayout()
+                            gv.invalidate()
+                            hostView.requestLayout()
+                            hostView.invalidate()
+                        }
+                        gv.post(pokeSurface)
+                        gv.postDelayed(pokeSurface, 60)
+                    }
+                },
+                update = { gv ->
+                    if (isResumed && (windowFocused || hostView.hasWindowFocus())) {
+                        gv.onResume()
+                    }
+                },
+                onRelease = { gv ->
+                    gv.queueEvent {
+                        if (StudioPreviewNative.loaded) StudioPreviewNative.nativeRelease()
+                    }
+                    gv.onPause()
+                    if (glViewRef[0] === gv) glViewRef[0] = null
+                    if (glViewMounted === gv) glViewMounted = null
+                },
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
+        } else if (!StudioPreviewNative.loaded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     "Preview 3D indisponível nesta arquitetura",

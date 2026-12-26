@@ -104,7 +104,7 @@ class StudioStorage(private val context: Context, val game: Game) {
         "cam_blast2_1", "cam_blast2_2", "cam_ultimate_in", "cam_ultimate_loop",
         "lab_blast1_1", "lab_blast1_2", "lab_blast2_1", "lab_blast2_2", "lab_ultimate",
         "form1", "form2", "form3", "form4", "fusion1", "fusion2", "fusion3",
-        "studio_addon", "studio_hair_rgb", "studio_outfit_rgb", "studio_accent_rgb", "studio_body_pak",
+        "id_space", "studio_addon", "studio_hair_rgb", "studio_outfit_rgb", "studio_accent_rgb", "studio_body_pak",
     )
 
     private fun mergePreservedFromWarriorTxt(spec: StudioCharacterSpec, wt: File): StudioCharacterSpec {
@@ -153,8 +153,12 @@ class StudioStorage(private val context: Context, val game: Game) {
 
         fun resolveFighter(v: String): String {
             val raw = v.substringBefore(',').trim()
-            val num = raw.toIntOrNull()
-            if (num != null) return StudioCatalog.fighterByBt3Id(num)?.canonicalId ?: raw
+            val num = raw.removePrefix("bt4id_").toIntOrNull()
+            if (num != null) {
+                return StudioCatalog.fighterByGameId(num, game)?.canonicalId
+                    ?: StudioCatalog.fighterByBt3Id(num)?.canonicalId
+                    ?: raw
+            }
             return StudioCatalog.fighters.firstOrNull {
                 it.bt3Name.equals(raw, true) || it.displayName.equals(raw, true) || it.canonicalId.equals(raw, true)
             }?.canonicalId ?: raw
@@ -202,8 +206,17 @@ class StudioStorage(private val context: Context, val game: Game) {
                     }
                     k.startsWith("anim_") -> anims[k] = resolveFighter(v)
                     k.startsWith("extra") -> {
-                        val p = v.split(',').map { it.trim() }
-                        if (p.size >= 2) extraLayers += StudioExtraLayer(p[0], resolveFighter(p[1]))
+                        val colonIdx = v.indexOf(':')
+                        val (slotRaw, rest) = if (colonIdx > 0) {
+                            v.substring(0, colonIdx).trim() to v.substring(colonIdx + 1).trim()
+                        } else {
+                            v.substringBefore(',').trim() to v.substringAfter(',', "").trim()
+                        }
+                        if (slotRaw.isNotEmpty() && rest.isNotEmpty()) {
+                            val cosM = Regex("costume\\s+(\\d+)", RegexOption.IGNORE_CASE).find(rest)
+                            val cos = cosM?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 4) ?: 0
+                            extraLayers += StudioExtraLayer(slotRaw, resolveFighter(rest), cos)
+                        }
                     }
                     k.startsWith("form") -> {
                         val p = v.split(',').map { it.trim() }
@@ -331,29 +344,38 @@ class StudioStorage(private val context: Context, val game: Game) {
 
         fun fighterToken(id: String): String {
             val found = StudioCatalog.fighters.firstOrNull { it.canonicalId == id }
-            return found?.bt3Id?.toString() ?: id
+            if (found != null) return found.idFor(game).toString()
+            return id
         }
 
-        val bodyLine = if (spec.bodyCostume in 1..10) "body=${fighterToken(spec.bodyFighterId)}, costume ${spec.bodyCostume}" else "body=${body.bt3Id}"
+        val bodyNativeId = body.idFor(game)
+        val baseNativeId = base.idFor(game)
+        val stanceNativeId = stance.idFor(game)
+        val styleNativeId = style.idFor(game)
+        val finishersNativeId = finishers.idFor(game)
+        val voiceNativeId = voiceBase.idFor(game)
+
+        val bodyLine = if (spec.bodyCostume in 1..10) "body=$bodyNativeId, costume ${spec.bodyCostume}" else "body=$bodyNativeId"
         val titleClean = spec.title.trim().ifEmpty { "Studio Addon" }
 
         val lines = mutableListOf(
+            "id_space=${if (game == Game.BT4) "bt4" else "bt3"}",
             "name=${spec.name.trim().ifEmpty { slug }}",
             "title=$titleClean",
             bodyLine,
-            "moves=${base.bt3Id}",
-            "stance=${stance.bt3Id}",
-            "style=${style.bt3Id}",
-            "finishers=${finishers.bt3Id}",
-            "voice=${voiceBase.bt3Id}",
+            "moves=$baseNativeId",
+            "stance=$stanceNativeId",
+            "style=$styleNativeId",
+            "finishers=$finishersNativeId",
+            "voice=$voiceNativeId",
             "bodyscale=${spec.bodyScale.coerceIn(50, 250)}",
             "aura=${spec.auraColorHex.removePrefix("#")}",
             "damage=$dmgMode",
-            "blast1_1=${b1a.sourceFighterId}:${b1a.sourceSlotIndex + 1}",
-            "blast1_2=${b1b.sourceFighterId}:${b1b.sourceSlotIndex + 1}",
-            "blast2_1=${b2a.sourceFighterId}:${b2a.sourceSlotIndex + 1}",
-            "blast2_2=${b2b.sourceFighterId}:${b2b.sourceSlotIndex + 1}",
-            "ultimate=${ult.sourceFighterId}:3",
+            "blast1_1=${b1a.sourceFighterIdFor(game)}:${b1a.sourceSlotIndex + 1}",
+            "blast1_2=${b1b.sourceFighterIdFor(game)}:${b1b.sourceSlotIndex + 1}",
+            "blast2_1=${b2a.sourceFighterIdFor(game)}:${b2a.sourceSlotIndex + 1}",
+            "blast2_2=${b2b.sourceFighterIdFor(game)}:${b2b.sourceSlotIndex + 1}",
+            "ultimate=${ult.sourceFighterIdFor(game)}:3",
             "blast1_1name=${spec.blast1AName.trim().ifEmpty { b1a.name }}",
             "blast1_2name=${spec.blast1BName.trim().ifEmpty { b1b.name }}",
             "blast2_1name=${spec.blast2AName.trim().ifEmpty { b2a.name }}",
@@ -415,10 +437,10 @@ class StudioStorage(private val context: Context, val game: Game) {
             if (fId.isNotBlank()) lines += "$key=${fighterToken(fId)}"
         }
 
-        // Up to 4 Extra Layers (including tail)
+        // Up to 4 Extra Layers (including tail) — canonical ':' separator matching plat_mods.c warrior_xlayer_of()
         spec.extraLayers.filter { it.fighterId.isNotBlank() }.take(4).forEachIndexed { idx, layer ->
             val cosSuffix = if (layer.costume in 1..4) ", costume ${layer.costume}" else ""
-            lines += "extra${idx + 1}=${layer.slot},${fighterToken(layer.fighterId)}$cosSuffix"
+            lines += "extra${idx + 1}=${layer.slot}:${fighterToken(layer.fighterId)}$cosSuffix"
         }
 
         // 7 Proportion / Build sliders
@@ -482,12 +504,12 @@ class StudioStorage(private val context: Context, val game: Game) {
             }
         }
 
-        // Write mod.txt in exact plat_mods.c Addon format (mode=new + template=<bt3Id> + white/yellow + enabled.txt!)
+        // Write mod.txt in exact plat_mods.c Addon format (mode=new + native template ID + white/yellow + enabled.txt!)
         val displayName = spec.name.trim().ifEmpty { slug }
         val modTxt = File(dir, "mod.txt")
         val modProps = LinkedHashMap(AddonManager.readKeyValues(modTxt))
         modProps["mode"] = "new"
-        modProps["template"] = base.bt3Id.toString()
+        modProps["template"] = baseNativeId.toString()
         modProps["white"] = displayName
         modProps["yellow"] = titleClean
         modProps["name"] = displayName
@@ -808,11 +830,20 @@ class StudioStorage(private val context: Context, val game: Game) {
     }
 
     /** Writes a 1-tap "Testar no Jogo" launch request consumed by the native engine & GameActivity. */
-    fun writeQuickTestRequest(characterId: String?, stageId: String?, dummyMode: Int, infiniteKi: Boolean) {
+    fun writeQuickTestRequest(
+        characterId: String?,
+        stageId: String?,
+        dummyMode: Int,
+        infiniteKi: Boolean,
+        tab: String = if (!stageId.isNullOrBlank()) "STAGE" else "CHARACTER",
+        slug: String = if (tab == "STAGE") stageId.orEmpty() else characterId.orEmpty(),
+    ) {
         val f = File(paths.root, "studio_test_request.txt")
         f.writeText(
             buildString {
                 appendLine("active=1")
+                appendLine("tab=$tab")
+                appendLine("slug=$slug")
                 appendLine("char_id=${characterId.orEmpty()}")
                 appendLine("stage_id=${stageId.orEmpty()}")
                 appendLine("dummy_mode=$dummyMode") // 0 parado, 1 defendendo, 2 atacando
@@ -838,6 +869,28 @@ class StudioStorage(private val context: Context, val game: Game) {
         if (spec.customVoiceIntro.isNotBlank()) lines += "wav_intro=${spec.customVoiceIntro}"
         if (spec.customVoiceVictory.isNotBlank()) lines += "wav_victory=${spec.customVoiceVictory}"
         File(dir, "studio_voice.txt").writeText(lines.joinToString("\n", postfix = "\n"))
+
+        // Mirror custom voices into native Z Warriors voices/slot_0..12.{wav,mp3,flac} slots so
+        // BT4 (plat_warrior_voice.inc) & BT3/BTBR both fire custom Studio voices deterministically!
+        val voicesDir = File(dir, "voices")
+        val slotCopies = listOf(
+            spec.customVoiceBlast1 to listOf(0),            // slot_0: charge / Blast 1 cue
+            spec.customVoiceBlast2 to listOf(1, 2, 5, 6),   // slot_1..8: Blast 2 cues
+            spec.customVoiceUltimate to listOf(9, 10),      // slot_9..12: Ultimate cues
+        )
+        for ((fn, slots) in slotCopies) {
+            if (fn.isBlank()) continue
+            val src = if (fn.startsWith("/")) File(fn) else File(dir, fn)
+            if (!src.isFile || src.length() <= 0L) continue
+            val ext = src.extension.lowercase().takeIf { it in setOf("wav", "mp3", "flac", "bin") } ?: "wav"
+            voicesDir.mkdirs()
+            for (slot in slots) {
+                val dst = File(voicesDir, "slot_${slot}.$ext")
+                if (!dst.isFile || dst.length() != src.length()) {
+                    runCatching { src.copyTo(dst, overwrite = true) }
+                }
+            }
+        }
     }
 
     private fun writeAnimSidecar(dir: File, spec: StudioCharacterSpec) {

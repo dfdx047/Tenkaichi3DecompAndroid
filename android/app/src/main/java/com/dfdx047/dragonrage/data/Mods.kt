@@ -36,6 +36,7 @@ sealed interface ImportResult {
     data class Mod(val mod: FileMod) : ImportResult
     data class Character(val mod: CharacterMod) : ImportResult
     data class Extras(val kind: ExtraKind, val count: Int) : ImportResult
+    data class Textures(val count: Int) : ImportResult
     data class Scripts(val count: Int) : ImportResult
 }
 
@@ -292,7 +293,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             val dest = uniqueFile(texDir, safeName(fileName))
             resolver.openInputStream(uri)?.use { input -> dest.outputStream().use { input.copyTo(it) } }
                 ?: throw IllegalStateException(context.getString(R.string.err_open_file))
-            return@withContext ImportResult.Extras(ExtraKind.STAGE, 1)
+            return@withContext ImportResult.Textures(1)
         }
 
         // 3. Direct Lua script (.lua)
@@ -412,7 +413,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
             if (texFiles.isNotEmpty() && !hasGameData && !hasLua && payload.none { it.extension.equals("unk", true) }) {
                 val dest = uniqueChild(paths.textures, name)
                 if (!root.renameTo(dest)) root.copyRecursively(dest, overwrite = true)
-                return@withContext ImportResult.Extras(ExtraKind.STAGE, texFiles.size)
+                return@withContext ImportResult.Textures(texFiles.size)
             }
 
             // B) Stage or Song archive (ignore README/preview files, auto-convert non-native audio -> ADX, merge manifests!)

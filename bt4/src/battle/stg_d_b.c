@@ -82,7 +82,12 @@ extern void Res_RelocateOffsets(void *out, void *base, void *hdr);
 void StgModel_InitStage(void) {
     u32 *file = gCommonRes->stage;
     void *stage = (u8 *)file + file[1] / 4 * 4;
-
+#ifdef PORT
+    extern s32 Battle_GetStage(void);
+    extern s32 Port_StageBufSize(void);
+    extern void PortStages_ApplyStudioSpawn(s32 stageId, void *f, s32 capacity);
+    PortStages_ApplyStudioSpawn(Battle_GetStage(), file, Port_StageBufSize());
+#endif
     BtlStage_Init(stage, stage);
 }
 

@@ -9,6 +9,7 @@
 /* The added stages' models: files 70000.. of the second archive, past its end (65,201 files); the same number
    as PORT_ADDED_STAGE_FILE in src/battle/battle_load.c. */
 #define PORT_STAGE_FILE_INDEX 70000
+#define PORT_STAGE_BGM_FILE_INDEX 74000
 
 char gPortStageNames[PORT_STAGE_MAX][64];
 int gPortExtraStageCount;
@@ -19,7 +20,7 @@ typedef struct StageAlias {
     char target[192]; /* where it is served from */
 } StageAlias;
 
-static StageAlias sAliases[PORT_STAGE_MAX * 2];
+static StageAlias sAliases[PORT_STAGE_MAX * 3];
 static int sAliasCount;
 static int sDone;
 static long sLargest; /* the largest added stage file */
@@ -39,8 +40,10 @@ typedef struct StudioStageMeta {
     int boundsPct;
     int spawnPct;
     unsigned int lightingRgb;
-    int skyMode;     /* 0=Dia/Default, 1=Entardecer, 2=Noite, 3=Espaco/Cosmico, 4=Tormenta */
+    int skyMode;     /* 0=Dia/Default, 1=Entardecer, 2=Noite, 3=Espaco/Cosmico, 4=Tormenta, 5=Namek Esmeralda, 6=Tempestade Vermelha */
     int weatherMode; /* 0=Limpo, 1=Chuva, 2=Neve, 3=Areia/Poeira, 4=Raios/Brasas */
+    int bgmOffset;   /* -1 = default, >= 0 = disc BGM offset */
+    int customBgmFile; /* > 0 = synthetic file id for custom_bgm= */
 } StudioStageMeta;
 static StudioStageMeta sStudioMeta[PORT_STAGE_MAX];
 
@@ -271,10 +274,11 @@ void PortStages_Init(void) {
         static char sfound[PORT_STAGE_MAX][128];
         int sn = PortExtras_Scan(sDir, ".studio.txt", sfound, PORT_STAGE_MAX), k;
         for (k = 0; k < sn; k++) {
-            char spath[512], sline[256], slug[64], sname[64];
-            int baseIdx = 0, boundsPct = 100, spawnPct = 100, skyMode = 0, weatherMode = 0, slot = -1, j;
+            char spath[512], sline[256], slug[64], sname[64], customBgm[192];
+            int baseIdx = 0, boundsPct = 100, spawnPct = 100, skyMode = 0, weatherMode = 0, bgmOffset = -1, slot = -1, j;
             unsigned int lightRgb = 0xFFFFFFu;
             FILE *sf;
+            customBgm[0] = '\0';
             snprintf(slug, sizeof(slug), "%s", sfound[k]);
             {
                 char *dot = strstr(slug, ".studio.txt");
@@ -299,15 +303,26 @@ void PortStages_Init(void) {
                 else if (strcmp(key, "sky") == 0) {
                     if (strstr(val, "Entardecer") != NULL || strstr(val, "Pôr") != NULL || strstr(val, "Por") != NULL) skyMode = 1;
                     else if (strstr(val, "Noite") != NULL) skyMode = 2;
-                    else if (strstr(val, "Cósmico") != NULL || strstr(val, "Cosmico") != NULL || strstr(val, "Espaço") != NULL || strstr(val, "Espaco") != NULL) skyMode = 3;
+                    else if (strstr(val, "Cósmico") != NULL || strstr(val, "Cosmico") != NULL || strstr(val, "Espaço") != NULL || strstr(val, "Espaco") != NULL || strstr(val, "Vazio") != NULL) skyMode = 3;
+                    else if (strstr(val, "Namek") != NULL || strstr(val, "Esmeralda") != NULL) skyMode = 5;
+                    else if (strstr(val, "Vermelha") != NULL) skyMode = 6;
                     else if (strstr(val, "Tempestade") != NULL || strstr(val, "Tormenta") != NULL) skyMode = 4;
                     else skyMode = 0;
                 } else if (strcmp(key, "weather") == 0) {
                     if (strstr(val, "Chuva") != NULL) weatherMode = 1;
                     else if (strstr(val, "Neve") != NULL || strstr(val, "Neblina") != NULL) weatherMode = 2;
-                    else if (strstr(val, "Poeira") != NULL || strstr(val, "Areia") != NULL) weatherMode = 3;
-                    else if (strstr(val, "Raios") != NULL || strstr(val, "Brasas") != NULL) weatherMode = 4;
+                    else if (strstr(val, "Poeira") != NULL || strstr(val, "Areia") != NULL || strstr(val, "Vento") != NULL) weatherMode = 3;
+                    else if (strstr(val, "Raios") != NULL || strstr(val, "Brasas") != NULL || strstr(val, "Trovoada") != NULL || strstr(val, "Fogo") != NULL) weatherMode = 4;
                     else weatherMode = 0;
+                } else if (strcmp(key, "bgm") == 0 && val[0] != '\0') {
+                    if (strstr(val, "Confronto") != NULL || strstr(val, "Saiyajin") != NULL) bgmOffset = 4;
+                    else if (strstr(val, "Torneio") != NULL) bgmOffset = 7;
+                    else if (strstr(val, "Namek") != NULL) bgmOffset = 10;
+                    else if (strstr(val, "Clímax") != NULL || strstr(val, "Climax") != NULL || strstr(val, "Boss") != NULL) bgmOffset = 14;
+                    else if (val[0] >= '0' && val[0] <= '9') bgmOffset = atoi(val);
+                    else bgmOffset = -1;
+                } else if (strcmp(key, "custom_bgm") == 0 && val[0] != '\0') {
+                    snprintf(customBgm, sizeof(customBgm), "%s", val);
                 }
             }
             fclose(sf);
@@ -355,8 +370,20 @@ void PortStages_Init(void) {
                 sStudioMeta[slot].lightingRgb = lightRgb;
                 sStudioMeta[slot].skyMode = skyMode;
                 sStudioMeta[slot].weatherMode = weatherMode;
-                fprintf(stderr, "bt3: studio stage addon[%d] id=0x%x '%s' base=%d bounds=%d%% light=#%06x sky=%d weather=%d\n",
-                        slot, PORT_STAGE_FIRST + slot, sname, baseIdx, boundsPct, lightRgb, skyMode, weatherMode);
+                sStudioMeta[slot].bgmOffset = bgmOffset;
+                sStudioMeta[slot].customBgmFile = 0;
+                if (customBgm[0] != '\0' && sAliasCount < PORT_STAGE_MAX * 3) {
+                    FILE *bf = fopen(customBgm, "rb");
+                    if (bf != NULL) {
+                        fclose(bf);
+                        snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_BGM_FILE_INDEX + slot);
+                        snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s", customBgm);
+                        sAliasCount++;
+                        sStudioMeta[slot].customBgmFile = 0xD48 + PORT_STAGE_BGM_FILE_INDEX + slot;
+                    }
+                }
+                fprintf(stderr, "bt3: studio stage addon[%d] id=0x%x '%s' base=%d bounds=%d%% spawn=%d%% light=#%06x sky=%d weather=%d bgm=%d\n",
+                        slot, PORT_STAGE_FIRST + slot, sname, baseIdx, boundsPct, spawnPct, lightRgb, skyMode, weatherMode, bgmOffset);
             }
         }
     }
@@ -369,6 +396,20 @@ int PortStages_StudioBoundsPct(int stageId) {
     int idx = stageId - PORT_STAGE_FIRST;
     if (idx < 0 || idx >= gPortExtraStageCount) return 100;
     return sStudioMeta[idx].boundsPct >= 70 ? sStudioMeta[idx].boundsPct : 100;
+}
+
+int PortStages_StudioSpawnPct(int stageId) {
+    int idx = stageId - PORT_STAGE_FIRST;
+    if (idx < 0 || idx >= gPortExtraStageCount) return 100;
+    return sStudioMeta[idx].spawnPct >= 60 ? sStudioMeta[idx].spawnPct : 100;
+}
+
+int PortStages_StudioBgmFile(int stageId, int defaultFileId) {
+    int idx = stageId - PORT_STAGE_FIRST;
+    if (idx < 0 || idx >= gPortExtraStageCount) return defaultFileId;
+    if (sStudioMeta[idx].customBgmFile > 0) return sStudioMeta[idx].customBgmFile;
+    if (sStudioMeta[idx].bgmOffset >= 0) return 0x10B16 + sStudioMeta[idx].bgmOffset;
+    return defaultFileId;
 }
 
 unsigned int PortStages_StudioLighting(int stageId) {
@@ -425,6 +466,12 @@ void PortStages_ApplyStudioLook(int stageId, void *file, int capacity) {
     } else if (skyMode == 4) { /* Tormenta */
         tr *= 0.66f; tg *= 0.72f; tb *= 0.82f;
         sr = 0.38f; sg = 0.44f; sb = 0.54f;
+    } else if (skyMode == 5) { /* Namek Esmeralda */
+        tr *= 0.78f; tg *= 1.12f; tb *= 0.84f;
+        sr = 0.20f; sg = 0.86f; sb = 0.46f;
+    } else if (skyMode == 6) { /* Tempestade Vermelha */
+        tr *= 1.10f; tg *= 0.62f; tb *= 0.58f;
+        sr = 0.92f; sg = 0.24f; sb = 0.22f;
     }
     if (weatherMode == 1) { tr *= 0.86f; tg *= 0.92f; tb *= 1.06f; }      /* Chuva */
     else if (weatherMode == 2) { tr *= 1.04f; tg *= 1.06f; tb *= 1.12f; } /* Neve */
@@ -460,44 +507,89 @@ void PortStages_ApplyStudioLook(int stageId, void *file, int capacity) {
             if (meshStart + (unsigned int)meshCount * 16u > p0Sz) continue;
             for (k = 0; k < meshCount; k++) {
                 unsigned int chain = st_u32(p0 + meshStart + (unsigned int)k * 16u + 8u) * 4u;
-                unsigned int tag, qwc, last, cur;
-                if (chain == 0 || chain + 16u > p0Sz) continue;
-                tag = st_u32(p0 + chain);
-                qwc = tag & 0xFFFFu;
-                last = chain + 16u + qwc * 16u;
-                if (last > p0Sz) continue;
-                cur = chain + 8u;
-                while (cur + 4u <= last) {
-                    unsigned int op = st_u32(p0 + cur);
-                    unsigned int cmd = (op >> 24) & 0x7Fu;
-                    unsigned int cnt = (op >> 16) & 0xFFu;
-                    unsigned int imm = op & 0xFFFFu;
-                    cur += 4u;
-                    if (cmd == 0 || cmd == 0x17) continue;
-                    if (cmd != 0x6Cu || cnt == 0 || cur + cnt * 16u > last) break;
-                    if (imm == 0x8003u && cnt >= 9 && (cnt % 3u) == 0) {
-                        unsigned int nv = cnt / 3u, vi;
-                        for (vi = 0; vi < nv; vi++) {
-                            unsigned char *v = p0 + cur + vi * 48u;
-                            float r = st_f32(v + 16) * mr;
-                            float g = st_f32(v + 20) * mg;
-                            float b = st_f32(v + 24) * mb;
-                            if (r > 255.0f) r = 255.0f; else if (r < 0.0f) r = 0.0f;
-                            if (g > 255.0f) g = 255.0f; else if (g < 0.0f) g = 0.0f;
-                            if (b > 255.0f) b = 255.0f; else if (b < 0.0f) b = 0.0f;
-                            st_put_f32(v + 16, r);
-                            st_put_f32(v + 20, g);
-                            st_put_f32(v + 24, b);
-                            tintedVerts++;
+                unsigned int steps = 0;
+                while (chain != 0 && chain + 16u <= p0Sz && steps++ < 4096u) {
+                    unsigned int tag = st_u32(p0 + chain);
+                    unsigned int qwc = tag & 0xFFFFu;
+                    unsigned int dmaId = (tag >> 28) & 7u;
+                    unsigned int last = chain + 16u + qwc * 16u;
+                    unsigned int cur;
+                    if (last > p0Sz) break;
+                    cur = chain + 8u;
+                    while (cur + 4u <= last) {
+                        unsigned int op = st_u32(p0 + cur);
+                        unsigned int cmd = (op >> 24) & 0x7Fu;
+                        unsigned int cnt = (op >> 16) & 0xFFu;
+                        unsigned int imm = op & 0xFFFFu;
+                        cur += 4u;
+                        if (cmd == 0 || cmd == 0x17) continue;
+                        if (cmd != 0x6Cu || cnt == 0 || cur + cnt * 16u > last) break;
+                        if (imm == 0x8003u && cnt >= 9 && (cnt % 3u) == 0) {
+                            unsigned int nv = cnt / 3u, vi;
+                            for (vi = 0; vi < nv; vi++) {
+                                unsigned char *v = p0 + cur + vi * 48u;
+                                float r = st_f32(v + 16) * mr;
+                                float g = st_f32(v + 20) * mg;
+                                float b = st_f32(v + 24) * mb;
+                                if (r > 255.0f) r = 255.0f; else if (r < 0.0f) r = 0.0f;
+                                if (g > 255.0f) g = 255.0f; else if (g < 0.0f) g = 0.0f;
+                                if (b > 255.0f) b = 255.0f; else if (b < 0.0f) b = 0.0f;
+                                st_put_f32(v + 16, r);
+                                st_put_f32(v + 20, g);
+                                st_put_f32(v + 24, b);
+                                tintedVerts++;
+                            }
                         }
+                        cur += cnt * 16u;
                     }
-                    cur += cnt * 16u;
+                    if (dmaId == 6u || dmaId == 7u || dmaId == 0u) break;
+                    chain = last;
                 }
             }
         }
     }
     fprintf(stderr, "bt3: studio stage look applied id=0x%x light=#%06x sky=%d weather=%d (%d verts)\n",
             stageId, rgb, skyMode, weatherMode, tintedVerts);
+}
+
+/* Applies Creation Studio spawn_pct (60..160%) onto PS2 stage PAK part[1] fighter start-position pairs
+   (offsets 40, 48, 56 — same placement tables walked by stage_scale.cpp). */
+void PortStages_ApplyStudioSpawn(int stageId, void *file, int capacity) {
+    int spawnPct = PortStages_StudioSpawnPct(stageId);
+    unsigned char *pak = (unsigned char *)file;
+    unsigned int count, o1, o2, p1Sz, ti, i;
+    unsigned char *p1;
+    float scale;
+    static const unsigned int kTables[3] = {40u, 48u, 56u};
+    int scaledPairs = 0;
+
+    if (spawnPct == 100 || pak == NULL || capacity < 256) return;
+    count = st_u32(pak);
+    if (count < 2 || count > 128 || (int)((count + 2) * 4) > capacity) return;
+    o1 = st_u32(pak + 8) & ~3u;
+    o2 = st_u32(pak + 12) & ~3u;
+    if (o1 >= o2 || (int)o2 > capacity || o2 - o1 < 168u) return;
+    p1 = pak + o1;
+    p1Sz = o2 - o1;
+    scale = (float)spawnPct / 100.0f;
+
+    for (ti = 0; ti < 3u; ti++) {
+        unsigned int n = st_u32(p1 + kTables[ti]);
+        unsigned int ofs = st_u32(p1 + kTables[ti] + 4u);
+        if (n == 0 || n > 64u || (ofs & 3u) != 0 || ofs + n * 32u > p1Sz) continue;
+        for (i = 0; i < n; i++) {
+            unsigned char *e = p1 + ofs + i * 32u;
+            float x1 = st_f32(e + 0), z1 = st_f32(e + 8);
+            float x2 = st_f32(e + 16), z2 = st_f32(e + 24);
+            float mx = 0.5f * (x1 + x2), mz = 0.5f * (z1 + z2);
+            st_put_f32(e + 0, mx + (x1 - mx) * scale);
+            st_put_f32(e + 8, mz + (z1 - mz) * scale);
+            st_put_f32(e + 16, mx + (x2 - mx) * scale);
+            st_put_f32(e + 24, mz + (z2 - mz) * scale);
+            scaledPairs++;
+        }
+    }
+    fprintf(stderr, "bt3: studio stage spawn applied id=0x%x spawn=%d%% (%d pairs)\n", stageId, spawnPct, scaledPairs);
 }
 
 int PortStages_FindBySlug(const char *slug) {

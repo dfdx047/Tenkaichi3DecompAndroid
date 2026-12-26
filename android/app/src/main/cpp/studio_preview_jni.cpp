@@ -26,19 +26,24 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <dirent.h>
+#include "dr_chd.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  "Studio3D", __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN,  "Studio3D", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "Studio3D", __VA_ARGS__)
 
 extern "C" {
-int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
-                        const uint8_t *baseTex, uint32_t baseTexSz,
-                        const uint8_t *const *donorMdl12, const uint32_t *donorMdlSz12,
-                        const uint8_t *const *donorTex12, const uint32_t *donorTexSz12,
-                        const int *sizes7,
-                        uint8_t **outMdl, uint32_t *outMdlSz,
-                        uint8_t **outTex, uint32_t *outTexSz);
+int Studio_ComposePartsEx(const uint8_t *baseMdl, uint32_t baseMdlSz,
+                          const uint8_t *baseTex, uint32_t baseTexSz,
+                          const uint8_t *const *donorMdl12, const uint32_t *donorMdlSz12,
+                          const uint8_t *const *donorTex12, const uint32_t *donorTexSz12,
+                          const int *extraSlot4,
+                          const uint8_t *const *extraMdl4, const uint32_t *extraMdlSz4,
+                          const uint8_t *const *extraTex4, const uint32_t *extraTexSz4,
+                          const int *sizes7,
+                          uint8_t **outMdl, uint32_t *outMdlSz,
+                          uint8_t **outTex, uint32_t *outTexSz);
 void Studio_ApplyNativePaint(uint8_t *tex, uint32_t texSz,
                              const uint8_t *mdl, uint32_t mdlSz,
                              uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb);
@@ -509,40 +514,135 @@ static bool read_afs_entry(const std::string &afsPath, int index0, std::vector<u
     return got == sz;
 }
 
+// ---------------------------------------------------------------------------
+// Cached CHD & AFS Readers (supports loose .bin, disc/DATA/*.AFS, and *.CHD)
+// ---------------------------------------------------------------------------
+struct ChdMountCache {
+    std::string dir;
+    DrChd *chd = nullptr;
+    bool tried = false;
+};
+static ChdMountCache sChdCache;
+
+static DrChd *open_game_chd(const std::string &gameDataDir) {
+    if (sChdCache.dir != gameDataDir) {
+        if (sChdCache.chd) { dr_chd_close(sChdCache.chd); sChdCache.chd = nullptr; }
+        sChdCache.dir = gameDataDir;
+        sChdCache.tried = false;
+    }
+    if (!sChdCache.tried) {
+        sChdCache.tried = true;
+        std::string cand = gameDataDir + "/disc.chd";
+        sChdCache.chd = dr_chd_open_path(cand.c_str());
+        if (!sChdCache.chd) {
+            // Also scan gameDataDir for any *.chd image
+            DIR *dp = opendir(gameDataDir.c_str());
+            if (dp) {
+                struct dirent *de;
+                while ((de = readdir(dp)) != nullptr) {
+                    std::string nm(de->d_name);
+                    if (nm.size() > 4) {
+                        std::string tail = nm.substr(nm.size() - 4);
+                        for (auto &ch : tail) ch = (char)tolower((unsigned char)ch);
+                        if (tail == ".chd") {
+                            sChdCache.chd = dr_chd_open_path((gameDataDir + "/" + nm).c_str());
+                            if (sChdCache.chd) break;
+                        }
+                    }
+                }
+                closedir(dp);
+            }
+        }
+        if (sChdCache.chd) {
+            LOGI("Mounted CHD for Studio 3D preview from %s (%llu MB)",
+                 gameDataDir.c_str(), (unsigned long long)(dr_chd_logical_size(sChdCache.chd) >> 20));
+        }
+    }
+    return sChdCache.chd;
+}
+
+static bool read_chd_afs_entry(const std::string &gameDataDir, const std::string &isoAfsPath,
+                               int index0, std::vector<uint8_t> &out) {
+    if (index0 < 0) return false;
+    DrChd *chd = open_game_chd(gameDataDir);
+    if (!chd) return false;
+    uint64_t afsOff = 0, afsSz = 0;
+    if (!dr_chd_iso_find(chd, isoAfsPath.c_str(), &afsOff, &afsSz) || afsSz < 16) return false;
+    uint8_t hdr[8];
+    if (dr_chd_read(chd, afsOff, hdr, 8) != 8 || memcmp(hdr, "AFS", 3) != 0) return false;
+    uint32_t count = rd_u32(hdr + 4);
+    if ((uint32_t)index0 >= count) return false;
+    uint8_t ent[8];
+    if (dr_chd_read(chd, afsOff + 8 + (uint64_t)index0 * 8, ent, 8) != 8) return false;
+    uint32_t off = rd_u32(ent), sz = rd_u32(ent + 4);
+    if (sz == 0 || sz > 32u * 1024u * 1024u) return false;
+    out.resize(sz);
+    return dr_chd_read(chd, afsOff + (uint64_t)off, out.data(), sz) == (int64_t)sz;
+}
+
+static bool read_afs_or_chd(const std::string &gameDataDir, const std::string &afsUpperName,
+                            int index0, std::vector<uint8_t> &out) {
+    if (index0 < 0) return false;
+    std::string afsPath = gameDataDir + "/disc/DATA/" + afsUpperName;
+    if (read_afs_entry(afsPath, index0, out)) return true;
+    return read_chd_afs_entry(gameDataDir, "DATA/" + afsUpperName, index0, out);
+}
+
 struct BtbrPtCache {
     std::string dir;
     std::vector<uint32_t> toc[5];
+    bool fromChd[5] = {};
+    uint64_t chdAfsOff[5] = {};
 };
 static BtbrPtCache sBtbrCache;
 
 static bool read_btbr_entry(const std::string &gameDataDir, int ptid, int flid, std::vector<uint8_t> &out) {
     if (ptid < 0 || ptid > 4 || flid < 0) return false;
-    std::string afsPath = gameDataDir + "/disc/DATA/PAK3BR" + std::to_string(ptid) + ".AFS";
+    std::string afsName = "PAK3BR" + std::to_string(ptid) + ".AFS";
+    std::string afsPath = gameDataDir + "/disc/DATA/" + afsName;
     if (sBtbrCache.dir != gameDataDir) {
         sBtbrCache.dir = gameDataDir;
-        for (int i = 0; i < 5; i++) sBtbrCache.toc[i].clear();
+        for (int i = 0; i < 5; i++) {
+            sBtbrCache.toc[i].clear();
+            sBtbrCache.fromChd[i] = false;
+            sBtbrCache.chdAfsOff[i] = 0;
+        }
     }
     if (sBtbrCache.toc[ptid].empty()) {
-        std::string beta5Path = gameDataDir + "/disc/BOOT/BETA5.BIN";
+        uint8_t first4[4] = {};
+        bool ok4 = false;
+        bool useChd = false;
+        uint64_t afsOffChd = 0, afsSzChd = 0;
         FILE *af = fopen(afsPath.c_str(), "rb");
-        if (!af) return false;
-        uint8_t first4[4];
-        bool ok4 = (fread(first4, 1, 4, af) == 4);
-        fclose(af);
+        if (af) {
+            ok4 = (fread(first4, 1, 4, af) == 4);
+            fclose(af);
+        } else {
+            DrChd *chd = open_game_chd(gameDataDir);
+            if (chd && dr_chd_iso_find(chd, ("DATA/" + afsName).c_str(), &afsOffChd, &afsSzChd) && afsSzChd >= 16) {
+                ok4 = (dr_chd_read(chd, afsOffChd, first4, 4) == 4);
+                useChd = ok4;
+            }
+        }
         if (!ok4) return false;
 
-        FILE *bf = fopen(beta5Path.c_str(), "rb");
-        if (!bf) return false;
-        uint8_t header[0x100];
-        if (fread(header, 1, sizeof(header), bf) != sizeof(header)) { fclose(bf); return false; }
+        std::vector<uint8_t> beta5;
+        std::string beta5Path = gameDataDir + "/disc/BOOT/BETA5.BIN";
+        if (!read_whole_file(beta5Path, beta5)) {
+            DrChd *chd = open_game_chd(gameDataDir);
+            uint64_t bOff = 0, bSz = 0;
+            if (chd && dr_chd_iso_find(chd, "BOOT/BETA5.BIN", &bOff, &bSz) && bSz >= 0x100 && bSz <= (16u << 20)) {
+                beta5.resize((size_t)bSz);
+                if (dr_chd_read(chd, bOff, beta5.data(), (size_t)bSz) != (int64_t)bSz) beta5.clear();
+            }
+        }
+        if (beta5.size() < 0x100) return false;
         uint8_t entry[16];
-        memcpy(entry, header + 0xB0 + ptid * 16, 16);
+        memcpy(entry, beta5.data() + 0xB0 + ptid * 16, 16);
         uint32_t seed2 = btbr_lcg_xor_u16(entry, 16, rd_u32(first4));
         uint32_t off = rd_u32(entry + 0), sz = rd_u32(entry + 4), end = rd_u32(entry + 8);
-        if (off + sz != end || sz < 0x11A || sz > (4u << 20)) { fclose(bf); return false; }
-        std::vector<uint8_t> pt(sz);
-        if (fseeko(bf, (off_t)off, SEEK_SET) != 0 || fread(pt.data(), 1, sz, bf) != sz) { fclose(bf); return false; }
-        fclose(bf);
+        if (off + sz != end || sz < 0x11A || sz > (4u << 20) || (size_t)end > beta5.size()) return false;
+        std::vector<uint8_t> pt(beta5.begin() + off, beta5.begin() + end);
         btbr_lcg_xor_u16(pt.data(), sz, seed2);
         uint32_t nfiles = rd_u32(pt.data() + 8);
         if (nfiles == 0 || nfiles > 0x100000u || 0x11Au + (size_t)nfiles * 2u > sz) return false;
@@ -556,12 +656,20 @@ static bool read_btbr_entry(const std::string &gameDataDir, int ptid, int flid, 
             t[i * 2 + 1] = (uint32_t)scts * 2048u;
             curSct += scts;
         }
+        sBtbrCache.fromChd[ptid] = useChd;
+        sBtbrCache.chdAfsOff[ptid] = afsOffChd;
     }
     const auto &t = sBtbrCache.toc[ptid];
     if ((size_t)flid * 2 + 1 >= t.size()) return false;
     uint32_t off = t[(size_t)flid * 2 + 0];
     uint32_t sz = t[(size_t)flid * 2 + 1];
     if (sz <= 2048 || sz > 32 * 1024 * 1024) return false;
+    if (sBtbrCache.fromChd[ptid]) {
+        DrChd *chd = open_game_chd(gameDataDir);
+        if (!chd) return false;
+        out.resize(sz);
+        return dr_chd_read(chd, sBtbrCache.chdAfsOff[ptid] + (uint64_t)off, out.data(), sz) == (int64_t)sz;
+    }
     return read_file_slice(afsPath, off, sz, out);
 }
 
@@ -591,36 +699,52 @@ struct Bt4ModelCache {
 };
 static Bt4ModelCache sBt4Cache;
 
+static bool read_bt4_part_file(const std::string &gameDataDir, int partNum, int index0, std::vector<uint8_t> &out) {
+    if (partNum < 0 || partNum > 3 || index0 < 0) return false;
+    char loose[512];
+    snprintf(loose, sizeof(loose), "%s/pzs4us%d/%05d.bin", gameDataDir.c_str(), partNum, index0);
+    if (read_whole_file(loose, out)) return true;
+    std::string afsName = "PZS4US" + std::to_string(partNum) + ".AFS";
+    return read_afs_or_chd(gameDataDir, afsName, index0, out);
+}
+
 static int bt4_model_file_id(const std::string &gameDataDir, int charaId, int costume0, bool damaged) {
     if (sBt4Cache.dir != gameDataDir) {
         sBt4Cache.dir = gameDataDir;
         sBt4Cache.counts.clear();
         sBt4Cache.starts.clear();
-        std::string p3 = gameDataDir + "/pzs4us1/00003.bin";
-        FILE *fp = fopen(p3.c_str(), "rb");
-        if (fp) {
-            uint8_t hdr[12];
-            if (fread(hdr, 1, 12, fp) == 12) {
-                uint32_t first = rd_u32(hdr + 4), last = rd_u32(hdr + 8);
-                if (first >= 12 && last > first) {
-                    int maxC = std::min<int>(300, (int)((last - first) / 0x3Cu));
-                    std::vector<uint8_t> tbl((size_t)maxC * 0x3Cu);
-                    if (fseeko(fp, (off_t)first, SEEK_SET) == 0 && fread(tbl.data(), 1, tbl.size(), fp) == tbl.size()) {
-                        int id = 0x1612;
-                        sBt4Cache.counts.resize(maxC);
-                        sBt4Cache.starts.resize(maxC);
-                        for (int i = 0; i < maxC; i++) {
-                            uint16_t cnt = rd_u16(tbl.data() + (size_t)i * 0x3Cu + 0x28);
-                            if (cnt > 16) { sBt4Cache.counts.resize(i); sBt4Cache.starts.resize(i); break; }
-                            sBt4Cache.counts[i] = cnt;
-                            sBt4Cache.starts[i] = id;
-                            id += 2 * (int)cnt;
-                        }
-                        LOGI("BT4 roster table loaded: %zu fighters from %s", sBt4Cache.counts.size(), p3.c_str());
+        std::vector<uint8_t> buf3;
+        if (read_bt4_part_file(gameDataDir, 1, 3, buf3) && buf3.size() >= 0x48) {
+            uint32_t first = rd_u32(buf3.data() + 4) & ~3u;
+            uint32_t last  = rd_u32(buf3.data() + 8) & ~3u;
+            if (first >= 12 && last > first && last <= buf3.size()) {
+                int maxC = std::min<int>(300, (int)((last - first) / 0x3Cu));
+                const uint8_t *tbl = buf3.data() + first;
+                // Validate costume count offset in 0x3C ChrViewInfo entries (official BT4 uses +0x28; validate +0x0A fallback)
+                auto validOffset = [&](size_t ofs) -> bool {
+                    if (maxC < 16) return false;
+                    int nonZero = 0;
+                    for (int i = 0; i < 16; i++) {
+                        uint16_t cnt = rd_u16(tbl + (size_t)i * 0x3Cu + ofs);
+                        if (cnt > 16) return false;
+                        if (cnt >= 1) nonZero++;
                     }
+                    return nonZero >= 12;
+                };
+                size_t cntOfs = validOffset(0x28) ? 0x28 : (validOffset(0x0A) ? 0x0A : 0x28);
+                int id = 0x1612;
+                sBt4Cache.counts.resize(maxC);
+                sBt4Cache.starts.resize(maxC);
+                for (int i = 0; i < maxC; i++) {
+                    uint16_t cnt = rd_u16(tbl + (size_t)i * 0x3Cu + cntOfs);
+                    if (cnt > 16) { sBt4Cache.counts.resize(i); sBt4Cache.starts.resize(i); break; }
+                    sBt4Cache.counts[i] = cnt;
+                    sBt4Cache.starts[i] = id;
+                    id += 2 * (int)cnt;
                 }
+                LOGI("BT4 roster table loaded: %zu fighters (cntOfs=0x%zX, first=0x%X)",
+                     sBt4Cache.counts.size(), cntOfs, first);
             }
-            fclose(fp);
         }
     }
     if (charaId < 0 || (size_t)charaId >= sBt4Cache.counts.size() || sBt4Cache.counts[charaId] == 0) return -1;
@@ -638,7 +762,7 @@ static bool load_char_pak(const std::string &gameDataDir, const std::string &gam
 
     if (gameId == "btbr") {
         int ptid = (charaId < 165) ? 3 : 4;
-        int base = (charaId < 165) ? (charaId * 40 + (charaId >= 81 ? 10 : 0)) : ((charaId - 165) * 45);
+        int base = (charaId < 165) ? (charaId * 40 + (charaId >= 80 ? 10 : 0)) : ((charaId - 165) * 45);
         int stride = (charaId == 79) ? 10 : 8;
         int c = std::clamp(cos0, 0, stride - 1);
         int tries[4] = {
@@ -663,17 +787,15 @@ static bool load_char_pak(const std::string &gameDataDir, const std::string &gam
         };
         for (int fileId : tries) {
             if (fileId <= 0) continue;
-            char loose[512];
-            if (fileId >= kUs2First) {
-                snprintf(loose, sizeof(loose), "%s/pzs4us2/%05d.bin", gameDataDir.c_str(), fileId - kUs2First);
-            } else {
-                snprintf(loose, sizeof(loose), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), fileId - 1);
-            }
-            if (read_whole_file(loose, out) && valid_char_pak(out)) return true;
+            bool ok = (fileId >= kUs2First)
+                ? read_bt4_part_file(gameDataDir, 2, fileId - kUs2First, out)
+                : read_bt4_part_file(gameDataDir, 1, fileId - 1, out);
+            if (ok && valid_char_pak(out)) return true;
         }
+        return false; // NEVER fall through to BT3 PZS3US1.AFS for BT4!
     }
 
-    // BT3 (and fallback for BT4)
+    // BT3 (loose pzs3us1, disc/DATA/PZS3US1.AFS, or disc.chd)
     int c = std::clamp(cos0, 0, 3);
     int tries[4] = {
         0x590 + charaId * 10 + c + (damaged ? 4 : 0),
@@ -681,13 +803,12 @@ static bool load_char_pak(const std::string &gameDataDir, const std::string &gam
         0x590 + charaId * 10 + (damaged ? 4 : 0),
         0x590 + charaId * 10
     };
-    std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
     for (int fileId : tries) {
         int idx0 = fileId - 1;
         char loose[512];
         snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
         if (read_whole_file(loose, out) && valid_char_pak(out)) return true;
-        if (read_afs_entry(afs, idx0, out) && valid_char_pak(out)) return true;
+        if (read_afs_or_chd(gameDataDir, "PZS3US1.AFS", idx0, out) && valid_char_pak(out)) return true;
     }
     return false;
 }
@@ -697,7 +818,7 @@ static bool load_char_anim_pak(const std::string &gameDataDir, const std::string
     if (charaId < 0) charaId = 1;
     if (gameId == "btbr") {
         int ptid = (charaId < 165) ? 3 : 4;
-        int base = (charaId < 165) ? (charaId * 40 + (charaId >= 81 ? 10 : 0)) : ((charaId - 165) * 45);
+        int base = (charaId < 165) ? (charaId * 40 + (charaId >= 80 ? 10 : 0)) : ((charaId - 165) * 45);
         int stride = (charaId == 79) ? 10 : 8;
         int slot = base + stride * 2;
         if (read_btbr_entry(gameDataDir, ptid, slot, out) && out.size() > 1024) return true;
@@ -705,35 +826,31 @@ static bool load_char_anim_pak(const std::string &gameDataDir, const std::string
     }
     if (gameId == "bt4") {
         const int kUs2First = 0xD48;
-        char loose[512];
         int idA = 0x141E + charaId;
-        snprintf(loose, sizeof(loose), "%s/pzs4us2/%05d.bin", gameDataDir.c_str(), idA - kUs2First);
-        if (read_whole_file(loose, out) && out.size() > 1024) return true;
+        if (read_bt4_part_file(gameDataDir, 2, idA - kUs2First, out) && out.size() > 1024) return true;
         int idB = 0x141E + 1;
-        snprintf(loose, sizeof(loose), "%s/pzs4us2/%05d.bin", gameDataDir.c_str(), idB - kUs2First);
-        if (read_whole_file(loose, out) && out.size() > 1024) return true;
+        return read_bt4_part_file(gameDataDir, 2, idB - kUs2First, out) && out.size() > 1024;
     }
     int idx0 = (0x590 + charaId * 10 + 8) - 1;
     char loose[512];
     snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
     if (read_whole_file(loose, out) && out.size() > 1024) return true;
-    std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
-    if (read_afs_entry(afs, idx0, out) && out.size() > 1024) return true;
-    return read_afs_entry(afs, (0x590 + 1 * 10 + 8) - 1, out);
+    if (read_afs_or_chd(gameDataDir, "PZS3US1.AFS", idx0, out) && out.size() > 1024) return true;
+    return read_afs_or_chd(gameDataDir, "PZS3US1.AFS", (0x590 + 1 * 10 + 8) - 1, out);
 }
 
 static bool load_common_fx_pak(const std::string &gameDataDir, const std::string &gameId,
                                std::vector<uint8_t> &out) {
     if (gameId == "btbr") {
-        if (read_btbr_entry(gameDataDir, 1, 2, out) && out.size() > 4096) return true;
+        return read_btbr_entry(gameDataDir, 1, 2, out) && out.size() > 4096;
+    }
+    if (gameId == "bt4") {
+        return read_bt4_part_file(gameDataDir, 1, 2, out) && out.size() > 4096;
     }
     char loose[512];
-    snprintf(loose, sizeof(loose), "%s/pzs4us1/00002.bin", gameDataDir.c_str());
-    if (read_whole_file(loose, out) && out.size() > 4096) return true;
     snprintf(loose, sizeof(loose), "%s/pzs3us1/00002.bin", gameDataDir.c_str());
     if (read_whole_file(loose, out) && out.size() > 4096) return true;
-    std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
-    return read_afs_entry(afs, 2, out) && out.size() > 4096;
+    return read_afs_or_chd(gameDataDir, "PZS3US1.AFS", 2, out) && out.size() > 4096;
 }
 
 static bool load_stage_pak(const std::string &gameDataDir, const std::string &gameId,
@@ -748,19 +865,15 @@ static bool load_stage_pak(const std::string &gameDataDir, const std::string &ga
         return read_btbr_entry(gameDataDir, 1, 0x0171 - 1, out);
     }
     if (gameId == "bt4") {
-        char loose4[512];
-        snprintf(loose4, sizeof(loose4), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), 1522 + stageId);
-        if (read_whole_file(loose4, out) && out.size() > 65536) return true;
-        snprintf(loose4, sizeof(loose4), "%s/pzs4us1/%05d.bin", gameDataDir.c_str(), 1522);
-        if (read_whole_file(loose4, out) && out.size() > 65536) return true;
+        if (read_bt4_part_file(gameDataDir, 1, 1522 + stageId, out) && out.size() > 65536) return true;
+        return read_bt4_part_file(gameDataDir, 1, 1522, out) && out.size() > 65536;
     }
     int idx0 = (0x171 + stageId) - 1;
     char loose[512];
     snprintf(loose, sizeof(loose), "%s/pzs3us1/%05d.bin", gameDataDir.c_str(), idx0);
     if (read_whole_file(loose, out)) return true;
-    std::string afs = gameDataDir + "/disc/DATA/PZS3US1.AFS";
-    if (read_afs_entry(afs, idx0, out)) return true;
-    return read_afs_entry(afs, 0x0171 - 1, out);
+    if (read_afs_or_chd(gameDataDir, "PZS3US1.AFS", idx0, out)) return true;
+    return read_afs_or_chd(gameDataDir, "PZS3US1.AFS", 0x0171 - 1, out);
 }
 
 // ---------------------------------------------------------------------------
@@ -1132,12 +1245,16 @@ static void evaluate_character_pose(ParsedScene &scene, int poseIdx, float dtSec
 
 static bool parse_character_scene(const std::string &gameDataDir, const std::string &gameId,
                                   int bodyId, int costumeIdx, int damageLevel,
-                                  const int partIds12[12], const int sizes7[7],
+                                  const int partIds12[12],
+                                  const int extraSlots4[4], const int extraFighters4[4], const int extraCostumes4[4],
+                                  const int sizes7[7],
                                   const std::string &customBodyPak,
                                   uint32_t hairRgb, uint32_t outfitRgb, uint32_t accentRgb,
                                   ParsedScene &scene) {
     std::vector<uint8_t> bodyPak;
+    bool usingCustomBody = false;
     if (!customBodyPak.empty() && read_whole_file(customBodyPak, bodyPak) && valid_char_pak(bodyPak)) {
+        usingCustomBody = true;
         LOGI("Loaded custom imported character PAK: %s (%zu bytes)", customBodyPak.c_str(), bodyPak.size());
     } else if (!load_char_pak(gameDataDir, gameId, bodyId, costumeIdx, damageLevel, bodyPak)) {
         LOGW("Failed to load char pak bodyId=%d cos=%d dmg=%d game=%s", bodyId, costumeIdx, damageLevel, gameId.c_str());
@@ -1149,7 +1266,8 @@ static bool parse_character_scene(const std::string &gameDataDir, const std::str
     if (!get_pak_part(bodyPak, 2, baseMdl, baseMdlSz) || baseMdlSz < 0x90) return false;
     if (!get_pak_part(bodyPak, 11, baseTex, baseTexSz) || baseTexSz < 0x20) return false;
 
-    // Load any requested donor parts (all 12 Z Warriors slots!) and run real native wp_compose()
+    // Load any requested donor parts (all 12 Z Warriors slots!) respecting costume/damage (fallback to 0)
+    // and never skipping partIds12[s] == bodyId when external customBodyPak is active!
     std::vector<std::vector<uint8_t>> donorPaks(12);
     const uint8_t *dMdl[12] = {};
     uint32_t dMdlSz[12] = {};
@@ -1157,8 +1275,10 @@ static bool parse_character_scene(const std::string &gameDataDir, const std::str
     uint32_t dTexSz[12] = {};
     bool anyCompose = false;
     for (int s = 0; s < 12; s++) {
-        if (partIds12[s] >= 0 && partIds12[s] != bodyId) {
-            if (load_char_pak(gameDataDir, gameId, partIds12[s], 0, 0, donorPaks[s])) {
+        if (partIds12[s] >= 0 && (usingCustomBody || partIds12[s] != bodyId)) {
+            bool ok = load_char_pak(gameDataDir, gameId, partIds12[s], costumeIdx, damageLevel, donorPaks[s]);
+            if (!ok) ok = load_char_pak(gameDataDir, gameId, partIds12[s], 0, 0, donorPaks[s]);
+            if (ok) {
                 const uint8_t *dm = nullptr, *dt = nullptr;
                 size_t dms = 0, dts = 0;
                 if (get_pak_part(donorPaks[s], 2, dm, dms) && get_pak_part(donorPaks[s], 11, dt, dts)) {
@@ -1169,6 +1289,32 @@ static bool parse_character_scene(const std::string &gameDataDir, const std::str
             }
         }
     }
+
+    // Load up to 4 extra layers (including Saiyan tail slot == 12!)
+    std::vector<std::vector<uint8_t>> extraPaks(4);
+    int xSlots[4] = {-1, -1, -1, -1};
+    const uint8_t *xMdl[4] = {};
+    uint32_t xMdlSz[4] = {};
+    const uint8_t *xTex[4] = {};
+    uint32_t xTexSz[4] = {};
+    for (int x = 0; x < 4; x++) {
+        if (extraSlots4[x] >= 0 && extraSlots4[x] <= 12 && extraFighters4[x] >= 0) {
+            int xCos = extraCostumes4[x] > 0 ? extraCostumes4[x] : costumeIdx;
+            bool ok = load_char_pak(gameDataDir, gameId, extraFighters4[x], xCos, damageLevel, extraPaks[x]);
+            if (!ok) ok = load_char_pak(gameDataDir, gameId, extraFighters4[x], 0, 0, extraPaks[x]);
+            if (ok) {
+                const uint8_t *xm = nullptr, *xt = nullptr;
+                size_t xms = 0, xts = 0;
+                if (get_pak_part(extraPaks[x], 2, xm, xms) && get_pak_part(extraPaks[x], 11, xt, xts)) {
+                    xSlots[x] = extraSlots4[x];
+                    xMdl[x] = xm; xMdlSz[x] = (uint32_t)xms;
+                    xTex[x] = xt; xTexSz[x] = (uint32_t)xts;
+                    anyCompose = true;
+                }
+            }
+        }
+    }
+
     for (int i = 0; i < 7; i++) {
         if (sizes7[i] != 100) anyCompose = true;
     }
@@ -1176,9 +1322,11 @@ static bool parse_character_scene(const std::string &gameDataDir, const std::str
     if (anyCompose) {
         uint8_t *outM = nullptr, *outT = nullptr;
         uint32_t outMSz = 0, outTSz = 0;
-        if (Studio_ComposeParts(baseMdl, (uint32_t)baseMdlSz, baseTex, (uint32_t)baseTexSz,
-                                dMdl, dMdlSz, dTex, dTexSz, sizes7,
-                                &outM, &outMSz, &outT, &outTSz) && outM && outT) {
+        if (Studio_ComposePartsEx(baseMdl, (uint32_t)baseMdlSz, baseTex, (uint32_t)baseTexSz,
+                                  dMdl, dMdlSz, dTex, dTexSz,
+                                  xSlots, xMdl, xMdlSz, xTex, xTexSz,
+                                  sizes7,
+                                  &outM, &outMSz, &outT, &outTSz) && outM && outT) {
             scene.rawMdl.assign(outM, outM + outMSz);
             scene.rawTex.assign(outT, outT + outTSz);
             free(outM);
@@ -1382,6 +1530,7 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
     if (grpCount == 0 || grpCount > 12 || grpStart + grpCount * 8 > p0Sz) return false;
 
     float minX = 1e9f, maxX = -1e9f, minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+    float fbMinX = 1e9f, fbMaxX = -1e9f, fbMinY = 1e9f, fbMaxY = -1e9f, fbMinZ = 1e9f, fbMaxZ = -1e9f;
     size_t totalV = 0;
 
     for (uint32_t gi = 0; gi < grpCount && gi < 6; gi++) {
@@ -1441,7 +1590,13 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
                             if (!std::isfinite(vy) || vy > 50000.0f) { skip = true; break; }
                         }
                         if (!skip) {
+                            auto hasAdc = [&](int vi) -> bool {
+                                const uint8_t *v = p0 + cur + (size_t)vi * 48;
+                                return (rd_u32(v + 12) & 0x8000u) != 0u;
+                            };
                             for (int i = 0; i + 2 < nv; i++) {
+                                // Respect PS2 VU1 ADC / no-draw bit (eliminates stretched strip-restart triangles!)
+                                if (hasAdc(i + 2)) continue;
                                 MeshVertex v0 = readV(i);
                                 MeshVertex v1 = readV((i & 1) ? (i + 2) : (i + 1));
                                 MeshVertex v2 = readV((i & 1) ? (i + 1) : (i + 2));
@@ -1458,10 +1613,14 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
                                 dg.verts.push_back(v0);
                                 dg.verts.push_back(v1);
                                 dg.verts.push_back(v2);
-                                if (gi == 2 && fabsf(v0.x) < 2500.0f && fabsf(v0.z) < 2500.0f) {
+                                if ((gi == 1 || gi == 2) && fabsf(v0.x) < 2500.0f && fabsf(v0.z) < 2500.0f) {
                                     minX = std::min(minX, v0.x); maxX = std::max(maxX, v0.x);
                                     minY = std::min(minY, v0.y); maxY = std::max(maxY, v0.y);
                                     minZ = std::min(minZ, v0.z); maxZ = std::max(maxZ, v0.z);
+                                } else if (gi > 0 && fabsf(v0.x) < 2500.0f && fabsf(v0.z) < 2500.0f) {
+                                    fbMinX = std::min(fbMinX, v0.x); fbMaxX = std::max(fbMaxX, v0.x);
+                                    fbMinY = std::min(fbMinY, v0.y); fbMaxY = std::max(fbMaxY, v0.y);
+                                    fbMinZ = std::min(fbMinZ, v0.z); fbMaxZ = std::max(fbMaxZ, v0.z);
                                 }
                                 totalV += 3;
                             }
@@ -1477,6 +1636,9 @@ static bool parse_stage_scene(const std::string &gameDataDir, const std::string 
     }
 
     if (totalV == 0) return false;
+    if (minX > maxX && fbMinX <= fbMaxX) {
+        minX = fbMinX; maxX = fbMaxX; minY = fbMinY; maxY = fbMaxY; minZ = fbMinZ; maxZ = fbMaxZ;
+    }
     if (minX > maxX) { minX = -80; maxX = 80; minY = 0; maxY = 40; minZ = -80; maxZ = 80; }
     scene.centerX = 0.5f * (minX + maxX);
     scene.centerY = minY + (maxY - minY) * 0.25f;
@@ -1558,8 +1720,12 @@ struct PreviewState {
     std::string gameDataDir, gameId, customStagePak, customBodyPak;
     int bodyId = 1, costumeIdx = 0, damageLevel = 0, stageId = 0;
     int partIds12[12] = {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+    int extraSlots4[4] = {-1,-1,-1,-1};
+    int extraFighters4[4] = {-1,-1,-1,-1};
+    int extraCostumes4[4] = {0,0,0,0};
     int sizes7[7] = {100,100,100,100,100,100,100};
     uint32_t hairRgb = 0, outfitRgb = 0, accentRgb = 0;
+    bool transparentCapture = false;
     uint32_t auraRgb = 0xFACC15;
     int auraStyleIdx = 1; // 0=Clássica, 1=SSJ, 2=SSJ2/Raios, 3=Deus/Chamas, 4=UI, 5=Lendário, 6=Sombria, 7=Off
     float auraIntensity = 1.0f;
@@ -2431,6 +2597,12 @@ static void draw_sky(PreviewState &st) {
             bot[0] = 0.09f; bot[1] = 0.11f; bot[2] = 0.14f;
             glow[0] = 0.58f; glow[1] = 0.80f; glow[2] = 1.0f;
             break;
+        case 5: // Namek Esmeralda
+            top[0] = 0.06f; top[1] = 0.42f; top[2] = 0.26f;
+            mid[0] = 0.18f; mid[1] = 0.72f; mid[2] = 0.44f;
+            bot[0] = 0.09f; bot[1] = 0.34f; bot[2] = 0.22f;
+            glow[0] = 0.45f; glow[1] = 1.0f; glow[2] = 0.65f;
+            break;
         default: // Dia Claro
             top[0] = 0.14f; top[1] = 0.44f; top[2] = 0.86f;
             mid[0] = 0.55f; mid[1] = 0.78f; mid[2] = 0.96f;
@@ -2470,7 +2642,8 @@ static void render_frame(PreviewState &st) {
             parse_stage_scene(st.gameDataDir, st.gameId, st.stageId, st.customStagePak, st.scene);
         } else {
             parse_character_scene(st.gameDataDir, st.gameId, st.bodyId, st.costumeIdx, st.damageLevel,
-                                  st.partIds12, st.sizes7, st.customBodyPak,
+                                  st.partIds12, st.extraSlots4, st.extraFighters4, st.extraCostumes4,
+                                  st.sizes7, st.customBodyPak,
                                   st.hairRgb, st.outfitRgb, st.accentRgb, st.scene);
         }
         upload_scene_gl(st);
@@ -2483,19 +2656,26 @@ static void render_frame(PreviewState &st) {
     }
 
     const float dt = 0.016f;
-    st.timeSec += dt;
+    if (!st.transparentCapture) st.timeSec += dt;
 
     // Step REAL PS2 skeletal animation every frame!
     if (!st.scene.isStage && !st.scene.bones.empty()) {
-        evaluate_character_pose(st.scene, st.poseIdx, dt, st.timeSec);
+        evaluate_character_pose(st.scene, st.poseIdx, st.transparentCapture ? 0.0f : dt, st.timeSec);
         update_skinned_vbos(st);
     }
 
+    const bool alphaPortraitFrame = st.transparentCapture && !st.scene.isStage;
     glViewport(0, 0, st.width, st.height);
-    glClearColor(0.05f, 0.08f, 0.14f, 1.0f);
+    if (alphaPortraitFrame) {
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    } else {
+        glClearColor(0.05f, 0.08f, 0.14f, 1.0f);
+    }
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    draw_sky(st);
+    if (!alphaPortraitFrame) {
+        draw_sky(st);
+    }
 
     float aspect = (float)st.width / (float)std::max(1, st.height);
     float proj[16], view[16], model[16], vp[16], mvp[16];
@@ -2546,6 +2726,7 @@ static void render_frame(PreviewState &st) {
     else if (st.skyMode == 1) { ambTint[0] *= 1.12f; ambTint[1] *= 0.80f; ambTint[2] *= 0.62f; }
     else if (st.skyMode == 3) { ambTint[0] *= 0.80f; ambTint[1] *= 0.74f; ambTint[2] *= 1.06f; }
     else if (st.skyMode == 4) { ambTint[0] *= 0.72f; ambTint[1] *= 0.78f; ambTint[2] *= 0.86f; }
+    else if (st.skyMode == 5) { ambTint[0] *= 0.76f; ambTint[1] *= 1.12f; ambTint[2] *= 0.82f; }
 
     float fogCol[3] = {0.55f, 0.72f, 0.92f};
     float fogDens = 0.0f;
@@ -2614,7 +2795,9 @@ static void render_frame(PreviewState &st) {
 
     // 2. REAL Tenkaichi Billboard Flame + Spark + Lightning Aura (ZERO cylinder!) OR Stage Bounds + Weather!
     if (!st.scene.isStage) {
-        update_and_draw_real_aura(st, vp, camRightX, camRightY, camRightZ, camFwdX, camFwdZ, auraCol, bodySc);
+        if (!alphaPortraitFrame) {
+            update_and_draw_real_aura(st, vp, camRightX, camRightY, camRightZ, camFwdX, camFwdZ, auraCol, bodySc);
+        }
     } else {
         if (st.ringVbo) {
             float rModel[16], rMvp[16];
@@ -2682,6 +2865,69 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeOnDrawFrame(
 }
 
 JNIEXPORT void JNICALL
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeRelease(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> lk(gPrev.mtx);
+    if (!gPrev.glReady) return;
+    free_scene_gl(gPrev);
+    for (int i = 0; i < 4; i++) {
+        if (gPrev.auraFlameTex[i]) { glDeleteTextures(1, &gPrev.auraFlameTex[i]); gPrev.auraFlameTex[i] = 0; }
+    }
+    gPrev.auraFlameTexCount = 0;
+    if (gPrev.auraSparkTex) { glDeleteTextures(1, &gPrev.auraSparkTex); gPrev.auraSparkTex = 0; }
+    if (gPrev.auraBoltTex && gPrev.auraBoltTex != gPrev.auraSparkTex) {
+        glDeleteTextures(1, &gPrev.auraBoltTex);
+    }
+    gPrev.auraBoltTex = 0;
+    if (gPrev.whiteTex) { glDeleteTextures(1, &gPrev.whiteTex); gPrev.whiteTex = 0; }
+    if (gPrev.ringVbo) { glDeleteBuffers(1, &gPrev.ringVbo); gPrev.ringVbo = 0; }
+    if (gPrev.floorRingVbo) { glDeleteBuffers(1, &gPrev.floorRingVbo); gPrev.floorRingVbo = 0; }
+    if (gPrev.dynVbo) { glDeleteBuffers(1, &gPrev.dynVbo); gPrev.dynVbo = 0; }
+    if (gPrev.progMain) { glDeleteProgram(gPrev.progMain); gPrev.progMain = 0; }
+    if (gPrev.progSky)  { glDeleteProgram(gPrev.progSky);  gPrev.progSky = 0; }
+    if (gPrev.progFx)   { glDeleteProgram(gPrev.progFx);   gPrev.progFx = 0; }
+    if (gPrev.progSpr)  { glDeleteProgram(gPrev.progSpr);  gPrev.progSpr = 0; }
+    gPrev.fxLoadedDir.clear();
+    gPrev.glReady = false;
+    gPrev.needReloadModel = true;
+}
+
+JNIEXPORT void JNICALL
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetTransparentCapture(JNIEnv *, jclass, jboolean enabled) {
+    std::lock_guard<std::mutex> lk(gPrev.mtx);
+    gPrev.transparentCapture = (enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetExtraLayers(
+    JNIEnv *env, jclass, jintArray jSlots4, jintArray jFighters4, jintArray jCostumes4
+) {
+    int slots[4] = {-1,-1,-1,-1};
+    int fighters[4] = {-1,-1,-1,-1};
+    int costumes[4] = {0,0,0,0};
+    if (jSlots4 && env->GetArrayLength(jSlots4) >= 4) {
+        jint *a = env->GetIntArrayElements(jSlots4, nullptr);
+        if (a) { for (int i = 0; i < 4; i++) slots[i] = (int)a[i]; env->ReleaseIntArrayElements(jSlots4, a, JNI_ABORT); }
+    }
+    if (jFighters4 && env->GetArrayLength(jFighters4) >= 4) {
+        jint *a = env->GetIntArrayElements(jFighters4, nullptr);
+        if (a) { for (int i = 0; i < 4; i++) fighters[i] = (int)a[i]; env->ReleaseIntArrayElements(jFighters4, a, JNI_ABORT); }
+    }
+    if (jCostumes4 && env->GetArrayLength(jCostumes4) >= 4) {
+        jint *a = env->GetIntArrayElements(jCostumes4, nullptr);
+        if (a) { for (int i = 0; i < 4; i++) costumes[i] = (int)a[i]; env->ReleaseIntArrayElements(jCostumes4, a, JNI_ABORT); }
+    }
+    std::lock_guard<std::mutex> lk(gPrev.mtx);
+    if (memcmp(gPrev.extraSlots4, slots, sizeof(slots)) != 0 ||
+        memcmp(gPrev.extraFighters4, fighters, sizeof(fighters)) != 0 ||
+        memcmp(gPrev.extraCostumes4, costumes, sizeof(costumes)) != 0) {
+        memcpy(gPrev.extraSlots4, slots, sizeof(slots));
+        memcpy(gPrev.extraFighters4, fighters, sizeof(fighters));
+        memcpy(gPrev.extraCostumes4, costumes, sizeof(costumes));
+        gPrev.needReloadModel = true;
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacterEx(
     JNIEnv *env, jclass, jstring jGameData, jstring jGameId,
     jint bodyId, jint costumeIdx, jint damageLevel,
@@ -2720,9 +2966,12 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacter
                        gPrev.damageLevel != (int)damageLevel || gPrev.customBodyPak != sCb ||
                        memcmp(gPrev.partIds12, parts, sizeof(parts)) != 0 ||
                        memcmp(gPrev.sizes7, sizes, sizeof(sizes)) != 0;
-    bool colChanged = gPrev.hairRgb != ((uint32_t)hairRgb & 0x00FFFFFFu) ||
-                      gPrev.outfitRgb != ((uint32_t)outfitRgb & 0x00FFFFFFu) ||
-                      gPrev.accentRgb != ((uint32_t)accentRgb & 0x00FFFFFFu);
+    uint32_t hRgb = (uint32_t)hairRgb & 0x01FFFFFFu;
+    uint32_t oRgb = (uint32_t)outfitRgb & 0x01FFFFFFu;
+    uint32_t aRgb = (uint32_t)accentRgb & 0x01FFFFFFu;
+    bool colChanged = gPrev.hairRgb != hRgb ||
+                      gPrev.outfitRgb != oRgb ||
+                      gPrev.accentRgb != aRgb;
     gPrev.isStageMode = false;
     gPrev.gameDataDir = sGd;
     gPrev.gameId = sGi;
@@ -2732,9 +2981,9 @@ Java_com_dfdx047_dragonrage_ui_components_StudioPreviewNative_nativeSetCharacter
     gPrev.damageLevel = (int)damageLevel;
     memcpy(gPrev.partIds12, parts, sizeof(parts));
     memcpy(gPrev.sizes7, sizes, sizeof(sizes));
-    gPrev.hairRgb = (uint32_t)hairRgb & 0x00FFFFFFu;
-    gPrev.outfitRgb = (uint32_t)outfitRgb & 0x00FFFFFFu;
-    gPrev.accentRgb = (uint32_t)accentRgb & 0x00FFFFFFu;
+    gPrev.hairRgb = hRgb;
+    gPrev.outfitRgb = oRgb;
+    gPrev.accentRgb = aRgb;
     gPrev.auraRgb = (uint32_t)auraRgb & 0x00FFFFFFu;
     gPrev.auraStyleIdx = (int)auraStyleIdx;
     gPrev.auraIntensity = (float)auraIntensity;

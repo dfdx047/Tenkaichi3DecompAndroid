@@ -415,7 +415,14 @@ void BtlCharSnd_PlayTechSounds(BtlFlagChr *chr) {
     }
     if (line >= 0) {
         if (BtlAnim_TestAttr(chr, 0x8000)) {
+#ifdef PORT
+            extern s32 Port_StudioVoiceApply(s32 player, s32 techSlot);
+            if (!Port_StudioVoiceApply(chr->player, slot)) {
+                BtlCharSnd_PlayVoice(chr, line);
+            }
+#else
             BtlCharSnd_PlayVoice(chr, line);
+#endif
             BtlObj_SetSubState(obj, 2, line);
         }
         if (BtlAnim_TestAttr(chr, 0x8000000000)) {

@@ -1827,21 +1827,24 @@ static int warrior_costume_of(char *v);
 static int warrior_fighter(const char *v);
 static int warrior_appearance(const char *v);
 static int warrior_xlayer_of(const char *key, char *v, int *slot, int *who, int *cos) {
-    char *colon = strchr(v, ':');
+    char *sep = strchr(v, ':');
     int q;
 
-    if (strncmp(key, "extra", 5) != 0 || key[5] < '1' || key[5] > '4' || key[6] != '\0' || colon == NULL) {
+    if (sep == NULL) {
+        sep = strchr(v, ','); /* accept legacy Studio comma format */
+    }
+    if (strncmp(key, "extra", 5) != 0 || key[5] < '1' || key[5] > '4' || key[6] != '\0' || sep == NULL) {
         return -1;
     }
-    *colon = '\0';
+    *sep = '\0';
     *slot = -1;
     for (q = 0; q < 13; q++) {
         if (strcmp(v, kWarriorXSlot[q]) == 0) {
             *slot = q;
         }
     }
-    *cos = warrior_costume_of(colon + 1);
-    *who = warrior_appearance(colon + 1);
+    *cos = warrior_costume_of(sep + 1);
+    *who = warrior_appearance(sep + 1);
     return *slot >= 0 ? key[5] - '1' : -1;
 }
 
@@ -2218,6 +2221,9 @@ static int warrior_tagged_id(const char *value, const char *prefix, int limit) {
     return (*end == '\0' || *end == '\r' || *end == '\n') && id >= 0 && id < limit ? (int)id : -1;
 }
 
+/* 0 = native BT4 numeric IDs (default), 1 = translate legacy BT3 numeric IDs via bt3_to_bt4() */
+static int sWarriorIdSpaceBt3;
+
 static int warrior_fighter(const char *v) {
     char a[80], b[80], normalized[80];
     int c, count;
@@ -2240,6 +2246,9 @@ static int warrior_fighter(const char *v) {
     }
     if (isdigit((unsigned char)*v)) {
         c = atoi(v);
+        if (sWarriorIdSpaceBt3 && c >= 0 && c < CHARA_NAME_COUNT) {
+            c = bt3_to_bt4(c);
+        }
         return c >= 0 && c < CHARA_COUNT ? c : -1;
     }
     c = warrior_tagged_id(v, "bt4id_", CHARA_COUNT);
@@ -5175,8 +5184,7 @@ static int warrior_model(const WarriorSpec *ws, const WarriorDonors *dn, int k, 
             size[35] = ns;
         }
     }
-    if (0 && ws->bodyScale >= 50 && ws->bodyScale <= 250 && ws->bodyScale != 100 && size[2] > 0x60) { /* the whole warrior's size
-                                                                       (off: the motions still move the bones their own lengths) */
+    if (ws->bodyScale >= 50 && ws->bodyScale <= 250 && ws->bodyScale != 100 && size[2] > 0x60) { /* the whole warrior's size */
         float f = (float)ws->bodyScale / 100.0f;
         static WpRec mr[WP_MAX_RECS * 2];
         int mn, q2;
@@ -5290,8 +5298,7 @@ static int warrior_model(const WarriorSpec *ws, const WarriorDonors *dn, int k, 
         if ((mark = calloc(1, size[WARRIOR_META_PART])) != NULL) {
             float scale = warrior_scale(hb, warrior_hip(&src[1])) * (clip != NULL && !warrior_has_tail(&src[1]) ? -1.0f : 1.0f);
 
-            if (0 && ws->bodyScale >= 50 && ws->bodyScale <= 250 && ws->bodyScale != 100) { /* (the whole warrior's size: every motion's
-                                                                                           steps as much bigger) */
+            if (ws->bodyScale >= 50 && ws->bodyScale <= 250 && ws->bodyScale != 100) { /* the whole warrior's size: scale motion translations */
                 scale *= (float)ws->bodyScale / 100.0f;
                 for (c = 0; c < ranges; c++) {
                     r[c].scale *= (float)ws->bodyScale / 100.0f;
@@ -6171,6 +6178,7 @@ static void warrior_build(const char *dir, const char *name) {
     ws.studioOutfitRgb = 0;
     ws.studioAccentRgb = 0;
     ws.studioBodyPak[0] = '\0';
+    sWarriorIdSpaceBt3 = 0;
     while (fgets(line, sizeof(line), fp) != NULL) {
         char *v = strchr(line, '=');
 
@@ -6322,14 +6330,16 @@ static void warrior_build(const char *dir, const char *name) {
             }
         } else if (strcmp(line, "blast1_1colour") == 0 || strcmp(line, "blast1_2colour") == 0) {
             ws.skillColour[line[7] - '1'] = warrior_hex_colour(v);
+        } else if (strcmp(line, "id_space") == 0) {
+            sWarriorIdSpaceBt3 = (strcasecmp(v, "bt3") == 0);
         } else if (strcmp(line, "bodyscale") == 0) {
             ws.bodyScale = atoi(v) >= 50 && atoi(v) <= 250 ? atoi(v) : 0;
         } else if (strcmp(line, "studio_hair_rgb") == 0) {
-            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioHairRgb = c & 0xFFFFFFu;
+            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioHairRgb = ST_PAINT_ACTIVE | (c & 0xFFFFFFu);
         } else if (strcmp(line, "studio_outfit_rgb") == 0) {
-            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioOutfitRgb = c & 0xFFFFFFu;
+            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioOutfitRgb = ST_PAINT_ACTIVE | (c & 0xFFFFFFu);
         } else if (strcmp(line, "studio_accent_rgb") == 0) {
-            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioAccentRgb = c & 0xFFFFFFu;
+            unsigned int c = 0; if (sscanf(v, "%6x", &c) == 1) ws.studioAccentRgb = ST_PAINT_ACTIVE | (c & 0xFFFFFFu);
         } else if (strcmp(line, "studio_body_pak") == 0 && v[0] != '\0') {
             if (v[0] == '/') snprintf(ws.studioBodyPak, sizeof(ws.studioBodyPak), "%s", v);
             else snprintf(ws.studioBodyPak, sizeof(ws.studioBodyPak), "%s/%s", dir, v);
@@ -6520,8 +6530,7 @@ static void warrior_build(const char *dir, const char *name) {
             ws.damage = 1;
         }
     }
-    ws.damage = 3;
-    ws.look[0][0] = '\0';
+    sWarriorIdSpaceBt3 = 0;
     for (k = 0; k < ((name[0] == '_' || !strncmp(name, ".zwnet-", 7)) ? 1 : 8); k++) { /* (a costume the body lacks is left out: the mod's first costume stands in; the
                                                      editor's preview has only the one the screen shows) */
         int got, kk = k, c = k & 3, dmg = k >= 4;
@@ -9142,9 +9151,7 @@ int Port_SkinFile(int chara, int code, int kind, int variant) {
         return stock_asset(chara, kind == 0 ? cos + (variant ? 4 : 0) : kind);
     }
     if (kind == 0) {
-        /* A composed costume must keep its own mesh and texture layout when
-           the battle requests the damaged variant. */
-        kind = cos + (!sMod[sSkin[skin]].warrior && variant ? 4 : 0);
+        kind = cos + (variant ? 4 : 0);
     }
     return SKIN_FILE + skin * 16 + kind;
 }
@@ -15620,7 +15627,7 @@ static uint64_t mods_fingerprint(int baseOnly, int rebuild) {
     sig = mods_int(sig, k);
     for (i = 0; i < sSkinCount; ++i)
         if (!(baseOnly && sMod[sSkin[i]].warrior)) sig = mods_fnv(sig, sMod[sSkin[i]].name, strlen(sMod[sSkin[i]].name) + 1);
-    for (i = 0; i < 161; ++i) {
+    for (i = 0; i < CHARA_COUNT; ++i) {
         sig = mods_int(sig, i);
         sig = mods_trans(sig, &sVanilla[i]);
     }
@@ -15686,7 +15693,7 @@ int Port_ModsQuickStock(void) {
     ensure();
     for (i=0;i<sModCount;i++)
         if (sMod[i].on && !sMod[i].warrior) return 0;
-    for (i=0;i<161;i++)
+    for (i=0;i<CHARA_COUNT;i++)
         if (sVanilla[i].set || sVanilla[i].fuseSet) return 0;
     return 1;
 }
@@ -16279,8 +16286,42 @@ int Port_StudioInfKi(void) {
     return (k != NULL && k[0] == '1') ? 1 : 0;
 }
 
+#ifdef __ANDROID__
+#include <jni.h>
+#include <unistd.h>
+#endif
+
 void Port_StudioExit(void) {
+    extern volatile int gPortInBackground;
+    extern void Port_AudioPause(int on);
     fprintf(stderr, "bt3: studio test finished - returning to Creation Studio\n");
     fflush(stderr);
+    gPortInBackground = 1;
+    Port_AudioPause(1);
+#ifdef __ANDROID__
+    {
+        JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+        jobject act = env != NULL ? (jobject)SDL_GetAndroidActivity() : NULL;
+        jclass cls = act != NULL ? (*env)->GetObjectClass(env, act) : NULL;
+        jmethodID m = cls != NULL ? (*env)->GetMethodID(env, cls, "requestQuitFromNative", "()V") : NULL;
+        if (m == NULL && cls != NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            m = (*env)->GetMethodID(env, cls, "quitToApp", "()V");
+        }
+        if (m != NULL) {
+            (*env)->CallVoidMethod(env, act, m);
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
+            if (act != NULL) (*env)->DeleteLocalRef(env, act);
+            for (;;) SDL_Delay(100);
+        }
+        if (env != NULL && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
+        if (act != NULL) (*env)->DeleteLocalRef(env, act);
+    }
+    fflush(NULL);
+    _exit(0);
+#else
     exit(0);
+#endif
 }

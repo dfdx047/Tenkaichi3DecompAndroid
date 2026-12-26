@@ -157,6 +157,9 @@ fun CreationStudioScreen(
     onOpenGameSetup: ((Game) -> Unit)? = null,
     onReplayGuide: (() -> Unit)? = null,
     suppressTargetPicker: Boolean = false,
+    returnFromGameTick: Int = 0,
+    returnStudioTab: String? = null,
+    returnStudioSlug: String? = null,
 ) {
     val ctx = LocalContext.current
     val uiPrefs = remember { UiPrefs.get(ctx) }
@@ -194,6 +197,26 @@ fun CreationStudioScreen(
     var compactDrawerOpen by rememberSaveable { mutableStateOf(true) }
     var charSpec by remember(vm.game) { mutableStateOf(savedChars.firstOrNull() ?: StudioCharacterSpec()) }
     var stageSpec by remember(vm.game) { mutableStateOf(savedStages.firstOrNull() ?: StudioStageSpec()) }
+
+    // Restore exact sub-tab (CHARACTER vs STAGE) and active slug when returning from GameActivity test!
+    LaunchedEffect(returnFromGameTick, vm.game) {
+        if (returnFromGameTick > 0) {
+            refreshTick++
+            if (returnStudioTab.equals("STAGE", ignoreCase = true)) {
+                isStageMode = true
+                activeTab = STAGE_DOCK_TABS.first().tabIndex
+                if (!returnStudioSlug.isNullOrBlank()) {
+                    storage.listStages().firstOrNull { it.id == returnStudioSlug }?.let { stageSpec = it }
+                }
+            } else if (returnStudioTab.equals("CHARACTER", ignoreCase = true)) {
+                isStageMode = false
+                if (activeTab !in CHAR_DOCK_TABS.map { it.tabIndex }) activeTab = 0
+                if (!returnStudioSlug.isNullOrBlank()) {
+                    storage.listCharacters().firstOrNull { it.id == returnStudioSlug }?.let { charSpec = it }
+                }
+            }
+        }
+    }
     var notice by remember { mutableStateOf<String?>(null) }
     var showPakImporter by rememberSaveable { mutableStateOf(false) }
     var previewTempPakPath by remember { mutableStateOf("") }
@@ -243,9 +266,20 @@ fun CreationStudioScreen(
                 runCatching {
                     val saved = storage.saveCharacter(charSpec)
                     val dir = File(storage.paths.mods, saved.id).apply { mkdirs() }
-                    val ext = ctx.contentResolver.getType(uri)?.let { if (it.contains("ogg")) "ogg" else "wav" } ?: "wav"
-                    val out = File(dir, "voice_${voicePickSlot}.$ext")
-                    ctx.contentResolver.openInputStream(uri)?.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                    val mime = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+                    val out = File(dir, "voice_${voicePickSlot}.wav")
+                    withContext(Dispatchers.IO) {
+                        if (mime.contains("wav")) {
+                            ctx.contentResolver.openInputStream(uri)?.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                        } else {
+                            // Convert .ogg / .mp3 / .m4a / .opus / .flac -> 16-bit PCM WAV so BT3, BTBR & BT4 play natively!
+                            runCatching {
+                                com.dfdx047.dragonrage.data.AudioConverter.convertUriToWav(ctx, uri, out)
+                            }.onFailure {
+                                ctx.contentResolver.openInputStream(uri)?.use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                            }
+                        }
+                    }
                     charSpec = when (voicePickSlot) {
                         "blast1" -> saved.copy(customVoiceBlast1 = out.name)
                         "blast2" -> saved.copy(customVoiceBlast2 = out.name)
@@ -313,6 +347,8 @@ fun CreationStudioScreen(
                 stageId = sSaved?.id,
                 dummyMode = testDummyMode,
                 infiniteKi = testInfiniteKi,
+                tab = if (isStageMode) "STAGE" else "CHARACTER",
+                slug = if (isStageMode) sSaved?.id.orEmpty() else cSaved.id,
             )
             vm.play()
         }.onFailure { notice = "Não foi possível abrir o teste no jogo: ${it.message}" }
@@ -321,7 +357,7 @@ fun CreationStudioScreen(
     val auraColor = StudioCatalog.parseColor(charSpec.auraColorHex, Dbz.SaiyanGold)
     val accentColor = if (isStageMode) Dbz.KiBlue else auraColor
     val bodyFighter = StudioCatalog.fighterById(charSpec.bodyFighterId)
-    val hairFighterId = if (charSpec.hairFighterId.isNotBlank()) StudioCatalog.fighterById(charSpec.hairFighterId).bt3Id else -1
+    val hairFighterId = if (charSpec.hairFighterId.isNotBlank()) StudioCatalog.fighterById(charSpec.hairFighterId).idFor(vm.game) else -1
     val stageBase = StudioCatalog.stageBaseById(stageSpec.baseStageId)
     val effectiveCustomBodyPak = remember(previewTempPakPath, charSpec.id, charSpec.importedBodyPak, vm.game, refreshTick) {
         when {
@@ -336,12 +372,12 @@ fun CreationStudioScreen(
     val viewportOffX = if (showPakImporter && splitView) -0.46f else if (!hideHud && splitView) -0.36f else 0.0f
     val viewportOffY = if (showPakImporter && !splitView) 0.30f else if (!hideHud && !splitView && compactDrawerOpen) 0.24f else if (splitView && !hideHud) -0.05f else 0.0f
 
-    val partFighterIds12 = remember(charSpec.parts, charSpec.hairFighterId) {
+    val partFighterIds12 = remember(charSpec.parts, charSpec.hairFighterId, vm.game) {
         IntArray(12) { idx ->
             val key = StudioCatalog.partSlots12.getOrNull(idx)?.first.orEmpty()
             val cid = charSpec.parts[key]?.takeIf { it.isNotBlank() }
                 ?: if (key == "hair" && charSpec.hairFighterId.isNotBlank()) charSpec.hairFighterId else ""
-            if (cid.isNotBlank()) StudioCatalog.fighterById(cid).bt3Id else -1
+            if (cid.isNotBlank()) StudioCatalog.fighterById(cid).idFor(vm.game) else -1
         }
     }
     val bodySizes7 = remember(charSpec.bodySizes) {
@@ -356,16 +392,39 @@ fun CreationStudioScreen(
         )
     }
 
+    val extraSlots4 = remember(charSpec.extraLayers) {
+        IntArray(4) { idx ->
+            val layer = charSpec.extraLayers.getOrNull(idx)
+            if (layer == null || layer.fighterId.isBlank()) -1
+            else StudioCatalog.extraLayerSlots13.indexOf(layer.slot.lowercase()).let { if (it >= 0) it else -1 }
+        }
+    }
+    val extraFighters4 = remember(charSpec.extraLayers, vm.game) {
+        IntArray(4) { idx ->
+            val layer = charSpec.extraLayers.getOrNull(idx)
+            if (layer == null || layer.fighterId.isBlank()) -1
+            else StudioCatalog.fighterById(layer.fighterId).idFor(vm.game)
+        }
+    }
+    val extraCostumes4 = remember(charSpec.extraLayers) {
+        IntArray(4) { idx ->
+            charSpec.extraLayers.getOrNull(idx)?.costume ?: 0
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. FULL-SCREEN INFINITE CYCLORAMA 3D SHOWROOM (100% of screen behind floating Studio UI)
         FullScreenStudio3DShowroom(
             isStageMode = isStageMode && !showPakImporter,
             gameDataDir = storage.paths.gameData.absolutePath,
             gameId = vm.game.id,
-            bodyId = bodyFighter.bt3Id,
+            bodyId = bodyFighter.idFor(vm.game),
             bodyCostume = charSpec.bodyCostume,
             damageLevel = charSpec.damageLevel,
             partFighterIds12 = partFighterIds12,
+            extraSlots4 = extraSlots4,
+            extraFighters4 = extraFighters4,
+            extraCostumes4 = extraCostumes4,
             bodySizes7 = bodySizes7,
             hairId = hairFighterId,
             damaged = charSpec.battleDamaged,
@@ -386,6 +445,7 @@ fun CreationStudioScreen(
             arenaBoundsPct = stageSpec.arenaBoundsPct,
             viewportOffsetX = viewportOffX,
             viewportOffsetY = viewportOffY,
+            returnFromGameTick = returnFromGameTick,
             snapshotRequestTick = snapshotTick,
             onSnapshotCaptured = { bmp ->
                 if (bmp != null) {

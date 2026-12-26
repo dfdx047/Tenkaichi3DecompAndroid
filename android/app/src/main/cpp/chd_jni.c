@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <errno.h>
 #include "dr_chd.h"
 #include "7z.h"
@@ -71,6 +72,22 @@ static void dr_mkdirs(const char *path) {
         }
     }
     mkdir(tmp, 0755);
+}
+
+/* Exact path-component traversal check: rejects ".." as an isolated segment between '/' or '\',
+   while allowing legitimate filenames containing "..." (e.g. "Goku...mod.pak"). */
+static int dr_has_dotdot_component(const char *rel) {
+    const char *p = rel;
+    while (*p != '\0') {
+        while (*p == '/' || *p == '\\') p++;
+        if (*p == '\0') break;
+        const char *seg = p;
+        while (*p != '\0' && *p != '/' && *p != '\\') p++;
+        if ((p - seg) == 2 && seg[0] == '.' && seg[1] == '.') {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int dr_utf16_to_utf8(const UInt16 *src, size_t slen, char *dst, size_t dcap) {
@@ -163,8 +180,8 @@ Java_com_dfdx047_dragonrage_data_ChdNative_nativeExtract7z(JNIEnv *env, jclass c
 
             char rel[768];
             dr_utf16_to_utf8(nameBuf, len, rel, sizeof(rel));
-            /* Security: reject path traversal */
-            if (rel[0] == '/' || strstr(rel, "..") != NULL || rel[0] == '\0') continue;
+            /* Security: reject absolute paths and isolated ".." directory components (allows "..." in filenames) */
+            if (rel[0] == '/' || rel[0] == '\\' || rel[0] == '\0' || dr_has_dotdot_component(rel)) continue;
 
             char full[1024];
             snprintf(full, sizeof(full), "%s/%s", dstDir, rel);
@@ -178,6 +195,14 @@ Java_com_dfdx047_dragonrage_data_ChdNative_nativeExtract7z(JNIEnv *env, jclass c
                 dr_mkdirs(full);
                 *slash = '/';
             }
+            /* Release large solid-block buffer BEFORE moving to a different 7z folder so peak RAM stays bounded */
+            UInt32 nextFolder = db.FileToFolder ? db.FileToFolder[i] : 0xFFFFFFFFu;
+            if (outBuffer != NULL && blockIndex != 0xFFFFFFFFu && nextFolder != blockIndex) {
+                ISzAlloc_Free(&allocImp, outBuffer);
+                outBuffer = NULL;
+                outBufferSize = 0;
+                blockIndex = 0xFFFFFFFFu;
+            }
             size_t offset = 0, outSizeProcessed = 0;
             res = SzArEx_Extract(&db, &lookStream.vt, i, &blockIndex, &outBuffer, &outBufferSize,
                                  &offset, &outSizeProcessed, &allocImp, &allocTempImp);
@@ -186,12 +211,39 @@ Java_com_dfdx047_dragonrage_data_ChdNative_nativeExtract7z(JNIEnv *env, jclass c
                 break;
             }
             FILE *fp = fopen(full, "wb");
-            if (fp) {
-                if (outSizeProcessed > 0) {
-                    fwrite(outBuffer + offset, 1, outSizeProcessed, fp);
+            if (!fp) {
+                rc = (errno == ENOSPC) ? -7 : -8;
+                break;
+            }
+            int writeErr = 0;
+            if (outSizeProcessed > 0) {
+                size_t written = fwrite(outBuffer + offset, 1, outSizeProcessed, fp);
+                if (written != outSizeProcessed) writeErr = errno ? errno : EIO;
+            }
+            if (fclose(fp) != 0 && !writeErr) {
+                writeErr = errno ? errno : EIO;
+            }
+            if (writeErr) {
+                unlink(full);
+                rc = (writeErr == ENOSPC) ? -7 : -8;
+                break;
+            }
+            extracted++;
+            /* Also eagerly release huge solid buffers (> 24 MB) when the next non-dir file lives in a different folder */
+            if (outBuffer != NULL && outBufferSize > 24u * 1024u * 1024u) {
+                int usedLater = 0;
+                for (UInt32 j = i + 1; j < db.NumFiles; j++) {
+                    if (!SzArEx_IsDir(&db, j) && db.FileToFolder && db.FileToFolder[j] == blockIndex) {
+                        usedLater = 1;
+                        break;
+                    }
                 }
-                fclose(fp);
-                extracted++;
+                if (!usedLater) {
+                    ISzAlloc_Free(&allocImp, outBuffer);
+                    outBuffer = NULL;
+                    outBufferSize = 0;
+                    blockIndex = 0xFFFFFFFFu;
+                }
             }
         }
         free(nameBuf);

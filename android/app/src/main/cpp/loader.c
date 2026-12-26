@@ -1308,6 +1308,17 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_GameActivity_nativeSet
     apply_online_background(env, self, p);
 }
 
+JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_GameActivity_nativePrepareQuit(JNIEnv *env, jobject self) {
+    sOnlineBackground = 1;
+    apply_online_background(env, self, 1);
+    if (sEngine != NULL) {
+        void (*audioPause)(int) = (void (*)(int))dlsym(sEngine, "Port_AudioPause");
+        if (audioPause != NULL) {
+            audioPause(1);
+        }
+    }
+}
+
 JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_TouchBridge_nativeSetPad(JNIEnv *env, jclass cls, jint buttons, jint lx, jint ly,
                                                                                    jint rx, jint ry) {
     static void (*fn)(unsigned, int, int, int, int);

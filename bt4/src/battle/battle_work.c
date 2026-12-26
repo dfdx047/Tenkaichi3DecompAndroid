@@ -670,7 +670,11 @@ void Battle_ResetWork(void) {
 #ifdef PORT
     if (getenv("BT3_BGM_DEBUG"))
         fprintf(stderr, "Battle selected soundtrack: %d\n", Battle_GetBgm());
-    Bgm_Play(PORT_BGM_FILE(Battle_GetBgm()));
+    {
+        extern s32 Battle_GetStage(void);
+        extern s32 PortStages_StudioBgmFile(s32 stageId, s32 defaultFileId);
+        Bgm_Play(PortStages_StudioBgmFile(Battle_GetStage(), PORT_BGM_FILE(Battle_GetBgm())));
+    }
 #else
     Bgm_Play(Battle_GetBgm() + 0x816);
 #endif

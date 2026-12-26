@@ -21,17 +21,21 @@
 #include "../../../../../port/src/plat_studio_paint.inc"
 
 /*
- * Composes base model+tex with optional donor parts (12 main slots) and 7 Z Warriors size sliders
+ * Composes base model+tex with optional donor parts (12 main slots), up to 4 extra layers
+ * (extraSlot4[x] in 0..11 = body slot, 12 = Saiyan tail), and 7 Z Warriors size sliders
  * (headsize, hairsize, handsize, footsize, armbuild, torsobuild, legbuild; 100 = default).
  * Returns 1 on success with malloc'd *outMdl / *outTex (caller frees), or 0 if unchanged/failed.
  */
-int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
-                        const uint8_t *baseTex, uint32_t baseTexSz,
-                        const uint8_t *const *donorMdl12, const uint32_t *donorMdlSz12,
-                        const uint8_t *const *donorTex12, const uint32_t *donorTexSz12,
-                        const int *sizes7,
-                        uint8_t **outMdl, uint32_t *outMdlSz,
-                        uint8_t **outTex, uint32_t *outTexSz) {
+int Studio_ComposePartsEx(const uint8_t *baseMdl, uint32_t baseMdlSz,
+                          const uint8_t *baseTex, uint32_t baseTexSz,
+                          const uint8_t *const *donorMdl12, const uint32_t *donorMdlSz12,
+                          const uint8_t *const *donorTex12, const uint32_t *donorTexSz12,
+                          const int *extraSlot4,
+                          const uint8_t *const *extraMdl4, const uint32_t *extraMdlSz4,
+                          const uint8_t *const *extraTex4, const uint32_t *extraTexSz4,
+                          const int *sizes7,
+                          uint8_t **outMdl, uint32_t *outMdlSz,
+                          uint8_t **outTex, uint32_t *outTexSz) {
     const uint8_t *dm[WP_ORIGINS];
     uint32_t dmn[WP_ORIGINS];
     const uint8_t *dt[WP_ORIGINS];
@@ -47,6 +51,14 @@ int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
     memset(dt, 0, sizeof(dt));
     memset(dtn, 0, sizeof(dtn));
 
+    /* Reset global optional wp_* state before composition */
+    memset(wp_xSlot, -1, sizeof(wp_xSlot));
+    memset(wp_xTail, 0, sizeof(wp_xTail));
+    memset(wp_shStyle, 0, sizeof(wp_shStyle));
+    memset(wp_shSize, 0, sizeof(wp_shSize));
+    memset(wp_shStrength, 0, sizeof(wp_shStrength));
+    memset(wp_shTintKind, 0, sizeof(wp_shTintKind));
+
     for (int i = 0; i < WP_SLOTS; i++) {
         if (donorMdl12 && donorMdl12[i] && donorMdlSz12 && donorMdlSz12[i] >= 0x90 &&
             donorTex12 && donorTex12[i] && donorTexSz12 && donorTexSz12[i] >= 0x20) {
@@ -57,19 +69,31 @@ int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
             any = 1;
         }
     }
+    for (int x = 0; x < WP_XLAYERS; x++) {
+        if (extraSlot4 && extraSlot4[x] >= 0 && extraSlot4[x] <= WP_SLOTS &&
+            extraMdl4 && extraMdl4[x] && extraMdlSz4 && extraMdlSz4[x] >= 0x90 &&
+            extraTex4 && extraTex4[x] && extraTexSz4 && extraTexSz4[x] >= 0x20) {
+            int o = WP_XL + x;
+            dm[o] = extraMdl4[x];
+            dmn[o] = extraMdlSz4[x];
+            dt[o] = extraTex4[x];
+            dtn[o] = extraTexSz4[x];
+            if (extraSlot4[x] == WP_SLOTS) {
+                /* Slot 12 = Saiyan tail (wp_xTail = 1, slot = WP_EXTRAS) */
+                wp_xSlot[x] = WP_EXTRAS;
+                wp_xTail[x] = 1;
+            } else {
+                wp_xSlot[x] = extraSlot4[x];
+                wp_xTail[x] = 0;
+            }
+            any = 1;
+        }
+    }
     for (int i = 0; i < WP_SIZES; i++) {
         sz[i] = (sizes7 && sizes7[i] >= 50 && sizes7[i] <= 200) ? sizes7[i] : 100;
         if (sz[i] != 100) any = 1;
     }
     if (!any) return 0;
-
-    /* Reset global optional wp_* state before composition */
-    memset(wp_xSlot, -1, sizeof(wp_xSlot));
-    memset(wp_xTail, 0, sizeof(wp_xTail));
-    memset(wp_shStyle, 0, sizeof(wp_shStyle));
-    memset(wp_shSize, 0, sizeof(wp_shSize));
-    memset(wp_shStrength, 0, sizeof(wp_shStrength));
-    memset(wp_shTintKind, 0, sizeof(wp_shTintKind));
 
     if (!wp_compose(baseMdl, baseMdlSz, baseTex, baseTexSz,
                     dm, dmn, dt, dtn, sz,
@@ -79,9 +103,23 @@ int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
     return 1;
 }
 
+int Studio_ComposeParts(const uint8_t *baseMdl, uint32_t baseMdlSz,
+                        const uint8_t *baseTex, uint32_t baseTexSz,
+                        const uint8_t *const *donorMdl12, const uint32_t *donorMdlSz12,
+                        const uint8_t *const *donorTex12, const uint32_t *donorTexSz12,
+                        const int *sizes7,
+                        uint8_t **outMdl, uint32_t *outMdlSz,
+                        uint8_t **outTex, uint32_t *outTexSz) {
+    return Studio_ComposePartsEx(baseMdl, baseMdlSz, baseTex, baseTexSz,
+                                 donorMdl12, donorMdlSz12, donorTex12, donorTexSz12,
+                                 NULL, NULL, NULL, NULL, NULL,
+                                 sizes7, outMdl, outMdlSz, outTex, outTexSz);
+}
+
 /*
  * Applies Z Warriors' exact native CLUT + cel-shading ramp recoloring directly to part[11]
  * using wc_analyse() + warrior_paint() + wp_shade_regen().
+ * Colors carry optional ST_PAINT_ACTIVE (0x01000000) so pure black #000000 paints cleanly!
  */
 void Studio_ApplyNativePaint(uint8_t *tex, uint32_t texSz,
                              const uint8_t *mdl, uint32_t mdlSz,

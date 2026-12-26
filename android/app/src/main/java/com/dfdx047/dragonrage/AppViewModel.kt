@@ -955,22 +955,26 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         var stages0 = 0
         var songs0 = 0
         var scripts0 = 0
+        var textures0 = 0
         for (uri in uris) {
             diary.info("mods", "import (preferChar=$preferCharacter, convAdx=$convertAudioToAdx): ${ActivityLog.describe(resolver, uri)}")
             when (val r = mods.import(uri, preferCharacter = preferCharacter, convertAudioToAdx = convertAudioToAdx) { setDetail(it) }) {
                 is ImportResult.Mod -> mods0++
                 is ImportResult.Character -> chars0++
                 is ImportResult.Extras -> if (r.kind == ExtraKind.STAGE) stages0 += r.count else songs0 += r.count
+                is ImportResult.Textures -> textures0 += r.count
                 is ImportResult.Scripts -> scripts0 += r.count
             }
         }
         refreshMods()
-        diary.info("mods", "added: $chars0 characters, $mods0 mods, $stages0 stages, $songs0 songs, $scripts0 scripts")
+        if (textures0 > 0) refreshAll()
+        diary.info("mods", "added: $chars0 characters, $mods0 mods, $stages0 stages, $songs0 songs, $textures0 textures, $scripts0 scripts")
         say(str(R.string.msg_added, listOfNotNull(
             chars0.takeIf { it > 0 }?.let { str(R.string.count_characters, it) },
             mods0.takeIf { it > 0 }?.let { str(R.string.count_mods, it) },
             stages0.takeIf { it > 0 }?.let { str(R.string.count_stages, it) },
             songs0.takeIf { it > 0 }?.let { str(R.string.count_songs, it) },
+            textures0.takeIf { it > 0 }?.let { "$it textura(s)" },
             scripts0.takeIf { it > 0 }?.let { str(R.string.count_scripts, it) },
         ).joinToString(", ")))
     }

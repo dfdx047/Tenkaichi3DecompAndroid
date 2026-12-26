@@ -473,6 +473,7 @@ struct RarCtx {
     uint64_t cur_written = 0;
     int last_errno = 0;
     bool write_failed = false;
+    bool cancelled = false;
     JNIEnv *env = nullptr;
     jobject cb = nullptr;
     jmethodID mid = nullptr;
@@ -503,8 +504,15 @@ static int CALLBACK rar_callback(UINT msg, LPARAM userData, LPARAM p1, LPARAM p2
             ctx->last_cb = now;
             jboolean keep = ctx->env->CallBooleanMethod(ctx->cb, ctx->mid,
                 (jlong)ctx->total_written, (jlong)0, (jlong)ctx->files_done, (jlong)0, (jlong)ctx->files_skipped);
-            if (ctx->env->ExceptionCheck()) { ctx->env->ExceptionClear(); return -1; }
-            if (!keep) return -1;
+            if (ctx->env->ExceptionCheck()) {
+                ctx->env->ExceptionClear();
+                ctx->cancelled = true;
+                return -1;
+            }
+            if (!keep) {
+                ctx->cancelled = true;
+                return -1;
+            }
         }
     }
     return 1;
@@ -738,6 +746,7 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractRarPath(
     int64_t repl_count = 0;
     int64_t failed = 0;
     bool cancelled = false;
+    bool archive_error = false;
 
     RARHeaderDataEx hdr;
     memset(&hdr, 0, sizeof(hdr));
@@ -792,14 +801,20 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractRarPath(
         int cl = close(ctx.wfd);
         ctx.wfd = -1;
 
+        if (ctx.cancelled) {
+            unlink(ctx.cur_part.c_str());
+            cancelled = true;
+            break;
+        }
         if (ctx.write_failed && ctx.last_errno == ENOSPC) {
             unlink(ctx.cur_part.c_str());
             res[0] = -3;
             break;
         }
-        if (pr == ERAR_EOPEN || pr == ERAR_BAD_ARCHIVE || pr == ERAR_END_ARCHIVE) {
+        if (pr == ERAR_EOPEN || pr == ERAR_BAD_ARCHIVE || pr == ERAR_END_ARCHIVE ||
+            pr == ERAR_BAD_DATA || pr == ERAR_MISSING_PASSWORD) {
             unlink(ctx.cur_part.c_str());
-            cancelled = true;
+            archive_error = true;
             break;
         }
         if (pr == 0 && cl == 0 && !ctx.write_failed && ctx.cur_written == usize) {
@@ -813,7 +828,10 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractRarPath(
             }
         } else {
             unlink(ctx.cur_part.c_str());
-            if (ctx.write_failed) { cancelled = true; break; }
+            if (ctx.write_failed) {
+                archive_error = true;
+                break;
+            }
             failed++;
         }
     }
@@ -824,10 +842,18 @@ Java_com_dfdx047_dragonrage_data_NativeTexExtractor_nativeExtractRarPath(
         res[6] = (jlong)ctx.total_written;
         return finish();
     }
-    if (cancelled) {
+    if (cancelled || ctx.cancelled) {
         res[0] = -4;
         res[1] = ctx.files_done;
         res[3] = ctx.files_skipped;
+        res[6] = (jlong)ctx.total_written;
+        return finish();
+    }
+    if (archive_error) {
+        res[0] = -6; /* distinct non-cancelled archive/extraction error code */
+        res[1] = ctx.files_done;
+        res[3] = ctx.files_skipped;
+        res[5] = failed + 1;
         res[6] = (jlong)ctx.total_written;
         return finish();
     }

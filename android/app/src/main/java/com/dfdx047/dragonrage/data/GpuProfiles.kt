@@ -134,6 +134,7 @@ object GpuProfiles {
         val fastPostFx: Int = 0,
         val drs: Int = 0,
         val spuFast: Int = 0,
+        val frameSkip: Int = 0,
     )
 
     /** Settings keys that belong to a graphics preset; editing any of them re-evaluates the active preset. */
@@ -160,12 +161,14 @@ object GpuProfiles {
                 tagLite = if (p.lite || p.tier <= 1) 1 else 0,
                 fastPostFx = if (p.fastPostFx) 1 else 0,
                 drs = if (p.drs) 1 else 0,
+                spuFast = if (p.tier <= 1) 1 else 0,
+                frameSkip = p.frameSkip,
             )
         }
         Preset.ULTRA_LITE -> PresetSpec(
             scale4 = 3, interp = 0, zeroFg = 0, fragDepth = 0,
             fxOff = 1 or 2 or 4 or 8 or 16 or 32, glow = 0, glare = 0, filter = 0, lite = 1, tagLite = 1,
-            fastPostFx = 1, drs = 0, spuFast = 1,
+            fastPostFx = 1, drs = 0, spuFast = 1, frameSkip = 1,
         )
         Preset.BALANCED -> PresetSpec(
             scale4 = 6, interp = 0, zeroFg = 0, fragDepth = 0,
@@ -243,8 +246,9 @@ object GpuProfiles {
         }?.let { p ->
             val n = gpu.lowercase().replace(Regex("\\s+"), " ")
             val fast = p.fastPostFx || wantsFastPostFx(gpu)
+            val weak = weakChip(gpu)
             (measured.firstOrNull { n.contains(it.first) }?.let { p.copy(scale4 = it.second) } ?: p)
-                .copy(lite = weakChip(gpu), fastPostFx = fast, drs = false)
+                .copy(lite = weak, fastPostFx = fast, drs = false, frameSkip = if (weak) 1 else p.frameSkip)
         }
     }
 
@@ -256,6 +260,7 @@ object GpuProfiles {
             EngineSettings.INTERP to p.interp,
             EngineSettings.ZERO_FG to p.zeroFg,
             EngineSettings.FRAG_DEPTH to p.fragDepth,
+            EngineSettings.FRAME_SKIP to p.frameSkip,
             EngineSettings.FX_OFF to p.fxOffAdd,
             EngineSettings.FILTER to p.filter,
             EngineSettings.FAST_POSTFX to if (p.fastPostFx) 1 else 0,
@@ -295,6 +300,7 @@ object GpuProfiles {
             EngineSettings.DRS to spec.drs,
             EngineSettings.DYNAMIC_START to 0,
             EngineSettings.SPU_FAST to spec.spuFast,
+            EngineSettings.FRAME_SKIP to spec.frameSkip,
             EngineSettings.GPU_PRESET to preset.ordinal,
         )
         if (!keepsInterp(preset)) batch[EngineSettings.INTERP] = spec.interp

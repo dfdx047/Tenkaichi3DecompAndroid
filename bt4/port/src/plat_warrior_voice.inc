@@ -24,7 +24,7 @@ static void warrior_voice_path(const char *dir, int slot, const char *extension,
 }
 
 static int warrior_voice_status(const char *dir, int slot, char *path, size_t capacity) {
-    static const char *const formats[] = {"bin", "wav", "mp3", "flac"};
+    static const char *const formats[] = {"bin", "wav", "mp3", "flac", "ogg"};
     struct stat info;
     int i;
 
@@ -35,6 +35,41 @@ static int warrior_voice_status(const char *dir, int slot, char *path, size_t ca
         warrior_voice_path(dir, slot, formats[i], path, capacity);
         if (stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 &&
             info.st_size <= WARRIOR_VOICE_MAX_BYTES) return 1;
+    }
+    /* Fallback to Creation Studio studio_voice.txt mapping in parent mod directory */
+    {
+        char parent[640], sidecar[720], line[256];
+        const char *slash = strrchr(dir, '/');
+        const char *wantKey = (slot == 0) ? "wav_blast1" : (slot >= 1 && slot <= 8) ? "wav_blast2" : "wav_ultimate";
+        FILE *fp;
+        if (slash != NULL && (size_t)(slash - dir) < sizeof(parent)) {
+            memcpy(parent, dir, (size_t)(slash - dir));
+            parent[slash - dir] = '\0';
+            snprintf(sidecar, sizeof(sidecar), "%s/studio_voice.txt", parent);
+            if ((fp = fopen(sidecar, "r")) != NULL) {
+                int found = 0;
+                while (fgets(line, sizeof(line), fp) != NULL) {
+                    char *eq = strchr(line, '=');
+                    if (!eq) continue;
+                    *eq = '\0';
+                    if (strcmp(line, wantKey) == 0) {
+                        char *val = eq + 1;
+                        val[strcspn(val, "\r\n")] = '\0';
+                        if (val[0] != '\0') {
+                            if (val[0] == '/') snprintf(path, capacity, "%s", val);
+                            else snprintf(path, capacity, "%s/%s", parent, val);
+                            if (stat(path, &info) == 0 && S_ISREG(info.st_mode) && info.st_size > 0 &&
+                                info.st_size <= WARRIOR_VOICE_MAX_BYTES) {
+                                found = 1;
+                            }
+                        }
+                        break;
+                    }
+                }
+                fclose(fp);
+                if (found) return 1;
+            }
+        }
     }
     return 0;
 }
