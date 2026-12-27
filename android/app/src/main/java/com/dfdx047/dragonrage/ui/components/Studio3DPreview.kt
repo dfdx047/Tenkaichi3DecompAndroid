@@ -179,42 +179,98 @@ private class InteractiveStudioGLView(context: Context) : GLSurfaceView(context)
                     val captureAlpha = snapTransparent
                     if (cb != null && glW > 64 && glH > 64) {
                         pendingSnapshot = null
-                        if (StudioPreviewNative.loaded) {
-                            if (captureAlpha) StudioPreviewNative.nativeSetTransparentCapture(true)
-                            StudioPreviewNative.nativeOnDrawFrame()
-                        }
                         val bmp = runCatching {
-                            // Crop cleanly around the 3D subject at the exact viewport offset!
-                            val side = (minOf(glW, glH) * 0.62f).toInt().coerceAtLeast(128).coerceAtMost(minOf(glW, glH))
-                            val centerX = (glW * (0.5f + snapOffsetX * 0.5f)).toInt()
-                            val centerY = (glH * (0.54f + snapOffsetY * 0.5f)).toInt()
-                            val rx = (centerX - side / 2).coerceIn(0, (glW - side).coerceAtLeast(0))
-                            val ry = (centerY - side / 2).coerceIn(0, (glH - side).coerceAtLeast(0))
-                            val buf = ByteBuffer.allocateDirect(side * side * 4).order(ByteOrder.nativeOrder())
-                            GLES30.glReadPixels(rx, ry, side, side, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
-                            val raw = IntArray(side * side)
-                            buf.asIntBuffer().get(raw)
-                            // Flip vertically & convert ABGR -> ARGB, preserving true alpha for character portraits!
-                            val pixels = IntArray(side * side)
-                            for (y in 0 until side) {
-                                val srcRow = (side - 1 - y) * side
-                                val dstRow = y * side
-                                for (x in 0 until side) {
-                                    val px = raw[srcRow + x]
-                                    val r = px and 0xFF
-                                    val g = (px ushr 8) and 0xFF
-                                    val b = (px ushr 16) and 0xFF
-                                    val a = if (captureAlpha) ((px ushr 24) and 0xFF) else 0xFF
-                                    pixels[dstRow + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                            if (captureAlpha && StudioPreviewNative.loaded) {
+                                // Render into an explicit offscreen RGBA8 FBO so background alpha=0 is guaranteed on
+                                // every Android GPU (even when the SurfaceView EGL backing buffer is RGBX opaque).
+                                val fboSize = 512
+                                val fboIds = IntArray(1)
+                                val texIds = IntArray(1)
+                                val rboIds = IntArray(1)
+                                GLES30.glGenFramebuffers(1, fboIds, 0)
+                                GLES30.glGenTextures(1, texIds, 0)
+                                GLES30.glGenRenderbuffers(1, rboIds, 0)
+                                try {
+                                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texIds[0])
+                                    GLES30.glTexImage2D(
+                                        GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, fboSize, fboSize, 0,
+                                        GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null,
+                                    )
+                                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                                    GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, rboIds[0])
+                                    GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT16, fboSize, fboSize)
+                                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboIds[0])
+                                    GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texIds[0], 0)
+                                    GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, rboIds[0])
+
+                                    val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+                                    if (status == GLES30.GL_FRAMEBUFFER_COMPLETE) {
+                                        StudioPreviewNative.nativeSetViewportOffset(0f, 0f)
+                                        StudioPreviewNative.nativeOnSurfaceChanged(fboSize, fboSize)
+                                        StudioPreviewNative.nativeSetTransparentCapture(true)
+                                        StudioPreviewNative.nativeOnDrawFrame()
+
+                                        val buf = ByteBuffer.allocateDirect(fboSize * fboSize * 4).order(ByteOrder.nativeOrder())
+                                        GLES30.glReadPixels(0, 0, fboSize, fboSize, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                                        val raw = IntArray(fboSize * fboSize)
+                                        buf.asIntBuffer().get(raw)
+                                        val pixels = IntArray(fboSize * fboSize)
+                                        for (y in 0 until fboSize) {
+                                            val srcRow = (fboSize - 1 - y) * fboSize
+                                            val dstRow = y * fboSize
+                                            for (x in 0 until fboSize) {
+                                                val px = raw[srcRow + x]
+                                                val r = px and 0xFF
+                                                val g = (px ushr 8) and 0xFF
+                                                val b = (px ushr 16) and 0xFF
+                                                val a = (px ushr 24) and 0xFF
+                                                pixels[dstRow + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                                            }
+                                        }
+                                        Bitmap.createBitmap(pixels, fboSize, fboSize, Bitmap.Config.ARGB_8888)
+                                    } else {
+                                        null
+                                    }
+                                } finally {
+                                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                                    GLES30.glDeleteRenderbuffers(1, rboIds, 0)
+                                    GLES30.glDeleteTextures(1, texIds, 0)
+                                    GLES30.glDeleteFramebuffers(1, fboIds, 0)
+                                    StudioPreviewNative.nativeSetTransparentCapture(false)
+                                    StudioPreviewNative.nativeSetViewportOffset(snapOffsetX, snapOffsetY)
+                                    StudioPreviewNative.nativeOnSurfaceChanged(glW, glH)
+                                    StudioPreviewNative.nativeOnDrawFrame()
                                 }
+                            } else {
+                                if (StudioPreviewNative.loaded) {
+                                    StudioPreviewNative.nativeOnDrawFrame()
+                                }
+                                val side = (minOf(glW, glH) * 0.62f).toInt().coerceAtLeast(128).coerceAtMost(minOf(glW, glH))
+                                val centerX = (glW * (0.5f + snapOffsetX * 0.5f)).toInt()
+                                val centerY = (glH * (0.54f + snapOffsetY * 0.5f)).toInt()
+                                val rx = (centerX - side / 2).coerceIn(0, (glW - side).coerceAtLeast(0))
+                                val ry = (centerY - side / 2).coerceIn(0, (glH - side).coerceAtLeast(0))
+                                val buf = ByteBuffer.allocateDirect(side * side * 4).order(ByteOrder.nativeOrder())
+                                GLES30.glReadPixels(rx, ry, side, side, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                                val raw = IntArray(side * side)
+                                buf.asIntBuffer().get(raw)
+                                val pixels = IntArray(side * side)
+                                for (y in 0 until side) {
+                                    val srcRow = (side - 1 - y) * side
+                                    val dstRow = y * side
+                                    for (x in 0 until side) {
+                                        val px = raw[srcRow + x]
+                                        val r = px and 0xFF
+                                        val g = (px ushr 8) and 0xFF
+                                        val b = (px ushr 16) and 0xFF
+                                        pixels[dstRow + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                                    }
+                                }
+                                val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+                                Bitmap.createScaledBitmap(full, 512, 512, true).also { if (it != full) full.recycle() }
                             }
-                            val full = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
-                            Bitmap.createScaledBitmap(full, 256, 256, true).also { if (it != full) full.recycle() }
                         }.getOrNull()
-                        if (StudioPreviewNative.loaded && captureAlpha) {
-                            StudioPreviewNative.nativeSetTransparentCapture(false)
-                            StudioPreviewNative.nativeOnDrawFrame()
-                        }
                         Handler(Looper.getMainLooper()).post { cb(bmp) }
                     } else {
                         if (StudioPreviewNative.loaded) StudioPreviewNative.nativeOnDrawFrame()

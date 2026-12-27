@@ -594,9 +594,10 @@ static void BtlCam_PortMods(BtlCamView *view,s32 side,s32 objId) {
         /* A replay can leave a view feeding the next submitted list. Keep
          * its last presentation pose without running Lua, input or smoothing. */
         if (gPortResim) {
+            extern int Port_Setting(const char *name, int def);
             if (sPortCameraPose[k].valid && sPortCameraPose[k].modified && sPortCameraPose[k].side==side &&
                 sPortCameraPose[k].obj==objId && sPortCameraPose[k].stage==Battle_GetStage() &&
-                !PortSpectator_Mode() && Mods_WantCamera()){
+                !PortSpectator_Mode() && (Mods_WantCamera() || Port_Setting("camera_style", 0))){
                 view->pos=sPortCameraPose[k].pos;
                 view->rot=sPortCameraPose[k].rot;
                 sPortZoomView[k]=sPortCameraPose[k].zoom;

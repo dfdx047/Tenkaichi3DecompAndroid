@@ -192,6 +192,16 @@ s32 Progress_Main(s32 arg) {
     Snd_LoadBankFile(2, 0x14C);
 
     do {
+#ifdef PORT
+        {
+            extern volatile int gPortOpenOnlineRequest;
+            if (gPortOpenOnlineRequest) {
+                gPortOpenOnlineRequest = 0;
+                gPortScreen = PORT_SCREEN_TBO;
+                gProgress->mode = MPROG_MODE_PORT_SCREEN;
+            }
+        }
+#endif
         switch (gProgress->mode) {
         case 2:
             PadWatch_SetEnabled(0);
@@ -200,6 +210,9 @@ s32 Progress_Main(s32 arg) {
             gProgress->mode = 1;
             break;
         case 1:
+            if (gMenuArc1 == NULL) {
+                gMenuArc1 = File_LoadSync(gProgress->baseFile + 1, NULL, 0);
+            }
             Bgm_Play(DISC_RESOURCE(MENU_BGM_TITLE, 0x816));
             ret = Title_Run(1);
             Adx_StopAll();
@@ -217,6 +230,9 @@ s32 Progress_Main(s32 arg) {
             }
             break;
         case 4:
+            if (gMenuArc1 == NULL) {
+                gMenuArc1 = File_LoadSync(gProgress->baseFile + 1, NULL, 0);
+            }
             Bgm_Play(DISC_RESOURCE(MENU_BGM_TITLE, 0x84C));
             if (MainMenu_Run(2)) {
                 Adx_StopAll();

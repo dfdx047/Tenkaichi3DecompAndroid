@@ -466,6 +466,9 @@ BTBR_API int Btbr_StageFile(int kind, int stage) {
 /* Exact BGM mapper from BOOT/DBSP.BIN @ 0x003BF298 */
 BTBR_API int Btbr_MusicFile(int rawBgmId) {
     int flid = rawBgmId;
+    if (flid >= 0xD48 + 74000 && flid < 0xD48 + 74512) {
+        return flid; /* Studio Addon stage custom BGM routed via pak3br2/ PortStages_Alias */
+    }
     if (flid >= 0x10B16) {
         flid = rawBgmId - 0x1050E; /* 0x10B16 -> 0x608 (PAK3BR1[1543]) */
         if (flid >= 0x659) {       /* >= 1625 -> remapped to 974..980 (PAK3BR1[973..979]) */
@@ -518,8 +521,8 @@ BTBR_API int Btbr_Partition(int id) {
     if (id >= 0x100000) {
         return 2; /* SKIN_FILE: Studio / Z Warriors Addon character routed via pak3br2/ -> Port_ModRedirect */
     }
-    if (id >= 0xD48 + 70000 && id < 0xD48 + 70512) {
-        return 2; /* PORT_ADDED_STAGE_FILE: Studio Addon stage routed via PortStages_Alias */
+    if ((id >= 0xD48 + 70000 && id < 0xD48 + 70512) || (id >= 0xD48 + 74000 && id < 0xD48 + 74512)) {
+        return 2; /* PORT_ADDED_STAGE_FILE / custom BGM: Studio Addon stage routed via PortStages_Alias */
     }
     id = btbr_remap_id(id);
     if (id >= BTBR_PT4_BASE_ID) {
@@ -541,8 +544,8 @@ BTBR_API int Btbr_FileIndex(int id) {
     if (id >= 0x100000) {
         return id - 0xD48; /* SKIN_FILE index (id - US2_FIRST) for Port_ModRedirect */
     }
-    if (id >= 0xD48 + 70000 && id < 0xD48 + 70512) {
-        return id - 0xD48; /* PORT_ADDED_STAGE_FILE index for PortStages_Alias */
+    if ((id >= 0xD48 + 70000 && id < 0xD48 + 70512) || (id >= 0xD48 + 74000 && id < 0xD48 + 74512)) {
+        return id - 0xD48; /* PORT_ADDED_STAGE_FILE / custom BGM index for PortStages_Alias */
     }
     id = btbr_remap_id(id);
     if (id >= BTBR_PT4_BASE_ID) {

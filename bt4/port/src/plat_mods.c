@@ -10961,8 +10961,12 @@ static int gauge_write(const char *path, const uint8_t *photo, int ph, const uin
                         if (t == 1) {
                             hx = 64 * HD_S - 1 - hx;
                         }
-                        memcpy(q, &hd[(hy * 64 * HD_S + hx) * 4], 3);
-                        q[3] = (uint8_t)hd_mask_at(mask, 64, 64, x, y);
+                        const uint8_t *srcPx = &hd[(hy * 64 * HD_S + hx) * 4];
+                        int mAlpha = hd_mask_at(mask, 64, 64, x, y);
+                        q[0] = srcPx[0];
+                        q[1] = srcPx[1];
+                        q[2] = srcPx[2];
+                        q[3] = (uint8_t)((srcPx[3] * mAlpha + 127) / 255);
                     }
                 }
                 if (hd_write(dir, HD_GAUGE_L + t, o, 64 * HD_S, 64 * HD_S)) {
@@ -11015,6 +11019,12 @@ static int hud_write(const char *path, const uint8_t *rgba, int mirror, const ui
         }
     }
     hud_quantize(img, idx, pal);
+    for (i = 0; i < HUD_W * HUD_H; i++) {
+        if (img[i * 4 + 3] < 32) {
+            idx[i] = 255;
+        }
+    }
+    memset(&pal[255 * 4], 0, 4);
     memset(mask, 255, sizeof(mask));
     { /* the game's shape: where the disc's own face of this file is see-through, so is the photo (entry 255) */
         static uint8_t mIdx[HUD_W * HUD_H];
@@ -11058,8 +11068,12 @@ static int hud_write(const char *path, const uint8_t *rgba, int mirror, const ui
                     uint8_t *q = &o[(y * HUD_W * HD_S + x) * 4];
 
                     hy = hy > ph * HD_S - 1 ? ph * HD_S - 1 : hy;
-                    memcpy(q, &hd[(hy * HUD_W * HD_S + hx) * 4], 3);
-                    q[3] = (uint8_t)hd_mask_at(mask, HUD_W, HUD_H, x, y);
+                    const uint8_t *srcPx = &hd[(hy * HUD_W * HD_S + hx) * 4];
+                    int mAlpha = hd_mask_at(mask, HUD_W, HUD_H, x, y);
+                    q[0] = srcPx[0];
+                    q[1] = srcPx[1];
+                    q[2] = srcPx[2];
+                    q[3] = (uint8_t)((srcPx[3] * mAlpha + 127) / 255);
                 }
             }
             if (hd_write(dir, mirror ? HD_STRIP_M : HD_STRIP, o, HUD_W * HD_S, HUD_H * HD_S)) {
@@ -16291,6 +16305,77 @@ int Port_StudioInfKi(void) {
 #include <unistd.h>
 #endif
 
+static Mod *skin_mod_for_hud(int chara, int costume) {
+    Mod *m = NULL;
+    ensure();
+    if (costume >= 8) {
+        m = skin_mod((costume - 8) / 4);
+    }
+    if (m == NULL) {
+        const char *slug = getenv("BT3_STUDIO_CHAR");
+        if (slug != NULL && slug[0] != '\0') {
+            int idx = mod_by_name(slug);
+            if (idx >= 0 && target_of(&sMod[idx]) == chara) {
+                m = &sMod[idx];
+            }
+        }
+    }
+    return m;
+}
+
+int Port_SkinPortraitPath(int chara, int costume, char *out, int cap) {
+    static const char *const kFiles[] = {"hud_photo_hd.raw", "portrait_src.png", "hud_photo.raw", "portrait_custom.bin"};
+    Mod *m;
+    int i;
+    if (out == NULL || cap <= 0) return 0;
+    out[0] = '\0';
+    m = skin_mod_for_hud(chara, costume);
+    if (m == NULL) return 0;
+    for (i = 0; i < (int)(sizeof(kFiles) / sizeof(kFiles[0])); i++) {
+        char cand[600];
+        struct stat st;
+        snprintf(cand, sizeof(cand), "%s/%s", m->dir, kFiles[i]);
+        if (stat(cand, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
+            snprintf(out, (size_t)cap, "%s", cand);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int Port_SkinFighterName(int chara, int costume, char *out, int cap) {
+    Mod *m;
+    if (out == NULL || cap <= 0) return 0;
+    out[0] = '\0';
+    m = skin_mod_for_hud(chara, costume);
+    if (m == NULL) return 0;
+    if (m->white[0] != '\0') {
+        snprintf(out, (size_t)cap, "%s", m->white);
+        return 1;
+    }
+    {
+        char wpath[600], line[256];
+        FILE *fp;
+        snprintf(wpath, sizeof(wpath), "%s/warrior.txt", m->dir);
+        if ((fp = fopen(wpath, "r")) != NULL) {
+            while (fgets(line, sizeof(line), fp) != NULL) {
+                line[strcspn(line, "\r\n")] = '\0';
+                if (strncmp(line, "name=", 5) == 0 && line[5] != '\0') {
+                    snprintf(out, (size_t)cap, "%s", line + 5);
+                    fclose(fp);
+                    return 1;
+                }
+            }
+            fclose(fp);
+        }
+    }
+    if (m->name[0] != '\0') {
+        snprintf(out, (size_t)cap, "%s", m->name);
+        return 1;
+    }
+    return 0;
+}
+
 void Port_StudioExit(void) {
     extern volatile int gPortInBackground;
     extern void Port_AudioPause(int on);
@@ -16315,7 +16400,24 @@ void Port_StudioExit(void) {
             if (act != NULL) (*env)->DeleteLocalRef(env, act);
             for (;;) SDL_Delay(100);
         }
-        if (env != NULL && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        if (env != NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            jclass gaCls = (*env)->FindClass(env, "com/dfdx047/dragonrage/engine/GameActivity");
+            if (gaCls != NULL) {
+                jmethodID sm = (*env)->GetStaticMethodID(env, gaCls, "requestQuitActiveFromNative", "()V");
+                if (sm != NULL) {
+                    (*env)->CallStaticVoidMethod(env, gaCls, sm);
+                    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+                    (*env)->DeleteLocalRef(env, gaCls);
+                    if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
+                    if (act != NULL) (*env)->DeleteLocalRef(env, act);
+                    for (;;) SDL_Delay(100);
+                }
+                if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+                (*env)->DeleteLocalRef(env, gaCls);
+            }
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        }
         if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
         if (act != NULL) (*env)->DeleteLocalRef(env, act);
     }

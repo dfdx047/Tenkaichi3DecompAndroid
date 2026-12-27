@@ -591,6 +591,12 @@ local function draw_side_sz(hud, side, right, f, an, now)
             fade = { x = v.X(68), y = v.Y(62), r0 = 48 * U, r1 = 92 * U },
         })
     end
+    if f.name and f.name ~= "" then
+        hud.text(v.X(132), v.Y(20), f.name, rgba(255, 244, 196, 0.98), 15 * U, right and "right" or "left", {
+            bottom = rgba(255, 198, 72, 0.98),
+            outline = rgba(4, 8, 18, 0.95), outline_size = 15 * U * 0.14, lean = 0.08, baseline = true,
+        })
+    end
 
     -- 2. SIGNATURE CURVED CRESCENT BLAST-STOCK GAUGE AROUND PORTRAIT + BOLD ITALIC SKILL COUNT DIGIT
     local most = min(max((f.blast_max or 0) // 100000, 1), 7)
@@ -976,6 +982,12 @@ local function draw_side_rebuild(hud, side, right, f, an, now)
             face = true, flip = right, tint = rgba(255, 255, 255, 1),
             window = { x0 = min(wx0, wx1), y0 = v.Y(py0 - 8), x1 = max(wx0, wx1), y1 = v.Y(py1) },
             fade = { x = v.X(72), y = v.Y(58), r0 = 44 * U, r1 = 88 * U },
+        })
+    end
+    if f.name and f.name ~= "" then
+        hud.text(v.X(134), v.Y(118), f.name, rgba(255, 244, 196, 0.98), 15 * U, right and "right" or "left", {
+            bottom = rgba(255, 198, 72, 0.98),
+            outline = rgba(4, 8, 18, 0.95), outline_size = 15 * U * 0.14, lean = 0.06, baseline = true,
         })
     end
 

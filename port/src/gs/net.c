@@ -3443,9 +3443,11 @@ static void session_saves_empty(void) {
     }
 #ifdef DRAGONRAGE_BTBR
     {
-        static const char *const kBrFiles[] = {"BASLBR-22078DBZBR", "SLBR-22078", "icon.sys", "dbzsm.ico"};
-        for (i = 0; i < 4; i++) {
+        static const char *const kBrFiles[] = {"BASLBR-22078DBZBR", "SLBR-22078", "SLBR_220.78", "icon.sys", "dbzsm.ico"};
+        for (i = 0; i < 5; i++) {
             snprintf(path, sizeof(path), "%s/card1/BASLBR-22078DBZBR/%s", session_saves(), kBrFiles[i]);
+            remove(path);
+            snprintf(path, sizeof(path), "%s/card1/SLBR_220.78/%s", session_saves(), kBrFiles[i]);
             remove(path);
         }
     }

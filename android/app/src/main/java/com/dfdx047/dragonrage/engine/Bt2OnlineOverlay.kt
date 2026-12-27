@@ -1,89 +1,112 @@
 package com.dfdx047.dragonrage.engine
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.text.InputFilter
-import android.text.InputType
-import android.view.Gravity
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dfdx047.dragonrage.data.Bt2Online
+import com.dfdx047.dragonrage.data.Game
 import com.dfdx047.dragonrage.data.GamePaths
+import com.dfdx047.dragonrage.data.LauncherInputMode
+import com.dfdx047.dragonrage.data.UiPrefs
+import com.dfdx047.dragonrage.ui.components.LauncherController
+import com.dfdx047.dragonrage.ui.components.LocalLauncherController
+import com.dfdx047.dragonrage.ui.components.LocalLauncherUi
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
+import com.dfdx047.dragonrage.ui.theme.DragonRageTheme
 import java.io.File
 import java.util.UUID
 
 /**
- * What the app puts over BT2's "Online Mode" screens, which the engine draws (bt2/runtime/game/main_menu_item.cpp).
- * Everything that is not the game's own picture is the app's: the player's online name (a box at the top), the room
- * code, the search, the opponent's name, and the network itself (Bt2Online).
- *
- * The engine says what is open in its running counts (Bt2Bridge.nativeStats, the fourth): 0 nothing, 1 Online or
- * Ranked, 2 the three ways in, 11 / 12 / 13 the app is to create a room / join one / find an opponent, 14 someone is
- * there. The app answers through files in <root>/bt2/user: online_peer (the opponent's name) when someone is there,
- * online_back when the engine should go back to the three ways in (a code that was not entered).
+ * 100% Jetpack Compose overlay for BT2's Online Mode screens (Scouter Green theme).
+ * Preserves the exact file protocol in <bt2Root>/user/:
+ * online_name, online_local, online_role, online_peer, online_link, online_nat, online_back, online_restart, online_match.
+ * Responsive across 16:9, Ultrawide (20:9/21:9), and 1:1 (RG Cube).
  */
 class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePaths) {
     private val handler = Handler(Looper.getMainLooper())
-    private val density = activity.resources.displayMetrics.density
     private val dir = File(paths.bt2Root, "user")
     private val file = File(dir, "online_name")
     private val who = UUID.randomUUID().toString().replace("-", "").take(16)
+    private val owner = OverlayLifecycleOwner()
 
-    private val box = EditText(activity).apply {
-        hint = Bt2Online.tr("Your online name", "Seu nome online", "Tu nombre en línea")
-        setSingleLine()
-        // (what the service takes: printable ASCII, 16 letters)
-        filters = arrayOf(InputFilter { s, a, b, _, _, _ -> s.subSequence(a, b).filter { it.code in 0x20..0x7e } }, InputFilter.LengthFilter(MAX_NAME))
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
-        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
-        typeface = Typeface.DEFAULT_BOLD
-        textSize = 14f
-        setTextColor(Color.WHITE)
-        setHintTextColor(Color.argb(170, 190, 196, 232))
-        val p = (10 * density).toInt()
-        setPadding(p, p / 2, p, p / 2)
-        background = rounded(Color.argb(215, 10, 14, 64), 18f)
-        setOnEditorActionListener { _, action, _ -> (action == EditorInfo.IME_ACTION_DONE).also { if (it) commit() } }
-        setOnFocusChangeListener { _, focus -> if (!focus) save() }
-    }
+    private data class PanelState(
+        val visible: Boolean = false,
+        val title: String = "",
+        val code: String = "",
+        val detail: String = "",
+        val spinner: Boolean = false,
+        val error: Boolean = false,
+    )
 
-    private val title = text(18f, Color.WHITE)
-    private val code = text(40f, Color.rgb(255, 214, 64)).apply { typeface = Typeface.MONOSPACE; letterSpacing = 0.15f }
-    private val detail = text(15f, Color.rgb(205, 210, 240))
-    private val spinner = ProgressBar(activity).apply { isIndeterminate = true }
-    private val panel = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        val p = (16 * density).toInt()
-        setPadding(p, p, p, p)
-        background = rounded(Color.argb(205, 14, 18, 72), 22f)
-        addView(title)
-        addView(code)
-        addView(spinner, LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt()).apply { topMargin = (6 * density).toInt() })
-        addView(detail)
-        setOnClickListener {
-            val text = code.text.toString()
-            if (text.isNotEmpty()) {
-                (activity.getSystemService(Activity.CLIPBOARD_SERVICE) as? ClipboardManager)?.setPrimaryClip(ClipData.newPlainText("sala", text))
-                Toast.makeText(activity, Bt2Online.tr("Code copied", "Código copiado", "Código copiado"), Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+    private var nameText by mutableStateOf("")
+    private var showNameBox by mutableStateOf(false)
+    private var panelState by mutableStateOf(PanelState())
+    private var joinDialogSession by mutableStateOf<Session?>(null)
+    private var matchP1 by mutableStateOf("")
+    private var matchP2 by mutableStateOf("")
+    private var showMatchNames by mutableStateOf(false)
 
-    /** One try at a way in (create, join or find): its thread, and the room it holds. */
     private inner class Session(val kind: Int) {
         @Volatile var cancelled = false
         @Volatile var peerName = ""
@@ -93,8 +116,11 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
     }
 
     private var layout: ViewGroup? = null
+    private var composeView: ComposeView? = null
     private var session: Session? = null
-    private var asking: AlertDialog? = null
+    private var matchShown = ""
+    @Volatile private var paused = false
+
     private val tick = object : Runnable {
         override fun run() {
             update()
@@ -107,14 +133,12 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
 
     fun start(into: ViewGroup) {
         layout = into
-        if (box.text.isEmpty()) box.setText(name().orEmpty())
+        if (nameText.isEmpty()) nameText = name().orEmpty()
+        ensureComposeAttached(into)
         paused = false
         handler.removeCallbacks(tick)
         handler.post(tick)
     }
-
-    /** The app left the screen: the room stays (the player may be passing its code on in a chat app), its polls wait. */
-    @Volatile private var paused = false
 
     fun pause() {
         paused = true
@@ -124,7 +148,341 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
     fun stop() {
         handler.removeCallbacks(tick)
         endSession()
-        hideBox()
+        showNameBox = false
+        showMatchNames = false
+        panelState = PanelState()
+        joinDialogSession = null
+        composeView?.let { v -> runCatching { (v.parent as? ViewGroup)?.removeView(v) } }
+        composeView = null
+    }
+
+    private fun ensureComposeAttached(parent: ViewGroup) {
+        if (composeView != null) return
+        activity.window.decorView.apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+        }
+        val controller = (activity as? GameActivity)?.overlayController ?: LauncherController()
+        val uiPrefs = UiPrefs.get(activity)
+        val cv = ComposeView(activity).apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            // Do NOT intercept touches/focus on the full-screen canvas unless a Compose child handles them.
+            isClickable = false
+            isFocusable = false
+            setContent {
+                val rawUi by uiPrefs.state.collectAsStateWithLifecycle()
+                val (sharedTheme, sharedDynamic) = remember { UiPrefs.readSharedTheme(activity) }
+                val drawerUi = remember(rawUi, sharedTheme, sharedDynamic) {
+                    rawUi.copy(
+                        theme = sharedTheme,
+                        dynamicColor = sharedDynamic,
+                        inputMode = LauncherInputMode.AUTO,
+                    )
+                }
+                CompositionLocalProvider(
+                    LocalLauncherController provides controller,
+                    LocalLauncherUi provides drawerUi,
+                ) {
+                    DragonRageTheme(mode = sharedTheme, dynamicColor = sharedDynamic, game = Game.BT2) {
+                        Bt2OnlineComposeContent()
+                    }
+                }
+            }
+        }
+        composeView = cv
+        parent.addView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    @Composable
+    private fun Bt2OnlineComposeContent() {
+        val scheme = MaterialTheme.colorScheme
+        val focusManager = LocalFocusManager.current
+
+        Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            // 1. Online match P1 & P2 name badges under top health bars (safe margins for 16:9, Ultrawide, 1:1)
+            if (showMatchNames && (matchP1.isNotEmpty() || matchP2.isNotEmpty())) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 16.dp, vertical = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    if (matchP1.isNotEmpty()) {
+                        MatchNameBadge(text = matchP1, accent = scheme.primary)
+                    } else {
+                        Spacer(Modifier.size(1.dp))
+                    }
+                    if (matchP2.isNotEmpty()) {
+                        MatchNameBadge(text = matchP2, accent = scheme.secondary)
+                    }
+                }
+            }
+
+            // 2. Top-right online name input pill (states 1 & 2)
+            if (showNameBox) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 12.dp)
+                        .widthIn(min = 160.dp, max = 230.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xDC081712),
+                    border = BorderStroke(1.5.dp, scheme.primary.copy(alpha = 0.85f)),
+                    shadowElevation = 8.dp,
+                ) {
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { it.code in 0x20..0x7e }.take(MAX_NAME)
+                            nameText = filtered
+                            save(filtered)
+                        },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                Bt2Online.tr("Your online name", "Seu nome online", "Tu nombre en línea"),
+                                fontSize = 12.sp,
+                                color = Color(0xAA9ED8B8),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done,
+                            autoCorrectEnabled = false,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                commit()
+                            }
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            cursorColor = scheme.primary,
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // 3. Status / room code card (states 11..16)
+            val p = panelState
+            if (p.visible && joinDialogSession == null) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 24.dp, end = 24.dp)
+                        .widthIn(min = 240.dp, max = 420.dp)
+                        .clickable(enabled = p.code.isNotEmpty()) {
+                            if (p.code.isNotEmpty()) {
+                                (activity.getSystemService(Activity.CLIPBOARD_SERVICE) as? ClipboardManager)
+                                    ?.setPrimaryClip(ClipData.newPlainText("sala", p.code))
+                                Toast.makeText(
+                                    activity,
+                                    Bt2Online.tr("Code copied", "Código copiado", "Código copiado"),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xE6081812),
+                    border = BorderStroke(1.8.dp, if (p.error) scheme.error else scheme.primary),
+                    shadowElevation = 12.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = p.title,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (p.error) Color(0xFFFF968C) else Color.White,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (p.code.isNotEmpty()) {
+                            Text(
+                                text = p.code,
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 4.sp,
+                                color = Color(0xFFFFD640),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        if (p.spinner) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(30.dp),
+                                color = scheme.primary,
+                                strokeWidth = 3.dp,
+                            )
+                        }
+                        if (p.detail.isNotEmpty()) {
+                            Text(
+                                text = p.detail,
+                                fontSize = 13.sp,
+                                color = Color(0xFFD2EEDB),
+                                textAlign = TextAlign.Center,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Join Room modal dialog (state 12) - Scouter Green Jetpack Compose modal
+            val activeJoin = joinDialogSession
+            if (activeJoin != null) {
+                var typedCode by remember(activeJoin) { mutableStateOf("") }
+                val requester = remember { FocusRequester() }
+                LaunchedEffect(activeJoin) {
+                    runCatching { requester.requestFocus() }
+                }
+                fun submitJoin() {
+                    val code = typedCode.trim().uppercase()
+                    joinDialogSession = null
+                    hideKeyboardAndRestoreFocus()
+                    if (code.isEmpty() || activeJoin.cancelled) {
+                        back()
+                        return
+                    }
+                    say(
+                        Bt2Online.tr("Joining room $code…", "Entrando na sala $code…", "Entrando en la sala $code…"),
+                        spinner = true,
+                    )
+                    Thread { runCatching { work(activeJoin, code) } }.start()
+                }
+                fun cancelJoin() {
+                    joinDialogSession = null
+                    hideKeyboardAndRestoreFocus()
+                    back()
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .clickable(onClick = ::cancelJoin),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .padding(20.dp)
+                            .widthIn(min = 280.dp, max = 380.dp)
+                            .clickable(enabled = false, onClick = {}),
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xF5091B14),
+                        border = BorderStroke(1.8.dp, scheme.primary),
+                        shadowElevation = 14.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = Bt2Online.tr("Join a room", "Entrar em uma sala", "Entrar en una sala"),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                            OutlinedTextField(
+                                value = typedCode,
+                                onValueChange = { raw ->
+                                    typedCode = raw.uppercase().filter { it.isLetterOrDigit() }.take(8)
+                                },
+                                singleLine = true,
+                                placeholder = {
+                                    Text(
+                                        Bt2Online.tr("Room code", "Código da sala", "Código de la sala"),
+                                        color = Color(0x99A5D6B7),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                },
+                                textStyle = TextStyle(
+                                    color = Color(0xFFFFD640),
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    textAlign = TextAlign.Center,
+                                    letterSpacing = 3.sp,
+                                ),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Characters,
+                                    keyboardType = KeyboardType.Ascii,
+                                    imeAction = ImeAction.Done,
+                                    autoCorrectEnabled = false,
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { submitJoin() }),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = scheme.primary,
+                                    unfocusedBorderColor = scheme.primary.copy(alpha = 0.5f),
+                                    cursorColor = scheme.primary,
+                                ),
+                                modifier = Modifier.fillMaxWidth().focusRequester(requester),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = ::cancelJoin,
+                                    modifier = Modifier.weight(1f).height(40.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                ) {
+                                    Text(Bt2Online.tr("Cancel", "Cancelar", "Cancelar"), fontSize = 13.sp)
+                                }
+                                Button(
+                                    onClick = ::submitJoin,
+                                    modifier = Modifier.weight(1f).height(40.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                ) {
+                                    Text(Bt2Online.tr("Join", "Entrar", "Entrar"), fontSize = 13.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MatchNameBadge(text: String, accent: Color) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0xB8081812),
+            border = BorderStroke(1.2.dp, accent.copy(alpha = 0.85f)),
+            modifier = Modifier.widthIn(max = 180.dp),
+        ) {
+            Text(
+                text = text,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
     }
 
     private fun update() {
@@ -132,123 +490,82 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         showMatch()
         val state = runCatching { Bt2Bridge.nativeStats().getOrElse(3) { 0L } }.getOrDefault(0L).toInt()
         when (state) {
-            1, 2 -> { endSession(); showBox() }
-            11, 12, 13 -> { hideBox(); if (session?.kind != state - 10) begin(state - 10) }
-            14, 15, 16 -> { hideBox(); showLine(state) } // the game is making the line to the other one, has it, or could not
-            else -> { endSession(); hideBox() }
+            1, 2 -> {
+                endSession()
+                showNameBox = true
+            }
+            11, 12, 13 -> {
+                if (showNameBox) {
+                    showNameBox = false
+                    commit()
+                }
+                if (session?.kind != state - 10) begin(state - 10)
+            }
+            14, 15, 16 -> {
+                if (showNameBox) {
+                    showNameBox = false
+                    commit()
+                }
+                showLine(state)
+            }
+            else -> {
+                endSession()
+                if (showNameBox) {
+                    showNameBox = false
+                    commit()
+                }
+            }
         }
     }
 
-    // ---- a match
-
-    /** The engine asks to be started again: for a match ("session": its own card first), or as it normally is when the match is over ("normal"). */
     private fun checkRestart() {
-        val file = File(dir, "online_restart")
-        if (!file.isFile) return
-        val what = runCatching { file.readText().trim() }.getOrDefault("")
-        file.delete()
+        val restartFile = File(dir, "online_restart")
+        if (!restartFile.isFile) return
+        val what = runCatching { restartFile.readText().trim() }.getOrDefault("")
+        restartFile.delete()
         (activity as? Bt2GameActivity)?.restartEngine(what == "session")
     }
 
-    private val nameOne = matchName(Gravity.START)
-    private val nameTwo = matchName(Gravity.END)
-    private var matchShown = ""
-
-    private fun matchName(side: Int) = TextView(activity).apply {
-        textSize = 13f
-        setTextColor(Color.WHITE)
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = side or Gravity.CENTER_VERTICAL
-        val p = (8 * density).toInt()
-        setPadding(p, p / 3, p, p / 3)
-        background = rounded(Color.argb(150, 10, 14, 64), 12f)
-        setShadowLayer(3f, 1f, 1f, Color.BLACK)
-        isClickable = false
-    }
-
-    /** The two players' names under their health bars while a match runs (the engine leaves them in online_match: p1=, p2=, me=1 or 2). */
     private fun showMatch() {
-        val into = layout ?: return
         val lines = runCatching { File(dir, "online_match").readLines() }.getOrNull()
         val text = lines?.joinToString("\n").orEmpty()
         if (text == matchShown) return
         matchShown = text
         if (lines == null || lines.size < 2) {
-            (nameOne.parent as? ViewGroup)?.removeView(nameOne)
-            (nameTwo.parent as? ViewGroup)?.removeView(nameTwo)
+            showMatchNames = false
+            matchP1 = ""
+            matchP2 = ""
             return
         }
-        val one = lines.firstOrNull { it.startsWith("p1=") }?.substring(3).orEmpty()
-        val two = lines.firstOrNull { it.startsWith("p2=") }?.substring(3).orEmpty()
-        nameOne.text = one
-        nameTwo.text = two
-        val m = activity.resources.displayMetrics
-        // (under the two health bars, which the game draws at the upper corners; the places are the widescreen picture's)
-        fun place(v: TextView, left: Boolean) {
-            if (v.parent == null) into.addView(v, ViewGroup.MarginLayoutParams((m.widthPixels * 0.28f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-            (v.layoutParams as ViewGroup.MarginLayoutParams).apply {
-                topMargin = (m.heightPixels * 0.13f).toInt()
-                leftMargin = if (left) (m.widthPixels * 0.03f).toInt() else (m.widthPixels * 0.69f).toInt()
-            }
-            v.requestLayout()
-        }
-        place(nameOne, true)
-        place(nameTwo, false)
+        matchP1 = lines.firstOrNull { it.startsWith("p1=") }?.substring(3).orEmpty()
+        matchP2 = lines.firstOrNull { it.startsWith("p2=") }?.substring(3).orEmpty()
+        showMatchNames = true
     }
-
-    // ---- the ways in
 
     private fun begin(kind: Int) {
         endSession()
         commit()
         val s = Session(kind).also { session = it }
-        showPanel()
         when (kind) {
             1 -> say(Bt2Online.tr("Creating the room…", "Criando a sala…", "Creando la sala…"), spinner = true)
-            2 -> say(Bt2Online.tr("Join a room", "Entrar em uma sala", "Entrar en una sala"), detail = Bt2Online.tr("Type the code your friend gave you.", "Digite o código que seu amigo passou.", "Escribe el código que te dio tu amigo."))
-            else -> say(Bt2Online.tr("Looking for an opponent…", "Procurando um oponente…", "Buscando un oponente…"), detail = Bt2Online.tr("Whoever is looking with the same game shows up here.", "Quem estiver procurando com o mesmo jogo aparece aqui.", "Quien esté buscando con el mismo juego aparece aquí."), spinner = true)
+            2 -> say(
+                Bt2Online.tr("Join a room", "Entrar em uma sala", "Entrar en una sala"),
+                detail = Bt2Online.tr("Type the code your friend gave you.", "Digite o código que seu amigo passou.", "Escribe el código que te dio tu amigo."),
+            )
+            else -> say(
+                Bt2Online.tr("Looking for an opponent…", "Procurando um oponente…", "Buscando un oponente…"),
+                detail = Bt2Online.tr("Whoever is looking with the same game shows up here.", "Quem estiver procurando com o mesmo jogo aparece aqui.", "Quien esté buscando con el mismo juego aparece aquí."),
+                spinner = true,
+            )
         }
         if (kind == 2) {
-            ask(s)
+            joinDialogSession = s
         } else {
             Thread { runCatching { work(s) } }.start()
         }
     }
 
-    /** The room code, asked on the screen: what the player types goes to the service. */
-    private fun ask(s: Session) {
-        val edit = EditText(activity).apply {
-            hint = Bt2Online.tr("Room code", "Código da sala", "Código de la sala")
-            setSingleLine()
-            filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(8))
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            typeface = Typeface.MONOSPACE
-            textSize = 24f
-            gravity = Gravity.CENTER
-        }
-        fun go() {
-            val typed = edit.text.toString().trim()
-            asking = null
-            if (typed.isEmpty() || s.cancelled) return back()
-            say(Bt2Online.tr("Joining room $typed…", "Entrando na sala $typed…", "Entrando en la sala $typed…"), spinner = true)
-            Thread { runCatching { work(s, typed) } }.start()
-        }
-        asking = AlertDialog.Builder(activity).setTitle(Bt2Online.tr("Join a room", "Entrar em uma sala", "Entrar en una sala")).setView(edit)
-            .setPositiveButton(Bt2Online.tr("Join", "Entrar", "Entrar")) { _, _ -> go() }
-            .setNegativeButton(Bt2Online.tr("Cancel", "Cancelar", "Cancelar")) { _, _ -> asking = null; back() }
-            .setOnCancelListener { asking = null; back() }
-            .setOnDismissListener { (activity as? GameActivity)?.restoreSurfaceFocus() }
-            .create().also {
-                it.show()
-                edit.requestFocus()
-                it.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-            }
-    }
-
-    /** The addresses the game opened for the line to the other game (online_local, a moment after the screen asked). */
     private fun localAddresses(s: Session): List<String>? {
-        // (the game waits up to 3.5 s for the router's address, then writes the file: wait a little longer than that. "error": it could not open its socket.)
         repeat(60) {
             if (s.cancelled) return null
             val lines = runCatching { File(dir, "online_local").readLines().map { it.trim() }.filter { it.isNotEmpty() } }.getOrNull()
@@ -258,7 +575,6 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         return null
     }
 
-    /** A file the game reads at any moment: written aside and renamed, so it never sees half of it. */
     private fun putFile(name: String, text: String) {
         runCatching {
             dir.mkdirs()
@@ -268,26 +584,34 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         }
     }
 
-    /** On the worker thread: the request, then the wait for the other player. */
     private fun work(s: Session, typedCode: String? = null) {
-        val name = name() ?: ""
+        val playerName = name() ?: ""
         val mine = localAddresses(s)
         if (mine == null) {
-            if (!s.cancelled) say(Bt2Online.tr("The game could not open its network connection.", "O jogo não conseguiu abrir a conexão de rede.", "El juego no pudo abrir la conexión de red."), detail = Bt2Online.tr("Check that the device has internet and press △ to go back.", "Confira se o celular está com internet e aperte △ para voltar.", "Comprueba que el equipo tiene internet y pulsa △ para volver."), error = true)
+            if (!s.cancelled) say(
+                Bt2Online.tr("The game could not open its network connection.", "O jogo não conseguiu abrir a conexão de rede.", "El juego no pudo abrir la conexión de red."),
+                detail = Bt2Online.tr("Check that the device has internet and press △ to go back.", "Confira se o celular está com internet e aperte △ para voltar.", "Comprueba que el equipo tiene internet y pulsa △ para volver."),
+                error = true,
+            )
             return
         }
         try {
             while (paused && !s.cancelled) Thread.sleep(100)
             if (s.cancelled) return
             val first = when (s.kind) {
-                1 -> Bt2Online.host(s.base, name, mine)
-                2 -> Bt2Online.join(s.base, typedCode ?: return, name, mine)
-                else -> Bt2Online.quick(s.base, name, who, mine)
+                1 -> Bt2Online.host(s.base, playerName, mine)
+                2 -> Bt2Online.join(s.base, typedCode ?: return, playerName, mine)
+                else -> Bt2Online.quick(s.base, playerName, who, mine)
             }
             s.room = first
             if (s.cancelled) return
             first.peer?.let { return connected(s, it) }
-            if (s.kind == 1) say(Bt2Online.tr("Room created!", "Sala criada!", "¡Sala creada!"), code = first.code, detail = Bt2Online.tr("Give this code to a friend (tap to copy).\nWaiting for them to join…", "Passe este código para um amigo (toque para copiar).\nAguardando ele entrar…", "Pasa este código a un amigo (toca para copiar).\nEsperando a que entre…"), spinner = true)
+            if (s.kind == 1) say(
+                Bt2Online.tr("Room created!", "Sala criada!", "¡Sala creada!"),
+                code = first.code,
+                detail = Bt2Online.tr("Give this code to a friend (tap to copy).\nWaiting for them to join…", "Passe este código para um amigo (toque para copiar).\nAguardando ele entrar…", "Pasa este código a un amigo (toca para copiar).\nEsperando a que entre…"),
+                spinner = true,
+            )
             var room = first
             var since = System.currentTimeMillis()
             while (!s.cancelled) {
@@ -295,19 +619,18 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                 if (s.cancelled) break
                 val peer = Bt2Online.poll(s.base, room)
                 peer?.let { return connected(s, it) }
-                // (a room the service keeps ten minutes: a search that waits longer asks again)
                 if (s.kind == 3 && System.currentTimeMillis() - since > 9 * 60_000) {
                     Bt2Online.leave(s.base, room)
                     while (paused && !s.cancelled) Thread.sleep(100)
                     if (s.cancelled) break
-                    room = Bt2Online.quick(s.base, name, who, mine).also { s.room = it }
+                    room = Bt2Online.quick(s.base, playerName, who, mine).also { s.room = it }
                     since = System.currentTimeMillis()
                     room.peer?.let { return connected(s, it) }
                 } else if (s.kind != 3 && System.currentTimeMillis() - since >= 10 * 60_000) {
                     if (!s.cancelled) say(
                         Bt2Online.tr("Room expired.", "A sala expirou.", "La sala caducó."),
                         detail = "http=0 error=timeout",
-                        error = true
+                        error = true,
                     )
                     return
                 }
@@ -317,22 +640,20 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
             if (!s.cancelled) say(
                 Bt2Online.explain(e.why),
                 detail = "http=${e.httpStatus} error=${e.errorField}\n" + Bt2Online.tr("Press △ to go back.", "Aperte △ para voltar.", "Pulsa △ para volver."),
-                error = true
+                error = true,
             )
         }
     }
 
-    /** The service has paired the two: the game gets his name, the room's code and his addresses and makes the line (link.h). */
     private fun connected(s: Session, peer: Bt2Online.Peer) {
         if (s.cancelled) return
         s.peerName = peer.name
         val code = s.room?.code ?: ""
-        putFile("online_role", if (s.room?.hosting == true) "host\n" else "guest\n")   // (the match's engine needs it: who offers the settings)
+        putFile("online_role", if (s.room?.hosting == true) "host\n" else "guest\n")
         putFile("online_peer", (listOf(peer.name, code) + peer.addrs).joinToString("\n") + "\n")
         say(Bt2Online.tr("Connecting to ${peer.name}…", "Conectando com ${peer.name}…", "Conectando con ${peer.name}…"), spinner = true)
     }
 
-    /** What the game says of the line to the other player (15 saying hello, 14 up with its round trip, 16 no answer). */
     private fun showLine(state: Int) {
         val s = session ?: return
         val rtt = if (state == 14) runCatching { File(dir, "online_link").readText().substringAfter("rtt=").trim().toInt() }.getOrDefault(-1) else -1
@@ -341,20 +662,31 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         s.shown = text
         when (state) {
             15 -> say(Bt2Online.tr("Connecting to ${s.peerName}…", "Conectando com ${s.peerName}…", "Conectando con ${s.peerName}…"), spinner = true)
-            14 -> say(Bt2Online.tr("Connected!", "Conectado!", "¡Conectado!"), detail = Bt2Online.tr("Opponent: ${s.peerName}", "Oponente: ${s.peerName}", "Oponente: ${s.peerName}") + if (rtt >= 0) Bt2Online.tr("\nDelay: $rtt ms", "\nAtraso: $rtt ms", "\nRetraso: $rtt ms") else "")
-            else -> say(Bt2Online.tr("Could not connect to ${s.peerName}.", "Não foi possível conectar com ${s.peerName}.", "No se pudo conectar con ${s.peerName}."), detail = failureReason() + Bt2Online.tr("\nPress △ to go back.", "\nAperte △ para voltar.", "\nPulsa △ para volver."), error = true)
+            14 -> say(
+                Bt2Online.tr("Connected!", "Conectado!", "¡Conectado!"),
+                detail = Bt2Online.tr("Opponent: ${s.peerName}", "Oponente: ${s.peerName}", "Oponente: ${s.peerName}") +
+                    if (rtt >= 0) Bt2Online.tr("\nDelay: $rtt ms", "\nAtraso: $rtt ms", "\nRetraso: $rtt ms") else "",
+            )
+            else -> say(
+                Bt2Online.tr("Could not connect to ${s.peerName}.", "Não foi possível conectar com ${s.peerName}.", "No se pudo conectar con ${s.peerName}."),
+                detail = failureReason() + Bt2Online.tr("\nPress △ to go back.", "\nAperte △ para voltar.", "\nPulsa △ para volver."),
+                error = true,
+            )
         }
     }
 
-    /** Why the line could not be made, as far as the game can tell (online_nat: what its own router looked like). */
     private fun failureReason(): String = when (runCatching { File(dir, "online_nat").readText().trim() }.getOrNull()) {
-        else -> if (peerSymmetric()) Bt2Online.tr("The other player's network (probably mobile data) does not take direct connections. Ask them to try on Wi-Fi.", "A rede da outra pessoa (provavelmente dados móveis) não aceita conexão direta. Peça para ela tentar no Wi-Fi.", "La red de la otra persona (probablemente datos móviles) no acepta conexión directa. Pídele que pruebe con Wi-Fi.") else otherReason()
+        else -> if (peerSymmetric()) {
+            Bt2Online.tr("The other player's network (probably mobile data) does not take direct connections. Ask them to try on Wi-Fi.", "A rede da outra pessoa (provavelmente dados móveis) não aceita conexão direta. Peça para ela tentar no Wi-Fi.", "La red de la otra persona (probablemente datos móviles) no acepta conexión directa. Pídele que pruebe con Wi-Fi.")
+        } else {
+            otherReason()
+        }
     }
 
-    /** The other player's router gives one port per destination (the same address with different ports among what he told the service). */
     private fun peerSymmetric(): Boolean {
         val lines = runCatching { File(dir, "online_peer").readLines() }.getOrNull()?.drop(2).orEmpty()
-        return lines.mapNotNull { it.trim().takeIf { l -> Regex("""[0-9.]+:\d+""").matches(l) } }.groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
+        return lines.mapNotNull { it.trim().takeIf { l -> Regex("""[0-9.]+:\d+""").matches(l) } }
+            .groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
             .any { it.value.distinct().size > 1 }
     }
 
@@ -365,95 +697,52 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
     }
 
     private fun endSession() {
-        asking?.dismiss()
-        asking = null
+        joinDialogSession = null
         val s = session ?: return
         s.cancelled = true
         session = null
         s.room?.let { room -> Thread { Bt2Online.leave(s.base, room) }.start() }
-        handler.post { hidePanel() }
+        handler.post { panelState = PanelState() }
         runCatching { File(dir, "online_peer").delete() }
     }
 
-    /** The engine goes back to the three ways in (a code that was not entered). */
     private fun back() {
         runCatching { dir.mkdirs(); File(dir, "online_back").writeText("1") }
     }
 
-    // ---- what is shown
-
     private fun say(title: String, code: String = "", detail: String = "", spinner: Boolean = false, error: Boolean = false) {
         handler.post {
-            this.title.text = title
-            this.title.setTextColor(if (error) Color.rgb(255, 150, 140) else Color.WHITE)
-            this.code.text = code
-            this.code.visibility = if (code.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-            this.detail.text = detail
-            this.detail.visibility = if (detail.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-            this.spinner.visibility = if (spinner) android.view.View.VISIBLE else android.view.View.GONE
+            panelState = PanelState(
+                visible = true,
+                title = title,
+                code = code,
+                detail = detail,
+                spinner = spinner,
+                error = error,
+            )
         }
     }
 
-    private fun showPanel() {
-        val into = layout ?: return
-        if (panel.parent != null) return
-        val m = activity.resources.displayMetrics
-        into.addView(panel, ViewGroup.MarginLayoutParams((m.widthPixels * 0.46f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = (m.widthPixels * 0.07f).toInt()
-            topMargin = (m.heightPixels * 0.30f).toInt()
-        })
-    }
-
-    private fun hidePanel() {
-        (panel.parent as? ViewGroup)?.removeView(panel)
-    }
-
-    private fun showBox() {
-        val into = layout ?: return
-        if (box.parent != null) return
-        val width = activity.resources.displayMetrics.widthPixels
-        // (the upper right corner; the controller's R1 and R2 are not used on these screens)
-        into.addView(box, ViewGroup.MarginLayoutParams((width * 0.21f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = (width * 0.77f).toInt()
-            topMargin = (6 * density).toInt()
-        })
-    }
-
-    private fun hideBox() {
-        if (box.parent == null) return
-        commit()
-        (box.parent as? ViewGroup)?.removeView(box)
-    }
-
-    /** Done: keep the name, close the keyboard and give the game its keys back. */
-    private fun commit() {
-        save()
-        box.clearFocus()
-        (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(box.windowToken, 0)
+    private fun hideKeyboardAndRestoreFocus() {
+        val token = composeView?.windowToken ?: activity.window?.decorView?.windowToken
+        if (token != null) {
+            (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(token, 0)
+        }
         (activity as? GameActivity)?.restoreSurfaceFocus() ?: layout?.requestFocus()
     }
 
-    private fun save() {
-        val text = box.text.toString().trim()
+    private fun commit() {
+        save(nameText)
+        hideKeyboardAndRestoreFocus()
+    }
+
+    private fun save(value: String) {
+        val text = value.trim()
         if (text == name().orEmpty()) return
         runCatching {
             file.parentFile?.mkdirs()
             file.writeText(text)
         }
-    }
-
-    private fun text(sp: Float, color: Int) = TextView(activity).apply {
-        textSize = sp
-        setTextColor(color)
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setShadowLayer(3f, 1f, 1f, Color.BLACK)
-    }
-
-    private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
-        setColor(color)
-        setStroke((2 * density).toInt(), Color.rgb(110, 150, 255))
-        cornerRadius = radius * density
     }
 
     private companion object {

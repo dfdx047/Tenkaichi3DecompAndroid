@@ -1505,18 +1505,25 @@ JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_MenuBridge_nativeSet(J
 
 JNIEXPORT jstring JNICALL Java_com_dfdx047_dragonrage_engine_MenuBridge_nativeText(JNIEnv *env, jclass cls, jstring key) {
     int (*fn)(const char *, char *, int) = (int (*)(const char *, char *, int))menu_fn("Ui_NmText");
-    char out[1100];
+    enum { TEXT_CAP = 16384 };
+    char *out = (char *)malloc(TEXT_CAP);
     const char *k;
+    jstring res;
     (void)cls;
+    if (out == NULL) {
+        return (*env)->NewStringUTF(env, "");
+    }
     out[0] = '\0';
     if (fn != NULL && key != NULL) {
         k = (*env)->GetStringUTFChars(env, key, NULL);
         if (k != NULL) {
-            fn(k, out, (int)sizeof(out));
+            fn(k, out, TEXT_CAP);
             (*env)->ReleaseStringUTFChars(env, key, k);
         }
     }
-    return (*env)->NewStringUTF(env, out);
+    res = (*env)->NewStringUTF(env, out);
+    free(out);
+    return res;
 }
 
 JNIEXPORT void JNICALL Java_com_dfdx047_dragonrage_engine_MenuBridge_nativeAction(JNIEnv *env, jclass cls, jint action) {

@@ -4440,8 +4440,9 @@ void GsDraw_AspectFollow(void) {
     }
     lastW = ww;
     lastH = wh;
-    want = wh > ww ? 1333 : ww * 1000 / wh;
-    if (want < 1333) { want = 1333; }
+    want = wh > ww ? 1000 : ww * 1000 / wh;
+    if (want < 1000) { want = 1000; }
+    if (want > 4000) { want = 4000; }
     if (want != Port_AspectMilli()) {
         extern void Port_SetAspectMilli(int milli); /* plat_stub.c */
         Port_SetAspectMilli(want);

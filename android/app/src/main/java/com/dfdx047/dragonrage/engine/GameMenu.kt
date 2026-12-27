@@ -3,26 +3,36 @@ package com.dfdx047.dragonrage.engine
 import android.app.Activity
 import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
@@ -30,24 +40,30 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.dfdx047.dragonrage.data.EngineSettings
 import com.dfdx047.dragonrage.data.Game
 import com.dfdx047.dragonrage.data.GpuProfiles
@@ -152,10 +168,10 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "remaster_preset", "remaster_style", "remaster_tex_hd", "remaster_aniso", "remaster_shadows",
             "remaster_night", "remaster_water", "remaster_wind", "remaster_skybox", "remaster_vfx",
             "remaster_destruct", "remaster_bloom", "remaster_cas", "remaster_maxpower_storm", "storm",
-            "select_classic", "hud_style", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
+            "select_classic", "stage_select_classic", "hud_style", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "in_battle", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
-        val TEXT_KEYS = listOf("gpu", "device", "fonts_menu", "fonts_battle", "fonts_text", "lobby_code", "lobby_server", "spec_names")
+        val TEXT_KEYS = listOf("gpu", "device", "fonts_menu", "fonts_battle", "fonts_text", "lobby_code", "lobby_server", "spec_names", "mods_list")
     }
 }
 
@@ -189,6 +205,7 @@ private fun GameOverlayScreen(
     var tab by remember { mutableStateOf(GameTab.VIDEO) }
     var askQuit by remember { mutableStateOf(false) }
     var showPadMapper by remember { mutableStateOf(false) }
+    var showLuaMods by remember { mutableStateOf(false) }
 
     val gl = v.get("running_gl", 0) != 0
     val scale4 = v.get("scale4", 8)
@@ -212,6 +229,7 @@ private fun GameOverlayScreen(
         onRequestQuit = { askQuit = true },
         onBack = {
             when {
+                showLuaMods -> showLuaMods = false
                 showPadMapper -> showPadMapper = false
                 askQuit -> askQuit = false
                 else -> onResume()
@@ -226,10 +244,20 @@ private fun GameOverlayScreen(
             GameTab.EFFECTS -> EffectsTab(l, v, bt4)
             GameTab.AUDIO -> AudioTab(l, v)
             GameTab.CONTROLS -> ControlsTab(l, v, actions, closeMenu) { showPadMapper = true }
-            GameTab.INTERFACE -> InterfaceTab(l, v, bt4, closeMenu)
-            GameTab.ONLINE -> OnlineTab(l, v)
+            GameTab.INTERFACE -> InterfaceTab(l, v, onOpenLuaMods = { showLuaMods = true })
+            GameTab.ONLINE -> OnlineTab(l, v, game, onOpenOnline = {
+                MenuBridge.action(MenuBridge.ACTION_OPEN_ONLINE)
+                onResume()
+            })
             GameTab.EXTRAS -> ExtrasTab(l, v)
         }
+    }
+
+    if (showLuaMods) {
+        CompactLuaModsDialog(
+            l = l,
+            onDismiss = { showLuaMods = false },
+        )
     }
 
     if (showPadMapper) {
@@ -583,7 +611,7 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
         ) { v.set("scale4", it) }
 
         CompactDivider()
-        val aspects = listOf(l.t("Screen", "Tela", "Pantalla") to 0, "4:3" to 1333, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222, "21:9" to 2389)
+        val aspects = listOf(l.t("Screen", "Tela", "Pantalla") to 0, "1:1" to 1000, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222, "21:9" to 2389, "32:9" to 3556)
         val curAspect = v.get("aspect_milli", 0)
         val bestAspect = aspects.minByOrNull { kotlin.math.abs(it.second - curAspect) }?.second ?: 0
         CompactChoice(
@@ -885,25 +913,14 @@ private fun ControlsTab(
 }
 
 @Composable
-private fun InterfaceTab(l: OverlayLang, v: MenuValues, bt4: Boolean, closeMenu: () -> Unit) {
+private fun InterfaceTab(l: OverlayLang, v: MenuValues, onOpenLuaMods: () -> Unit) {
     CompactGroup(l.t("Layout", "Layout", "Diseño")) {
         CompactChoice(
             title = l.t("Wide HUD", "HUD largo", "HUD ancho"),
-            subtitle = l.t("Adapts health/ki bars to widescreen.", "Adapta barras de vida e ki à tela larga.", "Adapta barras de vida y ki a pantalla ancha."),
-            options = listOf(l.t("Edges", "Bordas", "Bordes") to 0, l.t("Long bars", "Barras longas", "Barras largas") to 1, "4:3" to 2),
-            selected = v.get("hud_layout", 0).coerceIn(0, 2),
+            subtitle = l.t("Adapts health/ki bars to 16:9 and Ultrawide.", "Adapta barras de vida e ki à tela 16:9 e Ultrawide.", "Adapta barras de vida y ki a 16:9 y Ultrawide."),
+            options = listOf(l.t("Edges", "Bordas", "Bordes") to 0, l.t("Long bars", "Barras longas", "Barras largas") to 1),
+            selected = v.get("hud_layout", 0).coerceIn(0, 1),
         ) { v.set("hud_layout", it) }
-        CompactDivider()
-        CompactSwitch(
-            title = l.t("Menus in 4:3", "Menus em 4:3", "Menús en 4:3"),
-            checked = v.get("menus_43", 0) != 0,
-        ) { v.set("menus_43", if (it) 1 else 0) }
-        CompactDivider()
-        CompactChoice(
-            title = l.t("Side bars", "Barras laterais", "Barras laterales"),
-            options = listOf(l.t("Black", "Preto", "Negro") to 0, l.t("Border", "Moldura", "Marco") to 1, l.t("Panels", "Painéis", "Paneles") to 2),
-            selected = v.get("side_bars", 0).coerceIn(0, 2),
-        ) { v.set("side_bars", it) }
         CompactDivider()
         CompactChoice(
             title = l.t("Health bar style", "Estilo da barra de vida", "Estilo de barra de vida"),
@@ -926,6 +943,13 @@ private fun InterfaceTab(l: OverlayLang, v: MenuValues, bt4: Boolean, closeMenu:
             selected = v.get("select_classic", 0).coerceIn(0, 2),
             restartLabel = l.restartLabel,
         ) { v.set("select_classic", it) }
+        CompactDivider()
+        CompactChoice(
+            title = l.t("Stage select style", "Seleção de mapas", "Selección de mapas"),
+            subtitle = l.t("New 3D/Cinema map selector or Classic PS2.", "Nova seleção de mapas 3D/Cinema ou Clássica PS2.", "Nueva selección de mapas 3D/Cine o Clásica PS2."),
+            options = listOf(l.t("New", "Nova", "Nueva") to 0, l.t("Classic", "Clássica", "Clásica") to 1),
+            selected = if (v.get("stage_select_classic", 0) != 0) 1 else 0,
+        ) { v.set("stage_select_classic", it) }
     }
 
     val fontGroups = listOf(
@@ -955,20 +979,365 @@ private fun InterfaceTab(l: OverlayLang, v: MenuValues, bt4: Boolean, closeMenu:
         }
     }
 
-    if (!bt4) {
-        CompactGroup(l.t("Script Mods", "Mods em Lua", "Mods en Lua")) {
-            CompactAction(
-                title = l.t("Manage Lua scripts", "Gerenciar mods Lua", "Gestionar mods Lua"),
-                subtitle = l.t("HUD, camera and look mods (safe online).", "HUD, câmera e visual (seguro no online).", "HUD, cámara y aspecto (seguro online)."),
-                icon = Icons.Rounded.Extension,
-                primary = true,
-            ) { closeMenu(); MenuBridge.action(MenuBridge.ACTION_MODS) }
+    CompactGroup(l.t("Script Mods", "Mods em Lua", "Mods en Lua")) {
+        CompactAction(
+            title = l.t("Manage Lua scripts", "Gerenciar mods Lua", "Gestionar mods Lua"),
+            subtitle = l.t("HUD, camera and look mods (100% online-safe).", "HUD, câmera e visual (100% seguro no online).", "HUD, cámara y aspecto (100% seguro online)."),
+            icon = Icons.Rounded.Extension,
+            primary = true,
+        ) { onOpenLuaMods() }
+    }
+}
+
+private data class LuaModSettingEntry(
+    val modIdx: Int,
+    val setIdx: Int,
+    val kind: Int, // 0 toggle, 1 slider, 2 choice
+    val id: String,
+    val label: String,
+    val tip: String,
+    val min: Double,
+    val max: Double,
+    val step: Double,
+    val value: Double,
+    val choices: List<String>,
+)
+
+private data class LuaModEntry(
+    val idx: Int,
+    val enabled: Boolean,
+    val folder: String,
+    val name: String,
+    val version: String,
+    val author: String,
+    val about: String,
+    val error: String,
+    val hooks: Int,
+    val settings: List<LuaModSettingEntry>,
+)
+
+private fun parseLuaModsList(raw: String): List<LuaModEntry> {
+    if (raw.isBlank()) return emptyList()
+    val mods = linkedMapOf<Int, MutableList<LuaModSettingEntry>>()
+    val headers = linkedMapOf<Int, LuaModEntry>()
+    for (line in raw.lineSequence()) {
+        if (line.isBlank()) continue
+        val p = line.split('\t')
+        when (p.getOrNull(0)) {
+            "M" -> if (p.size >= 10) {
+                val idx = p[1].toIntOrNull() ?: continue
+                headers[idx] = LuaModEntry(
+                    idx = idx,
+                    enabled = (p[2].toIntOrNull() ?: 0) != 0,
+                    folder = p[3],
+                    name = p[4].ifBlank { p[3] },
+                    version = p[5],
+                    author = p[6],
+                    about = p[7],
+                    error = p[8],
+                    hooks = p[9].toIntOrNull() ?: 0,
+                    settings = emptyList(),
+                )
+                mods.putIfAbsent(idx, mutableListOf())
+            }
+            "S" -> if (p.size >= 11) {
+                val mIdx = p[1].toIntOrNull() ?: continue
+                val sIdx = p[2].toIntOrNull() ?: continue
+                val kind = p[3].toIntOrNull() ?: 0
+                val choices = p.getOrNull(11).orEmpty().split('|').filter { it.isNotEmpty() }
+                mods.getOrPut(mIdx) { mutableListOf() }.add(
+                    LuaModSettingEntry(
+                        modIdx = mIdx,
+                        setIdx = sIdx,
+                        kind = kind,
+                        id = p[4],
+                        label = p[5].ifBlank { p[4] },
+                        tip = p[6],
+                        min = p[7].toDoubleOrNull() ?: 0.0,
+                        max = p[8].toDoubleOrNull() ?: 1.0,
+                        step = p[9].toDoubleOrNull() ?: 1.0,
+                        value = p[10].toDoubleOrNull() ?: 0.0,
+                        choices = choices,
+                    )
+                )
+            }
+        }
+    }
+    return headers.entries.sortedBy { it.key }.map { (k, h) ->
+        h.copy(settings = mods[k].orEmpty().sortedBy { it.setIdx })
+    }
+}
+
+@Composable
+private fun CompactLuaModsDialog(
+    l: OverlayLang,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var mods by remember { mutableStateOf(parseLuaModsList(MenuBridge.text("mods_list"))) }
+    var expandedIdx by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(refreshTick) {
+        if (refreshTick > 0) delay(140)
+        mods = parseLuaModsList(MenuBridge.text("mods_list"))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.68f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(min = 320.dp, max = 560.dp)
+                .heightIn(max = 460.dp)
+                .clickable(enabled = false, onClick = {}),
+            shape = RoundedCornerShape(18.dp),
+            color = scheme.surface,
+            border = BorderStroke(1.2.dp, scheme.primary.copy(alpha = 0.55f)),
+            shadowElevation = 12.dp,
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Extension, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                        Text(
+                            l.t("Lua Script Mods", "Mods em Lua", "Mods en Lua"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = {
+                                MenuBridge.action(MenuBridge.ACTION_MODS_RELOAD)
+                                refreshTick++
+                            },
+                            modifier = Modifier.height(32.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(l.t("Reload", "Recarregar", "Recargar"), fontSize = 11.sp)
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(32.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = l.t("Close", "Fechar", "Cerrar"), tint = scheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                if (mods.isEmpty()) {
+                    CompactNote(
+                        l.t(
+                            "No Lua scripts found in mods/ folder. Install or add mod.lua scripts to configure HUD, camera and visual enhancements.",
+                            "Nenhum script Lua encontrado na pasta mods/. Adicione scripts mod.lua para personalizar HUD, câmera e visuais.",
+                            "No se encontraron scripts Lua en la carpeta mods/. Agrega scripts mod.lua para personalizar HUD, cámara y visuales.",
+                        )
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        mods.forEach { mod ->
+                            val isExpanded = expandedIdx == mod.idx
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = scheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (mod.error.isNotEmpty()) scheme.error.copy(alpha = 0.6f)
+                                    else if (mod.enabled) scheme.primary.copy(alpha = 0.35f)
+                                    else scheme.outlineVariant.copy(alpha = 0.35f),
+                                ),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp)
+                                                .clickable(enabled = mod.settings.isNotEmpty()) {
+                                                    expandedIdx = if (isExpanded) null else mod.idx
+                                                },
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(mod.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = scheme.onSurface)
+                                                if (mod.version.isNotEmpty()) {
+                                                    Text("v${mod.version}", fontSize = 10.5.sp, color = scheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            if (mod.about.isNotEmpty()) {
+                                                Text(mod.about, fontSize = 11.sp, color = scheme.onSurfaceVariant, lineHeight = 14.sp)
+                                            }
+                                            if (mod.error.isNotEmpty()) {
+                                                Text(mod.error, fontSize = 11.sp, color = scheme.error, fontWeight = FontWeight.Medium)
+                                            }
+                                        }
+                                        Switch(
+                                            checked = mod.enabled,
+                                            onCheckedChange = { checked ->
+                                                MenuBridge.set("mod_en_${mod.idx}", if (checked) 1 else 0)
+                                                mods = mods.map { if (it.idx == mod.idx) it.copy(enabled = checked) else it }
+                                            },
+                                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(14.dp)),
+                                        )
+                                    }
+
+                                    if (mod.settings.isNotEmpty()) {
+                                        OutlinedButton(
+                                            onClick = { expandedIdx = if (isExpanded) null else mod.idx },
+                                            modifier = Modifier.height(28.dp).gamepadFocusRing(RoundedCornerShape(8.dp)),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.size(4.dp))
+                                            Text(
+                                                if (isExpanded) l.t("Hide options", "Ocultar opções", "Ocultar opciones")
+                                                else l.t("Options (${mod.settings.size})", "Opções (${mod.settings.size})", "Opciones (${mod.settings.size})"),
+                                                fontSize = 11.sp,
+                                            )
+                                        }
+                                    }
+
+                                    if (isExpanded && mod.settings.isNotEmpty()) {
+                                        mod.settings.forEach { st ->
+                                            CompactDivider()
+                                            when (st.kind) {
+                                                0 -> { // TOGGLE
+                                                    val checked = st.value != 0.0
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                                            Text(st.label, fontSize = 12.sp, color = scheme.onSurface)
+                                                            if (st.tip.isNotEmpty()) Text(st.tip, fontSize = 10.5.sp, color = scheme.onSurfaceVariant)
+                                                        }
+                                                        Switch(
+                                                            checked = checked,
+                                                            onCheckedChange = { on ->
+                                                                MenuBridge.set("mod_set_${st.modIdx}_${st.setIdx}", if (on) 1 else 0)
+                                                                mods = mods.map { m ->
+                                                                    if (m.idx != mod.idx) m
+                                                                    else m.copy(settings = m.settings.map {
+                                                                        if (it.setIdx == st.setIdx) it.copy(value = if (on) 1.0 else 0.0) else it
+                                                                    })
+                                                                }
+                                                            },
+                                                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(14.dp)),
+                                                        )
+                                                    }
+                                                }
+                                                2 -> { // CHOICE
+                                                    val cur = st.value.roundToInt().coerceIn(0, (st.choices.size - 1).coerceAtLeast(0))
+                                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Text(st.label, fontSize = 12.sp, color = scheme.onSurface)
+                                                        Row(
+                                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        ) {
+                                                            st.choices.forEachIndexed { ci, clabel ->
+                                                                SmallPillButton(clabel, selected = cur == ci) {
+                                                                    MenuBridge.set("mod_set_${st.modIdx}_${st.setIdx}", ci)
+                                                                    mods = mods.map { m ->
+                                                                        if (m.idx != mod.idx) m
+                                                                        else m.copy(settings = m.settings.map {
+                                                                            if (it.setIdx == st.setIdx) it.copy(value = ci.toDouble()) else it
+                                                                        })
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                else -> { // SLIDER
+                                                    val lo = st.min.toFloat()
+                                                    val hi = if (st.max > st.min) st.max.toFloat() else (st.min + 1.0).toFloat()
+                                                    val cur = st.value.toFloat().coerceIn(lo, hi)
+                                                    Column {
+                                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                            Text(st.label, fontSize = 12.sp, color = scheme.onSurface)
+                                                            Text(
+                                                                if (st.step >= 1.0) cur.roundToInt().toString() else String.format("%.2f", cur),
+                                                                fontSize = 11.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = scheme.primary,
+                                                            )
+                                                        }
+                                                        Slider(
+                                                            value = cur,
+                                                            onValueChange = { nv ->
+                                                                val snapped = if (st.step > 0.0) {
+                                                                    val k = ((nv - lo) / st.step.toFloat()).roundToInt()
+                                                                    (lo + k * st.step.toFloat()).coerceIn(lo, hi)
+                                                                } else nv
+                                                                MenuBridge.set("mod_set_${st.modIdx}_${st.setIdx}", (snapped * 1000f).roundToInt())
+                                                                mods = mods.map { m ->
+                                                                    if (m.idx != mod.idx) m
+                                                                    else m.copy(settings = m.settings.map {
+                                                                        if (it.setIdx == st.setIdx) it.copy(value = snapped.toDouble()) else it
+                                                                    })
+                                                                }
+                                                            },
+                                                            valueRange = lo..hi,
+                                                            modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun OnlineTab(l: OverlayLang, v: MenuValues) {
+private fun OnlineTab(l: OverlayLang, v: MenuValues, game: Game, onOpenOnline: () -> Unit) {
+    val inBattle = v.get("in_battle", 0) != 0
+    val inOnline = v.get("online", 0) != 0
+    val hubName = if (game == Game.BT4) "Tenkaichi Budokai Online" else "Dragon Net"
+    if (!inBattle && !inOnline) {
+        CompactGroup(l.t("Online Hub", "Acesso Online", "Acceso Online")) {
+            CompactAction(
+                title = l.t("Open Online Menu ($hubName)", "Abrir Menu Online ($hubName)", "Abrir Menú Online ($hubName)"),
+                subtitle = l.t(
+                    "Jump straight to Ranked, Quick Match, Rooms & Tag Online.",
+                    "Entra direto no Ranked, Partida Rápida, Salas e Tag Online.",
+                    "Entra directo a Clasificatoria, Rápida, Salas y Tag Online.",
+                ),
+                icon = Icons.Rounded.Public,
+                primary = true,
+            ) { onOpenOnline() }
+        }
+    }
     CompactGroup(l.t("Online Options", "Opções Online", "Opciones Online")) {
         CompactSwitch(
             title = l.t("Show rival chat", "Mostrar chat do rival", "Mostrar chat rival"),

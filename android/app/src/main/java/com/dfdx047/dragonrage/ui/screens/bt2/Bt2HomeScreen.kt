@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,7 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Bt2Hero()
-        Bt2OnlineCard()
+        Bt2OnlineCard(installed = installed, onPlay = vm::play)
 
         // the same stage as BT3's: storm, the two waves while the disc is read, their clash and Play once it is in
         com.dfdx047.dragonrage.ui.components.RageStage(
@@ -203,7 +204,7 @@ fun Bt2HomeScreen(vm: Bt2ViewModel) {
  * menu, so the card says where.
  */
 @Composable
-private fun Bt2OnlineCard() {
+private fun Bt2OnlineCard(installed: Boolean, onPlay: () -> Unit) {
     var status by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         status = runCatching {
@@ -213,7 +214,7 @@ private fun Bt2OnlineCard() {
     val (color, tag, line) = when (val st = status) {
         null -> Triple(MaterialTheme.colorScheme.outline, "VERIFICANDO SERVIDOR...", stringResource(R.string.bt2_online_name))
         else -> if (st.first) {
-            Triple(Dbz.ShenronGreen, "DRAGON NET ONLINE", "Servidor ativo · ${st.second} jogador(es) na rede · BT2 em breve")
+            Triple(Dbz.ShenronGreen, "BT2 ONLINE 1P VS 2P ATIVO", "Salas e Partida Rápida disponíveis · ${st.second} na rede")
         } else {
             Triple(MaterialTheme.colorScheme.error, "SERVIDOR OFFLINE", stringResource(R.string.bt2_online_name) + " · sem resposta")
         }
@@ -221,7 +222,9 @@ private fun Bt2OnlineCard() {
     val shape = MaterialTheme.shapes.medium
     Row(
         Modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.5f), shape).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .border(1.dp, color.copy(alpha = 0.5f), shape)
+            .let { if (installed) it.clickable(onClick = onPlay) else it }
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
@@ -229,6 +232,16 @@ private fun Bt2OnlineCard() {
         Column(Modifier.weight(1f)) {
             Text(tag, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
             Text(line, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (installed) {
+            FilledTonalButton(
+                onClick = onPlay,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp),
+            ) {
+                Text("Jogar Online", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.size(4.dp))
         }
         com.dfdx047.dragonrage.ui.components.HelpButton(stringResource(R.string.bt2_online_name), stringResource(R.string.bt2_online_text))
     }

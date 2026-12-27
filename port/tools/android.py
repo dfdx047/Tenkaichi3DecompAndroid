@@ -624,12 +624,18 @@ def install():
     strip = next((str(p) for p in [LLVM / "bin/llvm-strip", pathlib.Path(ndk) / "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"]
                   if ndk or p == LLVM / "bin/llvm-strip" if p.exists()), None)
     if IS_BTBR:
-        # Isolated BTBR install: never overwrite libbt3.so or BT3's assets/libbt3.so.*
+        # Isolated BTBR install: never overwrite libbt3.so, BT3 assets, or a newer libmain.so
         shutil.copy(EXE, jni / EXE.name)
-        if (OUT / "libmain.so").exists():
-            shutil.copy(OUT / "libmain.so", jni / "libmain.so")
-            if strip:
-                run([strip, "--strip-debug", str(jni / "libmain.so")])
+        btbr_main = OUT / "libmain.so"
+        bt3_main = ROOT / "port/build/android/libmain.so"
+        dst_main = jni / "libmain.so"
+        if btbr_main.exists():
+            bt3_newer = bt3_main.exists() and bt3_main.stat().st_mtime > btbr_main.stat().st_mtime
+            dst_newer = dst_main.exists() and dst_main.stat().st_mtime > btbr_main.stat().st_mtime
+            if not bt3_newer and not dst_newer:
+                shutil.copy(btbr_main, dst_main)
+                if strip:
+                    run([strip, "--strip-debug", str(dst_main)])
         btbr_assets = APP / "assets/btbr"
         btbr_assets.mkdir(parents=True, exist_ok=True)
         if pathlib.Path(str(EXE) + ".dat").exists():

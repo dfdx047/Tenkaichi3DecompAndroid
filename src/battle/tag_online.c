@@ -34,7 +34,12 @@ void TagOnline_SaveScope(s32 enter) {
     extern void PortGame_OnlineCustom(s32);
     if(enter && !saveScoped && gSaveData) {
         memcpy(&offlineSave,gSaveData,SAVE_SIZE);saveScoped=1;
-        PortGame_OnlineCustom(1);Save_UnlockAll(gSaveData);
+        PortGame_OnlineCustom(1);
+        Save_SetDefaults(gSaveData);
+        Save_UnlockAll(gSaveData);
+        gSaveData->bgmVolume=offlineSave.bgmVolume;gSaveData->seVolume=offlineSave.seVolume;
+        gSaveData->soundMode=offlineSave.soundMode;
+        gSaveData->screenX=offlineSave.screenX;gSaveData->screenY=offlineSave.screenY;
     } else if(!enter && saveScoped) {
         memcpy(gSaveData,&offlineSave,SAVE_SIZE);saveScoped=0;
         PortGame_OnlineCustom(0);

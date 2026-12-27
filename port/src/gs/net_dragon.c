@@ -607,7 +607,7 @@ static int post_ranked(const char *what, const char *extra, char *answer, size_t
     char body[1100], path[48];
     int status = 0;
     SDL_snprintf(path, sizeof(path), "ranked/%s", what);
-    SDL_snprintf(body, sizeof(body), "{\"v\":6001,\"id\":\"%s\",\"token\":\"%s\"%s}", sId, sToken, extra != NULL ? extra : "");
+    SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"id\":\"%s\",\"token\":\"%s\"%s}", DrNet_ServiceVersion(), sId, sToken, extra != NULL ? extra : "");
     answer[0]='\0';
     if (!Match_PostFriendlyRanked(path, body, answer, size, &status)) {
         sLastPostStatus = status;
@@ -639,7 +639,7 @@ static int post_ranked_search(const char *what, const char *extra, char *answer,
     char body[1100], path[48];
     int status = 0;
     SDL_snprintf(path, sizeof(path), "ranked/%s", what);
-    SDL_snprintf(body, sizeof(body), "{\"v\":6001,\"id\":\"%s\",\"token\":\"%s\"%s}", sId, sToken,
+    SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"id\":\"%s\",\"token\":\"%s\"%s}", DrNet_ServiceVersion(), sId, sToken,
                  extra != NULL ? extra : "");
     answer[0]='\0';
     if (!Match_PostFriendlyRanked(path, body, answer, size, &status)) {

@@ -146,7 +146,8 @@ static int rd(uint8_t GAME_PTR p, int off) {
 }
 
 static void portrait_path(int side, int slot, int chara, int costume) {
-    int key = (chara << 8 | (costume & 0xFF)) + 1, id;
+    extern int Port_SkinPortraitPath(int chara, int costume, char *out, int cap);
+    int key = (chara << 10 | (costume & 0x3FF)) + 1, id;
 
     if (sPathKey[side][slot] == key) {
         return;
@@ -154,6 +155,9 @@ static void portrait_path(int side, int slot, int chara, int costume) {
     sPathKey[side][slot] = key;
     sPath[side][slot][0] = '\0';
     if (!PortGame_IsCharacter(chara)) {
+        return;
+    }
+    if (Port_SkinPortraitPath(chara, costume, sPath[side][slot], FP_PATH)) {
         return;
     }
 #ifdef DRAGONRAGE_BTBR
@@ -201,8 +205,10 @@ static void read_side(FpState *st, int side) {
         o->hp = rd(m, MEMBER_GAUGE + 0x00);
         o->hpMax = rd(m, MEMBER_GAUGE + 0x04);
         if (o->present) {
+            extern int Port_SkinFighterName(int chara, int costume, char *out, int cap);
             portrait_path(side, i, o->chara, o->costume);
             memcpy(o->path, sPath[side][i], FP_PATH);
+            Port_SkinFighterName(o->chara, o->costume, o->name, (int)sizeof(o->name));
         }
     }
     m = chr + CHR_MEMBERS + s->active * MEMBER_SIZE;

@@ -14,6 +14,7 @@
  * Nothing here draws a game random number or writes anything but that view. This file's variables are not game
  * state (port/tools/make_state.py).
  */
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -122,9 +123,106 @@ int Port_ModsCamCollide(int side) {
     return side >= 0 && side < 2 ? sCollide[side] : 0;
 }
 
+/* Native presentation-only Sparking! ZERO camera (camera_style == 1):
+   Wider pulled-back framing (+36% capped at +140u, +14% height, 0.88x wider FOV), smooth inertia, floor protection,
+   and stage collision via BtlCam_PortCollide. Never touches ChrCam, BattleWork, inputs, or RNG (100% online-safe). */
+typedef struct {
+    int have;
+    float pos[3];
+    float rot[3];
+    float gamePos[3];
+    float gameYaw;
+} SzCamState;
+static SzCamState sSzCam[2];
+
+static float sz_wrap_angle(float a) {
+    const float pi = 3.14159265f;
+    while (a > pi) a -= 2.0f * pi;
+    while (a < -pi) a += 2.0f * pi;
+    return a;
+}
+
+static void sz_apply_native(int side, ModsCam *cam) {
+    SzCamState *st = &sSzCam[side & 1];
+    float dx, dy, dz, dist, scale, maxScale, want[3], floorY;
+    float rx, ry, rz, jx, jy, jz, jlen, alpha;
+    if (cam->cut) {
+        st->have = 0;
+        return;
+    }
+    dx = cam->pos[0] - cam->target[0];
+    dy = cam->pos[1] - cam->target[1];
+    dz = cam->pos[2] - cam->target[2];
+    dist = sqrtf(dx * dx + dy * dy + dz * dz);
+    scale = 1.36f;
+    if (dist > 0.001f) {
+        maxScale = (dist + 140.0f) / dist;
+        if (scale > maxScale) scale = maxScale;
+    }
+    want[0] = cam->target[0] + dx * scale;
+    want[1] = cam->target[1] + dy * scale - dist * 0.14f * 0.55f;
+    want[2] = cam->target[2] + dz * scale;
+    /* +Y is down in BT3/BTBR: never dip below the game camera's floor height */
+    floorY = (cam->pos[1] < cam->target[1] ? cam->pos[1] : cam->target[1]) + 1.2f;
+    if (want[1] > floorY) want[1] = floorY;
+
+    /* Re-aim pitch slightly toward target so fighter stays centered vertically */
+    {
+        float fdx = cam->target[0] - want[0];
+        float fdy = cam->target[1] - want[1];
+        float fdz = cam->target[2] - want[2];
+        float hdist = sqrtf(fdx * fdx + fdz * fdz);
+        float odx = cam->target[0] - cam->pos[0];
+        float ody = cam->target[1] - cam->pos[1];
+        float odz = cam->target[2] - cam->pos[2];
+        float ohdist = sqrtf(odx * odx + odz * odz);
+        if (hdist > 0.01f && ohdist > 0.01f) {
+            float pitchDiff = atan2f(-fdy, hdist) - atan2f(-ody, ohdist);
+            rx = cam->rot[0] + pitchDiff;
+        } else {
+            rx = cam->rot[0];
+        }
+        ry = cam->rot[1];
+        rz = cam->rot[2];
+    }
+
+    if (st->have) {
+        jx = want[0] - st->gamePos[0];
+        jy = want[1] - st->gamePos[1];
+        jz = want[2] - st->gamePos[2];
+        jlen = sqrtf(jx * jx + jy * jy + jz * jz);
+        if (jlen > dist * 0.9f + 1.0f || fabsf(sz_wrap_angle(ry - st->gameYaw)) > 0.9f) {
+            st->have = 0;
+        }
+    }
+    st->gamePos[0] = want[0]; st->gamePos[1] = want[1]; st->gamePos[2] = want[2];
+    st->gameYaw = ry;
+    if (!st->have) {
+        st->pos[0] = want[0]; st->pos[1] = want[1]; st->pos[2] = want[2];
+        st->rot[0] = rx; st->rot[1] = ry; st->rot[2] = rz;
+        st->have = 1;
+    } else {
+        alpha = 0.28f;
+        st->pos[0] += (want[0] - st->pos[0]) * alpha;
+        st->pos[1] += (want[1] - st->pos[1]) * alpha;
+        st->pos[2] += (want[2] - st->pos[2]) * alpha;
+        st->rot[0] += sz_wrap_angle(rx - st->rot[0]) * alpha;
+        st->rot[1] += sz_wrap_angle(ry - st->rot[1]) * alpha;
+        st->rot[2] += sz_wrap_angle(rz - st->rot[2]) * alpha;
+    }
+    cam->pos[0] = st->pos[0]; cam->pos[1] = st->pos[1]; cam->pos[2] = st->pos[2];
+    cam->rot[0] = st->rot[0]; cam->rot[1] = st->rot[1]; cam->rot[2] = st->rot[2];
+    cam->zoom = 0.88f;
+    cam->collide = 1;
+    sCamOut = 1;
+}
+
+extern int Port_Setting(const char *name, int def);
+
 void Port_ModsCamera(int side, int objId, int pos, int rot) {
     static int synctest = -1;
     uint8_t GAME_PTR chr;
+    int szOn, wantLua;
 
     if (side >= 0 && side < 2) {
         sZoom[side] = 1000;
@@ -133,7 +231,10 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     if (synctest < 0) {
         synctest = getenv("BT3_SYNCTEST") != NULL;
     }
-    if (gPortResim || synctest || side < 0 || side > 1 || !Mods_WantCamera()) {
+    szOn = Port_Setting("camera_style", 0) != 0;
+    wantLua = Mods_WantCamera();
+    if (gPortResim || synctest || side < 0 || side > 1 || (!wantLua && !szOn)) {
+        if (!szOn && side >= 0 && side < 2) sSzCam[side].have = 0;
         return;
     }
     chr = (uint8_t GAME_PTR)BtlChar_FindByObjId(objId);
@@ -151,7 +252,14 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     sCam.zoom = 1.0f;
     sCam.collide = 1;
     sCamOut = 0;
-    Mods_Camera();
+    if (wantLua) {
+        Mods_Camera();
+    }
+    if (!sCamOut && szOn) {
+        sz_apply_native(side, &sCam);
+    } else if (!szOn) {
+        sSzCam[side].have = 0;
+    }
     if (sCamOut) {
         wra((uint32_t)pos, sCam.pos, 3);
         wra((uint32_t)rot, sCam.rot, 3);

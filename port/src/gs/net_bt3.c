@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "net_bt3.h"
+#include "net_dragon.h"
 #include "net_match.h"
 
 extern const char *Port_FileRoot(void);
@@ -87,7 +88,7 @@ int Bt3Profile_Identity(const char *name,const char *flag,char *id,size_t ids,ch
     quote(name&&name[0]?name:"Player",qn,sizeof(qn));
     if(!flag||SDL_strlen(flag)!=2||flag[0]<'A'||flag[0]>'Z'||flag[1]<'A'||flag[1]>'Z')flag="UN";
     quote(flag,qf,sizeof(qf));
-    SDL_snprintf(body,sizeof(body),"{\"v\":6001,\"name\":\"%s\",\"flag\":\"%.2s\"}",qn,qf);
+    SDL_snprintf(body,sizeof(body),"{\"v\":%d,\"name\":\"%s\",\"flag\":\"%.2s\"}",DrNet_ServiceVersion(),qn,qf);
     if(!post("ranked/register",body,answer,sizeof(answer),&http)||value_string(answer,"error",line,sizeof(line))||
        !value_string(answer,"id",id,ids)||!value_string(answer,"token",token,tokens)||!valid_hex(id,32)||!valid_hex(token,64)) {
         if(error&&errorSize)value_string(answer,"error",error,errorSize);
@@ -117,7 +118,7 @@ done:
 static int authenticated(const char *id,const char *token,const char *route,const char *extra,char *out,size_t cap,int *status) {
     char body[1800],qid[320],qtok[1040];
     quote(id,qid,sizeof(qid)); quote(token,qtok,sizeof(qtok));
-    SDL_snprintf(body,sizeof(body),"{\"v\":6001,\"id\":\"%s\",\"token\":\"%s\"%s}",qid,qtok,extra?extra:"");
+    SDL_snprintf(body,sizeof(body),"{\"v\":%d,\"id\":\"%s\",\"token\":\"%s\"%s}",DrNet_ServiceVersion(),qid,qtok,extra?extra:"");
     if(!post(route,body,out,cap,status))return 0;
     return !SDL_strstr(out,"\"error\"");
 }

@@ -709,8 +709,10 @@ void MainMenu_Input(s32 *result) {
     {   /* In a lobby (joined from the Dragon Net Battle window, or back here after its match): its screen, in
            Tenkaichi Budokai Online (menu/port_tbo.c; port/src/gs/net_lobby.c) */
         extern int Port_LobbyWantsScreen(void);
+        extern volatile int gPortOpenOnlineRequest;
 
-        if (!(gMainMenu->flags & MAINMENU_LEAVING) && Port_LobbyWantsScreen()) {
+        if (!(gMainMenu->flags & MAINMENU_LEAVING) && (Port_LobbyWantsScreen() || gPortOpenOnlineRequest)) {
+            gPortOpenOnlineRequest = 0;
             gPortScreen = PORT_SCREEN_TBO;
             MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
             return;

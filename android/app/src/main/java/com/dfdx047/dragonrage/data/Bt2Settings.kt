@@ -19,10 +19,10 @@ class Bt2Settings(paths: GamePaths) {
     /** The engine's keys the app shows, with the engine's defaults. */
     data class Values(
         val superSampling: Int = 1,      // 1, 2, 4, 8, 16 samples per pixel (4 and more: twice the resolution)
-        val widescreen: Boolean = false, // the game's own 16:9 patch
+        val widescreen: Boolean = true,  // the game's own 16:9 patch (enabled by default on phones)
         val sixtyFps: Boolean = false,   // pictures between the fights' frames (heavy)
         val showFrameRate: Boolean = false,
-        val integerScaling: Boolean = false, // the engine's default is on; on a phone the picture fills the height instead
+        val integerScaling: Boolean = false, // fills height/width smoothly instead of 4:3 integer borders
         val hdTextures: Boolean = false,
         val masterVolume: Int = 100,
         val musicVolume: Int = 100,
@@ -44,7 +44,7 @@ class Bt2Settings(paths: GamePaths) {
         val screenEffects: Boolean = true,  // Android: effects that read the screen they draw to (distortion, trails, blur)
         val fog: Boolean = true,            // Android: the GS's fog
         val presentMode: Int = 0,           // Android: 0 automatic, 1 FIFO, 2 mailbox, 3 immediate
-        val screenFill: Boolean = false,    // Android: the game's picture drawn in the screen's own shape (not in online matches)
+        val screenFill: Boolean = true,     // Android: the game's picture drawn in the screen's own shape (not in online matches)
         val hudStyle: Int = 0,              // Android: 0 Original, 1 Sparking! ZERO, 2 BT3 Rebuild
     ) {
         /** paraLLEl-GS's speed-for-accuracy options as BT2_GS_HACKS lists them (gs/gpu/gpu_gs_backend.cpp). */
@@ -90,7 +90,7 @@ class Bt2Settings(paths: GamePaths) {
             fog = "no_fog" !in hacks,
             presentMode = androidKeys["present_mode"]?.toIntOrNull()?.coerceIn(0, 3) ?: d.presentMode,
             outputScale = androidKeys["output_scale"]?.toIntOrNull()?.takeIf { it in OUTPUT_SCALES } ?: d.outputScale,
-            screenFill = androidKeys["screen_fill"] == "1",
+            screenFill = androidKeys["screen_fill"]?.let { it == "1" } ?: d.screenFill,
             hudStyle = androidKeys["hud_style"]?.toIntOrNull()?.coerceIn(0, 2) ?: d.hudStyle,
         )
     }
@@ -110,11 +110,18 @@ class Bt2Settings(paths: GamePaths) {
     /** The phone's defaults for keys the player never set (the engine's are a PC window's): the picture fills the
      *  screen's height rather than the largest whole multiple of the PS2's, which leaves wide borders on a phone. */
     fun applyPhoneDefaults() {
-        if ("integer_scaling" !in read(file)) write(file, mapOf("integer_scaling" to "0"))
+        val cur = read(file)
+        val updates = mutableMapOf<String, String>()
+        if ("integer_scaling" !in cur) updates["integer_scaling"] = "0"
+        if ("widescreen" !in cur) updates["widescreen"] = "1"
+        if (updates.isNotEmpty()) write(file, updates)
         val a = read(android)
+        val aUpdates = mutableMapOf<String, String>()
         if ("gs_hacks" !in a || (a["gs_hacks"]?.contains("frame_skip") == true)) {
-            write(android, mapOf("gs_hacks" to load().hacks()))
+            aUpdates["gs_hacks"] = load().hacks()
         }
+        if ("screen_fill" !in a) aUpdates["screen_fill"] = "1"
+        if (aUpdates.isNotEmpty()) write(android, aUpdates)
     }
 
     /** The screen's shape (long side / short side x 1000) for "Fill the screen", measured before each start. */

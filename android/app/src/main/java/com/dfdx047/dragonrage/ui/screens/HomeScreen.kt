@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -62,6 +63,7 @@ import com.dfdx047.dragonrage.ui.components.Hint
 import com.dfdx047.dragonrage.ui.components.RageStage
 import com.dfdx047.dragonrage.ui.components.SectionCard
 import com.dfdx047.dragonrage.ui.components.StatPill
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
 import com.dfdx047.dragonrage.ui.theme.Dbz
 import com.dfdx047.dragonrage.ui.theme.TitleStyle
 import androidx.compose.animation.core.RepeatMode
@@ -134,8 +136,47 @@ fun HomeScreen(vm: AppViewModel) {
         ) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
                 when (val s = install) {
-                    is InstallState.Installed ->
+                    is InstallState.Installed -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         GamePlayButton(enabled = true, label = stringResource(R.string.play), onClick = vm::play, modifier = Modifier.fillMaxWidth(0.66f))
+                        val onlineAccent = when {
+                            bt4 -> Dbz.KiBlue
+                            btbr -> Dbz.ShenronGreen
+                            else -> Dbz.SaiyanGold
+                        }
+                        val onlineHubLabel = if (bt4) "Jogar Online · Tenkaichi Budokai Online" else "Jogar Online · Dragon Net"
+                        androidx.compose.material3.Surface(
+                            onClick = vm::playOnline,
+                            modifier = Modifier
+                                .fillMaxWidth(0.66f)
+                                .height(42.dp)
+                                .gamepadFocusRing(MaterialTheme.shapes.medium),
+                            shape = MaterialTheme.shapes.medium,
+                            color = Color(0xD80A1428),
+                            border = androidx.compose.foundation.BorderStroke(1.4.dp, onlineAccent),
+                            shadowElevation = 6.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(Icons.Rounded.Public, contentDescription = null, tint = onlineAccent, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = onlineHubLabel,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                     is InstallState.Working -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${(s.progress.coerceIn(0f, 1f) * 100).toInt()}%",

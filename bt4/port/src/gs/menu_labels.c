@@ -1747,12 +1747,33 @@ static int ml_read_one(MlCtx *c, const char *dataDir, int i, int anyDisc) {
         fp = stat(path, &st) == 0 && S_ISREG(st.st_mode) ? Port_BankFopen(path, "rb") : NULL;
     }
     if (fp == NULL) {
+        /* Support CHD, AFS, and VFS transparently via Port_FileSize/Port_FileReadAt (fixes CHD where fopen("chd:...") fails). */
+        extern long Port_FileSize(const char *rel);
+        extern size_t Port_FileReadAt(const char *rel, long off, void *buf, size_t n);
+        static const char *const kDirs[2] = {"pzs4us1", "pzs3us1"};
+        int d;
+        for (d = 0; d < 2; d++) {
+            char rel[64];
+            long vfsSize;
+            snprintf(rel, sizeof(rel), "%s/%05d.bin", kDirs[d], kMlFiles[i].number);
+            vfsSize = Port_FileSize(rel);
+            if (vfsSize > 0 && vfsSize <= 64 * 1024 * 1024) {
+                data = ml_alloc(c, (size_t)vfsSize);
+                if (data != NULL && Port_FileReadAt(rel, 0, data, (size_t)vfsSize) == (size_t)vfsSize) {
+                    c->file[i].p = data;
+                    c->file[i].n = (size_t)vfsSize;
+                    return MENU_LABELS_MADE;
+                }
+            }
+        }
+    }
+    if (fp == NULL) {
         /* Android installs keep the archives whole (layout=afs: PZS4US1.AFS / PZS3US1.AFS), with no loose .bin files. */
         extern int Port_AfsSpanShared(const char *rel, char *path, unsigned n, long *base, long *size);
         char rel[64], afs[1024];
         long base;
         snprintf(rel, sizeof(rel), "pzs4us1/%05d.bin", kMlFiles[i].number);
-        if (Port_AfsSpanShared(rel, afs, (unsigned)sizeof(afs), &base, &span) && span > 0 && (fp = fopen(afs, "rb")) != NULL) {
+        if (Port_AfsSpanShared(rel, afs, (unsigned)sizeof(afs), &base, &span) == 1 && span > 0 && (fp = fopen(afs, "rb")) != NULL) {
             if (fseek(fp, base, SEEK_SET) == 0) {
                 anyDisc = 1;
             } else {

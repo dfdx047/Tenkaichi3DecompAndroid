@@ -60,9 +60,10 @@ extern int atoi(const char *);
 #define SS_RANDOM 0x23    /* the "random" stage */
 #ifdef DRAGONRAGE_BTBR
 extern int Btbr_StageSelectable(int id);
-#define SS_LOCKED 0x4C    /* BTBR has 76 stages (0..75); 0x24/0x25 are locked/empty */
+extern int PortStages_Count(void);
+#define SS_LOCKED 0x4C    /* BTBR has 76 native stages (0..75); 0x24/0x25 are locked/empty; Studio Addons start at 0x4C */
 #define SS_MAX 96         /* cells of the grid at most */
-#define SS_VALID_STAGE(id) ((id) >= 0 && (id) < SS_LOCKED && ((id) == SS_RANDOM || Btbr_StageSelectable(id)))
+#define SS_VALID_STAGE(id) ((id) >= 0 && ((id) == SS_RANDOM || ((id) < SS_LOCKED && Btbr_StageSelectable(id)) || ((id) >= SS_LOCKED && (id) < SS_LOCKED + PortStages_Count())))
 #else
 #define SS_LOCKED 0x3E    /* from here on: locked, empty */
 #define SS_MAX 72         /* cells of the grid at most */
@@ -249,11 +250,19 @@ static u32 Ss_C(s32 r, s32 g, s32 b, s32 a) { /* a colour, alpha 0..255 */
 #define TY(y) (sTop + (y) * sKy)
 
 static void Ss_Measure(void) {
-    f32 w, f;
+    f32 w, f, safe = 0.0f;
+    s32 aspect = Port_PageAspectMilli();
 
     Ps_PageSet();
     sL = Ps_Left();
     sR = 512.0f - sL;
+    /* Keep interactive side plates clear of Ultrawide (19.5:9 / 20:9 / 21:9 / 32:9) display cutouts
+       while the 3D stage/backdrop continues edge-to-edge behind them. */
+    if (aspect >= 1950) {
+        safe = (sR - sL) * (aspect >= 2500 ? 0.06f : 0.035f);
+        sL += safe;
+        sR -= safe;
+    }
     w = sR - sL;
     sKy = 448.0f / 900.0f;
     sKx = sKy * PS_UNIT_X;
@@ -634,6 +643,22 @@ static s32 Ss_HasPic(s32 stage) {
     return Ss_IsoGet(stage) != NULL || Ss_Pic(stage) >= 0;
 }
 static void Ss_DrawStageRect(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
+#ifdef DRAGONRAGE_BTBR
+    /* BTBR Beta 5 replaces disc stage art across 0..75: prefer the real ISO preview over vanilla BT3 static PNGs. */
+    if (stage != SS_RANDOM) {
+        MTexRes *iso = Ss_IsoGet(stage);
+        if (iso != NULL) {
+            Ss_IsoDrawRect(iso, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+            return;
+        }
+    }
+    {
+        s32 id = Ss_Pic(stage);
+        if (id >= 0) {
+            Ps_Sprite(id, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
+        }
+    }
+#else
     /* Prefer stable pre-rendered stage thumbnail (stg_00..34) when available so cards never flicker/swap mid-scroll. */
     s32 id = Ss_Pic(stage);
     if (id >= 0) {
@@ -644,6 +669,7 @@ static void Ss_DrawStageRect(s32 stage, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, 
     if (iso != NULL) {
         Ss_IsoDrawRect(iso, x0, y0, x1, y1, u0, v0, u1, v1, tint, alpha);
     }
+#endif
 }
 static s32 Ss_Ask(s32 id) { /* request at most one uncached picture per frame to avoid multi-PNG CPU stalls */
     if (id >= 0 && Port_TboArtState(id) == 0) {
@@ -866,12 +892,12 @@ static PORT_HOST s32 sImpact;
 static PORT_HOST s32 sPrevBgm, sPrevPlaying;
 /* ------------------------------------------------------------------------------------------------ the frame */
 s32 PortStageSel_UsesNew(void) {
-    if (sClassic < 0) {
-        const char *env = getenv("BT3_STAGE_CLASSIC");
+    const char *env = getenv("BT3_STAGE_CLASSIC");
 
-        sClassic = env != NULL ? atoi(env) : Port_Setting("stage_select_classic", 0);
+    if (env != NULL) {
+        return !atoi(env);
     }
-    return !sClassic; /* works for vanilla BT3, BT4 and any modified ISO */
+    return !Port_Setting("stage_select_classic", 0); /* live toggle without restart; works for BT3, BT4 and BTBR */
 }
 
 /* The arena in 3D: once the cursor has rested on a stage (reading its file holds a frame), the stage's own intro,
@@ -970,10 +996,12 @@ void PortStageSel_Frame(const SsView *v) {
         for (k = 0; k < SS_MAX; k++) {
             sStageNameOf[k] = 0;
         }
+#ifndef __ANDROID__
         if (!sFloor && GsDraw_ScreenScaleFloorGet() == 0) {
-            GsDraw_ScreenScaleFloor(6); /* (1.5x floor: crisp letters, 44% lighter GPU fill than 2x on mobile) */
+            GsDraw_ScreenScaleFloor(6); /* (desktop: 1.5x floor; Android respects the player's own resolution for 60 FPS on Mali/Adreno) */
             sFloor = 1;
         }
+#endif
     }
     sDt = (f32)(sNowMs - sLastMs) / 1000.0f;
     if (sDt > 0.1f || sDt < 0.0f) {

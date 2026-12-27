@@ -1,6 +1,5 @@
 package com.dfdx047.dragonrage.engine
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.hardware.input.InputManager
 import android.net.wifi.WifiManager
@@ -14,11 +13,50 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
-import android.widget.SeekBar
-import android.widget.TextView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.dfdx047.dragonrage.MainActivity
 import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.data.ActivityLog
@@ -39,6 +77,9 @@ import com.dfdx047.dragonrage.touch.view
 import com.dfdx047.dragonrage.touch.TouchStore
 import com.dfdx047.dragonrage.ui.components.LauncherAction
 import com.dfdx047.dragonrage.ui.components.LauncherController
+import com.dfdx047.dragonrage.ui.components.gamepadFocusRing
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.abs
 import org.libsdl.app.SDLActivity
@@ -62,6 +103,10 @@ open class GameActivity : SDLActivity() {
     private var pad: TouchSurface? = null
     private val handler = Handler(Looper.getMainLooper())
     private var menu: GameMenu? = null
+    private var touchOptionsView: ComposeView? = null
+    private val touchOptionsOwner by lazy { OverlayLifecycleOwner() }
+    private var achievementToastView: ComposeView? = null
+    private val achievementToastOwner by lazy { OverlayLifecycleOwner() }
     private val perfOverlay by lazy { UnifiedPerfOverlay(this, padGame) { readPerfFpsSample() } }
     private var comboHeld = 0 // START (1) and SELECT (2) held on a controller
     private var touchHiddenByHotkey = false
@@ -79,8 +124,8 @@ open class GameActivity : SDLActivity() {
     private var drawerAxisKey = 0
     private var drawerRepeat: Runnable? = null
 
-    /** True while the compact in-game side drawer (GameMenu or Bt2Menu) is currently visible. */
-    open fun isSideDrawerShown(): Boolean = menu?.isShown == true
+    /** True while the compact in-game side drawer (GameMenu, Bt2Menu) or Compose modal is visible. */
+    open fun isSideDrawerShown(): Boolean = menu?.isShown == true || touchOptionsView != null
 
     private fun stopDrawerAxisRepeat() {
         drawerAxisKey = 0
@@ -188,57 +233,77 @@ open class GameActivity : SDLActivity() {
         }, 5500)
     }
 
-    /** Displays an animated golden RetroAchievements corner banner inside the live game window. */
+    /** Displays an animated golden RetroAchievements corner banner 100% in Jetpack Compose. */
     fun showInGameAchievementToast(a: com.dfdx047.dragonrage.data.Achievement) {
         handler.post {
             val root = mLayout ?: (window?.decorView as? ViewGroup) ?: return@post
-            val dp = resources.displayMetrics.density
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding((14 * dp).toInt(), (9 * dp).toInt(), (14 * dp).toInt(), (9 * dp).toInt())
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xF0161A2E.toInt())
-                    setStroke((2 * dp).toInt(), 0xFFFFD54F.toInt())
-                    cornerRadius = 12f * dp
+            achievementToastView?.let { old -> runCatching { (old.parent as? ViewGroup)?.removeView(old) } }
+            val cv = ComposeView(this).apply {
+                setViewTreeLifecycleOwner(achievementToastOwner)
+                setViewTreeSavedStateRegistryOwner(achievementToastOwner)
+                setViewTreeViewModelStoreOwner(achievementToastOwner)
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                isClickable = false
+                isFocusable = false
+                setContent {
+                    var visible by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        visible = true
+                        delay(4500L)
+                        visible = false
+                        delay(340L)
+                        runCatching { (this@apply.parent as? ViewGroup)?.removeView(this@apply) }
+                        if (achievementToastView === this@apply) achievementToastView = null
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeDrawingPadding()
+                            .padding(14.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        AnimatedVisibility(
+                            visible = visible,
+                            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+                            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xF2161A2E),
+                                border = BorderStroke(1.8.dp, Color(0xFFFFD54F)),
+                                shadowElevation = 12.dp,
+                                modifier = Modifier.widthIn(max = 310.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = "★ CONQUISTA DESBLOQUEADA · +${a.points} PTS",
+                                        color = Color(0xFFFFD54F),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Text(
+                                        text = a.title,
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = a.description,
+                                        color = Color(0xFFD0D6E8),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                elevation = 24f * dp
             }
-            box.addView(TextView(this).apply {
-                text = "★ CONQUISTA DESBLOQUEADA · +${a.points} PTS"
-                setTextColor(0xFFFFD54F.toInt())
-                textSize = 10f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            })
-            box.addView(TextView(this).apply {
-                text = a.title
-                setTextColor(0xFFFFFFFF.toInt())
-                textSize = 13f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            })
-            box.addView(TextView(this).apply {
-                text = a.description
-                setTextColor(0xFFD0D6E8.toInt())
-                textSize = 11f
-            })
-            val lp = android.widget.RelativeLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
-                addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
-                topMargin = (14 * dp).toInt()
-                rightMargin = (14 * dp).toInt()
-            }
-            box.translationX = 280f * dp
-            box.alpha = 0f
-            root.addView(box, lp)
-            box.bringToFront()
-            box.animate().translationX(0f).alpha(1f).setDuration(320).start()
-            handler.postDelayed({
-                box.animate().translationX(280f * dp).alpha(0f).setDuration(300).withEndAction {
-                    runCatching { root.removeView(box) }
-                }.start()
-            }, 4600)
+            achievementToastView = cv
+            root.addView(cv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            cv.bringToFront()
         }
     }
 
@@ -334,6 +399,16 @@ open class GameActivity : SDLActivity() {
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
             orientation = es.get(EngineSettings.ORIENTATION, 0)
             sustained = es.get(EngineSettings.SUSTAINED, 0) != 0
+            // Direct boot to Online (Dragon Net / TBO) one-shot env flag from Launcher
+            val bootOnline = intent?.getBooleanExtra(EXTRA_BOOT_ONLINE, false) == true
+            runCatching {
+                if (bootOnline) {
+                    android.system.Os.setenv("BT3_TBO", "1", true)
+                    android.util.Log.i("bt3", "direct online boot requested for ${game.id} (BT3_TBO=1)")
+                } else {
+                    android.system.Os.unsetenv("BT3_TBO")
+                }
+            }
             // Always clear stale Creation Studio test env vars before checking one-shot launch request
             runCatching {
                 android.system.Os.unsetenv("BT3_STUDIO_ACTIVE")
@@ -474,27 +549,26 @@ open class GameActivity : SDLActivity() {
     }
 
     /**
-     * The back key, the controller's MENU button and the engine's request: the touch menu (GameMenu) opens or closes.
-     * While the engine's own window is up (the controller's menu, START + SELECT, or the online window), the key goes to
-     * the engine and closes that window, as before; and when the engine cannot answer, the key opens its window.
+     * Back / MENU / START + SELECT controls exclusively the Jetpack Compose side drawer (GameMenu) and Compose modals.
+     * Never falls back to legacy PC ImGui windows.
      */
     private fun toggleMenu() {
         val m = menu
         when {
-            pad?.editing == true -> pad?.editing = false
+            touchOptionsView != null -> closeTouchOptions()
+            pad?.editing == true -> {
+                pad?.editing = false
+                restoreSurfaceFocus()
+            }
             m?.isShown == true -> m.close()
-            TouchBridge.menuOpen() -> backToEngine()
             else -> {
                 TouchBridge.setPad(0, 128, 128, 128, 128)
                 val layout = SDLActivity.getContentView() as? ViewGroup
-                if (m == null || layout == null || !m.show(layout)) backToEngine() else pad?.suppressed = true
+                if (m != null && layout != null && m.show(layout)) {
+                    pad?.suppressed = true
+                }
             }
         }
-    }
-
-    private fun backToEngine() {
-        SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_BACK)
-        SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK)
     }
 
     /** The engine asks for the menu (Budokai Tenkaichi 4: START + SELECT; from its own thread). */
@@ -585,58 +659,161 @@ open class GameActivity : SDLActivity() {
         pad?.editing = true
     }
 
-    /** The controller's own quick menu: look, opacity, layout editing, shown or not. */
+    private fun closeTouchOptions() {
+        val v = touchOptionsView ?: return
+        touchOptionsView = null
+        overlayOpen = false
+        runCatching { (v.parent as? ViewGroup)?.removeView(v) }
+        onOverlayClosed()
+    }
+
+    /** Touch controller quick menu 100% in Jetpack Compose (touch & gamepad navigable). */
     protected fun showOptions() {
         val view = pad ?: return
-        var c = view.config
-        val dp = resources.displayMetrics.density
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
+        val parent = SDLActivity.getContentView() as? ViewGroup ?: return
+        if (touchOptionsView != null) {
+            closeTouchOptions()
+            return
         }
-        box.addView(TextView(this).apply { setText(R.string.touch_skin) })
-        val skins = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        PadSkin.entries.forEachIndexed { i, s ->
-            skins.addView(RadioButton(this).apply {
-                id = 1000 + i
-                setText(skinName(s))
-                isChecked = c.skin == s
-            })
-        }
-        skins.setOnCheckedChangeListener { _, id ->
-            c = c.copy(skin = PadSkin.entries[id - 1000])
-            view.config = c
-            store.save(c)
-        }
-        box.addView(skins)
-        val opacityLabel = TextView(this).apply { text = getString(R.string.touch_opacity_n, c.opacity) }
-        box.addView(opacityLabel)
-        box.addView(SeekBar(this).apply {
-            max = 90
-            progress = c.opacity - 10
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    c = c.copy(opacity = p + 10)
-                    opacityLabel.text = getString(R.string.touch_opacity_n, c.opacity)
-                    view.config = c
-                }
+        overlayOpen = true
+        TouchBridge.setPad(0, 128, 128, 128, 128)
+        touchOptionsView = attachOverlayComposeView(this, parent, touchOptionsOwner, padGame) {
+            val scheme = MaterialTheme.colorScheme
+            var cfg by remember { mutableStateOf(view.config) }
+            var opacity by remember { mutableIntStateOf(cfg.opacity.coerceIn(10, 100)) }
 
-                override fun onStartTrackingTouch(sb: SeekBar) {}
-                override fun onStopTrackingTouch(sb: SeekBar) = store.save(c)
-            })
-        })
-        AlertDialog.Builder(this)
-            .setTitle(R.string.touch_controls)
-            .setView(box)
-            .setPositiveButton(R.string.touch_edit_layout) { _, _ -> view.editing = true }
-            .setNeutralButton(if (c.mode == TouchMode.OFF) R.string.touch_show_controls else R.string.touch_hide_controls) { _, _ ->
-                c = c.copy(mode = if (c.mode == TouchMode.OFF) TouchMode.AUTO else TouchMode.OFF)
-                view.config = c
-                store.save(c)
+            LaunchedEffect(Unit) {
+                overlayController.actions.collect { act ->
+                    if (act == LauncherAction.BACK) closeTouchOptions()
+                }
             }
-            .setNegativeButton(R.string.close, null)
-            .setOnDismissListener { restoreSurfaceFocus() }
-            .show()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .clickable(onClick = ::closeTouchOptions),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .widthIn(min = 300.dp, max = 440.dp)
+                        .clickable(enabled = false, onClick = {}),
+                    shape = RoundedCornerShape(18.dp),
+                    color = scheme.surface,
+                    border = BorderStroke(1.2.dp, scheme.primary.copy(alpha = 0.55f)),
+                    shadowElevation = 12.dp,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = getString(R.string.touch_controls),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = getString(R.string.touch_skin),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PadSkin.entries.forEach { s ->
+                                val selected = cfg.skin == s
+                                Surface(
+                                    onClick = {
+                                        cfg = cfg.copy(skin = s)
+                                        view.config = cfg
+                                        store.save(cfg)
+                                    },
+                                    modifier = Modifier.weight(1f).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) scheme.primary else scheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, if (selected) scheme.primary else scheme.outlineVariant),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = getString(skinName(s)),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) scheme.onPrimary else scheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = getString(R.string.touch_opacity_n, opacity),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface,
+                            )
+                            Slider(
+                                value = opacity.toFloat(),
+                                onValueChange = { nv ->
+                                    opacity = nv.roundToInt().coerceIn(10, 100)
+                                    cfg = cfg.copy(opacity = opacity)
+                                    view.config = cfg
+                                },
+                                onValueChangeFinished = { store.save(cfg) },
+                                valueRange = 10f..100f,
+                                modifier = Modifier.gamepadFocusRing(RoundedCornerShape(10.dp)),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    closeTouchOptions()
+                                    view.editing = true
+                                },
+                                modifier = Modifier.weight(1f).height(38.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text(getString(R.string.touch_edit_layout), fontSize = 11.5.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    cfg = cfg.copy(mode = if (cfg.mode == TouchMode.OFF) TouchMode.AUTO else TouchMode.OFF)
+                                    view.config = cfg
+                                    store.save(cfg)
+                                    closeTouchOptions()
+                                },
+                                modifier = Modifier.weight(1f).height(38.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text(
+                                    getString(if (cfg.mode == TouchMode.OFF) R.string.touch_show_controls else R.string.touch_hide_controls),
+                                    fontSize = 11.5.sp,
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = ::closeTouchOptions,
+                            modifier = Modifier.fillMaxWidth().height(36.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
+                        ) {
+                            Text(getString(R.string.close), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun skinName(s: PadSkin): Int = when (s) {
@@ -1314,6 +1491,7 @@ open class GameActivity : SDLActivity() {
     }
 
     companion object {
+        const val EXTRA_BOOT_ONLINE = "com.dfdx047.dragonrage.EXTRA_BOOT_ONLINE"
         private const val REQ_PICK_PICTURE = 0x5A57
         @Volatile private var activeInstance: java.lang.ref.WeakReference<GameActivity>? = null
 

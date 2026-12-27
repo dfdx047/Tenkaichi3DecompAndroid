@@ -1596,8 +1596,8 @@ void Port_StageSelName(int kind, int v, char GAME_PTR out, int cap) {
             en = kStageNames[v];
         } else if (v >= PORT_STAGE_FIRST && v - PORT_STAGE_FIRST < gPortExtraStageCount && v - PORT_STAGE_FIRST < PORT_STAGE_MAX) {
             en = gPortStageNames[v - PORT_STAGE_FIRST];
-        } else if (v >= 0 && v < 0x3E) {
-            snprintf(customStage, sizeof(customStage), "Stage %d", v + 1);
+        } else if (v >= 0 && v < PORT_STAGE_FIRST) {
+            snprintf(customStage, sizeof(customStage), "Arena %d", v + 1);
             en = customStage;
         } else {
             en = "Locked";

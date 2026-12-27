@@ -1186,20 +1186,23 @@ static void Cs_Items(s32 side) {
    blank run again after a rollback must not take it twice. */
 static PORT_HOST s32 sOwnFloor;
 static void Cs_Sharp(s32 on) {
+#ifdef __ANDROID__
+    /* Android respects the user's chosen resolution scale (no forced 2.0x floor on Mali-G57 / Adreno 610). */
+    (void)on;
+#else
     extern void GsDraw_ScreenScaleFloor(int floor4);
     extern int GsDraw_ScreenScaleFloorNow(void);
     extern int GsDraw_ScreenScaleNeeded4(void);
 
     (void)GsDraw_ScreenScaleNeeded4;
     if (on && !sOwnFloor && gPortVariant != 0 && GsDraw_ScreenScaleFloorNow() == 0 && !Port_Setting("select_native_ui", 1)) {
-        /* (only without the 2D's own layer: 2x at least. Not more: the stage and fighters are drawn at this size too; on
-           an Adreno 710 the select ran at 100% at 2x and at 50% at 3x) */
         GsDraw_ScreenScaleFloor(8);
         sOwnFloor = 1;
     } else if (!on && sOwnFloor) {
         GsDraw_ScreenScaleFloor(0);
         sOwnFloor = 0;
     }
+#endif
 }
 
 void PortCharSel_Begin(s32 allow) {

@@ -42,7 +42,7 @@ static void Arena_StartFor(int stageCount,s32 *stageIds) {
     arenaDual=1;
     Arena_ResetPair();
     arenaIsolate=0;
-    if(!Port_Setting("arena_select",0))return;
+    if(!Port_Setting("arena_select",0) && Port_Setting("stage_select_classic",0))return;
     { extern int Port_NetActive(void); arenaIsolate=Port_NetActive(); }
     if(arenaIsolate)Arena_RandomCopy(&arenaVisual,0);
     Arena_VisualBegin();
@@ -88,9 +88,10 @@ static void Arena_Tick(void) {
     arenaShow=0;
 
     if(gCharSel->faceState==CHARSEL_LOAD_IDLE && gCharSel->stageState==CHARSEL_LOAD_IDLE && !arenaBusy &&
-       !(gCharSel->flags & (CHARSEL_STAGE_PHASE|CHARSEL_FLAG10))){
-        int enabled=Port_Setting("arena_select",0);
-        if(!arenaOpen && enabled && !gPortOverlayOpen)Arena_Start();
+       !(gCharSel->flags & CHARSEL_FLAG10)){
+        int wantStage=(gCharSel->flags & CHARSEL_STAGE_PHASE)!=0 && !Port_Setting("stage_select_classic",0);
+        int enabled=Port_Setting("arena_select",0) || wantStage;
+        if(!arenaOpen && enabled && !gPortOverlayOpen && (!PortCharSel_Shown(0) || wantStage))Arena_Start();
         else if(arenaOpen && !enabled && !gPortOverlayOpen)Arena_Stop();
     }
     if(!arenaOpen)return;

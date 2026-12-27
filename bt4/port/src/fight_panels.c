@@ -168,8 +168,19 @@ extern int Battle_IsSplitScreen(void),BattleSide_GetObjId(int);
 extern void GAME_PTR BtlChar_Get(int);
 int Port_TagActorName(int actor,char *out,int cap) {
     extern int Port_CachedFighterName(int,char *,int);
+    extern int Port_SkinFighterName(int,int,char *,int);
     if(!PortPanels_BattleActive()||actor<0||actor>=TagBattle_Count())return 0;
-    return Port_CachedFighterName(BtlCharApi_GetChara(BattleSide_GetObjId(actor)),out,cap);
+    {
+        uint8_t GAME_PTR chr=(uint8_t GAME_PTR)BtlChar_Get(actor);
+        int chara=BtlCharApi_GetChara(BattleSide_GetObjId(actor));
+        int costume=0;
+        if(chr){
+            int active=rd(chr,CHR_ACTIVE),count=rd(chr,CHR_MEMBER_COUNT);
+            if(active>=0&&active<count&&count<=5) costume=rd(chr+CHR_MEMBERS+active*MEMBER_SIZE,MEMBER_COSTUME);
+        }
+        if(Port_SkinFighterName(chara,costume,out,cap))return 1;
+        return Port_CachedFighterName(chara,out,cap);
+    }
 }
 
 static void tag_snapshot(void) {
@@ -219,11 +230,18 @@ static void tag_snapshot(void) {
             a->ki=rd(m,MEMBER_GAUGE+12);a->kiMax=rd(m,MEMBER_GAUGE+16);
             a->blast=rd(m,MEMBER_GAUGE+20);a->blastMax=rd(m,MEMBER_GAUGE+24);a->maxPower=rd(m,MEMBER_GAUGE+28);
             a->poweredUp=BtlChar_TestFlag(chr,CHR_POWERED_UP)!=0;
-            key=(a->portrait.chara<<8 | (a->portrait.costume&255))+1;
+            key=(a->portrait.chara<<10 | (a->portrait.costume&1023))+1;
             if(key!=sTagPathKey[i]){
+                extern int Port_SkinPortraitPath(int,int,char *,int);
                 sTagPathKey[i]=key;sTagPath[i][0]=0;
-                if(a->portrait.chara>=0&&a->portrait.chara<CHARA_MAX)
-                    Port_FilePath(1,FACE_FILE+a->portrait.chara-1,NULL,sTagPath[i],FP_PATH);
+                if(a->portrait.chara>=0&&a->portrait.chara<CHARA_MAX){
+                    if(!Port_SkinPortraitPath(a->portrait.chara,a->portrait.costume,sTagPath[i],FP_PATH))
+                        Port_FilePath(1,FACE_FILE+a->portrait.chara-1,NULL,sTagPath[i],FP_PATH);
+                }
+            }
+            {
+                extern int Port_SkinFighterName(int,int,char *,int);
+                Port_SkinFighterName(a->portrait.chara,a->portrait.costume,a->portrait.name,(int)sizeof(a->portrait.name));
             }
             memcpy(a->portrait.path,sTagPath[i],FP_PATH);
         }
@@ -246,7 +264,8 @@ static int rd(uint8_t GAME_PTR p, int off) {
 }
 
 static void portrait_path(int side, int slot, int chara, int costume) {
-    int key = (chara << 8 | (costume & 0xFF)) + 1, id;
+    extern int Port_SkinPortraitPath(int chara, int costume, char *out, int cap);
+    int key = (chara << 10 | (costume & 0x3FF)) + 1, id;
 
     if (sPathKey[side][slot] == key) {
         return;
@@ -254,6 +273,9 @@ static void portrait_path(int side, int slot, int chara, int costume) {
     sPathKey[side][slot] = key;
     sPath[side][slot][0] = '\0';
     if (chara < 0 || chara >= CHARA_MAX) {
+        return;
+    }
+    if (Port_SkinPortraitPath(chara, costume, sPath[side][slot], FP_PATH)) {
         return;
     }
     id = FACE_FILE + chara; /* (a file under mods/ wins, as for the game's own reads) */
@@ -298,8 +320,10 @@ static void read_side(FpState *st, int side) {
         o->hp = rd(m, MEMBER_GAUGE + 0x00);
         o->hpMax = rd(m, MEMBER_GAUGE + 0x04);
         if (o->present) {
+            extern int Port_SkinFighterName(int chara, int costume, char *out, int cap);
             portrait_path(side, i, o->chara, o->costume);
             memcpy(o->path, sPath[side][i], FP_PATH);
+            Port_SkinFighterName(o->chara, o->costume, o->name, (int)sizeof(o->name));
         }
     }
     m = chr + CHR_MEMBERS + s->active * MEMBER_SIZE;

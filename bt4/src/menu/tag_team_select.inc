@@ -267,7 +267,11 @@ s32 TeamSel_TagRun(s32 section){
     if(seat<0 || seat>=10 || Port_TagPhase()!=2)return 0;
     saved[0]=gTsProgress->team[0];saved[1]=gTsProgress->team[1];
     TagBattle_ClearDraftItems();
-    savedSave=Heap_Alloc(SAVE_SIZE,0x20,0,2);memcpy(savedSave,gSaveData,SAVE_SIZE);Save_UnlockAll(gSaveData);
+    savedSave=Heap_Alloc(SAVE_SIZE,0x20,0,2);memcpy(savedSave,gSaveData,SAVE_SIZE);
+    Save_SetDefaults(gSaveData);Save_UnlockAll(gSaveData);
+    gSaveData->bgmVolume=savedSave->bgmVolume;gSaveData->seVolume=savedSave->seVolume;
+    gSaveData->soundMode=savedSave->soundMode;
+    gSaveData->screenX=savedSave->screenX;gSaveData->screenY=savedSave->screenY;
     memset(gTsProgress->team,0,sizeof(gTsProgress->team));
     for(i=0;i<5;++i){gTsProgress->team[0].member[i].chara=-1;gTsProgress->team[1].member[i].chara=-1;}
     gTsProgress->players=TEAMSEL_PLAYERS_TWO;gTsProgress->battleType=1;TeamSel_Init(section);

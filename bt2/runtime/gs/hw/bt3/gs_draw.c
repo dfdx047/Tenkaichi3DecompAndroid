@@ -502,14 +502,14 @@ static GsTex texture_get(int ctx) {
     if (sTexPackOn && TexPack_Count() != 0) {
         const char *path = TexPack_Lookup(tbp, tbw, psm, tw, th, (uint32_t)((t0 >> 34) & 1), cbp, cpsm, &packMaxAlpha);
 #ifdef __ANDROID__
-        int astc = path != NULL && GsAstc_Load(path, &pack); /* gs_astc.cpp: this GPU's ASTC copy, if one was made */
+        int astc = gGsAstcOn && gGsAstcTextures && path != NULL && GsAstc_Load(path, &pack); /* gs_astc.cpp: this GPU's ASTC copy, if one was made */
 #else
         int astc = 0;
 #endif
         if (path != NULL && (astc || TexPack_Load(path, &pack))) {
             packFormat = pack.format;
 #ifdef __ANDROID__
-            if (!astc && gGsAstcTextures && (packFormat == GS_TEXFMT_RGBA8 || gGsNoBcTextures)) {
+            if (!astc && gGsAstcOn && gGsAstcTextures && (packFormat == GS_TEXFMT_RGBA8 || gGsNoBcTextures)) {
                 GsAstc_Queue(path); /* an ASTC copy for the next time, made in the background */
             }
 #endif
@@ -617,6 +617,9 @@ static GsTex texture_get(int ctx) {
         for (level = 0; level < pack.levels; level++) {
             uint32_t lw = pack.w >> level ? pack.w >> level : 1, lh = pack.h >> level ? pack.h >> level : 1;
             void *buf = malloc(pack.bytes[level]);
+            if (buf == NULL) {
+                break;
+            }
             memcpy(buf, pack.data[level], pack.bytes[level]);
             texBytes += pack.bytes[level];
             sBackend->texUpload(t->tex, level, lw, lh, packFormat, buf, pack.bytes[level]);
@@ -687,11 +690,15 @@ static GsTex clut_texture(uint32_t cbp) {
     if (sBackend->texSlotsLeft() <= 0 || (sCluts[old].tex != 0 && sCluts[old].last == gGsFrame)) {
         return 0;
     }
+    upload = malloc(sizeof(px));
+    if (upload == NULL) {
+        return 0;
+    }
+    memcpy(upload, px, sizeof(px));
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
+        sCluts[old].tex = 0;
     }
-    upload = malloc(sizeof(px));
-    memcpy(upload, px, sizeof(px));
     tex = sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1);
     if (tex == 0) {
         free(upload);

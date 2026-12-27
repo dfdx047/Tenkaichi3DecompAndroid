@@ -181,7 +181,8 @@ void FirstRun_WaitPartition(s32 pt) {
    character select 537 vertical blanks before the other and the two never agreed again (2026-10-13). */
 extern int Port_Setting(const char *name, int def);
 extern int Port_NetFixedStart(void);
-#define FIRSTRUN_SHOW(name) (Port_NetFixedStart() || !Port_Setting(name, 0))
+extern volatile int gPortSkipBootOnce;
+#define FIRSTRUN_SHOW(name) (Port_NetFixedStart() || (!gPortSkipBootOnce && !Port_Setting(name, 0)))
 #else
 #define FIRSTRUN_SHOW(name) 1
 #endif

@@ -21,6 +21,7 @@ typedef struct FpMember {
     int costume;  /* costume code (8 and up: a skin of the mod grid) */
     int hp, hpMax; /* 10000 per bar */
     char path[FP_PATH]; /* host path of its large portrait ("" = none found) */
+    char name[64];      /* custom Studio / Z Warriors fighter name ("" = use disc name) */
 } FpMember;
 
 typedef struct FpSide {

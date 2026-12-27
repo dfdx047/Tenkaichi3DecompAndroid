@@ -779,11 +779,16 @@ static SDL_GPUTexture *bar_texture(const char *file, const unsigned char *png, s
 }
 
 static bool bars_on(void) {
+#ifdef __ANDROID__
+    /* Android uses native 16:9 / Ultrawide / 1:1 fullscreen without 4:3 ImGui side bars. */
+    return false;
+#else
     if (sBars < 0) {
         sBars = Port_Setting("side_bars", 0);
         sBars = sBars < 0 ? 0 : sBars > 2 ? 2 : sBars;
     }
     return sBars != 0 && gUiPresentX > 0 && gUiPresentW > 0 && gUiPresentH > 0;
+#endif
 }
 
 // For the fight panels (fight_panels_ui.cpp): textures of their own and the display faces.
@@ -1101,6 +1106,7 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
     sReady = true;
     language_init();
     load_strips(); /* the stage- and song-name overlays; the ready flags stay 0 if there is no strip */
+#ifndef __ANDROID__
     if (getenv("BT3_UI_OPEN") != NULL && !MenuTranslation_BootPending()) {
         sForceTab = atoi(getenv("BT3_UI_OPEN"));
         if (sForceTab == 9) { // testing: the online screen
@@ -1121,6 +1127,7 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
         sOpen = !sQuit;
         gPortOverlayOpen = 1;
     }
+#endif
     return 1;
 }
 
@@ -1354,8 +1361,9 @@ static void quick_status(int state, int &lastState, const char *name) {
 static void build_net_android(void); /* ui_dragonnet.inc: Dragon Net Battle, in DBT-NX's look, for touch and pad */
 #endif
 static void build_net(void) {
-#if defined(__ANDROID__) && defined(DR_DRAGONNET)
-    build_net_android();
+#ifdef __ANDROID__
+    /* Android uses native Tenkaichi Budokai Online (port_tbo.c); block PC ImGui Dragon Net window. */
+    set_open(false);
     return;
 #endif
     static char name[17] = "Player", address[64] = "", port[8] = "7000";
@@ -1659,10 +1667,12 @@ static void open_game_menu(void);
 void Ui_Toggle(void) {
     if (sReady && !sQuit && !sUpdPromptOpen) {
 #ifdef __ANDROID__
-        if (!sOpen) {
-            open_game_menu();
-            return;
+        /* Android uses 100% Jetpack Compose GameMenu; never open legacy ImGui settings. */
+        if (sOpen) {
+            set_open(false);
         }
+        open_game_menu();
+        return;
 #endif
         set_open(!sOpen);
     }
@@ -3103,7 +3113,8 @@ static void quit_to_app(void) {
 
 static void build(void) {
 #ifdef __ANDROID__
-    build_android(); // (ui_android.inc: the touch menu in the launcher's look)
+    /* Android uses 100% Jetpack Compose GameMenu; block legacy ImGui config window. */
+    set_open(false);
     return;
 #endif
     PortVideo v, was;
@@ -4017,7 +4028,12 @@ static bool frame_build(void) {
         set_open(false);
     } else if (sReady && gPortNetMenuRequest) { // Dragon Net Battle was chosen in the game's main menu
         gPortNetMenuRequest = 0;
+#ifdef __ANDROID__
+        extern volatile int gPortOpenOnlineRequest;
+        gPortOpenOnlineRequest = 1;
+#else
         net_open();
+#endif
     }
     { // BT3_SPEC_PAUSE_AT=<seconds>: testing, a spectator's own pause menu (the game's) opens that long into its match
         static Uint64 since;
@@ -4244,6 +4260,19 @@ static bool frame_build(void) {
     }
     if (notice) { // a line over the picture for a few seconds (the end of an online match)
         ImGuiIO &io = ImGui::GetIO();
+#ifdef __ANDROID__
+        ImDrawList *dl = ImGui::GetForegroundDrawList();
+        ImFont *font = ImGui::GetFont();
+        float size = ImGui::GetFontSize() * (io.DisplaySize.y >= 900.0f ? 1.15f : 1.0f);
+        float wrap = io.DisplaySize.x * 0.82f;
+        ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, wrap, sNotice);
+        float px = size * 0.9f, py = size * 0.45f;
+        float x = (io.DisplaySize.x - extent.x) * 0.5f;
+        float y = io.DisplaySize.y * 0.11f;
+        dl->AddRectFilled(ImVec2(x - px, y - py), ImVec2(x + extent.x + px, y + extent.y + py), IM_COL32(12, 18, 38, 224), size * 0.55f);
+        dl->AddRect(ImVec2(x - px, y - py), ImVec2(x + extent.x + px, y + extent.y + py), IM_COL32(255, 196, 68, 210), size * 0.55f, 0, 1.8f);
+        dl->AddText(font, size, ImVec2(x, y), IM_COL32(246, 248, 255, 255), sNotice, NULL, wrap);
+#else
         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.12f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowBgAlpha(0.85f);
         if (ImGui::Begin("##notice", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
@@ -4251,6 +4280,7 @@ static bool frame_build(void) {
             ImGui::TextUnformatted(sNotice);
         }
         ImGui::End();
+#endif
     }
     if (overlay && gUiPresentW > 0 && gUiPresentH > 0) {
         /* Each name's rectangle is in the game's 512x448 pixels: map it through the picture's rectangle in the

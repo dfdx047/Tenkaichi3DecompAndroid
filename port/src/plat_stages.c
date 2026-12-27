@@ -193,7 +193,11 @@ static void add_stage(const char *file, const char *name) {
        also the split-screen model of a disc stage from the fourth added stage on; and a second redirection, for
        a sound bank at 0x14E + stage, took the place of the disc stages' own models, the first added stage that
        of stage 1: with a stage added, a one-player fight on that disc stage was given the wrong file.) */
+#ifdef DRAGONRAGE_BTBR
+    snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pak3br2/%05d.bin", PORT_STAGE_FILE_INDEX + i);
+#else
     snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_FILE_INDEX + i);
+#endif
     snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s/%s", sDir, file);
     sAliasCount++;
 
@@ -378,7 +382,11 @@ void PortStages_Init(void) {
                     FILE *bf = fopen(customBgm, "rb");
                     if (bf != NULL) {
                         fclose(bf);
+#ifdef DRAGONRAGE_BTBR
+                        snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pak3br2/%05d.bin", PORT_STAGE_BGM_FILE_INDEX + slot);
+#else
                         snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_BGM_FILE_INDEX + slot);
+#endif
                         snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s", customBgm);
                         sAliasCount++;
                         sStudioMeta[slot].customBgmFile = 0xD48 + PORT_STAGE_BGM_FILE_INDEX + slot;
@@ -668,6 +676,10 @@ int Port_StageFits(const char *rel, long size) {
     extern void Remaster_SetStageId(int stageId);
     int index = -1;
 #ifdef DRAGONRAGE_BTBR
+    if (strncmp(rel, "pak3br2/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1 && index >= PORT_STAGE_FILE_INDEX) {
+        Remaster_SetStageId(100);
+        return size <= Port_StageBufSize();
+    }
     if (strncmp(rel, "pak3br1/", 8) == 0 && sscanf(rel + 8, "%d", &index) == 1) {
         if (index >= 368 && index <= 402) Remaster_SetStageId(index - 368);
         else if (index >= 407 && index <= 441) Remaster_SetStageId(index - 407);

@@ -205,12 +205,14 @@ static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
         swap = 1;
         str++;
     } else {
-        /* Support BOM-less UTF-16LE (common in PT-BR/BTBR text packs) and raw 8-bit Latin-1/UTF-8 */
+        /* Support BOM-less UTF-16LE/BE (common in PT-BR/BTBR text packs) and raw 8-bit Latin-1/UTF-8 */
         const u8 *b = (const u8 *)str;
         if (b[0] == 0 && b[1] == 0) {
             return;
         }
-        if (b[0] >= 0x20 && b[1] >= 0x20 && b[1] < 0x80) {
+        if (b[0] == 0 && b[1] >= 0x20 && b[1] < 0x80) {
+            swap = 1;
+        } else if (b[0] >= 0x20 && b[1] >= 0x20 && b[1] < 0x80) {
             /* Two consecutive printable ASCII bytes -> 8-bit text */
             for (; *b != 0 && len < cap - 4; b++) {
                 u32 c = *b;
@@ -568,28 +570,34 @@ static CsBtbrChip *Cs_BtbrChipGet(s32 id) {
         sBtbrChips[slot].data = NULL;
         sBtbrChips[slot].pic = NULL;
     }
-    sBtbrChips[slot].chara = id;
-    sBtbrChips[slot].stamp = ++sBtbrChipTick;
     fileId = Btbr_PortraitFile(id, 0);
     if (fileId < 0 || fileId == 0x399) {
+        sBtbrChips[slot].chara = id;
+        sBtbrChips[slot].stamp = ++sBtbrChipTick;
         return NULL;
     }
     packed = File_LoadSync(fileId, NULL, 0);
     if (packed == NULL) {
+        /* Temporary heap/I/O pressure: leave slot uncached (-1) so it retries cleanly next frame. */
+        sBtbrChips[slot].chara = -1;
         return NULL;
     }
     unpacked = Sprite_Unpack(packed, NULL, NULL);
     Heap_Free(packed);
     if (unpacked == NULL) {
+        sBtbrChips[slot].chara = -1;
         return NULL;
     }
     res = (MTexRes *)unpacked;
     Res_RelocateOffsets(&res, res, res);
     if (res->tex == NULL) {
         Heap_Free(unpacked);
+        sBtbrChips[slot].chara = -1;
         return NULL;
     }
     tex0 = *(u64 *)(res->tex + 0x30);
+    sBtbrChips[slot].chara = id;
+    sBtbrChips[slot].stamp = ++sBtbrChipTick;
     sBtbrChips[slot].data = unpacked;
     sBtbrChips[slot].pic = res;
     sBtbrChips[slot].w = 1 << (s32)((tex0 >> 26) & 0xF);
@@ -629,18 +637,27 @@ static void Cs_ChipAlpha(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey, s32 a
     if (id < 0 || sV.chipPack == NULL) {
         return;
     }
-    if ((u32)(id + 1) >= *(u32 *)sV.chipPack) {
-        if (CS_IS_CHARA(id)) {
-            CsBtbrChip *c = Cs_BtbrChipGet(id);
-            if (c != NULL && c->pic != NULL && c->w > 0 && c->h > 0) {
-                /* Portrait is 1x2 (e.g. 256x512); crop upper torso/head squarely into the grid cell. */
-                s32 u0 = c->w / 8;
-                s32 u1 = c->w - c->w / 8;
-                s32 v0 = c->h / 24;
-                s32 v1 = (c->h * 42) / 100;
-                Cs_Tex(c->pic, x0, y0, x1, y1, u0, v0, u1, v1, grey, alpha);
+    {
+        u32 packCount = *(u32 *)sV.chipPack;
+        MTexRes *chip = ((u32)(id + 1) < packCount) ? (MTexRes *)MPACK_AT(sV.chipPack, id + 1) : NULL;
+        /* PAK3BR4 extra fighters (ID >= 165) or missing/empty chipPack slots fall back to their PAK3BR4 portrait crop. */
+        if (id >= 165 || chip == NULL || chip->tex == NULL) {
+            if (CS_IS_CHARA(id)) {
+                CsBtbrChip *c = Cs_BtbrChipGet(id);
+                if (c != NULL && c->pic != NULL && c->w > 0 && c->h > 0) {
+                    s32 u0 = c->w / 8;
+                    s32 u1 = c->w - c->w / 8;
+                    s32 v0 = c->h / 24;
+                    s32 v1 = (c->h * 42) / 100;
+                    Cs_Tex(c->pic, x0, y0, x1, y1, u0, v0, u1, v1, grey, alpha);
+                    return;
+                }
+            }
+            if (chip == NULL || chip->tex == NULL) {
+                return;
             }
         }
+        Cs_Tex(chip, x0, y0, x1, y1, 8, 11, 56, 52, grey, alpha);
         return;
     }
 #else
@@ -1250,8 +1267,9 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                     sHitColor[i].x0 = x0 + w * c; sHitColor[i].y0 = cy;
                     sHitColor[i].x1 = x0 + w * (c + 1) - Cs_UnitsAcross(3.0f); sHitColor[i].y1 = cy + rowH;
                 }
+                s32 activeCol = (sV.color >= 8 && sV.color >= cMax) ? ((sV.color - 8) & 3) : sV.color;
                 snprintf(digit, sizeof(digit), "%d", (int)(i + 1));
-                Cs_Choice(x0 + w * c, x0 + w * (c + 1) - Cs_UnitsAcross(3.0f), cy, rowH, digit, i == sV.color, sV.colorActive, tScale);
+                Cs_Choice(x0 + w * c, x0 + w * (c + 1) - Cs_UnitsAcross(3.0f), cy, rowH, digit, i == activeCol, sV.colorActive, tScale);
             }
         }
         sShift = 0.0f;
@@ -1474,7 +1492,8 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
     sNow = 0;
     sTick++;
 #ifdef DRAGONRAGE_BTBR
-    sBtbrLoadBudget = 4;
+    /* Cap to 1 uncached portrait chip load per frame so 250+ roster scrolling stays locked at 60 FPS on Mali/Adreno. */
+    sBtbrLoadBudget = 1;
 #endif
     sInScene = scene;
     Port_MenuScene3D(scene);
@@ -1496,7 +1515,11 @@ void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
             sShownCostume[slot] = sWantCostume[slot];
             if (CS_IS_CHARA(sWantChara[slot])) {
 #ifdef DRAGONRAGE_BTBR
-                ChrTbl_WrapCostume(sWantChara[slot], &sShownCostume[slot]);
+                /* Keep Studio Addon skin codes intact while still wrapping disc costumes (up to 10 on char 79, 8 on others). */
+                s32 discMax = (sWantChara[slot] == 79) ? 10 : 8;
+                if (sShownCostume[slot] < discMax) {
+                    ChrTbl_WrapCostume(sWantChara[slot], &sShownCostume[slot]);
+                }
 #else
                 if (sShownCostume[slot] < 8) {
                     ChrTbl_WrapCostume(sWantChara[slot], &sShownCostume[slot]);
@@ -1544,6 +1567,12 @@ static void Cs_DrawRebuild(void) {
     f32 cellW = Cs_UnitsAcross(cellH) * 48.0f / 41.0f;
     f32 gapW = Cs_UnitsAcross(gap);
     f32 gridW = (cellW + gapW) * MCHR_COLS + gapW;
+    if (gridW > 218.0f) {
+        f32 shrink = 218.0f / gridW;
+        cellW *= shrink;
+        gapW *= shrink;
+        gridW = (cellW + gapW) * MCHR_COLS + gapW;
+    }
     f32 gridX = 256.0f - gridW * 0.5f;
     f32 gridY = 62.0f;
     f32 gridH = (cellH + gap) * visRows;
@@ -1806,7 +1835,8 @@ static void Cs_DrawRebuild(void) {
                 f32 cx1 = cx0 + cw - 3.0f;
                 f32 cy0 = colY + (f32)rr * rowStep;
                 char digit[4];
-                s32 lit = (k == cv->color);
+                s32 activeCol = (cv->color >= 8 && cv->color >= cMax) ? ((cv->color - 8) & 3) : cv->color;
+                s32 lit = (k == activeCol);
 
                 snprintf(digit, sizeof(digit), "%d", (int)(k + 1));
                 if (i == 0) {

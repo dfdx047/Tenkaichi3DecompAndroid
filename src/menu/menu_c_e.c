@@ -639,6 +639,12 @@ void CharSel_ClipGoto(s32 flash, s32 side, s32 kind, char *label) {
         break;
     case CHARSEL_CLIP_COLOR_PLATE:
         sprintf(name, "mc_color_plate_%d", gCharSel->side[side]->colorPlate + 1);
+#ifdef DRAGONRAGE_BTBR
+        Flash_FindLabel(f, NULL, name, &ref);
+        if (ref.id < 0) {
+            strcpy(name, "mc_color_plate_1");
+        }
+#endif
         break;
     case CHARSEL_CLIP_CUSTOM_CHIP:
         sprintf(name, "mc_chara_chip_%03d", gCharSel->side[side]->customCol);
@@ -1655,6 +1661,59 @@ void CharSel_Draw(void) {
             continue;
         }
 #endif
+#ifdef DRAGONRAGE_BTBR
+        {
+            /* BTBR Beta 5 uses the BT4-style single-slot "< [N] >" costume movie where mc_color_plate_1..10
+               all occupy the same centered slot, alongside mc_yajirusi_left / mc_yajirusi_right.
+               Show ONLY the active costume plate and orient both arrows cleanly so digits never overlap. */
+            s32 cCount = gCharSel->colorCount[i];
+            s32 active = gCharSel->side[i]->colorPlate;
+            s32 plateIdx;
+            if (active < 0) active = 0;
+            if (cCount < 1) cCount = 1;
+            if (cCount > 10) cCount = 10;
+            if (active >= cCount) active = cCount - 1;
+            for (j = 0; j < 10; j++) {
+                sprintf(name, "mc_color_plate_%d", j + 1);
+                Flash_FindLabel(f, NULL, name, &ref);
+                if (ref.id >= 0) {
+                    Flash_ClipSetFlags(f, &ref, 2, 0);
+                    Flash_ClipSetOffset(f, &ref, 0, 0);
+                }
+            }
+            plateIdx = active;
+            sprintf(name, "mc_color_plate_%d", plateIdx + 1);
+            Flash_FindLabel(f, NULL, name, &ref);
+            if (ref.id < 0) {
+                strcpy(name, "mc_color_plate_1");
+                Flash_FindLabel(f, NULL, name, &ref);
+            }
+            if (ref.id >= 0) {
+                uv.x0 = (active % 2) * 0x40;
+                uv.y0 = (active / 2) * 0x20;
+                uv.x1 = uv.x0 + 0x40;
+                uv.y1 = uv.y0 + 0x20;
+                Flash_ClipSetFlags(f, &ref, 2, 1);
+                Flash_ClipSetOffset(f, &ref, 0, 0);
+                Flash_FindLabel(f, name, "mc_color_text_off", &ref);
+                Flash_ClipSetUv(f, &ref, &uv);
+                Flash_FindLabel(f, name, "mc_color_text_on", &ref);
+                Flash_ClipSetUv(f, &ref, &uv);
+            }
+            for (j = 0; j < 2; j++) {
+                Flash_FindLabel(f, j ? "mc_yajirusi_right" : "mc_yajirusi_left",
+                                j ? "mc_yajirusi_icon_right" : "mc_yajirusi_icon_left", &ref);
+                if (ref.id >= 0) {
+                    Flash_ClipSetFlags(f, &ref, 2, cCount > 1);
+                    uv.x0 = j * 32;
+                    uv.x1 = uv.x0 + 32;
+                    uv.y0 = 0;
+                    uv.y1 = 32;
+                    Flash_ClipSetUv(f, &ref, &uv);
+                }
+            }
+        }
+#else
         for (j = 0; j < 4; j++) {
             uv.x0 = (j % 2) * 0x40;
             uv.y0 = (j / 2) * 0x20;
@@ -1671,6 +1730,9 @@ void CharSel_Draw(void) {
                 case 3:
                     Flash_ClipSetOffset(f, &ref, 0x16, 0);
                     break;
+                default:
+                    Flash_ClipSetOffset(f, &ref, 0, 0);
+                    break;
                 }
                 Flash_FindLabel(f, name, "mc_color_text_off", &ref);
                 Flash_ClipSetUv(f, &ref, &uv);
@@ -1680,6 +1742,7 @@ void CharSel_Draw(void) {
                 Flash_ClipSetFlags(f, &ref, 2, 0);
             }
         }
+#endif
     }
 
     for (i = 0; i < CHARSEL_SIDES; i++) {

@@ -123,32 +123,83 @@ class AddonManager(private val context: Context, val paths: GamePaths) {
             src.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
 
-        // 2) Render 512x1024 HD CharSel portrait preserving aspect ratio & PNG transparency
+        // Compute tight non-transparent bounding box so head crops center accurately on the character's head
+        val sw = src.width.coerceAtLeast(1)
+        val sh = src.height.coerceAtLeast(1)
+        val px = IntArray(sw * sh)
+        src.getPixels(px, 0, sw, 0, 0, sw, sh)
+        var minX = sw; var minY = sh; var maxX = -1; var maxY = -1
+        for (y in 0 until sh) {
+            val row = y * sw
+            for (x in 0 until sw) {
+                if (((px[row + x] ushr 24) and 0xFF) > 16) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            minX = 0; minY = 0; maxX = sw - 1; maxY = sh - 1
+        }
+        val subjW = (maxX - minX + 1).coerceAtLeast(1)
+        val subjH = (maxY - minY + 1).coerceAtLeast(1)
+
+        // 2) Render 512x1024 HD CharSel portrait preserving aspect ratio & real PNG alpha (top-biased like PS2 portraits)
         val renderW = 512
         val renderH = 1024
         val hdBmp = Bitmap.createBitmap(renderW, renderH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(hdBmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val scale = minOf(renderW.toFloat() / src.width.coerceAtLeast(1), renderH.toFloat() / src.height.coerceAtLeast(1))
-        val dw = (src.width * scale).toInt().coerceAtLeast(1)
-        val dh = (src.height * scale).toInt().coerceAtLeast(1)
+        val padX = (subjW * 0.06f).toInt()
+        val padY = (subjH * 0.04f).toInt()
+        val srcRect = Rect(
+            (minX - padX).coerceAtLeast(0),
+            (minY - padY).coerceAtLeast(0),
+            (maxX + padX + 1).coerceAtMost(sw),
+            (maxY + padY + 1).coerceAtMost(sh),
+        )
+        val fitScale = minOf(renderW.toFloat() / srcRect.width().coerceAtLeast(1), (renderH * 0.92f) / srcRect.height().coerceAtLeast(1))
+        val dw = (srcRect.width() * fitScale).toInt().coerceAtLeast(1)
+        val dh = (srcRect.height() * fitScale).toInt().coerceAtLeast(1)
         val dx = (renderW - dw) / 2
-        val dy = (renderH - dh) / 2
-        canvas.drawBitmap(src, null, Rect(dx, dy, dx + dw, dy + dh), paint)
+        val dy = ((renderH - dh) * 0.22f).toInt().coerceAtLeast(16)
+        canvas.drawBitmap(src, srcRect, Rect(dx, dy, dx + dw, dy + dh), paint)
         FileOutputStream(File(warriorDir, "hd_0.png")).use { out ->
             hdBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
-
-        // 3) Crop upper head/face region for Battle HUD (64x32 + 256x128 RGBA raw, preserving alpha!)
-        val cropRect = Rect(
-            (renderW * 0.09f).toInt(),
-            (renderH * 0.04f).toInt(),
-            (renderW * 0.91f).toInt(),
-            (renderH * 0.36f).toInt(),
-        )
-        writeRawRgba(hdBmp, cropRect, 64, 32, File(warriorDir, "hud_photo.raw"))
-        writeRawRgba(hdBmp, cropRect, 256, 128, File(warriorDir, "hud_photo_hd.raw"))
         hdBmp.recycle()
+
+        // 3) Crop head/face region directly from the character's upper silhouette (1.6:1 aspect matching 64x40 / 512x320!)
+        //    Exact dimensions expected by plat_mods.c warrior_hud_photo():
+        //    hud_photo.raw    = 64  x 40  x 4 (10,240 bytes)
+        //    hud_photo_hd.raw = 512 x 320 x 4 (655,360 bytes)
+        val headH = (subjH * 0.40f).toInt().coerceAtLeast(16)
+        val headW = (headH * 1.6f).toInt().coerceAtLeast(24)
+        // Compute weighted X center of the top 30% of the silhouette (the actual head, even in asymmetric poses)
+        var headSumX = 0L; var headCnt = 0L
+        val headScanY1 = (minY + (subjH * 0.30f).toInt()).coerceAtMost(maxY)
+        for (y in minY..headScanY1) {
+            val row = y * sw
+            for (x in minX..maxX) {
+                if (((px[row + x] ushr 24) and 0xFF) > 16) {
+                    headSumX += x
+                    headCnt++
+                }
+            }
+        }
+        val headCx = if (headCnt > 0) (headSumX / headCnt).toInt() else (minX + maxX) / 2
+        val cropTop = (minY - (headH * 0.08f).toInt()).coerceAtLeast(0)
+        val cropLeft = (headCx - headW / 2).coerceIn(0, (sw - headW).coerceAtLeast(0))
+        val headCrop = Rect(
+            cropLeft,
+            cropTop,
+            (cropLeft + headW).coerceAtMost(sw),
+            (cropTop + headH).coerceAtMost(sh),
+        )
+        writeRawRgba(src, headCrop, 64, 40, File(warriorDir, "hud_photo.raw"))
+        writeRawRgba(src, headCrop, 512, 320, File(warriorDir, "hud_photo_hd.raw"))
 
         // 4) Update mod.txt so plat_mods.c knows about portrait_src.png and triggers portrait_custom.bin + HUD rebuild
         val modTxt = File(warriorDir, "mod.txt")
@@ -157,7 +208,6 @@ class AddonManager(private val context: Context, val paths: GamePaths) {
         props["art"] = "0,0,100,100"
         props.putIfAbsent("on", "1")
         writeKeyValues(modTxt, props)
-        // Touch warrior.txt so native Z Warriors rebuilds cleanly on next launch
         val wTxt = File(warriorDir, "warrior.txt")
         if (wTxt.exists()) wTxt.setLastModified(System.currentTimeMillis())
         File(warriorDir, ".warrior_built").delete()

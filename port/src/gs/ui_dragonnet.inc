@@ -1358,4 +1358,12 @@ static void window(void) {
 
 } // namespace dn
 
-static void build_net_android(void) { dn::window(); }
+static void build_net_android(void) {
+    /* On Android, the legacy ImGui Dragon Net menu is replaced by native TBO (port_tbo.c).
+       Only allow the Ranked series / rematch handoff overlays if explicitly requested. */
+    if (dn::sScreen != dn::REMATCH && dn::sScreen != dn::SERIES && dn::sScreen != dn::RANKED_WAIT) {
+        dn::leave_window();
+        return;
+    }
+    dn::window();
+}

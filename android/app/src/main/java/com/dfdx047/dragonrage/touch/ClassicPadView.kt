@@ -208,10 +208,9 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
         if (abs(dx) >= 4f || abs(dy) >= 4f) {
             t.scrollX = x
             t.scrollY = y
-            getLocationInWindow(windowAt)
             TouchBridge.scroll(
-                (t.downX + windowAt[0]).toInt(),
-                (t.downY + windowAt[1]).toInt(),
+                t.downX.toInt(),
+                t.downY.toInt(),
                 dx.toInt(),
                 dy.toInt(),
             )
@@ -240,8 +239,7 @@ class ClassicPadView(context: Context, initial: TouchConfig, editing: Boolean = 
         if ((t.el != null && !t.floated) || t.scrolled) return
         if (SystemClock.uptimeMillis() - t.downAt > 450) return
         if (hypot(x - t.downX, y - t.downY) > 18f * resources.displayMetrics.density) return
-        getLocationInWindow(windowAt)
-        TouchBridge.tap((x + windowAt[0]).toInt(), (y + windowAt[1]).toInt())
+        TouchBridge.tap(x.toInt(), y.toInt())
     }
 
     private val tracks = HashMap<Int, Track>()

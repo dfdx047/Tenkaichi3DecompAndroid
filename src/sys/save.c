@@ -18,26 +18,42 @@ void Save_UnlockAll(SaveData *opt) {
         opt->charaBits[i] = 0;
     }
     for (i = 0; i < SAVE_CHARA_COUNT; i++) {
-        SAVE_CHARA_WORD(gSaveData, i) |= SAVE_CHARA_MASK(i);
+        SAVE_CHARA_WORD(opt, i) |= SAVE_CHARA_MASK(i);
     }
-    gSaveData->stageBits = 0;
+    opt->stageBits = 0;
     for (i = 0; i < SAVE_STAGE_COUNT; i++) {
-        gSaveData->stageBits |= 1LL << i;
+        opt->stageBits |= 1LL << i;
     }
+#ifdef DRAGONRAGE_BTBR
+    /* Beta 5 expands stages to 76 and BGMs to 88; set all bitmask slots deterministically. */
+    opt->stageBits = ~0ULL;
+    opt->bgmBits = 0xFFFFFFFFu;
+#else
     for (i = 0; i < SAVE_BGM_LIST_COUNT; i++) {
         if (i >= SAVE_BGM_COUNT) {
             break;
         }
-        gSaveData->bgmBits |= 1 << i;
+        opt->bgmBits |= 1 << i;
     }
+#endif
     for (i = 0; i < SAVE_FLAG8_COUNT; i++) {
-        gSaveData->unlockFlags |= 1 << i;
+        opt->unlockFlags |= 1 << i;
     }
     for (i = 0; i < SAVE_ITEM_COUNT; i++) {
         opt->item[i] |= SAVE_ITEM_OWNED;
+#ifdef PORT
+        {
+            extern int Port_NetSession(void);
+            extern int Port_NetActive(void);
+            if (!Port_NetSession() && !Port_NetActive() && (Rand_Range(100) & 1)) {
+                opt->item[i] |= SAVE_ITEM_NEW;
+            }
+        }
+#else
         if (Rand_Range(100) & 1) {
             opt->item[i] |= SAVE_ITEM_NEW;
         }
+#endif
     }
     opt->money = SAVE_MONEY_UNLOCK_ALL;
     for (i = 0; i < SAVE_REC_COUNT; i++) {

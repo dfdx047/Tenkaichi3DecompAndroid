@@ -676,7 +676,12 @@ extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 int Port_AspectMilli(void) {
     if (sAspectMilli < 0) {
         int a = 0, b = 0, w = 0, h = 0;
+#ifdef __ANDROID__
+        int saved = Port_Setting("aspect_milli", 0);
+        sAspectMilli = saved > 0 ? saved : 1778; /* 0 = screen auto (updated by GsDraw_WindowCreate), fallback 16:9 */
+#else
         sAspectMilli = Port_Setting("aspect_milli", 1333); /* the saved choice; the variables below win */
+#endif
         if (getenv("BT3_WIDE") != NULL && atoi(getenv("BT3_WIDE")) == 0) {
             sAspectMilli = 1333; /* 4:3 */
         } else if (getenv("BT3_ASPECT") != NULL && sscanf(getenv("BT3_ASPECT"), "%d:%d", &a, &b) == 2 && a > 0 && b > 0) {
@@ -686,7 +691,7 @@ int Port_AspectMilli(void) {
         } else if (getenv("BT3_WINDOW") != NULL && sscanf(getenv("BT3_WINDOW"), "%dx%d", &w, &h) == 2 && h > 0 && w * 2 > h * 3) {
             sAspectMilli = w * 1000 / h;
         }
-        if (sAspectMilli < 1333) { sAspectMilli = 1333; }
+        if (sAspectMilli < 1000) { sAspectMilli = 1000; }
         if (sAspectMilli > 4000) { sAspectMilli = 4000; }
     }
     {
@@ -704,35 +709,37 @@ int Port_AspectMilli(void) {
             }
         }
         if (at >= 0 && (int)gGsFrame >= at) {
-            return to < 1333 ? 1333 : to > 4000 ? 4000 : to;
+            return to < 1000 ? 1000 : to > 4000 ? 4000 : to;
         }
     }
     return sAspectMilli;
 }
 /* The settings overlay changes the shape while the game runs: the game asks every frame. */
 void Port_SetAspectMilli(int milli) {
-    sAspectMilli = milli < 1333 ? 1333 : milli > 4000 ? 4000 : milli;
+    sAspectMilli = milli < 1000 ? 1000 : milli > 4000 ? 4000 : milli;
 }
 int Port_IsWide(void) {
     return Port_AspectMilli() > 1340;
 }
-/* The picture's width over the console's 4:3 width (1 = not wide). */
-/* In the menus it is 1: their pages are composed for 4:3 (backdrops, scrolling scenery, 2D and 3D placed against
-   each other), so they are shown as they are, stretched to the picture's width (the user's choice). */
+/* The picture's width over the console's 4:3 width (1 = 4:3; supports 1:1 (0.75), 16:9, Ultrawide 20:9/21:9/32:9). */
 extern int gPortMenuMode; /* headless.c */
 float Port_WideFactor(void) {
-    return Port_IsWide() && !gPortMenuMode ? (float)Port_AspectMilli() * 3.0f / 4000.0f : 1.0f;
+    int a = Port_AspectMilli();
+    if (gPortMenuMode) { return 1.0f; }
+    if (a > 1340 || a < 1320) { return (float)a * 3.0f / 4000.0f; }
+    return 1.0f;
 }
-/* "Menus in 4:3" (F1, UI; setting menus_43): the menus' pages are shown at the shape they were composed for, in the
-   middle with black at the sides, instead of stretched to the picture's width. A fight is not changed.
-   Port_PageAspectMilli is the shape of the page being shown now: what the present step and the loading screens
-   go by. (PORT_HOST: the player's setting, not the game's state.) */
 PORT_HOST static int sMenus43 = -1;
 int Port_Menus43(void) {
+#ifdef __ANDROID__
+    /* Android always runs native 16:9 / Ultrawide / 1:1 full-width menus (never forced 4:3). */
+    return 0;
+#else
     if (sMenus43 < 0) {
         sMenus43 = Port_Setting("menus_43", 0) != 0;
     }
     return sMenus43;
+#endif
 }
 void Port_Menus43Set(int on) {
     sMenus43 = on != 0;

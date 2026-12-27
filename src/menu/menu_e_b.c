@@ -791,6 +791,12 @@ void TeamSel_ClipGoto(s32 flash, s32 side, s32 kind, char *label) {
         break;
     case TEAMSEL_CLIP_COLOR_PLATE:
         sprintf(name, "mc_color_plate_%d", gTeamSel->side[side]->member[gTeamSel->side[side]->cur].color + 1);
+#ifdef DRAGONRAGE_BTBR
+        Flash_FindLabel(f, NULL, name, &ref);
+        if (ref.id < 0) {
+            strcpy(name, "mc_color_plate_1");
+        }
+#endif
         break;
     case TEAMSEL_CLIP_TEAM:
         switch (gTeamSel->side[side]->cur) {
@@ -1810,6 +1816,55 @@ void TeamSel_Draw(void) {
             continue;
         }
 #endif
+#ifdef DRAGONRAGE_BTBR
+        {
+            s32 cCount = gTeamSel->colorCount[i];
+            TeamSelSide *ts = gTeamSel->side[i];
+            s32 active = (ts != NULL && ts->cur < TS_MEMBER_MAX) ? ts->member[ts->cur].color : 0;
+            if (active < 0) active = 0;
+            if (cCount < 1) cCount = 1;
+            if (cCount > 10) cCount = 10;
+            if (active >= cCount) active = cCount - 1;
+            for (j = 0; j < 10; j++) {
+                sprintf(name, "mc_color_plate_%d", j + 1);
+                Flash_FindLabel(flash, NULL, name, &ref);
+                if (ref.id >= 0) {
+                    Flash_ClipSetFlags(flash, &ref, 2, 0);
+                    Flash_ClipSetOffset(flash, &ref, 0, 0);
+                }
+            }
+            sprintf(name, "mc_color_plate_%d", active + 1);
+            Flash_FindLabel(flash, NULL, name, &ref);
+            if (ref.id < 0) {
+                strcpy(name, "mc_color_plate_1");
+                Flash_FindLabel(flash, NULL, name, &ref);
+            }
+            if (ref.id >= 0) {
+                uv.x0 = (active % 2) * 0x40;
+                uv.x1 = uv.x0 + 0x40;
+                uv.y0 = (active / 2) * 0x20;
+                uv.y1 = uv.y0 + 0x20;
+                Flash_ClipSetFlags(flash, &ref, 2, 1);
+                Flash_ClipSetOffset(flash, &ref, 0, 0);
+                Flash_FindLabel(flash, name, "mc_color_text_off", &ref);
+                Flash_ClipSetUv(flash, &ref, &uv);
+                Flash_FindLabel(flash, name, "mc_color_text_on", &ref);
+                Flash_ClipSetUv(flash, &ref, &uv);
+            }
+            for (j = 0; j < 2; j++) {
+                Flash_FindLabel(flash, j ? "mc_yajirusi_right" : "mc_yajirusi_left",
+                                j ? "mc_yajirusi_icon_right" : "mc_yajirusi_icon_left", &ref);
+                if (ref.id >= 0) {
+                    Flash_ClipSetFlags(flash, &ref, 2, cCount > 1);
+                    uv.x0 = j * 32;
+                    uv.x1 = uv.x0 + 32;
+                    uv.y0 = 0;
+                    uv.y1 = 32;
+                    Flash_ClipSetUv(flash, &ref, &uv);
+                }
+            }
+        }
+#else
         for (j = 0; j < 4; j++) {
             uv.x0 = (j % 2) * 0x40;
             uv.x1 = uv.x0 + 0x40;
@@ -1826,6 +1881,9 @@ void TeamSel_Draw(void) {
                 case 3:
                     Flash_ClipSetOffset(flash, &ref, 0x16, 0);
                     break;
+                default:
+                    Flash_ClipSetOffset(flash, &ref, 0, 0);
+                    break;
                 }
                 Flash_FindLabel(flash, name, "mc_color_text_off", &ref);
                 Flash_ClipSetUv(flash, &ref, &uv);
@@ -1835,6 +1893,7 @@ void TeamSel_Draw(void) {
                 Flash_ClipSetFlags(flash, &ref, 2, 0);
             }
         }
+#endif
     }
     for (i = 0; i < TEAMSEL_SIDES; i++) {
         u32 n;

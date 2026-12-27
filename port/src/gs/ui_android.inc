@@ -1165,7 +1165,9 @@ static void nm_snapshot(void) {
     nm_put("dr_sustained", Port_Setting("dr_sustained", 0) != 0);
     nm_put("dr_tag_team", Port_Setting("dr_tag_team", 0) != 0);
     nm_put("select_classic", Port_Setting("select_classic", 0));
+    nm_put("stage_select_classic", Port_Setting("stage_select_classic", 0) != 0);
     nm_put("hud_style", Port_Setting("hud_style", 1));
+    nm_put("in_battle", BtlChar_FindByObjId(0) != NULL ? 1 : 0);
     nm_put("dr_orient", Port_Setting("dr_orient", 0));
     nm_put("dr_gpu_preset", Port_Setting("dr_gpu_preset", -1));
     nm_put("glare", Port_Setting("glare", v.glow));
@@ -1326,9 +1328,34 @@ static void nm_apply(const char *key, int value) {
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "dr_tag_team") == 0 || strcmp(key, "select_classic") == 0 ||
-               strcmp(key, "hud_style") == 0 ||
+               strcmp(key, "stage_select_classic") == 0 || strcmp(key, "hud_style") == 0 ||
                strcmp(key, "dr_orient") == 0 || strcmp(key, "dr_gpu_preset") == 0 || strcmp(key, "glare") == 0) {
         save_setting(key, value);
+    } else if (strncmp(key, "mod_en_", 7) == 0) {
+        int idx = atoi(key + 7);
+        Mods_Lock();
+        if (idx >= 0 && idx < Mods_Count()) {
+            ModsInfo *m = Mods_Info(idx);
+            if (m != NULL) {
+                m->enabled = value != 0 ? 1 : 0;
+                Mods_SettingChanged();
+            }
+        }
+        Mods_Unlock();
+    } else if (strncmp(key, "mod_set_", 8) == 0) {
+        int idx = -1, sidx = -1;
+        if (sscanf(key + 8, "%d_%d", &idx, &sidx) == 2 && idx >= 0 && sidx >= 0) {
+            Mods_Lock();
+            if (idx < Mods_Count()) {
+                ModsInfo *m = Mods_Info(idx);
+                if (m != NULL && sidx < m->settings) {
+                    ModsSetting *s = &m->set[sidx];
+                    s->value = (s->kind == MODS_SET_SLIDER) ? ((double)value / 1000.0) : (double)value;
+                    Mods_SettingChanged();
+                }
+            }
+            Mods_Unlock();
+        }
     } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
                strncmp(key, "vibration_p", 11) == 0 || strcmp(key, "pad_overlay") == 0 ||
                strncmp(key, "hk_", 3) == 0) {
@@ -1364,10 +1391,14 @@ static void nm_frame(void) {
         nm_apply(q[i].key, q[i].value);
         sNmDirty = 1;
     }
-    if (action == 9) { // the touch menu's script mods: this window, on its Mods page
+    if (action == 9) { // reload Lua script mods from Compose UI (never opens legacy ImGui!)
+        Mods_ReloadAsk();
+        sNmDirty = 1;
+    } else if (action == 10) { // open native Dragon Net / TBO screen from Compose drawer
+        extern volatile int gPortOpenOnlineRequest;
+        gPortOpenOnlineRequest = 1;
         sNativeOpen = 0;
-        sAndroidPage = 8;
-        set_open(true);
+        PortInput_Swallow();
     } else if (action == 2) {
         quit_to_app();
     } else if (action == 4 && sNativeOpen) { // a lobby's match, its owner: the match ends for everyone, all back to the lobby's page
@@ -1431,6 +1462,12 @@ int Ui_NmGet(const char *key, int def) {
     if (strcmp(key, "perf_spd") == 0) {
         return (int)(sSpeed + 0.5f);
     }
+    if (strcmp(key, "mods_count") == 0) {
+        Mods_Lock();
+        int c = Mods_Count();
+        Mods_Unlock();
+        return c;
+    }
     int v = def;
     nm_lock();
     for (int i = 0; i < sNmSnapN; i++) {
@@ -1455,7 +1492,57 @@ void Ui_NmSet(const char *key, int value) {
     SDL_UnlockMutex(sNmLock);
 }
 
+static void nm_clean_field(char *dst, size_t cap, const char *src) {
+    size_t j = 0;
+    if (src == NULL || cap == 0) { if (cap > 0) dst[0] = '\0'; return; }
+    for (size_t i = 0; src[i] != '\0' && j + 1 < cap; i++) {
+        char c = src[i];
+        dst[j++] = (c == '\t' || c == '\n' || c == '\r') ? ' ' : c;
+    }
+    dst[j] = '\0';
+}
+
 int Ui_NmText(const char *key, char *out, int size) {
+    if (strcmp(key, "mods_list") == 0) {
+        if (out == NULL || size <= 0) return 0;
+        out[0] = '\0';
+        size_t pos = 0, cap = (size_t)size;
+        Mods_Lock();
+        int count = Mods_Count();
+        for (int i = 0; i < count; i++) {
+            ModsInfo *m = Mods_Info(i);
+            if (m == NULL) continue;
+            char f[64], nm[64], ver[24], au[64], ab[192], er[192];
+            nm_clean_field(f, sizeof(f), m->folder);
+            nm_clean_field(nm, sizeof(nm), m->name[0] ? m->name : m->folder);
+            nm_clean_field(ver, sizeof(ver), m->version);
+            nm_clean_field(au, sizeof(au), m->author);
+            nm_clean_field(ab, sizeof(ab), m->about);
+            nm_clean_field(er, sizeof(er), m->error);
+            int w = snprintf(out + pos, cap - pos, "M\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n",
+                             i, m->enabled ? 1 : 0, f, nm, ver, au, ab, er, m->hooks);
+            if (w > 0 && (size_t)w < cap - pos) pos += (size_t)w; else break;
+            for (int j = 0; j < m->settings; j++) {
+                ModsSetting *s = &m->set[j];
+                char sid[32], lb[64], tp[128], ch[280];
+                nm_clean_field(sid, sizeof(sid), s->id);
+                nm_clean_field(lb, sizeof(lb), s->label[0] ? s->label : s->id);
+                nm_clean_field(tp, sizeof(tp), s->tip);
+                ch[0] = '\0';
+                for (int c = 0; c < s->choices && c < 8; c++) {
+                    char one[32];
+                    nm_clean_field(one, sizeof(one), s->choice[c]);
+                    if (c > 0) SDL_strlcat(ch, "|", sizeof(ch));
+                    SDL_strlcat(ch, one, sizeof(ch));
+                }
+                int sw = snprintf(out + pos, cap - pos, "S\t%d\t%d\t%d\t%s\t%s\t%s\t%.6g\t%.6g\t%.6g\t%.6g\t%s\n",
+                                  i, j, s->kind, sid, lb, tp, s->min, s->max, s->step, (double)s->value, ch);
+                if (sw > 0 && (size_t)sw < cap - pos) pos += (size_t)sw; else break;
+            }
+        }
+        Mods_Unlock();
+        return (int)pos;
+    }
     const char *t = "";
     nm_lock();
     if (strcmp(key, "gpu") == 0) { t = sGpuName; }

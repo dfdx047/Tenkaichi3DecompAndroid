@@ -189,8 +189,91 @@ static int csm1(int i) {
     return (i & 0x18) == 8 ? i + 8 : (i & 0x18) == 16 ? i - 8 : i;
 }
 
+static int portrait_decode_png_or_raw(const char *path, uint8_t *rgba) {
+    size_t n = strlen(path);
+    if (n > 4 && SDL_strcasecmp(path + n - 4, ".png") == 0) {
+        /* Read via stdio so relative filesystem paths work on Android (SDL_LoadPNG treats relative paths as assets). */
+        FILE *fp = fopen(path, "rb");
+        if (fp == NULL) return 0;
+        fseek(fp, 0, SEEK_END);
+        long len = ftell(fp);
+        fseek(fp, 0, SEEK_SET);
+        if (len <= 0 || len > 16 * 1024 * 1024) { fclose(fp); return 0; }
+        uint8_t *buf = (uint8_t *)malloc((size_t)len);
+        if (buf == NULL || fread(buf, 1, (size_t)len, fp) != (size_t)len) {
+            free(buf); fclose(fp); return 0;
+        }
+        fclose(fp);
+        SDL_IOStream *io = SDL_IOFromConstMem(buf, (size_t)len);
+        SDL_Surface *s = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
+        free(buf);
+        if (s == NULL) return 0;
+        SDL_Surface *conv = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(s);
+        if (conv == NULL) return 0;
+        memset(rgba, 0, ART_W * ART_H * 4);
+        int sw = conv->w, sh = conv->h;
+        if (sw > 0 && sh > 0) {
+            const uint8_t *src = (const uint8_t *)conv->pixels;
+            int pitch = conv->pitch;
+            int dstH = (int)((long long)ART_W * sh / sw);
+            if (dstH > ART_H) dstH = ART_H;
+            int yOff = (ART_H - dstH) / 4;
+            for (int y = 0; y < dstH; y++) {
+                int sy = (int)((long long)y * sh / dstH);
+                if (sy >= sh) sy = sh - 1;
+                for (int x = 0; x < ART_W; x++) {
+                    int sx = (int)((long long)x * sw / ART_W);
+                    if (sx >= sw) sx = sw - 1;
+                    memcpy(rgba + ((y + yOff) * ART_W + x) * 4, src + sy * pitch + sx * 4, 4);
+                }
+            }
+        }
+        SDL_DestroySurface(conv);
+        return 1;
+    }
+    if (n > 4 && SDL_strcasecmp(path + n - 4, ".raw") == 0) {
+        FILE *fp = fopen(path, "rb");
+        if (fp == NULL) return 0;
+        fseek(fp, 0, SEEK_END);
+        long len = ftell(fp);
+        fseek(fp, 0, SEEK_SET);
+        int sw = 0, sh = 0;
+        if (len == 512 * 320 * 4) { sw = 512; sh = 320; }
+        else if (len == 256 * 128 * 4) { sw = 256; sh = 128; }
+        else if (len == 64 * 40 * 4) { sw = 64; sh = 40; }
+        else if (len == 64 * 32 * 4) { sw = 64; sh = 32; }
+        if (sw == 0) { fclose(fp); return 0; }
+        uint8_t *buf = (uint8_t *)malloc((size_t)len);
+        if (buf == NULL || fread(buf, 1, (size_t)len, fp) != (size_t)len) {
+            free(buf); fclose(fp); return 0;
+        }
+        fclose(fp);
+        memset(rgba, 0, ART_W * ART_H * 4);
+        /* Preserve exact aspect ratio of the head-cropped face raw (512x320 -> 256x160) with real alpha. */
+        int dstH = (int)((long long)ART_W * sh / sw);
+        if (dstH > ART_H - 32) dstH = ART_H - 32;
+        int yOff = 48;
+        for (int y = 0; y < dstH; y++) {
+            int sy = (int)((long long)y * sh / dstH);
+            if (sy >= sh) sy = sh - 1;
+            for (int x = 0; x < ART_W; x++) {
+                int sx = (int)((long long)x * sw / ART_W);
+                if (sx >= sw) sx = sw - 1;
+                memcpy(rgba + ((y + yOff) * ART_W + x) * 4, buf + (sy * sw + sx) * 4, 4);
+            }
+        }
+        free(buf);
+        return 1;
+    }
+    return 0;
+}
+
 // The portrait file at path as RGBA (256 x 512 x 4 bytes, the PS2's alpha doubled). 1 = read.
 static int portrait_rgba(const char *path, uint8_t *rgba) {
+    if (portrait_decode_png_or_raw(path, rgba)) {
+        return 1;
+    }
     long len = 0;
     FILE *fp = Port_OpenSpan(path, &len);
     if (fp == NULL) {

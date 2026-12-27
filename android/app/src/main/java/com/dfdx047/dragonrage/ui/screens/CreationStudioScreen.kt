@@ -322,23 +322,22 @@ fun CreationStudioScreen(
         }
     }
 
-    fun doSaveActive() {
+    var pendingPostCapture by remember { mutableStateOf<String?>(null) }
+
+    fun finishSaveCharacter(bmp: android.graphics.Bitmap?) {
         runCatching {
-            if (isStageMode) {
-                stageSpec = storage.saveStage(stageSpec)
-                refreshTick++
-                "Mapa Addon salvo (${vm.game.id.uppercase()}): ${stageSpec.name}"
-            } else {
-                charSpec = storage.saveCharacter(charSpec)
-                refreshTick++
-                "Personagem Addon salvo (${vm.game.id.uppercase()}): ${charSpec.name}"
-            }
+            val saved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
+            bmp?.recycle()
+            charSpec = saved
+            refreshTick++
+            "Personagem Addon salvo (${vm.game.id.uppercase()}): ${saved.name}"
         }.onSuccess { notice = it }.onFailure { notice = "Erro ao salvar: ${it.message}" }
     }
 
-    fun doTestInGame() {
+    fun finishTestInGame(bmp: android.graphics.Bitmap?) {
         runCatching {
-            val cSaved = storage.saveCharacter(charSpec)
+            val cSaved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
+            bmp?.recycle()
             charSpec = cSaved
             val sSaved = if (isStageMode) storage.saveStage(stageSpec).also { stageSpec = it } else null
             refreshTick++
@@ -352,6 +351,41 @@ fun CreationStudioScreen(
             )
             vm.play()
         }.onFailure { notice = "Não foi possível abrir o teste no jogo: ${it.message}" }
+    }
+
+    fun doSaveActive() {
+        if (isStageMode) {
+            runCatching {
+                stageSpec = storage.saveStage(stageSpec)
+                refreshTick++
+                "Mapa Addon salvo (${vm.game.id.uppercase()}): ${stageSpec.name}"
+            }.onSuccess { notice = it }.onFailure { notice = "Erro ao salvar: ${it.message}" }
+        } else {
+            // Auto-generate transparent 3D portrait + HUD face icon from current model unless user imported a gallery photo
+            val hasManualGallery = charSpec.id.isNotBlank() &&
+                File(storage.paths.mods, "${charSpec.id}/.manual_portrait").isFile &&
+                File(storage.paths.mods, "${charSpec.id}/portrait_src.png").isFile
+            if (!hasManualGallery) {
+                pendingPostCapture = "SAVE"
+                snapshotTick++
+            } else {
+                finishSaveCharacter(null)
+            }
+        }
+    }
+
+    fun doTestInGame() {
+        if (!isStageMode) {
+            val hasManualGallery = charSpec.id.isNotBlank() &&
+                File(storage.paths.mods, "${charSpec.id}/.manual_portrait").isFile &&
+                File(storage.paths.mods, "${charSpec.id}/portrait_src.png").isFile
+            if (!hasManualGallery) {
+                pendingPostCapture = "TEST"
+                snapshotTick++
+                return
+            }
+        }
+        finishTestInGame(null)
     }
 
     val auraColor = StudioCatalog.parseColor(charSpec.auraColorHex, Dbz.SaiyanGold)
@@ -448,23 +482,29 @@ fun CreationStudioScreen(
             returnFromGameTick = returnFromGameTick,
             snapshotRequestTick = snapshotTick,
             onSnapshotCaptured = { bmp ->
-                if (bmp != null) {
-                    scope.launch {
-                        runCatching {
-                            if (isStageMode) {
-                                val saved = storage.saveStage(stageSpec, thumbnailBitmap = bmp)
-                                bmp.recycle()
-                                stageSpec = saved
-                                refreshTick++
-                                "Miniatura 3D do mapa salva: ${saved.name}"
-                            } else {
-                                val saved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
-                                bmp.recycle()
-                                charSpec = saved
-                                refreshTick++
-                                ctx.getString(R.string.studio_capture_3d_portrait_ok)
-                            }
-                        }.onSuccess { notice = it }.onFailure { notice = it.message }
+                val post = pendingPostCapture
+                pendingPostCapture = null
+                when (post) {
+                    "SAVE" -> scope.launch { finishSaveCharacter(bmp) }
+                    "TEST" -> scope.launch { finishTestInGame(bmp) }
+                    else -> if (bmp != null) {
+                        scope.launch {
+                            runCatching {
+                                if (isStageMode) {
+                                    val saved = storage.saveStage(stageSpec, thumbnailBitmap = bmp)
+                                    bmp.recycle()
+                                    stageSpec = saved
+                                    refreshTick++
+                                    "Miniatura 3D do mapa salva: ${saved.name}"
+                                } else {
+                                    val saved = storage.saveCharacter(charSpec, portraitBitmap = bmp)
+                                    bmp.recycle()
+                                    charSpec = saved
+                                    refreshTick++
+                                    ctx.getString(R.string.studio_capture_3d_portrait_ok)
+                                }
+                            }.onSuccess { notice = it }.onFailure { notice = it.message }
+                        }
                     }
                 }
             },

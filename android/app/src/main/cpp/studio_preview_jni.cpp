@@ -2756,7 +2756,7 @@ static void render_frame(PreviewState &st) {
     auto drawGroups = [&](bool transPass) {
         if (transPass) {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             glDepthMask(GL_FALSE);
         } else {
             glDisable(GL_BLEND);

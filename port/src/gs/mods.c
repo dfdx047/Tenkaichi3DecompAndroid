@@ -943,6 +943,8 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
             set_int(L, "costume", s->m[s->active].costume);
             set_int(L, "hp", s->m[s->active].hp);
             set_int(L, "hp_max", s->m[s->active].hpMax);
+            lua_pushstring(L, s->m[s->active].name);
+            lua_setfield(L, -2, "name");
         }
         set_int(L, "ki", s->ki);
         set_int(L, "ki_max", s->kiMax);

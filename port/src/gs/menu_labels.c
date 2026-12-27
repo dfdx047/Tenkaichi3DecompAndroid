@@ -1738,20 +1738,47 @@ static int ml_read_one(MlCtx *c, const char *dataDir, int i, int anyDisc) {
     extern int PortGame_IsBT4(void);
     int bt4 = PortGame_IsBT4();
 
-    /* Native BT4 uses its own artwork in the same menu archive slots. The
-       bounded package/texture parser still checks the layout when cutting
-       letters; the USA archive CRC is not the identity of this disc. */
+    /* Native BT4 & BTBR Beta 5 use their own artwork in the menu archive slots. */
     { extern int PortGame_Region(void); if (bt4 || PortGame_Region()) anyDisc = 1; }
+#ifdef DRAGONRAGE_BTBR
+    anyDisc = 1;
+#endif
+    {
+        extern long Port_FileSize(const char *rel);
+        extern size_t Port_FileReadAt(const char *rel, long off, void *buf, size_t n);
+        const char *dirs[3];
+        int ndirs = 0, d;
+#ifdef DRAGONRAGE_BTBR
+        dirs[ndirs++] = "pak3br1";
+        dirs[ndirs++] = "pzs3us1";
+#else
+        dirs[ndirs++] = bt4 ? "pzs4us1" : "pzs3us1";
+#endif
+        for (d = 0; d < ndirs; d++) {
+            char rel[64];
+            long vfsSize;
+            snprintf(rel, sizeof(rel), "%s/%05d.bin", dirs[d], kMlFiles[i].number);
+            vfsSize = Port_FileSize(rel);
+            if (vfsSize > 0 && vfsSize <= 64 * 1024 * 1024 && (anyDisc || (uint32_t)vfsSize == kMlFiles[i].size)) {
+                data = ml_alloc(c, (size_t)vfsSize);
+                if (data != NULL && Port_FileReadAt(rel, 0, data, (size_t)vfsSize) == (size_t)vfsSize) {
+                    if (anyDisc || ml_crc32(data, (size_t)vfsSize) == kMlFiles[i].crc) {
+                        c->file[i].p = data;
+                        c->file[i].n = (size_t)vfsSize;
+                        return MENU_LABELS_MADE;
+                    }
+                }
+            }
+        }
+    }
     snprintf(path, sizeof(path), "%s/%s/%05d.bin", dataDir, bt4?"pzs4us1":"pzs3us1", kMlFiles[i].number);
     fp = stat(path, &st) == 0 && S_ISREG(st.st_mode) ? fopen(path, "rb") : NULL;
     if (fp == NULL) {
-        /* An install that keeps the archive whole (the Android app, plat_fcache.c) has no loose files: the Menu font offered
-           only "Original" and this said the game data was missing, on every phone (69 in the players' logs). */
         extern int Port_AfsSpanShared(const char *rel, char *path, unsigned n, long *base, long *size);
         char rel[64], afs[1024];
         long base;
         snprintf(rel, sizeof(rel), "%s/%05d.bin", bt4?"pzs4us1":"pzs3us1", kMlFiles[i].number);
-        if (Port_AfsSpanShared(rel, afs, (unsigned)sizeof(afs), &base, &span) && span > 0 && (fp = fopen(afs, "rb")) != NULL &&
+        if (Port_AfsSpanShared(rel, afs, (unsigned)sizeof(afs), &base, &span) == 1 && span > 0 && (fp = fopen(afs, "rb")) != NULL &&
             fseek(fp, base, SEEK_SET) != 0) {
             fclose(fp);
             fp = NULL;

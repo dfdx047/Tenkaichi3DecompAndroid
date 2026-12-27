@@ -476,15 +476,13 @@ fun GraphicsScreen(vm: AppViewModel) {
                 onSelect = { vm.setting(EngineSettings.CAMERA_STYLE, it) },
             )
             Hint(stringResource(R.string.camera_style_hint), stringResource(R.string.camera_style_title))
-            if (bt3 || vm.game == Game.BTBR) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                ToggleRow(
-                    stringResource(R.string.stage_select_new),
-                    stringResource(R.string.stage_select_new_text),
-                    get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
-                ) {
-                    vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
-                }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            ToggleRow(
+                stringResource(R.string.stage_select_new),
+                stringResource(R.string.stage_select_new_text),
+                get(EngineSettings.STAGE_SELECT_CLASSIC, 0) == 0,
+            ) {
+                vm.setting(EngineSettings.STAGE_SELECT_CLASSIC, if (it) 0 else 1)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ToggleRow(
@@ -532,7 +530,7 @@ fun GraphicsScreen(vm: AppViewModel) {
             Text(stringResource(R.string.aspect), style = MaterialTheme.typography.titleSmall)
             ChipRow(
                 options = listOf(
-                    stringResource(R.string.aspect_screen) to 0, "4:3" to 1333, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222,
+                    stringResource(R.string.aspect_screen) to 0, "1:1" to 1000, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222,
                     "21:9" to 2389, "32:9" to 3556,
                 ),
                 selected = get(EngineSettings.ASPECT, EngineSettings.ASPECT_DEFAULT),

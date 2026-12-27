@@ -117,8 +117,13 @@ int Port_MenuTap(unsigned out) {
     if (!Port_TouchTapTake(&x, &y) || gUiPresentW <= 0 || gUiPresentH <= 0) {
         return 0;
     }
-    o[0] = (int)((long long)(x - gUiPresentX) * 512 / gUiPresentW);
-    o[1] = (int)((long long)(y - gUiPresentY) * 448 / gUiPresentH);
+    if (x < gUiPresentX || x >= gUiPresentX + gUiPresentW || y < gUiPresentY || y >= gUiPresentY + gUiPresentH) {
+        return 0;
+    }
+    o[0] = (int)((double)(x - gUiPresentX) * 512.0 / (double)gUiPresentW + 0.5);
+    o[1] = (int)((double)(y - gUiPresentY) * 448.0 / (double)gUiPresentH + 0.5);
+    if (o[0] < 0) o[0] = 0; else if (o[0] > 511) o[0] = 511;
+    if (o[1] < 0) o[1] = 0; else if (o[1] > 447) o[1] = 447;
     return 1;
 }
 /* Direct in-menu drag/scroll anchored at (ox, oy) with delta (dx, dy) in window pixels (Android: TouchPadView). */
@@ -171,10 +176,13 @@ int Port_MenuScroll(unsigned out) {
     if (!Port_TouchScrollTake(&ox, &oy, &dx, &dy) || gUiPresentW <= 0 || gUiPresentH <= 0) {
         return 0;
     }
-    o[0] = (int)((long long)(ox - gUiPresentX) * 512 / gUiPresentW);
-    o[1] = (int)((long long)(oy - gUiPresentY) * 448 / gUiPresentH);
-    o[2] = (int)((long long)dx * 512 / gUiPresentW);
-    o[3] = (int)((long long)dy * 448 / gUiPresentH);
+    if (ox < gUiPresentX || ox >= gUiPresentX + gUiPresentW || oy < gUiPresentY || oy >= gUiPresentY + gUiPresentH) {
+        return 0;
+    }
+    o[0] = (int)((double)(ox - gUiPresentX) * 512.0 / (double)gUiPresentW + 0.5);
+    o[1] = (int)((double)(oy - gUiPresentY) * 448.0 / (double)gUiPresentH + 0.5);
+    o[2] = (int)((double)dx * 512.0 / (double)gUiPresentW + (dx >= 0 ? 0.5 : -0.5));
+    o[3] = (int)((double)dy * 448.0 / (double)gUiPresentH + (dy >= 0 ? 0.5 : -0.5));
     return 1;
 }
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */

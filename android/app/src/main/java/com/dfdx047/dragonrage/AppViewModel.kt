@@ -1224,7 +1224,11 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     // ---- launch
 
-    fun play() {
+    fun play() = play(bootOnline = false)
+
+    fun playOnline() = play(bootOnline = true)
+
+    fun play(bootOnline: Boolean) {
         // Dragon Rage's renderer on a weak GPU with no resolution chosen (the GPU offer declined or closed): 1x, not the
         // engine's 2x. Mi A3 (Adreno 610), a fight at 2x: 35 ms a picture waiting for the GPU, 20 % speed; at 1x under 1 ms.
         if (game == Game.BT4 && GpuProfiles.tierOf(_gpuName.value) in 0..1 &&
@@ -1247,6 +1251,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                         Game.BTBR -> ", BTBR (libbtbr.so)"
                         else -> ""
                     } +
+                    (if (bootOnline) ", direct-online" else "") +
                     ", online ${if ((_settings.value[OnlineStatus.MODE] ?: 0) == 0) "Dragon Net" else "PC"})",
             ).let {
                 val targetActivity = when (game) {
@@ -1256,6 +1261,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 }
                 getApplication<android.app.Application>().startActivity(
                     android.content.Intent(getApplication(), targetActivity)
+                        .putExtra(com.dfdx047.dragonrage.engine.GameActivity.EXTRA_BOOT_ONLINE, bootOnline)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }

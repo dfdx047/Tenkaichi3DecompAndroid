@@ -62,6 +62,7 @@ void Port_MenuScene3D(int on) {
 }
 
 volatile int gPortUnlockAll, gPortUnlockDone;
+volatile int gPortOpenOnlineRequest, gPortSkipBootOnce;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value);
 extern void Port_SettingsWrite(void);
@@ -237,13 +238,15 @@ int __wrap_Progress_Main(int arg) {
                     gProgress->mode = atoi(getenv("BT3_MENU_MODE"));
                 }
             }
-            {   /* BT3_TBO=1 (testing): the first menu is Tenkaichi Budokai Online's (src/menu/port_tbo.c), not the
-                   title: its screens, a lobby's included (BT3_LOBBY), without a button pressed */
-                static int tboEntered;
+            {   /* BT3_TBO=1 (Launcher "Jogar Online" direct boot): skip logos/intro/Press Start and enter
+                   Tenkaichi Budokai Online directly. Consumed one-shot so pressing Back returns cleanly to Main Menu. */
+                static int sTboBootConsumed;
                 extern int gPortScreen; /* src/menu/port_screen.c */
 
-                if (!tboEntered && getenv("BT3_TBO") != NULL && !Port_NetSession() && gProgress != NULL && gSaveData != NULL) {
-                    tboEntered = 1;
+                if (!sTboBootConsumed && getenv("BT3_TBO") != NULL && !Port_NetSession() && gProgress != NULL && gSaveData != NULL) {
+                    sTboBootConsumed = 1;
+                    gPortSkipBootOnce = 1;
+                    unsetenv("BT3_TBO");
                     gPortScreen = 1; /* PORT_SCREEN_TBO */
                     gProgress->mode = 80; /* MPROG_MODE_PORT_SCREEN */
                 }
