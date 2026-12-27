@@ -579,8 +579,12 @@ static s32 Tb_FlagLegacyIndex(s32 flag) {
 static char sTbHubName[HUB_ITEMS][40] = {"Quick Match", "Ranked Match", "Lobby", "Join Room", "Friends", "Tournament", "Replays", "Leaderboard", "Profile",
                                          "Language", "Play Against", "2 vs 2", "Create Room", "CrossPlay", "Friendly Match", "Tag Team Match"};
 static const s32 sTbHubReady[HUB_ITEMS] = {1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-/* What the hub lists, top to bottom: the language, then what can be played (Regulus approved templates + CrossPlay + Create Room). */
+/* What the hub lists, top to bottom: the language, then what can be played (BTBR hides CrossPlay PC). */
+#ifdef DRAGONRAGE_BTBR
+static const s32 sTbHubOrder[] = {HUB_LANG, HUB_QUICK, HUB_RANKED, HUB_ROOM, HUB_JOIN, HUB_LOBBY, HUB_PROFILE};
+#else
 static const s32 sTbHubOrder[] = {HUB_LANG, HUB_QUICK, HUB_RANKED, HUB_ROOM, HUB_JOIN, HUB_LOBBY, HUB_CROSS, HUB_PROFILE}; /* (2 vs 2: a mode of Quick Match) */
+#endif
 #define HUB_SMALL 1 /* the row above the list (the language): small, changed with left / right */
 #define HUB_ROWS ((s32)(sizeof(sTbHubOrder) / sizeof(sTbHubOrder[0])))
 static s32 Tb_HubRow(s32 item) {

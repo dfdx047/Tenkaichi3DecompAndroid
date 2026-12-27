@@ -115,12 +115,11 @@ fun HomeScreen(vm: AppViewModel) {
         val bt4 = vm.game == Game.BT4
         val btbr = vm.game == Game.BTBR
         Hero(vm.game)
-        if (!btbr) {
-            OnlineChip(vm)
-            if (!bt4) {
-                OnlineModePicker(vm)
-            }
-        } else {
+        OnlineChip(vm)
+        if (!bt4 && !btbr) {
+            OnlineModePicker(vm)
+        }
+        if (btbr) {
             BtbrCreditsCard(onVerifyIso = { verifyIso.launch(arrayOf("*/*")) })
         }
 
@@ -514,7 +513,11 @@ private fun OnlineChip(vm: AppViewModel) {
         OnlineState.Limited -> Triple(Dbz.GiOrange, stringResource(R.string.online_limited_title), stringResource(R.string.online_limited))
         is OnlineState.Outdated -> Triple(MaterialTheme.colorScheme.error, stringResource(R.string.online_outdated_title),
             stringResource(R.string.online_outdated, OnlineStatus.release(st.min), OnlineStatus.release(st.mine)))
-        is OnlineState.OfficialOnly -> Triple(Dbz.GiOrange, stringResource(R.string.online_official_title), stringResource(R.string.online_official))
+        is OnlineState.OfficialOnly -> Triple(
+            Dbz.GiOrange,
+            stringResource(R.string.online_official_title),
+            stringResource(R.string.online_official) + " Salas por Código e Lobbies de 8 jogadores continuam disponíveis no CrossPlay PC.",
+        )
         is OnlineState.DragonVersion -> Triple(Dbz.GiOrange, stringResource(R.string.online_dragon_version_title), stringResource(R.string.online_dragon_version))
         is OnlineState.Working -> Triple(Dbz.ShenronGreen, stringResource(if (st.dragon) R.string.online_dragon_ok_title else R.string.online_ok_title),
             (if (st.dragon) stringResource(R.string.online_dragon_ok) else stringResource(R.string.online_ok, OnlineStatus.release(st.mine))) +

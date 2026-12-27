@@ -370,16 +370,24 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     }
 
     fun checkOnline() {
-        if (game == Game.BTBR) return // DBSBT: Versão Brasileira is offline/isolated; never touch BT3/BT4 online services
         _online.value = OnlineState.Checking
-        val mode = _settings.value[OnlineStatus.MODE] ?: 0
+        val mode = if (game == Game.BTBR) 0 else (_settings.value[OnlineStatus.MODE] ?: 0)
         viewModelScope.launch {
             val r = runCatching {
-                if (game == Game.BT4) OnlineStatus.checkBt4(paths, BuildConfig.PORT_RELEASE)
-                else OnlineStatus.check(paths, BuildConfig.PORT_RELEASE, mode)
+                when (game) {
+                    Game.BT4 -> OnlineStatus.checkBt4(paths, BuildConfig.PORT_RELEASE)
+                    Game.BTBR -> OnlineStatus.checkBtbr(paths, BuildConfig.PORT_RELEASE)
+                    else -> OnlineStatus.check(paths, BuildConfig.PORT_RELEASE, mode)
+                }
             }
             _online.value = r.getOrDefault(OnlineState.Unreachable)
-            diary.info("online", "${if (game == Game.BT4) "BT4 Online" else if (mode == 0) "Dragon Net" else "PC"}: ${_online.value}" + (r.exceptionOrNull()?.let { " (${it.javaClass.simpleName}: ${it.message})" }
+            val label = when {
+                game == Game.BT4 -> "BT4 Online"
+                game == Game.BTBR -> "BTBR Online (v${OnlineStatus.BTBR_NET_VERSION})"
+                mode == 0 -> "Dragon Net"
+                else -> "PC"
+            }
+            diary.info("online", "$label: ${_online.value}" + (r.exceptionOrNull()?.let { " (${it.javaClass.simpleName}: ${it.message})" }
                 ?: OnlineStatus.lastFailure?.takeIf { _online.value == OnlineState.Unreachable }?.let { " ($it)" } ?: ""))
         }
     }

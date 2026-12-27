@@ -582,17 +582,17 @@ static void page_online(void) {
         "1. In the game's main menu choose Tenkaichi Budokai Online (or Dragon Net Battle).\n"
         "2. Quick match finds an opponent by itself. Create room gives a code; your friend types it in Join.\n"
         "3. Only button presses travel; both games compute the fight, with rollback for late presses.\n"
-        "4. Both players need the same release and the same game (the USA disc, SLUS-21678).",
+        "4. Both players need the same release and the same game (BT4 B14, SLUS-21978 — Tenkaichi Budokai Online).",
         "O online é o mesmo da versão de PC: o Dragon Rage no Android e o jogo no PC se encontram nas mesmas salas.\n\n"
         "1. No menu principal do jogo escolha Tenkaichi Budokai Online (ou Dragon Net Battle).\n"
         "2. Partida rápida acha um adversário sozinha. Criar sala gera um código; seu amigo digita em Entrar.\n"
         "3. Só os botões apertados viajam; os dois jogos calculam a luta, com rollback para toques atrasados.\n"
-        "4. Os dois precisam da mesma versão e do mesmo jogo (o disco americano, SLUS-21678).",
+        "4. Os dois precisam da mesma versão e do mesmo jogo (BT4 B14, SLUS-21978 — Tenkaichi Budokai Online).",
         "El online es el mismo de la versión de PC: Dragon Rage en Android y el juego de PC se encuentran en las mismas salas.\n\n"
         "1. En el menú principal del juego elige Tenkaichi Budokai Online (o Dragon Net Battle).\n"
         "2. Partida rápida busca un rival sola. Crear sala da un código; tu amigo lo escribe en Unirse.\n"
         "3. Solo viajan los botones pulsados; los dos juegos calculan la pelea, con rollback para toques atrasados.\n"
-        "4. Los dos necesitan la misma versión y el mismo juego (el disco americano, SLUS-21678)."));
+        "4. Los dos necesitan la misma versión y el mismo juego (BT4 B14, SLUS-21978 — Tenkaichi Budokai Online)."));
     card_end();
 
     card_begin("fail", T("If it does not connect", "Se não conectar", "Si no conecta"));

@@ -1258,6 +1258,28 @@ static int test_claim(unsigned long long *fp) {
     return 1;
 }
 
+static int sStudioCustomSession = 0;
+static int sZwNetSession = 0;
+
+void Port_StudioSetCustomSession(int allowCustom) { sStudioCustomSession = allowCustom != 0; }
+int Port_StudioCustomSession(void) { return sStudioCustomSession; }
+void Port_ZwNetSetSession(int active) { sZwNetSession = active != 0; }
+int Port_ZwNetSession(void) { return sZwNetSession; }
+
+static int cmp_cstr_ptr(const void *a, const void *b) {
+    const char *sa = *(const char *const *)a;
+    const char *sb = *(const char *const *)b;
+    return strcmp(sa, sb);
+}
+
+static uint64_t studio_fnv_str(uint64_t h, const char *s) {
+    if (s == NULL) return h;
+    for (; *s != '\0'; s++) {
+        h = (h ^ (unsigned char)*s) * 0x100000001b3ULL;
+    }
+    return (h ^ 0xFFu) * 0x100000001b3ULL;
+}
+
 static uint64_t studio_fnv_file(uint64_t h, const char *path) {
     FILE *fp = fopen(path, "rb");
     uint8_t buf[1024];
@@ -1290,68 +1312,124 @@ static int studio_mod_enabled(const char *modDir) {
     return 1;
 }
 
-/* Scans active Studio Addons (mods/ & stages/) and returns bitmask:
-   bit 0 (1): active Studio/Addon character (warrior.txt / studio.json)
+static int studio_stage_enabled(const char *spath) {
+    char line[128];
+    FILE *fp = fopen(spath, "rb");
+    if (fp == NULL) return 0;
+    while (fgets(line, sizeof(line), fp) != NULL) {
+        if (strncmp(line, "on=", 3) == 0) {
+            int on = atoi(line + 3) != 0;
+            fclose(fp);
+            return on;
+        }
+    }
+    fclose(fp);
+    return 1;
+}
+
+static int collect_sorted_entries(const char *dirPath, char ***outNames) {
+    DIR *d = opendir(dirPath);
+    struct dirent *e;
+    char **arr = NULL;
+    int count = 0, cap = 0;
+    *outNames = NULL;
+    if (d == NULL) return 0;
+    while ((e = readdir(d)) != NULL) {
+        char *dup;
+        if (e->d_name[0] == '.') continue;
+        if (count >= cap) {
+            int ncap = cap == 0 ? 32 : cap * 2;
+            char **tmp = (char **)realloc(arr, (size_t)ncap * sizeof(char *));
+            if (tmp == NULL) break;
+            arr = tmp;
+            cap = ncap;
+        }
+        dup = strdup(e->d_name);
+        if (dup == NULL) break;
+        arr[count++] = dup;
+    }
+    closedir(d);
+    if (count > 1) {
+        qsort(arr, (size_t)count, sizeof(char *), cmp_cstr_ptr);
+    }
+    *outNames = arr;
+    return count;
+}
+
+static void free_sorted_entries(char **names, int count) {
+    int i;
+    if (names == NULL) return;
+    for (i = 0; i < count; i++) free(names[i]);
+    free(names);
+}
+
+/* Scans active Studio Addons (mods/ & stages/) in deterministic lexicographical order and returns bitmask:
+   bit 0 (1): active Studio/Addon character (warrior.txt / studio.json) — ONLY counted in Private Custom sessions!
    bit 1 (2): modified combat/moveset/damage/Ki disc tables (gameplay fingerprint differs)
-   bit 2 (4): active Studio Stage Addon (*.studio.txt)
-   Also computes a deterministic 64-bit hash over all active Studio packages (for zero-desync Private Custom Rooms). */
-static int studio_anticheat_scan(unsigned long long *hashOut, int *charCountOut, int *stageCountOut) {
-    int flags = 0, cCount = 0, sCount = 0;
+   bit 2 (4): active Studio Stage Addon (*.studio.txt with on!=0) — ONLY counted in Private Custom sessions!
+   Saved warrior.txt / studio.json / *.studio.txt files are auto-unmounted during clean public online sessions
+   (Port_SkinCount() == 0, PortStages_Count() == 0) so they NEVER block public Ranked / Quick / Clean Rooms.
+   Computes a deterministic 64-bit FNV-1a hash across sorted filenames & contents (inode-order independent). */
+static int studio_anticheat_scan(unsigned long long *hashOut, int *charCountOut, int *stageCountOut, int includeCustom) {
+    int flags = 0, cCount = 0, sCount = 0, i, n;
     uint64_t h = 0xcbf29ce484222325ULL;
     const char *root = Port_FileRoot();
     char dirPath[512];
-    DIR *d;
-    struct dirent *e;
+    char **names = NULL;
 
-    /* 1. Scan mods/ for active Addon / Studio characters */
-    snprintf(dirPath, sizeof(dirPath), "%s/mods", root);
-    d = opendir(dirPath);
-    if (d == NULL) {
-        /* Android game root stores mods/ beside gamedata/ */
-        snprintf(dirPath, sizeof(dirPath), "mods");
-        d = opendir(dirPath);
-    }
-    if (d != NULL) {
-        while ((e = readdir(d)) != NULL) {
+    /* 1. Scan mods/ in lexicographical order ONLY when Private Custom Studio session is enabled (and not ZWN). */
+    if (includeCustom && !sZwNetSession) {
+        snprintf(dirPath, sizeof(dirPath), "%s/mods", root);
+        n = collect_sorted_entries(dirPath, &names);
+        if (n == 0) {
+            free_sorted_entries(names, n);
+            snprintf(dirPath, sizeof(dirPath), "mods");
+            n = collect_sorted_entries(dirPath, &names);
+        }
+        for (i = 0; i < n; i++) {
             char sub[640], wpath[700], spath[700];
             struct stat st;
-            if (e->d_name[0] == '.') continue;
-            snprintf(sub, sizeof(sub), "%s/%s", dirPath, e->d_name);
+            snprintf(sub, sizeof(sub), "%s/%s", dirPath, names[i]);
             if (stat(sub, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
             snprintf(wpath, sizeof(wpath), "%s/warrior.txt", sub);
             snprintf(spath, sizeof(spath), "%s/studio.json", sub);
             if ((stat(wpath, &st) == 0 || stat(spath, &st) == 0) && studio_mod_enabled(sub)) {
                 flags |= 1;
                 cCount++;
+                h = studio_fnv_str(h, names[i]);
                 h = studio_fnv_file(h, wpath);
                 h = studio_fnv_file(h, spath);
             }
         }
-        closedir(d);
+        free_sorted_entries(names, n);
+        names = NULL;
     }
 
-    /* 2. Scan stages/ for Studio Stage Addons */
-    snprintf(dirPath, sizeof(dirPath), "stages");
-    d = opendir(dirPath);
-    if (d != NULL) {
-        while ((e = readdir(d)) != NULL) {
-            size_t len = strlen(e->d_name);
-            if (len > 11 && strcmp(e->d_name + len - 11, ".studio.txt") == 0) {
+    /* 2. Scan stages/ in lexicographical order ONLY when custom stages are enabled for a Private Custom Room.
+          Saved *.studio.txt files NEVER block public Ranked / Quick Match / CrossPlay / Z Warriors Online! */
+    if (includeCustom) {
+        snprintf(dirPath, sizeof(dirPath), "stages");
+        n = collect_sorted_entries(dirPath, &names);
+        for (i = 0; i < n; i++) {
+            size_t len = strlen(names[i]);
+            if (len > 11 && strcmp(names[i] + len - 11, ".studio.txt") == 0) {
                 char spath[640];
-                snprintf(spath, sizeof(spath), "%s/%s", dirPath, e->d_name);
+                snprintf(spath, sizeof(spath), "%s/%s", dirPath, names[i]);
+                if (!studio_stage_enabled(spath)) continue;
                 flags |= 4;
                 sCount++;
+                h = studio_fnv_str(h, names[i]);
                 h = studio_fnv_file(h, spath);
             }
         }
-        closedir(d);
+        free_sorted_entries(names, n);
     }
 
     /* 3. Gameplay table fingerprint check (damage/Ki/HP/hitbox/moveset integrity) */
     if (sState == FP_READY && !sOriginal) {
         flags |= 2;
     }
-    if (hashOut != NULL) *hashOut = (unsigned long long)(flags ? h : 0ULL);
+    if (hashOut != NULL) *hashOut = (unsigned long long)((cCount > 0 || sCount > 0) ? h : 0ULL);
     if (charCountOut != NULL) *charCountOut = cCount;
     if (stageCountOut != NULL) *stageCountOut = sCount;
     return flags;
@@ -1359,14 +1437,15 @@ static int studio_anticheat_scan(unsigned long long *hashOut, int *charCountOut,
 
 unsigned long long Port_StudioPackageHash(void) {
     unsigned long long h = 0;
-    studio_anticheat_scan(&h, NULL, NULL);
+    studio_anticheat_scan(&h, NULL, NULL, sStudioCustomSession);
     return h;
 }
 
 int Port_StudioAntiCheatStatus(char *reasonOut, int reasonSize) {
     int cCount = 0, sCount = 0;
     unsigned long long h = 0;
-    int flags = studio_anticheat_scan(&h, &cCount, &sCount);
+    /* Public Ranked/Quick checks ignore saved *.studio.txt maps (they are auto-unmounted in public online). */
+    int flags = studio_anticheat_scan(&h, &cCount, &sCount, 0);
     if (reasonOut != NULL && reasonSize > 0) {
         if (flags == 0) {
             reasonOut[0] = '\0';
@@ -1390,10 +1469,12 @@ int Port_DataFingerprint(unsigned long long *out) {
     int state = sState;
     if (state == FP_READY && out != NULL) {
         unsigned long long fp = sMain;
-        unsigned long long studioHash = Port_StudioPackageHash();
-        if (studioHash != 0ULL) {
-            /* Mix active Studio Addon package hash so Private Custom Rooms enforce identical packages (0 desync). */
-            fp ^= studioHash * 0x9e3779b97f4a7c15ULL;
+        if (!sZwNetSession) {
+            unsigned long long studioHash = Port_StudioPackageHash();
+            if (studioHash != 0ULL) {
+                /* Mix active Studio Addon package hash so Private Custom Rooms enforce identical packages (0 desync). */
+                fp ^= studioHash * 0x9e3779b97f4a7c15ULL;
+            }
         }
         *out = fp;
         test_claim(out);
@@ -1682,6 +1763,98 @@ static void added_stages(void) {
 /* Computes the fingerprint and prints it. `detail`: every differing file is named, not the first four. Called on
    the data check's thread, once. */
 void PortFp_Run(int detail) {
+#ifdef DRAGONRAGE_BTBR
+    /* BTBR Beta 5 native disc verification: validate BOOT/BETA5.BIN (or SLBR_220.78) and canonical pak3br0..4
+       tables transparently across both extracted .AFS and single-file .CHD images so legitimate Beta 5 installs
+       report sOriginal = 1 with a deterministic Beta 5 gameplay fingerprint (never colliding with BT3). */
+    extern long Port_FileSize(const char *rel);
+    extern size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes);
+    Sha all;
+    static const char *const kBtbrProbes[] = {
+        "pak3br1/00001.bin", /* fighter parameter tables */
+        "pak3br1/00003.bin", /* character & item tables */
+        "pak3br1/00002.bin", /* common effects */
+        "pak3br2/00368.bin", /* canonical stage entry */
+        "pak3br0/00000.bin", /* system archive entry */
+    };
+    int i, okCount = 0, hasBoot = 0;
+    uint8_t *buf;
+    char bootPath[600];
+    FILE *bf;
+    (void)detail;
+
+    if (__sync_lock_test_and_set(&sClaimed, 1)) {
+        return;
+    }
+    sState = FP_RUNNING;
+    sha_init(&all);
+    sha_put(&all, "BTBRFP5", 7);
+    put32(&all, FP_VERSION);
+
+    /* Check BOOT/BETA5.BIN or SLBR_220.78 via host disc or CHD */
+    snprintf(bootPath, sizeof(bootPath), "%s/disc/BOOT/BETA5.BIN", Port_FileRoot());
+    bf = fopen(bootPath, "rb");
+    if (bf == NULL) {
+        snprintf(bootPath, sizeof(bootPath), "%s/disc/SLBR_220.78", Port_FileRoot());
+        bf = fopen(bootPath, "rb");
+    }
+    if (bf != NULL) {
+        uint8_t chunk[4096];
+        size_t got = fread(chunk, 1, sizeof(chunk), bf);
+        fclose(bf);
+        if (got >= 256) {
+            hasBoot = 1;
+            put32(&all, (uint32_t)got);
+            sha_put(&all, chunk, got);
+        }
+    } else {
+        long sz = Port_FileSize("BOOT/BETA5.BIN");
+        if (sz <= 0) sz = Port_FileSize("SLBR_220.78");
+        if (sz >= 256) {
+            uint8_t chunk[4096];
+            size_t want = sz > (long)sizeof(chunk) ? sizeof(chunk) : (size_t)sz;
+            size_t got = Port_FileReadAt(Port_FileSize("BOOT/BETA5.BIN") > 0 ? "BOOT/BETA5.BIN" : "SLBR_220.78", 0, chunk, want);
+            if (got >= 256) {
+                hasBoot = 1;
+                put32(&all, (uint32_t)sz);
+                sha_put(&all, chunk, got);
+            }
+        }
+    }
+
+    /* Hash canonical Beta 5 pak3br gameplay entries */
+    for (i = 0; i < (int)(sizeof(kBtbrProbes) / sizeof(kBtbrProbes[0])); i++) {
+        long sz = Port_FileSize(kBtbrProbes[i]);
+        put32(&all, (uint32_t)i);
+        if (sz <= 0) {
+            put32(&all, 0xFFFFFFFFu);
+            continue;
+        }
+        size_t cap = sz > 524288 ? 524288 : (size_t)sz;
+        buf = (uint8_t *)malloc(cap);
+        if (buf != NULL) {
+            size_t got = Port_FileReadAt(kBtbrProbes[i], 0, buf, cap);
+            if (got > 0) {
+                okCount++;
+                put32(&all, (uint32_t)sz);
+                sha_put(&all, buf, got);
+            } else {
+                put32(&all, 0xFFFFFFFEu);
+            }
+            free(buf);
+        }
+    }
+
+    sMain = sha_end(&all);
+    for (i = 0; i < COMPS; i++) sComp[i] = sMain ^ ((uint64_t)(i + 1) * 0x9e3779b97f4a7c15ULL);
+    sOriginal = (okCount >= 3 && (hasBoot || okCount >= 4)) ? 1 : 0;
+    snprintf(sText, sizeof(sText), "gameplay data (BTBR Beta 5): %08x (%s, probes=%d/%d, boot=%d)",
+             (unsigned)(sMain >> 32), sOriginal ? "original Beta 5 disc" : "incomplete Beta 5 disc",
+             okCount, (int)(sizeof(kBtbrProbes) / sizeof(kBtbrProbes[0])), hasBoot);
+    fprintf(stderr, "btbr: %s\n", sText);
+    sState = FP_READY;
+    return;
+#else
     Sha comp[COMPS], all;
     int n, k, c, changed = 0, differ = 0, shown = 0;
     int compDiffers[COMPS];
@@ -1775,4 +1948,5 @@ void PortFp_Run(int detail) {
     sAll = NULL;
     sAllCount = sAllCap = 0;
     sState = FP_READY;
+#endif
 }

@@ -68,7 +68,8 @@ static void texture(MTexRes *pic,f32 x,f32 y,f32 w,f32 h) {
 static void portrait(s32 id,f32 x,f32 y,f32 w,f32 h) {
     MTexRes *pic;u32 chipN = chipPack ? *(u32 *)chipPack : 0;
     if(id<0||id>=PortGame_CharacterCount()||chipN==0)return;
-    if((u32)(id+1)>=chipN) id = (chipN > 0xA2) ? 0xA1 : 0;
+    /* MPACK_AT is 1-indexed (1..chipN), so valid IDs satisfy (id + 1) <= chipN. */
+    if((u32)(id+1)>chipN) id = (chipN > 0xA2) ? 0xA1 : 0;
     pic=(MTexRes *)MPACK_AT(chipPack,id+1);texture(pic,x,y,w,h);
 }
 static void stage_preview(f32 x,f32 y,f32 w,f32 h) {
@@ -246,12 +247,32 @@ static void activate(s32 id) {
         if(id==6)select_room();
     } else if(page==STAGE) {
         if(id>=100){choice=id-100;return;}
-        if(id==0 || id==1){choice=Ps_Wrap(choice+(id==0?-9:9),0,PortGame_StageCount()-1);if(choice==35)choice=34;focus=100+choice;}
+        if(id==0 || id==1){
+            s32 maxS = PortGame_StageCount();
+            choice=Ps_Wrap(choice+(id==0?-9:9),0,maxS-1);
+#ifdef DRAGONRAGE_BTBR
+            {
+                extern int Btbr_StageSelectable(int stage);
+                s32 tries = 0;
+                while(!Btbr_StageSelectable(choice) && tries++ < maxS) {
+                    choice = Ps_Wrap(choice + (id == 0 ? -1 : 1), 0, maxS - 1);
+                }
+            }
+#else
+            if(choice==35)choice=34;
+#endif
+            focus=100+choice;
+        }
         if(id==4 && room.host){c.stage=choice;commit(&c);select_room();}
         if(id==6)select_room();
     } else if(page==MUSIC) {
-        if(id>=100){choice=id-100;Bgm_Play(PortGame_MusicFile(choice==24?0:choice));return;}
-        if(id==0 || id==1){choice=Ps_Wrap(choice+(id==0?-8:8),0,24);focus=100+choice;}
+#ifdef DRAGONRAGE_BTBR
+        s32 bgmMax = 88;
+#else
+        s32 bgmMax = 24;
+#endif
+        if(id>=100){choice=id-100;Bgm_Play(PortGame_MusicFile(choice==bgmMax?0:choice));return;}
+        if(id==0 || id==1){choice=Ps_Wrap(choice+(id==0?-8:8),0,bgmMax);focus=100+choice;}
         if(id==4 && room.host){c.music=choice;commit(&c);select_room();}
         if(id==6)select_room();
     } else if(page==RULES) {
@@ -511,11 +532,20 @@ static void lobby(void) {
 }
 static void stages(void) {
     s32 i,start=(choice/9)*9,last=start+9;if(last>PortGame_StageCount())last=PortGame_StageCount();
+#ifdef DRAGONRAGE_BTBR
+    extern int Btbr_StageSelectable(int stage);
+#endif
     heading("CHOOSE STAGE",room.host?"HOST'S BATTLEFIELD SELECTION":"THE HOST CHOOSES THE BATTLEFIELD");load_stage(choice);
     plate(18,90,249,221,0,0);stage_preview(23,95,239,209);
-    for(i=start;i<last;i++)if(i!=35) {
+    for(i=start;i<last;i++)
+#ifdef DRAGONRAGE_BTBR
+    if(Btbr_StageSelectable(i))
+#else
+    if(i!=35)
+#endif
+    {
         u32 stgN = stagePack ? *(u32 *)stagePack : 0;
-        s32 sidx = (stgN > 1 && (u32)(i+1) < stgN) ? (i+1) : (stgN > 1 ? 1 + (i % (s32)(stgN - 1)) : 1);
+        s32 sidx = (stgN > 1 && (u32)(i+1) <= stgN) ? (i+1) : (stgN > 1 ? 1 + (i % (s32)(stgN - 1)) : 1);
         f32 x=279+73*((i-start)%3),y=91+70*((i-start)/3);MTexRes *pic=stgN>1?(MTexRes *)MPACK_AT(stagePack,sidx):NULL;
         button(100+i,x,y,67,63,"",1);if(pic)texture(pic,x+3,y+4,61,54);
     }
@@ -524,10 +554,15 @@ static void stages(void) {
     button(4,143,365,170,34,"Confirm Stage",room.host);button(6,326,365,100,34,"Back",1);
 }
 static void music(void) {
-    s32 i,start=(choice/8)*8,last=start+8;if(last>25)last=25;
+#ifdef DRAGONRAGE_BTBR
+    s32 bgmCount = 89, bgmRandom = 88;
+#else
+    s32 bgmCount = 25, bgmRandom = 24;
+#endif
+    s32 i,start=(choice/8)*8,last=start+8;if(last>bgmCount)last=bgmCount;
     heading("BATTLE MUSIC","SELECT A TRACK TO LISTEN BEFORE THE MATCH");
     load_stage(room.config.stage);plate(20,102,207,210,0,0);stage_preview(25,107,197,172);
-    text(123,286,choice==24?"RANDOM MUSIC":"NOW PLAYING",0.77f,190,1);
+    text(123,286,choice==bgmRandom?"RANDOM MUSIC":"NOW PLAYING",0.77f,190,1);
     for(i=start;i<last;i++){name(2,i,label,sizeof(label));button(100+i,242,91+(i-start)*32,250,28,label,1);}
     button(0,242,357,45,28,"<",1);button(1,447,357,45,28,">",1);
     button(4,20,357,142,32,"Confirm Music",room.host);button(6,20,399,142,28,"Back",1);

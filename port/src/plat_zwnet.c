@@ -17,12 +17,18 @@ extern void ZwFight_Put(const char *p1, const char *p2, int stage, int time); /*
 extern int ZwFight_Take(char *p1, char *p2, int size, int *stage, int *time);
 
 #define ZN_VERSION 1
+#ifdef DRAGONRAGE_BTBR
+#define ZN_DISC "SLBR-22078"
+#else
 #define ZN_DISC "SLUS-21678"
+#endif
 #define ZN_POLL 120 /* frames between two polls */
 #define ZN_PORT 7777 /* the fight's UDP port, both phones on one network */
 extern void Port_SessionRequest(int role, const char *address, int port); /* gs/state.c */
 extern int Port_SessionCan(void);
 extern void Port_NetZwPunch(int port, const char *punch); /* gs/net.c */
+extern const char *Port_NetNameGet(void); /* gs/net.c */
+extern void Port_ZwNetSetSession(int active); /* plat_fprint.c */
 extern const char *ZwHttp_Public(void);
 extern const char *ZwHttp_Local(void);
 
@@ -146,6 +152,7 @@ void Port_ZwNetRules(const int *rules) {
     }
 }
 void Port_ZwNetLeave(void) {
+    Port_ZwNetSetSession(0);
     if (sAsked == ASK_HOST || sAsked == ASK_JOIN || sAsked == ASK_QUICK) {
         sOrphan = sAsked;
         snprintf(sOrphanCode, sizeof(sOrphanCode), "%s", sJoinCode);
@@ -222,6 +229,7 @@ static int fight(void) {
         return 0;
     }
     ZwFight_Put(sZn.host ? sCode : sPeerCode, sZn.host ? sPeerCode : sCode, sZn.rules[0], sZn.rules[1]);
+    Port_ZwNetSetSession(1);
     Port_NetZwPunch(lan ? 0 : ZN_PORT, sZn.host && !lan ? theirs : NULL);
     if (sZn.host) {
         Port_SessionRequest(1, "", ZN_PORT);
@@ -234,6 +242,19 @@ static int fight(void) {
     }
     Port_SessionRequest(2, ip, port);
     return 1;
+}
+
+/* Returns 1 if IPv4 string "a.b.c.d[:port]" is an RFC1918 private LAN address (10.*, 192.168.*, 172.16-31.*). */
+static int ip_is_private(const char *a) {
+    unsigned o1 = 0, o2 = 0, o3 = 0, o4 = 0;
+    if (a == NULL || sscanf(a, "%u.%u.%u.%u", &o1, &o2, &o3, &o4) != 4) {
+        return 0;
+    }
+    if (o1 == 10u) return 1;
+    if (o1 == 192u && o2 == 168u) return 1;
+    if (o1 == 172u && o2 >= 16u && o2 <= 31u) return 1;
+    if (o1 == 127u || (o1 == 169u && o2 == 254u)) return 1;
+    return 0;
 }
 
 static void peer_read(const char *a) {
@@ -252,8 +273,27 @@ static void peer_read(const char *a) {
 
         js_str(p, "seen", sPeerSeen, sizeof(sPeerSeen));
         sPeerLan[0] = sPeerPub[0] = '\0';
-        if (q != NULL) {
-            sscanf(q, "[\"%63[^\"]\",\"%63[^\"]\"", sPeerLan, sPeerPub);
+        if (q != NULL && *q == '[') {
+            q++;
+            while (*q != '\0' && *q != ']') {
+                char entry[64];
+                int k = 0;
+                while (*q != '\0' && *q != '"' && *q != ']') q++;
+                if (*q != '"') break;
+                q++;
+                while (*q != '\0' && *q != '"' && k + 1 < (int)sizeof(entry)) {
+                    entry[k++] = *q++;
+                }
+                entry[k] = '\0';
+                if (*q == '"') q++;
+                if (ip_v4(entry)) {
+                    if (ip_is_private(entry)) {
+                        if (sPeerLan[0] == '\0') snprintf(sPeerLan, sizeof(sPeerLan), "%s", entry);
+                    } else {
+                        if (sPeerPub[0] == '\0') snprintf(sPeerPub, sizeof(sPeerPub), "%s", entry);
+                    }
+                }
+            }
         }
     }
     sZn.peerReady = js_int(p, "ready", 0);
@@ -449,7 +489,21 @@ void Port_ZwNetTick(void) {
         return;
     }
     if (i == ASK_HOST || i == ASK_JOIN || i == ASK_QUICK) {
-        n = snprintf(body, sizeof(body), "{\"v\":%d,\"disc\":\"%s\",\"name\":\"Player\",\"addrs\":[@],\"warrior\":\"%s\"", ZN_VERSION, ZN_DISC, sCode);
+        char safeName[24];
+        const char *rawName = Port_NetNameGet();
+        int ni = 0, nn = 0;
+        if (rawName != NULL) {
+            for (ni = 0; rawName[ni] != '\0' && nn < (int)sizeof(safeName) - 1; ni++) {
+                char c = rawName[ni];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                    c == ' ' || c == '_' || c == '-' || c == '.') {
+                    safeName[nn++] = c;
+                }
+            }
+        }
+        safeName[nn] = '\0';
+        if (safeName[0] == '\0') snprintf(safeName, sizeof(safeName), "Player");
+        n = snprintf(body, sizeof(body), "{\"v\":%d,\"disc\":\"%s\",\"name\":\"%s\",\"addrs\":[@],\"warrior\":\"%s\"", ZN_VERSION, ZN_DISC, safeName, sCode);
         if (i == ASK_HOST) {
             snprintf(body + n, sizeof(body) - n, ",\"rules\":[%d,%d,%d,%d,%d,%d]}", sZn.rules[0], sZn.rules[1], sZn.rules[2], sZn.rules[3], sZn.rules[4], sZn.rules[5]);
         } else if (i == ASK_JOIN) {
@@ -493,8 +547,13 @@ int Port_ZwFightSetup(int *out) {
     int state = ZwFight_Take(p1, p2, sizeof(p1), &stage, &time);
 
     if (state != 1) {
-        return state == 2 ? -1 : 0;
+        if (state == 2) {
+            Port_ZwNetSetSession(0);
+            return -1;
+        }
+        return 0;
     }
+    Port_ZwNetSetSession(1);
     Port_ModRescan(); /* (the session put the library back as the game started) */
     a = Port_WarriorGuest(p1);
     if (a < 0 || !Port_WarriorFight(a, &out[0], &out[1])) {

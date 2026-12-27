@@ -3,6 +3,9 @@
  * Native combat packets continue directly between players or through TURN.
  */
 #include <map>
+#ifdef __ANDROID__
+extern "C" const char *Port_NetNameGet(void);
+#endif
 #ifndef BT4_CLOUDFLARE_HOST
 #define BT4_CLOUDFLARE_HOST "bt4-online-v5.mellamannau22.workers.dev"
 #endif
@@ -86,7 +89,19 @@ static bool cloudAuthenticate(long *status=nullptr,bool allowNew=true,Sj *failur
             answer=Sj{{"error","AUTH_REQUIRED"}};
         return success;
     }
-    return http("/v5/auth/start",Sj::object(),false,answer,false,cloudHost,nullptr,false,requestStatus)&&cloudStoreSession(answer);
+    if (http("/v5/auth/start", Sj::object(), false, answer, false, cloudHost, nullptr, false, requestStatus) && cloudStoreSession(answer)) {
+#ifdef __ANDROID__
+        /* Auto-sync player nickname after /v5/auth/start so CrossPlay rooms never fail with NICKNAME_REQUIRED. */
+        const char *nick = Port_NetNameGet();
+        std::string safeNick = (nick && nick[0]) ? std::string(nick) : std::string("DragonPlayer");
+        if (safeNick.size() < 3) safeNick += "001";
+        Sj nickAns;
+        long nickStatus = 0;
+        http("/v5/op/nickname_set", Sj{{"name", safeNick}}, true, nickAns, true, cloudHost, nullptr, false, &nickStatus);
+#endif
+        return true;
+    }
+    return false;
 }
 static void cloudRecordBan(const Sj &body);
 #include "online_password_client.inc"

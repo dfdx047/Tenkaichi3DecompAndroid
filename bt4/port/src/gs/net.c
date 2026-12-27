@@ -249,8 +249,19 @@ static uint32_t own_options(void) {
     if (carried != NULL) {
         return OPT_MARK | ((uint32_t)strtoul(carried, NULL, 0) & 0xFFFFu);
     }
-    snprintf(path, sizeof(path), "%s/card1/BASLUS-21678DBZT3/BASLUS-21678DBZT3", root);
-    fp = fopen(path, "rb");
+    {
+        static const char *const kSaveRel[] = {
+            "card1/SLUS-21978/SLUS-21978",
+            "card1/BASLUS-21978DBZT4/BASLUS-21978DBZT4",
+            "card1/BASLUS-21678DBZT3/BASLUS-21678DBZT3",
+        };
+        int si;
+        fp = NULL;
+        for (si = 0; si < 3 && fp == NULL; si++) {
+            snprintf(path, sizeof(path), "%s/%s", root, kSaveRel[si]);
+            fp = fopen(path, "rb");
+        }
+    }
     if (fp != NULL) {
         if (fseek(fp, 0x1694, SEEK_SET) == 0 && fread(w, 1, 8, fp) == 8) {
             a = w[0] | (uint32_t)w[1] << 8 | (uint32_t)w[2] << 16 | (uint32_t)w[3] << 24;
@@ -2398,11 +2409,17 @@ static void net_start(int role, const char *host, const char *join) {
     sPeer.sin_family = AF_INET;
     sSeed = 0;
     if (sMode == 1) {
+        int reuse = 1;
+        setsockopt(sSock, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
         seed_draw();
         local.sin_port = htons((uint16_t)atoi(host));
         if (!sFromLobby && bind(sSock, (struct sockaddr *)&local, sizeof(local)) != 0) {
-            fprintf(stderr, "bt3: net: cannot use port %s\n", host);
-            exit(2);
+            fprintf(stderr, "bt4: net: cannot bind port %s\n", host);
+            if (sSession) {
+                Port_UiNotice("Could not bind online port. Returning to menu.");
+                Port_NetLeave();
+            }
+            return;
         }
         fprintf(stderr, "bt3: net: hosting on port %s (player 1), waiting for the other player...\n", host);
     } else {
@@ -2412,7 +2429,11 @@ static void net_start(int role, const char *host, const char *join) {
         colon = strrchr(addr, ':');
         if (colon == NULL) {
             fprintf(stderr, "bt3: net: BT3_NET_JOIN wants <address>:<port>\n");
-            exit(2);
+            if (sSession) {
+                Port_UiNotice("Invalid online address.");
+                Port_NetLeave();
+            }
+            return;
         }
         *colon = '\0';
         sPeer.sin_port = htons((uint16_t)atoi(colon + 1));
@@ -2424,11 +2445,13 @@ static void net_start(int role, const char *host, const char *join) {
                     Port_UiNotice("That address is not known.");
                     Port_NetLeave();
                 }
-                exit(2);
+                return;
             }
             memcpy(&sPeer.sin_addr, he->h_addr_list[0], sizeof(sPeer.sin_addr));
         }
         if (sCodeLocalPort != 0 && !sFromLobby) {
+            int reuse = 1;
+            setsockopt(sSock, SOL_SOCKET, SO_REUSEADDR, (const char *)&reuse, sizeof(reuse));
             /* a match found with a room code: from the port the lobby used, so that the routers on the way keep
                taking this for the same conversation */
             local.sin_port = htons((uint16_t)sCodeLocalPort);
@@ -2482,7 +2505,7 @@ static void net_start(int role, const char *host, const char *join) {
                 if (sSession) {
                     Port_NetLeave();
                 }
-                exit(2);
+                return;
             }
             SDL_Delay(2);
             continue;
@@ -2513,7 +2536,7 @@ static void net_start(int role, const char *host, const char *join) {
             if (sSession) {
                 Port_NetLeave();
             }
-            exit(2);
+            return;
         }
         SDL_Delay(2);
         if (now - t0 > 120000000000ull) {
@@ -2713,8 +2736,19 @@ static int own_voice_alt(void) {
     FILE *fp;
     int alt = 0;
 
-    snprintf(path, sizeof(path), "%s/card1/BASLUS-21678DBZT3/BASLUS-21678DBZT3", root);
-    fp = fopen(path, "rb");
+    {
+        static const char *const kSaveRel[] = {
+            "card1/SLUS-21978/SLUS-21978",
+            "card1/BASLUS-21978DBZT4/BASLUS-21978DBZT4",
+            "card1/BASLUS-21678DBZT3/BASLUS-21678DBZT3",
+        };
+        int si;
+        fp = NULL;
+        for (si = 0; si < 3 && fp == NULL; si++) {
+            snprintf(path, sizeof(path), "%s/%s", root, kSaveRel[si]);
+            fp = fopen(path, "rb");
+        }
+    }
     if (fp != NULL) {
         if (fseek(fp, 0x1608, SEEK_SET) == 0 && fread(w, 1, 4, fp) == 4) {
             alt = !(w[0] & 1);
@@ -3494,15 +3528,29 @@ static void ranked_outcome(unsigned tick){
            the winner's pose, the game waits in the rematch box. (It used to wait 20 blanks after the knock-out, over the finish
            announcement: the pose was never seen and the medal and the box came one on the other.) */
         static int sBoxDue;
+        static int sRematchAccepted;
+        static unsigned sRematchAcceptedTick;
         extern int Port_BtlSeqPoseEnding(void);
         extern void Port_UiMedalPoll(void); /* ui.cpp */
-        if(state==3)sBoxDue=0;
+        extern void BattleResult_Set(int flags, int reason);
+        if(state==3){sBoxDue=0;sRematchAccepted=0;sRematchAcceptedTick=0;}
+        /* Rollback safety: if consensus rematch was already confirmed at sRematchAcceptedTick and a late
+           packet triggered Port_RollBack() across that tick, re-apply BattleResult_Set deterministically so
+           both sides restart together instead of one exiting to the menu! */
+        if(sRematchAccepted&&tick>=sRematchAcceptedTick){
+            BattleResult_Set(0x08,0x8000);
+        }
         if(over>0&&!sResim&&!gPortResim&&Bt4Profile_RankedSession()&&!getenv("BT4_NO_REMATCH_BOX"))sBoxDue=over;
         if(!sResim&&!gPortResim)Port_UiMedalPoll();
         if(sBoxDue>0&&!sResim&&!gPortResim&&(Port_BtlSeqPoseEnding()||state==6)){
             int due=sBoxDue;
             sBoxDue=0;
             rematch_box(tick,due); /* (REMATCH / BACK TO MENU; the medal, if it is still up, goes first) */
+            if(sRv.closed&&sRv.mine==RV_REMATCH&&sRv.theirs==RV_REMATCH){
+                sRematchAccepted=1;
+                sRematchAcceptedTick=tick;
+                BattleResult_Set(0x08,0x8000);
+            }
         }
     }
     return;
@@ -3695,8 +3743,13 @@ static const char *session_saves(void){
     return root;
 }
 static void session_card_reset(void){
-    const char *names[3]={"BASLUS-21678DBZT3","icon.sys","dbzsm.ico"};char path[256];int i;
-    for(i=0;i<3;i++){snprintf(path,sizeof(path),"%s/card1/BASLUS-21678DBZT3/%s",session_saves(),names[i]);remove(path);}
+    static const char *const kDirs[3]={"SLUS-21978","BASLUS-21978DBZT4","BASLUS-21678DBZT3"};
+    static const char *const kNames[4]={"SLUS-21978","BASLUS-21978DBZT4","BASLUS-21678DBZT3","icon.sys"};
+    char path[256];int d,i;
+    for(d=0;d<3;d++){
+        for(i=0;i<4;i++){snprintf(path,sizeof(path),"%s/card1/%s/%s",session_saves(),kDirs[d],kNames[i]);remove(path);}
+        snprintf(path,sizeof(path),"%s/card1/%s/dbzsm.ico",session_saves(),kDirs[d]);remove(path);
+    }
 }
 
 static void relaunch(int role, const char *join, int port) {
@@ -4032,6 +4085,8 @@ void Port_NetArrived(void) {
 /* The session is over (the game went back to the main menu, or the other side is gone): back to the game as it
    normally is. */
 void Port_NetLeave(void) {
+    extern void Port_StudioSetCustomSession(int allowCustom);
+    Port_StudioSetCustomSession(0);
 #ifdef __ANDROID__
     /* a Ranked battle left unfinished (bt4_profile.c): by the two games coming apart (nobody's), by the other side or
        the line, or by this player's own choice */
@@ -4849,9 +4904,9 @@ void Port_LobbyAuto(void) {
 
 /* The other player is there: start the session. */
 void Port_LobbyLaunch(void) {
-    if (sCodeMode && Port_SessionCan()) {
-        sHandSock = sSock; /* the session goes on with this socket (see sHandSock) */
-    } else {
+    if (sSock >= 0 && Port_SessionCan()) {
+        sHandSock = sSock; /* preserve socket across both room-code and direct/lobby transitions (no bind race) */
+    } else if (sSock >= 0) {
         closesocket(sSock);
     }
     sSock = -1;

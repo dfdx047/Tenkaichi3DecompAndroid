@@ -12,6 +12,10 @@ extern "C" {
    port). Games meet only with the same netcode version AND the same simulation: the service is told
    NET_VERSION * 1000 + DRNET_SIM (5001 with the PC port's netcode 5). DBT-NX uses the same number. */
 #define DRNET_SIM 1
+#ifdef DRAGONRAGE_BTBR
+/* Isolated protocol version for DBS: Budokai Tenkaichi BR (Beta 5): never meets BT3 (6 / 6001) or BT4 (140001). */
+#define BTBR_NET_VERSION 6055
+#endif
 /* The service, the official one for Android and Switch (the Tenkaichi3DecompAndroidOnline fork's Worker, running
    port/dragonnet: it takes several versions and keeps them apart). Another one: dragonnet_url.txt in the game folder,
    one line "https://...". */

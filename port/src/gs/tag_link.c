@@ -47,7 +47,11 @@ extern int TagLink_Lan(int port, char *out, int size);
 extern int TagLink_Http(const char *url, const char *json, char *out, int size);
 extern const char *Port_FileRoot(void);
 
+#ifdef DRAGONRAGE_BTBR
+#define TL_MAGIC 0x54474252u /* "TGBR" — isolated BTBR Tag Team packets */
+#else
 #define TL_MAGIC 0x54474C31u /* "TGL1" */
+#endif
 #define TL_HEAD 27
 #define TL_PIECE 1100        /* bytes of the stream in one packet (with the relay's wrapping, under 1400) */
 #define TL_WINDOW 256        /* pieces under way at most (a power of two) */
@@ -1479,7 +1483,11 @@ static int start(int hosting, const char *code, const char *name, int version, i
     }
     L.hosting = hosting;
     L.active = 1;
+#ifdef DRAGONRAGE_BTBR
+    L.version = version + 5500; /* isolated BTBR Beta 5 Tag Team version partition */
+#else
     L.version = version;
+#endif
     L.watch = watch;
     L.codeReady = 0;
     L.members = L.hostCands = 0;

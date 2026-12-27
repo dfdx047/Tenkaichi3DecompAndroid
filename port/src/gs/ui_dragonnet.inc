@@ -440,7 +440,7 @@ static void screen_friendly_menu(bool tagTeam) {
     if(header(title,true)||padB()){goto_screen(HOME,tagTeam?1:0);sTagMenu=false;return;}
     int move=padMove();if(move)sRow=(sRow+move+3)%3; sHomeRow=sRow;
     int click=home_plates(labels,NULL,3);if(click>=0)sRow=click;
-    if(padA()||click>=0){sTagMenu=tagTeam;if(tagTeam)DrNet_SetMode(1);DrNet_PresenceActive(0);Port_LobbyHelloAsk();static const Screen dest[3]={QUICK,CREATE,JOIN};goto_screen(dest[sRow]);}
+    if(padA()||click>=0){sTagMenu=tagTeam;/* Never corrupt persistent net_mode=1 (PC 1v1) from TAG_MENU! */DrNet_PresenceActive(0);Port_LobbyHelloAsk();static const Screen dest[3]={QUICK,CREATE,JOIN};goto_screen(dest[sRow]);}
 }
 
 static void screen_ranked_menu(void) {
@@ -630,17 +630,27 @@ static void screen_create_wait(void) {
 }
 
 static void code_field(float y) {
-    // the code typed: an input over the first row while it is edited (the phone's keyboard opens)
+    // the code typed: an input over the first row while it is edited (accepts 4..6 alphanumeric chars A-Z / 0-9)
     const float u = U();
     ImGui::SetCursorScreenPos(ImVec2(sCardMin.x + u * 6.0f, sCardMin.y + y + u * 0.18f));
     ImGui::PushItemWidth(sCardMax.x - sCardMin.x - u * 7.0f);
     font_px(u * 0.8f);
     if (!ImGui::IsAnyItemActive()) { ImGui::SetKeyboardFocusHere(); }
-    if (ImGui::InputText("##code", sCode, 5, ImGuiInputTextFlags_CharsDecimal | ImGuiInputTextFlags_EnterReturnsTrue)) {
+    if (ImGui::InputText("##code", sCode, 7, ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_EnterReturnsTrue)) {
         sEditCode = false;
         sRow = 1;
     }
-    { char digits[5]; int n=0; for(int i=0;sCode[i]&&n<4;i++)if(sCode[i]>='0'&&sCode[i]<='9')digits[n++]=sCode[i]; digits[n]='\0'; SDL_strlcpy(sCode,digits,sizeof(sCode)); }
+    {
+        char clean[7];
+        int n = 0;
+        for (int i = 0; sCode[i] && n < 6; i++) {
+            char c = sCode[i];
+            if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) clean[n++] = c;
+        }
+        clean[n] = '\0';
+        SDL_strlcpy(sCode, clean, sizeof(sCode));
+    }
     if (ImGui::IsItemDeactivated()) { sEditCode = false; }
     ImGui::PopFont();
     ImGui::PopItemWidth();
@@ -672,8 +682,10 @@ static void screen_join(void) {
         if (ImGui::InvisibleButton("##paste", ImVec2(b.x - a.x, b.y - a.y)) || pad(ImGuiKey_GamepadFaceUp)) {
             char *clip = SDL_GetClipboardText();
             size_t n = 0;
-            for (const char *c = clip; c != NULL && *c != '\0' && n < 4; c++) {
-                if (*c >= '0' && *c <= '9') { sCode[n++] = *c; }
+            for (const char *c = clip; c != NULL && *c != '\0' && n < 6; c++) {
+                char ch = *c;
+                if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+                if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) { sCode[n++] = ch; }
             }
             sCode[n] = '\0';
             SDL_free(clip);
@@ -684,17 +696,18 @@ static void screen_join(void) {
         ImGui::PopFont();
     }
     const char *err = lobby_error(sLobbyLast);
-    footer(err[0] ? err : T("Enter the 4-digit room code.", "Escribe el código de sala de 4 dígitos.", "Escribe el código de sala de 4 dígitos."),
-           T("Use the 4 digits shared by the host.", "Usa los 4 dígitos que te compartió quien creó la sala.", "Usa los 4 dígitos que te compartió quien creó la sala."),
+    footer(err[0] ? err : T("Enter the 4-6 character room code.", "Digite o código de sala (4 a 6 caracteres).", "Escribe el código de sala (4 a 6 caracteres)."),
+           T("Use the code shared by the host.", "Use o código compartilhado por quem criou a sala.", "Usa el código compartido por quien creó la sala."),
            controls_hint());
-    if (go && strlen(sCode) == 4) {
+    size_t codeLen = strlen(sCode);
+    if (go && codeLen >= 4 && codeLen <= 6) {
         sLobbyLast = 0;
         Port_NetNameSet(sName);
         Port_NetOptions(-1, -1); // (the host's choices)
         Port_LobbyStartCode(0, sCode);
         goto_screen(JOIN_WAIT);
     }
-    if (watch && strlen(sCode) == 4) {
+    if (watch && codeLen >= 4 && codeLen <= 6) {
         sLobbyLast = 0;
         Port_NetNameSet(sName);
         Port_SettingTextSave("net_name", sName);

@@ -90,7 +90,11 @@
 #include "net_match.h"
 #include "net_relay.h"
 
-#define MAGIC 0x4E335442u
+#ifdef DRAGONRAGE_BTBR
+#define MAGIC 0x52425442u /* "BTBR" */
+#else
+#define MAGIC 0x4E335442u /* "BT3N" */
+#endif
 enum { T_HELLO = 1, T_HELLO_ACK = 2, T_SPEC_HELLO = 20, T_SPEC_NO = 22, SPEC_NO_VERSION = 1 };
 enum { T_L_HELLO = 30, T_L_NO, T_L_STATE, T_L_ALIVE, T_L_GO, T_L_BACK, T_L_LEAVE, T_L_CLOSE, T_L_CHAT, T_L_SAID, T_L_INVITE, T_L_TOKEN };
 enum { LOBBY_VERSION = 3, /* 2: STATE carries the member's nonce (its greeting's), which a member connecting asks for; 3: tournaments (the bracket in STATE, results in ALIVE, the rejoin token in HELLO, TOKEN) */ FP_MARK = 0x46505231, LOBBY_CAP = 0x4C4F4231 /* "1BOL": a game's 1v1 greeting says it knows lobbies */ };
@@ -196,7 +200,9 @@ static struct {
     uint32_t ownerId, myId;
     int battle, time, speed, roll, delay;
     int mode;                  /* 0 versus, 1 tournament, 2 Cell Games (persistent damaged HP across consecutive wins) */
-    int cellChamp;             /* Cell Games: side (0/1) of defending champion, -1 none */
+    uint32_t cellChampId;      /* Cell Games: unique lobby member ID of defending champion (0 none; survives LOBBY_MOVE) */
+    uint32_t cellReportedGen;  /* Cell Games: lobby match gen already reported (prevents duplicate & stale T_L_STATE overwrite) */
+    int cellChamp;             /* Cell Games: current slot/side view of defending champion, -1 none */
     int cellHpPct;             /* Cell Games: defending champion's starting HP % (10..100) */
     int cellStreak;            /* Cell Games: defending champion's consecutive win streak */
     int entrants;              /* a tournament's player places (the Entrants rule, 2..8): places 0..entrants-1 */
@@ -501,7 +507,19 @@ static void view_update(int force) {
         SDL_strlcpy(sView.logText[i], sL.log[i].text, sizeof(sView.logText[i]));
     }
     sView.mode = sL.mode;
-    sView.cellChamp = sL.mode == 2 ? sL.cellChamp : -1;
+    {
+        int champSlot = -1;
+        if (sL.mode == 2 && sL.cellChampId != 0) {
+            for (i = 0; i < LOBBY_SLOTS; i++) {
+                if (sL.ids[i] == sL.cellChampId) {
+                    champSlot = i;
+                    break;
+                }
+            }
+        }
+        sL.cellChamp = champSlot;
+        sView.cellChamp = sL.mode == 2 ? champSlot : -1;
+    }
     sView.cellHpPct = sL.mode == 2 && sL.cellHpPct >= 10 && sL.cellHpPct <= 100 ? sL.cellHpPct : 100;
     sView.cellStreak = sL.mode == 2 ? sL.cellStreak : 0;
     sView.tour = sL.t.size >= 2 ? sL.t.state : 0;
@@ -706,7 +724,18 @@ static void tour_put(uint8_t *p) {
         p[608 + i] = (uint8_t)(sL.t.dropSecs[i] < 255 ? sL.t.dropSecs[i] : 255); /* (a held place's seconds left) */
     }
     p[616] = (uint8_t)sL.t.choose; /* (the match whose winner the owner chooses, 0xFF none) */
-    p[617] = (uint8_t)(sL.mode == 2 ? (int8_t)sL.cellChamp : -1);
+    {
+        int champSlot = -1;
+        if (sL.mode == 2 && sL.cellChampId != 0) {
+            for (i = 0; i < LOBBY_SLOTS; i++) {
+                if (sL.ids[i] == sL.cellChampId) {
+                    champSlot = i;
+                    break;
+                }
+            }
+        }
+        p[617] = (uint8_t)(int8_t)champSlot;
+    }
     p[618] = (uint8_t)(sL.cellHpPct >= 10 && sL.cellHpPct <= 100 ? sL.cellHpPct : 100);
     p[619] = (uint8_t)(sL.cellStreak < 255 ? sL.cellStreak : 255);
 }
@@ -715,12 +744,21 @@ static void tour_get(const uint8_t *p) {
     uint32_t w = get(p, 93), x = get(p, 96);
     int i, size = (int)(w >> 16 & 0xFF), count = (int)(w >> 24 & 0xFF);
     int rawMode = (int)(w & 0xFF);
+    int champSlot = (int)(int8_t)p[617];
     sL.mode = rawMode >= 0 && rawMode <= 2 ? rawMode : 0;
-    sL.cellChamp = (int)(int8_t)p[617];
-    if (sL.cellChamp < -1 || sL.cellChamp > 1) sL.cellChamp = -1;
-    sL.cellHpPct = (int)p[618];
-    if (sL.cellHpPct < 10 || sL.cellHpPct > 100) sL.cellHpPct = 100;
-    sL.cellStreak = (int)p[619];
+    /* Do not let a delayed spectator owner's periodic T_L_STATE overwrite a freshly reported Cell Games result. */
+    if (!(sL.phase == 1 && sL.cellReportedGen != 0 && sL.cellReportedGen == sL.gen)) {
+        if (champSlot >= 0 && champSlot < LOBBY_SLOTS && sL.ids[champSlot] != 0) {
+            sL.cellChamp = champSlot;
+            sL.cellChampId = sL.ids[champSlot];
+        } else {
+            sL.cellChamp = -1;
+            sL.cellChampId = 0;
+        }
+        sL.cellHpPct = (int)p[618];
+        if (sL.cellHpPct < 10 || sL.cellHpPct > 100) sL.cellHpPct = 100;
+        sL.cellStreak = (int)p[619];
+    }
     sL.entrants = (int)(x >> 24 & 0xFF) >= 2 && (int)(x >> 24 & 0xFF) <= TOUR ? (int)(x >> 24 & 0xFF) : 2;
     if (!(size == 2 || size == 4 || size == 8) || count < 2 || count > size) {
         memset(&sL.t, 0, sizeof(sL.t));
@@ -1634,6 +1672,8 @@ static void owner_do(int what, int a, int b) {
                 }
                 sL.mode = (sL.mode + (b > 0 ? 1 : 2)) % 3;
                 sL.cellChamp = -1;
+                sL.cellChampId = 0;
+                sL.cellReportedGen = 0;
                 sL.cellHpPct = 100;
                 sL.cellStreak = 0;
                 if (sL.mode != 1) { /* (the last tournament's bracket goes with it) */
@@ -3064,31 +3104,39 @@ int Port_CellGamesStartHp(int side) {
             return pct;
         }
     }
-    if (!Port_CellGamesActive()) {
+    if (!Port_CellGamesActive() || (side != 0 && side != 1)) {
         return 100;
     }
-    if (sL.cellChamp == side && sL.cellHpPct >= 10 && sL.cellHpPct <= 100) {
+    if (sL.cellChampId != 0 && sL.ids[side] == sL.cellChampId && sL.cellHpPct >= 10 && sL.cellHpPct <= 100) {
         return sL.cellHpPct;
     }
     return 100;
 }
 
 void Port_CellGamesReport(int winnerSide, int hpPct) {
-    if (!Port_CellGamesActive() || (winnerSide != 0 && winnerSide != 1)) {
+    extern int gPortResim;
+    uint32_t winId;
+    if (gPortResim != 0 || !Port_CellGamesActive() || (winnerSide != 0 && winnerSide != 1)) {
         return;
+    }
+    if (sL.gen != 0 && sL.cellReportedGen == sL.gen) {
+        return; /* guard against duplicate report on the same match */
     }
     if (hpPct < 10) hpPct = 10;
     if (hpPct > 100) hpPct = 100;
-    if (sL.cellChamp == winnerSide) {
+    winId = sL.ids[winnerSide];
+    if (winId != 0 && sL.cellChampId == winId) {
         sL.cellStreak++;
     } else {
+        sL.cellChampId = winId;
         sL.cellChamp = winnerSide;
         sL.cellStreak = 1;
     }
     sL.cellHpPct = hpPct;
+    sL.cellReportedGen = sL.gen;
     sL.dirty = 1;
-    fprintf(stderr, "bt3: cell_games: winner=P%d carried_hp=%d%% streak=%d\n",
-            winnerSide + 1, sL.cellHpPct, sL.cellStreak);
+    fprintf(stderr, "bt3: cell_games: winner=P%d (id=%u) carried_hp=%d%% streak=%d\n",
+            winnerSide + 1, (unsigned)sL.cellChampId, sL.cellHpPct, sL.cellStreak);
     view_update(1);
 }
 

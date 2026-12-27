@@ -273,7 +273,7 @@ void PortStages_Init(void) {
         int sn = PortExtras_Scan(sDir, ".studio.txt", sfound, PORT_STAGE_MAX), k;
         for (k = 0; k < sn; k++) {
             char spath[512], sline[256], slug[64], sname[64], customBgm[192];
-            int baseIdx = 0, boundsPct = 100, spawnPct = 100, skyMode = 0, weatherMode = 0, bgmOffset = -1, slot = -1, j;
+            int baseIdx = 0, boundsPct = 100, spawnPct = 100, skyMode = 0, weatherMode = 0, bgmOffset = -1, stageEnabled = 1, slot = -1, j;
             unsigned int lightRgb = 0xFFFFFFu;
             FILE *sf;
             customBgm[0] = '\0';
@@ -293,7 +293,8 @@ void PortStages_Init(void) {
                 *eq = '\0';
                 key = trim(sline);
                 val = trim(eq + 1);
-                if (strcmp(key, "name") == 0 && val[0] != '\0') snprintf(sname, sizeof(sname), "%s", val);
+                if (strcmp(key, "on") == 0) stageEnabled = atoi(val) != 0;
+                else if (strcmp(key, "name") == 0 && val[0] != '\0') snprintf(sname, sizeof(sname), "%s", val);
                 else if (strcmp(key, "base_index") == 0) baseIdx = atoi(val);
                 else if (strcmp(key, "bounds_pct") == 0) boundsPct = atoi(val);
                 else if (strcmp(key, "spawn_pct") == 0) spawnPct = atoi(val);
@@ -324,6 +325,7 @@ void PortStages_Init(void) {
                 }
             }
             fclose(sf);
+            if (!stageEnabled) continue;
             if (baseIdx < 0 || baseIdx > 60) baseIdx = 0;
             if (boundsPct < 70 || boundsPct > 180) boundsPct = 100;
             if (spawnPct < 60 || spawnPct > 160) spawnPct = 100;
@@ -586,6 +588,11 @@ int PortStages_FindBySlug(const char *slug) {
 }
 
 int PortStages_Count(void) {
+    extern int Port_NetActive(void);
+    extern int Port_StudioCustomSession(void);
+    if (Port_NetActive() && !Port_StudioCustomSession()) {
+        return 0;
+    }
     return gPortExtraStageCount;
 }
 

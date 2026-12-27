@@ -8150,6 +8150,11 @@ static int skin_as(int skin, int chara) {
 }
 
 int Port_SkinCount(void) {
+    extern int Port_StudioCustomSession(void);
+    extern int Port_ZwNetSession(void);
+    if (Port_NetSession() && !Port_StudioCustomSession() && !Port_ZwNetSession()) {
+        return 0; /* Auto-unmount local Studio Warriors in clean public online sessions (0 desync) */
+    }
     ensure();
     return sSkinCount;
 }

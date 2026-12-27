@@ -5,6 +5,7 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.security.SecureRandom
 import java.util.Base64
@@ -18,27 +19,39 @@ import javax.net.ssl.SSLSocketFactory
  * The Tag Team rooms' relay (port/src/gs/tag_link.c, port/tagnet-worker): one WebSocket to the room's relay at the
  * Tag Team Online service, for players who cannot reach each other directly. Binary messages only: what the engine
  * sends goes out as one message, what comes in waits in [inbox] until the engine reads it ([GameActivity.relayRecv]).
- * A small client of its own (RFC 6455: the handshake, masked frames out, ping answered), as Android has none built in.
+ * RFC 6455 client with lock-free single-writer outbox, proper fragmentation handling, clean Close (0x8) shutdown,
+ * and TCP keepAlive + adaptive liveness probing.
  */
-class RelaySocket private constructor(private val socket: SSLSocket, private val input: InputStream, private val output: OutputStream) {
+class RelaySocket private constructor(
+    private val socket: SSLSocket,
+    private val input: InputStream,
+    private val output: OutputStream,
+) {
+    private class OutFrame(val opcode: Int, val payload: ByteArray, val closeAfter: Boolean = false)
+
     private val inbox = ConcurrentLinkedQueue<ByteArray>()
     private val random = SecureRandom()
     @Volatile var open = true
         private set
+    @Volatile private var closingRequested = false
+    @Volatile private var serverAnswersPings = false
 
-    /** What goes out, sent by [writer]: the engine calls [send] from the game's own thread, which must never wait for the network. */
-    private val outbox = ArrayBlockingQueue<ByteArray>(OUTBOX)
-    private val closing = ByteArray(0)
+    /** Single-writer command queue: game thread and reader thread enqueue frames without locking on the socket. */
+    private val outbox = ArrayBlockingQueue<OutFrame>(OUTBOX)
 
     private val reader = Thread({ readLoop() }, "tag-relay").apply { isDaemon = true; start() }
     private val writer = Thread({ writeLoop() }, "tag-relay-out").apply { isDaemon = true; start() }
 
     /** Queued; with the line stuck the oldest gives way (tag_link.c sends again what is not acknowledged). */
     fun send(data: ByteArray): Boolean {
-        if (!open) return false
-        if (!outbox.offer(data)) {
+        if (!open || closingRequested) return false
+        return enqueue(OutFrame(0x2, data))
+    }
+
+    private fun enqueue(frame: OutFrame): Boolean {
+        if (!outbox.offer(frame)) {
             outbox.poll()
-            outbox.offer(data)
+            return outbox.offer(frame)
         }
         return true
     }
@@ -46,38 +59,44 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
     fun receive(): ByteArray? = inbox.poll()
 
     fun close() {
-        if (!open) {
-            runCatching { socket.close() }
+        if (closingRequested) {
+            if (!open) runCatching { socket.close() }
             return
         }
+        closingRequested = true
+        if (open) {
+            outbox.clear()
+            outbox.offer(OutFrame(0x8, ByteArray(0), closeAfter = true))
+            // Give the writer thread up to 150 ms to flush the RFC 6455 Close (0x8) frame cleanly.
+            runCatching { writer.join(CLOSE_FLUSH_WAIT_MS) }
+        }
         open = false
-        outbox.clear()
-        outbox.offer(closing)
         writer.interrupt()
         reader.interrupt()
         runCatching { socket.close() }
     }
 
-    /** Also says something every [KEEP_ALIVE_S] seconds of silence: a phone's network drops an idle connection. */
+    /** Sole writer to [output]: sends queued data/pong/ping/close frames with zero lock contention with [reader]. */
     private fun writeLoop() {
         try {
             while (open) {
                 val item = outbox.poll(KEEP_ALIVE_S, TimeUnit.SECONDS)
-                when {
-                    item == null -> frame(0x9, ByteArray(0))
-                    item === closing -> { frame(0x8, ByteArray(0)); break }
-                    else -> frame(0x2, item)
+                if (item == null) {
+                    if (!writeFrame(0x9, ByteArray(0))) break
+                } else {
+                    val sent = writeFrame(item.opcode, item.payload)
+                    if (item.closeAfter || !sent) break
                 }
             }
-        } catch (e: InterruptedException) {
+        } catch (_: InterruptedException) {
         }
         open = false
         runCatching { socket.close() }
     }
 
-    @Synchronized
-    private fun frame(opcode: Int, data: ByteArray): Boolean {
-        if (!open) return false
+    /** Called exclusively from [writer] — no @Synchronized lock contention with [reader]. */
+    private fun writeFrame(opcode: Int, data: ByteArray): Boolean {
+        if (!open && opcode != 0x8) return false
         return try {
             val head = ByteArray(14)
             var n = 0
@@ -85,18 +104,21 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
             when {
                 data.size < 126 -> head[n++] = (0x80 or data.size).toByte()
                 data.size < 65536 -> {
-                    head[n++] = (0x80 or 126).toByte(); head[n++] = (data.size shr 8).toByte(); head[n++] = data.size.toByte()
+                    head[n++] = (0x80 or 126).toByte()
+                    head[n++] = (data.size shr 8).toByte()
+                    head[n++] = data.size.toByte()
                 }
                 else -> return false
             }
             val mask = ByteArray(4).also { random.nextBytes(it) }
-            System.arraycopy(mask, 0, head, n, 4); n += 4
+            System.arraycopy(mask, 0, head, n, 4)
+            n += 4
             val body = ByteArray(data.size) { (data[it].toInt() xor mask[it and 3].toInt()).toByte() }
             output.write(head, 0, n)
-            output.write(body)
+            if (body.isNotEmpty()) output.write(body)
             output.flush()
             true
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             open = false
             false
         }
@@ -114,15 +136,37 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
     private fun readLoop() {
         val head = ByteArray(8)
         var frag: ByteArrayOutputStream? = null
+        var silentWindows = 0
         try {
             while (open) {
-                readFully(head, 2)
+                try {
+                    readFully(head, 2)
+                    silentWindows = 0
+                } catch (_: SocketTimeoutException) {
+                    if (!open || closingRequested) break
+                    silentWindows++
+                    // Probe liveness immediately with an async Ping frame via writer.
+                    enqueue(OutFrame(0x9, ByteArray(0)))
+                    // Only tear down an idle socket after 2 silent windows if this relay is known to answer pings;
+                    // quiet direct-P2P rooms on relays that don't echo Pongs stay alive via TCP keepAlive + Ping write errors.
+                    if (serverAnswersPings && silentWindows >= 2) {
+                        Log.w("bt3", "tag relay: peer unresponsive after ${silentWindows * (READ_TIMEOUT_MS / 1000)}s")
+                        break
+                    }
+                    continue
+                }
                 val fin = (head[0].toInt() and 0x80) != 0
                 val opcode = head[0].toInt() and 0x0F
                 var len = (head[1].toInt() and 0x7F).toLong()
                 val masked = head[1].toInt() and 0x80 != 0
-                if (len == 126L) { readFully(head, 2); len = ((head[0].toInt() and 0xFF) shl 8 or (head[1].toInt() and 0xFF)).toLong() }
-                else if (len == 127L) { readFully(head, 8); len = 0; for (i in 0 until 8) len = len shl 8 or (head[i].toLong() and 0xFF) }
+                if (len == 126L) {
+                    readFully(head, 2)
+                    len = ((head[0].toInt() and 0xFF) shl 8 or (head[1].toInt() and 0xFF)).toLong()
+                } else if (len == 127L) {
+                    readFully(head, 8)
+                    len = 0
+                    for (i in 0 until 8) len = len shl 8 or (head[i].toLong() and 0xFF)
+                }
                 if (len > (1 shl 20)) throw java.io.IOException("message too large")
                 val mask = ByteArray(4)
                 if (masked) readFully(mask, 4)
@@ -130,11 +174,13 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
                 readFully(data, data.size)
                 if (masked) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i and 3].toInt()).toByte()
                 when (opcode) {
-                    0x2 -> {
-                        if (fin && frag == null) {
+                    0x1, 0x2 -> {
+                        // RFC 6455: a new data frame supersedes any incomplete prior fragment so inbox can never wedge.
+                        frag = null
+                        if (fin) {
                             if (inbox.size < 4096) inbox.add(data)
                         } else {
-                            frag = ByteArrayOutputStream(data.size * 2).apply { write(data) }
+                            frag = ByteArrayOutputStream(maxOf(data.size * 2, 256)).apply { write(data) }
                         }
                     }
                     0x0 -> {
@@ -148,12 +194,21 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
                             }
                         }
                     }
-                    0x9 -> frame(0xA, data) // ping: pong
-                    0x8 -> { open = false }
+                    0x9 -> {
+                        // Ping from server: enqueue async Pong on writer so reader never blocks on socket I/O.
+                        serverAnswersPings = true
+                        enqueue(OutFrame(0xA, data))
+                    }
+                    0xA -> {
+                        serverAnswersPings = true
+                    }
+                    0x8 -> {
+                        open = false
+                    }
                 }
             }
         } catch (e: Exception) {
-            if (open) Log.w("bt3", "tag relay: closed: $e")
+            if (open && !closingRequested) Log.w("bt3", "tag relay: closed: $e")
         }
         open = false
         runCatching { socket.close() }
@@ -161,15 +216,9 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
 
     companion object {
         private const val OUTBOX = 256
-        /* A ping every 10 s of silence and, once open, no read time limit at all (0), as before 1.0.0: the reader kept the
-           handshake's 15 s, and with the players connected directly nothing came through the relay for 15 s, so it
-           closed and was opened again 5 s later, about every 20 s all room long (146 times in 46 minutes of a 2026-11-08
-           log; 3.2 a minute on a 2026-11-10 one, against none in ten logs of the builds without the limit), each time
-           five seconds without the relay for anyone who needed it, and a match dropped after 10 s without inputs when a
-           direct connection went quiet then. A connection that dies is still found: the ping's write fails. (60 s, the
-           first fix, still closed it every minute unless the service answered the pings, which no log has shown.) */
         private const val KEEP_ALIVE_S = 10L
-        private const val READ_TIMEOUT_MS = 0
+        private const val READ_TIMEOUT_MS = 35_000
+        private const val CLOSE_FLUSH_WAIT_MS = 150L
 
         /** Opens the WebSocket at [url] ("https://host/path?query"); null when it could not. Blocks for the handshake. */
         fun connect(url: String): RelaySocket? {
@@ -179,8 +228,9 @@ class RelaySocket private constructor(private val socket: SSLSocket, private val
                 val port = if (u.port > 0) u.port else 443
                 s = SSLSocketFactory.getDefault().createSocket() as SSLSocket
                 s.connect(java.net.InetSocketAddress(u.host, port), 10_000)
-                s.soTimeout = 15_000 // (the handshake and the answer's header; then the reader's own)
+                s.soTimeout = 15_000 // handshake + HTTP 101 response timeout
                 s.tcpNoDelay = true
+                s.keepAlive = true
                 // the certificate must be this host's: the room's key travels in the address
                 s.sslParameters = s.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
                 s.startHandshake()

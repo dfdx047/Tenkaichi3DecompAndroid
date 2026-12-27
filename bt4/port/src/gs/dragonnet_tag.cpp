@@ -51,20 +51,21 @@ void emit(const Dj &j){
     if(dn.events.size()>=256){dn.status=-1;return;}
     dn.events.push_back(std::move(text));
 }
-const char *serviceUrl(){
-    static std::string url;
-    if(url.empty()){
+std::string serviceUrl(){
 #ifdef __ANDROID__
-        const char *u=Match_ServiceUrl();
+    const char *u=Match_ServiceUrl();
 #else
-        const char *a=SDL_getenv("BT4_TAG_DRAGONNET"),*u=a&&(!strncmp(a,"http://",7)||!strncmp(a,"https://",8))?a:SDL_getenv("BT3_MATCH_URL");
+    const char *a=SDL_getenv("BT4_TAG_DRAGONNET"),*u=a&&(!strncmp(a,"http://",7)||!strncmp(a,"https://",8))?a:SDL_getenv("BT3_MATCH_URL");
 #endif
-        url=u?u:"";while(!url.empty()&&url.back()=='/')url.pop_back();
-    }
-    return url.c_str();
+    std::string url=u?u:"";
+    while(!url.empty()&&url.back()=='/')url.pop_back();
+    return url;
 }
 /* One request: true with the service's JSON answer (which can be {error}); false when nothing usable came */
 bool post(const std::string &op,const Dj &args,Dj &answer,std::vector<char> &buffer){
+    std::string activeUrl=serviceUrl();
+    if(!activeUrl.empty())dn.url=activeUrl;
+    if(dn.url.empty())return false;
     Dj body={{"v",dn.version},{"key",dn.key},{"op",op},{"args",args}};std::string text=body.dump();
     if(text.size()>19000)return false;
     buffer.assign(kAnswerBytes,0);
@@ -153,10 +154,24 @@ int entry(void*){
     }
     return 0;
 }
+void dnClose(){
+    SDL_Thread *th=nullptr;
+    SDL_Semaphore *sem=nullptr;
+    {
+        std::lock_guard<std::mutex> life(dn.lifecycle);
+        dn.quit=true;
+        wake();
+        th=dn.thread; dn.thread=nullptr;
+        sem=dn.wake; dn.wake=nullptr;
+    }
+    if(th)SDL_WaitThread(th,nullptr);
+    if(sem)SDL_DestroySemaphore(sem);
+}
 int dnOpen(){
+    static bool exitHooked=false;
     std::lock_guard<std::mutex> life(dn.lifecycle);
-    if(dn.thread)return 1;
     dn.url=serviceUrl();if(dn.url.empty())return 0;
+    if(dn.thread)return 1;
     if(dn.key.empty()){unsigned char raw[32];char hex[65];if(!voiceRandom(raw))return 0;for(int i=0;i<32;++i)snprintf(hex+i*2,3,"%02x",raw[i]);dn.key=hex;}
 #ifndef __ANDROID__
     if(const char *v=SDL_getenv("BT3_MATCH_V"))dn.version=SDL_atoi(v);
@@ -164,6 +179,7 @@ int dnOpen(){
     dn.quit=false;dn.status=1;dn.wake=SDL_CreateSemaphore(0);if(!dn.wake)return 0;
     dn.thread=SDL_CreateThread(entry,"BT4 Dragon Net TAG TEAM",nullptr);
     if(!dn.thread){SDL_DestroySemaphore(dn.wake);dn.wake=nullptr;return 0;}
+    if(!exitHooked){exitHooked=true;atexit(dnClose);}
     fprintf(stderr,"bt4: TAG TEAM rooms through Dragon Net (%s, v=%d)\n",dn.url.c_str(),dn.version);
     return 1;
 }
@@ -182,7 +198,9 @@ extern "C" int TagSignal_DragonNet(void){
 }
 extern "C" const char *TagSignal_Project(void){
     if(!TagSignal_DragonNet())return Bt4Signal_Project();
-    return serviceUrl();
+    static thread_local std::string cached;
+    cached=serviceUrl();
+    return cached.c_str();
 }
 extern "C" int TagSignal_Open(void){
     if(!TagSignal_DragonNet())return Bt4Signal_Open();
@@ -199,7 +217,7 @@ extern "C" void TagSignal_Listen(int consumer,int enabled){
 }
 extern "C" int TagSignal_Command(int consumer,unsigned serial,const char *op,const char *args){
     if(!TagSignal_DragonNet())return Bt4Signal_Command(consumer,serial,op,args);
-    static const char *allowed[]={"create","join","get","get_signals","lease","leave","queue","cancel","signal"};bool found=false;
+    static const char *allowed[]={"create","join","get","get_signals","lease","leave","queue","cancel","signal","turn_credentials"};bool found=false;
     if(consumer!=1||!op||!args||strlen(args)>18000)return 0;
     for(auto a:allowed)if(!strcmp(op,a)){found=true;break;}if(!found)return 0;
     Dj body=Dj::parse(args,nullptr,false);if(!body.is_object())return 0;

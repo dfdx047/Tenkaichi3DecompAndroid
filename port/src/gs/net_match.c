@@ -194,10 +194,34 @@ static int match_server_selector_active(void) {
 }
 
 static void match_server_urls(const char *urls[4]) {
+#ifdef DRAGONRAGE_BTBR
+    static char btbrUrl[256];
+    static int btbrRead;
+    if (!btbrRead) {
+        btbrRead = 1;
+        url_file("btbr_online_url.txt", btbrUrl, sizeof(btbrUrl));
+    }
+    urls[0] = btbrUrl[0] != '\0' ? btbrUrl : MATCH_URL_DEFAULT;
+    urls[1] = "";
+    urls[2] = "";
+    urls[3] = "";
+#else
     urls[0] = DrNet_Url();
     urls[1] = DRNET_FRIENDLY_URL;
-    urls[2] = MATCH_VPS_URL;
-    urls[3] = DrNet_UrlB();
+    /* Only include custom dragonnet_url_b.txt if user explicitly configured a compatible mirror;
+       skip dead VPS (dragonnetandroid.duckdns.org) & legacy dbt-nx worker (HTTP 409 version for v=6001). */
+    urls[2] = "";
+    urls[3] = "";
+    {
+        static char customB[256];
+        static int readB;
+        if (!readB) {
+            readB = 1;
+            url_file("dragonnet_url_b.txt", customB, sizeof(customB));
+        }
+        if (customB[0] != '\0') urls[2] = customB;
+    }
+#endif
 }
 
 static const char *match_server_active_url(void) {
@@ -810,7 +834,7 @@ int Match_BackgroundWait(Uint32 activeMs, int cancelAfterThreeMinutes) {
 }
 
 static int http_post_to_ex(const char *base, const char *what, const char *json, char *out, size_t size, int countResult) {
-    int ok, limited;
+    int ok, limited, httpStatus = 0;
     if (base == NULL) {
         base = match_url();
     }
@@ -820,23 +844,30 @@ static int http_post_to_ex(const char *base, const char *what, const char *json,
         }
         return 1;
     }
-    ok = limit_test(out, size) || http_post_once(base, what, json, out, size, NULL);
-    limited = limit_after(base, what, ok, out);
+    ok = limit_test(out, size) || http_post_once(base, what, json, out, size, &httpStatus);
+    limited = limit_after(base, what, ok, out) || httpStatus == 429;
     /* refused for the time it was signed for: the answer says the service's time; once more by that */
     if (ok && (cross_base(base) ? PcSign_HasKey() : Sign_HasKey()) && SDL_strstr(out, "\"build key\"") != NULL && SDL_strstr(out, "\"why\":\"time\"") != NULL && SDL_strstr(out, "\"now\":") != NULL) {
         clock_learn(out);
-        ok = http_post_once(base, what, json, out, size, NULL);
+        ok = http_post_once(base, what, json, out, size, &httpStatus);
+    }
+    if (httpStatus == 429 || httpStatus >= 500) {
+        if (out[0] == '\0') {
+            SDL_snprintf(out, size, httpStatus == 429 ? "{\"error\":\"limit\",\"http\":429}" : "{\"error\":\"internal\",\"http\":%d}", httpStatus);
+        }
+        limited = 1;
     }
     if (countResult && match_server_selector_active()) {
-        /* a server that refuses this version or failed inside answers in JSON too: that is a failure of the
-         * server, not an answer (B refused v6001 with {"error":"version"} and kept players on it all day) */
-        match_server_result(base, !ok || out[0] != '{' || match_server_daily_limit(base, out) ||
-                                      SDL_strstr(out, "\"error\":\"version\"") != NULL ||
-                                      SDL_strstr(out, "\"error\":\"internal") != NULL);
+        int serverErr = !ok || out[0] != '{' || limited || httpStatus >= 500 ||
+                        match_server_daily_limit(base, out) ||
+                        SDL_strstr(out, "\"error\":\"busy\"") != NULL ||
+                        SDL_strstr(out, "\"error\":\"version\"") != NULL ||
+                        SDL_strstr(out, "\"error\":\"internal") != NULL;
+        match_server_result(base, serverErr);
     } else if (countResult && !match_server_selector_active()) {
-        DrNet_NoteResult(base, ok && out[0] == '{' && !limited);
+        DrNet_NoteResult(base, ok && out[0] == '{' && !limited && httpStatus < 500);
     }
-    return ok;
+    return ok && httpStatus < 500;
 }
 
 static int http_post_to(const char *base, const char *what, const char *json, char *out, size_t size) {
@@ -846,12 +877,13 @@ static int http_post_to(const char *base, const char *what, const char *json, ch
 static int http_post_with_failover(char *base, size_t baseSz, const char *what, const char *json, char *out, size_t size) {
     int ok = http_post_to_ex(base, what, json, out, size, 1);
     int bad = !ok || out[0] != '{' || match_server_daily_limit(base, out) ||
+              SDL_strstr(out, "\"error\":\"busy\"") != NULL ||
               SDL_strstr(out, "\"error\":\"version\"") != NULL ||
               SDL_strstr(out, "\"error\":\"internal") != NULL;
     if (!bad || !match_server_selector_active()) {
         return ok;
     }
-    /* Immediate failover across remaining Dragon Net servers so a dead VPS/Worker never blocks room creation */
+    /* Immediate failover across remaining Dragon Net servers so a dead/429 Worker never blocks room creation */
     const char *urls[4];
     int i;
     match_server_urls(urls);
@@ -860,6 +892,7 @@ static int http_post_with_failover(char *base, size_t baseSz, const char *what, 
         fprintf(stderr, "dragonnet: failover %s -> trying %s\n", what, urls[i]);
         ok = http_post_to_ex(urls[i], what, json, out, size, 1);
         bad = !ok || out[0] != '{' || match_server_daily_limit(urls[i], out) ||
+              SDL_strstr(out, "\"error\":\"busy\"") != NULL ||
               SDL_strstr(out, "\"error\":\"version\"") != NULL ||
               SDL_strstr(out, "\"error\":\"internal") != NULL;
         if (!bad) {
@@ -896,18 +929,19 @@ static int retry_code_on_other_dragon_server(char *base, const char *what, const
     SDL_memcpy(original, answer, size);
     match_server_urls(urls);
     for (i = 0; i < 4; i++) {
+        char probe[2048];
         if (SDL_strcmp(base, urls[i]) == 0 || urls[i][0] == '\0') continue;
-        if (!http_post_to_ex(urls[i], what, body, answer, size, 0)) continue;
-        if (SDL_strstr(answer, "\"peer\":") != NULL && SDL_strstr(answer, "\"error\"") == NULL) {
+        probe[0] = '\0';
+        if (!http_post_to_ex(urls[i], what, body, probe, sizeof(probe), 0)) continue;
+        /* NEVER overwrite the primary server's "no room" answer with an error (version/limit/busy/5xx)
+           from a mirror! Only replace `answer` when the mirror genuinely found the room ("peer": without "error"). */
+        if (SDL_strstr(probe, "\"peer\":") != NULL && SDL_strstr(probe, "\"error\"") == NULL) {
+            SDL_strlcpy(answer, probe, size);
             SDL_strlcpy(base, urls[i], 256);
             SDL_LockMutex(sM.lock);
             SDL_strlcpy(sM.url, urls[i], sizeof(sM.url));
             SDL_UnlockMutex(sM.lock);
-            fprintf(stderr, "dragonnet: room code found on another matchmaking server\n");
-            if (original != originalStack) SDL_free(original);
-            return 1;
-        }
-        if (SDL_strstr(answer, "no room") == NULL) {
+            fprintf(stderr, "dragonnet: room code found on mirror %s\n", urls[i]);
             if (original != originalStack) SDL_free(original);
             return 1;
         }
@@ -1101,7 +1135,7 @@ static int lan_address(int localPort, char *out, size_t size) {
 /* ---- the thread ---- */
 
 static int match_relay_cancelled(void) {
-    return SDL_GetAtomicInt(&sM.cancel) != 0;
+    return STOPPED() != 0;
 }
 
 /* This phone's class for the service's quick match (net.c Port_NetPerfClass: 0 weak, 1 middle, 2 strong): the service puts
@@ -1118,32 +1152,40 @@ static void match_perf_field(char *out, size_t size) {
     }
 }
 
+typedef struct MatchJob {
+    int gen;
+    int role, sock, localPort, version, watch;
+    char code[8], name[20], country[3], queue[8], area[8], base[256];
+} MatchJob;
+
 static int SDLCALL match_thread(void *arg) {
+    MatchJob job = *(MatchJob *)arg;
+    SDL_free(arg);
     char pub[64] = "", lan[64] = "", addrs[160], body[512], answer[4096], key[40] = "", you[64] = "", name[20], relayAddr[64] = "", perfField[24] = "";
+    char base[256];
+    char roomCode[8];
     int i, n = 0, hosting, searches = 0, again = 0;
     Uint64 began = SDL_GetTicks(); /* (a quick match: when the search began, for `waited`) */
 
-    SDL_SetTLS(&sMine, arg, NULL);
-    char base[256];
-    SDL_LockMutex(sM.lock);
-    SDL_strlcpy(base, sM.url[0] != '\0' ? sM.url : match_url(), sizeof(base));
-    SDL_UnlockMutex(sM.lock);
-    for (i = 0; sM.name[i] != '\0' && n < (int)sizeof(name) - 1; i++) { /* (a name that needs no escaping) */
-        char c = sM.name[i];
+    SDL_SetTLS(&sMine, (void *)(intptr_t)job.gen, NULL);
+    SDL_strlcpy(base, job.base[0] != '\0' ? job.base : match_url(), sizeof(base));
+    SDL_strlcpy(roomCode, job.code, sizeof(roomCode));
+    for (i = 0; job.name[i] != '\0' && n < (int)sizeof(name) - 1; i++) { /* (a name that needs no escaping) */
+        char c = job.name[i];
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-' || c == '.') {
             name[n++] = c;
         }
     }
     name[n] = '\0';
-    if (!stun_ask(sM.sock, "stun.cloudflare.com", 3478, pub, sizeof(pub))) {
-        stun_ask(sM.sock, "stun.l.google.com", 19302, pub, sizeof(pub));
+    if (!stun_ask(job.sock, "stun.cloudflare.com", 3478, pub, sizeof(pub))) {
+        stun_ask(job.sock, "stun.l.google.com", 19302, pub, sizeof(pub));
     }
-    lan_address(sM.localPort, lan, sizeof(lan));
+    lan_address(job.localPort, lan, sizeof(lan));
     if (STOPPED()) {
         return 0;
     }
     SDL_LockMutex(sM.lock);
-    SDL_strlcpy(sM.st.self, pub, sizeof(sM.st.self));
+    if (!STOPPED()) SDL_strlcpy(sM.st.self, pub, sizeof(sM.st.self));
     SDL_UnlockMutex(sM.lock);
     /* (no public address found: the Worker's view of this machine's address with the local port is tried in its
        place, below, once the Worker has said what it sees) */
@@ -1154,8 +1196,8 @@ static int SDLCALL match_thread(void *arg) {
         return 0;
     }
 again:
-    hosting = sM.role == 1 || sM.role == 5;
-    if (sM.role == 3) {
+    hosting = job.role == 1 || job.role == 5;
+    if (job.role == 3) {
         /* A quick match: the service puts this player with whoever waits longest in the queue (then this is the
            one who joins), or gives it a room of its own in the queue to wait in (then it is the host). A room
            lasts ten minutes; when it runs out the search simply starts again. */
@@ -1165,11 +1207,11 @@ again:
                queue is asked every few seconds (not counted as searches by the service) until one does */
             char qb[48], qa[512];
             int silent = 0; /* questions in a row the service did not answer */
-            SDL_snprintf(qb, sizeof(qb), "{\"v\":%d}", sM.version);
+            SDL_snprintf(qb, sizeof(qb), "{\"v\":%d}", job.version);
             for (;;) {
                 const char *w = NULL;
                 qa[0] = '\0';
-                if (POSTB("queues", qb, qa, sizeof(qa)) && (w = SDL_strstr(qa, "\"waiting\"")) != NULL && json_int(w, sM.queue, 0) > 0) {
+                if (POSTB("queues", qb, qa, sizeof(qa)) && (w = SDL_strstr(qa, "\"waiting\"")) != NULL && json_int(w, job.queue, 0) > 0) {
                     break;
                 }
                 if (STOPPED()) {
@@ -1196,8 +1238,8 @@ again:
         /* (`waited` and `area`: this game knows nearby matching, and searches again from its room when the service
            says `again`; see port/matchmaking/worker.js) */
         match_perf_field(perfField, sizeof(perfField));
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s%s}", sM.version, PORT_RELEASE, name, sM.country, addrs,
-                     sM.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), sM.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "", perfField);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\"%s%s}", job.version, PORT_RELEASE, name, job.country, addrs,
+                     job.queue, match_who(), (int)((SDL_GetTicks() - began) / 1000), job.area, relayAddr[0] != '\0' ? ",\"relay\":false" : "", perfField);
         if (!POSTB("quick", body, answer, sizeof(answer))) {
             set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
             return 0;
@@ -1217,7 +1259,7 @@ again:
             sM.st.state = 3;
             json_str(answer, "region", sM.st.region, sizeof(sM.st.region));
             SDL_UnlockMutex(sM.lock);
-            json_str(answer, "code", sM.code, sizeof(sM.code));
+            json_str(answer, "code", roomCode, sizeof(roomCode));
             json_str(answer, "key", key, sizeof(key));
             goto joined;
         }
@@ -1257,9 +1299,9 @@ again:
         SDL_UnlockMutex(sM.lock);
     }
     if (hosting) {
-        if (sM.role == 1 || sM.role == 5) {
-            SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]%s}", sM.version, PORT_RELEASE, name, sM.country, addrs,
-                         sM.role == 5 ? ",\"lobby\":true" : "");
+        if (job.role == 1 || job.role == 5) {
+            SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]%s}", job.version, PORT_RELEASE, name, job.country, addrs,
+                         job.role == 5 ? ",\"lobby\":true" : "");
             if (!POSTB("host", body, answer, sizeof(answer))) {
                 set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
                 return 0;
@@ -1269,7 +1311,7 @@ again:
                 return 0;
             }
         }
-        if (!json_str(answer, "code", sM.code, sizeof(sM.code)) || !json_str(answer, "key", key, sizeof(key))) {
+        if (!json_str(answer, "code", roomCode, sizeof(roomCode)) || !json_str(answer, "key", key, sizeof(key))) {
             fprintf(stderr, "net: the service answered: %.200s\n", answer);
             set_state(-1, SDL_strstr(answer, "no lobbies") != NULL ? "This server does not support lobbies yet. Its Worker and database need the lobby update." :
                           SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
@@ -1278,7 +1320,7 @@ again:
             return 0;
         }
         if (relayAddr[0] != '\0') { /* (a search begun again: the relay address it holds already goes with the new room) */
-            SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", sM.code, key, addrs, relayAddr);
+            SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", roomCode, key, addrs, relayAddr);
             POSTB("addrs", body, answer, sizeof(answer));
         } else {
             /* A relay address, if the service gives access to one: published with the others, for a player who
@@ -1294,29 +1336,29 @@ again:
                 fprintf(stderr, "relay: the service %s%s\n", SDL_strstr(answer, "\"turn\"") != NULL ? "gave access" : "gave no access: ", why);
             }
             if (SDL_getenv("BT3_NO_RELAY") == NULL && json_str(answer, "server", server, sizeof(server)) && json_str(answer, "username", user, sizeof(user)) &&
-                json_str(answer, "credential", pass, sizeof(pass)) && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled) && !STOPPED()) {
-                SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", sM.code, key, addrs, relay);
+                json_str(answer, "credential", pass, sizeof(pass)) && Relay_AllocateCancelable(job.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled) && !STOPPED()) {
+                SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", roomCode, key, addrs, relay);
                 POSTB("addrs", body, answer, sizeof(answer));
                 SDL_strlcpy(relayAddr, relay, sizeof(relayAddr));
             }
         }
         if (STOPPED()) {
-            SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
+            SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", roomCode, key);
             POSTB("leave", body, answer, sizeof(answer));
             return 0;
         }
         SDL_LockMutex(sM.lock);
-        SDL_strlcpy(sM.st.code, sM.code, sizeof(sM.st.code)); /* (shown from here on) */
+        SDL_strlcpy(sM.st.code, roomCode, sizeof(sM.st.code)); /* (shown from here on) */
         sM.st.role = 1;
         sM.st.searches = searches;
         sM.st.state = 2;
         SDL_UnlockMutex(sM.lock);
-        if (sM.role == 5) {
+        if (job.role == 5) {
             goto lobby;
         }
-        SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"%s}", sM.code, key, sM.watch ? ",\"watch\":true" : "");
+        SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"%s}", roomCode, key, job.watch ? ",\"watch\":true" : "");
         Uint64 searched = SDL_GetTicks(), roomMade = searched;
-        int quickSearch = sM.role == 3;
+        int quickSearch = job.role == 3;
         int expired = 0;
         for (;;) {
             Uint64 elapsed = SDL_GetTicks() - roomMade;
@@ -1328,11 +1370,11 @@ again:
             if (STOPPED()) {
                 break;
             }
-            if (!quickSearch && (sM.role == 1 || sM.role == 5) && SDL_GetTicks() - roomMade >= MATCH_ROOM_TTL_MS) {
+            if (!quickSearch && (job.role == 1 || job.role == 5) && SDL_GetTicks() - roomMade >= MATCH_ROOM_TTL_MS) {
                 expired = 1;
                 break;
             }
-            if (sM.role == 3 && again > 0 && SDL_GetTicks() - searched >= (Uint64)again * 1000) {
+            if (job.role == 3 && again > 0 && SDL_GetTicks() - searched >= (Uint64)again * 1000) {
                 /* A quick match that waits searches again from its room (every `again` seconds, as the service
                    says): someone nearer may have come, or (Auto) it now looks everywhere, and two who both wait
                    meet this way. The service holds the room meanwhile: someone who has joined it is not lost
@@ -1342,7 +1384,7 @@ again:
                 searched = SDL_GetTicks();
                 match_perf_field(perfField, sizeof(perfField));
                 SDL_snprintf(ask, sizeof(ask), "{\"v\":%d,\"rel\":%d,\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s],\"queue\":\"%s\",\"who\":\"%s\",\"waited\":%d,\"area\":\"%s\",\"code\":\"%s\",\"key\":\"%s\"%s}",
-                             sM.version, PORT_RELEASE, name, sM.country, addrs, sM.queue, match_who(), (int)((searched - began) / 1000), sM.area, sM.code, key, perfField);
+                             job.version, PORT_RELEASE, name, job.country, addrs, job.queue, match_who(), (int)((searched - began) / 1000), job.area, roomCode, key, perfField);
                 if (POSTB("quick", ask, answer, sizeof(answer)) && !STOPPED()) {
                     SDL_memset(&st, 0, sizeof(st));
                     if (SDL_strstr(answer, "\"role\":\"join\"") != NULL && json_peer(answer, &st)) { /* (its own room is gone) */
@@ -1354,7 +1396,7 @@ again:
                         sM.st.state = 3;
                         json_str(answer, "region", sM.st.region, sizeof(sM.st.region));
                         SDL_UnlockMutex(sM.lock);
-                        json_str(answer, "code", sM.code, sizeof(sM.code));
+                        json_str(answer, "code", roomCode, sizeof(roomCode));
                         json_str(answer, "key", key, sizeof(key));
                         goto joined;
                     }
@@ -1382,7 +1424,7 @@ again:
                     json_str(answer, "region", sM.st.region, sizeof(sM.st.region));
                     SDL_UnlockMutex(sM.lock);
                     if (relayAddr[0] != '\0' || SDL_getenv("BT3_NO_RELAY") != NULL) {
-                        if (sM.watch) {
+                        if (job.watch) {
                             goto keep;
                         }
                         POSTB("leave", body, answer, sizeof(answer)); /* the room has done its work: it is given up at once */
@@ -1412,11 +1454,11 @@ again:
                                 int got;
                                 SDL_SetAtomicInt(&sM.sockBusy, 1);
                                 SDL_Delay(80); /* (the lobby is between two looks at the socket by then) */
-                                got = !STOPPED() && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
+                                got = !STOPPED() && Relay_AllocateCancelable(job.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
                                 SDL_SetAtomicInt(&sM.sockBusy, 0);
                                 if (got && !STOPPED()) {
                                     char more[512];
-                                    SDL_snprintf(more, sizeof(more), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", sM.code, key, addrs, relay);
+                                    SDL_snprintf(more, sizeof(more), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", roomCode, key, addrs, relay);
                                     POSTB("addrs", more, answer, sizeof(answer));
                                     SDL_LockMutex(sM.lock);
                                     sM.st.relayGen++;
@@ -1424,11 +1466,11 @@ again:
                                 }
                             }
                         }
-                        for (w = 0; w < 250 && !STOPPED() && !sM.watch; w++) { /* (the lobby gives up after 25 seconds at the latest) */
+                        for (w = 0; w < 250 && !STOPPED() && !job.watch; w++) { /* (the lobby gives up after 25 seconds at the latest) */
                             SDL_Delay(100);
                         }
                     }
-                    if (sM.watch) {
+                    if (job.watch) {
                         goto keep;
                     }
                     POSTB("leave", body, answer, sizeof(answer));
@@ -1449,14 +1491,14 @@ again:
             set_state(-1, "The room expired after 10 minutes with nobody joining. Host another room to keep searching.");
             return 0;
         }
-        if (sM.role == 3) { /* (a quick match waits for as long as the player does) */
+        if (job.role == 3) { /* (a quick match waits for as long as the player does) */
             POSTB("leave", body, answer, sizeof(answer));
             goto again;
         }
         set_state(-1, "Nobody joined: the room code has run out. Host again for a new one.");
-    } else if (sM.role == 4) { /* a spectator: the host's addresses (and the host learns this one's by its poll) */
+    } else if (job.role == 4) { /* a spectator: the host's addresses (and the host learns this one's by its poll) */
         MatchStatus st;
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, sM.country, addrs);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]}", job.version, PORT_RELEASE, roomCode, name, job.country, addrs);
         if (!POSTB("watch", body, answer, sizeof(answer))) {
             set_state(-1, "The matchmaking service could not be reached (is the network up?).");
             return 0;
@@ -1492,7 +1534,7 @@ again:
     } else {
         MatchStatus st;
         /* (`lobby`: this game can be a lobby's member; a code of a lobby is then answered as one) */
-        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]}", sM.version, PORT_RELEASE, sM.code, name, sM.country, addrs);
+        SDL_snprintf(body, sizeof(body), "{\"v\":%d,\"rel\":%d,\"lobby\":1,\"code\":\"%s\",\"name\":\"%s\",\"country\":\"%s\",\"addrs\":[%s]}", job.version, PORT_RELEASE, roomCode, name, job.country, addrs);
         if (!POSTB("join", body, answer, sizeof(answer))) {
             set_state(-1, "Could not reach the Android + Switch production matchmaking server. No alternate server was tried.");
             return 0;
@@ -1530,7 +1572,7 @@ lobby:
        for the members who have joined with the code (their addresses, as spectators', Match_Watchers); the lobby
        knocks at each and lets it through its relay. A relay address is asked for when the lobby says a member
        cannot reach it directly (Match_RelayAsk), once a member has come. */
-    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"watch\":true,\"keep\":true}", sM.code, key);
+    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"watch\":true,\"keep\":true}", roomCode, key);
     {
         int first = 1;
         while (!STOPPED()) {
@@ -1545,7 +1587,7 @@ lobby:
                 if (relayAddr[0] != '\0' || SDL_getenv("BT3_NO_RELAY") != NULL) {
                     continue;
                 }
-                SDL_snprintf(ask, sizeof(ask), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
+                SDL_snprintf(ask, sizeof(ask), "{\"code\":\"%s\",\"key\":\"%s\"}", roomCode, key);
                 if (POSTB("relay", ask, answer, sizeof(answer))) {
                     if (SDL_getenv("BT3_RELAY_LOG") != NULL) {
                         char why[160] = "";
@@ -1557,11 +1599,11 @@ lobby:
                         int got;
                         SDL_SetAtomicInt(&sM.sockBusy, 1);
                         SDL_Delay(80); /* (the lobby is between two looks at the socket by then) */
-                        got = !STOPPED() && Relay_AllocateCancelable(sM.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
+                        got = !STOPPED() && Relay_AllocateCancelable(job.sock, server, user, pass, relay, sizeof(relay), match_relay_cancelled);
                         SDL_SetAtomicInt(&sM.sockBusy, 0);
                         if (got && !STOPPED()) {
                             char more[512];
-                            SDL_snprintf(more, sizeof(more), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", sM.code, key, addrs, relay);
+                            SDL_snprintf(more, sizeof(more), "{\"code\":\"%s\",\"key\":\"%s\",\"addrs\":[%s,\"relay=%s\"]}", roomCode, key, addrs, relay);
                             POSTB("addrs", more, answer, sizeof(answer));
                             SDL_strlcpy(relayAddr, relay, sizeof(relayAddr));
                             SDL_AddAtomicInt(&sM.relayGen, 1);
@@ -1579,13 +1621,13 @@ lobby:
             }
         }
     }
-    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
+    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", roomCode, key);
     POSTB("leave", body, answer, sizeof(answer));
     return 0;
 keep:
     /* A host that lets spectators in, once the other player has come: the room is kept while the match is on (the
        session ends this search, Match_Cancel), and asked every ten seconds for spectators who have come. */
-    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"watch\":true,\"keep\":true}", sM.code, key);
+    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\",\"watch\":true,\"keep\":true}", roomCode, key);
     while (!STOPPED()) {
         if (!Match_BackgroundWait(MATCH_KEEP_POLL_MS, 0) || STOPPED()) {
             break;
@@ -1597,23 +1639,23 @@ keep:
             json_watchers(answer);
         }
     }
-    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
+    SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", roomCode, key);
     POSTB("leave", body, answer, sizeof(answer));
     return 0;
 joined:
     /* The one who joined. If the host's direct addresses stay silent, the host asks for a relay address and adds it
        to the room: asked for here every two seconds, from the third second on, until the lobby ends this search
        (connected, or given up) or the address has come. */
-    if (key[0] != '\0' && sM.code[0] != '\0') {
+    if (key[0] != '\0' && roomCode[0] != '\0') {
         MatchStatus st;
         int round, w, known, backgroundExpired = 0;
         SDL_LockMutex(sM.lock);
         known = sM.st.peerCount;
         SDL_UnlockMutex(sM.lock);
-        SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", sM.code, key);
+        SDL_snprintf(body, sizeof(body), "{\"code\":\"%s\",\"key\":\"%s\"}", roomCode, key);
         for (round = 0; round < 11 && !STOPPED(); round++) {
             if (!Match_BackgroundWait(round == 0 ? MATCH_JOIN_FIRST_POLL_MS : MATCH_JOIN_POLL_MS,
-                                      sM.role == 2 && sM.queue[0] != '\0')) {
+                                      job.role == 2 && job.queue[0] != '\0')) {
                 backgroundExpired = 1;
                 break;
             }
@@ -1658,7 +1700,9 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
         }
     }
     version = DrNet_WireVersion(version); /* (Dragon Net: the netcode and the simulation, net_dragon.h) */
+#ifndef DRAGONRAGE_BTBR
     if (rankedSearch) version = 6001; /* the production BT3 service's adapted version for this ranked session */
+#endif
     int i, n = 0;
 
     if (sM.lock == NULL) {
@@ -1671,7 +1715,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
         SDL_DetachThread(sM.thread); /* (it stops by itself: its search number is no longer the current one) */
         sM.thread = NULL;
     }
-    SDL_AddAtomicInt(&sM.gen, 1);
+    int nextGen = SDL_AddAtomicInt(&sM.gen, 1) + 1;
     SDL_SetAtomicInt(&sM.cancel, 0);
     SDL_SetAtomicInt(&sM.sockBusy, 0);
     SDL_LockMutex(sM.lock);
@@ -1695,6 +1739,7 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     SDL_strlcpy(sM.queue, role == 3 ? sM.code : "", sizeof(sM.queue));
     SDL_strlcpy(sM.name, name != NULL ? name : "Player", sizeof(sM.name));
     SDL_strlcpy(sM.country, "UN", sizeof(sM.country)); /* public matchmaking metadata has no community profile dependency */
+    if (sM.area[0] == '\0') SDL_strlcpy(sM.area, "auto", sizeof(sM.area));
     sM.url[0] = '\0';
     if (Match_CrossPlay()) {
         /* leave sM.url empty so match_thread uses match_url() (PC CrossPlay service) */
@@ -1703,14 +1748,34 @@ void Match_Begin(int role, int sock, int localPort, const char *code, const char
     } else if (match_server_selector_active()) {
         SDL_strlcpy(sM.url, match_server_active_url(), sizeof(sM.url));
     } else if (DrNet_Mode() == 0 && SDL_getenv("BT3_MATCH_URL") == NULL) {
+#ifdef DRAGONRAGE_BTBR
+        SDL_strlcpy(sM.url, match_server_active_url(), sizeof(sM.url));
+#else
         SDL_strlcpy(sM.url, DRNET_FRIENDLY_URL, sizeof(sM.url));
+#endif
     }
     sM.watchCount = 0;
     sM.watchGen++;
+    MatchJob *job = (MatchJob *)SDL_calloc(1, sizeof(MatchJob));
+    if (job != NULL) {
+        job->gen = nextGen;
+        job->role = sM.role;
+        job->sock = sM.sock;
+        job->localPort = sM.localPort;
+        job->version = sM.version;
+        job->watch = sM.watch;
+        SDL_strlcpy(job->code, sM.code, sizeof(job->code));
+        SDL_strlcpy(job->name, sM.name, sizeof(job->name));
+        SDL_strlcpy(job->country, sM.country, sizeof(job->country));
+        SDL_strlcpy(job->queue, sM.queue, sizeof(job->queue));
+        SDL_strlcpy(job->area, sM.area, sizeof(job->area));
+        SDL_strlcpy(job->base, sM.url, sizeof(job->base));
+    }
     SDL_UnlockMutex(sM.lock);
     SDL_SetAtomicInt(&sM.relayAsk, 0);
-    sM.thread = SDL_CreateThread(match_thread, "bt3-match", (void *)(intptr_t)SDL_GetAtomicInt(&sM.gen));
+    sM.thread = job != NULL ? SDL_CreateThread(match_thread, "bt3-match", job) : NULL;
     if (sM.thread == NULL) {
+        SDL_free(job);
         set_state(-1, "The matchmaking could not be started.");
     }
 }
@@ -1722,11 +1787,13 @@ const char *const kMatchQueues[MATCH_QUEUES] = {"S", "T", "D10", "D15", "D20"};
 
 static int SDLCALL queues_thread(void *arg) {
     char body[64], answer[512];
+    const char *base;
     int i;
 
     (void)arg;
     SDL_snprintf(body, sizeof(body), "{\"v\":%d}", sQueueVersion);
-    if (http_post("queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
+    base = (DrNet_Mode() == 0 && SDL_getenv("BT3_MATCH_URL") == NULL) ? match_server_active_url() : NULL;
+    if (http_post_to(base, "queues", body, answer, sizeof(answer)) && SDL_strstr(answer, "\"waiting\"") != NULL) {
         for (i = 0; i < MATCH_QUEUES; i++) {
             char key[16];
             const char *p;

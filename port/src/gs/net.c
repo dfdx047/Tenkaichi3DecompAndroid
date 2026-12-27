@@ -47,7 +47,11 @@ void Port_NetLeave(void);
 
 /* REDUNDANT=36 (44 + 36*18 = 692 bytes < MTU): covers max rollback (8) + max delay (8) on both sides (2R+2D+2=34 <= 36)
    so brief asymmetric packet loss never creates an unrecoverable gap deadlock. */
+#ifdef DRAGONRAGE_BTBR
+enum { PAD = 18, RING = 4096, REDUNDANT = 36, MAGIC = 0x52425442 /* "BTBR" — isolated from BT3 ("BT3N") */ };
+#else
 enum { PAD = 18, RING = 4096, REDUNDANT = 36, MAGIC = 0x4E335442 /* "BT3N" */ };
+#endif
 enum { T_HELLO = 1, T_HELLO_ACK = 2, T_INPUT = 3, T_BYE = 4, T_PING = 5, T_PONG = 6, T_CONFIG = 7, T_CONFIG_ACK = 8,
        T_PUNCH = 9 /* nothing to read: sent so that the sender's router lets the other side's packets in (room codes) */,
        T_CHAT = 10 /* a line of text between the players (net_chat.c): its number, its length, its bytes. Not part of
@@ -251,16 +255,38 @@ int Port_NetPerfClass(void) {
 void Port_NetOptions(int rollback, int delay) {
     int prefDelay = -2, prefRoll = 8;
     int havePrefs = netplay_read(&prefDelay, &prefRoll);
-    (void)rollback; (void)delay;
     if (DrRanked_Active() || DrRanked_InSession() || DrRanked_RematchOffer()) {
-        prefDelay = -2; prefRoll = 8;
-    } else if (!havePrefs) {
-        prefDelay = -2; prefRoll = 8;
+        prefDelay = -2;
+        prefRoll = 8;
+    } else if (rollback == -1 && delay == -1) {
+        /* Guest / joining side: enable auto-delay negotiation (DBT_DELAY_AUTO_CAP) so host's RTT choice applies. */
+        if (!havePrefs) {
+            prefRoll = 8;
+        }
+        prefDelay = -2;
+    } else {
+        if (rollback >= 0) {
+            prefRoll = rollback;
+        } else if (!havePrefs) {
+            prefRoll = 8;
+        }
+        if (delay == -2) {
+            prefDelay = -2; /* explicit Auto-Delay (Quick Match / Lobby Auto rule) */
+        } else if (delay >= 0 && delay <= 8) {
+            prefDelay = delay; /* explicit fixed delay requested by Lobby / host rule */
+        } else if (!havePrefs) {
+            prefDelay = -2;
+        }
     }
-    if (prefRoll < 0 || prefRoll > 8 || (prefRoll != 0 && prefRoll % 2 != 0)) { prefRoll = 8; }
-    if (prefDelay < -2 || prefDelay > 8) { prefDelay = -2; }
+    if (prefRoll < 0 || prefRoll > 8 || (prefRoll != 0 && prefRoll % 2 != 0)) {
+        prefRoll = 8;
+    }
+    if (prefDelay < -2 || prefDelay > 8) {
+        prefDelay = -2;
+    }
     sOptRoll = prefRoll;
     sOptAuto = prefDelay == -2;
+    sAutoDelay = sOptAuto;
     sOptDelay = prefDelay >= 0 ? prefDelay : prefDelay == -1 ? 0 : -1;
 }
 
@@ -3415,6 +3441,15 @@ static void session_saves_empty(void) {
         snprintf(path, sizeof(path), "%s/card1/BASLUS-21678DBZT3/%s", session_saves(), kFiles[i]);
         remove(path);
     }
+#ifdef DRAGONRAGE_BTBR
+    {
+        static const char *const kBrFiles[] = {"BASLBR-22078DBZBR", "SLBR-22078", "icon.sys", "dbzsm.ico"};
+        for (i = 0; i < 4; i++) {
+            snprintf(path, sizeof(path), "%s/card1/BASLBR-22078DBZBR/%s", session_saves(), kBrFiles[i]);
+            remove(path);
+        }
+    }
+#endif
 }
 
 static void relaunch(int role, const char *join, int port) {
@@ -3783,6 +3818,10 @@ static void net_stats_report(void) {
 /* The session is over (the game went back to the main menu, or the other side is gone): back to the game as it
    normally is. */
 void Port_NetLeave(void) {
+    extern void Port_StudioSetCustomSession(int allowCustom);
+    extern void Port_ZwNetSetSession(int active);
+    Port_StudioSetCustomSession(0);
+    Port_ZwNetSetSession(0);
     fprintf(stderr, "bt3: net: the session has ended\n");
     net_stats_report();
     /* A session that ends before the two meet (a lobby's match when the rival's connection is gone) put up "Connecting

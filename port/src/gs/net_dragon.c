@@ -35,33 +35,56 @@ extern volatile int gPortInBackground;
 static int sNetMode = -1;
 
 int DrNet_Mode(void) {
+#ifdef DRAGONRAGE_BTBR
+    return 0; /* BTBR Beta 5 is strictly isolated from BT3 PC CrossPlay */
+#else
     if (sNetMode < 0) {
         const char *e = SDL_getenv("BT3_NET_MODE");
         /* (the PC's service is CrossPlay's alone now: a "Play Against: PC" saved by an older release is not taken) */
         sNetMode = e != NULL ? (SDL_atoi(e) != 0) : 0;
     }
     return sNetMode;
+#endif
 }
 
 /* For the length of a page (CrossPlay: the PC port's service), not kept in the settings. */
 void DrNet_UseMode(int mode) {
+#ifdef DRAGONRAGE_BTBR
+    (void)mode;
+    sNetMode = 0;
+#else
     sNetMode = mode != 0;
+#endif
 }
 
 void DrNet_SetMode(int mode) {
+#ifdef DRAGONRAGE_BTBR
+    (void)mode;
+    sNetMode = 0;
+#else
     sNetMode = mode != 0;
     Port_SettingSave("net_mode", sNetMode);
     Port_SettingsWrite();
+#endif
 }
 
 int DrNet_WireVersion(int netVersion) {
+#ifdef DRAGONRAGE_BTBR
+    (void)netVersion;
+    return BTBR_NET_VERSION;
+#else
     return DrNet_Mode() == 0 ? netVersion * 1000 + DRNET_SIM : netVersion;
+#endif
 }
 
 /* the `v` of Dragon Net's own requests (Ranked, chat, presence), whatever the mode */
 static int wire(void) {
+#ifdef DRAGONRAGE_BTBR
+    return BTBR_NET_VERSION;
+#else
     extern int Port_NetVersion(void); /* net.c */
     return Port_NetVersion() * 1000 + DRNET_SIM;
+#endif
 }
 
 int DrNet_ServiceVersion(void) {
@@ -1783,7 +1806,11 @@ int DrRanked_Resume(void) {
     sView.state = 3;
     sView.role = role;
     sView.mode = mode;
-    sView.flow = 1;
+    sView.flow = 2;
+    sPairedAt = SDL_GetTicks();
+    sCodePollAt = 0;
+    sCodePollCount = 0;
+    sView.code_poll_count = 0;
     sView.code[0] = sView.peer[0] = '\0';
     SDL_strlcpy(sView.match, match, sizeof(sView.match));
     sView.msg = DRMSG_FOUND;

@@ -109,11 +109,22 @@ BTBR_API const char *Btbr_GetBuildTag(void) {
 }
 
 BTBR_API void Btbr_GetTableLimits(BtbrTableLimits *out) {
+    extern int Port_NetActive(void);
+    extern int Port_NetSession(void);
     if (!sBtbrInitialized) {
         Btbr_Init();
     }
     if (out != NULL) {
-        *out = sBtbrLimits;
+        if (Port_NetActive() || Port_NetSession()) {
+            /* Enforce canonical Beta 5 online limits (ignore external BTBR_MAX_* overrides during netplay). */
+            out->maxChars = BTBR_MAX_CHARS;
+            out->maxStages = BTBR_MAX_STAGES;
+            out->maxBgm = BTBR_MAX_BGM;
+            out->maxCostumes = BTBR_MAX_COSTUMES;
+            out->activePatchMask = BTBR_PATCH_TABLES | BTBR_PATCH_COSTUMES | BTBR_PATCH_MENUS_DRAGON;
+        } else {
+            *out = sBtbrLimits;
+        }
     }
 }
 

@@ -920,9 +920,11 @@ void Port_TagPoll(void){
 
     if(!ws_mode&&!channel_flush(&client)){fail("TAG TEAM connection was lost.");return;}
 
-    while(work++<64&&(n=tag_read_packet(client.in,&arrived,&direct))>0){int result;
+    while(work++<256&&(n=tag_read_packet(client.in,&arrived,&direct))>0){int result;
 
-        if(!direct)last_heard=time(NULL);
+        /* Refresh liveness on BOTH control/relay packets AND valid direct TTW_FRAME traffic so
+           heavy 5v5 loading screens or direct P2P fights never trigger a false server timeout. */
+        if(!direct || Ttw_Read(client.in)==TT_PROTOCOL)last_heard=time(NULL);
 
         if(Ttw_Read(client.in)==TT_PROTOCOL&&Ttw_Read(client.in+4)==TT_SYNC_NOTICE){tag_sync_notice(client.in);continue;}
         if(Ttw_Read(client.in)==TT_PROTOCOL&&Ttw_Read(client.in+4)==TT_CAPS_NOTICE){
