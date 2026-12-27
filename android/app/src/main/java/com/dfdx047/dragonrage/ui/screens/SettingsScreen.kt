@@ -556,6 +556,7 @@ fun GraphicsScreen(vm: AppViewModel) {
         }
 
         SectionCard(stringResource(R.string.performance), Icons.Rounded.Speed, accent = MaterialTheme.colorScheme.secondary) {
+            val chosenDriver by vm.gpuDriver.collectAsStateWithLifecycle()
             val choice = get(EngineSettings.RENDERER, Renderer.AUTO).coerceIn(0, 2)
             Text(stringResource(R.string.renderer), style = MaterialTheme.typography.titleSmall)
             ChipRow(
@@ -565,7 +566,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 selected = choice,
                 onSelect = { vm.setRenderer(it) },
             )
-            val picks = if (Renderer.gpuApi(choice, gpu) == 1) "OpenGL ES" else "Vulkan"
+            val picks = if (Renderer.gpuApi(choice, gpu, hasCustomDriver = chosenDriver != null) == 1) "OpenGL ES" else "Vulkan"
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.renderer_now, gpu.ifEmpty { "?" }, picks),

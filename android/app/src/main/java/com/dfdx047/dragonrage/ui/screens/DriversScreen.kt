@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Warning
@@ -31,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,8 +58,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dfdx047.dragonrage.AppViewModel
 import com.dfdx047.dragonrage.R
 import com.dfdx047.dragonrage.data.DriverFamily
+import com.dfdx047.dragonrage.data.DriverOptions
 import com.dfdx047.dragonrage.data.DriverSource
 import com.dfdx047.dragonrage.data.formatBytes
+import com.dfdx047.dragonrage.data.isAdreno
 import com.dfdx047.dragonrage.data.isMaliSx2Gpu
 import com.dfdx047.dragonrage.ui.components.HelpButton
 import com.dfdx047.dragonrage.ui.components.Hint
@@ -66,14 +70,14 @@ import com.dfdx047.dragonrage.ui.components.SectionCard
 import com.dfdx047.dragonrage.ui.theme.Dbz
 
 /**
- * Custom Vulkan drivers (Turnip, Qualcomm, PanVK, RADV) loaded through libadrenotools.
- * Active and downloaded drivers appear right at the top for immediate visibility, with
- * automatic activation on download and live fallback detection from the last game run.
+ * Custom Vulkan drivers (Turnip, Kimchi, Mr. Purple, Steven, ARMSX2, PanVK, MaliSX2, RADV, Qualcomm)
+ * shared in a single library with **independent selection & Mesa TU_DEBUG options per game**.
  */
 @Composable
 fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = null) {
     val list by vm.gpuDrivers.collectAsStateWithLifecycle()
     val chosen by vm.gpuDriver.collectAsStateWithLifecycle()
+    val opts by vm.driverOptions.collectAsStateWithLifecycle()
     val gpu by vm.gpuName.collectAsStateWithLifecycle()
     val lists by vm.driverLists.collectAsStateWithLifecycle()
     val runStatus by vm.driverRunStatus.collectAsStateWithLifecycle()
@@ -114,9 +118,8 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
             }
         }
 
-        // 2. Active & Downloaded Drivers RIGHT AT THE TOP (with fallback warning & active confirmation)
+        // 2. Per-game active driver + shared installed library + Mesa/Turnip TU_DEBUG options
         SectionCard(stringResource(R.string.drivers_installed), Icons.Rounded.DeveloperBoard, accent = Dbz.KiBlue) {
-            // Active driver summary banner
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -124,23 +127,38 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Driver ativo agora",
+                        "Driver ativo para ${vm.gameTitle}",
                         style = MaterialTheme.typography.labelMedium,
                         color = Dbz.KiBlue,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        activeDriver?.let { d -> if (d.version.isNotEmpty()) "${d.name} (${d.version})" else d.name }
+                        activeDriver?.let { d -> if (d.version.isNotEmpty()) "${d.displayTitle} (${d.version})" else d.displayTitle }
                             ?: stringResource(R.string.gpu_driver_system),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    Text(
+                        "A seleção abaixo é salva apenas para este jogo. A biblioteca de drivers é compartilhada entre BT2, BT3, BTBR e BT4.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
-            // Live status from last run: alert loudly if custom driver fell back to stock GPU driver!
+            // Live status from last run: OpenGL ES notice, fallback alert, or confirmed driverName/driverInfo!
             runStatus?.let { st ->
-                if (st.fallback) {
+                if (st.openGlUsed) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+                            Text(st.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
+                } else if (st.fallback) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
@@ -156,11 +174,7 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
                                     color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
-                            Text(
-                                st.detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
+                            Text(st.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                             FilledTonalButton(onClick = { vm.selectDriver(null) }) {
                                 Text("Usar driver padrão do sistema")
                             }
@@ -169,12 +183,29 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
                 } else if (st.ok) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Rounded.CheckCircle, null, tint = Dbz.ShenronGreen, modifier = Modifier.size(18.dp))
-                        Text(
-                            st.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Dbz.ShenronGreen,
-                        )
+                        Text(st.detail, style = MaterialTheme.typography.bodySmall, color = Dbz.ShenronGreen)
                     }
+                }
+            }
+
+            // Per-game Mesa/Turnip TU_DEBUG selector (Adreno only, when custom driver is active for this game)
+            if (activeDriver != null && isAdreno(gpu)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Modo Mesa / Turnip (TU_DEBUG · somente neste jogo)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    ChipRow(
+                        options = listOf(
+                            "Padrão" to DriverOptions.TU_DEFAULT,
+                            "SYSMEM" to DriverOptions.TU_SYSMEM,
+                            "GMEM" to DriverOptions.TU_GMEM,
+                            "SYSMEM+noconform" to DriverOptions.TU_SYSMEM_NOCONFORM,
+                        ),
+                        selected = opts.tuDebugMode,
+                        onSelect = { vm.setDriverOptions(opts.copy(tuDebugMode = it)) },
+                    )
                 }
             }
 
@@ -186,21 +217,27 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
                 Row(Modifier.selectable(chosen == d.id, role = Role.RadioButton) { vm.selectDriver(d.id) }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = chosen == d.id, onClick = null, modifier = Modifier.minimumInteractiveComponentSize())
                     Column(Modifier.weight(1f)) {
-                        Text(d.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (d.version.isNotEmpty()) {
-                            Text(d.version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(d.displayTitle, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val sub = listOf(d.version, d.sourceZipName).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (sub.isNotEmpty()) {
+                            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     IconButton(onClick = { confirmDelete = d }) { Icon(Icons.Rounded.Delete, stringResource(R.string.remove)) }
                 }
             }
             Hint(stringResource(R.string.gpu_driver_text), stringResource(R.string.drivers_installed))
-            FilledTonalButton(onClick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
-                Icon(Icons.Rounded.Upload, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.gpu_driver_import))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
+                    Icon(Icons.Rounded.Upload, null, Modifier.size(18.dp)); Spacer(Modifier.size(6.dp)); Text(stringResource(R.string.gpu_driver_import))
+                }
+                OutlinedButton(onClick = { vm.applyDriverToAllGames() }) {
+                    Text("Aplicar aos 4 jogos", maxLines = 1)
+                }
             }
         }
 
-        // 3. Downloadable Drivers Catalog (auto-installs and activates immediately when downloaded!)
+        // 3. Downloadable Drivers Catalog
         SectionCard(stringResource(R.string.drivers_download), Icons.Rounded.CloudDownload, accent = Dbz.SaiyanGold) {
             ChipRow(
                 options = DriverFamily.entries.map { f -> (if (f == mine) "★ " else "") + "${f.label} · ${f.gpuMaker}" to f.ordinal },
@@ -255,7 +292,7 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
                                         Text(a.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         if (a.size > 0) Text(formatBytes(a.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    TextButton(onClick = { vm.downloadDriver(a) }) {
+                                    TextButton(onClick = { vm.downloadDriver(a, source) }) {
                                         Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.size(4.dp)); Text(stringResource(R.string.drivers_install))
                                     }
                                 }
@@ -271,7 +308,7 @@ fun DriversScreen(vm: com.dfdx047.dragonrage.data.DriverHost, note: String? = nu
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(stringResource(R.string.drivers_remove_q)) },
-            text = { Text(d.name) },
+            text = { Text(d.displayTitle) },
             confirmButton = { TextButton(onClick = { confirmDelete = null; vm.deleteDriver(d) }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )

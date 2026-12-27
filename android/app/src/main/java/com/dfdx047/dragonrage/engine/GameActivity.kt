@@ -292,8 +292,26 @@ open class GameActivity : SDLActivity() {
     /** Where the on-screen controller's layout is kept (Bt2GameActivity keeps BT2's apart). */
     protected open fun touchFolder(): File = paths.root
 
-    /** The custom GPU driver chosen for this game, or null for the system's (Bt2GameActivity has BT2's own choice). */
-    protected open fun gpuDriver(): GpuDriver? = runCatching { GpuDrivers(this, contentResolver).selected() }.getOrNull()
+    /** The custom GPU driver chosen for THIS game alone, or null for the system's (Bt2GameActivity has BT2's own choice). */
+    protected open fun gpuDriver(): GpuDriver? = runCatching { GpuDrivers(this, contentResolver).selected(paths) }.getOrNull()
+
+    /** Dedicated internal-storage writable directory for adrenotools unique libvulkan.so loading (never on noexec /sdcard). */
+    protected fun prepareAdrenoTmpDir(): File {
+        val dir = File(codeCacheDir, "adreno_tmp_${game.id}")
+        runCatching {
+            if (dir.exists()) dir.listFiles()?.forEach { it.deleteRecursively() }
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    /** Dedicated internal-storage Mesa shader cache directory isolated per custom driver id. */
+    protected fun prepareMesaCacheDir(driver: GpuDriver?): File? {
+        if (driver == null) return null
+        val dir = File(cacheDir, "mesa_cache/${driver.id}")
+        runCatching { dir.mkdirs() }
+        return dir
+    }
 
     /** Whether the touch menu (GameMenu, on BT3's settings file) is this game's: BT2 has a menu and settings of its own. */
     protected open fun usesGameMenu(): Boolean = true
@@ -1266,21 +1284,32 @@ open class GameActivity : SDLActivity() {
         }
     }
 
-    /** The game folder, the app's native libraries (the engine, adrenotools' hooks) and the chosen GPU driver, if any. */
+    /** The game folder, native libraries, per-game GPU driver, internal adrenotools tmpDir, Mesa cache dir, and TU_DEBUG. */
     override fun getArguments(): Array<String> {
         val driver = gpuDriver()
-        // Tile-based render areas (loader.c, BT3_VK_AREA): Arm Mali GPUs (reduces tile load/store on partial
-        // passes; kept off on Qualcomm Adreno stock drivers where sub-rectangle renderArea disables fast GMEM binning).
-        val useVkArea = game != com.dfdx047.dragonrage.data.Game.BT2 && runCatching { // (BT4's engine reads BT3_VK_AREA too)
+        val tmpDir = if (driver != null) prepareAdrenoTmpDir().absolutePath else ""
+        val mesaCache = prepareMesaCacheDir(driver)?.absolutePath ?: ""
+        val tuDebug = if (driver != null) {
+            runCatching { GpuDrivers(this, contentResolver).options(paths).tuDebugEnv() }.getOrNull().orEmpty()
+        } else ""
+        // Tile-based render areas (loader.c, BT3_VK_AREA): Arm Mali stock drivers only; disabled under any custom
+        // driver (PanVK / MaliSX2 / Turnip) so unaligned sub-rectangles never corrupt render passes.
+        val useVkArea = driver == null && game != com.dfdx047.dragonrage.data.Game.BT2 && runCatching {
             val gpu = Renderer.gpuName(paths)
             Renderer.isMali(gpu)
         }.getOrDefault(false)
         // the Tag Team mod: always there in BT3 (it has its own row in the game's main menu)
         val tagTeam = game == com.dfdx047.dragonrage.data.Game.BT3
         return arrayOf(
-            paths.root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "",
+            paths.root.path,
+            applicationInfo.nativeLibraryDir,
+            driver?.dir?.path ?: "",
+            driver?.library ?: "",
             if (useVkArea) "1" else "0",
             if (tagTeam) "1" else "0",
+            tmpDir,
+            mesaCache,
+            tuDebug,
         )
     }
 

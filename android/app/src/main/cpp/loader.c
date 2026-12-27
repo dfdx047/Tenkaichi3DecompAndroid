@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/system_properties.h>
 #include <dirent.h>
 #include <sys/uio.h>
@@ -803,20 +804,65 @@ static VkResult VKAPI_CALL create_pipes(VkDevice device, VkPipelineCache cache, 
     return r;
 }
 
+static int sLoggedDriverProps;
+
+static void log_vk_driver_props(void *inst, VkPhysicalDevice gpu) {
+    PFN_vkGetPhysicalDeviceProperties2 p2;
+    PFN_vkGetPhysicalDeviceProperties p1;
+    if (sLoggedDriverProps || sDriverGipa == NULL || inst == NULL) {
+        return;
+    }
+    sLoggedDriverProps = 1;
+    p2 = (PFN_vkGetPhysicalDeviceProperties2)sDriverGipa(inst, "vkGetPhysicalDeviceProperties2");
+    if (p2 == NULL) {
+        p2 = (PFN_vkGetPhysicalDeviceProperties2)sDriverGipa(inst, "vkGetPhysicalDeviceProperties2KHR");
+    }
+    if (p2 != NULL) {
+        VkPhysicalDeviceDriverProperties dp;
+        VkPhysicalDeviceProperties2 props2;
+        memset(&dp, 0, sizeof(dp));
+        dp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+        memset(&props2, 0, sizeof(props2));
+        props2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        props2.pNext = &dp;
+        p2(gpu, &props2);
+        say("vk driver props: name='%s' info='%s' id=%u api=%u.%u.%u device='%s'",
+            dp.driverName, dp.driverInfo, (unsigned)dp.driverID,
+            VK_API_VERSION_MAJOR(props2.properties.apiVersion),
+            VK_API_VERSION_MINOR(props2.properties.apiVersion),
+            VK_API_VERSION_PATCH(props2.properties.apiVersion),
+            props2.properties.deviceName);
+        return;
+    }
+    p1 = (PFN_vkGetPhysicalDeviceProperties)sDriverGipa(inst, "vkGetPhysicalDeviceProperties");
+    if (p1 != NULL) {
+        VkPhysicalDeviceProperties p;
+        memset(&p, 0, sizeof(p));
+        p1(gpu, &p);
+        say("vk driver props: name='%s' info='ver=0x%08x' id=0 api=%u.%u.%u device='%s'",
+            p.deviceName, (unsigned)p.driverVersion,
+            VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion),
+            p.deviceName);
+    }
+}
+
 static VkResult VKAPI_CALL create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *info,
                                          const VkAllocationCallbacks *alloc, VkDevice *out) {
     VkResult r = sRealCreateDevice(gpu, info, alloc, out);
-    if (r == VK_SUCCESS && sCacheDevice == VK_NULL_HANDLE) {
-        PFN_vkGetPhysicalDeviceProperties props =
-            (PFN_vkGetPhysicalDeviceProperties)sDriverGipa(sCacheInstance, "vkGetPhysicalDeviceProperties");
-        if (props != NULL) {
-            props(gpu, &sCacheProps);
-            sCachePropsOk = 1;
+    if (r == VK_SUCCESS) {
+        log_vk_driver_props(sCacheInstance, gpu);
+        if (sCacheOn && sCacheDevice == VK_NULL_HANDLE) {
+            PFN_vkGetPhysicalDeviceProperties props =
+                (PFN_vkGetPhysicalDeviceProperties)sDriverGipa(sCacheInstance, "vkGetPhysicalDeviceProperties");
+            if (props != NULL) {
+                props(gpu, &sCacheProps);
+                sCachePropsOk = 1;
+            }
+            if (sDeviceGdpa == NULL) {
+                sDeviceGdpa = (VkVoidFn(*)(void *, const char *))sDriverGipa(sCacheInstance, "vkGetDeviceProcAddr");
+            }
+            sCacheDevice = *out;
         }
-        if (sDeviceGdpa == NULL) {
-            sDeviceGdpa = (VkVoidFn(*)(void *, const char *))sDriverGipa(sCacheInstance, "vkGetDeviceProcAddr");
-        }
-        sCacheDevice = *out;
     }
     return r;
 }
@@ -905,15 +951,15 @@ __attribute__((visibility("default"))) VkVoidFn vkGetInstanceProcAddr(void *inst
         sRealCreateInstance = (PFN_vkCreateInstance)f;
         return (VkVoidFn)create_instance_bump;
     }
+    if ((sCacheOn || sCustomDriver) && instance != NULL && f != NULL && strcmp(name, "vkCreateDevice") == 0) {
+        sCacheInstance = instance;
+        sRealCreateDevice = (PFN_vkCreateDevice)f;
+        return (VkVoidFn)create_device;
+    }
     if ((sAreaOn || sCacheOn) && f != NULL) {
         if (strcmp(name, "vkGetDeviceProcAddr") == 0) {
             sDeviceGdpa = (VkVoidFn(*)(void *, const char *))f;
             return (VkVoidFn)device_proc;
-        }
-        if (sCacheOn && instance != NULL && strcmp(name, "vkCreateDevice") == 0) {
-            sCacheInstance = instance;
-            sRealCreateDevice = (PFN_vkCreateDevice)f;
-            return (VkVoidFn)create_device;
         }
         return device_hook(name, f);
     }
@@ -921,20 +967,26 @@ __attribute__((visibility("default"))) VkVoidFn vkGetInstanceProcAddr(void *inst
 }
 
 /* The system's driver behind vkGetInstanceProcAddr above, for the render areas and the pipelines' cache (when no
-   custom driver is loaded: with one, custom_driver already pointed SDL here). The cache is BT3's alone for now
-   (BT4decomp's renderer was not measured with it). */
+   custom driver is loaded: with one, custom_driver already pointed SDL here). */
 static void vk_layer(const char *libdir) {
     char self[1100];
     void *h;
     const char *e = getenv("BT3_VK_PIPELINE_CACHE");
+    const char *forceArea = getenv("BT3_VK_AREA_FORCE");
     sAreaOn = getenv("BT3_VK_AREA") != NULL && atoi(getenv("BT3_VK_AREA")) != 0;
-    /* Custom Vulkan drivers (Turnip/Qualcomm) already keep their own on-disk shader/pipeline cache;
-       hooking vkCreateDevice/vkCreateGraphicsPipelines on top of them caused NULL call crashes on Android 17 Adreno 825. */
+    if (sCustomDriver && (forceArea == NULL || atoi(forceArea) == 0)) {
+        if (sAreaOn) {
+            say("render areas: disabled under custom Vulkan driver (PanVK/Turnip safety)");
+        }
+        sAreaOn = 0;
+    }
+    /* Custom Vulkan drivers (Turnip/PanVK/RADV/Qualcomm) use MESA_SHADER_CACHE_DIR / native disk cache;
+       hooking vkCreateGraphicsPipelines on top of them caused NULL call crashes on Android 17 Adreno 825. */
     sCacheOn = sDriverGipa != NULL ? 0 : (e != NULL ? atoi(e) != 0 : 1);
     if (sCacheOn) {
         snprintf(sCachePath, sizeof(sCachePath), "vk_pipelines.%s.bin", engine_library()); /* (in the game folder) */
     } else {
-        say("pipeline cache: off");
+        say("pipeline cache: off%s", sCustomDriver ? " (custom driver uses Mesa/native disk cache)" : "");
     }
     if ((!sAreaOn && !sCacheOn) || sDriverGipa != NULL) {
         return;
@@ -950,14 +1002,38 @@ static void vk_layer(const char *libdir) {
     set_sdl_env("SDL_VULKAN_LIBRARY", self, 1);
 }
 
-static void custom_driver(const char *libdir, const char *driverDir, const char *driverLib) {
-    char hooks[1024], drv[1024], self[1100];
+static void custom_driver(const char *libdir, const char *driverDir, const char *driverLib, const char *tmpLibDir) {
+    char hooks[1024], drv[1024], self[1100], tmpBuf[1024], redirBuf[1024];
+    const char *tmpArg = NULL;
+    const char *redirArg = NULL;
+    int flags = ADRENOTOOLS_DRIVER_CUSTOM;
+    struct stat st;
     void *h;
+
     snprintf(hooks, sizeof(hooks), "%s/", libdir);
     snprintf(drv, sizeof(drv), "%s/", driverDir);
-    h = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL, hooks, drv, driverLib, NULL, NULL);
+    if (tmpLibDir != NULL && tmpLibDir[0] != '\0') {
+        snprintf(tmpBuf, sizeof(tmpBuf), "%s/", tmpLibDir);
+        tmpArg = tmpBuf;
+    }
+    snprintf(redirBuf, sizeof(redirBuf), "%s/file_redirect/", driverDir);
+    if (stat(redirBuf, &st) == 0 && S_ISDIR(st.st_mode)) {
+        flags |= ADRENOTOOLS_DRIVER_FILE_REDIRECT;
+        redirArg = redirBuf;
+        say("custom GPU driver: file_redirect enabled (%s)", redirBuf);
+    }
+
+    h = adrenotools_open_libvulkan(RTLD_NOW, flags, tmpArg, hooks, drv, driverLib, redirArg, NULL);
+    if (h == NULL && tmpArg != NULL) {
+        const char *err = dlerror();
+        say("custom GPU driver: adrenotools_open_libvulkan failed with tmpLibDir='%s' (%s); retrying with tmpLibDir=NULL",
+            tmpArg, err != NULL ? err : "no dlerror");
+        h = adrenotools_open_libvulkan(RTLD_NOW, flags, NULL, hooks, drv, driverLib, redirArg, NULL);
+    }
     if (h == NULL) {
-        say("custom GPU driver %s%s could not be loaded: the system's driver is used", drv, driverLib);
+        const char *err = dlerror();
+        say("custom GPU driver %s%s could not be loaded (%s): the system's driver is used",
+            drv, driverLib, err != NULL ? err : "adrenotools returned NULL");
         return;
     }
     sDriverGipa = (VkVoidFn(*)(void *, const char *))dlsym(h, "vkGetInstanceProcAddr");
@@ -969,7 +1045,7 @@ static void custom_driver(const char *libdir, const char *driverDir, const char 
     snprintf(self, sizeof(self), "%s/libmain.so", libdir);
     set_sdl_env("SDL_VULKAN_LIBRARY", self, 1);
     setenv("BT3_CUSTOM_DRIVER", "1", 1);
-    say("custom GPU driver: %s%s", drv, driverLib);
+    say("custom GPU driver: %s%s (tmpDir=%s)", drv, driverLib, tmpArg != NULL ? tmpArg : "memfd/null");
 }
 
 
@@ -1148,8 +1224,18 @@ int SDL_main(int argc, char *argv[]) {
             fclose(fp);
         }
     }
+    if (argc > 8 && argv[8][0] != '\0') {
+        setenv("MESA_SHADER_CACHE_DIR", argv[8], 0);
+        setenv("MESA_SHADER_CACHE_MAX_SIZE", "256M", 0);
+        say("mesa shader cache: %s (max 256M)", getenv("MESA_SHADER_CACHE_DIR"));
+    }
+    if (argc > 9 && argv[9][0] != '\0') {
+        setenv("TU_DEBUG", argv[9], 0);
+        say("turnip debug: TU_DEBUG=%s", getenv("TU_DEBUG"));
+    }
     if (argc > 4 && argv[3][0] != '\0' && argv[4][0] != '\0') {
-        custom_driver(libdir, argv[3], argv[4]); /* (chosen in the app: GameActivity passes its folder and file) */
+        const char *tmpLibDir = (argc > 7 && argv[7][0] != '\0') ? argv[7] : NULL;
+        custom_driver(libdir, argv[3], argv[4], tmpLibDir); /* (chosen in the app: GameActivity passes its folder, file & private tmpDir) */
     }
     if (argc > 5 && strcmp(argv[5], "1") == 0) {
         setenv("BT3_VK_AREA", "1", 0); /* Lite mode on a Mali (GameActivity): the render areas below and in gs_gpu.c */

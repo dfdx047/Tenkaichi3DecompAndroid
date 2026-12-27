@@ -22,7 +22,10 @@
 #include "host/sdl/android_performance.h"
 #include "host/sdl/touch_pad.h"
 #include <SDL3/SDL.h>
+#define VK_NO_PROTOTYPES 1
+#include <vulkan/vulkan.h>
 #include <adrenotools/driver.h>
+#include <sys/stat.h>
 #include <dlfcn.h>
 #include <android/log.h>
 #include <jni.h>
@@ -231,15 +234,105 @@ void quitToApp() {
     for(;;)std::this_thread::sleep_for(std::chrono::seconds(1)); // The activity ends the process.
 }
 
+// Custom Vulkan driver wrapper for BT2: promotes Vulkan 1.0 -> 1.1 for Android 15+ WSI compatibility with
+// Turnip/PanVK/RADV and logs exact VkPhysicalDeviceDriverProperties (driverName / driverInfo) for DriverLogCheck.
+PFN_vkGetInstanceProcAddr bt2_real_gipa=nullptr;
+PFN_vkCreateInstance bt2_real_create_instance=nullptr;
+PFN_vkCreateDevice bt2_real_create_device=nullptr;
+VkInstance bt2_vk_instance=VK_NULL_HANDLE;
+bool bt2_logged_driver_props=false;
+
+VkResult VKAPI_CALL bt2CreateInstanceBump(const VkInstanceCreateInfo* info,const VkAllocationCallbacks* alloc,VkInstance* out) {
+    if(info && bt2_real_create_instance && bt2_real_gipa) {
+        auto enumVer=reinterpret_cast<PFN_vkEnumerateInstanceVersion>(bt2_real_gipa(VK_NULL_HANDLE,"vkEnumerateInstanceVersion"));
+        std::uint32_t loaderVer=VK_API_VERSION_1_0;
+        if(enumVer)enumVer(&loaderVer);
+        if(loaderVer>=VK_API_VERSION_1_1) {
+            const std::uint32_t reqVer=info->pApplicationInfo?info->pApplicationInfo->apiVersion:0u;
+            if(reqVer<VK_API_VERSION_1_1) {
+                VkInstanceCreateInfo ci=*info;
+                VkApplicationInfo ai{};
+                if(info->pApplicationInfo)ai=*info->pApplicationInfo;
+                else ai.sType=VK_STRUCTURE_TYPE_APPLICATION_INFO;
+                ai.apiVersion=VK_API_VERSION_1_1;
+                ci.pApplicationInfo=&ai;
+                std::fprintf(stderr,"custom GPU driver: bumped Vulkan instance apiVersion 1.0 -> 1.1 for Android WSI compatibility\n");
+                return bt2_real_create_instance(&ci,alloc,out);
+            }
+        }
+    }
+    return bt2_real_create_instance(info,alloc,out);
+}
+
+VkResult VKAPI_CALL bt2CreateDeviceHook(VkPhysicalDevice gpu,const VkDeviceCreateInfo* info,const VkAllocationCallbacks* alloc,VkDevice* out) {
+    const VkResult r=bt2_real_create_device(gpu,info,alloc,out);
+    if(r==VK_SUCCESS && !bt2_logged_driver_props && bt2_real_gipa && bt2_vk_instance!=VK_NULL_HANDLE) {
+        bt2_logged_driver_props=true;
+        auto p2=reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(bt2_real_gipa(bt2_vk_instance,"vkGetPhysicalDeviceProperties2"));
+        if(!p2)p2=reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(bt2_real_gipa(bt2_vk_instance,"vkGetPhysicalDeviceProperties2KHR"));
+        if(p2) {
+            VkPhysicalDeviceDriverProperties dp{};
+            dp.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+            VkPhysicalDeviceProperties2 props2{};
+            props2.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+            props2.pNext=&dp;
+            p2(gpu,&props2);
+            std::fprintf(stderr,"vk driver props: name='%s' info='%s' id=%u api=%u.%u.%u device='%s'\n",
+                dp.driverName,dp.driverInfo,unsigned(dp.driverID),
+                VK_API_VERSION_MAJOR(props2.properties.apiVersion),
+                VK_API_VERSION_MINOR(props2.properties.apiVersion),
+                VK_API_VERSION_PATCH(props2.properties.apiVersion),
+                props2.properties.deviceName);
+        }
+    }
+    return r;
+}
+
+PFN_vkVoidFunction VKAPI_CALL bt2WrappedGipa(VkInstance instance,const char* name) {
+    if(!bt2_real_gipa || !name)return nullptr;
+    PFN_vkVoidFunction f=bt2_real_gipa(instance,name);
+    if(!f)return nullptr;
+    if(instance==VK_NULL_HANDLE && std::strcmp(name,"vkCreateInstance")==0) {
+        bt2_real_create_instance=reinterpret_cast<PFN_vkCreateInstance>(f);
+        return reinterpret_cast<PFN_vkVoidFunction>(bt2CreateInstanceBump);
+    }
+    if(instance!=VK_NULL_HANDLE && std::strcmp(name,"vkCreateDevice")==0) {
+        bt2_vk_instance=instance;
+        bt2_real_create_device=reinterpret_cast<PFN_vkCreateDevice>(f);
+        return reinterpret_cast<PFN_vkVoidFunction>(bt2CreateDeviceHook);
+    }
+    return f;
+}
+
 // A custom Vulkan driver chosen in the app (GpuDrivers.kt; BT3's loader.c does the same): loaded through
-// libadrenotools with its hooks from the app's native library folder; the renderer then uses its loader.
-// When it cannot be loaded, the system's driver is used.
-void customDriver(const std::string& libdir,const std::string& dir,const std::string& file) {
-    void* handle=adrenotools_open_libvulkan(RTLD_NOW,ADRENOTOOLS_DRIVER_CUSTOM,nullptr,(libdir+"/").c_str(),(dir+"/").c_str(),file.c_str(),nullptr,nullptr);
+// libadrenotools with its hooks from the app's native library folder and private tmpLibDir; falls back cleanly.
+void customDriver(const std::string& libdir,const std::string& dir,const std::string& file,const std::string& tmpDir) {
+    int flags=ADRENOTOOLS_DRIVER_CUSTOM;
+    std::string redirDir=dir+"/file_redirect/";
+    struct stat st{};
+    const char* redirArg=nullptr;
+    if(stat(redirDir.c_str(),&st)==0 && S_ISDIR(st.st_mode)) {
+        flags|=ADRENOTOOLS_DRIVER_FILE_REDIRECT;
+        redirArg=redirDir.c_str();
+        std::fprintf(stderr,"custom GPU driver: file_redirect enabled (%s)\n",redirArg);
+    }
+    std::string tmpSlash=tmpDir.empty()?"":(tmpDir+"/");
+    const char* tmpArg=tmpSlash.empty()?nullptr:tmpSlash.c_str();
+    void* handle=adrenotools_open_libvulkan(RTLD_NOW,flags,tmpArg,(libdir+"/").c_str(),(dir+"/").c_str(),file.c_str(),redirArg,nullptr);
+    if(!handle && tmpArg) {
+        const char* err=dlerror();
+        std::fprintf(stderr,"custom GPU driver: adrenotools_open_libvulkan failed with tmpLibDir='%s' (%s); retrying with NULL\n",tmpArg,err?err:"no dlerror");
+        handle=adrenotools_open_libvulkan(RTLD_NOW,flags,nullptr,(libdir+"/").c_str(),(dir+"/").c_str(),file.c_str(),redirArg,nullptr);
+    }
     void* loader=handle?dlsym(handle,"vkGetInstanceProcAddr"):nullptr;
-    if(!loader) {std::fprintf(stderr,"Custom GPU driver %s/%s could not be loaded: the system's driver is used\n",dir.c_str(),file.c_str());return;}
-    GpuGsBackend::setVulkanLoader(loader);
-    std::fprintf(stderr,"Custom GPU driver: %s/%s\n",dir.c_str(),file.c_str());
+    if(!loader) {
+        const char* err=dlerror();
+        std::fprintf(stderr,"custom GPU driver %s/%s could not be loaded (%s): the system's driver is used\n",dir.c_str(),file.c_str(),err?err:"no vkGetInstanceProcAddr");
+        return;
+    }
+    bt2_real_gipa=reinterpret_cast<PFN_vkGetInstanceProcAddr>(loader);
+    GpuGsBackend::setVulkanLoader(reinterpret_cast<void*>(bt2WrappedGipa));
+    std::fprintf(stderr,"custom GPU driver: %s/%s (tmpDir=%s)\n",dir.c_str(),file.c_str(),tmpArg?tmpArg:"memfd/null");
 }
 
 void setEnv(const char* name,const std::string& value) {if(value.empty())unsetenv(name);else setenv(name,value.c_str(),1);}
@@ -261,7 +354,19 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc,char* ar
     fs::create_directories(user,error);
     redirectOutput(user/"last-run.log");
     if(chdir(root.c_str()))std::fprintf(stderr,"Cannot enter %s\n",root.c_str());
-    if(argc>4 && *argv[3] && *argv[4])customDriver(libdir,argv[3],argv[4]);
+    if(argc>7 && *argv[7]) {
+        setenv("MESA_SHADER_CACHE_DIR",argv[7],0);
+        setenv("MESA_SHADER_CACHE_MAX_SIZE","256M",0);
+        std::fprintf(stderr,"mesa shader cache: %s (max 256M)\n",std::getenv("MESA_SHADER_CACHE_DIR"));
+    }
+    if(argc>8 && *argv[8]) {
+        setenv("TU_DEBUG",argv[8],0);
+        std::fprintf(stderr,"turnip debug: TU_DEBUG=%s\n",std::getenv("TU_DEBUG"));
+    }
+    if(argc>4 && *argv[3] && *argv[4]) {
+        const std::string tmpDir=(argc>6 && *argv[6])?std::string(argv[6]):std::string();
+        customDriver(libdir,argv[3],argv[4],tmpDir);
+    }
     try {
         const GameFolders folders(root);
         folders.create();

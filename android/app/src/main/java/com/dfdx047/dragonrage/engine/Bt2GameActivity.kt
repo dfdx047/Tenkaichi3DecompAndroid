@@ -250,9 +250,20 @@ class Bt2GameActivity : GameActivity() {
 
     override fun getArguments(): Array<String> {
         val driver = gpuDriver()
+        val tmpDir = if (driver != null) prepareAdrenoTmpDir().absolutePath else ""
+        val mesaCache = prepareMesaCacheDir(driver)?.absolutePath ?: ""
+        val tuDebug = if (driver != null) {
+            runCatching { Bt2Drivers.options(paths).tuDebugEnv() }.getOrNull().orEmpty()
+        } else ""
         return arrayOf(
-            paths.bt2Root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "",
+            paths.bt2Root.path,
+            applicationInfo.nativeLibraryDir,
+            driver?.dir?.path ?: "",
+            driver?.library ?: "",
             image?.let { "/proc/self/fd/${it.fd}" } ?: "",
+            tmpDir,
+            mesaCache,
+            tuDebug,
         )
     }
 }

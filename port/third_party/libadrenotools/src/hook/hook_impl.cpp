@@ -43,8 +43,15 @@ __attribute__((visibility("default"))) void *hook_android_dlopen_ext(const char 
 
     LOGI("hook_android_dlopen_ext: filename: %s", filename);
 
-    // Ignore non-vulkan libraries
-    if (!strstr(filename, "vulkan."))
+    // Match Vulkan HAL ICD libraries across Qualcomm Adreno (vulkan.<soc>.so), Arm Mali / Unisoc / MediaTek / Exynos
+    // (vulkan.mali.so, vulkan.<soc>.so, libGLES_mali.so when loaded by libvulkan.so), and Samsung Xclipse (vulkan_radeon / xclipse).
+    const bool isVulkanIcd =
+        strstr(filename, "vulkan.") != nullptr ||
+        strstr(filename, "libvulkan_") != nullptr ||
+        strstr(filename, "libGLES_mali") != nullptr ||
+        strstr(filename, "vulkan_radeon") != nullptr ||
+        strstr(filename, "xclipse") != nullptr;
+    if (!isVulkanIcd)
         return android_dlopen_ext(filename, flags, extinfo);
 
     if (extinfo->library_namespace == nullptr || !(extinfo->flags & ANDROID_DLEXT_USE_NAMESPACE)) {

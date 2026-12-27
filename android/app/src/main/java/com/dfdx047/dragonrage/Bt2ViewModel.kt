@@ -108,15 +108,21 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
     val touch: StateFlow<TouchConfig> = _touch.asStateFlow()
 
     /** The app's installed GPU drivers, and the one BT2 uses (null: the system's). */
+    override val gameTitle: String = "Budokai Tenkaichi 2"
     private val _drivers = MutableStateFlow<List<GpuDriver>>(emptyList())
     override val gpuDrivers: StateFlow<List<GpuDriver>> = _drivers.asStateFlow()
     private val _driver = MutableStateFlow(Bt2Drivers.selectedId(paths))
     override val gpuDriver: StateFlow<String?> = _driver.asStateFlow()
+    private val _driverOptions = MutableStateFlow(Bt2Drivers.options(paths))
+    override val driverOptions: StateFlow<com.dfdx047.dragonrage.data.DriverOptions> = _driverOptions.asStateFlow()
     private val _gpuName = MutableStateFlow("")
     override val gpuName: StateFlow<String> = _gpuName.asStateFlow()
     private val _driverLists = MutableStateFlow<Map<com.dfdx047.dragonrage.data.DriverSource, AppViewModel.DriverList>>(emptyMap())
     override val driverLists: StateFlow<Map<com.dfdx047.dragonrage.data.DriverSource, AppViewModel.DriverList>> = _driverLists.asStateFlow()
-    override val driverRunStatus: StateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?> = MutableStateFlow(null)
+    private val _driverRunStatus = MutableStateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?>(
+        com.dfdx047.dragonrage.data.DriverLogCheck.inspect(runLog, Bt2Drivers.selected(app, paths))
+    )
+    override val driverRunStatus: StateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?> = _driverRunStatus.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -139,19 +145,22 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
         }
     }
 
-    /** A driver from its author's releases, added to the app's drivers and chosen for BT2 only (BT3's choice stays). */
-    override fun downloadDriver(asset: com.dfdx047.dragonrage.data.DriverAsset) = viewModelScope.launch(Dispatchers.IO) {
-        note("I", "driver download: ${asset.url}")
+    /** A driver from its author's releases, added to the app's drivers and chosen for BT2 only (BT3/BTBR/BT4 stay untouched). */
+    override fun downloadDriver(asset: com.dfdx047.dragonrage.data.DriverAsset, source: com.dfdx047.dragonrage.data.DriverSource?) = viewModelScope.launch(Dispatchers.IO) {
+        note("I", "driver download (${source?.label ?: "custom"}): ${asset.url}")
         say(str(R.string.busy_driver_download))
-        val file = File(getApplication<Application>().cacheDir, "driver-${System.currentTimeMillis()}.zip")
+        val safeAssetName = asset.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "driver-${System.currentTimeMillis()}.zip" }
+        val file = File(getApplication<Application>().cacheDir, safeAssetName)
         try {
             com.dfdx047.dragonrage.data.Net.download(asset.url, file) { _, _ -> }
             if (!com.dfdx047.dragonrage.data.Net.looksLikeZip(file)) { say(str(R.string.err_download_not_zip)); return@launch }
-            val d = drivers.importFile(file) ?: run { say(str(R.string.driver_bad_zip)); return@launch }
+            val d = drivers.importFile(file, sourceAuthor = source?.label, sourceFamily = source?.family?.name)
+                ?: run { say(str(R.string.driver_bad_zip)); return@launch }
             _drivers.value = drivers.list()
             Bt2Drivers.select(paths, d.id)
             _driver.value = d.id
-            say(str(R.string.driver_imported, d.name))
+            _driverRunStatus.value = null
+            say(str(R.string.driver_imported, d.displayTitle))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -163,10 +172,12 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
     }
 
     override fun deleteDriver(d: GpuDriver) = viewModelScope.launch(Dispatchers.IO) {
-        note("I", "driver removed: ${d.name}")
+        note("I", "driver removed: ${d.displayTitle}")
         drivers.delete(d)
         _drivers.value = drivers.list()
-        if (_driver.value == d.id) { Bt2Drivers.select(paths, null); _driver.value = null }
+        val selId = Bt2Drivers.selectedId(paths)
+        _driver.value = selId
+        _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(runLog, Bt2Drivers.selected(getApplication(), paths))
     }
 
     /** The unlock-everything save is in this APK (assets/bt2/unlock: a 100% save as a card folder). */
@@ -204,6 +215,8 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
         _touch.value = touchStore.load() // (the game's quick menu may have changed it)
         _drivers.value = drivers.list()
         _driver.value = Bt2Drivers.selectedId(paths)
+        _driverOptions.value = Bt2Drivers.options(paths)
+        _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(runLog, Bt2Drivers.selected(getApplication(), paths))
         _unlocked.value = Bt2Unlock.isOn(paths)
         keepFinishedRun()
         _lastRun.value = runCatching { runLog.readLines().takeLast(40) }.getOrDefault(emptyList())
@@ -308,17 +321,53 @@ class Bt2ViewModel(app: Application) : AndroidViewModel(app), com.dfdx047.dragon
         note("I", "GPU driver chosen: ${id ?: "the system's"}")
         Bt2Drivers.select(paths, id)
         _driver.value = id
+        _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(runLog, Bt2Drivers.selected(getApplication(), paths))
     }
 
-    /** A driver .zip added to the app's drivers and chosen for BT2 only (BT3's choice stays). */
+    override fun setDriverOptions(opts: com.dfdx047.dragonrage.data.DriverOptions) = viewModelScope.launch(Dispatchers.IO) {
+        Bt2Drivers.saveOptions(paths, opts)
+        _driverOptions.value = opts
+        note("I", "GPU driver options: tu_debug=${opts.tuDebugMode}")
+    }
+
+    override fun applyDriverToAllGames() = viewModelScope.launch(Dispatchers.IO) {
+        val currentId = Bt2Drivers.selectedId(paths)
+        val currentOpts = Bt2Drivers.options(paths)
+        drivers.selectAllGames(currentId)
+        for (g in com.dfdx047.dragonrage.data.Game.entries) {
+            val gp = GamePaths(getApplication(), g)
+            drivers.saveOptions(gp, currentOpts)
+            if (g != com.dfdx047.dragonrage.data.Game.BT2) {
+                runCatching {
+                    val es = com.dfdx047.dragonrage.data.EngineSettings(gp.settings)
+                    if (currentId != null && es.get(com.dfdx047.dragonrage.data.EngineSettings.RENDERER, Renderer.AUTO) == Renderer.OPENGL) {
+                        es.set(com.dfdx047.dragonrage.data.EngineSettings.RENDERER, Renderer.AUTO)
+                    }
+                    Renderer.apply(es, gp, hasCustomDriver = currentId != null)
+                }
+            }
+        }
+        val label = Bt2Drivers.selected(getApplication(), paths)?.displayTitle ?: str(R.string.gpu_driver_system)
+        note("I", "GPU driver applied to all 4 games: $label (${currentId ?: "NONE"})")
+        say("Driver \"$label\" aplicado a todos os 4 jogos (BT2, BT3, BTBR e BT4).")
+    }
+
+    /** A driver .zip added to the app's drivers and chosen for BT2 only (BT3/BTBR/BT4 stay untouched). */
     override fun importDriver(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
-        val d = runCatching { drivers.import(uri) }.getOrNull()
+        val r = runCatching { drivers.import(uri) }
+        val d = r.getOrNull()
         _drivers.value = drivers.list()
-        if (d == null) { note("E", "driver import failed"); say(str(R.string.driver_bad_zip)); return@launch }
-        note("I", "driver imported: ${d.name} (${d.id})")
+        if (d == null) {
+            val msg = r.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: str(R.string.driver_bad_zip)
+            note("E", "driver import failed: $msg")
+            say(msg)
+            return@launch
+        }
+        note("I", "driver imported: ${d.displayTitle} (${d.id})")
         Bt2Drivers.select(paths, d.id)
         _driver.value = d.id
-        say(str(R.string.driver_imported, d.name))
+        _driverRunStatus.value = null
+        say(str(R.string.driver_imported, d.displayTitle))
     }
 
     // ---- unlock everything

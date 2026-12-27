@@ -7,19 +7,25 @@ data class DriverAsset(val name: String, val url: String, val size: Long)
 
 data class DriverRelease(val title: String, val tag: String, val date: String, val assets: List<DriverAsset>)
 
+private val DESKTOP_OR_SRC_RE = Regex(
+    """(?:^|[-_.\s])(linux|wayland|glibc|x86_64|amd64|windows|win32|win64|macos|darwin|src|source|debuginfo)(?:$|[-_.\s])""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun isCleanAndroidDriverAsset(name: String): Boolean = !DESKTOP_OR_SRC_RE.containsMatchIn(name)
+
 /**
  * Where drivers come from: the GitHub repositories of the people who build them. [gpus] says which GPUs a source builds
  * for (GL_RENDERER, e.g. "Adreno (TM) 740", "Mali-G57 MC2"); the drivers page lists the sources for the device's GPU.
- * The two ARMSX2 sources (the PlayStation 2 emulator's own drivers, github.com/ARMSX2/ARMSX2): MaliSX2, a Vulkan
- * driver for Mali on Arm's kbase kernel driver (MIT; Mali-G52, G57, G68, G77, G78, G615, G715), and their Turnip
- * (Mesa with their patches, Adreno 6xx and 7xx). Both are AdrenoTools packs (meta.json and the .so in a zip), loaded
- * like every other one.
  */
 enum class DriverSource(
-    val label: String, val repo: String, val family: DriverFamily, val gpus: (String) -> Boolean = { true },
+    val label: String,
+    val repo: String,
+    val family: DriverFamily,
+    val gpus: (String) -> Boolean = { true },
     val experimental: Boolean = false,
-    /** Which of a release's .zip files are Android (adrenotools) packages: some also publish Linux/Wayland builds. */
-    val androidZip: (String) -> Boolean = { true },
+    /** Which of a release's .zip/.adpkg files are Android (adrenotools) packages: excludes Linux/Wayland/x86_64/source archives. */
+    val androidZip: (String) -> Boolean = ::isCleanAndroidDriverAsset,
 ) {
     MALISX2("ARMSX2 · MaliSX2", "bmdhacks/malisx2", DriverFamily.PANVK, ::isMaliSx2Gpu, experimental = true),
     ARMSX2_TURNIP("ARMSX2 · Turnip", "bmdhacks/armsx2-turnip", DriverFamily.TURNIP, { isAdreno(it) }),
@@ -27,16 +33,13 @@ enum class DriverSource(
     STEVEN("StevenMXZ", "StevenMXZ/Adreno-Tools-Drivers", DriverFamily.TURNIP, { isAdreno(it) }),
     KIMCHI("K11MCH1", "K11MCH1/AdrenoToolsDrivers", DriverFamily.TURNIP, { isAdreno(it) }),
     CRUETER("crueter (8 Elite)", "eden-emulator/GameHub-8Elite-Drivers", DriverFamily.TURNIP, { isAdreno(it) }),
-    BANNER("Banner's Turnip", "The412Banner/Banners-Turnip", DriverFamily.TURNIP, { isAdreno(it) },
-        androidZip = { !it.contains("-Linux", true) && !it.contains("-Wayland", true) }),
+    BANNER("Banner's Turnip", "The412Banner/Banners-Turnip", DriverFamily.TURNIP, { isAdreno(it) }),
     // PanVK (Mesa for Arm Mali on the stock kbase kernel driver: Bifrost and Valhall, Mali-G52 and newer)
     JIM_PANVK("JimVulkan · PanVK", "JimVulkan/mali-panvk", DriverFamily.PANVK, ::isPanvkGpu, experimental = true),
-    ZENITH_PANVK("PanVK kbase", "zenithblue-oss/panvk-kbase-android", DriverFamily.PANVK, ::isPanvkGpu, experimental = true,
-        androidZip = { it.contains("adrenotools", true) }),
+    ZENITH_PANVK("PanVK kbase", "zenithblue-oss/panvk-kbase-android", DriverFamily.PANVK, ::isPanvkGpu, experimental = true),
     FRISTONE_PANVK("FristOneRR · PanVK", "FristOneRR/FristOneRR-Panvk-Driver", DriverFamily.PANVK, ::isPanvkGpu, experimental = true),
     // RADV (Mesa for Samsung Xclipse, AMD RDNA)
-    JIM_RADV("JimVulkan · RADV Xclipse", "JimVulkan/radv-xclipse", DriverFamily.RADV, { it.contains("Xclipse", true) }, experimental = true,
-        androidZip = { !it.contains("glibc", true) && !it.contains("wayland", true) }),
+    JIM_RADV("JimVulkan · RADV Xclipse", "JimVulkan/radv-xclipse", DriverFamily.RADV, { it.contains("Xclipse", true) }, experimental = true),
     ;
 
     val page: String get() = "https://github.com/$repo/releases"
@@ -51,8 +54,7 @@ enum class DriverSource(
 
 /**
  * The open Mesa Vulkan drivers, one per GPU maker (the Drivers page's tabs): Turnip for Qualcomm Adreno, PanVK for
- * Arm Mali (MaliSX2 is ARMSX2's build of it), RADV for Samsung Xclipse (AMD RDNA). A driver of one family runs only on
- * that maker's GPUs.
+ * Arm Mali (MaliSX2 is ARMSX2's build of it), RADV for Samsung Xclipse (AMD RDNA).
  */
 enum class DriverFamily(val label: String, val gpuMaker: String) {
     TURNIP("Turnip", "Adreno"),
@@ -76,22 +78,25 @@ fun isAdreno(gpu: String) = gpu.contains("Adreno", ignoreCase = true)
 /** Mali GPUs PanVK runs on (Bifrost and Valhall and newer: the G series, Immortalis), not the older T series. */
 fun isPanvkGpu(gpu: String) = (gpu.contains("Mali-G", true) || gpu.contains("Mali G", true) || gpu.contains("Immortalis", true))
 
-/** What the Drivers page needs of a game's view model (BT3 and BT4's AppViewModel, BT2's Bt2ViewModel). */
+/** What the Drivers page needs of a game's view model (BT3/BTBR/BT4's AppViewModel, BT2's Bt2ViewModel). */
 interface DriverHost {
+    val gameTitle: String
     val gpuDrivers: kotlinx.coroutines.flow.StateFlow<List<GpuDriver>>
     val gpuDriver: kotlinx.coroutines.flow.StateFlow<String?>
     val gpuName: kotlinx.coroutines.flow.StateFlow<String>
+    val driverOptions: kotlinx.coroutines.flow.StateFlow<DriverOptions>
     val driverLists: kotlinx.coroutines.flow.StateFlow<Map<DriverSource, com.dfdx047.dragonrage.AppViewModel.DriverList>>
     val driverRunStatus: kotlinx.coroutines.flow.StateFlow<DriverRunStatus?>
     fun importDriver(uri: android.net.Uri): Any
     fun selectDriver(id: String?): Any
+    fun setDriverOptions(opts: DriverOptions): Any
+    fun applyDriverToAllGames(): Any
     fun deleteDriver(d: GpuDriver): Any
     fun loadDrivers(source: DriverSource, again: Boolean = false)
-    fun downloadDriver(asset: DriverAsset): Any
+    fun downloadDriver(asset: DriverAsset, source: DriverSource? = null): Any
 }
 
-/** Mali-G52 (Bifrost, MaliSX2 0.2.0 on), G57, G68, G77, G78 (Valhall v9), G310, G510, G610, G615, G710, G715, G720, G725.
- *  No word boundary after the number so "G78AE" matches; a longer model number ("G5710") does not. */
+/** Mali-G52 (Bifrost, MaliSX2 0.2.0 on), G57, G68, G77, G78 (Valhall v9), G310, G510, G610, G615, G710, G715, G720, G725. */
 private val MALISX2_GPUS = Regex("""\bG(?:52|57|68|77|78|310|510|610|615|710|715|720|725)(?!\d)""", RegexOption.IGNORE_CASE)
 fun isMaliSx2Gpu(gpu: String) =
     (gpu.contains("Mali", ignoreCase = true) || gpu.contains("Immortalis", ignoreCase = true)) && MALISX2_GPUS.containsMatchIn(gpu)

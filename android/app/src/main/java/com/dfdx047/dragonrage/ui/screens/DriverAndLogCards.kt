@@ -53,7 +53,7 @@ fun GpuDriverCard(vm: AppViewModel) {
             Row(Modifier.selectable(chosen == d.id, role = Role.RadioButton) { vm.selectDriver(d.id) }, verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = chosen == d.id, onClick = null, modifier = Modifier.minimumInteractiveComponentSize())
                 Text(
-                    if (d.version.isNotEmpty()) "${d.name} · ${d.version}" else d.name,
+                    if (d.version.isNotEmpty()) "${d.displayTitle} · ${d.version}" else d.displayTitle,
                     style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { vm.deleteDriver(d) }) { Icon(Icons.Rounded.Delete, null) }

@@ -165,16 +165,39 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     // ---- GPU drivers (adrenotools) and bug reports
 
+    override val gameTitle: String = when (game) {
+        Game.BT3 -> "Budokai Tenkaichi 3"
+        Game.BTBR -> "DBSBT: Versão Brasileira (Beta 5)"
+        Game.BT4 -> "Budokai Tenkaichi 4"
+        Game.BT2 -> "Budokai Tenkaichi 2"
+    }
+
     private val drivers = GpuDrivers(app, resolver)
     private val _drivers = MutableStateFlow(drivers.list())
     override val gpuDrivers: StateFlow<List<GpuDriver>> = _drivers.asStateFlow()
-    private val _driver = MutableStateFlow(drivers.selected()?.id)
-    /** The chosen driver's id; null = the system's. */
+    private val _driver = MutableStateFlow(drivers.selected(paths)?.id)
+    /** The chosen driver's id for THIS game alone; null = the system's. */
     override val gpuDriver: StateFlow<String?> = _driver.asStateFlow()
+    private val _driverOptions = MutableStateFlow(drivers.options(paths))
+    override val driverOptions: StateFlow<com.dfdx047.dragonrage.data.DriverOptions> = _driverOptions.asStateFlow()
     private val _driverRunStatus = MutableStateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?>(
-        com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), drivers.selected())
+        com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), drivers.selected(paths))
     )
     override val driverRunStatus: StateFlow<com.dfdx047.dragonrage.data.DriverRunStatus?> = _driverRunStatus.asStateFlow()
+
+    /** Ensures Vulkan is active when a custom Vulkan driver is chosen for this game (switches off forced OpenGL ES). */
+    private suspend fun syncRendererForDriver(selectedId: String?): Boolean {
+        var switched = false
+        settingsMutex.withLock {
+            if (selectedId != null && settings.get(EngineSettings.RENDERER, Renderer.AUTO) == Renderer.OPENGL) {
+                settings.set(EngineSettings.RENDERER, Renderer.AUTO)
+                switched = true
+            }
+            runCatching { Renderer.apply(settings, paths, hasCustomDriver = selectedId != null) }
+            _settings.value = settings.snapshot()
+        }
+        return switched
+    }
 
     override fun importDriver(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
         diary.info("driver", "import: ${ActivityLog.describe(resolver, uri)}")
@@ -182,31 +205,70 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         val d = r.getOrNull()
         _drivers.value = drivers.list()
         if (d == null) {
-            diary.fail("driver", "import failed (not a driver .zip?)", r.exceptionOrNull())
-            failed(R.string.fail_driver_title, str(R.string.driver_bad_zip))
+            val err = r.exceptionOrNull()
+            diary.fail("driver", "import failed (not a valid ARM64 Vulkan driver .zip?)", err)
+            failed(R.string.fail_driver_title, err?.message?.takeIf { it.isNotBlank() } ?: str(R.string.driver_bad_zip))
         } else {
-            diary.info("driver", "imported: ${d.name} (${d.id})")
-            drivers.select(d.id)
+            diary.info("driver", "imported for ${game.id}: ${d.displayTitle} (${d.id})")
+            drivers.select(paths, d.id)
             _driver.value = d.id
             _driverRunStatus.value = null
-            say(str(R.string.driver_imported, d.name))
+            val switched = syncRendererForDriver(d.id)
+            say(
+                if (switched) "Renderizador ajustado para Vulkan neste jogo para ativar ${d.displayTitle}"
+                else str(R.string.driver_imported, d.displayTitle),
+            )
         }
     }
 
     override fun selectDriver(id: String?) = viewModelScope.launch(Dispatchers.IO) {
-        diary.info("driver", "chosen: ${id ?: "the system's"}")
-        drivers.select(id)
-        val sel = drivers.selected()
+        diary.info("driver", "chosen for ${game.id}: ${id ?: "the system's"}")
+        drivers.select(paths, id)
+        val sel = drivers.selected(paths)
         _driver.value = sel?.id
+        val switched = syncRendererForDriver(sel?.id)
         _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), sel)
+        if (switched) {
+            say("Renderizador ajustado para Vulkan neste jogo para ativar o driver personalizado")
+        }
+    }
+
+    override fun setDriverOptions(opts: com.dfdx047.dragonrage.data.DriverOptions) = viewModelScope.launch(Dispatchers.IO) {
+        drivers.saveOptions(paths, opts)
+        _driverOptions.value = opts
+        diary.info("driver", "options for ${game.id}: tu_debug=${opts.tuDebugMode}")
+    }
+
+    override fun applyDriverToAllGames() = viewModelScope.launch(Dispatchers.IO) {
+        val currentId = drivers.selectedId(paths)
+        val currentOpts = drivers.options(paths)
+        drivers.selectAllGames(currentId)
+        for (g in Game.entries) {
+            val gp = GamePaths(getApplication(), g)
+            drivers.saveOptions(gp, currentOpts)
+            if (g != Game.BT2) {
+                runCatching {
+                    val es = EngineSettings(gp.settings)
+                    if (currentId != null && es.get(EngineSettings.RENDERER, Renderer.AUTO) == Renderer.OPENGL) {
+                        es.set(EngineSettings.RENDERER, Renderer.AUTO)
+                    }
+                    Renderer.apply(es, gp, hasCustomDriver = currentId != null)
+                }
+            }
+        }
+        syncRendererForDriver(currentId)
+        val label = drivers.selected(paths)?.displayTitle ?: str(R.string.gpu_driver_system)
+        diary.info("driver", "applied to all 4 games: $label (${currentId ?: "NONE"})")
+        say("Driver \"$label\" aplicado a todos os 4 jogos (BT2, BT3, BTBR e BT4).")
     }
 
     override fun deleteDriver(d: GpuDriver) = viewModelScope.launch(Dispatchers.IO) {
-        diary.info("driver", "removed: ${d.name}")
+        diary.info("driver", "removed: ${d.displayTitle} (${d.id})")
         drivers.delete(d)
         _drivers.value = drivers.list()
-        val sel = drivers.selected()
+        val sel = drivers.selected(paths)
         _driver.value = sel?.id
+        syncRendererForDriver(sel?.id)
         _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), sel)
     }
 
@@ -417,8 +479,12 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     fun checkLastRun() = viewModelScope.launch(Dispatchers.IO) {
         runCatching { LastRun.check(paths) }.getOrNull()?.let {
-            // (back to the system's driver by itself: the chosen one stays imported, the player may choose it again)
-            if (it.problem == LastRun.Problem.DRIVER) runCatching { drivers.select(null); _driver.value = null }
+            // Revert ONLY THIS game's driver selection so the other 3 games keep their working drivers untouched
+            if (it.problem == LastRun.Problem.DRIVER) runCatching {
+                drivers.select(paths, null)
+                _driver.value = null
+                syncRendererForDriver(null)
+            }
             diary.fail("game", "the last run ended badly: ${it.problem}: ${it.detail}")
             _lastRunLog.value = autoLog()
             _lastRun.value = it
@@ -478,22 +544,28 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         }
     }
 
-    override fun downloadDriver(asset: DriverAsset) = work(str(R.string.busy_driver_download), R.string.fail_driver_title) {
-        diary.info("driver", "download: ${asset.url}")
+    override fun downloadDriver(asset: DriverAsset, source: DriverSource?) = work(str(R.string.busy_driver_download), R.string.fail_driver_title) {
+        diary.info("driver", "download (${source?.label ?: "custom"}): ${asset.url}")
         paths.temp.mkdirs()
-        val file = java.io.File(paths.temp, "driver-${System.currentTimeMillis()}.zip")
+        val safeAssetName = asset.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "driver-${System.currentTimeMillis()}.zip" }
+        val file = java.io.File(paths.temp, safeAssetName)
         try {
             Net.download(asset.url, file) { done, total ->
                 setDetail(str(R.string.progress_downloading, formatBytes(done)) + if (total > 0) " / ${formatBytes(total)}" else "")
             }
             if (!Net.looksLikeZip(file)) throw IOException(str(R.string.err_download_not_zip))
-            val d = drivers.importFile(file) ?: throw IOException(str(R.string.driver_bad_zip))
-            drivers.select(d.id)
+            val d = drivers.importFile(file, sourceAuthor = source?.label, sourceFamily = source?.family?.name)
+                ?: throw IOException(str(R.string.driver_bad_zip))
+            drivers.select(paths, d.id)
             _drivers.value = drivers.list()
             _driver.value = d.id
             _driverRunStatus.value = null
-            diary.info("driver", "downloaded and imported: ${d.name}")
-            say(str(R.string.driver_imported, d.name))
+            val switched = syncRendererForDriver(d.id)
+            diary.info("driver", "downloaded and imported for ${game.id}: ${d.displayTitle} (${d.id})")
+            say(
+                if (switched) "Renderizador ajustado para Vulkan neste jogo para ativar ${d.displayTitle}"
+                else str(R.string.driver_imported, d.displayTitle),
+            )
         } finally {
             file.delete()
         }
@@ -502,7 +574,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             _gpuName.value = runCatching { Renderer.gpuName(paths) }.getOrDefault("")
-            runCatching { Renderer.apply(settings, paths) }
+            runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
             // Frame skipping is an option again, on as in 1.0: 1.1.0 forced it off on every start, and a fight a phone
             // could not draw in time then ran slow (78 to 88% on a Poco F7) where 1.0 left a picture out and kept the
             // game's speed. Turned on once for everyone, then left as the player sets it (Settings, side menu).
@@ -543,7 +615,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
         settingsMutex.withLock {
             diary.info("settings", "renderer: $choice (0 automatic, 1 Vulkan, 2 OpenGL ES), GPU ${_gpuName.value}")
             settings.set(EngineSettings.RENDERER, choice)
-            runCatching { Renderer.apply(settings, paths) }
+            runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
             _settings.value = settings.snapshot()
         }
     }
@@ -558,8 +630,9 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             _songs.value = mods.listExtras(ExtraKind.SONG)
             _scripts.value = mods.listScripts()
             _drivers.value = drivers.list()
-            val selDriver = drivers.selected()
+            val selDriver = drivers.selected(paths)
             _driver.value = selDriver?.id
+            _driverOptions.value = drivers.options(paths)
             _driverRunStatus.value = com.dfdx047.dragonrage.data.DriverLogCheck.inspect(File(paths.root, "bt3_log.txt"), selDriver)
             settingsMutex.withLock {
                 settings.load()
@@ -861,7 +934,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                         EngineSettings.FAST_POSTFX to 1,
                     ),
                 )
-                runCatching { Renderer.apply(settings, paths) }
+                runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
                 diary.info("onboarding", "applied Snapdragon/Adreno defaults (Vulkan, 2x, ZeroFG 2x Balanced)")
                 say("Perfil Snapdragon (Adreno) aplicado: Vulkan + ZeroFG 2.0 Equilibrado.")
             } else {
@@ -876,7 +949,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                         EngineSettings.FAST_POSTFX to 1,
                     ),
                 )
-                runCatching { Renderer.apply(settings, paths) }
+                runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
                 diary.info("onboarding", "applied Mali defaults (OpenGL ES, 1x, Fast Post-FX)")
                 say("Perfil Mali/Exynos aplicado: OpenGL ES estável + 1x + Fast Post-FX.")
             }
@@ -1081,7 +1154,7 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 overrides[EngineSettings.GLARE] = 0
             }
             settings.setAll(overrides)
-            runCatching { Renderer.apply(settings, paths) }
+            runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
             val matched = GpuProfiles.activePreset(gpu, settings.snapshot(), ignoreSaved = true)
             settings.set(EngineSettings.GPU_PRESET, matched)
             _settings.value = settings.snapshot()

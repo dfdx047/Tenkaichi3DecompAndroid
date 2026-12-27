@@ -78,8 +78,8 @@ static void gpu_rebuild_samplers(int aniso) {
         si.address_mode_u = (i & 2) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_v = (i & 4) ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
         si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        /* Only enable anisotropy on linear + mipmapped 3D samplers ((i & 9) == 9); scale cleanly on Android (4x/8x) for Adreno TPL1 speed. */
-        if ((i & 9) == 9 && aniso > 1) {
+        /* Only enable anisotropy on linear + mipmapped 3D samplers ((i & 9) == 9) when the GPU device supports it (!sGpuLite). */
+        if ((i & 9) == 9 && aniso > 1 && !sGpuLite) {
             si.enable_anisotropy = true;
 #ifdef __ANDROID__
             si.max_anisotropy = (aniso >= 16) ? 8.0f : 4.0f;
@@ -1263,6 +1263,8 @@ static int vk_init(void) {
     }
     sDclutFs = shader(SHADER_CODE(kDclutFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1);
     copies_create();
+    if (!sVu0Vs || !sVu4Vs || !sVu6Vs || !sWhite || !sDclutFs || !sAuxCopy || !sDateCopy) { goto fail; }
+    for (i = 0; i < 16; i++) { if (!sSamplers[i]) { goto fail; } }
     {   /* Probe a core 2-target + depth GS pipeline before declaring Vulkan ready. Drivers such as
            PowerVR B-Series BXM-8-256 pass single-target post-fx pipelines but reject the main GS
            pipeline on frame 0; probing here allows clean fallback to D32_FLOAT or OpenGL ES. */
