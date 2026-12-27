@@ -394,9 +394,33 @@ open class GameActivity : SDLActivity() {
                     com.dfdx047.dragonrage.data.GpuProfiles.apply(it, es)
                 }
             }
-            // the in-game menu's language: the launcher's (0 English, 1 Portuguese, 2 Spanish)
-            val lang = when (resources.configuration.locales[0].language) { "pt" -> 1; "es" -> 2; else -> 0 }
-            if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
+            // Synchronize launcher language (Android per-app LocaleManager / system locale) to ALL native engines
+            // before startup so the very first frame (including Direct Boot to Online) matches EN / PT-BR / ES.
+            val appLangTag = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                val lm = getSystemService(android.app.LocaleManager::class.java)
+                val appLocales = lm?.applicationLocales
+                if (appLocales != null && !appLocales.isEmpty) appLocales[0].language
+                else resources.configuration.locales[0].language
+            } else {
+                resources.configuration.locales[0].language
+            }
+            val lang = when (appLangTag) { "pt" -> 1; "es" -> 2; else -> 0 }
+            val langCode = when (lang) { 1 -> "pt"; 2 -> "es"; else -> "en" }
+            val isBt4 = game == com.dfdx047.dragonrage.data.Game.BT4
+            // BT3/BTBR disc UI only ships "en" and "es" catalogs; setting "pt" triggers the ENGLISH/ESPAÑOL boot prompt.
+            // Online menus & Tag Team use dr_lang / tbo_lang / tag_lang / online_lang + tbo_strings_active.txt (100% PT-BR).
+            val menuLangCode = when (lang) { 1 -> if (isBt4) "pt-BR" else "en"; 2 -> "es"; else -> "en" }
+            val tboLangVal = if (isBt4) lang + 1 else lang // BT4: 1=en,2=pt,3=es; BT3/BTBR: 0=en,1=pt,2=es
+            val tagLangVal = lang + 1 // 1=en, 2=pt, 3=es
+            es.setAll(mapOf(
+                EngineSettings.LANG to lang,
+                "tbo_lang" to tboLangVal,
+                "tag_lang" to tagLangVal,
+            ))
+            es.setText("menu_lang", menuLangCode)
+            es.setText("online_lang", langCode)
+            // Export Android active-locale strings.xml Online/TBO catalog so native engines use XML as Single Source of Truth.
+            com.dfdx047.dragonrage.data.OnlineStringCatalog.writeActiveCatalog(this, paths.root)
             orientation = es.get(EngineSettings.ORIENTATION, 0)
             sustained = es.get(EngineSettings.SUSTAINED, 0) != 0
             // Direct boot to Online (Dragon Net / TBO) one-shot env flag from Launcher

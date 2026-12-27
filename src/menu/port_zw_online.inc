@@ -739,7 +739,10 @@ static void Zo_Draw(void) {
             s32 n = 0;
 
             for (k = 0; k < 4; k++) {
-                char *name = k == 0 ? "Blast 1 (1)" : k == 1 ? "Blast 1 (2)" : k == 2 ? "Ultimate" : "Blast 2";
+                char *name = k == 0 ? L("Rajada 1 (1)", "Blast 1 (1)", "R\303\241faga 1 (1)")
+                           : k == 1 ? L("Rajada 1 (2)", "Blast 1 (2)", "R\303\241faga 1 (2)")
+                           : k == 2 ? L("Supremo", "Ultimate", "Definitivo")
+                                    : L("Rajada 2", "Blast 2", "R\303\241faga 2");
 
                 snprintf(val[k], 96, "%s", Zw_MoveName(v, kKind[k]));
                 Zo_Row(0, 900.0f, 170.0f + (f32)k * 108.0f, 2340.0f, name, val[k], 0, 96.0f, k);

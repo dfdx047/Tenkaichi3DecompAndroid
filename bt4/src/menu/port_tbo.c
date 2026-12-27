@@ -2515,7 +2515,7 @@ static void Tb_DrawTagRoomText(void){
     for(i=0;i<Port_TagSlots();++i){
         const char *name=Port_TagPlayerName(i);f32 x=Port_TagTeam(i)?281.0f:33.0f+left,y=116.0f+step*(f32)Port_TagTeamIndex(i);
         f32 centre=y+(step-8.0f)*.5f;
-        if(Port_TagCPU(i))sprintf(line,"CPU %02d",Port_TagTeamIndex(i)+1);
+        if(Port_TagCPU(i))sprintf(line,Tb_Fmt("CPU %02d"),Port_TagTeamIndex(i)+1);
         else Ps_Copy(line,name[0]?name:(char*)PortOnline_Text("Empty"),sizeof(line));
         Ps_TextRaw(x,Ps_TextTop(centre,.60f),line,.60f,142-left,!sTb->tagRoomAction&&i==sTb->tagRoomCur?1:name[0]?0:4);
         if(Port_TagCPU(i)){Ps_Align(2);Ps_Text(Port_TagTeam(i)?right-33:231,Ps_TextTop(centre,.40f),sTagDifficulty[Port_TagDifficulty(i)],.40f,76,3);Ps_Align(0);}
@@ -4666,7 +4666,7 @@ static void Tb_Speak(void) {
     case TB_TAG:
         Ps_Copy(focus, "Tag Team Settings", 160); break;
     case TB_TAG_ROOM:
-        sprintf(focus, "Tag Team Room, %d of %d fighters", Port_TagCount(), Port_TagCapacity()); break;
+        sprintf(focus, Tb_Fmt("Tag Team Room, %d of %d fighters"), Port_TagCount(), Port_TagCapacity()); break;
     case TB_CREATE:
         Ps_Copy(focus,sTbCreateLabel[sTb->crCur],160);
         break;

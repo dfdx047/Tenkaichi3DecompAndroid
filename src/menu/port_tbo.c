@@ -608,7 +608,7 @@ static char sTbHubSay[HUB_ITEMS][80] = {
     "Your rivals, who is online, and invites. That one is coming soon!",
     "The Tenkaichi Budokai itself: brackets of 4 to 16 players. That one is coming soon!",
     "Your last matches, saved to watch again. That one is coming soon!",
-    "Top 10 mundial. Tu posicion aparecera aqui.",
+    "World Top 10. Your ranking will appear here.",
     "The name your rivals see.",
     "Choose the language of these screens. Left and right change it.",
     "Choose who you play against: Android and Switch, or the PC.",
@@ -980,12 +980,12 @@ static s32 Tb_SearchNews(void) {
             Tb_Note("THE SEARCH COULD NOT BE STARTED");
         }
         if (ranked) {
-            Tb_RankedExitForSearch(sTbRkLobbyStartFailed ? "lobby local não abriu" :
-                                   state == -3 ? "lobby recusado" :
-                                   state == -4 ? "lobby sem conexão" :
-                                   state == -2 ? "versão incompatível" : "lobby abortado");
+            Tb_RankedExitForSearch(sTbRkLobbyStartFailed ? "Could not open local lobby" :
+                                   state == -3 ? "Lobby refused by server" :
+                                   state == -4 ? "Lobby has no connection" :
+                                   state == -2 ? "Incompatible game version" : "Lobby aborted");
             Tb_RankedResetForNewSearch();
-            if (oldRoom) Tb_Note("O servidor ainda devolve a sala antiga");
+            if (oldRoom) Tb_Note("The server is still returning the previous room");
         } else {
             Port_LobbyCancel();
         }
@@ -1446,14 +1446,15 @@ static void Tb_RankedResetForNewSearch(void) {
 
 static void Tb_RankedExit(const char *reason) {
     char local[8] = "";
+    char trReason[96];
     char event[384];
     if (sTbRkJoinCode[0]) Ps_Copy(local, sTbRkJoinCode, sizeof(local));
     else if (sTbRkOpenedCode[0]) Ps_Copy(local, sTbRkOpenedCode, sizeof(local));
     else if (sTbRk.code[0]) Ps_Copy(local, sTbRk.code, sizeof(local));
-    sprintf(sTb->sayLine,
-            "Busca encerrada: %.42s; match=%.8s local=%.6s pub=%.6s@%.8s resp=%.6s q=%d/p=%d/r=%d",
-            reason, sTbRk.match, local, sTbRk.room_published_code, sTbRk.room_published_match,
-            sTbRk.room_response_code, sTbRk.route_http[0], sTbRk.route_http[1], sTbRk.route_http[2]);
+    if (!Port_TrLine(reason, trReason, sizeof(trReason))) {
+        Ps_Copy(trReason, (char *)reason, sizeof(trReason));
+    }
+    sprintf(sTb->sayLine, Tb_Fmt("Search ended: %.42s"), trReason);
     sTb->say = 600;
     sprintf(event, "ranked/search-exit reason=%.42s match=%s local=%s opened=%s published=%s@%s room_response=%s http=%d/%d/%d",
             reason, sTbRk.match, local, sTbRkOpenedCode, sTbRk.room_published_code,
@@ -1463,52 +1464,52 @@ static void Tb_RankedExit(const char *reason) {
 }
 
 static void Tb_RankedExitForSearch(const char *fallback) {
-    char reason[64];
+    char reason[96];
     int http = 0;
     if (sTbRk.room_kept_old || sTbRk.server_code_burned) {
-        Tb_RankedExit("o servidor ainda devolve a sala antiga");
+        Tb_RankedExit("the server is still returning the previous room");
         return;
     }
     if (sTbRk.cancel_unconfirmed) {
-        Tb_RankedExit("cancel sem confirmação do servidor");
+        Tb_RankedExit("Cancel not confirmed by server");
         return;
     }
     if (sTbRk.cancel_pending) {
-        Tb_RankedExit("cancelamento pendente no servidor");
+        Tb_RankedExit("Cancellation pending on server");
         return;
     }
     if (sTbRk.msg == DRMSG_FINISH_FIRST) {
-        Tb_RankedExit("resultado ranked anterior pendente");
+        Tb_RankedExit("Previous ranked result still pending");
         return;
     }
     if (sTbRk.msg == DRMSG_VERSION) {
-        Tb_RankedExit("versão incompatível com o servidor");
+        Tb_RankedExit("Incompatible version with server");
         return;
     }
     if (sTbRk.msg == DRMSG_LIMIT) {
-        Tb_RankedExit("limite temporário do servidor");
+        Tb_RankedExit("Temporary server limit reached");
         return;
     }
     if (sTbRk.msg == DRMSG_NO_RIVAL) {
-        Tb_RankedExit("busca encerrada sem rival");
+        Tb_RankedExit("Search ended without finding a rival");
         return;
     }
     if (sTbRk.msg == DRMSG_BACKGROUND_TIMEOUT) {
-        Tb_RankedExit("tempo de busca em segundo plano esgotado");
+        Tb_RankedExit("Background search timed out");
         return;
     }
     if (sTbRk.msg == DRMSG_ENDED_NO_POINTS) {
-        Tb_RankedExit("servidor encerrou a busca sem resultado");
+        Tb_RankedExit("Server ended search without a match");
         return;
     }
     if (sTbRk.route_http[2] && sTbRk.route_http[2] != 200) http = sTbRk.route_http[2];
     else if (sTbRk.route_http[1] && sTbRk.route_http[1] != 200) http = sTbRk.route_http[1];
     else if (sTbRk.route_http[0] && sTbRk.route_http[0] != 200) http = sTbRk.route_http[0];
     if (http) {
-        sprintf(reason, "erro de rede http=%d", http);
+        sprintf(reason, Tb_Fmt("Network error http=%d"), http);
         Tb_RankedExit(reason);
     } else if (sTbRk.msg == DRMSG_NO_CONNECTION || sTbRk.msg == DRMSG_NO_ANSWER) {
-        Tb_RankedExit("erro de rede sem resposta");
+        Tb_RankedExit("Network error: no response");
     } else {
         Tb_RankedExit(fallback);
     }
@@ -1625,9 +1626,9 @@ static void Tb_RankedWaitUpdate(s32 live) {
     if (sTbRk.state == 3 && sTb->rkLobbyFrom == 0) sTb->rkLobbyFrom = sTb->frames;
     if (sTbRk.state == 3 && !sTb->found && sTb->rkLobbyFrom != 0 && sTb->frames - sTb->rkLobbyFrom >= 30 * 60) {
         int oldRoom = sTbRk.room_kept_old || sTbRk.server_code_burned;
-        Tb_RankedExitForSearch(sTbRkLobbyStartFailed ? "lobby local não abriu" : "o adversário não conectou");
+        Tb_RankedExitForSearch(sTbRkLobbyStartFailed ? "Could not open local lobby" : "the opponent failed to connect");
         Tb_RankedResetForNewSearch();
-        Tb_Note(oldRoom ? "O servidor ainda devolve a sala antiga" : "O adversário não conectou");
+        Tb_Note(oldRoom ? "The server is still returning the previous room" : "The opponent failed to connect");
         Tb_SetMode(TB_RANKED);
         return;
     }
@@ -1709,9 +1710,9 @@ static void Tb_RankedWaitUpdate(s32 live) {
         }
     } else if (sTb->modeT > 30 && (sTbRk.state < 0 || (sTbRk.state == 0 && !sTbRk.searching))) { /* the search ended */
         int oldRoom = sTbRk.room_kept_old || sTbRk.server_code_burned;
-        Tb_RankedExitForSearch("busca encerrada pelo servidor");
+        Tb_RankedExitForSearch("Search ended by server");
         Tb_RankedResetForNewSearch();
-        if (oldRoom) Tb_Note("O servidor ainda devolve a sala antiga");
+        if (oldRoom) Tb_Note("The server is still returning the previous room");
         Tb_SetMode(TB_RANKED);
         return;
     }

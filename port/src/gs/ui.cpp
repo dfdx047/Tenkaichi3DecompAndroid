@@ -2750,7 +2750,8 @@ static void set_notice(const char *text, Uint64 ms) { // (from this thread: show
 }
 
 extern "C" void Port_UiNotice(const char *text) {
-    SDL_strlcpy(sNotice, text != NULL ? text : "", sizeof(sNotice));
+    const char *tr = (text != NULL && text[0] != '\0') ? MenuTranslation_Line(text) : NULL;
+    SDL_strlcpy(sNotice, tr != NULL ? tr : (text != NULL ? text : ""), sizeof(sNotice));
     sNoticeNew = 1;
 }
 
@@ -2761,7 +2762,8 @@ static char sBanner[256];
 static Uint64 sBannerUntil; // 0: while the game waits
 extern "C" void Port_UiBanner(const char *text, int ms) {
     if (text != NULL) {
-        SDL_strlcpy(sBanner, text, sizeof(sBanner));
+        const char *tr = text[0] != '\0' ? MenuTranslation_Line(text) : NULL;
+        SDL_strlcpy(sBanner, tr != NULL ? tr : text, sizeof(sBanner));
     }
     if (text == NULL && ms <= 0) {
         sBanner[0] = '\0';

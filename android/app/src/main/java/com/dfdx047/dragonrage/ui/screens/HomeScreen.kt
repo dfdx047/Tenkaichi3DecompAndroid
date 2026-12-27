@@ -147,7 +147,7 @@ fun HomeScreen(vm: AppViewModel) {
                             btbr -> Dbz.ShenronGreen
                             else -> Dbz.SaiyanGold
                         }
-                        val onlineHubLabel = if (bt4) "Jogar Online · Tenkaichi Budokai Online" else "Jogar Online · Dragon Net"
+                        val onlineHubLabel = stringResource(if (bt4) R.string.online_play_tbo else R.string.online_play_dragon_net)
                         androidx.compose.material3.Surface(
                             onClick = vm::playOnline,
                             modifier = Modifier
@@ -557,7 +557,7 @@ private fun OnlineChip(vm: AppViewModel) {
         is OnlineState.OfficialOnly -> Triple(
             Dbz.GiOrange,
             stringResource(R.string.online_official_title),
-            stringResource(R.string.online_official) + " Salas por Código e Lobbies de 8 jogadores continuam disponíveis no CrossPlay PC.",
+            stringResource(R.string.online_official) + " " + stringResource(R.string.online_official_crossplay_extra),
         )
         is OnlineState.DragonVersion -> Triple(Dbz.GiOrange, stringResource(R.string.online_dragon_version_title), stringResource(R.string.online_dragon_version))
         is OnlineState.Working -> Triple(Dbz.ShenronGreen, stringResource(if (st.dragon) R.string.online_dragon_ok_title else R.string.online_ok_title),
@@ -581,15 +581,15 @@ private fun OnlineChip(vm: AppViewModel) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             val statusTag = when (state) {
-                is OnlineState.Working -> "SERVIDOR ONLINE"
-                OnlineState.Unreachable -> "SERVIDOR OFFLINE"
+                is OnlineState.Working -> stringResource(R.string.online_server_online)
+                OnlineState.Unreachable -> stringResource(R.string.online_server_offline)
                 OnlineState.Checking -> stringResource(R.string.online_banner_title).uppercase()
                 else -> stringResource(R.string.online_banner_title).uppercase()
             }
             Text(statusTag, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold)
             Text(
                 when (state) {
-                    is OnlineState.Working -> "$title · $searching jogador(es) online"
+                    is OnlineState.Working -> stringResource(R.string.online_players_count, title, searching)
                     else -> title
                 },
                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

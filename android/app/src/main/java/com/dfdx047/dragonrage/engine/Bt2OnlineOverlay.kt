@@ -1,5 +1,8 @@
 package com.dfdx047.dragonrage.engine
 
+import androidx.compose.ui.res.stringResource
+import com.dfdx047.dragonrage.R
+
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -245,7 +248,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                         singleLine = true,
                         placeholder = {
                             Text(
-                                Bt2Online.tr("Your online name", "Seu nome online", "Tu nombre en línea"),
+                                stringResource(R.string.bt2_online_name_placeholder),
                                 fontSize = 12.sp,
                                 color = Color(0xAA9ED8B8),
                                 maxLines = 1,
@@ -291,10 +294,10 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                         .clickable(enabled = p.code.isNotEmpty()) {
                             if (p.code.isNotEmpty()) {
                                 (activity.getSystemService(Activity.CLIPBOARD_SERVICE) as? ClipboardManager)
-                                    ?.setPrimaryClip(ClipData.newPlainText("sala", p.code))
+                                    ?.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.bt2_online_clip_label), p.code))
                                 Toast.makeText(
                                     activity,
-                                    Bt2Online.tr("Code copied", "Código copiado", "Código copiado"),
+                                    activity.getString(R.string.bt2_online_code_copied),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
@@ -364,7 +367,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                         return
                     }
                     say(
-                        Bt2Online.tr("Joining room $code…", "Entrando na sala $code…", "Entrando en la sala $code…"),
+                        activity.getString(R.string.bt2_online_joining, code),
                         spinner = true,
                     )
                     Thread { runCatching { work(activeJoin, code) } }.start()
@@ -398,7 +401,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = Bt2Online.tr("Join a room", "Entrar em uma sala", "Entrar en una sala"),
+                                text = stringResource(R.string.bt2_online_join_title),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -411,7 +414,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                                 singleLine = true,
                                 placeholder = {
                                     Text(
-                                        Bt2Online.tr("Room code", "Código da sala", "Código de la sala"),
+                                        stringResource(R.string.bt2_online_room_code),
                                         color = Color(0x99A5D6B7),
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth(),
@@ -448,14 +451,14 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
                                     modifier = Modifier.weight(1f).height(40.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 ) {
-                                    Text(Bt2Online.tr("Cancel", "Cancelar", "Cancelar"), fontSize = 13.sp)
+                                    Text(stringResource(R.string.cancel), fontSize = 13.sp)
                                 }
                                 Button(
                                     onClick = ::submitJoin,
                                     modifier = Modifier.weight(1f).height(40.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 ) {
-                                    Text(Bt2Online.tr("Join", "Entrar", "Entrar"), fontSize = 13.sp)
+                                    Text(stringResource(R.string.bt2_online_join_btn), fontSize = 13.sp)
                                 }
                             }
                         }
@@ -547,14 +550,14 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         commit()
         val s = Session(kind).also { session = it }
         when (kind) {
-            1 -> say(Bt2Online.tr("Creating the room…", "Criando a sala…", "Creando la sala…"), spinner = true)
+            1 -> say(activity.getString(R.string.bt2_online_creating), spinner = true)
             2 -> say(
-                Bt2Online.tr("Join a room", "Entrar em uma sala", "Entrar en una sala"),
-                detail = Bt2Online.tr("Type the code your friend gave you.", "Digite o código que seu amigo passou.", "Escribe el código que te dio tu amigo."),
+                activity.getString(R.string.bt2_online_join_title),
+                detail = activity.getString(R.string.bt2_online_join_hint),
             )
             else -> say(
-                Bt2Online.tr("Looking for an opponent…", "Procurando um oponente…", "Buscando un oponente…"),
-                detail = Bt2Online.tr("Whoever is looking with the same game shows up here.", "Quem estiver procurando com o mesmo jogo aparece aqui.", "Quien esté buscando con el mismo juego aparece aquí."),
+                activity.getString(R.string.bt2_online_searching),
+                detail = activity.getString(R.string.bt2_online_searching_detail),
                 spinner = true,
             )
         }
@@ -589,8 +592,8 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         val mine = localAddresses(s)
         if (mine == null) {
             if (!s.cancelled) say(
-                Bt2Online.tr("The game could not open its network connection.", "O jogo não conseguiu abrir a conexão de rede.", "El juego no pudo abrir la conexión de red."),
-                detail = Bt2Online.tr("Check that the device has internet and press △ to go back.", "Confira se o celular está com internet e aperte △ para voltar.", "Comprueba que el equipo tiene internet y pulsa △ para volver."),
+                activity.getString(R.string.bt2_online_net_open_fail),
+                detail = activity.getString(R.string.bt2_online_net_open_fail_detail),
                 error = true,
             )
             return
@@ -599,17 +602,17 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
             while (paused && !s.cancelled) Thread.sleep(100)
             if (s.cancelled) return
             val first = when (s.kind) {
-                1 -> Bt2Online.host(s.base, playerName, mine)
-                2 -> Bt2Online.join(s.base, typedCode ?: return, playerName, mine)
-                else -> Bt2Online.quick(s.base, playerName, who, mine)
+                1 -> Bt2Online.host(s.base, playerName, mine, activity)
+                2 -> Bt2Online.join(s.base, typedCode ?: return, playerName, mine, activity)
+                else -> Bt2Online.quick(s.base, playerName, who, mine, activity)
             }
             s.room = first
             if (s.cancelled) return
             first.peer?.let { return connected(s, it) }
             if (s.kind == 1) say(
-                Bt2Online.tr("Room created!", "Sala criada!", "¡Sala creada!"),
+                activity.getString(R.string.bt2_online_room_created),
                 code = first.code,
-                detail = Bt2Online.tr("Give this code to a friend (tap to copy).\nWaiting for them to join…", "Passe este código para um amigo (toque para copiar).\nAguardando ele entrar…", "Pasa este código a un amigo (toca para copiar).\nEsperando a que entre…"),
+                detail = activity.getString(R.string.bt2_online_room_created_detail),
                 spinner = true,
             )
             var room = first
@@ -617,19 +620,19 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
             while (!s.cancelled) {
                 while (paused && !s.cancelled) Thread.sleep(100)
                 if (s.cancelled) break
-                val peer = Bt2Online.poll(s.base, room)
+                val peer = Bt2Online.poll(s.base, room, activity)
                 peer?.let { return connected(s, it) }
                 if (s.kind == 3 && System.currentTimeMillis() - since > 9 * 60_000) {
                     Bt2Online.leave(s.base, room)
                     while (paused && !s.cancelled) Thread.sleep(100)
                     if (s.cancelled) break
-                    room = Bt2Online.quick(s.base, playerName, who, mine).also { s.room = it }
+                    room = Bt2Online.quick(s.base, playerName, who, mine, activity).also { s.room = it }
                     since = System.currentTimeMillis()
                     room.peer?.let { return connected(s, it) }
                 } else if (s.kind != 3 && System.currentTimeMillis() - since >= 10 * 60_000) {
                     if (!s.cancelled) say(
-                        Bt2Online.tr("Room expired.", "A sala expirou.", "La sala caducó."),
-                        detail = "http=0 error=timeout",
+                        activity.getString(R.string.bt2_online_room_expired),
+                        detail = activity.getString(R.string.bt2_online_room_expired_detail),
                         error = true,
                     )
                     return
@@ -638,8 +641,8 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
             }
         } catch (e: Bt2Online.Failure) {
             if (!s.cancelled) say(
-                Bt2Online.explain(e.why),
-                detail = "http=${e.httpStatus} error=${e.errorField}\n" + Bt2Online.tr("Press △ to go back.", "Aperte △ para voltar.", "Pulsa △ para volver."),
+                Bt2Online.explain(activity, e.why),
+                detail = "http=${e.httpStatus} error=${e.errorField}\n" + activity.getString(R.string.bt2_online_press_back),
                 error = true,
             )
         }
@@ -651,7 +654,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         val code = s.room?.code ?: ""
         putFile("online_role", if (s.room?.hosting == true) "host\n" else "guest\n")
         putFile("online_peer", (listOf(peer.name, code) + peer.addrs).joinToString("\n") + "\n")
-        say(Bt2Online.tr("Connecting to ${peer.name}…", "Conectando com ${peer.name}…", "Conectando con ${peer.name}…"), spinner = true)
+        say(activity.getString(R.string.bt2_online_connecting_to, peer.name), spinner = true)
     }
 
     private fun showLine(state: Int) {
@@ -661,15 +664,15 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
         if (s.shown == text) return
         s.shown = text
         when (state) {
-            15 -> say(Bt2Online.tr("Connecting to ${s.peerName}…", "Conectando com ${s.peerName}…", "Conectando con ${s.peerName}…"), spinner = true)
+            15 -> say(activity.getString(R.string.bt2_online_connecting_to, s.peerName), spinner = true)
             14 -> say(
-                Bt2Online.tr("Connected!", "Conectado!", "¡Conectado!"),
-                detail = Bt2Online.tr("Opponent: ${s.peerName}", "Oponente: ${s.peerName}", "Oponente: ${s.peerName}") +
-                    if (rtt >= 0) Bt2Online.tr("\nDelay: $rtt ms", "\nAtraso: $rtt ms", "\nRetraso: $rtt ms") else "",
+                activity.getString(R.string.bt2_online_connected),
+                detail = activity.getString(R.string.bt2_online_opponent, s.peerName) +
+                    if (rtt >= 0) "\n" + activity.getString(R.string.bt2_online_delay, rtt) else "",
             )
             else -> say(
-                Bt2Online.tr("Could not connect to ${s.peerName}.", "Não foi possível conectar com ${s.peerName}.", "No se pudo conectar con ${s.peerName}."),
-                detail = failureReason() + Bt2Online.tr("\nPress △ to go back.", "\nAperte △ para voltar.", "\nPulsa △ para volver."),
+                activity.getString(R.string.bt2_online_connect_fail, s.peerName),
+                detail = failureReason() + "\n" + activity.getString(R.string.bt2_online_press_back),
                 error = true,
             )
         }
@@ -677,7 +680,7 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
 
     private fun failureReason(): String = when (runCatching { File(dir, "online_nat").readText().trim() }.getOrNull()) {
         else -> if (peerSymmetric()) {
-            Bt2Online.tr("The other player's network (probably mobile data) does not take direct connections. Ask them to try on Wi-Fi.", "A rede da outra pessoa (provavelmente dados móveis) não aceita conexão direta. Peça para ela tentar no Wi-Fi.", "La red de la otra persona (probablemente datos móviles) no acepta conexión directa. Pídele que pruebe con Wi-Fi.")
+            activity.getString(R.string.bt2_online_nat_peer_sym)
         } else {
             otherReason()
         }
@@ -691,9 +694,9 @@ class Bt2OnlineOverlay(private val activity: Activity, private val paths: GamePa
     }
 
     private fun otherReason(): String = when (runCatching { File(dir, "online_nat").readText().trim() }.getOrNull()) {
-        "symmetric" -> Bt2Online.tr("Your network (probably the carrier's mobile data) does not take direct connections with another network. Try on Wi-Fi.", "A sua rede (provavelmente os dados móveis da operadora) não aceita conexão direta com outra rede. Tente no Wi-Fi.", "Tu red (probablemente los datos móviles de la operadora) no acepta conexión directa con otra red. Prueba con Wi-Fi.")
-        "no-address" -> Bt2Online.tr("The other player could not find their address on the internet. Ask them to change network (Wi-Fi or data) and try again.", "A outra pessoa não conseguiu descobrir o endereço dela na internet. Peça para ela trocar de rede (Wi-Fi ou dados) e tentar de novo.", "La otra persona no pudo averiguar su dirección en internet. Pídele que cambie de red (Wi-Fi o datos) y lo intente de nuevo.")
-        else -> Bt2Online.tr("It may be either player's network (some Wi-Fi and mobile data block direct connections). Try changing from Wi-Fi to data, or the other way.", "Pode ser a rede de um dos dois (alguns Wi-Fi e dados móveis bloqueiam conexão direta). Tente trocar de Wi-Fi para dados, ou o contrário.", "Puede ser la red de cualquiera de los dos (algunos Wi-Fi y datos móviles bloquean la conexión directa). Prueba a cambiar de Wi-Fi a datos, o al revés.")
+        "symmetric" -> activity.getString(R.string.bt2_online_nat_self_sym)
+        "no-address" -> activity.getString(R.string.bt2_online_nat_no_addr)
+        else -> activity.getString(R.string.bt2_online_nat_generic)
     }
 
     private fun endSession() {

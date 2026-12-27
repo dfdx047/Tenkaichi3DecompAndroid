@@ -212,11 +212,11 @@ private fun Bt2OnlineCard(installed: Boolean, onPlay: () -> Unit) {
         }.getOrNull()
     }
     val (color, tag, line) = when (val st = status) {
-        null -> Triple(MaterialTheme.colorScheme.outline, "VERIFICANDO SERVIDOR...", stringResource(R.string.bt2_online_name))
+        null -> Triple(MaterialTheme.colorScheme.outline, stringResource(R.string.bt2_online_checking), stringResource(R.string.bt2_online_name))
         else -> if (st.first) {
-            Triple(Dbz.ShenronGreen, "BT2 ONLINE 1P VS 2P ATIVO", "Salas e Partida Rápida disponíveis · ${st.second} na rede")
+            Triple(Dbz.ShenronGreen, stringResource(R.string.bt2_online_active_tag), stringResource(R.string.bt2_online_active_desc, st.second))
         } else {
-            Triple(MaterialTheme.colorScheme.error, "SERVIDOR OFFLINE", stringResource(R.string.bt2_online_name) + " · sem resposta")
+            Triple(MaterialTheme.colorScheme.error, stringResource(R.string.online_server_offline), stringResource(R.string.bt2_online_no_response, stringResource(R.string.bt2_online_name)))
         }
     }
     val shape = MaterialTheme.shapes.medium
@@ -239,7 +239,7 @@ private fun Bt2OnlineCard(installed: Boolean, onPlay: () -> Unit) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                 modifier = Modifier.height(32.dp),
             ) {
-                Text("Jogar Online", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.bt2_online_play_btn), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.size(4.dp))
         }

@@ -378,7 +378,7 @@ static void input(void) {
             char msg[128];
             PortTbo_Copy(code);
             Snd_PlaySe(2, 0);
-            sprintf(msg, "Room code copied: %s", code);
+            sprintf(msg, Port_TagText("Room code copied: %s"), code);
             say(msg);
             Port_UiNotice(msg);
         } else if (!match_over()) {

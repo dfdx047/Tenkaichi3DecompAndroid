@@ -46,7 +46,9 @@ int Port_TagLang(void) {
     if(lang>=0)return lang;
     if(sAppLang<0)sAppLang=Port_Setting("dr_lang",0);
     if(sAppLang==1)return 1;
+    if(sAppLang==2)return 2;
     locale=MenuTranslation_Locale();
+    if(locale && !strcmp(locale,"pt"))return 1;
     return locale && !strcmp(locale,"es")?2:0;
 }
 
@@ -70,7 +72,16 @@ const char *Port_TagText(const char *english) {
         return "?";
     }
     lang=Port_TagLang();
-    if(lang==1)return find(ptRows,(int)(sizeof(ptRows)/sizeof(*ptRows)),english);
-    if(lang==2)return find(esRows,(int)(sizeof(esRows)/sizeof(*esRows)),english);
+    if(lang==1 || lang==2) {
+        extern const char *MenuTranslation_ActiveXmlLine(const char *original);
+        const char *hit=find(lang==1?ptRows:esRows,(int)(lang==1?sizeof(ptRows)/sizeof(*ptRows):sizeof(esRows)/sizeof(*esRows)),english);
+        if(hit!=english)return hit;
+        {
+            /* Only use 32-bit .bss-backed XML catalog (never 64-bit malloc/strdup) because ptr32 callers truncate to 32-bit! */
+            const char *tr=MenuTranslation_ActiveXmlLine(english);
+            if(tr!=NULL)return tr;
+        }
+        return english;
+    }
     return english;
 }

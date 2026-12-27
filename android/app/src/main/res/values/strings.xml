@@ -24,7 +24,7 @@
     <string name="notif_update_channel">DragonRage Updates</string>
     <string name="notif_update_channel_desc">Alerts when a newer version of DragonRage is available.</string>
     <string name="notif_update_title">DragonRage updated</string>
-    <string name="notif_update_body">DragonRage atualizou — atualize para a versão mais nova (%1$s).</string>
+    <string name="notif_update_body">Tap to download Dragon Rage %1$s</string>
     <string name="nav_cheats">Cheats</string>
     <string name="nav_settings">Settings</string>
     <string name="cancel">Cancel</string>
@@ -838,4 +838,249 @@
     <string name="remaster_maxpower_storm_sub">Dark sky, lightning and thunder when a fighter enters Max Power (visual only; keeps aura &amp; buffs intact).</string>
     <string name="remaster_skybox">Remastered Skybox</string>
     <string name="remaster_skybox_sub">Sky debanding, atmospheric horizon haze, soft drifting clouds, sun halo, moonlight &amp; starfield.</string>
+
+    <!-- Online UI & Native TBO Trilingual Catalog (Single Source of Truth) -->
+    <string name="online_play_dragon_net">Play Online · Dragon Net</string>
+    <string name="online_play_tbo">Play Online · Tenkaichi Budokai Online</string>
+    <string name="online_server_online">SERVER ONLINE</string>
+    <string name="online_server_offline">SERVER OFFLINE</string>
+    <string name="online_players_count">%1$s · %2$d player(s) online</string>
+    <string name="online_official_crossplay_extra">Code Rooms and 8-player Lobbies remain available on PC CrossPlay.</string>
+    <string name="bt2_online_checking">CHECKING SERVER…</string>
+    <string name="bt2_online_active_tag">BT2 ONLINE 1P VS 2P ACTIVE</string>
+    <string name="bt2_online_active_desc">Rooms &amp; Quick Match available · %1$d online</string>
+    <string name="bt2_online_no_response">%1$s · no response</string>
+    <string name="bt2_online_play_btn">Play Online</string>
+    <string name="menu_tab_online">Online</string>
+    <string name="menu_online_hub_group">Online Hub</string>
+    <string name="menu_online_open">Open Online Menu (%1$s)</string>
+    <string name="menu_online_open_desc">Jump straight to Ranked, Quick Match, Rooms &amp; Tag Online.</string>
+    <string name="menu_online_options_group">Online Options</string>
+    <string name="menu_online_chat_title">Show rival chat</string>
+    <string name="menu_online_chat_desc">Displays live chat messages during matches.</string>
+    <string name="menu_online_spectators_title">Allow spectators</string>
+    <string name="menu_online_spectators_desc">Up to 6 viewers in hosted rooms.</string>
+    <string name="menu_net_split">Split</string>
+    <string name="menu_net_watching">Watching · %1$s</string>
+    <string name="menu_net_lobby">Lobby</string>
+    <string name="menu_net_lobby_code">Lobby · %1$s</string>
+    <string name="menu_net_camera">Camera</string>
+    <string name="menu_net_back_lobby">Back to lobby</string>
+    <string name="menu_net_close_lobby">Close lobby</string>
+    <string name="menu_net_leave">Leave</string>
+    <string name="menu_net_stop">Stop</string>
+    <string name="menu_lua_mods_title">Lua Script Mods</string>
+    <string name="menu_lua_mods_reload">Reload</string>
+    <string name="menu_lua_mods_empty">No Lua scripts found in mods/ folder. Install or add mod.lua scripts to configure HUD, camera and visual enhancements.</string>
+    <string name="menu_lua_mods_options">Options (%1$d)</string>
+    <string name="menu_lua_mods_hide_options">Hide options</string>
+    <string name="bt2_menu_framegen_offline">Vulkan frame gen · offline only.</string>
+    <string name="bt2_online_default_player">Player</string>
+    <string name="bt2_online_err_version">The other player\'s game is another version.</string>
+    <string name="bt2_online_err_no_room">Room not found. Check the code.</string>
+    <string name="bt2_online_err_full">The room is already full.</string>
+    <string name="bt2_online_err_busy">Too many tries. Wait a little.</string>
+    <string name="bt2_online_err_old">This game is out of date.</string>
+    <string name="bt2_online_err_build_key">The server only takes official versions of the game.</string>
+    <string name="bt2_online_err_bad_request">The server did not take the request.</string>
+    <string name="bt2_online_err_network">No connection to the server.</string>
+    <string name="bt2_online_err_limit">Server busy, try again later.</string>
+    <string name="bt2_online_err_server">The server said: %1$s</string>
+    <string name="bt2_online_name_placeholder">Your online name</string>
+    <string name="bt2_online_clip_label">Room code</string>
+    <string name="bt2_online_code_copied">Code copied</string>
+    <string name="bt2_online_joining">Joining room %1$s…</string>
+    <string name="bt2_online_join_title">Join a room</string>
+    <string name="bt2_online_room_code">Room code</string>
+    <string name="bt2_online_join_btn">Join</string>
+    <string name="bt2_online_creating">Creating the room…</string>
+    <string name="bt2_online_join_hint">Type the code your friend gave you.</string>
+    <string name="bt2_online_searching">Looking for an opponent…</string>
+    <string name="bt2_online_searching_detail">Whoever is looking with the same game shows up here.</string>
+    <string name="bt2_online_net_open_fail">The game could not open its network connection.</string>
+    <string name="bt2_online_net_open_fail_detail">Check that the device has internet and press △ to go back.</string>
+    <string name="bt2_online_room_created">Room created!</string>
+    <string name="bt2_online_room_created_detail">Give this code to a friend (tap to copy).\nWaiting for them to join…</string>
+    <string name="bt2_online_room_expired">Room expired.</string>
+    <string name="bt2_online_room_expired_detail">No opponent joined in time. Press △ to go back.</string>
+    <string name="bt2_online_press_back">Press △ to go back.</string>
+    <string name="bt2_online_connecting_to">Connecting to %1$s…</string>
+    <string name="bt2_online_connected">Connected!</string>
+    <string name="bt2_online_opponent">Opponent: %1$s</string>
+    <string name="bt2_online_delay">Delay: %1$d ms</string>
+    <string name="bt2_online_connect_fail">Could not connect to %1$s.</string>
+    <string name="bt2_online_nat_peer_sym">The other player\'s network (probably mobile data) does not take direct connections. Ask them to try on Wi-Fi.</string>
+    <string name="bt2_online_nat_self_sym">Your network (probably the carrier\'s mobile data) does not take direct connections with another network. Try on Wi-Fi.</string>
+    <string name="bt2_online_nat_no_addr">The other player could not find their address on the internet. Ask them to change network (Wi-Fi or data) and try again.</string>
+    <string name="bt2_online_nat_generic">It may be either player\'s network (some Wi-Fi and mobile data block direct connections). Try changing from Wi-Fi to data, or the other way.</string>
+    <string name="tbo_hub_friendly_match" formatted="false">Friendly Match</string>
+    <string name="tbo_hub_friendly_match_caps" formatted="false">FRIENDLY MATCH</string>
+    <string name="tbo_hub_friendly_match_desc" formatted="false">Friendly 1v1 or Team Battle: quick match, create a lobby, or join with a code.</string>
+    <string name="tbo_hub_tag_team_match" formatted="false">Tag Team Match</string>
+    <string name="tbo_hub_tag_team_match_caps" formatted="false">TAG TEAM MATCH</string>
+    <string name="tbo_hub_tag_team_match_desc" formatted="false">2v2 Tag Team online: enable the Tag Team mod in the launcher first.</string>
+    <string name="tbo_hub_leaderboard_desc" formatted="false">World Top 10. Your ranking will appear here.</string>
+    <string name="tbo_hub_quick_match_desc" formatted="false">Find an opponent quickly for a friendly match without affecting your rank.</string>
+    <string name="tbo_hub_ranked_desc" formatted="false">Competitive 1v1 ranked matches with global ELO rating and leaderboard.</string>
+    <string name="tbo_hub_create_room_desc" formatted="false">Create a private room with a 6-character code, custom rules, and spectators.</string>
+    <string name="tbo_hub_join_room_desc" formatted="false">Enter a friend\'s room code or IP address to join a match or spectate.</string>
+    <string name="tbo_hub_crossplay_hint" formatted="false">CrossPlay Quick Match needs the official PC key; Create Room and Join Room work with PC by code.</string>
+    <string name="tbo_profile_unavailable" formatted="false">Profile unavailable</string>
+    <string name="tbo_select_update_profile" formatted="false">Select Update Profile</string>
+    <string name="tbo_mode_3vs3" formatted="false">3 VS 3</string>
+    <string name="tbo_mode_cell_games" formatted="false">CELL GAMES</string>
+    <string name="tbo_label_online" formatted="false">Online</string>
+    <string name="tbo_label_online_caps" formatted="false">ONLINE</string>
+    <string name="tbo_label_chat_prefix" formatted="false">Chat: </string>
+    <string name="tbo_rk_local_lobby_fail" formatted="false">Could not open local lobby</string>
+    <string name="tbo_rk_lobby_refused" formatted="false">Lobby refused by server</string>
+    <string name="tbo_rk_lobby_no_conn" formatted="false">Lobby has no connection</string>
+    <string name="tbo_rk_version_mismatch" formatted="false">Incompatible game version</string>
+    <string name="tbo_rk_lobby_aborted" formatted="false">Lobby aborted</string>
+    <string name="tbo_rk_stale_room_cap" formatted="false">The server is still returning the previous room</string>
+    <string name="tbo_rk_stale_room" formatted="false">the server is still returning the previous room</string>
+    <string name="tbo_rk_cancel_unconfirmed" formatted="false">Cancel not confirmed by server</string>
+    <string name="tbo_rk_cancel_pending" formatted="false">Cancellation pending on server</string>
+    <string name="tbo_rk_prev_result_pending" formatted="false">Previous ranked result still pending</string>
+    <string name="tbo_rk_version_server" formatted="false">Incompatible version with server</string>
+    <string name="tbo_rk_rate_limit" formatted="false">Temporary server limit reached</string>
+    <string name="tbo_rk_no_rival" formatted="false">Search ended without finding a rival</string>
+    <string name="tbo_rk_bg_timeout" formatted="false">Background search timed out</string>
+    <string name="tbo_rk_server_no_result" formatted="false">Server ended search without a match</string>
+    <string name="tbo_rk_net_http" formatted="false">Network error http=%d</string>
+    <string name="tbo_rk_net_no_reply" formatted="false">Network error: no response</string>
+    <string name="tbo_rk_rival_no_conn_cap" formatted="false">The opponent failed to connect</string>
+    <string name="tbo_rk_rival_no_conn" formatted="false">the opponent failed to connect</string>
+    <string name="tbo_rk_server_closed" formatted="false">Search ended by server</string>
+    <string name="tbo_rk_search_ended_fmt" formatted="false">Search ended: %.42s</string>
+    <string name="tbo_tag_btn_square" formatted="false">SQUARE</string>
+    <string name="tbo_tag_copy_code" formatted="false">COPY CODE</string>
+    <string name="tbo_tag_code_copied_fmt" formatted="false">Room code copied: %s</string>
+    <string name="tbo_tag_p_ms_fmt" formatted="false">P%d  -  %d ms</string>
+    <string name="tbo_net_checking_data" formatted="false">Checking your game data...</string>
+    <string name="tbo_net_bind_fail" formatted="false">Could not bind network port.</string>
+    <string name="tbo_net_bind_fail_ret" formatted="false">Could not bind online port. Returning to menu.</string>
+    <string name="tbo_net_invalid_addr" formatted="false">Invalid server address.</string>
+    <string name="tbo_net_invalid_online_addr" formatted="false">Invalid online address.</string>
+    <string name="tbo_net_unknown_addr" formatted="false">That address is not known.</string>
+    <string name="tbo_net_host_not_started" formatted="false">The host\'s match has not begun yet. Waiting for it...</string>
+    <string name="tbo_net_match_ended" formatted="false">The match has ended.</string>
+    <string name="tbo_net_host_timeout" formatted="false">The host\'s match did not begin in two minutes.</string>
+    <string name="tbo_net_diff_version" formatted="false">The other player\'s game is a different version.</string>
+    <string name="tbo_net_nobody_answered" formatted="false">Nobody answered in two minutes.</string>
+    <string name="tbo_net_rival_connect_fail" formatted="false">Could not connect to your rival. Search again.</string>
+    <string name="tbo_net_agree_fail" formatted="false">Could not agree on the connection. Create or search the room again.</string>
+    <string name="tbo_net_back_to_lobby" formatted="false">Back to the lobby.</string>
+    <string name="tbo_net_players_match_ended" formatted="false">The players\' match has ended.</string>
+    <string name="tbo_net_host_lost" formatted="false">The connection to the host was lost.</string>
+    <string name="tbo_net_joining_spec" formatted="false">Joining the match as a spectator...</string>
+    <string name="tbo_net_waiting_match" formatted="false">Waiting for the match...</string>
+    <string name="tbo_net_catching_up" formatted="false">Catching up with the match... %u%%</string>
+    <string name="tbo_net_rival_here_tbo" formatted="false">Tenkaichi Budokai Online: your opponent is here! The match begins.</string>
+    <string name="tbo_net_room_closed_tbo" formatted="false">Tenkaichi Budokai Online: the room was closed.</string>
+    <string name="tbo_net_zw_not_loaded" formatted="false">The shared Z Warriors roster did not finish loading.</string>
+    <string name="tbo_net_connecting" formatted="false">Connecting to your rival...</string>
+    <string name="tbo_net_desync" formatted="false">The match went out of sync. Returning to the menu.</string>
+    <string name="tbo_net_rival_left" formatted="false">Your opponent left the match.</string>
+    <string name="tbo_net_rival_disconnected" formatted="false">Connection with your opponent was lost.</string>
+    <string name="tbo_bt4_tag_team" formatted="false">Tag Team</string>
+    <string name="tbo_bt4_normal_caps" formatted="false">NORMAL</string>
+    <string name="tbo_bt4_checking_disc" formatted="false">CHECKING YOUR GAME DATA AGAINST THE DISC... TRY AGAIN IN A MOMENT</string>
+    <string name="tbo_bt4_port_range" formatted="false">THE PORT AFTER THE COLON IS A NUMBER FROM 1 TO 65535</string>
+    <string name="tbo_bt4_type_owner_addr" formatted="false">TYPE THE OWNER\'S ADDRESS FIRST, AS 192.168.1.20 OR 192.168.1.20:7000</string>
+    <string name="tbo_bt4_conn_refused" formatted="false">THE CONNECTION WAS REFUSED</string>
+    <string name="tbo_bt4_other_release" formatted="false">THE OTHER GAME IS ANOTHER VERSION: BOTH NEED THE SAME RELEASE</string>
+    <string name="tbo_bt4_search_start_fail" formatted="false">THE SEARCH COULD NOT BE STARTED</string>
+    <string name="tbo_bt4_update_avail" formatted="false">Update available. Online servers are unreachable until you update.</string>
+    <string name="tbo_bt4_move" formatted="false">Move</string>
+    <string name="tbo_bt4_rollback" formatted="false">Rollback</string>
+    <string name="tbo_bt4_by_address" formatted="false">By Address</string>
+    <string name="tbo_bt4_dp_10" formatted="false">10 DP</string>
+    <string name="tbo_bt4_dp_15" formatted="false">15 DP</string>
+    <string name="tbo_bt4_dp_20" formatted="false">20 DP</string>
+    <string name="tbo_bt4_cpu_fmt" formatted="false">CPU %02d</string>
+    <string name="tbo_bt4_entrants_locked" formatted="false">THE ENTRANTS CANNOT CHANGE DURING A TOURNAMENT</string>
+    <string name="tbo_bt4_copied_addr" formatted="false">COPIED: PASTE THE ADDRESS TO THE OTHERS</string>
+    <string name="tbo_bt4_offline_cpu_room" formatted="false">Play a room on this device with CPU fighters. No network is needed.</string>
+    <string name="tbo_bt4_soon_suffix" formatted="false">, soon</string>
+    <string name="tbo_bt4_tag_room_count" formatted="false">Tag Team Room, %d of %d fighters</string>
+    <string name="tbo_bt4_controls_footer" formatted="false">   R1: CHANGE   START: MENU</string>
+    <string name="tbo_bt4_tourn_desc" formatted="false">Create an online tournament for 2 to 8 players. Follow the bracket and watch each match.</string>
+    <string name="tbo_bt4_acct_banned" formatted="false">THIS ACCOUNT CANNOT PLAY ONLINE.</string>
+    <string name="tbo_bt4_pc_unreachable" formatted="false">COULD NOT REACH THE PC SERVER. TRY AGAIN.</string>
+    <string name="tbo_bt4_pc_connecting" formatted="false">CONNECTING TO THE PC SERVER...</string>
+    <string name="tbo_bt4_recover" formatted="false">RECOVER</string>
+    <string name="tbo_bt4_all_achievements" formatted="false">All achievements</string>
+    <string name="tbo_bt4_tag_create_desc" formatted="false">Create a room for 2 vs 2, 5 vs 5 or six-player Free for All.</string>
+    <string name="tbo_bt4_tag_mode_desc" formatted="false">Choose team battles or a six-player free-for-all.</string>
+    <string name="tbo_bt4_week_ranking" formatted="false">THIS WEEK\'S RANKING</string>
+    <string name="tbo_bt4_global_top" formatted="false">GLOBAL TOP</string>
+    <string name="tbo_bt4_top_3" formatted="false">TOP 3</string>
+    <string name="tbo_bt4_crossplay" formatted="false">CrossPlay</string>
+    <string name="tbo_bt4_crossplay_caps" formatted="false">CROSSPLAY</string>
+    <string name="tbo_bt4_android_vs_pc" formatted="false">ANDROID VS PC</string>
+    <string name="tbo_bt4_ready_battle" formatted="false">READY FOR BATTLE</string>
+    <string name="tbo_bt4_match_starts_rival" formatted="false">The match starts the moment your rival arrives.</string>
+    <string name="tbo_bt4_give_code_rival" formatted="false">GIVE THIS CODE TO YOUR RIVAL</string>
+    <string name="tbo_bt4_asking_service" formatted="false">ASKING THE MATCHMAKING SERVICE</string>
+    <string name="tbo_bt4_looking_host" formatted="false">LOOKING FOR THE HOST...</string>
+    <string name="tbo_bt4_connection_caps" formatted="false">CONNECTION</string>
+    <string name="tbo_bt4_empty_cpu" formatted="false">Empty Slots: CPU</string>
+    <string name="tbo_bt4_empty_open" formatted="false">Empty Slots: Open</string>
+    <string name="tbo_bt4_tag_modes_sub" formatted="false">2 vs 2, 5 vs 5, Free for All or Custom Teams.</string>
+    <string name="tbo_bt4_sub_1v1_teams" formatted="false">1 VS 1 OR TEAMS</string>
+    <string name="tbo_bt4_sub_rival_near" formatted="false">RIVAL NEAR YOU</string>
+    <string name="tbo_bt4_sub_weekly" formatted="false">WEEKLY SEASON</string>
+    <string name="tbo_bt4_sub_medals" formatted="false">MEDALS AND TROPHIES</string>
+    <string name="tbo_bt4_sub_you_host" formatted="false">YOU ARE THE HOST</string>
+    <string name="tbo_bt4_sub_6letter" formatted="false">6-LETTER CODE</string>
+    <string name="tbo_bt4_sub_code_addr" formatted="false">CODE OR ADDRESS</string>
+    <string name="tbo_bt4_sub_players_cpu" formatted="false">PLAYERS AND CPU</string>
+    <string name="tbo_bt4_sub_simultaneous" formatted="false">SIMULTANEOUS BATTLES</string>
+    <string name="tbo_bt4_sub_2to8" formatted="false">2 TO 8 PLAYERS</string>
+    <string name="tbo_bt4_sub_leaderboard" formatted="false">LEADERBOARD</string>
+    <string name="tbo_bt4_wins" formatted="false">Wins</string>
+    <string name="tbo_bt4_losses" formatted="false">Losses</string>
+    <string name="tbo_bt4_rank" formatted="false">Rank</string>
+    <string name="tbo_bt4_season_weekly" formatted="false">SEASON %d  ·  WEEKLY</string>
+    <string name="tbo_bt4_rank_of_week" formatted="false">#%d of %d this week</string>
+    <string name="tbo_bt4_not_ranked_week" formatted="false">Not ranked this week</string>
+    <string name="tbo_bt4_top_of_week" formatted="false">TOP OF THE WEEK</string>
+    <string name="tbo_bt4_this_week" formatted="false">THIS WEEK</string>
+    <string name="tbo_bt4_rematch_rule" formatted="false">A match + 3 rematches a day per rival count.</string>
+    <string name="tbo_bt4_your_address" formatted="false">YOUR ADDRESS</string>
+    <string name="tbo_bt4_rival_joins_addr" formatted="false">Your rival joins by your address and port</string>
+    <string name="tbo_bt4_pass_code" formatted="false">Pass the code to the others</string>
+    <string name="tbo_bt4_rules_locked_1" formatted="false">The rules do not change</string>
+    <string name="tbo_bt4_rules_locked_2" formatted="false">during a match.</string>
+    <string name="tbo_bt4_code_hint_caps" formatted="false">CODE (6 LETTERS AND NUMBERS)</string>
+    <string name="tbo_bt4_other_ways" formatted="false">OTHER WAYS</string>
+    <string name="tbo_bt4_ip_port_hint" formatted="false">IP:port (port 7000)</string>
+    <string name="tbo_bt4_single_battle" formatted="false">Single battle</string>
+    <string name="tbo_bt4_team_battle_5v5" formatted="false">Team battle (up to 5 vs 5)</string>
+    <string name="tbo_bt4_near_you_first" formatted="false">Near you first</string>
+    <string name="tbo_bt4_earned" formatted="false">EARNED</string>
+    <string name="tbo_bt4_locked" formatted="false">LOCKED</string>
+    <string name="tbo_bt4_achievements_caps" formatted="false">ACHIEVEMENTS</string>
+    <string name="tbo_bt4_all_achievements_caps" formatted="false">ALL ACHIEVEMENTS</string>
+    <string name="tbo_bt4_recovery_code_fmt" formatted="false">Recovery code: %s</string>
+    <string name="tbo_bt4_last_10" formatted="false">LAST 10</string>
+    <string name="tbo_bt4_weekly_trophies" formatted="false">WEEKLY TROPHIES</string>
+    <string name="tbo_bt4_type_recovery" formatted="false">TYPE YOUR RECOVERY CODE</string>
+    <string name="tbo_bt4_gold_wins" formatted="false">GOLD  ·  Wins</string>
+    <string name="tbo_bt4_silver_losses" formatted="false">SILVER  ·  Losses</string>
+    <string name="tbo_bt4_ranked_points_rule" formatted="false">Wins earn +13, +15, +17... A normal defeat ends your streak and costs 1 to 32 points based on both ratings, down to zero. At equal ratings you lose 16 points, regardless of your streak. Draws keep points and streaks.</string>
+    <string name="tbo_bt4_fighters" formatted="false">Fighters</string>
+    <string name="tbo_bt4_fighters_prefix" formatted="false">Fighters: </string>
+    <string name="tbo_bt4_3_fighters" formatted="false">3 fighters</string>
+    <string name="tbo_bt4_6_fighters" formatted="false">6 fighters</string>
+    <string name="tbo_bt4_signin_fail" formatted="false">Online sign-in failed. Check your connection and try again.</string>
+    <string name="tbo_bt4_old_route_code" formatted="false">This room code belongs to an older online route. Ask the host for a new code.</string>
+    <string name="tbo_bt4_service_changing" formatted="false">The online room service is changing over. Wait a moment and try again.</string>
+    <string name="tbo_bt4_room_settings_invalid" formatted="false">The room settings are invalid. Review them and try again.</string>
+    <string name="tbo_bt4_service_problem" formatted="false">The online service had a problem. Please try again later.</string>
+    <string name="tbo_bt4_option_unavail" formatted="false">THIS ONLINE OPTION IS UNAVAILABLE.</string>
+    <string name="tbo_bt4_l3_ally_enemy" formatted="false">L3 ALLY / ENEMY</string>
+    <string name="tbo_bt4_season_best" formatted="false">SEASON %d  ·  Best: %d</string>
+    <string name="tbo_bt4_wl_fmt" formatted="false">%d W  ·  %d L</string>
 </resources>

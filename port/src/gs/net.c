@@ -2438,12 +2438,8 @@ static void net_start(int role, const char *host, const char *join) {
 
             fprintf(stderr, "bt3: net: nobody answered (%s, packets in %d, out %d)\n", matched ? "matched rival, 30 s" : "two minutes", sStatIn, sStatOut);
             if (sSession) {
-                extern int Port_Setting(const char *name, int def);
-                int pt = Port_Setting("dr_lang", 0) == 1;
-
                 Port_UiNotice(!matched ? "Nobody answered in two minutes."
-                              : pt ? "N\303\243o foi poss\303\255vel conectar ao rival. Procure outra partida."
-                                   : "Could not connect to your rival. Search again.");
+                                       : "Could not connect to your rival. Search again.");
                 Port_NetLeave();
             }
             exit(2);
@@ -2972,30 +2968,48 @@ static void session_banner(void) {
     snprintf(sBannerSaid, sizeof(sBannerSaid), "%s", said);
     if (k == 0) {
         extern int Port_Setting(const char *name, int def);
+        int dl = Port_Setting("dr_lang", 0);
 
         line = MenuTranslation_PortText("net/connecting");
-        if (line == NULL) { /* (the catalog has no Portuguese) */
-            line = Port_Setting("dr_lang", 0) == 1 ? "Conectando ao seu rival..." : "Connecting to your rival...";
+        if (line == NULL) {
+            line = dl == 1 ? "Conectando ao seu rival..."
+                 : dl == 2 ? "Conectando con tu rival..."
+                           : "Connecting to your rival...";
         }
         Port_UiBanner(line, 0);
         return;
     }
     if (region[0] != '\0') { /* a quick match: where the rival is */
+        extern int Port_Setting(const char *name, int def);
+        int dl = Port_Setting("dr_lang", 0);
         line = MenuTranslation_PortText("net/rival_from");
         if (line == NULL) {
-            line = "Your rival \"{name}\" from {region} is here! The match begins.";
+            line = dl == 1 ? "Seu rival \"{name}\" ({region}) chegou! A partida vai come\303\247ar."
+                 : dl == 2 ? "\302\241Tu rival \"{name}\" ({region}) ha llegado! Comienza el combate."
+                           : "Your rival \"{name}\" from {region} is here! The match begins.";
         }
     } else {
+        extern int Port_Setting(const char *name, int def);
+        int dl = Port_Setting("dr_lang", 0);
         line = MenuTranslation_PortText("net/rival_here");
         if (line == NULL) {
-            line = "Your rival \"{name}\" is here! The match begins.";
+            line = dl == 1 ? "Seu rival \"{name}\" chegou! A partida vai come\303\247ar."
+                 : dl == 2 ? "\302\241Tu rival \"{name}\" ha llegado! Comienza el combate."
+                           : "Your rival \"{name}\" is here! The match begins.";
         }
     }
     banner_fill(text, sizeof(text), line, name, region, ms);
     if (ms >= 0) { /* the round trip, as measured once the two are connected */
+        extern int Port_Setting(const char *name, int def);
+        int dl = Port_Setting("dr_lang", 0);
         char more[96];
         line = MenuTranslation_PortText("net/round_trip");
-        banner_fill(more, sizeof(more), line != NULL ? line : "Round trip: ~{ms} ms", name, region, ms);
+        if (line == NULL) {
+            line = dl == 1 ? "Lat\303\252ncia (ping): ~{ms} ms"
+                 : dl == 2 ? "Latencia (ping): ~{ms} ms"
+                           : "Round trip: ~{ms} ms";
+        }
+        banner_fill(more, sizeof(more), line, name, region, ms);
         k = strlen(text);
         snprintf(text + k, sizeof(text) - k, "\n%s", more);
     }

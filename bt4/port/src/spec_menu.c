@@ -47,11 +47,10 @@ static unsigned sHeld;
 static int sRepeat;
 
 static const char *tr(const char *english, char *buf, int size) {
-    english=PortOnline_Text(english);
     if (Port_TrLine(english, buf, size)) {
         return buf;
     }
-    return english;
+    return PortOnline_Text(english);
 }
 
 static const char *view_name(int view) {

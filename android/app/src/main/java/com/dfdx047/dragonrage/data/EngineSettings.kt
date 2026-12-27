@@ -57,6 +57,19 @@ class EngineSettings(private val file: File) {
     }
 
     @Synchronized
+    fun getText(name: String, default: String = ""): String =
+        textValues[name]?.removeSurrounding("\"") ?: default
+
+    @Synchronized
+    fun setText(name: String, value: String) {
+        require(name.length < 24) { "setting name too long: $name" }
+        val quoted = "\"${value.replace("\"", "")}\""
+        if (textValues[name] == quoted) return
+        textValues[name] = quoted
+        write()
+    }
+
+    @Synchronized
     fun setAll(entries: Map<String, Int>) {
         var changed = false
         for ((name, value) in entries) {

@@ -2143,7 +2143,7 @@ static void Td_Tag(void) {
         } else {
             s32 l = sTb->tagPreset == 0 ? 2 : sTb->tagPreset == 1 ? 5 : sTb->tagLeft;
             s32 r = sTb->tagPreset == 0 ? 2 : sTb->tagPreset == 1 ? 5 : sTb->tagRight;
-            sprintf(summary, "%d vs %d  \xC2\xB7  %s", (int)l, (int)r, sTagTime[sTb->time]);
+            sprintf(summary, "%d vs %d  \xC2\xB7  %s", (int)l, (int)r, PortOnline_Text(sTagTime[sTb->time]));
         }
         Td_Cell(1696.0f, 558.0f, 2576.0f, 680.0f);
         Td_Words(1734.0f, 600.0f, summary, TD_C, 34.0f, TD_WHITE, 0, 810.0f, 1);

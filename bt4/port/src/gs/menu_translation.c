@@ -1021,15 +1021,101 @@ static const char *const kPortTextEs[TR_PORT_TEXT_COUNT] = {
     "Actualizado a {version}.",
     "Se est\u00e1 instalando una actualizaci\u00f3n: el juego en l\u00ednea queda desactivado hasta reiniciar el juego.",
 };
+/* Active Android strings.xml catalog (tbo_strings_active.txt, EN_KEY\tLOCALIZED\n) exported by GameActivity.
+   Stored in static .bss (< 4 GB inside libbt4dec.so) so returned pointers are 100% safe for 32-bit ptr32 game code! */
+#define ACTIVE_XML_MAX 256
+#define ACTIVE_XML_HASH 512
+#define ACTIVE_XML_POOL 32768
+static char sActiveXmlPool[ACTIVE_XML_POOL];
+static size_t sActiveXmlUsed = 0;
+static const char *sActiveXmlKey[ACTIVE_XML_MAX];
+static const char *sActiveXmlVal[ACTIVE_XML_MAX];
+static uint16_t sActiveXmlHash[ACTIVE_XML_HASH];
+static int sActiveXmlCount = 0;
+static int sActiveXmlLang = 0; /* 1=en, 2=pt, 3=es */
+static int sActiveXmlLoaded = 0;
+
+static const char *tr_active_xml_alloc(const char *s) {
+    size_t n = strlen(s) + 1;
+    if (sActiveXmlUsed + n > ACTIVE_XML_POOL) return NULL;
+    char *dst = sActiveXmlPool + sActiveXmlUsed;
+    memcpy(dst, s, n);
+    sActiveXmlUsed += n;
+    return dst;
+}
+
+static void tr_active_xml_load(void) {
+    FILE *fp;
+    char line[1024];
+    if (sActiveXmlLoaded) return;
+    sActiveXmlLoaded = 1;
+    fp = fopen("tbo_strings_active.txt", "rb");
+    if (fp == NULL) return;
+    while (fgets(line, sizeof(line), fp) != NULL && sActiveXmlCount < ACTIVE_XML_MAX) {
+        size_t n = strlen(line);
+        char *tab, *k, *v, *dst;
+        const char *pk, *pv;
+        unsigned h;
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = '\0';
+        tab = strchr(line, '\t');
+        if (tab == NULL || tab == line) continue;
+        *tab = '\0';
+        k = line;
+        v = tab + 1;
+        for (dst = k; *dst; dst++) {
+            if (dst[0] == '\\' && dst[1] == 'n') { dst[0] = '\n'; memmove(dst + 1, dst + 2, strlen(dst + 2) + 1); }
+        }
+        for (dst = v; *dst; dst++) {
+            if (dst[0] == '\\' && dst[1] == 'n') { dst[0] = '\n'; memmove(dst + 1, dst + 2, strlen(dst + 2) + 1); }
+        }
+        pk = tr_active_xml_alloc(k);
+        pv = tr_active_xml_alloc(v);
+        if (pk == NULL || pv == NULL) break;
+        sActiveXmlKey[sActiveXmlCount] = pk;
+        sActiveXmlVal[sActiveXmlCount] = pv;
+        h = tr_line_hash(pk) % ACTIVE_XML_HASH;
+        while (sActiveXmlHash[h] != 0) h = (h + 1) % ACTIVE_XML_HASH;
+        sActiveXmlHash[h] = (uint16_t)(sActiveXmlCount + 1);
+        sActiveXmlCount++;
+    }
+    fclose(fp);
+    if (sActiveXmlCount > 0) {
+        int dl = Port_Setting("dr_lang", -1);
+        sActiveXmlLang = (dl >= 0 && dl <= 2) ? (dl + 1) : 1;
+        fprintf(stderr, "bt4: loaded tbo_strings_active.txt (%d entries, %zu bytes .bss, lang=%d)\n",
+                sActiveXmlCount, sActiveXmlUsed, sActiveXmlLang);
+    }
+}
+
 int MenuTranslation_TboLanguage(void) {
     int language = __atomic_load_n(&sTboLanguage, __ATOMIC_ACQUIRE);
     if (language < 0) {
         language = Port_Setting("tbo_lang", 0);
         if (language < 0 || language > 3) language = 0;
+        if (language == 0) {
+            int dl = Port_Setting("dr_lang", -1);
+            if (dl >= 0 && dl <= 2) language = dl + 1; /* 1=en, 2=pt, 3=es */
+        }
         __atomic_store_n(&sTboLanguage, language, __ATOMIC_RELEASE);
     }
     return language;
 }
+
+/* 32-bit ptr32-safe lookup into active Android strings.xml catalog (.bss storage). */
+const char *MenuTranslation_ActiveXmlLine(const char *original) {
+    int language;
+    unsigned h;
+    if (original == NULL || original[0] == 0) return NULL;
+    if (!sActiveXmlLoaded) tr_active_xml_load();
+    language = MenuTranslation_TboLanguage();
+    if (sActiveXmlCount == 0 || language != sActiveXmlLang) return NULL;
+    for (h = tr_line_hash(original) % ACTIVE_XML_HASH; sActiveXmlHash[h] != 0; h = (h + 1) % ACTIVE_XML_HASH) {
+        int idx = sActiveXmlHash[h] - 1;
+        if (strcmp(sActiveXmlKey[idx], original) == 0) return sActiveXmlVal[idx];
+    }
+    return NULL;
+}
+
 void MenuTranslation_SetTboLanguage(int language) {
     if (language < 0 || language > 3) language = 0;
     __atomic_store_n(&sTboLanguage, language, __ATOMIC_RELEASE);
@@ -1045,6 +1131,8 @@ static const char *tr_lines_find(TrLines *t, const char *original) {
 }
 const char *MenuTranslation_TboLine(const char *original) {
     int language = MenuTranslation_TboLanguage();
+    const char *hit = MenuTranslation_ActiveXmlLine(original);
+    if (hit != NULL) return hit;
     if (language == 0) return MenuTranslation_Line(original);
     if (language != 2) return NULL;
     if (__atomic_load_n(&sReady, __ATOMIC_ACQUIRE) && !strcmp(sLocale, "pt-BR")) return MenuTranslation_Line(original);

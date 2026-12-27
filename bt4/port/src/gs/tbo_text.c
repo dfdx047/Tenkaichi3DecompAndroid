@@ -84,20 +84,21 @@ static int text_id(const char *text, int kind, int translate) {
     /* a lone character is never a line to translate: the keypads write their keys one by one, and the catalogues
        have "W" (a win: "V") and "L" (a loss: "D"), which came out on the W and L keys */
     if(text!=NULL&&text[0]!=0&&text[1]==0)translate=0;
-    if(translate)text=PortOnline_Text(text);
+    if (translate && text != NULL && text[0] != '\0') {
+        /* Resolve active XML / PT-BR catalog FIRST (keyed by English) before online_language.c fallback */
+        const char *t = MenuTranslation_TboLine(text);
+        if (t != NULL) {
+            text = t;
+        } else {
+            text = PortOnline_Text(text);
+        }
+    }
     uint32_t generation = MenuText_LineGeneration();
     uint64_t now = SDL_GetTicks();
     int i, spare = -1, id = -1;
 
     if (text == NULL || text[0] == '\0' || kind < 0 || kind > 5) {
         return -1;
-    }
-    {   /* a line of the menu in the chosen language (translations/port/<language>.json; as it is without one), here
-           where each is drawn and measured, so the two always agree */
-        const char *t = translate ? MenuTranslation_TboLine(text) : NULL;
-        if (t != NULL) {
-            text = t;
-        }
     }
     pthread_mutex_lock(&sLock);
     for (i = 0; i < TBO_TEXT_SLOTS; i++) {
@@ -133,16 +134,17 @@ int PortTbo_TextIdLiteral(const char *text,int kind){return text_id(text,kind,0)
    where to break a line). 0 without a font. */
 static int text_measure(const char *text, int kind, int translate) {
     if(text!=NULL&&text[0]!=0&&text[1]==0)translate=0;
-    if(translate)text=PortOnline_Text(text);
+    if (translate && text != NULL && text[0] != '\0') {
+        const char *t = MenuTranslation_TboLine(text);
+        if (t != NULL) {
+            text = t;
+        } else {
+            text = PortOnline_Text(text);
+        }
+    }
     int w, h, base, cap, adv;
     if (text == NULL || text[0] == '\0' || kind < 0 || kind > 5 || kind == 2) {
         return 0;
-    }
-    {
-        const char *t = translate ? MenuTranslation_TboLine(text) : NULL;
-        if (t != NULL) {
-            text = t;
-        }
     }
     cap = line_cap(kind);
     adv = MenuText_LineMeasure(line_font(kind), text, cap, 0, &w, &h, &base);

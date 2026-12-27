@@ -425,7 +425,7 @@ private fun Bt2PerformanceTab(
                         title = "Frame Gen (ZeroFG)",
                         options = listOf(l.t("Off", "Off", "Off") to 0, "2x" to 2, "3x" to 3, "4x" to 4),
                         selected = curFg,
-                        subtitle = l.t("Vulkan frame gen · offline only.", "Geração de quadros Vulkan · só offline.", "Generación de cuadros Vulkan · solo offline."),
+                        subtitle = activity.getString(R.string.bt2_menu_framegen_offline),
                     ) {
                         val next = r.copy(zeroFg = it, smoothMotion = if (it > 0) 0 else r.smoothMotion)
                         saveR(next)

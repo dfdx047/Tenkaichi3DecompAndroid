@@ -1,5 +1,8 @@
 package com.dfdx047.dragonrage.engine
 
+import androidx.compose.ui.res.stringResource
+import com.dfdx047.dragonrage.R
+
 import android.app.Activity
 import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
@@ -199,7 +202,7 @@ private fun GameOverlayScreen(
             DrawerTab(GameTab.EFFECTS, l.t("FX", "Efeitos", "Efectos"), Icons.Rounded.AutoAwesome),
             DrawerTab(GameTab.AUDIO, l.t("Audio", "Áudio", "Audio"), Icons.AutoMirrored.Rounded.VolumeUp),
             DrawerTab(GameTab.INTERFACE, l.t("UI", "Interface", "Interfaz"), Icons.Rounded.Dashboard),
-            DrawerTab(GameTab.ONLINE, l.t("Online", "Online", "Online"), Icons.Rounded.Public),
+            DrawerTab(GameTab.ONLINE, context.getString(R.string.menu_tab_online), Icons.Rounded.Public),
         )
     }
     var tab by remember { mutableStateOf(GameTab.VIDEO) }
@@ -298,29 +301,30 @@ private fun CompactNetBar(l: OverlayLang, v: MenuValues, onDone: () -> Unit) {
                 val view = when (v.get("spec_view", 0)) {
                     0 -> names.getOrNull(0)?.ifEmpty { "P1" } ?: "P1"
                     1 -> names.getOrNull(1)?.ifEmpty { "P2" } ?: "P2"
-                    else -> l.t("Split", "Dividida", "Dividida")
+                    else -> stringResource(R.string.menu_net_split)
                 }
-                "${l.t("Watching", "Assistindo", "Viendo")} · $view"
+                stringResource(R.string.menu_net_watching, view)
             } else {
-                "Lobby" + if (code.isNotEmpty()) " · $code" else ""
+                if (code.isNotEmpty()) stringResource(R.string.menu_net_lobby_code, code)
+                else stringResource(R.string.menu_net_lobby)
             }
             Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = scheme.primary)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (watching) {
-                    SmallPillButton(l.t("Camera", "Câmera", "Cámara")) {
+                    SmallPillButton(stringResource(R.string.menu_net_camera)) {
                         MenuBridge.action(MenuBridge.ACTION_SPEC_VIEW)
                         v.map["spec_view"] = (v.get("spec_view", 0) + 1) % 3
                     }
                 }
                 if (lobby && owner) {
-                    SmallPillButton(l.t("Back to lobby", "Voltar ao lobby", "Volver al lobby")) { act(MenuBridge.ACTION_LOBBY_BACK) }
+                    SmallPillButton(stringResource(R.string.menu_net_back_lobby)) { act(MenuBridge.ACTION_LOBBY_BACK) }
                 }
                 if (lobby) {
-                    SmallPillButton(if (owner) l.t("Close lobby", "Fechar lobby", "Cerrar lobby") else l.t("Leave", "Sair", "Salir")) {
+                    SmallPillButton(stringResource(if (owner) R.string.menu_net_close_lobby else R.string.menu_net_leave)) {
                         act(MenuBridge.ACTION_LOBBY_LEAVE)
                     }
                 } else if (watching) {
-                    SmallPillButton(l.t("Stop", "Parar", "Dejar")) { act(MenuBridge.ACTION_SPEC_STOP) }
+                    SmallPillButton(stringResource(R.string.menu_net_stop)) { act(MenuBridge.ACTION_SPEC_STOP) }
                 }
             }
         }
@@ -1110,7 +1114,7 @@ private fun CompactLuaModsDialog(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Extension, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
                         Text(
-                            l.t("Lua Script Mods", "Mods em Lua", "Mods en Lua"),
+                            stringResource(R.string.menu_lua_mods_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = scheme.onSurface,
@@ -1127,13 +1131,13 @@ private fun CompactLuaModsDialog(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.size(4.dp))
-                            Text(l.t("Reload", "Recarregar", "Recargar"), fontSize = 11.sp)
+                            Text(stringResource(R.string.menu_lua_mods_reload), fontSize = 11.sp)
                         }
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier.size(32.dp).gamepadFocusRing(RoundedCornerShape(10.dp)),
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = l.t("Close", "Fechar", "Cerrar"), tint = scheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close), tint = scheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1141,13 +1145,7 @@ private fun CompactLuaModsDialog(
                 Spacer(Modifier.height(8.dp))
 
                 if (mods.isEmpty()) {
-                    CompactNote(
-                        l.t(
-                            "No Lua scripts found in mods/ folder. Install or add mod.lua scripts to configure HUD, camera and visual enhancements.",
-                            "Nenhum script Lua encontrado na pasta mods/. Adicione scripts mod.lua para personalizar HUD, câmera e visuais.",
-                            "No se encontraron scripts Lua en la carpeta mods/. Agrega scripts mod.lua para personalizar HUD, cámara y visuales.",
-                        )
-                    )
+                    CompactNote(stringResource(R.string.menu_lua_mods_empty))
                 } else {
                     Column(
                         modifier = Modifier
@@ -1213,8 +1211,8 @@ private fun CompactLuaModsDialog(
                                             Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(13.dp))
                                             Spacer(Modifier.size(4.dp))
                                             Text(
-                                                if (isExpanded) l.t("Hide options", "Ocultar opções", "Ocultar opciones")
-                                                else l.t("Options (${mod.settings.size})", "Opções (${mod.settings.size})", "Opciones (${mod.settings.size})"),
+                                                if (isExpanded) stringResource(R.string.menu_lua_mods_hide_options)
+                                                else stringResource(R.string.menu_lua_mods_options, mod.settings.size),
                                                 fontSize = 11.sp,
                                             )
                                         }
@@ -1320,34 +1318,30 @@ private fun CompactLuaModsDialog(
 }
 
 @Composable
-private fun OnlineTab(l: OverlayLang, v: MenuValues, game: Game, onOpenOnline: () -> Unit) {
+private fun OnlineTab(@Suppress("UNUSED_PARAMETER") l: OverlayLang, v: MenuValues, game: Game, onOpenOnline: () -> Unit) {
     val inBattle = v.get("in_battle", 0) != 0
     val inOnline = v.get("online", 0) != 0
     val hubName = if (game == Game.BT4) "Tenkaichi Budokai Online" else "Dragon Net"
     if (!inBattle && !inOnline) {
-        CompactGroup(l.t("Online Hub", "Acesso Online", "Acceso Online")) {
+        CompactGroup(stringResource(R.string.menu_online_hub_group)) {
             CompactAction(
-                title = l.t("Open Online Menu ($hubName)", "Abrir Menu Online ($hubName)", "Abrir Menú Online ($hubName)"),
-                subtitle = l.t(
-                    "Jump straight to Ranked, Quick Match, Rooms & Tag Online.",
-                    "Entra direto no Ranked, Partida Rápida, Salas e Tag Online.",
-                    "Entra directo a Clasificatoria, Rápida, Salas y Tag Online.",
-                ),
+                title = stringResource(R.string.menu_online_open, hubName),
+                subtitle = stringResource(R.string.menu_online_open_desc),
                 icon = Icons.Rounded.Public,
                 primary = true,
             ) { onOpenOnline() }
         }
     }
-    CompactGroup(l.t("Online Options", "Opções Online", "Opciones Online")) {
+    CompactGroup(stringResource(R.string.menu_online_options_group)) {
         CompactSwitch(
-            title = l.t("Show rival chat", "Mostrar chat do rival", "Mostrar chat rival"),
-            subtitle = l.t("Displays live chat messages during matches.", "Mostra mensagens do oponente na partida.", "Muestra mensajes del rival en partida."),
+            title = stringResource(R.string.menu_online_chat_title),
+            subtitle = stringResource(R.string.menu_online_chat_desc),
             checked = v.get("chat", 1) != 0,
         ) { v.set("chat", if (it) 1 else 0) }
         CompactDivider()
         CompactSwitch(
-            title = l.t("Allow spectators", "Permitir espectadores", "Permitir espectadores"),
-            subtitle = l.t("Up to 6 viewers in hosted rooms.", "Até 6 pessoas assistindo suas salas.", "Hasta 6 personas viendo tus salas."),
+            title = stringResource(R.string.menu_online_spectators_title),
+            subtitle = stringResource(R.string.menu_online_spectators_desc),
             checked = v.get("net_spectators", 1) != 0,
         ) { v.set("net_spectators", if (it) 1 else 0) }
     }
