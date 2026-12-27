@@ -1,0 +1,2402 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files and files not matching ignore patterns, combined into a single document by Repomix.
+The content has been processed where empty lines have been removed.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: android/app/src/main/cpp/loader.c, android/app/src/main/java/com/dfdx047/dragonrage/data/AddonManager.kt, android/app/src/main/java/com/dfdx047/dragonrage/data/Bt2MenuItem.kt, android/app/src/main/java/com/dfdx047/dragonrage/data/Bt2Online.kt, android/app/src/main/java/com/dfdx047/dragonrage/data/Bt2Settings.kt, android/app/src/main/java/com/dfdx047/dragonrage/data/EngineSettings.kt, android/app/src/main/java/com/dfdx047/dragonrage/data/StudioStorage.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/Bt2GameActivity.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/Bt2Menu.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/Bt2OnlineOverlay.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/Bt2RelaunchActivity.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/GameActivity.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt, android/app/src/main/java/com/dfdx047/dragonrage/engine/MenuBridge.kt, android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/bt2/Bt2HomeScreen.kt, android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/CreationStudioScreen.kt, android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/HomeScreen.kt, android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SelectStyle.kt, android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SettingsScreen.kt, android/app/src/main/res/values-es/strings.xml, android/app/src/main/res/values-pt/strings.xml, android/app/src/main/res/values/strings.xml, bt2/runtime/gs/hw/bt3/gs_draw.c, bt2/runtime/gs/hw/bt3/tbo_art.h, bt4/port/src/fight_panels.c, bt4/port/src/gs/bt4_profile.c, bt4/port/src/gs/fight_panels_ui.cpp, bt4/port/src/gs/gs_draw.c, bt4/port/src/gs/gs_input.c, bt4/port/src/gs/gs_texpack.c, bt4/port/src/gs/menu_text.c, bt4/port/src/gs/net.c, bt4/port/src/gs/net_lobby.h, bt4/port/src/gs/tbo_text.c, bt4/port/src/gs/ui_android.inc, bt4/port/src/gs/ui.cpp, bt4/port/src/gs/ui_dragonnet.inc, bt4/port/src/headless.c, bt4/port/src/plat_mods.c, bt4/port/src/plat_mods_names.inc, bt4/port/src/plat_mods_prefix.inc, bt4/port/src/spec_menu.c, bt4/src/battle/btl_cam.c, bt4/src/battle/btl_char_cam.c, bt4/src/battle/btl_char_cam_cut.c, bt4/src/battle/btl_char_cam_modes.c, bt4/src/battle/btl_demo_cam.c, bt4/src/battle/hud_0_b.c, bt4/src/battle/hud_0.c, bt4/src/battle/hud_0_c.c, bt4/src/battle/hud_a_b.c, bt4/src/battle/hud_a.c, bt4/src/battle/hud_a_c.c, bt4/src/battle/hud_a_d.c, bt4/src/battle/hud_b.c, bt4/src/battle/hud_c_b.c, bt4/src/battle/hud_c.c, bt4/src/battle/hud_c_c.c, bt4/src/battle/hud_d_b.c, bt4/src/battle/hud_d.c, bt4/src/battle/hud_e_b.c, bt4/src/battle/hud_e.c, bt4/src/battle/hud_e_c.c, bt4/src/battle/hud_e_d.c, bt4/src/battle/hud_e_e.c, bt4/src/battle/orbit_cam.c, bt4/src/battle/tag_team_camera_audit.inc, bt4/src/battle/tag_team_choice_hud35.inc, bt4/src/battle/tag_team_hud.inc, bt4/src/battle/tag_team_native_gauges.inc, bt4/src/battle/view_a_b.c, bt4/src/battle/view_a_c.c, bt4/src/main.c, bt4/src/menu/arena_select.inc, bt4/src/menu/menu_a_b.c, bt4/src/menu/menu_a.c, bt4/src/menu/menu_b_d.c, bt4/src/menu/menu_c_e.c, bt4/src/menu/menu_e_b.c, bt4/src/menu/menu_h_c.c, bt4/src/menu/menu_i_c.c, bt4/src/menu/menu_m_b.c, bt4/src/menu/menu_n_c.c, bt4/src/menu/menu_q_b.c, bt4/src/menu/menu_w_b.c, bt4/src/menu/menu_x_b.c, bt4/src/menu/menu_y_b.c, bt4/src/menu/menu_za_d.c, bt4/src/menu/menu_z_d.c, bt4/src/menu/port_charsel.c, bt4/src/menu/port_mmkit.c, bt4/src/menu/port_screen.c, bt4/src/menu/port_tbo.c, bt4/src/menu/tag_team_select.inc, bt4/src/menu/tag_team_select_test.inc, bt4/src/menu/tbo_look.inc, bt4/src/sys/gfx.c, bt4/src/sys/save.c, _final_ctx/**, port/src/btbr_patches.c, port/src/fight_panels.c, port/src/gs/gs_draw.c, port/src/gs/gs_input.c, port/src/gs/gs_texpack.c, port/src/gs/menu_text.c, port/src/gs/menu_translation.c, port/src/gs/net.c, port/src/gs/net_dragon.h, port/src/gs/net_lobby.h, port/src/gs/tbo_text.c, port/src/gs/ui_android.inc, port/src/gs/ui.cpp, port/src/gs/ui_dragonnet.inc, port/src/headless.c, port/src/plat_mods.c, port/src/plat_mods_names.inc, port/src/plat_mods_prefix.inc, port/src/plat_studio_paint.inc, port/src/spec_menu.c, src/battle/btl_cam.c, src/battle/btl_char_cam.c, src/battle/btl_char_cam_cut.c, src/battle/btl_char_cam_modes.c, src/battle/btl_demo_cam.c, src/battle/hud_0_b.c, src/battle/hud_0.c, src/battle/hud_0_c.c, src/battle/hud_a_b.c, src/battle/hud_a.c, src/battle/hud_a_c.c, src/battle/hud_a_d.c, src/battle/hud_b.c, src/battle/hud_c_b.c, src/battle/hud_c.c, src/battle/hud_c_c.c, src/battle/hud_d_b.c, src/battle/hud_d.c, src/battle/hud_e_b.c, src/battle/hud_e.c, src/battle/hud_e_c.c, src/battle/hud_e_d.c, src/battle/hud_e_e.c, src/battle/orbit_cam.c, src/battle/tag_camera_test.c, src/battle/tag_hud_borders.c, src/battle/tag_hud.c, src/battle/tag_online.c, src/battle/view_a_b.c, src/battle/view_a_c.c, src/main.c, src/menu/menu_a_b.c, src/menu/menu_a.c, src/menu/menu_c_e.c, src/menu/menu_e_b.c, src/menu/menu_h_c.c, src/menu/menu_i_c.c, src/menu/menu_k_f.c, src/menu/menu_m_b.c, src/menu/menu_n_c.c, src/menu/menu_q_b.c, src/menu/menu_w_b.c, src/menu/menu_x_b.c, src/menu/menu_y_b.c, src/menu/menu_za_d.c, src/menu/menu_z_d.c, src/menu/port_charsel.c, src/menu/port_mapsel.c, src/menu/port_mmkit.c, src/menu/port_screen.c, src/menu/port_stagesel.c, src/menu/port_tbo.c, src/menu/port_tbo_look.inc, src/menu/port_zw_bar.inc, src/menu/port_zw_online.inc, src/menu/tag_online_menu.c, src/sys/gfx.c, src/sys/save.c
+- Files matching these patterns are excluded: **/build/**, **/.gradle/**, **/.cxx/**, dumps/**, APK/**, **/*.so, **/*.a, **/*.apk, **/*.png, **/*.jpg, **/*.bin, **/*.spv, **/*.spv.h, **/*font*.h, **/*blob*.h
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Empty lines have been removed from all files
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+_final_ctx/
+  btbr_audit_notes.txt
+  feature_xref.txt
+  tree_files.txt
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="_final_ctx/btbr_audit_notes.txt">
+===== reports/BTBR_BETA5_STATUS.md =====
+# Status Consolidado — DBSBT: Versão Brasileira (Beta 5 — MaxBound Studios) no DragonRage
+
+Data: 2026-12-24  
+Branch local: `main` (sem `git push`)  
+Dispositivos reais validados:
+- **AYN Odin 3** (`7f0c9d37`, USB, Snapdragon 8 Elite / Adreno 830, Android 15 / API 35, 1920×1080 — `fan_mode` não alterado)
+- **Xiaomi Mi A3** (`192.168.1.136:5555`, Wi-Fi, Snapdragon 665 / Adreno 610, LineageOS Android 37, 1560×720)
+- **POCO X6 Pro 5G** (`4LPF6HMFEYPZCEJB`, USB, Dimensity 8300-Ultra / **Mali-G615 MC6**, Android 16 / API 36, 2712×1220)
+
+---
+
+## 1. Base Real Confirmada (Auditoria Binária ELF + AFS)
+
+Auditoria completa salva em `reports/btbr_beta5_audit/SUMMARY.md`, `iso_tree.txt`, `hooks_and_caves.json`, `code_caves_disasm.txt` e `dbsp_tail_disasm.txt`:
+
+- **ISO oficial analisada:** `/home/dfdx047/Downloads/DBSBT_BETA5/DBSBT BETA 5/DBSBT_BETA_5.iso` (`4.652.400.640` bytes / 4,33 GB, Volume ID `BETA6_TRANCADA`)
+- **ELF principal:** `SLBR_220.78` (`2.449.008` B, SHA-1 `b44d73290708bd1d6b5f8899449f383cc974a64a`)
+- **Base real confirmada:** **Budokai Tenkaichi 3 USA (`SLUS_216.78`)**
+  - Sobreposição vs BT3 (`SLUS_216.78`): **99,2181%** (`2.076.989` bytes idênticos; `.vutext` 100%, `.data` 99,9902%, `.text` 99,1630%)
+  - Sobreposição vs BT4 (`SLUS_219.78`): 98,9289%
+  - Overlay `BOOT/DBSP.BIN` vs `BIN/DBZP.BIN`: **96,4742%** idêntico (`580.272` B vs `563.996` B)
+- **Decodificador exclusivo descoberto e portado:** `BOOT/BETA5.BIN` (`160 KB`) contém tabela CRI ADXF `ptinfo` ofuscada por LCG 32-bit (`ADXF_LoadPartitionNw` em `0x00104F80..0x0010512C`) indexando **77.456 arquivos** nas 5 partições `DATA/PAK3BR0..4.AFS`.
+
+---
+
+## 2. Contagens Reais da Beta 5 e Isolamento da Engine
+
+Engine dedicada e completamente isolada compilada como **`libbtbr.so`** (`-DDRAGONRAGE_BTBR=1`), rodando no processo dedicado `:btbr` (`BtbrActivity`) e diretório isolado `btbr/` (zero estado compartilhado com `libbt2.so`, `libbt3.so` e `libbt4dec.so`):
+
+| Recurso | BT3 Base (`SLUS_216.78`) | DBSBT Beta 5 (`SLBR_220.78`) | Status em `libbtbr.so` |
+|---|---:|---:|---|
+| Partições AFS | 4 (`PZS3US0..3`) | **5 (`PAK3BR0..4`, 77.456 arquivos)** | ✅ Portado (`Btbr_DecodePtinfo`) |
+| Slots de Personagens (`ChrTblFile`) | 161 | **253 slots / 235 modelos `.PAK` populados** (`161` em `PAK3BR3` + `74` em `PAK3BR4`) | ✅ Portado (`Btbr_ModelFile`, `Btbr_ModelCharacter`) |
+| Trajes por Personagem | 4 | **Até 10 trajes** (modelos, animações e retratos/renders únicos) | ✅ Portado (`Btbr_Costumes`, `Btbr_PortraitFile`) |
+| Estágios / Mapas | 74 | **134 arquivos `.PAK` / 76 slots** (maior mapa 7,65 MB; buffer ampliado para 16 MB) | ✅ Portado (`Btbr_StageFile`, `Port_StageBufSize`) |
+| Músicas BGM (ADX) | ~80 | **88 BGMs** (`PAK3BR1[1543..1623]` + `973..979`) | ✅ Portado (`Btbr_MusicFile`) |
+| Dublagem PT-BR + Vídeos | EN/JP (`ZS3USOP`/`ED`) | **Dublagem PT-BR (`PAK3BR1[1624..1784]` + `PAK3BR4[+42]`) + `ZS3BROP`/`ZS3BRED`** | ✅ Portado (`Btbr_VoiceBankFile`, `plat_file.c`) |
+| Tela Press Start | 1 textura | **Sub-pack de 4 fundos 8-tiles em `TT_RES(1)`** (Shenlong Verde/Azul etc.) | ✅ Corrigido (`src/menu/menu_a_c.c`) |
+| Hooks/Code Caves secundários | — | 610 blocos / 108 caves (IA avançada, Choque modificado, scripts `.gsc` da Saga História) | 📄 Documentados em `reports/btbr_beta5_audit/PENDENCIAS_HOOKS.md` |
+
+---
+
+## 3. Correções Críticas Entregues (Turnip, Press Start, Retratos/Viewer e Mi A3 1x 30 FPS)
+
+### 3.1. Correção Definitiva dos Drivers Mesa Turnip (`android/app/src/main/cpp/loader.c`)
+Foram identificados e corrigidos **dois bugs raiz** que impediam drivers Turnip de funcionarem corretamente no Android 15+:
+1. **Cache precoce de `SDL_Environment` no SDL3:** em aparelhos com controle físico integrado (ex.: AYN Odin 3), `SDLActivity.nativeSetupJNI()` inicializava `SDL_Environment` antes do `loader.c`, fazendo o `setenv("SDL_VULKAN_LIBRARY", ...)` ser ignorado e cair silenciosamente no driver Qualcomm stock. Corrigido via `set_sdl_env()`, atualizando `environ`, `SDL_SetEnvironmentVariable` e `SDL_SetHintWithPriority(..., SDL_HINT_OVERRIDE)`.
+2. **Crash `SIGSEGV at 0x0` na WSI do Android 15/17 (`libvulkan.so`):** o SDL3 GPU criava `VkInstance` com `apiVersion = 1.0`, mas `libvulkan.so` no Android 15/17 chama `vkGetPhysicalDeviceImageFormatProperties2` dentro de `vkGetPhysicalDeviceSurfaceFormatsKHR`, que o Mesa Turnip deixa nulo em instâncias 1.0. Corrigido via wrapper `create_instance_bump()` promovendo `1.0 -> 1.1` automaticamente quando o driver customizado suporta Vulkan `>= 1.1`.
+- **Resultado validado em hardware real:**
+  - **AYN Odin 3 (Adreno 830, Android 15):** `Turnip Gen8 V41 (Mesa 27.0.0-devel git-da3f9ea9b1)` ativo em **BTBR, BT3 e BT4** — **59,9 FPS (2x/3x)** e **119,9 FPS (ZeroFG 4x, 100%)** em combate real (`0,04 ms` uploads, `0,25 ms` draws).
+  - **Xiaomi Mi A3 (Adreno 610, LineageOS Android 37):** `Turnip v26.0.0 R8 (Mesa 26.0.0-devel git-5ac41be677)` inicializa e entra em batalha com **zero crash**.
+
+### 3.2. Desempenho no Xiaomi Mi A3 — 1x 30 FPS Cravados em Combate Real
+Benchmark medido em luta real da Beta 5 (**Goku Criança vs Chi-Chi Criança `PAK3BR4` ID 168**) a **1x (`512×448`)** no Xiaomi Mi A3 (Adreno 610):
+
+| Renderer / Driver (Mi A3, 1x `512×448`) | Menus / Seleção | Batalha Real (40s+) | Diagnóstico / Observação |
+|---|---:|---:|---|
+| **OpenGL ES 3.2 (Auto padrão A600–612)** | **60,0 FPS (100%)** | **29,6 – 30,0 FPS (99–100%)** | ✅ **Cravado 30,0 pictures/s** mesmo com explosões/cachoeiras (`50_mia3_gles_1x_battle.png`) |
+| Vulkan Qualcomm Stock (`512.502.0`) | 46–55 FPS | 21,0 – 25,7 FPS | Gargalo de `presenting` (11,8–13,8 ms) no driver Vulkan do Adreno 610 (`41_mia3_vk_fx63_battle.png`) |
+| Mesa Turnip v26.0.0 R8 (Vulkan 1.4) | 14–37 FPS | ~14–22 FPS | Sem crash graças ao fix 1.1; fallback sysmem no Adreno 610 limita throughput (`37_mia3_turnip_battle.png`) |
+
+Automação implementada em `Renderer.kt` (`isWeakAdrenoPreferGl()`) + `GpuProfiles.kt` (Tier 0 `fxOffAdd=63`, `scale4=4`, `dr_lite=1`): no modo `Auto` sem driver customizado selecionado, GPUs Adreno 600–612 agora recebem OpenGL ES 3.2 automaticamente (preservando Vulkan sempre que o usuário escolhe Turnip ou em Adreno >= 613). Validado em clean boot (apagando `btbr/bt3_settings.txt`).
+
+### 3.3. Correções Visuais e de Estabilidade da Beta 5
+- **Tela `Press Start` cortada (`src/menu/menu_a_c.c`):** desempacotado o sub-pack de 4 fundos 8-tiles em `TT_RES(1)` sob `DRAGONRAGE_BTBR` — validado em tela cheia 16:9 e 4:3 com variantes Shenlong Verde e Azul (`48_odin3_press_start_fixed.png`, `48b_odin3_press_start_blue_4x3.png`).
+- **Retratos errados no HUD de batalha (`port/src/fight_panels.c`):** trocado índice hardcoded por `Btbr_PortraitFile(chara, costume)` + `PortGame_IsCharacter()` — retratos corretos para lutadores `PAK3BR3` e `PAK3BR4` em HUD Sparking! ZERO e BT3 Rebuild (`04_odin3_...png`, `05b_odin3_battle_live.png`, `07_odin3_...png`, `41_mia3_...png`, `50_mia3_...png`).
+- **Viewer 3D na Seleção (`src/battle/view_a_d.c`):** corrigido carregamento de modelo/animação (`Btbr_ModelFile`/`Btbr_AnimationFile`, buffer 64 KB `CHRVIEW_PORT_MOTION_SIZE`, limite `PortGame_CharacterCount()`) — todos os 74 personagens `PAK3BR4` renderizam em 3D (17–50 ms).
+- **Menu do Modo História (`src/menu/menu_a_d.c`):** buffers ampliados (`0x40000`/`0x60000`) + checagem de limites em `ModeMenu_UpdateImage` (Saga Saiyajin abre sem crash; batalha de História com scripts `.gsc` realocados documentada em `PENDENCIAS_HOOKS.md`).
+- **Vídeos de abertura e encerramento travados (`port/src/plat_mpeg2.c`):** os filmes `ZS3BROP.PSS` e `ZS3BRED.PSS` da Beta 5 usam **MPEG-2 I+P** (1 I-frame seguido de ~14 P-frames), enquanto o decodificador original só decodificava I-frames. Implementado suporte completo a **P-frames MPEG-2** (Frame/Field MC + Frame/Field DCT + non-intra IDCT + Tabela B-10/B-9 completas), validado contra `ffmpeg` em 120 frames de `ZS3BROP.PSS` com **Y-PSNR médio 67,63 dB** (mínimo 65,35 dB) e rodando fluido a 30/120 FPS no Poco X6 Pro.
+- **Botão `R3` (Transformar) nos controles touch (`src/battle/battle_load.c` + `TouchConfig.kt` + `TouchPadView.kt`):**
+  - `BattleSide_IsCharaUsable()` liberado sob `DRAGONRAGE_BTBR` (`return PortGame_IsCharacter(chara)`) para não bloquear formas/fusões extras da Beta 5 (253 slots vs bitmask de 192 bits do BT3).
+  - `Ctl.R3` movido de `x=0.965` para `x=0.935`, adicionada exclusão de gestos de borda do Android (`systemGestureExclusionRects` no Android 10+) e bloqueado slide-off acidental no `R3`. Validado ao vivo no Poco X6 Pro (Goku Fim Base → Goku Super Saiyajin: `poco_x6_pro/poco_11_before_r3.png` × `poco_x6_pro/poco_12_after_r3_mid.png`).
+- **Troca automática de controles touch ao clicar em Pausar (`android/app/src/main/cpp/loader.c` + `TouchPadView.kt`):**
+  - `nativePlayerTeamSize()` agora verifica `BattleWork.flags & BATTLE_FLAG_PAUSE_MENU (0x4000)` em `work + 0x19F0`, trocando automaticamente para o layout de Menu (D-pad + Confirmar/Voltar) em ~300 ms (poll `150 ms`) ao pausar a luta e voltando imediatamente para o layout de Combate ao despausar (`poco_x6_pro/poco_08_pause_switched_to_dpad.png` × `poco_x6_pro/poco_09_resumed_fight_layout.png`).
+
+### 3.4. Validação no POCO X6 Pro 5G (Mali-G615 MC6, Android 16 / API 36)
+| Modo Testado (Poco X6 Pro, 2712×1220) | FPS / Velocidade | Evidência (Dumps + Logs) |
+|---|---|---|
+| **Auto (Tier 2 — Vulkan 1.5x `768×672`, FX On)** | **30,0 FPS cravados (100%)** em combate real (~6,6 ms frame time) | `poco_x6_pro/poco_04_battle_auto.png`, `poco_auto_log.txt` |
+| **2x (`1024×896`) + ZeroFG 4x + AMD FSR 1 + Cam SZ + HUD Rebuild** | **102,3 – 119 FPS (99–100%)** em combate real (`ZeroFG v1.3 ready`, CPU 10–12%) | `poco_x6_pro/poco_06_battle_2x_zfg4x_fsr1.png`, `poco_2x_zfg4x_log.txt` |
+| **Abertura `ZS3BROP.PSS` (P-frames corrigidos)** | Fluido **30/109–120 FPS** (ZeroFG 4x) | `poco_x6_pro/poco_06_battle_2x_zfg4x_fsr1.png` (captura de intro) + teste `ffmpeg` 67,63 dB |
+| **Pausar (`START`) -> Troca automática para D-pad -> Retomar** | **PASS** (~300 ms, `running=0 -> 1` no logcat) | `poco_x6_pro/poco_08_pause_switched_to_dpad.png`, `poco_09_resumed_fight_layout.png` |
+| **Transformação pelo `R3` touch (Goku Fim → Super Saiyajin)** | **PASS** (troca de modelo 3D + retrato HUD sem crash) | `poco_x6_pro/poco_11_before_r3.png` × `poco_12_after_r3_mid.png` |
+| **Correção genérica de objetos/ultimates/cenários 3D (Dragon Fist / 44+15 extras / 134 cenários)** | **PASS** (zero `file not found: 03355.bin` ou `70003.bin`, Goku SSJ3 + Chi-Chi Ultimate limpos) | `docs/images/1.2.2/btbr_battle_ssj3_poco.jpg` |
+
+---
+
+## 4. Matriz Completa de Validação das Opções da Launcher (Etapa 4)
+
+| Opção da Launcher | Conectada ao BTBR? | Efeito Real In-Game | Evidência (Print Antes × Depois + Log) | Observação |
+|---|---|---|---|---|
+| **Seletor de Jogo (4º Slot `BTBR`)** | Sim (`Game.BTBR`) | **PASS** | `01_odin3_btbr_home.png`, `02_mia3_btbr_ready.png` | Processo `:btbr`, engine `libbtbr.so`, pasta `btbr/` totalmente isolados |
+| **Instalação / Extração de ISO (`BOOT/` + `DATA/`)** | Sim (`GameDataInstaller.kt`) | **PASS** | `01_mia3_iso_extract.png`, `02_mia3_btbr_ready.png` | Extrai `SLBR_220.78`, `BOOT/BETA5.BIN`, `BOOT/DBSP.BIN` e `PAK3BR0..4.AFS` |
+| **Verificar ISO (Não-bloqueante)** | Sim (`IsoVerifier.kt`) | **PASS** | `configs/iso_verifier_beta5.png` | Reconhece assinatura oficial Beta 5 (`SLBR_220.78` SHA-1 `b44d7329...` + `BETA5.BIN` + `DBSP.BIN` + 5 `PAK3BR`), avisa ISOs de BT2/BT3/BT4 e nunca trava instalação |
+| **Perfis Rápidos de GPU (Auto / Ultra Leve / Equilibrado / Qualidade)** | Sim (`GpuProfiles.kt`) | **PASS** | `configs/graficos_launcher.png`, `50_mia3_gles_1x_battle.png` | Auto no Mi A3 gera `gpu_api=1, scale4=4, fx_off=63, dr_lite=1` (30 FPS); no Odin 3 gera Tier 4 `gpu_api=0, scale4=8, fx_off=0` |
+| **Motor Gráfico (`gpu_api`: Auto / Vulkan / OpenGL ES 3.2)** | Sim (`Renderer.kt` -> `btbr/bt3_settings.txt`) | **PASS** | `41_mia3_vk_fx63_battle.png` (Vulkan 21–25 FPS) × `50_mia3_gles_1x_battle.png` (GLES 3.2 30,0 FPS) | Troca real confirmada no `btbr/bt3_log.txt` (`GPU renderer: vulkan` × `GPU renderer: opengl`) |
+| **Drivers GPU Customizados (Mesa Turnip)** | Sim (`DriverStore` + `loader.c`) | **PASS** | `configs/drivers_turnip_confirmed.png`, `06_log.txt`, `07_log.txt`, `37_mia3_turnip_battle.png` | `Turnip Adreno (TM) 830 · Mesa 27.0.0-devel` (Odin 3, 60/120 FPS) e `Turnip Adreno (TM) 610 · Mesa 26.0.0-devel` (Mi A3, zero crash); todas as 6 fontes GitHub HTTP 200 |
+| **Resolução Interna (`scale4`: 1x / 2x / 3x ...)** | Sim (`scale4`) | **PASS** | `configs/06_odin3_1x_4x3_zfg0_cam0_hud0.png` (`1x 512×448`) × `configs/04_odin3_battle_zerofg4x_szcam_fsr1_hudrebuild.png` (`2x 1024×896`) × `configs/07_odin3_3x_16x9_zfg2_cam1_hud1_gsr_fx63.png` (`3x 1536×1344`) + `06_log.txt` / `07_log.txt` | Diferença visual imediata e log exato `internal resolution 1x/2x/3x` |
+| **Proporção de Tela (`aspect_milli`: Tela / 4:3 / 16:9)** | Sim (`aspect_milli`) | **PASS** | `configs/06_odin3_1x_4x3_zfg0_cam0_hud0.png` + `48b_odin3_press_start_blue_4x3.png` (4:3 com pilares) × `configs/07_odin3_3x_16x9_zfg2_cam1_hud1_gsr_fx63.png` (16:9 widescreen) | 4:3 (`1333`) e Widescreen (`0`/`1778`) aplicados em menus, abertura e batalha |
+| **ZeroFG 2.0 (`zero_fg`: Off / 2x / 3x / 4x) + Perfis** | Sim (`zero_fg`, `zero_fg_profile`) | **PASS** | `configs/06_odin3_1x_4x3_zfg0_cam0_hud0.png` (`30,8 pictures/s`) × `configs/07_odin3_3x_16x9_zfg2_cam1_hud1_gsr_fx63.png` (`59,9 pictures/s`, ZeroFG 2x Qualidade) × `configs/05b_odin3_battle_live.png` (`119,9 pictures/s`, ZeroFG 4x) + `gameplay_beta5.mp4` | `ZeroFG v1.3 GPU pipeline: ready` no log; multiplicadores 1x/2x/4x verificados em combate real |
+| **Interpolação / 60-240 FPS (`interp`)** | Sim (`interp`) | **PASS** | `SettingsScreen.kt` (exclusão mútua com `zero_fg`) | Lida pela mesma `plat_settings.c` compartilhada de `libbtbr.so` |
+| **Filtros de Tela / Upscaling (`filter`: Bilinear / Nítido / FXAA / AMD FSR 1 / Snapdragon GSR)** | Sim (`filter`) | **PASS** | `configs/06_odin3_...png` (`filter=0` Bilinear) × `configs/04_odin3_...png` (`filter=3` AMD FSR 1) × `configs/07_odin3_...png` (`filter=4` Snapdragon GSR) + `07_log.txt` | Log confirma `screen filters: present yes, SGSR yes, FSR yes` |
+| **Câmera de Batalha (`camera_style`: Original PS2 / Sparking! ZERO)** | Sim (`camera_style`) | **PASS** | `configs/06_odin3_1x_4x3_zfg0_cam0_hud0.png` (`camera_style=0`, mais próxima) × `configs/05b_odin3_battle_live.png` / `configs/07_odin3_...png` (`camera_style=1`, mais aberta) | Enquadramento nitidamente mais aberto no modo Sparking! ZERO |
+| **Estilo de HUD (`hud_style`: Original PS2 / Sparking! ZERO / BT3 Rebuild)** | Sim (`hud_style`) | **PASS** | `configs/hud_charsel_picker_launcher.png` (seletor) + `41_mia3_vk_fx63_battle.png` & `configs/07_odin3_...png` (Sparking! ZERO) × `configs/04_odin3_...png` & `configs/05b_odin3_battle_live.png` (BT3 Rebuild) | Retratos corrigidos via `Btbr_PortraitFile` em ambos os HUDs modernos |
+| **Tela de Seleção (`select_classic`: Nova / Clássica PS2 / BT3 Rebuild)** | Sim (`select_classic`) | **PASS** | `configs/01_odin3_charsel_new.png` (Nova) × `configs/14_odin3_charsel_classic.png` (Clássica PS2) × `configs/03_odin3_charsel_rebuild.png` (BT3 Rebuild) | Todos os 3 estilos funcionais com 235 lutadores e até 10 trajes |
+| **Efeitos PS2 (`fx_off` bits 1..32, `glow`, `glare`, `frag_depth`, `dr_lite`, `frame_skip`)** | Sim (`btbr/bt3_settings.txt`) | **PASS** | `configs/06_odin3_...png` (`fx_off=0`, raios/outline ativos) × `configs/07_odin3_...png` & `50_mia3_gles_1x_battle.png` (`fx_off=63`, ganho de performance crucial no Adreno 610) | Desligar efeitos pesados + `dr_lite=1` sustenta 30 FPS no Mi A3 |
+| **Medidor de FPS (`meter`)** | Sim (`meter`) | **PASS** | Visível no canto superior esquerdo de todos os prints (`FPS 30 / 60 / 120 · 100%`) | Atualiza em tempo real |
+| **Áudio (`music`, `effects` 0–200%)** | Sim (`music`, `effects`) | **PASS** | Configurado em `btbr/bt3_settings.txt` (80% em Config 1 / 100% em Config 2), 88 BGMs ADX e vozes PT-BR tocando normalmente | Aplicado pelo mixer nativo do engine |
+| **Controles Touch + Gamepad Físico + Toque Nativo em Menus** | Sim (`ControlsScreen.kt`, `TouchStore`) | **PASS** | Overlay hexagonal em todos os prints + combate real no vídeo `gameplay_beta5.mp4` + gamepad nativo do Odin 3 | Botões touch, D-pad, atalhos de menu (`≡`) e toque direto em menus funcionando |
+| **Texturas HD / Mods / Saves / Conquistas / Idioma** | Sim (pastas isoladas `btbr/textures/`, `btbr/mods/`, `btbr/saves/`) | **PASS** | `06_log.txt` (`mod example_camera/modern_camera loaded`), `06_odin3` (Memory Card slot 1 em PT-BR), `btbr/` listado sem tocar `bt3/` ou `bt4/` | Totalmente isolados em `btbr/` |
+| **Online / Dragon Net / Tag Team Lite / Seletor de Cenários Novo** | Ocultadas corretamente para `BTBR` | **OCULTADA (INTENCIONAL)** | `SettingsScreen.kt` (`if (vm.game == Game.BT3)`), `HomeScreen.kt` | Mantém determinismo do Online exclusivo de BT3/BT4/BT2 sem expor opções incompatíveis no BTBR |
+
+---
+
+## 5. Validação Obrigatória de Regressão (BT3 e BT4 no AYN Odin 3)
+
+Testados no mesmo APK final (`DragonRage-btbr-beta5.apk`) no **AYN Odin 3** com **Turnip Gen8 V41** ativo:
+
+| Jogo / Engine | Resultado | Evidência (Print + Log) | Detalhes Medidos |
+|---|---|---|---|
+| **BT3 (`libbt3.so`)** | **PASS (Zero regressão + bônus Turnip fix!)** | `dumps/btbr_beta5/regression_bt3.png`, `regression_bt3_log.txt` | `Turnip Adreno (TM) 830 · Mesa 27.0.0-devel`, `2x (1024×896)`, **59,9 pictures/s (100%)**, zero crash |
+| **BT4 (`libbt4dec.so`)** | **PASS (Zero regressão + bônus Turnip fix!)** | `dumps/btbr_beta5/regression_bt4.png`, `regression_bt4_log.txt` | `Turnip Adreno (TM) 830 · Mesa 27.0.0-devel`, `3x (1536×1344)`, **59,9 pictures/s (100%)**, Dragon Net online OK, zero crash |
+
+---
+
+## 6. Vídeo e Evidências Geradas
+
+- **Vídeo de gameplay real (10s, 1080p, 120 FPS com Turnip Gen8 V41, Goku Criança vs Chi-Chi Criança `PAK3BR4`):**  
+  `dumps/btbr_beta5/gameplay_beta5.mp4` (`24 MB`, H.264 `1920×1080`, `119,9 pictures/s` sustentados)
+- **Dumps organizados:** `dumps/btbr_beta5/` e `dumps/btbr_beta5/configs/`
+- **Auditoria binária + hooks pendentes:** `reports/btbr_beta5_audit/SUMMARY.md` e `reports/btbr_beta5_audit/PENDENCIAS_HOOKS.md`
+
+---
+
+## 7. APK Final Validado e Commits (`main` — Dragon Rage 1.2.2)
+
+- **APK Final (Release otimizado & assinado):** `APK/versao-jogavel/DragonRage-1.2.2.apk` (`287 MB`)
+- **SHA-256:** `0f9526bf15430c9041e4970889e0b2e9843db9c6baf4ebf80bbe0e20c80ba281`
+- **Assinatura:** idêntica à `1.2.1` (`10db404f3450f5ff3e073e7926857381b372bd2efd380dc9e75bc9a9232f2757`) — instala por cima sem perda de dados.
+
+### Commits na Branch `main`
+1. `6b55d7ab` — `Launcher: add 4th official slot DBSBT: Versão Brasileira (BTBR) with isolated paths, trilingual UI and non-blocking ISO verifier`
+2. `13006964` — `Tools: add automated PS2 ELF + AFS binary audit & MIPS hook/code-cave diff script (btbr_elf_diff.py)`
+3. `842fc7f9` — `Native: add isolated libbtbr.so engine target (-DDRAGONRAGE_BTBR=1), btbr_patches module and :btbr loader routing`
+4. `0b5b806a` — `Audit: Beta 5 (SLBR_220.78) ELF/AFS/DBSP diff and BETA5-PTINFO LCG decoder`
+5. `d005d906` — `Native: port Beta 5 BETA5-PTINFO decoder, 5-AFS routing, 253 chars/10 costumes/134 stages/88 BGMs into isolated libbtbr.so`
+6. `6e42617e` — `Launcher: update BTBR ISO extractor (BOOT/) and official Beta 5 SLBR_220.78 verifier`
+7. `0a4ff81b` — `fix(btbr,turnip,perf): fix Turnip SDL3+Android15 WSI, Beta 5 portraits/viewer/title/HUD, Adreno 610 30 FPS`
+8. `e937207e` — `docs(btbr): add consolidated BTBR_BETA5_STATUS.md report and update PENDENCIAS_HOOKS.md`
+9. `994ab975` — `fix(btbr,mpeg2,touch): add MPEG-2 P-frame decoding, fix BTBR R3 transform & touch pause layout switch (verified on Poco X6 Pro)`
+10. *(release 1.2.2)* — `release(1.2.2): fix Beta 5 scene/ultimate/stage/charref IDs, add trilingual changelog & showcase screenshots`
+===== reports/btbr_beta5_audit/SUMMARY.md =====
+# Auditoria Binária ELF + AFS — `DBSBT_BETA_5.iso`
+
+## 1. Inspeção ISO9660 & Executável Principal
+- **Fonte analisada:** `/home/dfdx047/Downloads/DBSBT_BETA5/DBSBT BETA 5/DBSBT_BETA_5.iso`
+- **Volume ID:** `BETA6_TRANCADA`
+- **Tamanho total:** `4,652,400,640` bytes (4.33 GB)
+- **Total de arquivos na ISO:** `37`
+- **ELF principal:** `SLBR_220.78` (`2,449,008` bytes, Entry `0x00100008`, SHA-1 `b44d73290708bd1d6b5f8899449f383cc974a64a`)
+- **Overlay de Menus (`BOOT/DBSP.BIN`):** `566.7 KB` | **Índice/Patch (`BOOT/BETA5.BIN`):** `160.0 KB`
+- **SYSTEM.CNF BOOT2:** `cdrom0:\SLBR_220.78;1`
+- **Árvore completa:** ver `iso_tree.txt`
+
+## 2. Identificação da Árvore-Mãe (BT3 vs BT4)
+- **Base real identificada:** **`BT3` (`SLUS_216.78`)**
+
+| Base | ELF Base | Bytes Carregados (Base / Mod) | Bytes Idênticos | % Idêntico (Global) | % Idêntico (Sobreposição) |
+|---|---|---:|---:|---:|---:|
+| **BT3** | `SLUS_216.78` | 2,093,358 / 2,426,654 | 2,076,989 | **85.5907%** | 99.2181% |
+| **BT4** | `SLUS_219.78` | 2,093,358 / 2,426,654 | 2,070,936 | **85.3412%** | 98.9289% |
+
+### Comparação seção por seção vs BT3 (`SLUS_216.78`)
+| Seção | Endereço MIPS | Tamanho Base | Bytes Idênticos | Bytes Alterados | % Idêntico |
+|---|---|---:|---:|---:|---:|
+| `.text` | `0x00100000` | 1,832,624 | 1,817,285 | 15,339 | **99.1630%** |
+| `.vutext` | `0x002BF6B0` | 15,568 | 15,568 | 0 | **100.0000%** |
+| `.data` | `0x002C3400` | 163,668 | 163,652 | 16 | **99.9902%** |
+| `.rodata` | `0x002EB380` | 69,374 | 68,388 | 986 | **98.5787%** |
+| `.lit4` | `0x002FC280` | 9,632 | 9,610 | 22 | **99.7716%** |
+| `.sdata` | `0x002FE880` | 2,286 | 2,280 | 6 | **99.7375%** |
+
+### Comparação seção por seção vs BT4 (`SLUS_219.78`)
+| Seção | Endereço MIPS | Tamanho Base | Bytes Idênticos | Bytes Alterados | % Idêntico |
+|---|---|---:|---:|---:|---:|
+| `.text` | `0x00100000` | 1,832,624 | 1,811,445 | 21,179 | **98.8443%** |
+| `.vutext` | `0x002BF6B0` | 15,568 | 15,568 | 0 | **100.0000%** |
+| `.data` | `0x002C3400` | 163,668 | 163,649 | 19 | **99.9884%** |
+| `.rodata` | `0x002EB380` | 69,374 | 68,181 | 1,193 | **98.2803%** |
+| `.lit4` | `0x002FC280` | 9,632 | 9,607 | 25 | **99.7404%** |
+| `.sdata` | `0x002FE880` | 2,286 | 2,280 | 6 | **99.7375%** |
+
+### Overlay de Menus (`BOOT/DBSP.BIN`) vs BT3 (`BIN/DBZP.BIN`)
+- Base: `563,996` bytes | Mod: `580,272` bytes | Idênticos: **96.4742%** (559,813 bytes)
+
+### Contagens Reais de Tabelas da Beta 5 (`PAK3BR1/3/4` + `ChrTblFile`)
+- **Slots de Personagens (`ChrTblFile`):** `253` (BT3 base: 161)
+- **Personagens com modelos `.PAK` (`0xFC`) populados:** `235` (`161` em `PAK3BR3` [1012 PAKs] + `74` em `PAK3BR4` [382 PAKs])
+- **Máximo de trajes por personagem:** `10` (BT3 base: 4)
+- **Arquivos de estágios/mapas (`0x19` >= 512 KB):** `134` (maior mapa: `7.65 MB` / `8,017,920` B; BT3 base: 74)
+- **Músicas BGM (`ADX` em `PAK3BR1`):** `88` (BT3 base: ~80)
+
+## 3. Mapeamento Cirúrgico de Hooks e Code Caves MIPS (vs BT3)
+- **Blocos contíguos alterados/novos:** `610`
+- **Instruções de desvio/hook injetadas (`j`/`jal`/`beq`/`bne`):** `391`
+- **Code caves descobertos:** `108`
+- **Disassembly completo (`llvm-objdump`):** ver `code_caves_disasm.txt`
+
+### Top 30 Blocos Alterados (por tamanho)
+| Endereço MIPS | Tamanho | Tipo | Seção | Função C / Símbolo |
+|---|---:|---|---|---|
+| `0x000D0000..0x000FFFE0` | 196,576 B | `new_region` | `(outside_sections)` | `0x000D0000` |
+| `0x00400000..0x00421610` | 136,720 B | `new_region` | `(outside_sections)` | `0x00400000 (after gDcSave+0x43604)` |
+| `0x002B6FC8..0x002B8394` | 5,068 B | `modified` | `.text` | `sceIoctl2+0x398` |
+| `0x002952D0..0x00295958` | 1,672 B | `modified` | `.text` | `sceDbcGetDepNumber+0x170` |
+| `0x002B85D8..0x002B8C58` | 1,664 B | `modified` | `.text` | `sceDevctl` |
+| `0x0013B1B0..0x0013B7F4` | 1,604 B | `modified` | `.text` | `EftSurf_DrawTriOt` |
+| `0x0013BB01..0x0013BF34` | 1,075 B | `modified` | `.text` | `EftSurf_DrawTriOtEx+0x1F9` |
+| `0x002B9578..0x002B996C` | 1,012 B | `modified` | `.text` | `sceSifQueryBlockSize+0x450` |
+| `0x0019BCE8..0x0019C04C` | 868 B | `modified` | `.text` | `EftBladeMgr_Init+0x8` |
+| `0x00104F78..0x001051C8` | 592 B | `modified` | `.text` | `GfxPost_DrawTex16` |
+| `0x002FBE88..0x002FC0BC` | 564 B | `modified` | `.rodata` | `gShenTextClip+0x18` |
+| `0x0013B910..0x0013BAFC` | 492 B | `modified` | `.text` | `EftSurf_DrawTriOtEx+0x8` |
+| `0x00100CA8..0x00100DC4` | 284 B | `modified` | `.text` | `Dma_SendVif1Sync+0x110` |
+| `0x00100954..0x00100A68` | 276 B | `modified` | `.text` | `Dma_ResetBuffers+0x5C` |
+| `0x00100B94..0x00100CA0` | 268 B | `modified` | `.text` | `Dma_SendVif1+0xDC` |
+| `0x002FC110..0x002FC1F0` | 224 B | `modified` | `.rodata` | `gShenTextClip+0x2A0` |
+| `0x00109E38..0x00109EDC` | 164 B | `modified` | `.text` | `TexChain_BuildPairs` |
+| `0x0013B828..0x0013B8C0` | 152 B | `modified` | `.text` | `EftSurf_DrawTriOt+0x678` |
+| `0x00107788..0x00107800` | 120 B | `modified` | `.text` | `GfxLens_Start` |
+| `0x00249C60..0x00249CD3` | 115 B | `modified` | `.text` | `BtlObj_RequestCharaModel` |
+| `0x002EBD30..0x002EBD8E` | 94 B | `modified` | `.rodata` | `gGfxLensCornerOfs+0x690` |
+| `0x0025F400..0x0025F448` | 72 B | `modified` | `.text` | `StgGrid_MoveLeft` |
+| `0x0011F549..0x0011F588` | 63 B | `modified` | `.text` | `Mathf_WrapAngle+0x1` |
+| `0x002628D8..0x00262910` | 56 B | `modified` | `.text` | `ShenScene_StepLoad+0x48` |
+| `0x00269F30..0x00269F64` | 52 B | `modified` | `.text` | `ADXF_GetPtStatEx` |
+| `0x0025F398..0x0025F3C8` | 48 B | `modified` | `.text` | `StgGrid_MoveRight` |
+| `0x002EBAE3..0x002EBB0B` | 40 B | `modified` | `.rodata` | `gGfxLensCornerOfs+0x443` |
+| `0x0019D238..0x0019D255` | 29 B | `modified` | `.text` | `EftBlade_FindDef+0x38` |
+| `0x0026A390..0x0026A3AC` | 28 B | `modified` | `.text` | `ADXF_GetPtinfoSize` |
+| `0x002BDC48..0x002BDC5F` | 23 B | `modified` | `.text` | `Shen_DrawList+0x2F8` |
+
+### Top 40 Hooks de Desvio Injetados
+| PC (MIPS) | Função C Afetada | Instrução | Destino | Fora do `.text` Base? |
+|---|---|---|---|---|
+| `0x00100568` | `Game_Main+0x10` | `jal` | `0x000DDD50` | Sim (Code Cave) |
+| `0x00100628` | `Game_Main+0xD0` | `jal` | `0x000F0000` | Sim (Code Cave) |
+| `0x00100630` | `Game_Main+0xD8` | `jal` | `0x000D0000` | Sim (Code Cave) |
+| `0x00100980` | `Dma_GetFreeSize` | `jal` | `0x00349D48` | Sim (Code Cave) |
+| `0x00100994` | `Dma_GetFreeSize+0x14` | `j` | `0x0034E2B8` | Sim (Code Cave) |
+| `0x00100A04` | `Dma_ReclaimBufferTails+0x4` | `j` | `0x003BF394` | Sim (Code Cave) |
+| `0x00100A60` | `Dma_InitController+0x30` | `j` | `0x00351B9C` | Sim (Code Cave) |
+| `0x00100BB8` | `Dma_SendVif1Sync+0x20` | `j` | `0x00337184` | Sim (Code Cave) |
+| `0x00100BD0` | `Dma_SendVif1Sync+0x38` | `j` | `0x003364F4` | Sim (Code Cave) |
+| `0x00100C08` | `Dma_SendVif1Sync+0x70` | `jal` | `0x003C241C` | Sim (Code Cave) |
+| `0x00100C10` | `Dma_SendVif1Sync+0x78` | `j` | `0x003C1458` | Sim (Code Cave) |
+| `0x00100C20` | `Dma_SendVif1Sync+0x88` | `j` | `0x003A1AB0` | Sim (Code Cave) |
+| `0x00100C28` | `Dma_SendVif1Sync+0x90` | `j` | `0x003A25B0` | Sim (Code Cave) |
+| `0x00100C3C` | `Dma_SendVif1Sync+0xA4` | `j` | `0x003A32D4` | Sim (Code Cave) |
+| `0x00100C44` | `Dma_SendVif1Sync+0xAC` | `j` | `0x003A2358` | Sim (Code Cave) |
+| `0x00100C58` | `Dma_SendVif1Sync+0xC0` | `j` | `0x003A32D4` | Sim (Code Cave) |
+| `0x00100C60` | `Dma_SendVif1Sync+0xC8` | `j` | `0x003A2448` | Sim (Code Cave) |
+| `0x00100C94` | `Dma_SendVif1Sync+0xFC` | `j` | `0x0034CE0C` | Sim (Code Cave) |
+| `0x00100C9C` | `Dma_SendVif1Sync+0x104` | `j` | `0x0034CE18` | Sim (Code Cave) |
+| `0x00100CB0` | `Dma_SendVif1Sync+0x118` | `j` | `0x00347A6C` | Sim (Code Cave) |
+| `0x00100CB8` | `Dma_SendVif1Sync+0x120` | `j` | `0x00347A74` | Sim (Code Cave) |
+| `0x00100D08` | `Dma_SendVif1Spr+0x48` | `j` | `0x003476F4` | Sim (Code Cave) |
+| `0x00100D1C` | `Dma_SendVif1Spr+0x5C` | `j` | `0x00348D08` | Sim (Code Cave) |
+| `0x00100D54` | `Dma_SendVif1Spr+0x94` | `j` | `0x0034F95C` | Sim (Code Cave) |
+| `0x00100D68` | `Dma_SendVif1Spr+0xA8` | `j` | `0x00379998` | Sim (Code Cave) |
+| `0x00100D74` | `Dma_SendVif1Spr+0xB4` | `j` | `0x003799F0` | Sim (Code Cave) |
+| `0x00100D80` | `Dma_SendVif1Spr+0xC0` | `j` | `0x00379A38` | Sim (Code Cave) |
+| `0x00100D98` | `Dma_SendVif1SprSync+0x10` | `j` | `0x0036D98C` | Sim (Code Cave) |
+| `0x00100DBC` | `Dma_SendVif1SprSync+0x34` | `j` | `0x00371860` | Sim (Code Cave) |
+| `0x00104F9C` | `GfxPost_DrawTex16+0x24` | `jal` | `0x001050CC` | Não |
+| `0x00105030` | `GfxPost_DrawTex16+0xB8` | `jal` | `0x001050D8` | Não |
+| `0x00105088` | `GfxPost_DrawTex16+0x110` | `jal` | `0x001050D8` | Não |
+| `0x001051B0` | `GfxPost_DrawTex16+0x238` | `j` | `0x003C1BC8` | Sim (Code Cave) |
+| `0x001051B8` | `GfxPost_DrawTex16+0x240` | `j` | `0x003C1B74` | Sim (Code Cave) |
+| `0x0011150C` | `ObjDraw_DrawParts+0x1B4` | `jal` | `0x000E508C` | Sim (Code Cave) |
+| `0x00111724` | `ObjDraw_DrawParts+0x3CC` | `jal` | `0x000E508C` | Sim (Code Cave) |
+| `0x00111CC0` | `BtlObjDraw_DrawModel+0xA0` | `jal` | `0x000E5000` | Sim (Code Cave) |
+| `0x00111CE8` | `BtlObjDraw_DrawModel+0xC8` | `j` | `0x000E529C` | Sim (Code Cave) |
+| `0x00116BA0` | `McCard_ResetStep` | `j` | `0x000EA2A4` | Sim (Code Cave) |
+| `0x001177B8` | `McCard_WriteSave` | `j` | `0x000EA1F0` | Sim (Code Cave) |
+
+### Code Caves Descobertos
+| Endereço MIPS | Tamanho | Seção | Chamadores (Hooks) |
+|---|---:|---|---|
+| `0x000C8390..0x000C8390` | 0 B | `(external_overlay_or_ram)` | `Mathf_WrapAngle+0x20` (`0x0011F568`) |
+| `0x000C83B0..0x000C83B0` | 0 B | `(external_overlay_or_ram)` | `Mathf_WrapAngle+0x2C` (`0x0011F574`) |
+| `0x000C83D0..0x000C83D0` | 0 B | `(external_overlay_or_ram)` | `sceRename+0xC0` (`0x002B7DE0`) |
+| `0x000D0000..0x000D1000` | 4,096 B | `(outside_sections)` | `Game_Main+0xD8` (`0x00100630`) |
+| `0x000DDD50..0x000DED50` | 4,096 B | `(outside_sections)` | `Game_Main+0x10` (`0x00100568`) |
+| `0x000E06B0..0x000E16B0` | 4,096 B | `(outside_sections)` | `Shen_DrawList+0xB8` (`0x002BDA08`) |
+| `0x000E2000..0x000E3000` | 4,096 B | `(outside_sections)` | `Shen_BuildList` (`0x002BDD90`) |
+| `0x000E5000..0x000E6000` | 4,096 B | `(outside_sections)` | `BtlObjDraw_DrawModel+0xA0` (`0x00111CC0`) |
+| `0x000E6048..0x000E7048` | 4,096 B | `(outside_sections)` | `Load_BuildSprites+0x88` (`0x00263780`) |
+| `0x000E8040..0x000E9040` | 4,096 B | `(outside_sections)` | `Load_BuildSprites+0x5D8` (`0x00263CD0`) |
+| `0x000E90E0..0x000EA0E0` | 4,096 B | `(outside_sections)` | `ChrCam_StartCut+0x74` (`0x001C73CC`) |
+| `0x000EA1F0..0x000EB1F0` | 4,096 B | `(outside_sections)` | `McCard_WriteSave` (`0x001177B8`) |
+| `0x000EF000..0x000F0000` | 4,096 B | `(outside_sections)` | `BtlCharApi_SetInjectedInput+0x2C` (`0x002081C4`) |
+| `0x000F0000..0x000F1000` | 4,096 B | `(outside_sections)` | `Game_Main+0xD0` (`0x00100628`) |
+| `0x000F1000..0x000F2000` | 4,096 B | `(outside_sections)` | `BtlAiMgr_Update+0xC4` (`0x001BB6E4`) |
+| `0x000F2200..0x000F3200` | 4,096 B | `(outside_sections)` | `BtlAi_SendInput` (`0x001B6CD8`) |
+| `0x000F3400..0x000F4400` | 4,096 B | `(outside_sections)` | `BtlAi_SendInput+0x20` (`0x001B6CF8`) |
+| `0x000F450C..0x000F550C` | 4,096 B | `(outside_sections)` | `BtlHit_CheckDodge` (`0x001C8580`) |
+| `0x000F55E4..0x000F65E4` | 4,096 B | `(outside_sections)` | `BtlAiMove_Run+0x128` (`0x001BC760`) |
+| `0x000F6644..0x000F7644` | 4,096 B | `(outside_sections)` | `BtlChars_UpdateMain+0x80` (`0x001C2D00`) |
+| `0x000F7844..0x000F8844` | 4,096 B | `(outside_sections)` | `BtlHit_ApplyHit+0x8E4` (`0x001CA434`) |
+| `0x000F9190..0x000FA190` | 4,096 B | `(outside_sections)` | `BtlAct_SuperRushSequenceHandler+0x2E0` (`0x001F9AD8`) |
+| `0x000FA4F0..0x000FB4F0` | 4,096 B | `(outside_sections)` | `BtlObjAnim_Play+0xF0` (`0x0024D128`) |
+| `0x000FC5F0..0x000FD5F0` | 4,096 B | `(outside_sections)` | `EftShot_Start+0x124` (`0x0014BAD4`) |
+| `0x000FD7D8..0x000FE7D8` | 4,096 B | `(outside_sections)` | `EftShot_Start+0x14C` (`0x0014BAFC`) |
+| `0x000FE7E4..0x000FF7E4` | 4,096 B | `(outside_sections)` | `BtlScriptCmd_Talk+0x8C` (`0x0025B004`), `BtlScriptCmd_Talk+0xE8` (`0x0025B060`) |
+| `0x00100954..0x00100A68` | 276 B | `.text` | `BtlAct_ClashStruggleHandler+0x2AC` (`0x001FB90C`) |
+| `0x00100BD8..0x00100CA0` | 200 B | `.text` | `StgGrid_ApplyUnlocks+0x54` (`0x0025FCA4`) |
+| `0x00104F80..0x001051C8` | 584 B | `.text` | `ADXF_LoadPartitionNw` (`0x002694C0`) |
+| `0x00109E38..0x00109EDC` | 164 B | `.text` | `BtlLoad_StepInitial+0x204` (`0x00127E44`), `BtlLoad_StepInitial+0x244` (`0x00127E84`) |
+| `0x0013B310..0x0013B7F4` | 1,252 B | `.text` | `EftBlade_Update+0xB4` (`0x0019C8B4`) |
+| `0x0013B828..0x0013B8C0` | 152 B | `.text` | `EftBlast_Update+0x254` (`0x00155EB4`) |
+| `0x0013B910..0x0013BAFC` | 492 B | `.text` | `EftSurf_DrawTriOt+0x1BC` (`0x0013B36C`), `EftSurf_DrawTriOt+0x41C` (`0x0013B5CC`), `EftSurf_DrawTriOtEx+0xF8` (`0x0013BA00`), `EftSurf_DrawTriOtEx+0x10C` (`0x0013BA14`) (+2) |
+| `0x0013BB90..0x0013BF34` | 932 B | `.text` | `EftSurf_DrawTriOt+0x5EC` (`0x0013B79C`) |
+| `0x0019BFF0..0x0019C04C` | 92 B | `.text` | `EftSurf_DrawTriOtEx+0x3C` (`0x0013B944`), `EftSurf_DrawTriOtEx+0xCC` (`0x0013B9D4`), `EftBlade_FindDef+0x38` (`0x0019D238`) |
+| `0x002058E0..0x002058E8` | 8 B | `.text` | `EftSurf_DrawTriOtEx+0x4D0` (`0x0013BDD8`), `sceMkdir+0x150` (`0x002B7138`), `sceChstat+0x1DC` (`0x002B7CAC`), `sceChstat+0x1EC` (`0x002B7CBC`) |
+| `0x00249C60..0x00249CD4` | 116 B | `.text` | `BtlLoad_StepChara+0x24` (`0x001278D4`) |
+| `0x0025F4C8..0x0025F4D0` | 8 B | `.text` | `StgGrid_MoveLeft+0x40` (`0x0025F440`) |
+| `0x0025F570..0x0025F578` | 8 B | `.text` | `StgGrid_MoveLeft+0x20` (`0x0025F420`) |
+| `0x00269F48..0x00269F64` | 28 B | `.text` | `StgGrid_MoveRight+0x28` (`0x0025F3C0`) |
+
+## 4. Auditoria de Tabelas AFS / Slots (Mod vs BT3)
+
+### Arquivos AFS no Mod
+| Arquivo AFS | Tamanho | Formato | Total Slots | Slots Não-Vazios | Payload Total | Diretório Nomes? |
+|---|---:|---|---:|---:|---:|---|
+| `DATA/PAK3BR0.AFS` | 14.0 KB | `BETA5-PTINFO` | 1 | 1 | 10.0 KB | Não |
+| `DATA/PAK3BR1.AFS` | 1.44 GB | `BETA5-PTINFO` | 1,844 | 1,844 | 1.44 GB | Não |
+| `DATA/PAK3BR2.AFS` | 1.43 GB | `BETA5-PTINFO` | 65,201 | 65,201 | 1.43 GB | Não |
+| `DATA/PAK3BR3.AFS` | 976.03 MB | `BETA5-PTINFO` | 6,450 | 6,450 | 975.68 MB | Não |
+| `DATA/PAK3BR4.AFS` | 419.57 MB | `BETA5-PTINFO` | 3,960 | 3,960 | 419.35 MB | Não |
+
+### Arquivos AFS na Base (`BT3`)
+| Arquivo AFS | Tamanho | Formato | Total Slots | Slots Não-Vazios | Payload Total |
+|---|---:|---|---:|---:|---:|
+| `DATA/PZS3US0.AFS` | 14.0 KB | `CRI-AFS` | 1 | 1 | 8.4 KB |
+| `DATA/PZS3US1.AFS` | 1.36 GB | `CRI-AFS` | 3,399 | 3,399 | 1.36 GB |
+| `DATA/PZS3US2.AFS` | 1.14 GB | `CRI-AFS` | 65,201 | 65,201 | 1.05 GB |
+
+- **Total de slots AFS (Mod vs BT3):** `77,456` vs `68,601` (delta `+8,855`)
+
+## 5. Próximo Passo para Port em C (`port/src/btbr_patches.c`)
+- Conferir os code caves em `code_caves_disasm.txt` e portar cada função/tabela alterada para os hooks de `port/include/btbr_patches.h` e `port/src/btbr_patches.c`.
+- Ajustar `BTBR_MAX_CHARS`, `BTBR_MAX_STAGES`, `BTBR_MAX_BGM` e `BTBR_MAX_COSTUMES` conforme as tabelas reais extraídas.
+===== reports/btbr_beta5_audit/PENDENCIAS_HOOKS.md =====
+# Hooks e Code Caves MIPS Pendentes — DBSBT: Versão Brasileira (Beta 5)
+
+Data: 2026-12-24  
+Base auditada: `SLBR_220.78` (vs `SLUS_216.78`) + `BOOT/DBSP.BIN` (vs `BIN/DBZP.BIN`)
+
+---
+
+## 1. Já Portados em C (`libbtbr.so` — `-DDRAGONRAGE_BTBR=1`)
+
+| Subsistema | Endereços MIPS Originais | Status |
+|---|---|---|
+| Decodificador LCG `BOOT/BETA5.BIN` + CRI ADXF `ptinfo` (`PAK3BR0..4.AFS`, 77.456 arquivos) | `0x00104F80..0x0010512C` (`ADXF_LoadPartitionNw`) | ✅ Portado (`Btbr_DecodePtinfo`) |
+| Carregamento de tabelas de `SLBR_220.78` + `BOOT/DBSP.BIN` | `Port_LoadGameData` | ✅ Portado (`plat_mem.c`) |
+| 5 partições `PAK3BR0..4` + abertura/encerramento `ZS3BROP.*`/`ZS3BRED.*` | `0x002694C0`, `0x002696F4`, `0x00269F34` | ✅ Portado (`plat_file.c`, `plat_fcache.c`) |
+| Modelos de 253 slots / 235 personagens (`PAK3BR3` stride 40 + shift char 79/81; `PAK3BR4` stride 45) | `0x003BFFC8..0x003C0D9C`, `0x003C2428` | ✅ Portado (`Btbr_ModelFile`, `Btbr_ModelCharacter`) |
+| Animações, técnicas de combate e retratos/renders únicos por traje (até 10 trajes + fallback) | `0x003C0C08..0x003C125C`, `0x003C0A68` | ✅ Portado (`Btbr_AnimationFile`, `Btbr_CombatFile`, `Btbr_PortraitFile`, `Btbr_Costumes`) |
+| 134 arquivos de estágio/mapa (`0..75`, buffer 16 MB para mapas até 7.65 MB) | `0x003C1260..0x003C1380`, `0x00100BD8` | ✅ Portado (`Btbr_StageFile`, `Port_StageBufSize`) |
+| 88 BGMs ADX em `PAK3BR1` (`1543..1623` + `973..979`) | `0x003BF298`, `0x003C1384` | ✅ Portado (`Btbr_MusicFile`) |
+| Dublagem PT-BR (`PAK3BR1[1624..1784]` + `PAK3BR4[+42]`) e dados de membro (`PAK3BR4[+40/+41]`) | `0x003C02BC`, `0x003C0324` | ✅ Portado (`Btbr_VoiceBankFile`, `Btbr_MemberFile`) |
+| Grades expandidas de seleção (`ChrGrid` 253 slots, `StgGrid` 76 estágios, `ChrTbl_WrapCostume`, `ChrTbl_IsRelated`) | `0x003C03A0..0x003C0B50` | ✅ Portado (`view_a_e.c`, `view_b_b.c`, `view_b_c.c`, `menu_c_e.c`, `menu_e_b.c`) |
+| Scripts, textos, lip-sync, imagens e vozes PT-BR dos 83 episódios do Modo História (incl. 16 episódios de Dragon Ball Super) + `GetWin_Setup` | `0x001280D8` (`0x1E0`), `0x0025AA6C` (`0x233`), `0x0025AAC0` (`0x286`), `0x0025969C` (`0xD48`), `0x00265E68` (`0xCC32`), `0x0025CDC8`, `DBSP.BIN @ 0x00338F58` (`0x2D9..0x31C`) | ✅ Portado (`battle_load.c`, `btl_script.c`, `btl_script_cmd.c`, `view_a.c`, `menu_a_d.c`, `menu_b_c.c`, `menu_c_c.c`, `plat_game.c`) |
+| Retratos HD (buffers `0x20000`/`0x28000` > `0x18704`) e remoção do conflito `0x2F9..0x398` em todos os 13 menus + ícones `PAK3BR4` na grade customizada | `DBSP.BIN` (`ori 0x6800 -> 0x8704`, `Btbr_PortraitFile`) | ✅ Portado (`btbr_patches.c`, `menu_c_e.c`, `menu_e_b.c`, `menu_h_b.c`, `menu_i_d.c`, `menu_k_b.c`, `menu_k_f.c`, `menu_l_b.c`, `menu_m_b.c`, `menu_n_c.c`, `menu_q_b.c`, `menu_u_g.c`, `menu_v_b.c`, `menu_y_b.c`, `menu_z_d.c`, `port_charsel.c`, `port_zw_bar.inc`) |
+
+---
+
+## 2. Hooks / Code Caves Secundários Pendentes (Próxima Iteração)
+
+Estes *code caves* ficam nos segmentos extras `0x000D0000..0x000FFFE0` e `0x00400000..0x00421610` (copiados para `0x000A0000..0x000C8680` em `Game_Main+0x10`) e implementam mecânicas cosméticas/avançadas exclusivas da Beta 5 que **não bloqueiam** boot, menus, seleção de elenco/trajes/mapas nem lutas completas:
+
+| Endereço MIPS (Code Cave) | Chamadores (Funções C) | Comportamento Identificado | Prioridade |
+|---|---|---|---|
+| `0x000D0000..0x000D1000` / `0x000DDD50` | `Game_Main+0x10`, `Game_Main+0xD8` | Loader de overlays em RAM baixa (`0x000A0000..0x000C8390`) e patch table runtime (`0x000EAD70`) | Média |
+| `0x000F0000..0x000F1000` | `Game_Main+0xD0`, `Battle_ClearWork`, `Battle_Restart`, `BattleResult_Finish`, `BtlEvent_Raise` | Estado global de batalha da Beta 5 (flags de mecânicas extras, regras de sobrevivência/especiais) | Média |
+| `0x000F1000..0x000F6644` | `BtlAiMgr_Update`, `BtlAi_SendInput`, `BtlAiMove_Run`, `BtlHit_CheckDodge`, `EftAbsorb_*` | IA customizada, esquiva automática / surfe em feixe (Instinto Superior) e portais/esquiva (Janemba) | Alta (gameplay) |
+| `0x000F6644..0x000FA4F0` | `BtlChars_UpdateMain`, `BtlHit_ApplyHit`, `BtlAct_SuperRushSequenceHandler`, `BtlObjAnim_Play` | Efeitos de dano, super rush customizados e transições de animação especiais | Média |
+| `0x00100954..0x00100A68` | `BtlAct_ClashStruggleHandler+0x2AC` (`0x001FB90C`) | Mecânica modificada de Choque de Poderes (Triângulo / analógico) | Alta (gameplay) |
+| `0x000FC5F0..0x000FE7D8` | `EftShot_Start`, `EftShotChar_Update`, `EftShot_SetHeldFlagA8/A9` | Comportamento de feixes especiais e projéteis customizados | Média |
+| `0x0013B310..0x0013BF34` / `0x0019BCE8` | `EftBlade_Update`, `EftBlade_Draw`, `EftBlast_Update`, `EftSurf_DrawTriOt*` | Efeitos visuais de lâminas de Ki e explosões customizadas | Baixa (VFX) |
+| `0x000E90E0..0x000EA0E0` | `ChrCam_StartCut+0x74` (`0x001C73CC`) | Ajustes de câmera cinematográfica em especiais/cortes | Baixa |
+| `0x000E5000..0x000E6000` | `BtlObjDraw_DrawModel`, `ObjDraw_DrawParts` | Overrides de renderização de partes de modelo/acessórios | Baixa |
+| `0x000E06B0..0x000E3000` / `0x000FAA00` | `Shen_DrawList`, `Shen_BuildList`, `ShenScene_StepSeq/Load/Update` | Super Shenlong e desejos adicionais | Baixa (modos extras) |
+| `0x000E6048..0x000E9040` | `Load_BuildSprites`, `Load_UpdateScreen`, `Load_DrawScreen` | Minigames de tela de loading / telas customizadas | Baixa |
+| `0x000EA000..0x000EB1F0` | `McCard_WriteSave`, `McCardFile_SetNames`, `McFlow_SetupRequest` | Nome/slot customizado de save no Memory Card PS2 (no DragonRage já isolado em `btbr/saves/`) | Não necessário (já isolado) |
+| `0x000FE6DC..0x000FF7E4` | `BtlScriptCmd_PlaceChar/MoveChar/Talk` | Hook opcional de "3º ator em cutscene" (só ativa quando flag em `0x000FFECC != 0`; o Modo História completo e seus 83 episódios já funcionam 100% com o remapeamento portado acima). | Baixa (extra cutscene) |
+
+---
+
+## 3. Itens Cosméticos Menores Observados em Teste Real (Não-Bloqueantes)
+
+- **Ícone pequeno na grade customizada (`Nova` / `BT3 Rebuild`) para personagens extras (`PAK3BR4`, ID >= 165):** o modelo 3D no preview e o retrato no HUD de batalha carregam corretamente via `Btbr_ModelFile`/`Btbr_PortraitFile`; o pequeno ícone da grade para slots >= 165 fica vazio no grid customizado (na Seleção Clássica PS2 `select_classic=1`, todos os retratos aparecem normalmente).
+- **Nome no canto superior direito da grade customizada:** requer o pacote de fonte `gamedata/pzs3us1/00005.bin` / Tahoma Bold (na Seleção Clássica PS2 o nome em PT-BR aparece normalmente).
+</file>
+
+<file path="_final_ctx/feature_xref.txt">
+src/sys/loading_btbr.inc:8: * Linked exclusively into libbtbr.so (-DDRAGONRAGE_BTBR=1).
+port/src/plat_studio_paint.inc:138:#ifdef DRAGONRAGE_BTBR
+port/src/plat_studio_paint.inc:175:    } else if (id >= FACE_FILE && id < FACE_FILE + 253) {
+port/src/plat_studio_paint.inc:176:        int c = id - FACE_FILE;
+port/src/btbr_patches.c:3: * Isolated native patch module linked exclusively into libbtbr.so (-DDRAGONRAGE_BTBR=1).
+port/src/btbr_patches.c:14:#ifdef DRAGONRAGE_BTBR
+port/src/btbr_patches.c:620:#else /* !DRAGONRAGE_BTBR: empty translation unit sentinel (zero symbols exported in libbt3.so). */
+port/src/btbr_patches.c:622:#endif /* DRAGONRAGE_BTBR */
+port/src/headless.c:3: *     for (;;) { Overlay_Load(0); Progress_Main(0); Battle_Main(0); }
+port/src/headless.c:4: * and Progress_Main is the menu's entry point: it returns when a battle has been set up. Here it sets one up
+port/src/headless.c:19:#ifdef DRAGONRAGE_BTBR
+port/src/headless.c:48:/* Linked with --wrap=Progress_Main: the game's call in Game_Main comes here. BT3_REPLAY or BT3_DEMO: the battle is
+port/src/headless.c:49:   set up without menus (below); otherwise the real menus run (the overlay's Progress_Main, src/menu/menu_a_b.c). */
+port/src/headless.c:50:extern int __real_Progress_Main(int arg);
+port/src/headless.c:52:int gPortInMenus; /* 1 while the menus run (Progress_Main), whatever they show: the Android controller's automatic layout */
+port/src/headless.c:54:   fight is while it runs: the wide projection, 2D kept in proportion. Only between the two lines of Progress_Main
+port/src/headless.c:70:extern void Save_UnlockAll(void *opt);
+port/src/headless.c:129:int __wrap_Progress_Main(int arg) {
+port/src/headless.c:131:#ifdef DRAGONRAGE_BTBR
+port/src/headless.c:176:                Save_UnlockAll(gSaveData);
+port/src/headless.c:205:                    Save_UnlockAll(gSaveData);
+port/src/headless.c:231:            {   /* BT3_TBO=1 (testing): the first menu is Tenkaichi Budokai Online's (src/menu/port_tbo.c), not the
+port/src/headless.c:244:            r = __real_Progress_Main(arg);
+port/src/headless.c:372:/* BT3_SPEC_LINE=0 (testing): a spectator's line over the match is not drawn (src/menu/port_tbo.c). It is drawn with
+port/src/headless.c:401:   function Save_UnlockAll (0x266088, no caller in the game): every character, stage, music track and item, the
+port/src/headless.c:496:    {   /* The app's "Unlock everything" (dr_unlock_all=1 in bt3_settings.txt). The memory card is read some time after
+port/src/headless.c:501:            asked = Port_Setting("dr_unlock_all", 0) != 0;
+port/src/headless.c:507:                Port_SettingSave("dr_unlock_all", 0);
+port/src/headless.c:516:            Save_UnlockAll(gSaveData);
+port/src/headless.c:518:            printf("bt3: everything unlocked (Save_UnlockAll)\n");
+port/src/plat_zwnet.c:20:#ifdef DRAGONRAGE_BTBR
+src/sys/gfx.c:183:    /* A spectator's line over the match it watches and its own pause menu (menu/port_tbo.c), over every screen. */
+src/sys/file.c:513:#ifdef DRAGONRAGE_BTBR
+src/sys/file.c:526:#ifdef DRAGONRAGE_BTBR
+src/sys/file.c:537:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:78:#define FACE_FILE 0x2F9
+port/src/plat_mods.c:493:    if (id >= FACE_FILE && id < FACE_FILE + CHARA_COUNT) {
+port/src/plat_mods.c:494:        return id - FACE_FILE;
+port/src/plat_mods.c:805:        } else if (m->chara >= 0 && id == FACE_FILE + m->chara) {
+port/src/plat_mods.c:835:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:850:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:856:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:1056:        set(FACE_FILE + t - 1, m, 10);
+port/src/plat_mods.c:1752:   MODEL_FILE), the portrait FACE_FILE + id, the gauge faces DATA_FILE + id * 2 + side; warrior_src finds the real file. */
+port/src/plat_mods.c:1878:    } else if (id >= FACE_FILE + MOD_REF_BASE && id < FACE_FILE + MOD_REF_BASE + MOD_REF_MAX) {
+port/src/plat_mods.c:1879:        who = id - FACE_FILE;
+port/src/plat_mods.c:1886:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:1903:        id = kind < 10 ? MODEL_FILE + t * 10 + kind : kind == 10 ? FACE_FILE + t : DATA_FILE + t * 2 + (kind - KIND_FACE);
+port/src/plat_mods.c:1904:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:5811:    k &= warrior_copy(FACE_FILE + (ws.render >= 0 ? ws.render : ws.body), file);
+port/src/plat_mods.c:8196:        case 10: return FACE_FILE + chara;
+port/src/plat_mods.c:8439:                int orig = kind < 10 ? MODEL_FILE + t * 10 + kind : kind == 10 ? FACE_FILE + t : DATA_FILE + t * 2 + (kind - KIND_FACE);
+port/src/plat_mods.c:8441:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mods.c:9449:    v[1] = 0x015A5748u;
+port/src/plat_mods.c:9474:int Port_ZwHdPath(uint32_t key, char *out, int max) {
+port/src/plat_mods.c:10198:        snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", root(), FACE_FILE + t - 1);
+port/src/plat_mods.c:11349:        snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", root(), FACE_FILE + target_of(m) - 1);
+port/src/plat_mods.c:11869:    snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", root(), FACE_FILE + (t >= 0 ? t : 0) - 1);
+port/src/plat_mods.c:14299:    const char *a = getenv("BT3_STUDIO_ACTIVE");
+port/src/plat_mods.c:14301:    const char *c = getenv("BT3_STUDIO_CHAR");
+port/src/plat_mods.c:14308:    const char *slug = getenv("BT3_STUDIO_CHAR");
+src/sys/adx.c:134:#ifdef DRAGONRAGE_BTBR
+src/sys/adx.c:145:#ifdef DRAGONRAGE_BTBR
+src/sys/adx.c:237:#ifdef DRAGONRAGE_BTBR
+src/sys/adx.c:330:#ifndef DRAGONRAGE_BTBR
+port/src/plat_game.c:3:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:103:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:114:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:120:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:126:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:135:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:147:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:171:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:199:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:219:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:225:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:252:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:267:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:287:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:293:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:300:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:399:#ifdef DRAGONRAGE_BTBR
+port/src/plat_game.c:406:#ifndef DRAGONRAGE_BTBR
+port/src/plat_fcache.c:22:#ifdef DRAGONRAGE_BTBR
+port/src/plat_fcache.c:251:#ifdef DRAGONRAGE_BTBR
+port/src/plat_fcache.c:289:#ifdef DRAGONRAGE_BTBR
+src/sys/snd.c:689:#ifdef DRAGONRAGE_BTBR
+port/examples/mods/modern_hud/mod.lua:3:--   - hud_style == 0: Original PS2 HUD
+port/examples/mods/modern_hud/mod.lua:4:--   - hud_style == 1: Authentic Sparking! ZERO HUD (clean floating portrait, sleek white-rimmed translucent
+port/examples/mods/modern_hud/mod.lua:8:--   - hud_style == 2: BT3 Rebuild HUD (metallic slate hexagon timer, crisp portrait, slim metallic HP bar,
+port/examples/mods/modern_hud/mod.lua:1187:        local style = (bt3.app_setting and bt3.app_setting("hud_style", 1)) or 1
+port/examples/mods/modern_camera/mod.lua:103:        local camStyle = (bt3.app_setting and bt3.app_setting("camera_style", 0)) or 0
+src/sys/loading.c:66:#ifdef DRAGONRAGE_BTBR
+src/sys/loading.c:128:#ifdef DRAGONRAGE_BTBR
+src/sys/loading.c:218:#ifdef DRAGONRAGE_BTBR
+src/sys/loading.c:341:#ifdef DRAGONRAGE_BTBR
+src/sys/save.c:12:void Save_UnlockAll(SaveData *opt) {
+port/tools/tbo_translations.py:4:    python3 port/tools/tbo_translations.py          (after a line of src/menu/port_tbo.c changed)
+port/tools/tbo_translations.py:6:The screens' language row (src/menu/port_tbo.c, the hub) loads one of these (menu_translation.c,
+port/tools/tbo_translations.py:8:screen writes it, so every English line below is checked against the strings of port_tbo.c: one that is not there any
+port/tools/tbo_translations.py:15:SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "src/menu/port_tbo_look.inc", ROOT / "port/src/spec_menu.c"] # (the lines of tbo_strings.py)
+port/tools/tbo_translations.py:680:    # 04/12/2026: the screens as their approved templates (src/menu/port_tbo_look.inc; previas-bt3-tbo-trunks/tbo.py)
+port/tools/tbo_strings.py:7:Collects the English lines of the Tenkaichi Budokai Online screens (src/menu/port_tbo.c) and of the port's own
+port/tools/tbo_strings.py:26:SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "src/menu/port_tbo_look.inc", ROOT / "port/src/spec_menu.c"]
+port/src/plat_stages.c:331:#ifdef DRAGONRAGE_BTBR
+port/src/plat_stages.c:353:#ifdef DRAGONRAGE_BTBR
+port/src/plat_stages.c:654:#ifdef DRAGONRAGE_BTBR
+port/src/plat_stages.c:670:#ifdef DRAGONRAGE_BTBR
+port/tools/android.py:82:BTBR_FLAGS = ["-DDRAGONRAGE_BTBR=1"] if IS_BTBR else []
+port/tools/android.py:316:        "-Wl,-z,max-page-size=16384", "-Wl,-z,noexecstack", "-Wl,--wrap=main", "-Wl,--wrap=Progress_Main", "-Wl,--defsym=D_3BE71C=0x3BE71C",
+src/menu/tag_online_menu.c:84:#ifdef DRAGONRAGE_BTBR
+src/menu/tag_online_menu.c:99:#ifdef DRAGONRAGE_BTBR
+src/menu/tag_online_menu.c:105:    file=File_LoadSync(TS_FACE_FILE+id,NULL,0);
+src/menu/tag_online_menu.c:253:#ifdef DRAGONRAGE_BTBR
+src/menu/tag_online_menu.c:269:#ifdef DRAGONRAGE_BTBR
+src/menu/tag_online_menu.c:535:#ifdef DRAGONRAGE_BTBR
+src/menu/tag_online_menu.c:541:#ifdef DRAGONRAGE_BTBR
+src/menu/tag_online_menu.c:557:#ifdef DRAGONRAGE_BTBR
+port/src/gs/ui.cpp:128:// A spectator's own pause menu is the game's (src/menu/port_tbo.c, PortTbo_SpecDraw): Esc, or the test's moment, asks
+port/src/gs/ui.cpp:775:// screens (src/menu/port_tbo.c) do everything it does; it is opened from F1 > Online > Advanced, and listed in the
+port/src/gs/ui.cpp:2161:// Cheats. "Unlock everything" is the game's own leftover debug function (Save_UnlockAll, which nothing in the game
+port/src/fight_panels.c:20:#ifdef DRAGONRAGE_BTBR
+port/src/fight_panels.c:51:#define FACE_FILE 0x2F9 /* the large portraits (the character select's): file FACE_FILE + character of partition 1 */
+port/src/fight_panels.c:159:#ifdef DRAGONRAGE_BTBR
+port/src/fight_panels.c:165:    id = (PortGame_IsBT4()?1820:FACE_FILE) + chara;
+port/src/fight_panels.c:195:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mem.c:23:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mem.c:398:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mem.c:550:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mem.c:590:#ifdef DRAGONRAGE_BTBR
+port/src/plat_mem.c:631:#ifdef DRAGONRAGE_BTBR
+port/src/gs/ui_android.inc:1137:    nm_put("camera_style", Port_Setting("camera_style", 0));
+port/src/gs/ui_android.inc:1167:    nm_put("select_classic", Port_Setting("select_classic", 0));
+port/src/gs/ui_android.inc:1168:    nm_put("hud_style", Port_Setting("hud_style", 1));
+port/src/gs/ui_android.inc:1308:    } else if (strcmp(key, "camera_style") == 0) {
+port/src/gs/ui_android.inc:1309:        save_setting("camera_style", value != 0 ? 1 : 0);
+port/src/gs/ui_android.inc:1328:               strcmp(key, "dr_sustained") == 0 || strcmp(key, "dr_tag_team") == 0 || strcmp(key, "select_classic") == 0 ||
+port/src/gs/ui_android.inc:1329:               strcmp(key, "hud_style") == 0 ||
+port/src/gs/ui_android.inc:1474:void Ui_NmAction(int action) {
+port/src/plat_fprint.c:1558:#ifdef DRAGONRAGE_BTBR
+port/src/plat_fprint.c:1766:#ifdef DRAGONRAGE_BTBR
+port/src/plat_file.c:37:#ifdef DRAGONRAGE_BTBR
+port/src/plat_file.c:232:#ifndef DRAGONRAGE_BTBR
+port/src/plat_file.c:304:#ifdef DRAGONRAGE_BTBR
+port/include/btbr_patches.h:6: *   When DRAGONRAGE_BTBR is NOT defined (standard libbt3.so and PC builds),
+port/include/btbr_patches.h:18:#ifndef DRAGONRAGE_BTBR_PATCHES_H
+port/include/btbr_patches.h:19:#define DRAGONRAGE_BTBR_PATCHES_H
+port/include/btbr_patches.h:83:#ifdef DRAGONRAGE_BTBR
+port/include/btbr_patches.h:125:#else /* !DRAGONRAGE_BTBR: compiled completely out of libbt3.so */
+port/include/btbr_patches.h:138:#endif /* DRAGONRAGE_BTBR */
+port/include/btbr_patches.h:144:#endif /* DRAGONRAGE_BTBR_PATCHES_H */
+port/src/spec_menu.c:9:   Called once a frame from the game's Gfx_EndFrame through PortTbo_SpecDraw (src/menu/port_tbo.c). Only in a fight
+port/src/spec_menu.c:323:/* Once a frame (src/menu/port_tbo.c, PortTbo_SpecDraw). Returns 1 while the menu is up. */
+port/tools/macwin.py:23:WRAP = ["Progress_Main"]
+src/menu/port_tbo_look.inc:8: * its place. Included by port_tbo.c (it uses that file's state). */
+port/include/plat_stages.h:8:#ifdef DRAGONRAGE_BTBR
+src/menu/port_tbo.c:583:#ifdef DRAGONRAGE_BTBR
+src/menu/port_tbo.c:1987:/* Join's keys as the template lays them out (port_tbo_look.inc): four rows, DELETE and JOIN on the last */
+src/menu/port_tbo.c:5316:#include "port_tbo_look.inc" /* the screens as their approved templates: header, box, prompts and the main pages */
+src/menu/port_tbo.c:5399:        Tl_JoinFix(); /* (the template's keys: port_tbo_look.inc) */
+src/menu/port_stagesel.c:61:#ifdef DRAGONRAGE_BTBR
+src/menu/port_stagesel.c:872:        sClassic = env != NULL ? atoi(env) : Port_Setting("stage_select_classic", 0);
+port/src/gs/tag_link.c:50:#ifdef DRAGONRAGE_BTBR
+port/src/gs/tag_link.c:1486:#ifdef DRAGONRAGE_BTBR
+port/tools/link.py:36:    (plat_mem.c: what --wrap=main does elsewhere); --wrap=Progress_Main and --defsym are done by macwin.py."""
+port/tools/link.py:53:    common = ["-Wl,--defsym=D_3BE71C=0x3BE71C", "-Wl,--wrap=Progress_Main", f"-Wl,-Map={EXE}.map"]
+bt4/src/sys/save.c:59:void Save_UnlockAll(SaveData *opt) {
+src/menu/port_screen.c:11: * has no mode to spare for a new screen, so the screens run in one that Progress_Main (menu_a_b.c) hands to
+src/menu/port_screen.c:16:extern s32 PortTbo_Run(void); /* menu/port_tbo.c: 1 = left for "Train While Waiting" (its fight is set up) */
+src/menu/port_screen.c:21:   The kit every screen of the port's own draws with (it began as Tenkaichi Budokai Online's, menu/port_tbo.c): the
+src/menu/port_charsel.c:23: * BT3_SELECT_CLASSIC=1 or the setting select_classic = 1: the game's own screen.
+src/menu/port_charsel.c:56:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:85:static PORT_HOST s32 sRebuild;  /* 1: faithful BT3 Rebuild character select (select_classic == 2) */
+src/menu/port_charsel.c:482:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:603:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:628:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:854:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:1374:    s32 mode = env != NULL ? atoi(env) : Port_Setting("select_classic", 0);
+src/menu/port_charsel.c:1383:    s32 mode = env != NULL ? atoi(env) : Port_Setting("select_classic", 0);
+src/menu/port_charsel.c:1418:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:1440:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:1476:#ifdef DRAGONRAGE_BTBR
+src/menu/port_charsel.c:1498:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:74:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:80:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:229:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:261:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:591:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:597:                File_LoadSync(id+TS_FACE_FILE,gTeamSel->faceFile[i],0x16800);
+src/menu/menu_e_b.c:636:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:654:                File_Request(sk >= 0 ? Port_SkinFile(fs->chara, PORT_SKIN_CODE(sk, 0), 10, 0) : fs->chara + TS_FACE_FILE,
+src/menu/menu_e_b.c:658:            File_Request(gTeamSel->side[gTeamSel->faceSide]->chara + TS_FACE_FILE,
+src/menu/menu_e_b.c:999:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:1022:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:1172:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:1289:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:1297:        File_LoadSync(gTeamSel->side[i]->chara + TS_FACE_FILE, gTeamSel->faceFile[i], 0x16800);
+src/menu/menu_e_b.c:1434:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_e_b.c:1440:                s.team[k][m].file = chara >= TS_RANDOM ? -1 : sk >= 0 ? Port_SkinFile(chara, code, 10, 0) : chara + TS_FACE_FILE;
+src/menu/menu_e_b.c:3321:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_match.c:197:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_match.c:1703:#ifndef DRAGONRAGE_BTBR
+port/src/gs/net_match.c:1751:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:26:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:346:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:501:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:514:        File_Request(gCharSel->side[gCharSel->faceSide]->chara + CHARSEL_FACE_FILE,
+src/menu/menu_c_e.c:829:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:846:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:1037:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:1089:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:1095:        File_LoadSync(gCharSel->side[i]->chara + CHARSEL_FACE_FILE, gCharSel->faceFile[i], 0x16800);
+src/menu/menu_c_e.c:1305:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:2772:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_e.c:2835:#ifdef DRAGONRAGE_BTBR
+port/tools/change_map.py:21:    ("port/src/gs/net", "online"), ("port/src/gs/ui_dragonnet", "online"), ("src/menu/port_tbo", "online"),
+port/src/gs/net_lobby.c:93:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_a.c:42: * (port/src/gs/menu_text.c, Port_MainItemLabel); without them (another edition of the game) from port_tbo_label.h. Its
+src/menu/menu_a.c:44: * menu/port_tbo.c. It has no voiced line of the guides.
+src/menu/menu_a.c:46:#include "port_tbo_label.h"
+src/menu/menu_a.c:122:#define PORT_LABEL_RUN /* (PortLabelRun: port_tbo_label.h's, the same) */
+src/menu/menu_a.c:595:    extern int Port_ZwHdPath(u32 key, char *out, int max);
+src/menu/menu_a.c:601:    if (!Port_ZwHdPath(0xFFFFF8u + (u32)which, path, sizeof(path))) return;
+src/menu/menu_a.c:623:    mark[1] = 0x015A5748u;
+src/menu/menu_a.c:1344:           Tenkaichi Budokai Online (menu/port_tbo.c; port/src/gs/net_lobby.c) */
+src/menu/menu_a.c:1472:            /* Dragon Net Online: the screens of menu/port_tbo.c (Quick Match, Ranked, rooms, lobbies, against
+src/menu/menu_a.c:1504:        case MAINMENU_TBO: /* "Tenkaichi Budokai Online": the port's screen mode runs its screens (menu/port_tbo.c) */
+port/src/gs/net_dragon.h:15:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_dragon.h:24:   the other mode is never found (net_match.c says it; ui_dragonnet.inc and menu/port_tbo.c translate it). */
+port/tools/lab/quick.sh:6:#   classic the same route with select_classic=1 for 100 s: pictures of the game's own selection
+port/tools/lab/quick.sh:19:    shots bt3 12 & python3 bench.py $DEV bt3 "meter=1 select_classic=0" "BT3_HASH=$F/hash.txt" 245; wait
+port/tools/lab/quick.sh:24:    shots classic 10 & python3 bench.py $DEV classic "meter=1 select_classic=1" "" 100; wait
+port/src/gs/net_dragon.c:38:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_dragon.c:52:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_dragon.c:61:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_dragon.c:72:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net_dragon.c:82:#ifdef DRAGONRAGE_BTBR
+bt4/src/sys/gfx.c:209:    /* A spectator's line over the match it watches and its own pause menu (menu/port_tbo.c), over every screen. */
+src/menu/port_zw_bar.inc:12:#define ZB_FACE_FILE 0x2F9 /* + fighter id: its compressed portrait, 256 x 512 (menu_e.h TS_FACE_FILE) */
+src/menu/port_zw_bar.inc:151:#ifdef DRAGONRAGE_BTBR
+src/menu/port_zw_bar.inc:157:    file = File_LoadSync(ZB_FACE_FILE + chara, NULL, 0);
+port/src/gs/net.c:50:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net.c:3420: *      game's own Save_UnlockAll, so both sides have the same roster;
+port/src/gs/net.c:3431:static const char *session_saves(void) {
+port/src/gs/net.c:3436:static void session_saves_empty(void) {
+port/src/gs/net.c:3441:        snprintf(path, sizeof(path), "%s/card1/BASLUS-21678DBZT3/%s", session_saves(), kFiles[i]);
+port/src/gs/net.c:3444:#ifdef DRAGONRAGE_BTBR
+port/src/gs/net.c:3448:            snprintf(path, sizeof(path), "%s/card1/BASLBR-22078DBZBR/%s", session_saves(), kBrFiles[i]);
+port/src/gs/net.c:3508:        SETENV("BT3_SAVES", session_saves());
+port/src/gs/net.c:3510:        session_saves_empty();
+port/src/gs/net.c:3674:    session_saves_empty();
+port/src/gs/net.c:3676:    put_env("BT3_SAVES", session_saves());
+port/src/gs/net.c:3695:   was asked for, so this is how the screens that asked for it (menu/port_tbo.c) know it has been and gone. */
+port/src/gs/net.c:4665:/* ---- Tenkaichi Budokai Online (menu/port_tbo.c), the game's own screens for the room-code lobby ----
+src/menu/port_mmkit.c:744:   (port_tbo.c), without its words and emblem: the title and the emblem are the Mod Manager's. */
+port/src/gs/net_lobby.h:133:/* The lobby's screen (src/menu/port_tbo.c) should be up: this copy is in a lobby, or was just told why it is not
+src/menu/menu_i_d.c:205:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_i_d.c:449:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_i_d.c:478:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_i_d.c:502:#ifdef DRAGONRAGE_BTBR
+port/src/gs/menu_translation.c:998:/* The online screens' own language (menu/port_tbo.c, the hub's language row): "pt" or "es" takes their lines from
+src/menu/menu_a_b.c:20: * Progress_Main, 0x336A90..0x336FC0: the entry point of the menu overlay and its mode dispatcher. The main
+src/menu/menu_a_b.c:61:s32 Progress_Main(s32 arg) {
+src/menu/menu_a_b.c:143:               to the search (menu/port_tbo.c) */
+bt4/src/menu/tag_team_select.inc:270:    savedSave=Heap_Alloc(SAVE_SIZE,0x20,0,2);memcpy(savedSave,gSaveData,SAVE_SIZE);Save_UnlockAll(gSaveData);
+src/menu/port_mapsel.c:77:    sOn = allow && (env != NULL ? atoi(env) : Port_Setting("select_classic", 0)) != 1;
+src/menu/port_mapsel.c:97:#ifdef DRAGONRAGE_BTBR
+port/src/gs/gs_draw.c:126:/* The online screens (menu/port_tbo.c) are drawn at most at this resolution (in quarters; 0: no cap): pictures and
+port/src/gs/gs_draw.c:136:   (menu/port_tbo.c): their cap and floor are set aside for it, the player's own resolution then, and come back after
+port/src/gs/gs_draw.c:555:   reserved format TBO_PSM and the picture's number in CBP (src/menu/port_tbo.c); it is read from tbo/ui/<name>.png
+port/src/gs/gs_draw.c:1263:               drawn (src/menu/port_tbo.c, Tb_Panel). Every teal pixel is the darker one; the frame (grey, nearly
+port/src/gs/gs_draw.c:3883:/* The online screens open (cap4 > 0, in quarters) or close (0): see sScreenCap4. Called by menu/port_tbo.c. */
+port/src/gs/gs_draw.c:3922:/* The redesigned online screens open (floor4 > 0, in quarters) or close (0): see sScreenFloor4. menu/port_tbo.c. */
+src/menu/menu_za_d.c:15: *   - set (entered by Progress_Main after a battle that ended with reason bit 0x1000): confirm saves the
+src/menu/menu_x_b.c:5: * 0x39FAA8..0x39FBB8: the handler Progress_Main dispatches to for mode 62. It emits no data, so nothing says
+src/menu/menu_w_b.c:23: * starts a battle, and Progress_Main ignores the result.
+src/menu/menu_v_b.c:753:#ifdef DRAGONRAGE_BTBR
+port/src/gs/menu_text.c:2308:/* Tenkaichi Budokai Online (src/menu/port_tbo.c, gs/tbo_text.c) writes its lines with the fonts of this list: its
+port/src/gs/gs_input.c:355:/* Tenkaichi Budokai Online's keypads (src/menu/port_tbo.c): while one takes text (gPortTboTyping), what is typed
+src/menu/menu_u_g.c:29:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_u_g.c:64:#ifdef DRAGONRAGE_BTBR
+port/src/gs/ui_dragonnet.inc:41:// The PC's Quick Match regions (src/menu/port_tbo.c): what the matchmaking service is told, and their names here.
+bt4/src/menu/port_screen.c:16: * has no mode to spare for a new screen, so the screens run in one that Progress_Main (menu_a_b.c) hands to
+bt4/src/menu/port_screen.c:21:extern s32 PortTbo_Run(void); /* menu/port_tbo.c: 1 = left for "Train While Waiting" (its fight is set up) */
+bt4/src/menu/port_screen.c:36:   The kit every screen of the port's own draws with (it began as Tenkaichi Budokai Online's, menu/port_tbo.c): the
+bt4/src/menu/port_screen.c:490:   (the online pages, menu/port_tbo.c: their letters larger than the sizes they were laid out with) */
+port/src/gs/tbo_text.c:2: * Tenkaichi Budokai Online's letters (src/menu/port_tbo.c), written with the TrueType fonts of the font list
+port/src/gs/gs_texpack.c:71:     253  0x015A5748            ("HWZ", alpha 1)
+port/src/gs/gs_texpack.c:72:     254  key | 0x02 << 24      (which warrior and which picture: plat_mods.c Port_ZwHdPath finds its file)
+port/src/gs/gs_texpack.c:76:#define HD_MAGIC 0x015A5748u
+port/src/gs/gs_texpack.c:80:extern int Port_ZwHdPath(uint32_t key, char *out, int max);
+port/src/gs/gs_texpack.c:120:    if (!Port_ZwHdPath(key, path, (int)sizeof(path))) {
+bt4/src/menu/menu_i_c.c:12: * (Progress_Main calls FirstRun_Main when gProgress->flags has MPROG_FIRST_RUN): start loading partition 2 in
+bt4/src/menu/port_mmkit.c:753:   (port_tbo.c), without its words and emblem: the title and the emblem are the Mod Manager's. */
+src/menu/menu_n_c.c:141:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_n_c.c:715:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_n_c.c:722:        File_Request(chara[0] + N_FACE_FILE, gUbRank->faceFile[0], 0x16800);
+src/menu/menu_n_c.c:723:        File_Request(chara[1] + N_FACE_FILE, gUbRank->faceFile[1], 0x16800);
+src/menu/menu_m_b.c:181:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_m_b.c:187:            File_Request(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
+src/menu/menu_m_b.c:415:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_m_b.c:443:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_m_b.c:449:    File_LoadSync(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
+src/menu/menu_l_b.c:80:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_l_b.c:254:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_l_b.c:275:#ifdef DRAGONRAGE_BTBR
+bt4/src/menu/menu_m_b.c:182:            File_Request(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
+bt4/src/menu/menu_m_b.c:428:    File_LoadSync(gUbTeamSel->sel->chara + UB_FACE_FILE, gUbTeamSel->faceFile, 0x16800);
+src/menu/menu_k_f.c:6:#define BRACKET_FACE_FILE (PortGame_IsBT4()?0x71C:0x2F9)
+src/menu/menu_k_f.c:8:#define BRACKET_FACE_FILE 0x2F9
+src/menu/menu_k_f.c:826:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_k_f.c:833:        File_Request(chara[0] + BRACKET_FACE_FILE, b->imageFile[0], 0x16800);
+src/menu/menu_k_f.c:834:        File_Request(chara[1] + BRACKET_FACE_FILE, b->imageFile[1], 0x16800);
+src/menu/menu_k_f.c:867:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_k_f.c:874:    File_LoadSync(chara[0] + BRACKET_FACE_FILE, b->imageFile[0], 0x16800);
+src/menu/menu_k_f.c:875:    File_LoadSync(chara[1] + BRACKET_FACE_FILE, b->imageFile[1], 0x16800);
+src/menu/menu_k_b.c:45:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_h_c.c:5: * 0x3590A8..0x359358: two of the handlers Progress_Main dispatches to. They emit no data. They are not part of
+src/menu/menu_h_c.c:58: * select it leads to. Returns 1 when a battle was set up (Progress_Main then leaves the overlay) and 0 when the
+src/menu/menu_h_b.c:33:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_h_b.c:40:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_h_b.c:126:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_h_b.c:810:        #ifdef DRAGONRAGE_BTBR
+bt4/src/menu/menu_h_c.c:6: * 0x3590A8..0x359358: two of the handlers Progress_Main dispatches to. They emit no data. They are not part of
+bt4/src/menu/menu_h_c.c:59: * select it leads to. Returns 1 when a battle was set up (Progress_Main then leaves the overlay) and 0 when the
+bt4/src/menu/menu_b_d.c:773:        Save_UnlockAll(gSaveData);
+src/menu/menu_c_c.c:23:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_c.c:117:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_c.c:128:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_c_c.c:167:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_b_c.c:94:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_b_c.c:104:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_b_c.c:111:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_a_d.c:26:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_a_d.c:80:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_a_d.c:93:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_a_d.c:214:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_a_d.c:297:#ifdef DRAGONRAGE_BTBR
+bt4/src/main.c:53:extern void Progress_Main(s32); /* DBZP.BIN entry: menu / mode dispatcher */
+bt4/src/main.c:157:        Progress_Main(0);
+src/menu/menu_i_c.c:12: * (Progress_Main calls FirstRun_Main when gProgress->flags has MPROG_FIRST_RUN): start loading partition 2 in
+src/menu/menu_a_c.c:62:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_b_d.c:41:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_b_d.c:254:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_b_d.c:291:#ifdef DRAGONRAGE_BTBR
+bt4/src/menu/menu_e_b.c:392:                         gTeamSel->side[gTeamSel->faceSide]->chara + TS_FACE_FILE,
+bt4/src/menu/menu_e_b.c:1013:        File_LoadSync(gTeamSel->side[i]->chara + TS_FACE_FILE, gTeamSel->faceFile[i], 0x16800);
+bt4/src/menu/menu_c_e.c:448:        File_Request(gCharSel->side[gCharSel->faceSide]->chara + CHARSEL_FACE_FILE,
+bt4/src/menu/menu_c_e.c:1068:        File_LoadSync(gCharSel->side[i]->chara + CHARSEL_FACE_FILE, gCharSel->faceFile[i], 0x16800);
+src/menu/menu_z_d.c:526:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_z_d.c:532:        File_Request(pass->status.chara + DCPASS_FACE_FILE, pass->faceFile, DCPASS_FACE_SIZE);
+src/menu/menu_z_d.c:1064:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_z_d.c:1074:    File_LoadSync(pass->status.chara + DCPASS_FACE_FILE, pass->faceFile, DCPASS_FACE_SIZE);
+bt4/src/menu/menu_a_b.c:23: * Progress_Main, 0x336A90..0x336FC0: the entry point of the menu overlay and its mode dispatcher. The main
+bt4/src/menu/menu_a_b.c:65:s32 Progress_Main(s32 arg) {
+bt4/src/menu/menu_a_b.c:147:               to the search (menu/port_tbo.c) */
+bt4/src/menu/menu_a.c:69: * (port/src/gs/menu_text.c, Port_MainItemLabel); without them (another edition of the game) from port_tbo_label.h. Its
+bt4/src/menu/menu_a.c:71: * menu/port_tbo.c. It has no voiced line of the guides.
+bt4/src/menu/menu_a.c:73:#include "port_tbo_label.h"
+bt4/src/menu/menu_a.c:710:           Tenkaichi Budokai Online (menu/port_tbo.c; port/src/gs/net_lobby.c) */
+bt4/src/menu/menu_a.c:870:        case MAINMENU_TBO: /* "Tenkaichi Budokai Online": the port's screen mode runs its screens (menu/port_tbo.c) */
+src/menu/menu_y_b.c:937:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_y_b.c:943:    File_Request(status->rec.chara + DCLIST_FACE_FILE, list->faceFile, DCLIST_FACE_SIZE);
+src/menu/menu_y_b.c:1010:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_y_b.c:1019:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_y_b.c:1025:    File_LoadSync(DcChars_GetCursor(&list->chars) + DCLIST_FACE_FILE, list->faceFile, DCLIST_FACE_SIZE);
+bt4/src/menu/tbo_look.inc:5:   (titles, menus, buttons: gs/tbo_text.c kind 3) and Chakra Petch (texts: kind 4). Included by port_tbo.c; only what
+bt4/src/menu/tbo_look.inc:6:   is drawn is here, what the screens do is port_tbo.c's. */
+bt4/src/menu/tbo_look.inc:1557:   cards. Its places are the template's 2000 x 900 times 1.356. The touch boxes are in port_tbo.c (Tb_Touch). */
+bt4/src/menu/port_charsel.c:24: * BT3_SELECT_CLASSIC=1 or the setting select_classic = 1: the game's own screen.
+bt4/src/menu/port_charsel.c:101:static PORT_HOST s32 sRebuild;  /* 1: faithful BT3 Rebuild character select (select_classic == 2) */
+bt4/src/menu/port_charsel.c:1183:/* BT4's new select drawn sharp, as the online screens are (port_tbo.c: GsDraw_ScreenScaleFloor(16), 4x at least while
+bt4/src/menu/port_charsel.c:1217:        s32 mode = env != NULL ? atoi(env) : Port_Setting("select_classic", 0);
+bt4/src/menu/port_charsel.c:1361:/* Non-zero: the new screen is the one shown (not the game's own, select_classic). */
+bt4/src/menu/port_charsel.c:2999:/* Faithful BT3 Rebuild character select option for BT4 (select_classic == 2). */
+android/app/src/main/cpp/studio_paint_bridge.c:15:#ifdef DRAGONRAGE_BTBR
+android/app/src/main/cpp/studio_paint_bridge.c:16:#undef DRAGONRAGE_BTBR
+src/menu/menu_q_b.c:901:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_q_b.c:1967:#ifdef DRAGONRAGE_BTBR
+src/menu/menu_q_b.c:1974:        File_Request(chara[0] + SIMDAY_FACE_FILE, gSimDay->faceFile[0], SIMDAY_FACE_SIZE);
+src/menu/menu_q_b.c:1975:        File_Request(chara[1] + SIMDAY_FACE_FILE, gSimDay->faceFile[1], SIMDAY_FACE_SIZE);
+bt4/src/menu/menu_za_d.c:19: *   - set (entered by Progress_Main after a battle that ended with reason bit 0x1000): confirm saves the
+android/app/src/main/cpp/loader.c:1523:    void (*fn)(int) = (void (*)(int))menu_fn("Ui_NmAction");
+bt4/src/menu/menu_z_d.c:530:        File_Request(pass->status.chara + DCPASS_FACE_FILE, pass->faceFile, DCPASS_FACE_SIZE);
+bt4/src/menu/menu_z_d.c:1063:    File_LoadSync(pass->status.chara + DCPASS_FACE_FILE, pass->faceFile, DCPASS_FACE_SIZE);
+bt4/src/menu/menu_y_b.c:941:    File_Request(status->rec.chara + DCLIST_FACE_FILE, list->faceFile, DCLIST_FACE_SIZE);
+bt4/src/menu/menu_y_b.c:1011:    File_LoadSync(DcChars_GetCursor(&list->chars) + DCLIST_FACE_FILE, list->faceFile, DCLIST_FACE_SIZE);
+bt4/src/menu/menu_x_b.c:6: * 0x39FAA8..0x39FBB8: the handler Progress_Main dispatches to for mode 62. It emits no data, so nothing says
+bt4/src/menu/menu_w_b.c:24: * starts a battle, and Progress_Main ignores the result.
+src/main.c:53:extern void Progress_Main(s32); /* DBZP.BIN entry: menu / mode dispatcher */
+src/main.c:157:        Progress_Main(0);
+src/battle/view_a_d.c:3:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:100:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:464:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:693:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:722:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:848:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:1005:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_d.c:1058:#ifdef DRAGONRAGE_BTBR
+src/battle/tag_online.c:37:        PortGame_OnlineCustom(1);Save_UnlockAll(gSaveData);
+src/battle/tag_online.c:58:    Save_SetDefaults(gSaveData);Save_UnlockAll(gSaveData);
+bt2/runtime/gs/hw/bt3/gs_draw.c:228:   reserved format TBO_PSM and the picture's number in CBP (src/menu/port_tbo.c); it is read from tbo/ui/<name>.png
+bt2/runtime/gs/hw/bt3/gs_draw.c:401:               drawn (src/menu/port_tbo.c, Tb_Panel). Every teal pixel is the darker one; the frame (grey, nearly
+bt2/runtime/gs/hw/bt3/tbo_art.h:2:   next to the program; the game asks for one by its number (src/menu/port_tbo.c), the renderer reads and keeps it
+src/battle/bobj_a.c:921:#ifdef DRAGONRAGE_BTBR
+src/battle/bobj_a.c:984:#ifdef DRAGONRAGE_BTBR
+src/battle/bobj_a.c:2777:#ifndef DRAGONRAGE_BTBR
+src/battle/bobj_a.c:2952:#ifndef DRAGONRAGE_BTBR
+src/battle/hud_0_b.c:250:    extern s32 gPortTboSpar; /* menu/port_tbo.c */
+bt4/src/battle/hud_a.c:837:        extern void PortTbo_SparSign(void); /* menu/port_tbo.c: Train While Waiting's sign over its sparring fight */
+bt4/src/menu/menu_q_b.c:1985:        File_Request(chara[0] + SIMDAY_FACE_FILE, gSimDay->faceFile[0], SIMDAY_FACE_SIZE);
+bt4/src/menu/menu_q_b.c:1986:        File_Request(chara[1] + SIMDAY_FACE_FILE, gSimDay->faceFile[1], SIMDAY_FACE_SIZE);
+src/battle/btl_seq.c:834:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_seq.c:897:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_seq.c:1128:#ifdef DRAGONRAGE_BTBR
+bt4/src/battle/hud_0_b.c:251:    extern s32 gPortTboSpar; /* menu/port_tbo.c */
+src/battle/battle_load.c:23:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:222:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:358:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:461:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:481:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:511:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:598:#ifndef DRAGONRAGE_BTBR
+src/battle/battle_load.c:689:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:708:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:747:#ifdef DRAGONRAGE_BTBR
+src/battle/battle_load.c:2252:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:550:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:715:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:732:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:747:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:771:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:787:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:808:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:821:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a_e.c:967:#ifdef DRAGONRAGE_BTBR
+android/app/src/main/res/values-es/strings.xml:513:    <string name="select_classic">Clásica</string>
+android/app/src/main/res/values-es/strings.xml:514:    <string name="select_classic_text">La pantalla original del juego.</string>
+android/app/src/main/res/values-es/strings.xml:517:    <string name="hud_style_title">Estilo de barra de vida</string>
+android/app/src/main/res/values-es/strings.xml:518:    <string name="hud_style_hint">Se aplica en batalla: Original PS2, Sparking! ZERO o BT3 Rebuild.</string>
+android/app/src/main/res/values-es/strings.xml:519:    <string name="hud_style_original">Original</string>
+android/app/src/main/res/values-es/strings.xml:520:    <string name="hud_style_original_text">Barras clásicas originales de PS2.</string>
+android/app/src/main/res/values-es/strings.xml:521:    <string name="hud_style_sz">Sparking! ZERO</string>
+android/app/src/main/res/values-es/strings.xml:522:    <string name="hud_style_sz_text">Barras inclinadas modernas con aura Full Power.</string>
+android/app/src/main/res/values-es/strings.xml:523:    <string name="hud_style_rebuild">BT3 Rebuild</string>
+android/app/src/main/res/values-es/strings.xml:524:    <string name="hud_style_rebuild_text">Timer hexagonal metálico, HP fino y 5 bloques de Ki.</string>
+android/app/src/main/res/values-es/strings.xml:531:    <string name="camera_style_title">Cámara de batalla</string>
+android/app/src/main/res/values-es/strings.xml:534:    <string name="camera_style_hint">Sparking! ZERO aleja la cámara para mayor visión de la arena, manteniendo lock-on, especiales y colisión del escenario.</string>
+bt4/src/menu/menu_n_c.c:725:        File_Request(chara[0] + N_FACE_FILE, gUbRank->faceFile[0], 0x16800);
+bt4/src/menu/menu_n_c.c:726:        File_Request(chara[1] + N_FACE_FILE, gUbRank->faceFile[1], 0x16800);
+android/app/src/main/res/values-pt/strings.xml:513:    <string name="select_classic">Clássica</string>
+android/app/src/main/res/values-pt/strings.xml:514:    <string name="select_classic_text">A tela original do jogo.</string>
+android/app/src/main/res/values-pt/strings.xml:517:    <string name="hud_style_title">Estilo da barra de vida</string>
+android/app/src/main/res/values-pt/strings.xml:518:    <string name="hud_style_hint">Muda o HUD dentro das lutas: Original PS2, Sparking! ZERO ou BT3 Rebuild.</string>
+android/app/src/main/res/values-pt/strings.xml:519:    <string name="hud_style_original">Original</string>
+android/app/src/main/res/values-pt/strings.xml:520:    <string name="hud_style_original_text">Barras clássicas originais do PS2.</string>
+android/app/src/main/res/values-pt/strings.xml:521:    <string name="hud_style_sz">Sparking! ZERO</string>
+android/app/src/main/res/values-pt/strings.xml:522:    <string name="hud_style_sz_text">Barras inclinadas modernas com aura Full Power.</string>
+android/app/src/main/res/values-pt/strings.xml:523:    <string name="hud_style_rebuild">BT3 Rebuild</string>
+android/app/src/main/res/values-pt/strings.xml:524:    <string name="hud_style_rebuild_text">Timer hexagonal metálico, HP fino e 5 blocos de Ki.</string>
+android/app/src/main/res/values-pt/strings.xml:531:    <string name="camera_style_title">Câmera de batalha</string>
+android/app/src/main/res/values-pt/strings.xml:534:    <string name="camera_style_hint">Sparking! ZERO afasta a câmera para visão ampla da arena, preservando lock-on, especiais, ultimates e colisão de cenário.</string>
+bt4/include/sys/save.h:20:#define SAVE_FLAG8_COUNT 7    /* bits of unlockFlags set by Save_UnlockAll */
+bt4/include/sys/save.h:50:    /* 0x00 */ s32 flags;  /* bits 0-1 set by Save_UnlockAll and, for slot 0, by the defaults; bit 2 tested/set by menu HistOutro_Init */
+bt4/include/sys/save.h:51:    /* 0x04 */ s32 val[3]; /* 0xFFFF each after Save_UnlockAll; slot 0 gets val[0] |= 1 and val[2] |= 1 by default */
+bt4/include/sys/save.h:73:    /* 0x0008 */ s32 unlockFlags;   /* bits 0-6 set by Save_UnlockAll; BattleSetup_FinishEx tests `1 << n` for n < 7; the menu also uses bit 9 */
+bt4/include/sys/save.h:77:    /* 0x0208 */ s32 unk208;        /* bit 0 set by Save_UnlockAll */
+bt4/include/sys/save.h:78:    /* 0x020C */ s32 unk20C;        /* 5 by default, 20 after Save_UnlockAll: a capacity, guess */
+bt4/include/sys/save.h:135:void Save_UnlockAll(SaveData *opt);
+android/app/src/main/res/values/strings.xml:514:    <string name="select_classic">Classic</string>
+android/app/src/main/res/values/strings.xml:515:    <string name="select_classic_text">The game\'s original screen.</string>
+android/app/src/main/res/values/strings.xml:518:    <string name="hud_style_title">Health bar style</string>
+android/app/src/main/res/values/strings.xml:519:    <string name="hud_style_hint">Applies live in battle: Original PS2, Sparking! ZERO, or BT3 Rebuild.</string>
+android/app/src/main/res/values/strings.xml:520:    <string name="hud_style_original">Original</string>
+android/app/src/main/res/values/strings.xml:521:    <string name="hud_style_original_text">Classic PS2 health &amp; Ki bars.</string>
+android/app/src/main/res/values/strings.xml:522:    <string name="hud_style_sz">Sparking! ZERO</string>
+android/app/src/main/res/values/strings.xml:523:    <string name="hud_style_sz_text">Modern angled bars with Full Power aura.</string>
+android/app/src/main/res/values/strings.xml:524:    <string name="hud_style_rebuild">BT3 Rebuild</string>
+android/app/src/main/res/values/strings.xml:525:    <string name="hud_style_rebuild_text">Crisp metallic hex timer, slim HP &amp; 5 Ki bars.</string>
+android/app/src/main/res/values/strings.xml:532:    <string name="camera_style_title">Battle camera</string>
+android/app/src/main/res/values/strings.xml:535:    <string name="camera_style_hint">Sparking! ZERO pulls the camera back for wider arena awareness while keeping specials, ultimates and lock-on intact.</string>
+bt4/port/tests/tournament/menu.c:2:#include "../../../src/menu/port_tbo.c"
+src/battle/btl_obj.c:485:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_obj.c:631:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_obj.c:1461:#ifdef DRAGONRAGE_BTBR
+bt4/include/menu/tbo_art.h:2:   next to the program; the game asks for one by its number (src/menu/port_tbo.c), the renderer reads and keeps it
+bt4/include/menu/tbo_art.h:33:    X(TBO_RADAR, "radar")                   /* the Dragon Radar of the search: its frames, 11 a row (src/menu/port_tbo.c Tb_Radar) */ \
+bt4/port/tests/arena/tag_menu.py:4:src=Path('src/menu/port_tbo.c').read_text()
+bt4/include/menu/port_screen.h:15:    PORT_SCREEN_TBO, /* Tenkaichi Budokai Online (menu/port_tbo.c) */
+bt4/include/menu/port_screen.h:23:/* Progress_Main's handler of the mode: runs gPortScreen's screen and chooses the next mode. Non-zero when a battle
+bt4/port/tools/pack_asset_bank.py:29:    for constant, entries_per_fighter in (("MODEL_FILE", 10), ("FACE_FILE", 1), ("DATA_FILE", 2)):
+bt4/port/tools/link.py:36:    (plat_mem.c: what --wrap=main does elsewhere); --wrap=Progress_Main and --defsym are done by macwin.py."""
+bt4/port/tools/link.py:79:    common = ["-Wl,--defsym=D_3BE71C=0x3BE71C", "-Wl,--wrap=Progress_Main", f"-Wl,-Map={EXE}.map"]
+src/battle/hud_a.c:877:        extern void PortTbo_SparSign(void); /* menu/port_tbo.c: Train While Waiting's sign over its sparring fight */
+bt4/include/menu/menu_d.h:214:#define CHARSEL_FACE_FILE 0x71C   /* + character id */
+bt4/include/menu/menu_a.h:10: *   menu_a_b.c  0x336A90..0x336FC0  Progress_Main, the overlay entry and mode dispatcher
+bt4/include/menu/menu_a.h:69:    /* 0x018 */ s32 mode;          /* the screen Progress_Main dispatches to (1..70) */
+bt4/include/menu/menu_a.h:250: * Progress_Main when the overlay returns to the main executable.
+bt4/include/menu/menu_a.h:296:s32 Progress_Main(s32 arg);
+bt4/include/menu/port_selflow.h:10:   `newScreen` (the setting select_classic) and `settingStageFirst` (select_stage_first) are this device's: they decide the
+bt4/port/tools/android.py:305:        "-Wl,-z,max-page-size=16384", "-Wl,-z,noexecstack", "-Wl,--wrap=main", "-Wl,--wrap=Progress_Main", "-Wl,--defsym=D_3BE71C=0x3BE71C",
+bt4/port/tools/tbo_redesign.py:6:Pieces that stretch (src/menu/port_tbo.c, Td_Slice9 / Td_Slice3) keep their corners, or their ends, at that scale:
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SettingsScreen.kt:468:            Text(stringResource(R.string.camera_style_title), style = MaterialTheme.typography.titleSmall)
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SettingsScreen.kt:478:            Hint(stringResource(R.string.camera_style_hint), stringResource(R.string.camera_style_title))
+bt4/include/menu/menu_z.h:215:#define DCLIST_FACE_FILE 0x71C
+bt4/include/menu/menu_z.h:270:#define DCPASS_FACE_FILE 0x71C
+bt4/port/tools/tbo_hub_art.py:11:  hub_icons    the modes' badges, 112 x 112 each: a row unlit, a row lit, in the order of port_tbo.c's HUB_*
+bt4/include/sys/game_pad.h:56:   (callers: Shen_Main in the main executable, with (20, 1) and later (40, 3); Progress_Main in the
+src/battle/view_b_c.c:37:#ifdef DRAGONRAGE_BTBR
+src/battle/view_b_c.c:98:#ifdef DRAGONRAGE_BTBR
+bt4/port/tests/tag_timing/test_ffa_squads.py:1:"""A Free for All in teams (the Local Room's "Teams" and "Team Size", port_tbo.c): test_ffa_result.py's fixture and
+src/battle/view_b_b.c:23:#ifdef DRAGONRAGE_BTBR
+bt4/port/tools/tbo_time_machine.py:7:                 Capsule Corp. seal and "HOPE!!" are drawn by the screen (src/menu/port_tbo.c), so they keep their shape
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/HomeScreen.kt:356:    SectionCard(stringResource(R.string.hud_style_title), Icons.Rounded.Favorite, accent = Dbz.SaiyanGold) {
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/HomeScreen.kt:358:        Hint(stringResource(R.string.hud_style_hint), stringResource(R.string.hud_style_title))
+bt4/port/tools/tbo_strings.py:7:Collects the English lines of the Tenkaichi Budokai Online screens (src/menu/port_tbo.c) and of the port's own
+bt4/port/tools/tbo_strings.py:26:SOURCES = [ROOT / "src/menu/port_tbo.c", ROOT / "port/src/spec_menu.c"]
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SelectStyle.kt:56: * here: never a picture of the game (no game data in the app or the repository). The setting is select_classic (0 the
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SelectStyle.kt:75:            title = stringResource(R.string.select_classic), text = stringResource(R.string.select_classic_text),
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SelectStyle.kt:87:            title = stringResource(R.string.hud_style_original), text = stringResource(R.string.hud_style_original_text),
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SelectStyle.kt:91:            title = stringResource(R.string.hud_style_sz), text = stringResource(R.string.hud_style_sz_text),
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/SelectStyle.kt:95:            title = stringResource(R.string.hud_style_rebuild), text = stringResource(R.string.hud_style_rebuild_text),
+bt4/include/menu/menu_t.h:49:    /* 0x20C */ s32 unk20C;         /* 5 by default, 20 after Save_UnlockAll; event 17 adds one */
+bt4/include/menu/menu_r.h:54:#define SIM_FACE_FILE 0x71C      /* + character id: compressed portrait */
+bt4/include/menu/menu_q.h:99:    /* 0x020C */ s32 unk20C;            /* 20 once everything is unlocked (Save_UnlockAll), 5 by default */
+bt4/include/menu/menu_q.h:221:#define SIMDAY_FACE_FILE 0x71C     /* + character id: compressed portrait */
+bt4/include/menu/menu_n.h:51:#define N_FACE_FILE 0x71C       /* + character id: compressed portrait */
+bt4/include/menu/menu_m.h:50:#define UB_FACE_FILE 0x71C      /* + character id: compressed portrait */
+src/battle/btl_char_ctl_b.c:3:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_char_ctl_b.c:74:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_char_ctl_b.c:94:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_char_ctl_b.c:101:#ifdef DRAGONRAGE_BTBR
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/bt2/Bt2HomeScreen.kt:119:        SectionCard(stringResource(R.string.hud_style_title), Icons.Rounded.Favorite, accent = Dbz.SaiyanGold) {
+android/app/src/main/java/com/dfdx047/dragonrage/ui/screens/bt2/Bt2HomeScreen.kt:121:            com.dfdx047.dragonrage.ui.components.Hint(stringResource(R.string.hud_style_hint), stringResource(R.string.hud_style_title))
+bt4/port/tools/macwin.py:45:WRAP = ["Progress_Main"]
+bt4/include/menu/menu_e.h:41:#define TS_FACE_FILE 0x71C   /* + character id: compressed portrait */
+bt4/port/examples/mods/modern_hud/mod.lua:930:        local style = (bt3.app_setting and bt3.app_setting("hud_style", 1)) or 1
+bt4/port/examples/mods/modern_camera/mod.lua:111:        local camStyle = (bt3.app_setting and bt3.app_setting("camera_style", 0)) or 0
+src/battle/btl_act_h_b.c:67:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_h_b.c:135:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_h_b.c:207:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_h_b.c:335:#ifdef DRAGONRAGE_BTBR
+bt4/src/battle/view_a_c.c:75:/* PC build, for screens that write their own heading (menu/port_tbo.c): the window without its words (texture
+src/battle/btl_act_f.c:2134:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_f.c:2144:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_f.c:2396:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_f.c:2820:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_f.c:2931:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_act_f.c:2937:#ifdef DRAGONRAGE_BTBR
+bt4/src/battle/view_a_b.c:122:/* PC build, for screens of the PC's own (menu/port_tbo.c): the window with a line of theirs in place of a line of the
+bt4/src/battle/view_a_b.c:139:   draws a box of its own (menu/port_tbo.c) */
+src/battle/hud_e.c:141:#ifdef DRAGONRAGE_BTBR
+android/app/src/main/java/com/dfdx047/dragonrage/engine/BtbrActivity.kt:25:            android.system.Os.setenv("DRAGONRAGE_BTBR", "1", true)
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:147:            "frag_depth", "interp", "zero_fg", "zero_fg_profile", "camera_style", "present", "meter", "fx_off", "tag_lite", "glow", "glare",
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:155:            "select_classic", "hud_style", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "fps", "net_spectators",
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:912:            selected = v.get("hud_style", 1).coerceIn(0, 2),
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:913:        ) { v.set("hud_style", it) }
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:919:            selected = v.get("camera_style", 0).coerceIn(0, 1),
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:920:        ) { v.set("camera_style", it) }
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:926:            selected = v.get("select_classic", 0).coerceIn(0, 2),
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameMenu.kt:928:        ) { v.set("select_classic", it) }
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameActivity.kt:339:                android.system.Os.unsetenv("BT3_STUDIO_ACTIVE")
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameActivity.kt:340:                android.system.Os.unsetenv("BT3_STUDIO_CHAR")
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameActivity.kt:353:                    android.system.Os.setenv("BT3_STUDIO_ACTIVE", "1", true)
+android/app/src/main/java/com/dfdx047/dragonrage/engine/GameActivity.kt:354:                    kv["char_id"]?.takeIf { it.isNotBlank() }?.let { android.system.Os.setenv("BT3_STUDIO_CHAR", it, true) }
+src/battle/view_a_c.c:75:/* PC build, for screens that write their own heading (menu/port_tbo.c): the window without its words (texture
+src/battle/view_a_b.c:105:/* PC build, for screens of the PC's own (menu/port_tbo.c): the window with a line of theirs in place of a line of the
+src/battle/view_a.c:301:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a.c:353:#ifdef DRAGONRAGE_BTBR
+src/battle/view_a.c:362:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script_cmd.c:462:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script_cmd.c:486:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script_cmd.c:604:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script_cmd.c:664:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script.c:400:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script.c:452:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_script.c:480:#ifdef DRAGONRAGE_BTBR
+bt4/docs/RANKED_ABANDONMENT.md:63:- `src/menu/port_tbo.c` and `port/src/gs/online_language.c`: EN/ES/PT rules show
+src/battle/btl_char_fx_c.c:648:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_char_fx_c.c:672:#ifdef DRAGONRAGE_BTBR
+src/battle/btl_char_fx_c.c:682:#ifdef DRAGONRAGE_BTBR
+bt4/docs/ROTEIRO-TESTES-FISICOS.md:5:A tela se escolhe por `select_classic` (0 nova, 1 clássica) em `bt3_settings.txt`.
+bt4/docs/ROTEIRO-TESTES-FISICOS.md:14:| 5 | Alternância | Alternância | 3 partidas seguidas trocando `select_classic` entre elas (reiniciar o jogo após a troca) |
+bt4/docs/RANKED_TEMPORADAS_ANDROID.md:4:`bt4-online`) e para o cliente (`port/src/gs/bt4_profile.c`, `src/menu/port_tbo.c`). O Ranked do PC (servidor do NauTaro,
+bt4/docs/RANKED_TEMPORADAS_ANDROID.md:314:- `src/menu/port_tbo.c`: tela Ranked, Perfil e página nova de temporadas.
+bt4/docs/RANKED_TEMPORADAS_ANDROID.md:330:| Cliente | `bt4_profile.c/.h`, `port_tbo.c`, traduções | alteração |
+android/app/src/main/java/com/dfdx047/dragonrage/data/EngineSettings.kt:105:        const val UNLOCK_ALL = "dr_unlock_all"    // 1: run Save_UnlockAll once on the next start, then 0
+android/app/src/main/java/com/dfdx047/dragonrage/data/EngineSettings.kt:108:        const val SELECT_CLASSIC = "select_classic" // the character select: 0 the new one (default), 1 classic PS2, 2 BT3 Rebuild
+android/app/src/main/java/com/dfdx047/dragonrage/data/EngineSettings.kt:109:        const val HUD_STYLE = "hud_style"         // battle health bar style: 0 Original PS2, 1 Sparking! ZERO (default), 2 BT3 Rebuild
+android/app/src/main/java/com/dfdx047/dragonrage/data/EngineSettings.kt:110:        const val STAGE_SELECT_CLASSIC = "stage_select_classic" // the BT3 stage select: 0 the new one (default), 1 the game's original
+android/app/src/main/java/com/dfdx047/dragonrage/data/EngineSettings.kt:118:        const val CAMERA_STYLE = "camera_style"   // Battle camera: 0 Original PS2, 1 Sparking! ZERO (wider)
+bt4/docs/systems/save_data.md:54:| `Save_UnlockAll` | no callers: sets every character and stage bit, grants items, money 4,850,000 |
+android/app/src/main/java/com/dfdx047/dragonrage/data/Bt2Settings.kt:94:            hudStyle = androidKeys["hud_style"]?.toIntOrNull()?.coerceIn(0, 2) ?: d.hudStyle,
+android/app/src/main/java/com/dfdx047/dragonrage/data/Bt2Settings.kt:107:        write(android, mapOf("gs_hacks" to v.hacks(), "output_scale" to v.outputScale.toString(), "present_mode" to v.presentMode.toString(), "screen_fill" to bit(v.screenFill), "hud_style" to v.hudStyle.toString()))
+bt4/docs/systems/menu_overlay.md:66:`Game_Main` calls `Progress_Main` (0x336A90) after `Overlay_Load(0)`; when it returns,
+bt4/docs/systems/menu_overlay.md:67:`Game_Main` runs `Battle_Main(0)`. `Progress_Main` loops `switch (gProgress->mode)` through
+bt4/docs/systems/menu_overlay.md:119:- Original oddity: an unhandled mode value hangs `Progress_Main` in a busy loop.
+bt4/docs/systems/menu_overlay.md:861:   `Dc_Main` returns 1 with mode still 56, `Progress_Main` returns and `Game_Main` runs
+bt4/docs/systems/menu_overlay.md:868:`BattleResult_Set(8, 0x1000)`; `Progress_Main` then sets mode 56 and `gProgress + 0x68C |= 1`;
+bt4/port/src/spec_menu.c:9:   Called once a frame from the game's Gfx_EndFrame through PortTbo_SpecDraw (src/menu/port_tbo.c). Only in a fight
+bt4/port/src/spec_menu.c:349:/* Once a frame (src/menu/port_tbo.c, PortTbo_SpecDraw). Returns 1 while the menu is up. */
+bt4/port/src/plat_mods.c:92:#define FACE_FILE 0x2F9
+bt4/port/src/plat_mods.c:692:    if (id >= FACE_FILE && id < FACE_FILE + CHARA_COUNT) {
+bt4/port/src/plat_mods.c:693:        return id - FACE_FILE;
+bt4/port/src/plat_mods.c:1009:        } else if (m->chara >= 0 && id == FACE_FILE + m->chara) {
+bt4/port/src/plat_mods.c:1191:        set(FACE_FILE + t - 1, m, 10);
+bt4/port/src/plat_mods.c:1977:   MODEL_FILE), the portrait FACE_FILE + id, the gauge faces DATA_FILE + id * 2 + side; warrior_src finds the real file. */
+bt4/port/src/plat_mods.c:2147:    } else if (id >= FACE_FILE + BT3_APPEARANCE_BASE &&
+bt4/port/src/plat_mods.c:2148:               id < FACE_FILE + BT3_APPEARANCE_BASE + CHARA_NAME_COUNT) {
+bt4/port/src/plat_mods.c:2164:    } else if (id >= FACE_FILE + MOD_REF_BASE && id < FACE_FILE + MOD_REF_BASE + MOD_REF_MAX) {
+bt4/port/src/plat_mods.c:2165:        who = id - FACE_FILE;
+bt4/port/src/plat_mods.c:2175:        } else if (id >= FACE_FILE && id < FACE_FILE + CHARA_COUNT) {
+bt4/port/src/plat_mods.c:2176:            id = stock_asset(id - FACE_FILE, 10);
+bt4/port/src/plat_mods.c:6584:    k &= warrior_copy(FACE_FILE + (ws.render >= 0 ? ws.render : ws.body), file);
+bt4/port/src/plat_mods.c:10521:    v[1] = 0x015A5748u;
+bt4/port/src/plat_mods.c:10591:int Port_ZwHdPath(uint32_t key, char *out, int max) {
+bt4/port/src/plat_mods.c:16231:    const char *a = getenv("BT3_STUDIO_ACTIVE");
+bt4/port/src/plat_mods.c:16233:    const char *c = getenv("BT3_STUDIO_CHAR");
+bt4/port/src/plat_mods.c:16240:    const char *slug = getenv("BT3_STUDIO_CHAR");
+bt4/config/symbols/save.txt:3:Save_UnlockAll = 0x00266088; // type:func
+bt4/port/src/gs/gs_texpack.c:85:#define HD_MAGIC 0x015A5748u
+bt4/port/src/gs/gs_texpack.c:89:extern int Port_ZwHdPath(uint32_t key, char *out, int max);
+bt4/port/src/gs/gs_texpack.c:128:    if (!Port_ZwHdPath(key, path, (int)sizeof(path))) {
+bt4/config/symbols/menu_o.txt:29:// Ub_Main (menu_o_c.c): the handler of gProgress->mode 13..30 (entry 13..30 of Progress_Main's table) and the three
+bt4/config/symbols/menu_j.txt:11:// Handler of progress modes 33..35 (jump table of Progress_Main): 33 TourMenu_Run, 34 EntrySel_Run, 35 Bracket_Run.
+bt4/config/symbols/menu_i.txt:44:// FirstRun (menu_i_c.c): FirstRun_Main is what Progress_Main calls when gProgress->flags has 0x40: partition 2
+bt4/config/symbols/menu_h.txt:34:// Handlers called by Progress_Main: mode 60 (character reference) and modes 44..45 (training).
+bt4/config/symbols/menu_g.txt:14:// Duel_Main: the handler of progress modes 38..41 in Progress_Main's table (main-menu item 3). "Duel" from
+bt4/docs/port/menus.md:4:Tenkaichi Budokai Online integration in `src/menu/port_tbo.c`. It covers
+bt4/docs/port/menus.md:17:**Progress modes.** `gProgress->mode` says which screen runs. `Progress_Main` (src/menu/menu_a_b.c) calls that
+bt4/docs/port/menus.md:77:     (`port/include/port_tbo_label.h`, which says "Tenkaichi Budokai Online").
+bt4/docs/port/menus.md:91:include/menu/port_screen.h), handled in `Progress_Main` by `PortScreen_Main` (src/menu/port_screen.c). Which
+bt4/docs/port/menus.md:104:**The frame loop** is the game's own kind (src/menu/port_tbo.c, `PortTbo_Run`):
+bt4/docs/port/menus.md:117:sections 21 to 24; `Tb_WinInit` / `Tb_WinTerm` in port_tbo.c):
+bt4/docs/port/menus.md:143:Still in port_tbo.c, to move into the kit next: the keypads (`Tb_Keypad`, `Tb_PadUpdate`), the notes (`Tb_Note`),
+bt4/config/symbols/menu_a.txt:13:Progress_Main = 0x00336A90; // type:func
+bt4/port/src/fight_panels.c:50:#define FACE_FILE 0x71C /* BT4: TS_FACE_FILE / UB_FACE_FILE, the character select's portraits */
+bt4/port/src/fight_panels.c:226:                    Port_FilePath(1,FACE_FILE+a->portrait.chara-1,NULL,sTagPath[i],FP_PATH);
+bt4/port/src/fight_panels.c:259:    id = FACE_FILE + chara; /* (a file under mods/ wins, as for the game's own reads) */
+bt4/port/src/fight_panels.c:267:    return Port_FilePath(1,FACE_FILE+chara-1,NULL,out,capacity);
+bt4/port/src/headless.c:3: *     for (;;) { Overlay_Load(0); Progress_Main(0); Battle_Main(0); }
+bt4/port/src/headless.c:4: * and Progress_Main is the menu's entry point: it returns when a battle has been set up. Here it sets one up
+bt4/port/src/headless.c:47:/* Linked with --wrap=Progress_Main: the game's call in Game_Main comes here. BT3_REPLAY or BT3_DEMO: the battle is
+bt4/port/src/headless.c:48:   set up without menus (below); otherwise the real menus run (the overlay's Progress_Main, src/menu/menu_a_b.c). */
+bt4/port/src/headless.c:49:extern int __real_Progress_Main(int arg);
+bt4/port/src/headless.c:51:int gPortInMenus; /* 1 while the menus run (Progress_Main), whatever they show: the Android controller's automatic layout */
+bt4/port/src/headless.c:53:   fight is while it runs: the wide projection, 2D kept in proportion. Only between the two lines of Progress_Main
+bt4/port/src/headless.c:69:extern void Save_UnlockAll(void *opt);
+bt4/port/src/headless.c:128:int __wrap_Progress_Main(int arg) {
+bt4/port/src/headless.c:169:                        Save_UnlockAll(gSaveData);
+bt4/port/src/headless.c:203:                    Save_UnlockAll(gSaveData);
+bt4/port/src/headless.c:240:            {   /* BT3_TBO=1 (testing): the first menu is Tenkaichi Budokai Online's (src/menu/port_tbo.c), not the
+bt4/port/src/headless.c:253:            r = __real_Progress_Main(arg);
+bt4/port/src/headless.c:478:/* BT3_SPEC_LINE=0 (testing): a spectator's line over the match is not drawn (src/menu/port_tbo.c). It is drawn with
+bt4/port/src/headless.c:507:   function Save_UnlockAll (0x266088, no caller in the game): every character, stage, music track and item, the
+bt4/port/src/headless.c:1305:    {   /* The app's "Unlock everything" (dr_unlock_all=1 in bt3_settings.txt). The memory card is read some time after
+bt4/port/src/headless.c:1310:            asked = Port_Setting("dr_unlock_all", 0) != 0;
+bt4/port/src/headless.c:1316:                Port_SettingSave("dr_unlock_all", 0);
+bt4/port/src/headless.c:1325:            Save_UnlockAll(gSaveData);
+bt4/port/src/headless.c:1327:            printf("bt3: everything unlocked (Save_UnlockAll)\n");
+bt4/docs/known_bugs.md:34:| `Save_UnlockAll` | Debug "unlock everything". No callers. |
+bt4/port/src/gs/ui_dragonnet.inc:33:// The PC's Quick Match regions (src/menu/port_tbo.c): what the matchmaking service is told, and their names here.
+bt4/port/src/gs/net_lobby.h:163:/* The lobby's screen (src/menu/port_tbo.c) should be up: this copy is in a lobby, or was just told why it is not
+bt4/port/src/gs/ui_android.inc:967:    nm_put("camera_style", Port_Setting("camera_style", 0));
+bt4/port/src/gs/ui_android.inc:996:    nm_put("select_classic", Port_Setting("select_classic", 0));
+bt4/port/src/gs/ui_android.inc:997:    nm_put("hud_style", Port_Setting("hud_style", 1));
+bt4/port/src/gs/ui_android.inc:1137:    } else if (strcmp(key, "camera_style") == 0) {
+bt4/port/src/gs/ui_android.inc:1138:        save_setting("camera_style", value != 0 ? 1 : 0);
+bt4/port/src/gs/ui_android.inc:1157:               strcmp(key, "dr_sustained") == 0 || strcmp(key, "select_classic") == 0 || strcmp(key, "hud_style") == 0 || strcmp(key, "dr_orient") == 0 ||
+bt4/port/src/gs/ui_android.inc:1298:void Ui_NmAction(int action) {
+bt4/port/src/gs/tbo_text.c:2: * Tenkaichi Budokai Online's letters (src/menu/port_tbo.c), written with the TrueType fonts of the font list
+bt4/port/src/gs/gs_input.c:369:/* Tenkaichi Budokai Online's keypads (src/menu/port_tbo.c): while one takes text (gPortTboTyping), what is typed
+bt4/port/src/gs/ui.cpp:140:// A spectator's own pause menu is the game's (src/menu/port_tbo.c, PortTbo_SpecDraw): Esc, or the test's moment, asks
+bt4/port/src/gs/ui.cpp:1269:// screens (src/menu/port_tbo.c) do everything it does; it is opened from F1 > Online > Advanced, and listed in the
+bt4/port/src/gs/ui.cpp:2741:// Cheats. "Unlock everything" is the game's own leftover debug function (Save_UnlockAll, which nothing in the game
+bt4/port/src/gs/bt4_profile.c:856:/* ---- the nickname (src/menu/port_tbo.c's Profile and name screens) ---- */
+bt4/port/src/gs/bt4_profile.c:933:        n = -2; /* (loading: what port_tbo.c says "Loading Global Top..." for) */
+bt4/port/src/gs/bt4_profile.c:1325:/* ---- the recovery code (src/menu/port_tbo.c: Profile, the name screen) ---- */
+bt4/port/src/gs/net.c:3723: *      game's own Save_UnlockAll, so both sides have the same roster;
+bt4/port/src/gs/net.c:3734:static const char *session_saves(void){
+bt4/port/src/gs/net.c:3745:static void session_card_reset(void){
+bt4/port/src/gs/net.c:3750:        for(i=0;i<4;i++){snprintf(path,sizeof(path),"%s/card1/%s/%s",session_saves(),kDirs[d],kNames[i]);remove(path);}
+bt4/port/src/gs/net.c:3751:        snprintf(path,sizeof(path),"%s/card1/%s/dbzsm.ico",session_saves(),kDirs[d]);remove(path);
+bt4/port/src/gs/net.c:3808:        SETENV("BT3_SAVES", session_saves());
+bt4/port/src/gs/net.c:3810:        session_card_reset();
+bt4/port/src/gs/net.c:3937:    session_card_reset();
+bt4/port/src/gs/net.c:3939:    put_env("BT3_SAVES", session_saves());
+bt4/port/src/gs/net.c:3956:   was asked for, so this is how the screens that asked for it (menu/port_tbo.c) know it has been and gone. */
+bt4/port/src/gs/net.c:4971:/* ---- Tenkaichi Budokai Online (menu/port_tbo.c), the game's own screens for the room-code lobby ----
+bt4/port/src/gs/menu_text.c:2251:/* Tenkaichi Budokai Online (src/menu/port_tbo.c, gs/tbo_text.c) writes its lines with the fonts of this list: its
+bt4/port/src/gs/gs_draw.c:163:/* The online screens (menu/port_tbo.c) are drawn at most at this resolution (in quarters; 0: no cap): pictures and
+bt4/port/src/gs/gs_draw.c:172:   (menu/port_tbo.c): the floor is set aside for it, the player's own resolution then, and comes back after. */
+bt4/port/src/gs/gs_draw.c:684:   reserved format TBO_PSM and the picture's number in CBP (src/menu/port_tbo.c); it is read from tbo/ui/<name>.png
+bt4/port/src/gs/gs_draw.c:1512:               drawn (src/menu/port_tbo.c, Tb_Panel). Every teal pixel is the darker one; the frame (grey, nearly
+bt4/port/src/gs/gs_draw.c:4575:/* The online screens open (cap4 > 0, in quarters) or close (0): see sScreenCap4. Called by menu/port_tbo.c. */
+bt4/port/src/gs/gs_draw.c:4592:/* The redesigned online screens open (floor4 > 0, in quarters) or close (0): see sScreenFloor4. menu/port_tbo.c. */
+bt4/port/src/gs/fight_panels_ui.cpp:775:        return 0; // (0x71C: FACE_FILE of fight_panels.c, the character select's portraits, one file per character)
+</file>
+
+<file path="_final_ctx/tree_files.txt">
+bt2/.editorconfig
+bt2/.gitattributes
+bt2/.gitignore
+bt2/.vscode/settings.json
+bt2/AGENTS.md
+bt2/CMakeLists.txt
+bt2/LICENSE
+bt2/README.md
+bt2/android/CMakeLists.txt
+bt2/android/build.py
+bt2/android/cmake/game-activity-config.cmake
+bt2/android/cmake/games-controller-config.cmake
+bt2/android/cmake/games-frame-pacing-config.cmake
+bt2/assets/BT2 Recomp Banner.png
+bt2/assets/launcher/logo.png
+bt2/cmake/bt2_sources.cmake
+bt2/config/game_patches.json
+bt2/config/ghidra.lock.json
+bt2/config/parallel_gs.lock.json
+bt2/config/pcsx2_compare_regions.json
+bt2/config/pcsx2_compare_sites.json
+bt2/config/pcsx2_pad_character_select.txt
+bt2/config/pcsx2_pad_main_menu.txt
+bt2/config/ps2recomp.lock.json
+bt2/config/retail_revision.json
+bt2/config/startup_abi.sources.json
+bt2/config/xxhash.lock.json
+bt2/docs/PROG.md
+bt2/docs/guides/ANDROID.md
+bt2/docs/guides/BUILDING.md
+bt2/docs/guides/RUNTIME_LAYOUT.md
+bt2/docs/guides/TOOLS.md
+bt2/docs/plans/disc/CDVD_STREAMING_PLAN.md
+bt2/docs/plans/disc/DISC_COMMAND_PLAN.md
+bt2/docs/plans/disc/DISC_SEARCH_PLAN.md
+bt2/docs/plans/ee/EE_CACHE_TRANSFER_PLAN.md
+bt2/docs/plans/ee/EE_FILEIO_PLAN.md
+bt2/docs/plans/ee/EE_INTERRUPT_LOAD_PLAN.md
+bt2/docs/plans/ee/EE_OVERLAY_PLAN.md
+bt2/docs/plans/ee/EE_RPC_SCHEDULING_PLAN.md
+bt2/docs/plans/ee/EE_SOUND_SCHEDULING_PLAN.md
+bt2/docs/plans/ee/EE_THREAD_START_PLAN.md
+bt2/docs/plans/ee/EE_TIMER_PLAN.md
+bt2/docs/plans/ee/PERFORMANCE_PLAN.md
+bt2/docs/plans/ee/RUNTIME_GENERALIZATION_PLAN.md
+bt2/docs/plans/ee/STORY_MODE_PLAN.md
+bt2/docs/plans/ee/WHOLE_GAME_COVERAGE_PLAN.md
+bt2/docs/plans/graphics/FRAME_GIF_PLAN.md
+bt2/docs/plans/graphics/GIF_DMA_BRINGUP_PLAN.md
+bt2/docs/plans/graphics/GPU_RENDERING_PLAN.md
+bt2/docs/plans/graphics/GS_BRINGUP_PLAN.md
+bt2/docs/plans/graphics/GS_INTERRUPT_TIMING_PLAN.md
+bt2/docs/plans/graphics/GS_READBACK_PLAN.md
+bt2/docs/plans/graphics/GS_RENDERER_BRINGUP_PLAN.md
+bt2/docs/plans/graphics/GS_TEXTURE_PLAN.md
+bt2/docs/plans/graphics/GS_TEXTURE_STARTUP_PLAN.md
+bt2/docs/plans/graphics/HD_TEXTURES_PLAN.md
+bt2/docs/plans/graphics/HIGH_FRAME_RATE_PLAN.md
+bt2/docs/plans/graphics/IMAGE_QUALITY_PLAN.md
+bt2/docs/plans/graphics/LIVE_WINDOW_PLAN.md
+bt2/docs/plans/graphics/VIF_STARTUP_PLAN.md
+bt2/docs/plans/graphics/VU1_PIPELINE_PLAN.md
+bt2/docs/plans/input/CONTROLLER_PLAN.md
+bt2/docs/plans/input/DBCMAN_DMA_PLAN.md
+bt2/docs/plans/input/DBCMAN_RPC_PLAN.md
+bt2/docs/plans/input/SIO2_BRINGUP_PLAN.md
+bt2/docs/plans/iop/IOP_HARDWARE_TIMER_PLAN.md
+bt2/docs/plans/iop/IOP_HEAP_CAPACITY_PLAN.md
+bt2/docs/plans/iop/IOP_HEAP_STARTUP_PLAN.md
+bt2/docs/plans/iop/IOP_IOMAN_DRIVER_PLAN.md
+bt2/docs/plans/iop/IOP_LOADFILE_BRIDGE_PLAN.md
+bt2/docs/plans/iop/IOP_NATIVE_EXECUTION_PLAN.md
+bt2/docs/plans/iop/IOP_SIF_RPC_SERVER_PLAN.md
+bt2/docs/plans/iop/IOP_TIMED_WAIT_PLAN.md
+bt2/docs/plans/iop/IOP_VBLANK_PLAN.md
+bt2/docs/plans/iop/LOADFILE_IOP_MODULE_PLAN.md
+bt2/docs/plans/iop/MODULE_BUFFER_STARTUP_PLAN.md
+bt2/docs/plans/iop/NATIVE_SERVICES_PLAN.md
+bt2/docs/plans/iop/POST_RESET_IOP_SERVICES_PLAN.md
+bt2/docs/plans/iop/POST_RESET_SIF_PLAN.md
+bt2/docs/plans/launcher/LAUNCHER_PLAN.md
+bt2/docs/plans/memory-card/MCSERV_RPC_PLAN.md
+bt2/docs/plans/memory-card/MEMORY_CARD_PLAN.md
+bt2/docs/plans/memory-card/SIO2_CARD_DMA_PLAN.md
+bt2/docs/plans/online/LOCKSTEP_PLAN.md
+bt2/docs/plans/online/ONLINE_PLAN.md
+bt2/docs/plans/sound/CRI_AUTODMA_PLAN.md
+bt2/docs/plans/sound/CRI_RPC_PLAN.md
+bt2/docs/plans/sound/CRI_SECOND_CHANNEL_PLAN.md
+bt2/docs/plans/sound/CRI_THREAD_START_PLAN.md
+bt2/docs/plans/sound/IOP_SPU2_TRANSFER_PLAN.md
+bt2/docs/plans/sound/SDRDRV_RPC_PLAN.md
+bt2/docs/plans/sound/SOUND_OUTPUT_PLAN.md
+bt2/docs/plans/sound/SPU2_INITIALIZATION_PLAN.md
+bt2/docs/plans/sound/SPU2_VOICE_PLAN.md
+bt2/docs/plans/video/IPU_PLAN.md
+bt2/docs/plans/video/SOFDEC_PLAN.md
+bt2/docs/progress/2026-10.md
+bt2/docs/progress/ACTIVE_PASS.md
+bt2/docs/progress/VALIDATION.md
+bt2/docs/progress/components.json
+bt2/docs/progress/dashboard.svg
+bt2/docs/progress/latest.json
+bt2/docs/project/IMPLEMENTATION_PLAN.md
+bt2/docs/project/LEGAL.md
+bt2/docs/project/PROGRESS_TRACKING.md
+bt2/docs/reference/REFERENCE_ARCHITECTURE.md
+bt2/docs/reference/REVERSE_ENGINEERING.md
+bt2/plugin/bt2_plugin.h
+bt2/plugin/online/fight_session.cpp
+bt2/plugin/online/fight_session.h
+bt2/plugin/online/link.cpp
+bt2/plugin/online/link.h
+bt2/plugin/online/lockstep.cpp
+bt2/plugin/online/lockstep.h
+bt2/plugin/online/online_plugin.cpp
+bt2/plugin/online/opening_music.cpp
+bt2/plugin/online/opening_music.h
+bt2/plugin/online/relay.cpp
+bt2/plugin/online/relay.h
+bt2/plugin/online/session.cpp
+bt2/plugin/online/session.h
+bt2/plugin/online/stun.cpp
+bt2/plugin/online/stun.h
+bt2/plugin/tests/fight_tests.cpp
+bt2/plugin/tests/lockstep_tests.cpp
+bt2/plugin/tests/session_tests.cpp
+bt2/plugin/tests/stack_tests.cpp
+bt2/runtime/android/android_main.cpp
+bt2/runtime/android/engine_abi.h
+bt2/runtime/android/online_session_none.cpp
+bt2/runtime/ee/dma_chain.cpp
+bt2/runtime/ee/dma_chain.h
+bt2/runtime/ee/ee_execution_owner.h
+bt2/runtime/ee/ee_gs_privileged.cpp
+bt2/runtime/ee/ee_gs_readback.cpp
+bt2/runtime/ee/ee_hardware_registers.cpp
+bt2/runtime/ee/ee_interpreter.cpp
+bt2/runtime/ee/ee_interpreter_handlers.h
+bt2/runtime/ee/ee_runtime.h
+bt2/runtime/ee/ee_sound_dispatch.cpp
+bt2/runtime/ee/ee_thread_scheduler.cpp
+bt2/runtime/ee/frame_profile.h
+bt2/runtime/ee/game_patches.cpp
+bt2/runtime/ee/game_patches.h
+bt2/runtime/ee/guest_image.cpp
+bt2/runtime/ee/guest_image.h
+bt2/runtime/ee/guest_interface.cpp
+bt2/runtime/ee/ipu_block.cpp
+bt2/runtime/ee/ipu_block.h
+bt2/runtime/ee/ipu_csc.cpp
+bt2/runtime/ee/ipu_csc.h
+bt2/runtime/ee/ipu_device.cpp
+bt2/runtime/ee/ipu_device.h
+bt2/runtime/ee/ipu_input.cpp
+bt2/runtime/ee/ipu_input.h
+bt2/runtime/ee/ipu_vlc.cpp
+bt2/runtime/ee/ipu_vlc.h
+bt2/runtime/ee/logical_timer1.h
+bt2/runtime/ee/logical_timer2.h
+bt2/runtime/ee/native_functions.cpp
+bt2/runtime/ee/native_functions.h
+bt2/runtime/ee/online_lock_on.cpp
+bt2/runtime/ee/online_lock_on.h
+bt2/runtime/ee/online_menus.cpp
+bt2/runtime/ee/online_menus.h
+bt2/runtime/ee/online_view.cpp
+bt2/runtime/ee/online_view.h
+bt2/runtime/ee/overlay_image.h
+bt2/runtime/ee/post_reset_sif.h
+bt2/runtime/ee/ps2_fpu.cpp
+bt2/runtime/ee/ps2_fpu.h
+bt2/runtime/ee/ps2_runtime.h
+bt2/runtime/ee/ps2_runtime_dispatch.cpp
+bt2/runtime/ee/ps2_runtime_macros.h
+bt2/runtime/ee/ps2_runtime_memory.cpp
+bt2/runtime/ee/ps2_runtime_services.cpp
+bt2/runtime/ee/ps2_runtime_syscalls.cpp
+bt2/runtime/ee/ps2_stubs.h
+bt2/runtime/ee/ps2_syscalls.h
+bt2/runtime/ee/retained_ee_stack.cpp
+bt2/runtime/ee/retained_ee_stack.h
+bt2/runtime/ee/state_hash.cpp
+bt2/runtime/ee/state_hash.h
+bt2/runtime/ee/stopped_dma_channels.h
+bt2/runtime/ee/struggle_buttons.cpp
+bt2/runtime/ee/struggle_buttons.h
+bt2/runtime/ee/vu0_macro.cpp
+bt2/runtime/game/bt2_game.rc
+bt2/runtime/game/bt2_launcher.rc
+bt2/runtime/game/game_main.cpp
+bt2/runtime/game/startup_inputs.cpp
+bt2/runtime/game/startup_inputs.h
+bt2/runtime/gs/cpu/gs_command_sink.cpp
+bt2/runtime/gs/cpu/gs_command_sink.h
+bt2/runtime/gs/gpu/gpu_gs_backend.cpp
+bt2/runtime/gs/gpu/gpu_gs_backend.h
+bt2/runtime/gs/gpu/gpu_gs_mirror.cpp
+bt2/runtime/gs/gpu/gpu_gs_mirror.h
+bt2/runtime/gs/gpu/gpu_window_presenter.cpp
+bt2/runtime/gs/gpu/gpu_window_presenter.h
+bt2/runtime/gs/gpu/gs_render_thread.cpp
+bt2/runtime/gs/gpu/gs_render_thread.h
+bt2/runtime/gs/gpu/hd_texture_image.h
+bt2/runtime/gs/gpu/hd_texture_pack.cpp
+bt2/runtime/gs/gpu/hd_texture_pack.h
+bt2/runtime/gs/gpu/in_between_frames.cpp
+bt2/runtime/gs/gpu/in_between_frames.h
+bt2/runtime/gs/gpu/native/alpha_fill.cpp
+bt2/runtime/gs/gpu/native/dof_weight.cpp
+bt2/runtime/gs/gpu/native/fighters.cpp
+bt2/runtime/gs/gpu/native/glow.cpp
+bt2/runtime/gs/gpu/native/ink_edges.cpp
+bt2/runtime/gs/gpu/native/native_pass.h
+bt2/runtime/gs/gpu/native/native_passes.cpp
+bt2/runtime/gs/gpu/native/native_passes.h
+bt2/runtime/gs/gpu/native/shaders/alpha_fill.comp
+bt2/runtime/gs/gpu/native/shaders/alpha_fill_spv.h
+bt2/runtime/gs/gpu/native/shaders/dof_weight.comp
+bt2/runtime/gs/gpu/native/shaders/dof_weight_spv.h
+bt2/runtime/gs/gpu/native/shaders/fighters.frag
+bt2/runtime/gs/gpu/native/shaders/fighters.vert
+bt2/runtime/gs/gpu/native/shaders/fighters_frag_spv.h
+bt2/runtime/gs/gpu/native/shaders/fighters_load.frag
+bt2/runtime/gs/gpu/native/shaders/fighters_load.vert
+bt2/runtime/gs/gpu/native/shaders/fighters_load_frag_spv.h
+bt2/runtime/gs/gpu/native/shaders/fighters_load_vert_spv.h
+bt2/runtime/gs/gpu/native/shaders/fighters_store.comp
+bt2/runtime/gs/gpu/native/shaders/fighters_store_spv.h
+bt2/runtime/gs/gpu/native/shaders/fighters_vert_spv.h
+bt2/runtime/gs/gpu/native/shaders/glow.comp
+bt2/runtime/gs/gpu/native/shaders/glow_spv.h
+bt2/runtime/gs/gpu/native/shaders/ink_edges.comp
+bt2/runtime/gs/gpu/native/shaders/ink_edges_resolve.comp
+bt2/runtime/gs/gpu/native/shaders/ink_edges_resolve_spv.h
+bt2/runtime/gs/gpu/native/shaders/ink_edges_spv.h
+bt2/runtime/gs/gpu/native/shaders/present_scale.comp
+bt2/runtime/gs/gpu/native/shaders/present_scale_spv.h
+bt2/runtime/gs/gpu/native/shaders/underwater.comp
+bt2/runtime/gs/gpu/native/shaders/underwater_spv.h
+bt2/runtime/gs/gpu/native/underwater.cpp
+bt2/runtime/gs/hw/bt3/gl_translate.h
+bt2/runtime/gs/hw/bt3/gs_core.c
+bt2/runtime/gs/hw/bt3/gs_draw.c
+bt2/runtime/gs/hw/bt3/gs_draw.h
+bt2/runtime/gs/hw/bt3/gs_gl.c
+bt2/runtime/gs/hw/bt3/gs_gpu.c
+bt2/runtime/gs/hw/bt3/gs_internal.h
+bt2/runtime/gs/hw/bt3/gs_texpack.h
+bt2/runtime/gs/hw/bt3/menu_labels.h
+bt2/runtime/gs/hw/bt3/menu_text.h
+bt2/runtime/gs/hw/bt3/menu_translation.h
+bt2/runtime/gs/hw/bt3/port_addr.h
+bt2/runtime/gs/hw/bt3/shaders/alphakey.frag
+bt2/runtime/gs/hw/bt3/shaders/dclut.frag
+bt2/runtime/gs/hw/bt3/shaders/ffx/LICENSE-FidelityFX-FSR.txt
+bt2/runtime/gs/hw/bt3/shaders/ffx/LICENSE-Snapdragon-GSR.txt
+bt2/runtime/gs/hw/bt3/shaders/ffx/ffx_a.h
+bt2/runtime/gs/hw/bt3/shaders/ffx/ffx_fsr1.h
+bt2/runtime/gs/hw/bt3/shaders/fsr_easu.frag
+bt2/runtime/gs/hw/bt3/shaders/fsr_rcas.frag
+bt2/runtime/gs/hw/bt3/shaders/fx.vert
+bt2/runtime/gs/hw/bt3/shaders/gs.frag
+bt2/runtime/gs/hw/bt3/shaders/gs.vert
+bt2/runtime/gs/hw/bt3/shaders/outline.frag
+bt2/runtime/gs/hw/bt3/shaders/present.frag
+bt2/runtime/gs/hw/bt3/shaders/sgsr.frag
+bt2/runtime/gs/hw/bt3/shaders/vu0.vert
+bt2/runtime/gs/hw/bt3/shaders/vu4.vert
+bt2/runtime/gs/hw/bt3/shaders/vu6.vert
+bt2/runtime/gs/hw/bt3/tbo_art.h
+bt2/runtime/gs/hw/bt3/ui.h
+bt2/runtime/gs/hw/bt3_host.c
+bt2/runtime/gs/hw/hw_gs_mirror.cpp
+bt2/runtime/gs/hw/hw_gs_mirror.h
+bt2/runtime/gs/textures/gs_texture_names.cpp
+bt2/runtime/gs/textures/gs_texture_names.h
+bt2/runtime/gs/textures/texture_colours.cpp
+bt2/runtime/gs/textures/texture_colours.h
+bt2/runtime/host/audio_device.h
+bt2/runtime/host/clipboard.h
+bt2/runtime/host/connection_code.h
+bt2/runtime/host/display_frame.h
+bt2/runtime/host/early_picture.h
+bt2/runtime/host/frame_pacer.h
+bt2/runtime/host/game_folders.h
+bt2/runtime/host/gamepad.h
+bt2/runtime/host/generic_gamepad.h
+bt2/runtime/host/hid_gamepads.h
+bt2/runtime/host/host_input.h
+bt2/runtime/host/input_mapping.h
+bt2/runtime/host/launcher.h
+bt2/runtime/host/loading_skip.h
+bt2/runtime/host/logo_image.h
+bt2/runtime/host/menu_host.h
+bt2/runtime/host/menu_input.h
+bt2/runtime/host/menu_model.h
+bt2/runtime/host/menu_renderer.h
+bt2/runtime/host/net_lockstep.cpp
+bt2/runtime/host/net_lockstep.h
+bt2/runtime/host/online_screens.h
+bt2/runtime/host/overlay.h
+bt2/runtime/host/player_session.h
+bt2/runtime/host/playstation_report.h
+bt2/runtime/host/power_throttling.h
+bt2/runtime/host/press_latch.h
+bt2/runtime/host/sample_profiler.h
+bt2/runtime/host/sdl/android_performance.h
+bt2/runtime/host/sdl/sdl_audio_device.h
+bt2/runtime/host/sdl/sdl_host_input.h
+bt2/runtime/host/sdl/sdl_player_session.h
+bt2/runtime/host/sdl/sdl_viewer_window.h
+bt2/runtime/host/sdl/touch_pad.h
+bt2/runtime/host/settings.h
+bt2/runtime/host/stun.h
+bt2/runtime/host/thread_priority.h
+bt2/runtime/host/thread_time.h
+bt2/runtime/host/upnp_port.cpp
+bt2/runtime/host/upnp_port.h
+bt2/runtime/host/utf8.h
+bt2/runtime/host/viewer_window.h
+bt2/runtime/host/wav_writer.h
+bt2/runtime/host/window_presenter.h
+bt2/runtime/main.cpp
+bt2/runtime/platform/sse/LICENSE.sse2neon
+bt2/runtime/platform/sse/emmintrin.h
+bt2/runtime/platform/sse/immintrin.h
+bt2/runtime/platform/sse/nmmintrin.h
+bt2/runtime/platform/sse/pmmintrin.h
+bt2/runtime/platform/sse/smmintrin.h
+bt2/runtime/platform/sse/sse2neon.h
+bt2/runtime/platform/sse/sse_on_neon.h
+bt2/runtime/platform/sse/tmmintrin.h
+bt2/runtime/platform/sse/wmmintrin.h
+bt2/runtime/platform/sse/x86intrin.h
+bt2/runtime/platform/sse/xmmintrin.h
+bt2/runtime/plugin/plugin_host.cpp
+bt2/runtime/plugin/plugin_host.h
+bt2/runtime/probe/call_ram.cpp
+bt2/runtime/probe/call_replay.cpp
+bt2/runtime/probe/call_set.cpp
+bt2/runtime/probe/call_sums.cpp
+bt2/runtime/probe/checkpoint_checks.cpp
+bt2/runtime/probe/entry_probe.cpp
+bt2/runtime/probe/game_starter.cpp
+bt2/runtime/probe/game_starter.h
+bt2/runtime/probe/generated_probe.cpp
+bt2/runtime/probe/interpreter_handlers_none.cpp
+bt2/runtime/probe/online_session.cpp
+bt2/runtime/probe/online_session.h
+bt2/runtime/probe/overlay_bindings.cpp
+bt2/runtime/probe/probe_inputs.cpp
+bt2/runtime/probe/probe_reports.cpp
+bt2/runtime/probe/probe_state.h
+bt2/runtime/probe/quick_start.cpp
+bt2/runtime/probe/quick_start.h
+bt2/runtime/probe/rpc_bind_probe.cpp
+bt2/runtime/probe/rpc_log.cpp
+bt2/runtime/probe/selected_bindings.cpp
+bt2/runtime/probe/startup_bindings.cpp
+bt2/runtime/services/audio_mixer.h
+bt2/runtime/services/card_folder.h
+bt2/runtime/services/cri_audio.h
+bt2/runtime/services/cri_service.cpp
+bt2/runtime/services/cri_stream.h
+bt2/runtime/services/devices/disc_image.h
+bt2/runtime/services/devices/disc_metadata.h
+bt2/runtime/services/devices/disc_sectors.h
+bt2/runtime/services/devices/dualshock2.h
+bt2/runtime/services/devices/pad_input.h
+bt2/runtime/services/devices/pad_script.h
+bt2/runtime/services/disc_service.cpp
+bt2/runtime/services/fileio_service.cpp
+bt2/runtime/services/iop_heap.h
+bt2/runtime/services/iop_memory_service.cpp
+bt2/runtime/services/memory_card_info.h
+bt2/runtime/services/memory_card_service.cpp
+bt2/runtime/services/module_loads.h
+bt2/runtime/services/module_service.cpp
+bt2/runtime/services/pad_block.h
+bt2/runtime/services/pad_service.cpp
+bt2/runtime/services/sif_rpc.cpp
+bt2/runtime/services/sif_rpc.h
+bt2/runtime/services/sif_system.cpp
+bt2/runtime/services/sound_bank.h
+bt2/runtime/services/sound_sampler.h
+bt2/runtime/services/sound_service.cpp
+bt2/runtime/services/spu_adpcm.h
+bt2/runtime/tests/bootstrap_tests.cpp
+bt2/runtime/tests/buffer_fill_tests.cpp
+bt2/runtime/tests/card_folder_tests.cpp
+bt2/runtime/tests/compare_bytes_tests.cpp
+bt2/runtime/tests/copy_handler_tests.cpp
+bt2/runtime/tests/disc_metadata_tests.cpp
+bt2/runtime/tests/disc_sector_tests.cpp
+bt2/runtime/tests/dma_chain_tests.cpp
+bt2/runtime/tests/early_picture_tests.cpp
+bt2/runtime/tests/fpu_tests.cpp
+bt2/runtime/tests/frame_pacer_tests.cpp
+bt2/runtime/tests/game_patches_tests.cpp
+bt2/runtime/tests/gpu_gs_tests.cpp
+bt2/runtime/tests/gs_command_tests.cpp
+bt2/runtime/tests/gs_render_thread_tests.cpp
+bt2/runtime/tests/guest_image_tests.cpp
+bt2/runtime/tests/host_input_tests.cpp
+bt2/runtime/tests/ipu_tests.cpp
+bt2/runtime/tests/kernel_handler_tests.cpp
+bt2/runtime/tests/loading_skip_tests.cpp
+bt2/runtime/tests/menu_tests.cpp
+bt2/runtime/tests/native_function_tests.cpp
+bt2/runtime/tests/native_services_tests.cpp
+bt2/runtime/tests/net_lockstep_tests.cpp
+bt2/runtime/tests/online_lock_on_tests.cpp
+bt2/runtime/tests/post_reset_sif_tests.cpp
+bt2/runtime/tests/retained_ee_stack_tests.cpp
+bt2/runtime/tests/startup_inputs_tests.cpp
+bt2/runtime/tests/struggle_buttons_tests.cpp
+bt2/runtime/tests/texture_names_tests.cpp
+bt2/runtime/tests/timer_write_tests.cpp
+bt2/runtime/tests/vif1_blend_tests.cpp
+bt2/runtime/tests/vu1_tests.cpp
+bt2/runtime/vu/gs_packet_blend.cpp
+bt2/runtime/vu/gs_packet_blend.h
+bt2/runtime/vu/vif1.cpp
+bt2/runtime/vu/vif1.h
+bt2/runtime/vu/vif1_blend.cpp
+bt2/runtime/vu/vif1_blend.h
+bt2/runtime/vu/vu1.cpp
+bt2/runtime/vu/vu1.h
+bt2/runtime/vu/vu1_handwritten_helpers.h
+bt2/runtime/vu/vu1_handwritten_registry.cpp
+bt2/runtime/vu/vu1_lower.h
+bt2/runtime/vu/vu1_native_none.cpp
+bt2/runtime/vu/vu1_program.h
+bt2/runtime/vu/vu1_simd.h
+bt2/runtime/vu/vu1_skinned_vertex_programs.cpp
+bt2/runtime/vu/vu1_triangle_clipper.cpp
+bt2/runtime/vu/vu1_triangle_strip_program.cpp
+bt2/tools/audio/compare_audio.py
+bt2/tools/audio/test_compare_audio.py
+bt2/tools/build/make_icons.py
+bt2/tools/build/msvc.py
+bt2/tools/build/package.py
+bt2/tools/build/test_msvc.py
+bt2/tools/build/test_package.py
+bt2/tools/capture_ee/capture_card_alarm.py
+bt2/tools/capture_ee/capture_card_fifo.py
+bt2/tools/capture_ee/capture_cri_low_read.py
+bt2/tools/capture_ee/capture_cri_thread.py
+bt2/tools/capture_ee/capture_dbc_dma.py
+bt2/tools/capture_ee/capture_disc_api.py
+bt2/tools/capture_ee/capture_disc_dma.py
+bt2/tools/capture_ee/capture_disc_type.py
+bt2/tools/capture_ee/capture_ee.py
+bt2/tools/capture_ee/capture_ee_reverse_bind.py
+bt2/tools/capture_ee/capture_iop_delay.py
+bt2/tools/capture_ee/capture_iop_ee_bind.py
+bt2/tools/capture_ee/capture_pad_poll.py
+bt2/tools/capture_ee/capture_sio2_dma.py
+bt2/tools/capture_ee/capture_sio2_flow.py
+bt2/tools/capture_ee/capture_sio2_start.py
+bt2/tools/capture_ee/capture_spu2_initialized.py
+bt2/tools/capture_ee/capture_spu2_interrupts.py
+bt2/tools/capture_ee/capture_spu2_key_readback.py
+bt2/tools/capture_ee/capture_spu2_status.py
+bt2/tools/capture_ee/capture_spu2_transfer.py
+bt2/tools/capture_ee/read_cri_stream_log.py
+bt2/tools/capture_ee/read_sounds_log.py
+bt2/tools/capture_ee/test_capture_cri_thread.py
+bt2/tools/capture_ee/test_capture_ee.py
+bt2/tools/capture_ee/test_capture_pad_poll.py
+bt2/tools/capture_ee/test_capture_spu2_status.py
+bt2/tools/capture_ee/test_capture_spu2_transfer.py
+bt2/tools/capture_ee/test_dbzp_load.py
+bt2/tools/capture_ee/test_disc_command.py
+bt2/tools/capture_ee/test_disc_startup.py
+bt2/tools/capture_ee/test_display_reset.py
+bt2/tools/capture_ee/test_frame_gs_reset.py
+bt2/tools/capture_ee/test_mc_sio2_flow.py
+bt2/tools/capture_ee/test_mc_timed.py
+bt2/tools/capture_ee/test_overlay_dispenv.py
+bt2/tools/capture_ee/test_queued_sound_bind.py
+bt2/tools/capture_ee/test_sound_bank.py
+bt2/tools/capture_ee/test_startup_workers.py
+bt2/tools/capture_ee/test_timer2.py
+bt2/tools/capture_ee/test_verify_cd_init.py
+bt2/tools/capture_ee/test_verify_gif.py
+bt2/tools/capture_ee/test_verify_gs.py
+bt2/tools/capture_ee/test_verify_loadfile.py
+bt2/tools/capture_ee/test_verify_post_cd.py
+bt2/tools/capture_ee/test_verify_post_sif.py
+bt2/tools/capture_ee/test_verify_rpc_bind.py
+bt2/tools/capture_ee/test_verify_scmd_bind.py
+bt2/tools/capture_ee/test_verify_sif_reset.py
+bt2/tools/capture_ee/verify_cd_init.py
+bt2/tools/capture_ee/verify_cri_autodma.py
+bt2/tools/capture_ee/verify_cri_preemption.py
+bt2/tools/capture_ee/verify_cri_rpc.py
+bt2/tools/capture_ee/verify_cri_second_channel.py
+bt2/tools/capture_ee/verify_dbc_dma.py
+bt2/tools/capture_ee/verify_dbc_rpc.py
+bt2/tools/capture_ee/verify_dbzp_load.py
+bt2/tools/capture_ee/verify_disc_command.py
+bt2/tools/capture_ee/verify_disc_read.py
+bt2/tools/capture_ee/verify_disc_startup.py
+bt2/tools/capture_ee/verify_display_reset.py
+bt2/tools/capture_ee/verify_ee_cache.py
+bt2/tools/capture_ee/verify_ee_main_status.py
+bt2/tools/capture_ee/verify_ee_sound_dispatch.py
+bt2/tools/capture_ee/verify_ee_thread.py
+bt2/tools/capture_ee/verify_frame_gs_reset.py
+bt2/tools/capture_ee/verify_frame_vsync.py
+bt2/tools/capture_ee/verify_gif.py
+bt2/tools/capture_ee/verify_gs.py
+bt2/tools/capture_ee/verify_heap_allocation.py
+bt2/tools/capture_ee/verify_heap_bind.py
+bt2/tools/capture_ee/verify_heap_copy.py
+bt2/tools/capture_ee/verify_loadfile.py
+bt2/tools/capture_ee/verify_mc_frame_query.py
+bt2/tools/capture_ee/verify_mc_rpc.py
+bt2/tools/capture_ee/verify_mc_sio2.py
+bt2/tools/capture_ee/verify_mc_sio2_flow.py
+bt2/tools/capture_ee/verify_mc_timed.py
+bt2/tools/capture_ee/verify_module_buffer.py
+bt2/tools/capture_ee/verify_overlay_dispenv.py
+bt2/tools/capture_ee/verify_post_cd.py
+bt2/tools/capture_ee/verify_post_sif.py
+bt2/tools/capture_ee/verify_rpc_bind.py
+bt2/tools/capture_ee/verify_scmd_bind.py
+bt2/tools/capture_ee/verify_second_heap.py
+bt2/tools/capture_ee/verify_sif_reset.py
+bt2/tools/capture_ee/verify_sound_bank.py
+bt2/tools/capture_ee/verify_sound_rpc.py
+bt2/tools/capture_ee/verify_spu2_initialization.py
+bt2/tools/capture_ee/verify_spu2_transfer.py
+bt2/tools/capture_ee/verify_startup_workers.py
+bt2/tools/capture_ee/verify_texture_startup.py
+bt2/tools/capture_ee/verify_timer2.py
+bt2/tools/capture_ee/verify_vblank_wake.py
+bt2/tools/capture_ee/verify_vif_startup.py
+bt2/tools/dev_server/peer.py
+bt2/tools/dev_server/serve.mjs
+bt2/tools/docs/export_startup_progress.py
+bt2/tools/docs/render_status.py
+bt2/tools/docs/sync_progress.py
+bt2/tools/gate/battle_run.py
+bt2/tools/gate/pad-fight.txt
+bt2/tools/gate/run_gate.py
+bt2/tools/gate/test_run_gate.py
+bt2/tools/ghidra/DiscoverBT2Prologues.java
+bt2/tools/ghidra/DiscoverBT2Target.java
+bt2/tools/ghidra/ExportBT2Candidates.java
+bt2/tools/ghidra/analyze_game.py
+bt2/tools/ghidra/audit_startup.py
+bt2/tools/ghidra/review_entry.py
+bt2/tools/ghidra/review_entry_targets.py
+bt2/tools/ghidra/test_review_entry.py
+bt2/tools/graphics/gpu/build_native_shaders.py
+bt2/tools/graphics/gpu/driver_check/check_unaligned_load.py
+bt2/tools/graphics/gpu/driver_check/load3.comp
+bt2/tools/graphics/gpu/driver_check/load3.cpp
+bt2/tools/graphics/gpu/fetch_parallel_gs.py
+bt2/tools/graphics/gpu/gif_dump_draws.py
+bt2/tools/graphics/gpu/granite_dxgi_copy_target.patch
+bt2/tools/graphics/gpu/granite_failed_pipelines.patch
+bt2/tools/graphics/gpu/granite_frame_statistics.patch
+bt2/tools/graphics/gpu/granite_retired_blocks.patch
+bt2/tools/graphics/gpu/granite_submit_waiting.patch
+bt2/tools/graphics/gpu/granite_vulkan11_extensions.patch
+bt2/tools/graphics/gpu/granite_wsi_end_frame_context.patch
+bt2/tools/graphics/gpu/parallel_gs_android_options.patch
+bt2/tools/graphics/gpu/parallel_gs_android_timeline_wait.patch
+bt2/tools/graphics/gpu/parallel_gs_compute_queue.patch
+bt2/tools/graphics/gpu/parallel_gs_ct24_upload.patch
+bt2/tools/graphics/gpu/parallel_gs_depth_view_resolved.patch
+bt2/tools/graphics/gpu/parallel_gs_frame_boundaries.patch
+bt2/tools/graphics/gpu/parallel_gs_graphics_queue_transfers.patch
+bt2/tools/graphics/gpu/parallel_gs_native_passes.patch
+bt2/tools/graphics/gpu/parallel_gs_no_8bit_storage.patch
+bt2/tools/graphics/gpu/parallel_gs_quad_scanout.patch
+bt2/tools/graphics/gpu/parallel_gs_replacement_detail.patch
+bt2/tools/graphics/gpu/parallel_gs_replacement_pending.patch
+bt2/tools/graphics/gpu/parallel_gs_replacement_shadow.patch
+bt2/tools/graphics/gpu/parallel_gs_super_sampled_effects.patch
+bt2/tools/graphics/gpu/parallel_gs_texture_replacement.patch
+bt2/tools/graphics/gpu/parallel_gs_vram_backup.patch
+bt2/tools/graphics/gpu/rebuild_gs_shaders.py
+bt2/tools/graphics/gpu/test_build_native_shaders.py
+bt2/tools/graphics/gpu/test_gif_dump_draws.py
+bt2/tools/graphics/hw/make_bt3_shaders.py
+bt2/tools/graphics/textures/fetch_xxhash.py
+bt2/tools/graphics/textures/make_struggle_button_art.py
+bt2/tools/graphics/textures/test_texture_name_check.py
+bt2/tools/graphics/textures/texture_name_check.py
+bt2/tools/inspect_elf/inspect_elf.py
+bt2/tools/inspect_elf/test_inspect_elf.py
+bt2/tools/iop/inspect_image.py
+bt2/tools/iop/inspect_irx.py
+bt2/tools/iop/test_inspect_image.py
+bt2/tools/iop/test_inspect_irx.py
+bt2/tools/launcher/cut_logo.py
+bt2/tools/menu_item/make_fighter_video.py
+bt2/tools/menu_item/make_menu_item.py
+bt2/tools/pcsx2_compare/compare_calls.py
+bt2/tools/pcsx2_compare/context_block.py
+bt2/tools/pcsx2_compare/gs_compare.py
+bt2/tools/pcsx2_compare/gs_memory.py
+bt2/tools/pcsx2_compare/input_delay.py
+bt2/tools/pcsx2_compare/loaded_data.py
+bt2/tools/pcsx2_compare/pine.py
+bt2/tools/pcsx2_compare/press_to_screen.py
+bt2/tools/pcsx2_compare/ram_store.py
+bt2/tools/pcsx2_compare/rpc_compare.py
+bt2/tools/pcsx2_compare/rpc_log.py
+bt2/tools/pcsx2_compare/session.py
+bt2/tools/pcsx2_compare/test_context_block.py
+bt2/tools/pcsx2_compare/test_gs_compare.py
+bt2/tools/pcsx2_compare/test_gs_memory.py
+bt2/tools/pcsx2_compare/test_input_delay.py
+bt2/tools/pcsx2_compare/test_loaded_data.py
+bt2/tools/pcsx2_compare/test_log_stub.py
+bt2/tools/pcsx2_compare/test_pad_script.py
+bt2/tools/pcsx2_compare/test_ram_store.py
+bt2/tools/pcsx2_compare/test_rpc_compare.py
+bt2/tools/pcsx2_compare/test_rpc_log.py
+bt2/tools/pcsx2_compare/test_vu_registers.py
+bt2/tools/pcsx2_compare/vu_registers.py
+bt2/tools/perf/latency_report.py
+bt2/tools/perf/profile_lines.py
+bt2/tools/perf/profile_report.py
+bt2/tools/perf/test_latency_report.py
+bt2/tools/perf/test_profile_report.py
+bt2/tools/ps2recomp/battle_sweep.py
+bt2/tools/ps2recomp/build_tools.py
+bt2/tools/ps2recomp/compare_state_hash.py
+bt2/tools/ps2recomp/discovery_loop.py
+bt2/tools/ps2recomp/ee_rewrite.py
+bt2/tools/ps2recomp/expand_startup.py
+bt2/tools/ps2recomp/generate_game.py
+bt2/tools/ps2recomp/generate_interpreter.py
+bt2/tools/ps2recomp/generate_kernel.py
+bt2/tools/ps2recomp/inspect_blocker.py
+bt2/tools/ps2recomp/map_gaps.py
+bt2/tools/ps2recomp/menu_explorer.py
+bt2/tools/ps2recomp/overlay_programs.py
+bt2/tools/ps2recomp/prepare_map.py
+bt2/tools/ps2recomp/prepare_runtime.py
+bt2/tools/ps2recomp/probe_kernel.py
+bt2/tools/ps2recomp/quick_start_check.py
+bt2/tools/ps2recomp/run_pipeline.py
+bt2/tools/ps2recomp/run_startup_probe.py
+bt2/tools/ps2recomp/runtime_census.py
+bt2/tools/ps2recomp/screen_run.py
+bt2/tools/ps2recomp/smoke_test.py
+bt2/tools/ps2recomp/story_scenes.py
+bt2/tools/ps2recomp/story_sweep.py
+bt2/tools/ps2recomp/test_battle_sweep.py
+bt2/tools/ps2recomp/test_compare_state_hash.py
+bt2/tools/ps2recomp/test_discovery_loop.py
+bt2/tools/ps2recomp/test_ee_rewrite.py
+bt2/tools/ps2recomp/test_expand_startup.py
+bt2/tools/ps2recomp/test_generate_game.py
+bt2/tools/ps2recomp/test_generate_interpreter.py
+bt2/tools/ps2recomp/test_generate_kernel.py
+bt2/tools/ps2recomp/test_inspect_blocker.py
+bt2/tools/ps2recomp/test_map_entries.py
+bt2/tools/ps2recomp/test_menu_explorer.py
+bt2/tools/ps2recomp/test_overlay_programs.py
+bt2/tools/ps2recomp/test_prepare_map.py
+bt2/tools/ps2recomp/test_prepare_runtime.py
+bt2/tools/ps2recomp/test_probe_kernel.py
+bt2/tools/ps2recomp/test_run_pipeline.py
+bt2/tools/ps2recomp/test_run_startup_probe.py
+bt2/tools/ps2recomp/test_runtime_census.py
+bt2/tools/ps2recomp/test_screen_run.py
+bt2/tools/ps2recomp/test_story_scenes.py
+bt2/tools/ps2recomp/test_story_sweep.py
+bt2/tools/saves/card_image.py
+bt2/tools/saves/test_card_image.py
+bt2/tools/verify_game/test_verify_disc.py
+bt2/tools/verify_game/verify_disc.py
+bt2/tools/verify_game/verify_game.py
+bt2/tools/vu1/disassemble.py
+bt2/tools/vu1/test_disassemble.py
+bt2/tools/vu1/test_translate_programs.py
+bt2/tools/vu1/translate_programs.py
+bt4/src/battle/ai_brain.c
+bt4/src/battle/battle.c
+bt4/src/battle/battle_emote_celebrate_me.inc
+bt4/src/battle/battle_emote_fbx.inc
+bt4/src/battle/battle_emote_motions.inc
+bt4/src/battle/battle_emotes.c
+bt4/src/battle/battle_load.c
+bt4/src/battle/battle_work.c
+bt4/src/battle/bobj_a.c
+bt4/src/battle/bobj_b_b.c
+bt4/src/battle/bt4_body_change.c
+bt4/src/battle/bt4_private_moves.inc
+bt4/src/battle/bt4_regression.c
+bt4/src/battle/btl_act_a.c
+bt4/src/battle/btl_act_c.c
+bt4/src/battle/btl_act_d.c
+bt4/src/battle/btl_act_e.c
+bt4/src/battle/btl_act_f.c
+bt4/src/battle/btl_act_h.c
+bt4/src/battle/btl_act_h_b.c
+bt4/src/battle/btl_act_j.c
+bt4/src/battle/btl_ai_act.c
+bt4/src/battle/btl_ai_cond.c
+bt4/src/battle/btl_ai_mgr.c
+bt4/src/battle/btl_ai_seq.c
+bt4/src/battle/btl_cam.c
+bt4/src/battle/btl_capi_a.c
+bt4/src/battle/btl_capi_b.c
+bt4/src/battle/btl_char_action.c
+bt4/src/battle/btl_char_api.c
+bt4/src/battle/btl_char_cam.c
+bt4/src/battle/btl_char_cam_cut.c
+bt4/src/battle/btl_char_cam_modes.c
+bt4/src/battle/btl_char_coll_b.c
+bt4/src/battle/btl_char_ctl_b.c
+bt4/src/battle/btl_char_ctl_c.c
+bt4/src/battle/btl_char_ctl_d.c
+bt4/src/battle/btl_char_flag.c
+bt4/src/battle/btl_char_flag_clash.c
+bt4/src/battle/btl_char_flag_opp.c
+bt4/src/battle/btl_char_flag_snd.c
+bt4/src/battle/btl_char_fx.c
+bt4/src/battle/btl_char_fx_c.c
+bt4/src/battle/btl_char_get.c
+bt4/src/battle/btl_char_hit.c
+bt4/src/battle/btl_char_member.c
+bt4/src/battle/btl_char_mgr.c
+bt4/src/battle/btl_char_move.c
+bt4/src/battle/btl_char_status.c
+bt4/src/battle/btl_char_status_anim.c
+bt4/src/battle/btl_demo_cam.c
+bt4/src/battle/btl_facade.c
+bt4/src/battle/btl_input.c
+bt4/src/battle/btl_obj.c
+bt4/src/battle/btl_pool.c
+bt4/src/battle/btl_replay.c
+bt4/src/battle/btl_scene.c
+bt4/src/battle/btl_script.c
+bt4/src/battle/btl_script_cmd.c
+bt4/src/battle/btl_seq.c
+bt4/src/battle/btl_tech_a.c
+bt4/src/battle/btl_tech_b.c
+bt4/src/battle/btl_vanishing_assault.inc
+bt4/src/battle/cine_shot.h
+bt4/src/battle/col_a.c
+bt4/src/battle/col_b.c
+bt4/src/battle/col_c.c
+bt4/src/battle/col_c_b.c
+bt4/src/battle/dev_rules.inc
+bt4/src/battle/duel_round.inc
+bt4/src/battle/eft_a.c
+bt4/src/battle/eft_aa.c
+bt4/src/battle/eft_ab.c
+bt4/src/battle/eft_ab_b.c
+bt4/src/battle/eft_ab_c.c
+bt4/src/battle/eft_ad.c
+bt4/src/battle/eft_ad_b.c
+bt4/src/battle/eft_ad_c.c
+bt4/src/battle/eft_ae.c
+bt4/src/battle/eft_b.c
+bt4/src/battle/eft_c.c
+bt4/src/battle/eft_d.c
+bt4/src/battle/eft_d_b.c
+bt4/src/battle/eft_det_a.c
+bt4/src/battle/eft_det_b.c
+bt4/src/battle/eft_det_b_b.c
+bt4/src/battle/eft_det_b_c.c
+bt4/src/battle/eft_e.c
+bt4/src/battle/eft_g.c
+bt4/src/battle/eft_h.c
+bt4/src/battle/eft_i.c
+bt4/src/battle/eft_j.c
+bt4/src/battle/eft_k.c
+bt4/src/battle/eft_l_b.c
+bt4/src/battle/eft_l_c.c
+bt4/src/battle/eft_l_d.c
+bt4/src/battle/eft_m.c
+bt4/src/battle/eft_n.c
+bt4/src/battle/eft_o.c
+bt4/src/battle/eft_o_b.c
+bt4/src/battle/eft_o_c.c
+bt4/src/battle/eft_p.c
+bt4/src/battle/eft_p_b.c
+bt4/src/battle/eft_q.c
+bt4/src/battle/eft_r.c
+bt4/src/battle/eft_s.c
+bt4/src/battle/eft_t_b.c
+bt4/src/battle/eft_t_c.c
+bt4/src/battle/eft_u_b.c
+bt4/src/battle/eft_v_b.c
+bt4/src/battle/eft_v_c.c
+bt4/src/battle/eft_w.c
+bt4/src/battle/eft_x.c
+bt4/src/battle/eft_x_b.c
+bt4/src/battle/eft_x_c.c
+bt4/src/battle/eft_y.c
+bt4/src/battle/eft_z.c
+bt4/src/battle/eft_z_b.c
+bt4/src/battle/eft_z_c.c
+bt4/src/battle/hud_0.c
+bt4/src/battle/hud_0_b.c
+bt4/src/battle/hud_0_c.c
+bt4/src/battle/hud_a.c
+bt4/src/battle/hud_a_b.c
+bt4/src/battle/hud_a_c.c
+bt4/src/battle/hud_a_d.c
+bt4/src/battle/hud_b.c
+bt4/src/battle/hud_c.c
+bt4/src/battle/hud_c_b.c
+bt4/src/battle/hud_c_c.c
+bt4/src/battle/hud_d.c
+bt4/src/battle/hud_d_b.c
+bt4/src/battle/hud_e.c
+bt4/src/battle/hud_e_b.c
+bt4/src/battle/hud_e_c.c
+bt4/src/battle/hud_e_d.c
+bt4/src/battle/hud_e_e.c
+bt4/src/battle/orbit_cam.c
+bt4/src/battle/spectator_collision.inc
+bt4/src/battle/stg_a.c
+bt4/src/battle/stg_a_b.c
+bt4/src/battle/stg_b.c
+bt4/src/battle/stg_c.c
+bt4/src/battle/stg_d.c
+bt4/src/battle/stg_d_b.c
+bt4/src/battle/stgm_a.c
+bt4/src/battle/stgm_a_b.c
+bt4/src/battle/tag_team_assist.inc
+bt4/src/battle/tag_team_assist_audit.inc
+bt4/src/battle/tag_team_camera_audit.inc
+bt4/src/battle/tag_team_choice35.inc
+bt4/src/battle/tag_team_choice_hud35.inc
+bt4/src/battle/tag_team_clash_exchange.inc
+bt4/src/battle/tag_team_combat_audit.inc
+bt4/src/battle/tag_team_cut_audit.inc
+bt4/src/battle/tag_team_damage_audit.inc
+bt4/src/battle/tag_team_fusion.c
+bt4/src/battle/tag_team_fusion_audit.inc
+bt4/src/battle/tag_team_hp37_audit.inc
+bt4/src/battle/tag_team_hud.inc
+bt4/src/battle/tag_team_native_gauges.inc
+bt4/src/battle/tag_team_online.inc
+bt4/src/battle/tag_team_online_coop_audit.inc
+bt4/src/battle/tag_team_preparation39_audit.inc
+bt4/src/battle/tag_team_projectile_hits.inc
+bt4/src/battle/tag_team_relay.inc
+bt4/src/battle/tag_team_relay_audit.inc
+bt4/src/battle/tag_team_result.inc
+bt4/src/battle/tag_team_revive.inc
+bt4/src/battle/tag_team_revive_audit.inc
+bt4/src/battle/tag_team_rules_audit.inc
+bt4/src/battle/tag_team_spectator_audit.inc
+bt4/src/battle/tag_team_target_audit.inc
+bt4/src/battle/training_menu.inc
+bt4/src/battle/view_a.c
+bt4/src/battle/view_a_b.c
+bt4/src/battle/view_a_c.c
+bt4/src/battle/view_a_d.c
+bt4/src/battle/view_a_e.c
+bt4/src/battle/view_b.c
+bt4/src/battle/view_b_b.c
+bt4/src/battle/view_b_c.c
+bt4/src/battle/view_b_d.c
+bt4/src/battle/view_b_e.c
+bt4/src/menu/arena_map.inc
+bt4/src/menu/arena_pair.inc
+bt4/src/menu/arena_random.inc
+bt4/src/menu/arena_select.inc
+bt4/src/menu/ban_panel.inc
+bt4/src/menu/menu_a.c
+bt4/src/menu/menu_a_b.c
+bt4/src/menu/menu_a_c.c
+bt4/src/menu/menu_a_d.c
+bt4/src/menu/menu_b_b.c
+bt4/src/menu/menu_b_c.c
+bt4/src/menu/menu_b_d.c
+bt4/src/menu/menu_c_b.c
+bt4/src/menu/menu_c_c.c
+bt4/src/menu/menu_c_d.c
+bt4/src/menu/menu_c_e.c
+bt4/src/menu/menu_e_b.c
+bt4/src/menu/menu_g.c
+bt4/src/menu/menu_g_b.c
+bt4/src/menu/menu_g_c.c
+bt4/src/menu/menu_h_b.c
+bt4/src/menu/menu_h_c.c
+bt4/src/menu/menu_h_d.c
+bt4/src/menu/menu_i_b.c
+bt4/src/menu/menu_i_c.c
+bt4/src/menu/menu_i_d.c
+bt4/src/menu/menu_j_b.c
+bt4/src/menu/menu_k_b.c
+bt4/src/menu/menu_k_c.c
+bt4/src/menu/menu_k_d.c
+bt4/src/menu/menu_k_e.c
+bt4/src/menu/menu_k_f.c
+bt4/src/menu/menu_l_b.c
+bt4/src/menu/menu_m_b.c
+bt4/src/menu/menu_n_b.c
+bt4/src/menu/menu_n_c.c
+bt4/src/menu/menu_n_d.c
+bt4/src/menu/menu_o_b.c
+bt4/src/menu/menu_o_c.c
+bt4/src/menu/menu_o_d.c
+bt4/src/menu/menu_p_b.c
+bt4/src/menu/menu_p_c.c
+bt4/src/menu/menu_p_d.c
+bt4/src/menu/menu_q_b.c
+bt4/src/menu/menu_r_b.c
+bt4/src/menu/menu_r_c.c
+bt4/src/menu/menu_r_d.c
+bt4/src/menu/menu_s_b.c
+bt4/src/menu/menu_s_c.c
+bt4/src/menu/menu_s_d.c
+bt4/src/menu/menu_t_b.c
+bt4/src/menu/menu_u.c
+bt4/src/menu/menu_u_b.c
+bt4/src/menu/menu_u_c.c
+bt4/src/menu/menu_u_d.c
+bt4/src/menu/menu_u_e.c
+bt4/src/menu/menu_u_f.c
+bt4/src/menu/menu_u_g.c
+bt4/src/menu/menu_u_h.c
+bt4/src/menu/menu_v_b.c
+bt4/src/menu/menu_v_c.c
+bt4/src/menu/menu_v_d.c
+bt4/src/menu/menu_w_b.c
+bt4/src/menu/menu_w_c.c
+bt4/src/menu/menu_x_b.c
+bt4/src/menu/menu_x_c.c
+bt4/src/menu/menu_y_b.c
+bt4/src/menu/menu_z_b.c
+bt4/src/menu/menu_z_c.c
+bt4/src/menu/menu_z_d.c
+bt4/src/menu/menu_za_b.c
+bt4/src/menu/menu_za_c.c
+bt4/src/menu/menu_za_d.c
+bt4/src/menu/menu_za_e.c
+bt4/src/menu/port_charsel.c
+bt4/src/menu/port_language.c
+bt4/src/menu/port_mmkit.c
+bt4/src/menu/port_modmgr.c
+bt4/src/menu/port_modmgr2.c
+bt4/src/menu/port_screen.c
+bt4/src/menu/port_tbo.c
+bt4/src/menu/port_zw.c
+bt4/src/menu/port_zw_roots.inc
+bt4/src/menu/port_zw_team.inc
+bt4/src/menu/story_audit.inc
+bt4/src/menu/tag_team_hud_editor.inc
+bt4/src/menu/tag_team_select.inc
+bt4/src/menu/tag_team_select_test.inc
+bt4/src/menu/tbo_look.inc
+src/battle/battle.c
+src/battle/battle_load.c
+src/battle/battle_work.c
+src/battle/bobj_a.c
+src/battle/bobj_b_b.c
+src/battle/btl_act_a.c
+src/battle/btl_act_c.c
+src/battle/btl_act_d.c
+src/battle/btl_act_e.c
+src/battle/btl_act_f.c
+src/battle/btl_act_h.c
+src/battle/btl_act_h_b.c
+src/battle/btl_act_j.c
+src/battle/btl_ai_act.c
+src/battle/btl_ai_cond.c
+src/battle/btl_ai_mgr.c
+src/battle/btl_ai_seq.c
+src/battle/btl_cam.c
+src/battle/btl_capi_a.c
+src/battle/btl_capi_b.c
+src/battle/btl_char_action.c
+src/battle/btl_char_api.c
+src/battle/btl_char_cam.c
+src/battle/btl_char_cam_cut.c
+src/battle/btl_char_cam_modes.c
+src/battle/btl_char_coll_b.c
+src/battle/btl_char_ctl_b.c
+src/battle/btl_char_ctl_c.c
+src/battle/btl_char_ctl_d.c
+src/battle/btl_char_flag.c
+src/battle/btl_char_flag_clash.c
+src/battle/btl_char_flag_opp.c
+src/battle/btl_char_flag_snd.c
+src/battle/btl_char_fx.c
+src/battle/btl_char_fx_c.c
+src/battle/btl_char_get.c
+src/battle/btl_char_hit.c
+src/battle/btl_char_member.c
+src/battle/btl_char_mgr.c
+src/battle/btl_char_move.c
+src/battle/btl_char_status.c
+src/battle/btl_char_status_anim.c
+src/battle/btl_demo_cam.c
+src/battle/btl_facade.c
+src/battle/btl_input.c
+src/battle/btl_obj.c
+src/battle/btl_pool.c
+src/battle/btl_replay.c
+src/battle/btl_scene.c
+src/battle/btl_script.c
+src/battle/btl_script_cmd.c
+src/battle/btl_seq.c
+src/battle/btl_tech_a.c
+src/battle/btl_tech_b.c
+src/battle/col_a.c
+src/battle/col_b.c
+src/battle/col_c.c
+src/battle/col_c_b.c
+src/battle/eft_a.c
+src/battle/eft_aa.c
+src/battle/eft_ab.c
+src/battle/eft_ab_b.c
+src/battle/eft_ab_c.c
+src/battle/eft_ad.c
+src/battle/eft_ad_b.c
+src/battle/eft_ad_c.c
+src/battle/eft_ae.c
+src/battle/eft_b.c
+src/battle/eft_c.c
+src/battle/eft_d.c
+src/battle/eft_d_b.c
+src/battle/eft_det_a.c
+src/battle/eft_det_b.c
+src/battle/eft_det_b_b.c
+src/battle/eft_det_b_c.c
+src/battle/eft_e.c
+src/battle/eft_g.c
+src/battle/eft_h.c
+src/battle/eft_i.c
+src/battle/eft_j.c
+src/battle/eft_k.c
+src/battle/eft_l_b.c
+src/battle/eft_l_c.c
+src/battle/eft_l_d.c
+src/battle/eft_m.c
+src/battle/eft_n.c
+src/battle/eft_o.c
+src/battle/eft_o_b.c
+src/battle/eft_o_c.c
+src/battle/eft_p.c
+src/battle/eft_p_b.c
+src/battle/eft_q.c
+src/battle/eft_r.c
+src/battle/eft_s.c
+src/battle/eft_t_b.c
+src/battle/eft_t_c.c
+src/battle/eft_u_b.c
+src/battle/eft_v_b.c
+src/battle/eft_v_c.c
+src/battle/eft_w.c
+src/battle/eft_x.c
+src/battle/eft_x_b.c
+src/battle/eft_x_c.c
+src/battle/eft_y.c
+src/battle/eft_z.c
+src/battle/eft_z_b.c
+src/battle/eft_z_c.c
+src/battle/hud_0.c
+src/battle/hud_0_b.c
+src/battle/hud_0_c.c
+src/battle/hud_a.c
+src/battle/hud_a_b.c
+src/battle/hud_a_c.c
+src/battle/hud_a_d.c
+src/battle/hud_b.c
+src/battle/hud_c.c
+src/battle/hud_c_b.c
+src/battle/hud_c_c.c
+src/battle/hud_d.c
+src/battle/hud_d_b.c
+src/battle/hud_e.c
+src/battle/hud_e_b.c
+src/battle/hud_e_c.c
+src/battle/hud_e_d.c
+src/battle/hud_e_e.c
+src/battle/orbit_cam.c
+src/battle/stg_a.c
+src/battle/stg_a_b.c
+src/battle/stg_b.c
+src/battle/stg_c.c
+src/battle/stg_d.c
+src/battle/stg_d_b.c
+src/battle/stgm_a.c
+src/battle/stgm_a_b.c
+src/battle/tag_assist.c
+src/battle/tag_aura_test.c
+src/battle/tag_balance.c
+src/battle/tag_beam_test.c
+src/battle/tag_blind_test.c
+src/battle/tag_bodyfx_test.c
+src/battle/tag_bubble_test.c
+src/battle/tag_camera_test.c
+src/battle/tag_challenge.c
+src/battle/tag_cinema_matrix_test.c
+src/battle/tag_clash_test.c
+src/battle/tag_controls_test.c
+src/battle/tag_cpu.c
+src/battle/tag_cpu_test.c
+src/battle/tag_dust_test.c
+src/battle/tag_effect_slots_test.c
+src/battle/tag_effects_test.c
+src/battle/tag_fusion.c
+src/battle/tag_fusion_matrix_test.c
+src/battle/tag_fusion_test.c
+src/battle/tag_gauntlets.inc
+src/battle/tag_giant.c
+src/battle/tag_giant_test.c
+src/battle/tag_hud.c
+src/battle/tag_hud_borders.c
+src/battle/tag_lobby.c
+src/battle/tag_lobby_rules.c
+src/battle/tag_online.c
+src/battle/tag_online_test.c
+src/battle/tag_position.c
+src/battle/tag_revive.c
+src/battle/tag_spawn.c
+src/battle/tag_special_test.c
+src/battle/tag_stage.c
+src/battle/tag_stage_test.c
+src/battle/tag_team.c
+src/battle/tag_team_test.c
+src/battle/tag_transform_fx_test.c
+src/battle/tag_water_test.c
+src/battle/view_a.c
+src/battle/view_a_b.c
+src/battle/view_a_c.c
+src/battle/view_a_d.c
+src/battle/view_a_e.c
+src/battle/view_b.c
+src/battle/view_b_b.c
+src/battle/view_b_c.c
+src/battle/view_b_d.c
+src/battle/view_b_e.c
+src/menu/menu_a.c
+src/menu/menu_a_b.c
+src/menu/menu_a_c.c
+src/menu/menu_a_d.c
+src/menu/menu_b_b.c
+src/menu/menu_b_c.c
+src/menu/menu_b_d.c
+src/menu/menu_c_b.c
+src/menu/menu_c_c.c
+src/menu/menu_c_d.c
+src/menu/menu_c_e.c
+src/menu/menu_e_b.c
+src/menu/menu_g.c
+src/menu/menu_g_b.c
+src/menu/menu_g_c.c
+src/menu/menu_h_b.c
+src/menu/menu_h_c.c
+src/menu/menu_h_d.c
+src/menu/menu_i_b.c
+src/menu/menu_i_c.c
+src/menu/menu_i_d.c
+src/menu/menu_j_b.c
+src/menu/menu_k_b.c
+src/menu/menu_k_c.c
+src/menu/menu_k_d.c
+src/menu/menu_k_e.c
+src/menu/menu_k_f.c
+src/menu/menu_l_b.c
+src/menu/menu_m_b.c
+src/menu/menu_n_b.c
+src/menu/menu_n_c.c
+src/menu/menu_n_d.c
+src/menu/menu_o_b.c
+src/menu/menu_o_c.c
+src/menu/menu_o_d.c
+src/menu/menu_p_b.c
+src/menu/menu_p_c.c
+src/menu/menu_p_d.c
+src/menu/menu_q_b.c
+src/menu/menu_r_b.c
+src/menu/menu_r_c.c
+src/menu/menu_r_d.c
+src/menu/menu_s_b.c
+src/menu/menu_s_c.c
+src/menu/menu_s_d.c
+src/menu/menu_t_b.c
+src/menu/menu_u.c
+src/menu/menu_u_b.c
+src/menu/menu_u_c.c
+src/menu/menu_u_d.c
+src/menu/menu_u_e.c
+src/menu/menu_u_f.c
+src/menu/menu_u_g.c
+src/menu/menu_u_h.c
+src/menu/menu_v_b.c
+src/menu/menu_v_c.c
+src/menu/menu_v_d.c
+src/menu/menu_w_b.c
+src/menu/menu_w_c.c
+src/menu/menu_x_b.c
+src/menu/menu_x_c.c
+src/menu/menu_y_b.c
+src/menu/menu_z_b.c
+src/menu/menu_z_c.c
+src/menu/menu_z_d.c
+src/menu/menu_za_b.c
+src/menu/menu_za_c.c
+src/menu/menu_za_d.c
+src/menu/menu_za_e.c
+src/menu/port_charsel.c
+src/menu/port_language.c
+src/menu/port_mapsel.c
+src/menu/port_mmkit.c
+src/menu/port_modmgr.c
+src/menu/port_modmgr2.c
+src/menu/port_screen.c
+src/menu/port_stagesel.c
+src/menu/port_tbo.c
+src/menu/port_tbo_look.inc
+src/menu/port_zw.c
+src/menu/port_zw_bar.inc
+src/menu/port_zw_lang.inc
+src/menu/port_zw_name.inc
+src/menu/port_zw_online.inc
+src/menu/port_zw_paint.inc
+src/menu/port_zw_shade.inc
+src/menu/port_zw_touch.inc
+src/menu/tag_lobby_menu.c
+src/menu/tag_online_menu.c
+src/menu/tag_session.c
+src/menu/tag_setup.c
+src/menu/tag_tournament.c
+</file>
+
+</files>

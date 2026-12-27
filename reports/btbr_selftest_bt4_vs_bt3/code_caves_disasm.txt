@@ -1,0 +1,2358 @@
+# MIPS Disassembly of Hooks & Code Caves — SLUS_219.78 vs BT3 (SLUS_216.78)
+# Disassembler: llvm-objdump (/usr/bin/llvm-objdump)
+# Hooks detected: 145 | Code caves detected: 80
+
+========================================================================
+INJECTED BRANCH / JUMP HOOKS IN .text
+========================================================================
+
+[Hook #001] PC=0x00100964 (Dma_GetUsedSize+0x4) -> j 0x0019BDC4 (old=0x8F84A628 new=0x08066F71, outside_base_text=False)
+  10095c: 03 00 60 50  	beqzl	$3, 0x10096c <.text+0x96c>
+  100960: 03 00 02 24  	addiu	$2, $zero, 0x3
+  100964: 71 6f 06 08  	j	0x19bdc4 <.text+0x9bdc4>
+  100968: 00 00 00 00  	nop
+  10096c: 08 00 e0 03  	jr	$ra
+  100970: 00 00 00 00  	nop
+
+[Hook #002] PC=0x00100984 (Dma_GetFreeSize+0x4) -> j 0x0019BE04 (old=0xFFB00000 new=0x08066F81, outside_base_text=False)
+  10097c: 03 00 86 50  	beql	$4, $6, 0x10098c <.text+0x98c>
+  100980: 23 10 a3 00  	subu	$2, $5, $3
+  100984: 81 6f 06 08  	j	0x19be04 <.text+0x9be04>
+  100988: 00 00 00 00  	nop
+  10098c: 08 00 e0 03  	jr	$ra
+  100990: 00 00 00 00  	nop
+
+[Hook #003] PC=0x00110B94 (ObjDraw_UploadTextures+0x2F4) -> jal 0x002996AC (old=0x8C470060 new=0x0C0A65AB, outside_base_text=False)
+  110b8c: 01 00 10 26  	addiu	$16, $16, 0x1
+  110b90: 60 00 44 8c  	lw	$4, 0x60($2)
+  110b94: ab 65 0a 0c  	jal	0x2996ac <.text+0x1996ac>
+  110b98: 21 20 83 00  	addu	$4, $4, $3
+  110b9c: 40 00 43 8e  	lw	$3, 0x40($18)
+  110ba0: 51 00 62 90  	lbu	$2, 0x51($3)
+
+[Hook #004] PC=0x001133F4 (BtlObjMdl_BindFiles+0xFC) -> j 0x003BEE20 (old=0x8E050004 new=0x080EFB88, outside_base_text=True)
+  1133ec: f2 ff 43 06  	bgezl	$18, 0x1133b8 <.text+0x133b8>
+  1133f0: 00 00 22 8e  	lw	$2, 0x0($17)
+  1133f4: 88 fb 0e 08  	j	0x3bee20
+  1133f8: 00 00 00 00  	nop
+  1133fc: 0a 28 04 0c  	jal	0x10a028 <.text+0xa028>
+  113400: 2d 30 a0 00  	move	$6, $5
+
+[Hook #005] PC=0x0011344C (BtlObjMdl_BindFiles+0x154) -> j 0x003BEE44 (old=0x0C04280A new=0x080EFB91, outside_base_text=True)
+  113444: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  113448: 00 00 00 00  	nop
+  11344c: 91 fb 0e 08  	j	0x3bee44
+  113450: 08 00 05 8e  	lw	$5, 0x8($16)
+  113454: 28 00 02 8e  	lw	$2, 0x28($16)
+  113458: 08 00 b1 df  	ld	$17, 0x8($sp)
+
+[Hook #006] PC=0x0011FE78 (IVec_Stub) -> j 0x0026BDFC (old=0x03E00008 new=0x0809AF7F, outside_base_text=False)
+  11fe70: 0c 00 82 ac  	sw	$2, 0xc($4)
+  11fe74: 00 00 00 00  	nop
+  11fe78: 7f af 09 08  	j	0x26bdfc <.text+0x16bdfc>
+  11fe7c: 01 00 c6 30  	andi	$6, $6, 0x1
+  11fe80: 00 00 87 d8  	bbit032	$4, 0x7, 0x11fe84 <.text+0x1fe84>
+  11fe84: 2c 01 e0 4b  	<unknown>
+
+[Hook #007] PC=0x00127498 (BtlLoad_StepStageChange+0x68) -> jal 0x00240940 (old=0x54620002 new=0x0C090250, outside_base_text=False)
+  127490: 0c 00 03 8e  	lw	$3, 0xc($16)
+  127494: 03 00 02 24  	addiu	$2, $zero, 0x3
+  127498: 50 02 09 0c  	jal	0x240940 <.text+0x140940>
+  12749c: 00 00 00 00  	nop
+  1274a0: 2d 20 40 00  	move	$4, $2
+  1274a4: 2d 28 00 00  	move	$5, $zero
+
+[Hook #008] PC=0x001276FC (BtlLoad_StepObject+0x7C) -> jal 0x0026BDFC (old=0x10400008 new=0x0C09AF7F, outside_base_text=False)
+  1276f4: 1c 0c 85 24  	addiu	$5, $4, 0xc1c
+  1276f8: 1c 00 26 8e  	lw	$6, 0x1c($17)
+  1276fc: 7f af 09 0c  	jal	0x26bdfc <.text+0x16bdfc>
+  127700: 18 00 25 8e  	lw	$5, 0x18($17)
+  127704: 2d 28 40 00  	move	$5, $2
+  127708: 2d 20 00 00  	move	$4, $zero
+
+[Hook #009] PC=0x0012774C (BtlLoad_StepObject+0xCC) -> jal 0x001E1178 (old=0x8E230008 new=0x0C07845E, outside_base_text=False)
+  127744: 2a 12 03 34  	ori	$3, $zero, 0x122a
+  127748: 0a 30 62 00  	movz	$6, $3, $2
+  12774c: 5e 84 07 0c  	jal	0x1e1178 <.text+0xe1178>
+  127750: 21 20 d0 00  	addu	$4, $6, $16
+  127754: 51 00 00 10  	b	0x12789c <.text+0x2789c>
+  127758: 2d 10 00 00  	move	$2, $zero
+
+[Hook #010] PC=0x00127920 (BtlLoad_StepChara+0x70) -> jal 0x0026BDFC (old=0x8E620014 new=0x0C09AF7F, outside_base_text=False)
+  127918: 14 00 64 8e  	lw	$4, 0x14($19)
+  12791c: 24 00 65 8e  	lw	$5, 0x24($19)
+  127920: 7f af 09 0c  	jal	0x26bdfc <.text+0x16bdfc>
+  127924: 28 00 66 8e  	lw	$6, 0x28($19)
+  127928: 0b 00 00 10  	b	0x127958 <.text+0x27958>
+  12792c: 2d a0 40 00  	move	$20, $2
+
+[Hook #011] PC=0x00127990 (BtlLoad_StepChara+0xE0) -> jal 0x0019BD88 (old=0x30420001 new=0x0C066F62, outside_base_text=False)
+  127988: da 0b 43 26  	addiu	$3, $18, 0xbda
+  12798c: 00 00 00 00  	nop
+  127990: 62 6f 06 0c  	jal	0x19bd88 <.text+0x9bd88>
+  127994: 2d 20 40 02  	move	$4, $18
+  127998: 2d 90 40 00  	move	$18, $2
+  12799c: 18 15 05 34  	ori	$5, $zero, 0x1518
+
+[Hook #012] PC=0x001279D8 (BtlLoad_StepChara+0x128) -> j 0x002009F0 (old=0x0C082FB2 new=0x0808027C, outside_base_text=False)
+  1279d0: 34 00 a6 8e  	lw	$6, 0x34($21)
+  1279d4: 0c 00 a2 ae  	sw	$2, 0xc($21)
+  1279d8: 7c 02 08 08  	j	0x2009f0 <.text+0x1009f0>
+  1279dc: 10 00 64 8e  	lw	$4, 0x10($19)
+  1279e0: 1c 00 40 14  	bnez	$2, 0x127a54 <.text+0x27a54>
+  1279e4: 00 00 00 00  	nop
+
+[Hook #013] PC=0x00127D0C (BtlLoad_StepInitial+0xCC) -> jal 0x0019BD88 (old=0x8F85B01C new=0x0C066F62, outside_base_text=False)
+  127d04: a6 ab 04 0c  	jal	0x12ae98 <.text+0x2ae98>
+  127d08: 1c 00 62 ae  	sw	$2, 0x1c($19)
+  127d0c: 62 6f 06 0c  	jal	0x19bd88 <.text+0x9bd88>
+  127d10: 2d 20 40 00  	move	$4, $2
+  127d14: 2d 28 00 00  	move	$5, $zero
+  127d18: 2d 20 40 00  	move	$4, $2
+
+[Hook #014] PC=0x00127D3C (BtlLoad_StepInitial+0xFC) -> jal 0x0019BD88 (old=0x8F85B01C new=0x0C066F62, outside_base_text=False)
+  127d34: a6 ab 04 0c  	jal	0x12ae98 <.text+0x2ae98>
+  127d38: 20 00 62 ae  	sw	$2, 0x20($19)
+  127d3c: 62 6f 06 0c  	jal	0x19bd88 <.text+0x9bd88>
+  127d40: 2d 20 40 00  	move	$4, $2
+  127d44: 2d 28 00 00  	move	$5, $zero
+  127d48: 2d 20 40 00  	move	$4, $2
+
+[Hook #015] PC=0x0012802C (BtlLoad_StepInitial+0x3EC) -> j 0x00200900 (old=0x8F82AE9C new=0x08080240, outside_base_text=False)
+  128024: f7 ff 40 54  	bnezl	$2, 0x128004 <.text+0x28004>
+  128028: 2d 88 00 00  	move	$17, $zero
+  12802c: 40 02 08 08  	j	0x200900 <.text+0x100900>
+  128030: 32 00 04 3c  	lui	$4, 0x32
+  128034: 2d 30 00 00  	move	$6, $zero
+  128038: 00 00 44 8c  	lw	$4, 0x0($2)
+
+[Hook #016] PC=0x00128838 (BtlLoad_FreeAll+0xA8) -> jal 0x00200880 (old=0x0C095542 new=0x0C080220, outside_base_text=False)
+  128830: 0c 00 64 8e  	lw	$4, 0xc($19)
+  128834: 0c 00 60 ae  	sw	$zero, 0xc($19)
+  128838: 20 02 08 0c  	jal	0x200880 <.text+0x100880>
+  12883c: 08 00 64 8e  	lw	$4, 0x8($19)
+  128840: 08 00 60 ae  	sw	$zero, 0x8($19)
+  128844: 42 55 09 0c  	jal	0x255508 <.text+0x155508>
+
+[Hook #017] PC=0x00129AF0 (BtlMember_Init+0x88) -> j 0x003BEA0C (old=0xAE120008 new=0x080EFA83, outside_base_text=True)
+  129ae8: 00 00 15 ae  	sw	$21, 0x0($16)
+  129aec: 04 00 14 ae  	sw	$20, 0x4($16)
+  129af0: 83 fa 0e 08  	j	0x3bea0c
+  129af4: 0c 00 13 ae  	sw	$19, 0xc($16)
+  129af8: 08 00 b1 df  	ld	$17, 0x8($sp)
+  129afc: 00 00 b0 df  	ld	$16, 0x0($sp)
+
+[Hook #018] PC=0x0012B504 (BattleSide_IsCharaUsable+0x14) -> j 0x003BF68C (old=0x0C049BFC new=0x080EFDA3, outside_base_text=True)
+  12b4fc: 08 00 b1 ff  	sd	$17, 0x8($sp)
+  12b500: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  12b504: a3 fd 0e 08  	j	0x3bf68c
+  12b508: 2d 88 a0 00  	move	$17, $5
+  12b50c: 80 18 10 00  	sll	$3, $16, 0x2
+  12b510: 3f 00 26 26  	addiu	$6, $17, 0x3f
+
+[Hook #019] PC=0x001479BC (EftStorm_Init+0x94) -> j 0x003BE9A8 (old=0x080521B8 new=0x080EFA6A, outside_base_text=True)
+  1479b4: 08 00 b1 df  	ld	$17, 0x8($sp)
+  1479b8: 10 00 bf df  	ld	$ra, 0x10($sp)
+  1479bc: 6a fa 0e 08  	j	0x3be9a8
+  1479c0: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  1479c4: 00 00 00 00  	nop
+  1479c8: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+
+[Hook #020] PC=0x0019BE50 (EftBladeMgr_Init+0x170) -> jal 0x00100954 (old=0x4600A306 new=0x0C040255, outside_base_text=False)
+  19be48: 2d 80 80 00  	move	$16, $4
+  19be4c: 2d 88 a0 00  	move	$17, $5
+  19be50: 55 02 04 0c  	jal	0x100954 <.text+0x954>
+  19be54: 2d 20 a0 00  	move	$4, $5
+  19be58: 2d 90 40 00  	move	$18, $2
+  19be5c: 2d 20 40 00  	move	$4, $2
+
+[Hook #021] PC=0x0019BE60 (EftBladeMgr_Init+0x180) -> jal 0x00100974 (old=0x4600ABC6 new=0x0C04025D, outside_base_text=False)
+  19be58: 2d 90 40 00  	move	$18, $2
+  19be5c: 2d 20 40 00  	move	$4, $2
+  19be60: 5d 02 04 0c  	jal	0x100974 <.text+0x974>
+  19be64: 2d 28 20 02  	move	$5, $17
+  19be68: 2d 20 00 02  	move	$4, $16
+  19be6c: 2d 28 40 02  	move	$5, $18
+
+[Hook #022] PC=0x0019C028 (EftBladeMgr_Init+0x348) -> jal 0x003BFAB8 (old=0x4600A306 new=0x0C0EFEAE, outside_base_text=True)
+  19c020: 40 9c 05 34  	ori	$5, $zero, 0x9c40
+  19c024: 1a 00 b1 00  	div	$zero, $5, $17
+  19c028: ae fe 0e 0c  	jal	0x3bfab8
+  19c02c: 12 28 00 00  	mflo	$5
+  19c030: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19c034: 08 00 b0 df  	ld	$16, 0x8($sp)
+
+[Hook #023] PC=0x001C0460 (BtlChar_Reset+0x198) -> j 0x003BF04C (old=0x0260202D new=0x080EFC13, outside_base_text=True)
+  1c0458: 0a ad 04 0c  	jal	0x12b428 <.text+0x2b428>
+  1c045c: a4 00 52 26  	addiu	$18, $18, 0xa4
+  1c0460: 13 fc 0e 08  	j	0x3bf04c
+  1c0464: 2d 80 40 00  	move	$16, $2
+  1c0468: 4a ac 04 0c  	jal	0x12b128 <.text+0x2b128>
+  1c046c: 00 00 00 00  	nop
+
+[Hook #024] PC=0x001C236C (BtlChar_PostScene+0x54) -> j 0x003BEE88 (old=0x0C07386E new=0x080EFBA2, outside_base_text=True)
+  1c2364: 00 00 00 00  	nop
+  1c2368: 2d 20 00 02  	move	$4, $16
+  1c236c: a2 fb 0e 08  	j	0x3bee88
+  1c2370: 01 00 11 24  	addiu	$17, $zero, 0x1
+  1c2374: 2d 20 00 02  	move	$4, $16
+  1c2378: 42 38 08 0c  	jal	0x20e108 <.text+0x10e108>
+
+[Hook #025] PC=0x001C86A4 (BtlHit_CheckDodge+0x124) -> j 0x003BEA7C (old=0x0C073B04 new=0x080EFA9F, outside_base_text=True)
+  1c869c: 01 00 17 24  	addiu	$23, $zero, 0x1
+  1c86a0: 2d 20 20 02  	move	$4, $17
+  1c86a4: 9f fa 0e 08  	j	0x3bea7c
+  1c86a8: 00 00 00 00  	nop
+  1c86ac: 2b a8 02 00  	sltu	$21, $zero, $2
+  1c86b0: 1c 00 00 16  	bnez	$16, 0x1c8724 <.text+0xc8724>
+
+[Hook #026] PC=0x001C9128 (BtlHit_CheckClash+0x118) -> j 0x003BE7E8 (old=0x12800013 new=0x080EF9FA, outside_base_text=True)
+  1c9120: 3e 00 40 50  	beqzl	$2, 0x1c921c <.text+0xc921c>
+  1c9124: 01 00 73 26  	addiu	$19, $19, 0x1
+  1c9128: fa f9 0e 08  	j	0x3be7e8
+  1c912c: 00 00 00 00  	nop
+  1c9130: fa 6a 07 0c  	jal	0x1dabe8 <.text+0xdabe8>
+  1c9134: 2d 20 00 02  	move	$4, $16
+
+[Hook #027] PC=0x001C98DC (BtlHit_TestHit+0x11C) -> j 0x003BEAA0 (old=0x0C076A74 new=0x080EFAA8, outside_base_text=True)
+  1c98d4: 06 00 40 10  	beqz	$2, 0x1c98f0 <.text+0xc98f0>
+  1c98d8: 2d 20 00 02  	move	$4, $16
+  1c98dc: a8 fa 0e 08  	j	0x3beaa0
+  1c98e0: 00 00 00 00  	nop
+  1c98e4: 18 00 00 10  	b	0x1c9948 <.text+0xc9948>
+  1c98e8: 2d 20 00 02  	move	$4, $16
+
+[Hook #028] PC=0x001CA008 (BtlHit_ApplyHit+0x4B8) -> jal 0x00282018 (old=0x0C073B10 new=0x0C0A0806, outside_base_text=False)
+  1ca000: d0 07 05 24  	addiu	$5, $zero, 0x7d0
+  1ca004: 2d 20 40 02  	move	$4, $18
+  1ca008: 06 08 0a 0c  	jal	0x282018 <.text+0x182018>
+  1ca00c: d0 07 05 24  	addiu	$5, $zero, 0x7d0
+  1ca010: 10 37 08 0c  	jal	0x20dc40 <.text+0x10dc40>
+  1ca014: 2d 20 20 02  	move	$4, $17
+
+[Hook #029] PC=0x001CA8B0 (BtlColl_StartThrow+0x1E0) -> jal 0x001E118C (old=0x0C07386E new=0x0C078463, outside_base_text=False)
+  1ca8a8: 08 00 40 10  	beqz	$2, 0x1ca8cc <.text+0xca8cc>
+  1ca8ac: d8 0e 00 ae  	sw	$zero, 0xed8($16)
+  1ca8b0: 63 84 07 0c  	jal	0x1e118c <.text+0xe118c>
+  1ca8b4: 2d 20 00 02  	move	$4, $16
+  1ca8b8: 2d 18 40 00  	move	$3, $2
+  1ca8bc: 04 00 60 14  	bnez	$3, 0x1ca8d0 <.text+0xca8d0>
+
+[Hook #030] PC=0x001CA8DC (BtlColl_StartThrow+0x20C) -> jal 0x001E118C (old=0x0C07386E new=0x0C078463, outside_base_text=False)
+  1ca8d4: 08 00 40 10  	beqz	$2, 0x1ca8f8 <.text+0xca8f8>
+  1ca8d8: dc 0e 00 ae  	sw	$zero, 0xedc($16)
+  1ca8dc: 63 84 07 0c  	jal	0x1e118c <.text+0xe118c>
+  1ca8e0: 2d 20 20 02  	move	$4, $17
+  1ca8e4: 2d 18 40 00  	move	$3, $2
+  1ca8e8: 04 00 60 14  	bnez	$3, 0x1ca8fc <.text+0xca8fc>
+
+[Hook #031] PC=0x001CB9C4 (BtlColl_HitByBlast+0x394) -> j 0x003BEFAC (old=0x0220202D new=0x080EFBEB, outside_base_text=True)
+  1cb9bc: 8c 39 07 0c  	jal	0x1ce630 <.text+0xce630>
+  1cb9c0: 2d 20 20 02  	move	$4, $17
+  1cb9c4: eb fb 0e 08  	j	0x3befac
+  1cb9c8: 40 40 01 3c  	lui	$1, 0x4040
+  1cb9cc: 00 60 81 44  	mtc1	$1, $f12
+  1cb9d0: 6c 1b 07 0c  	jal	0x1c6db0 <.text+0xc6db0>
+
+[Hook #032] PC=0x001CBEF4 (BtlColl_ApplyRushHit+0x184) -> j 0x003BEF7C (old=0xC78D8F2C new=0x080EFBDF, outside_base_text=True)
+  1cbeec: 8c 39 07 0c  	jal	0x1ce630 <.text+0xce630>
+  1cbef0: 2d 20 40 02  	move	$4, $18
+  1cbef4: df fb 0e 08  	j	0x3bef7c
+  1cbef8: 00 00 00 00  	nop
+  1cbefc: a0 40 01 3c  	lui	$1, 0x40a0
+  1cbf00: 00 70 81 44  	mtc1	$1, $f14
+
+[Hook #033] PC=0x001CDD88 (BtlMember_LoadParams+0x48) -> j 0x003BEFBC (old=0xAE000030 new=0x080EFBEF, outside_base_text=True)
+  1cdd80: 03 00 80 12  	beqz	$20, 0x1cdd90 <.text+0xcdd90>
+  1cdd84: 40 00 70 26  	addiu	$16, $19, 0x40
+  1cdd88: ef fb 0e 08  	j	0x3befbc
+  1cdd8c: 34 00 00 ae  	sw	$zero, 0x34($16)
+  1cdd90: 34 00 02 8e  	lw	$2, 0x34($16)
+  1cdd94: 41 00 40 14  	bnez	$2, 0x1cde9c <.text+0xcde9c>
+
+[Hook #034] PC=0x001CF4A4 (BtlMembers_UpdateQueuedDamage+0x284) -> jal 0x00282018 (old=0x0C073B32 new=0x0C0A0806, outside_base_text=False)
+  1cf49c: 00 00 00 00  	nop
+  1cf4a0: 2d 28 60 00  	move	$5, $3
+  1cf4a4: 06 08 0a 0c  	jal	0x282018 <.text+0x182018>
+  1cf4a8: 2d 20 40 02  	move	$4, $18
+  1cf4ac: 2d 20 00 02  	move	$4, $16
+  1cf4b0: 3c 01 05 24  	addiu	$5, $zero, 0x13c
+
+[Hook #035] PC=0x001D32E8 (BtlPartner_HandleEvents+0x178) -> j 0x003BF184 (old=0x0220202D new=0x080EFC61, outside_base_text=True)
+  1d32e0: ce 71 07 0c  	jal	0x1dc738 <.text+0xdc738>
+  1d32e4: 2d 20 40 00  	move	$4, $2
+  1d32e8: 61 fc 0e 08  	j	0x3bf184
+  1d32ec: 2d 20 20 02  	move	$4, $17
+  1d32f0: 6a 6e 94 36  	ori	$20, $20, 0x6e6a
+  1d32f4: fe 49 07 0c  	jal	0x1d27f8 <.text+0xd27f8>
+
+[Hook #036] PC=0x001D9654 (BtlClash_UpdateC+0x13C) -> j 0x003BEA28 (old=0x54430004 new=0x080EFA8A, outside_base_text=True)
+  1d964c: 14 00 42 ae  	sw	$2, 0x14($18)
+  1d9650: 01 00 03 24  	addiu	$3, $zero, 0x1
+  1d9654: 8a fa 0e 08  	j	0x3bea28
+  1d9658: 00 00 00 00  	nop
+  1d965c: 9c ae 82 8f  	lw	$2, -0x5164($gp)
+  1d9660: 3c 00 43 8c  	lw	$3, 0x3c($2)
+
+[Hook #037] PC=0x001D96B0 (BtlClash_UpdateC+0x198) -> jal 0x0026BCC0 (old=0x04400005 new=0x0C09AF30, outside_base_text=False)
+  1d96a8: 00 00 00 00  	nop
+  1d96ac: 2d 20 60 02  	move	$4, $19
+  1d96b0: 30 af 09 0c  	jal	0x26bcc0 <.text+0x16bcc0>
+  1d96b4: 2d 28 a0 02  	move	$5, $21
+  1d96b8: 05 00 00 10  	b	0x1d96d0 <.text+0xd96d0>
+  1d96bc: 00 00 00 00  	nop
+
+[Hook #038] PC=0x001D96EC (BtlClash_UpdateC+0x1D4) -> j 0x003BE8E8 (old=0x10620010 new=0x080EFA3A, outside_base_text=True)
+  1d96e4: 50 0e 63 8e  	lw	$3, 0xe50($19)
+  1d96e8: 50 0e a2 8e  	lw	$2, 0xe50($21)
+  1d96ec: 3a fa 0e 08  	j	0x3be8e8
+  1d96f0: 00 00 00 00  	nop
+  1d96f4: 04 00 40 50  	beqzl	$2, 0x1d9708 <.text+0xd9708>
+  1d96f8: 2d 20 a0 02  	move	$4, $21
+
+[Hook #039] PC=0x001E13D8 (BtlAct_CheckForced+0x108) -> jal 0x0019BEDC (old=0x0C0780A4 new=0x0C066FB7, outside_base_text=False)
+  1e13d0: 2d 20 00 02  	move	$4, $16
+  1e13d4: 2d 20 00 02  	move	$4, $16
+  1e13d8: b7 6f 06 0c  	jal	0x19bedc <.text+0x9bedc>
+  1e13dc: 2d 28 40 00  	move	$5, $2
+  1e13e0: 2d 20 00 02  	move	$4, $16
+  1e13e4: 1e 6b 07 0c  	jal	0x1dac78 <.text+0xdac78>
+
+[Hook #040] PC=0x001E1908 (BtlAct_UpdateGauges+0x248) -> j 0x003BFA84 (old=0x1040004B new=0x080EFEA1, outside_base_text=True)
+  1e1900: 04 3b 07 0c  	jal	0x1cec10 <.text+0xcec10>
+  1e1904: 2d 28 40 00  	move	$5, $2
+  1e1908: a1 fe 0e 08  	j	0x3bfa84
+  1e190c: 2d 20 20 02  	move	$4, $17
+  1e1910: 94 6a 07 0c  	jal	0x1daa50 <.text+0xdaa50>
+  1e1914: be 00 05 24  	addiu	$5, $zero, 0xbe
+
+[Hook #041] PC=0x001EC078 (BtlAct_Action39+0x20) -> jal 0x0019BE8C (old=0x0C070F98 new=0x0C066FA3, outside_base_text=False)
+  1ec070: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  1ec074: 00 60 80 44  	mtc1	$zero, $f12
+  1ec078: a3 6f 06 0c  	jal	0x19be8c <.text+0x9be8c>
+  1ec07c: ec 00 05 24  	addiu	$5, $zero, 0xec
+  1ec080: 01 00 02 24  	addiu	$2, $zero, 0x1
+  1ec084: 36 00 22 56  	bnel	$17, $2, 0x1ec160 <.text+0xec160>
+
+[Hook #042] PC=0x001ED030 (BtlAct_Action43+0x70) -> jal 0x0019BFA0 (old=0x0C0780A4 new=0x0C066FE8, outside_base_text=False)
+  1ed028: 03 00 40 10  	beqz	$2, 0x1ed038 <.text+0xed038>
+  1ed02c: 2d 20 00 02  	move	$4, $16
+  1ed030: e8 6f 06 0c  	jal	0x19bfa0 <.text+0x9bfa0>
+  1ed034: 00 00 00 00  	nop
+  1ed038: 00 60 80 44  	mtc1	$zero, $f12
+  1ed03c: 06 00 05 24  	addiu	$5, $zero, 0x6
+
+[Hook #043] PC=0x001EEBD4 (BtlAct_NeutralHandler+0x26C) -> jal 0x0019BF3C (old=0x0C0804F8 new=0x0C066FCF, outside_base_text=False)
+  1eebcc: fc 22 05 3c  	lui	$5, 0x22fc
+  1eebd0: 2d 20 00 02  	move	$4, $16
+  1eebd4: cf 6f 06 0c  	jal	0x19bf3c <.text+0x9bf3c>
+  1eebd8: eb bf a5 34  	ori	$5, $5, 0xbfeb
+  1eebdc: 2d 20 00 02  	move	$4, $16
+  1eebe0: 00 08 05 3c  	lui	$5, 0x800
+
+[Hook #044] PC=0x001F28EC (BtlAct_VanishStepHandler+0x394) -> j 0x003BEAC8 (old=0x0C084250 new=0x080EFAB2, outside_base_text=True)
+  1f28e4: 00 00 63 ae  	sw	$3, 0x0($19)
+  1f28e8: 12 00 05 24  	addiu	$5, $zero, 0x12
+  1f28ec: b2 fa 0e 08  	j	0x3beac8
+  1f28f0: 2d 20 20 02  	move	$4, $17
+  1f28f4: 2d 20 20 02  	move	$4, $17
+  1f28f8: 68 99 8d c7  	lwc1	$f13, -0x6698($gp)
+
+[Hook #045] PC=0x001F51E0 (BtlAct_ClashExchangeHandler+0x348) -> j 0x003BEA44 (old=0x8E020964 new=0x080EFA91, outside_base_text=True)
+  1f51d8: 0b 00 40 50  	beqzl	$2, 0x1f5208 <.text+0xf5208>
+  1f51dc: 18 00 42 8e  	lw	$2, 0x18($18)
+  1f51e0: 91 fa 0e 08  	j	0x3bea44
+  1f51e4: 00 00 00 00  	nop
+  1f51e8: 10 00 60 14  	bnez	$3, 0x1f522c <.text+0xf522c>
+  1f51ec: 58 0e 02 ae  	sw	$2, 0xe58($16)
+
+[Hook #046] PC=0x001F6634 (BtlAct_SuperBeamHandler+0x11C) -> jal 0x001E118C (old=0x0C07386E new=0x0C078463, outside_base_text=False)
+  1f662c: 0a 00 40 50  	beqzl	$2, 0x1f6658 <.text+0xf6658>
+  1f6630: 01 00 02 24  	addiu	$2, $zero, 0x1
+  1f6634: 63 84 07 0c  	jal	0x1e118c <.text+0xe118c>
+  1f6638: 2d 20 20 02  	move	$4, $17
+  1f663c: 2d 18 40 00  	move	$3, $2
+  1f6640: 05 00 60 14  	bnez	$3, 0x1f6658 <.text+0xf6658>
+
+[Hook #047] PC=0x001FBAD8 (BtlAct_ClashLostHandler+0x48) -> jal 0x001E118C (old=0x0C07386E new=0x0C078463, outside_base_text=False)
+  1fbad0: cc 1c 07 0c  	jal	0x1c7330 <.text+0xc7330>
+  1fbad4: 21 00 c6 24  	addiu	$6, $6, 0x21
+  1fbad8: 63 84 07 0c  	jal	0x1e118c <.text+0xe118c>
+  1fbadc: 2d 20 00 02  	move	$4, $16
+  1fbae0: 2d 18 40 00  	move	$3, $2
+  1fbae4: 07 00 60 14  	bnez	$3, 0x1fbb04 <.text+0xfbb04>
+
+[Hook #048] PC=0x001FC934 (BtlAct_Thrown+0x1C) -> j 0x003BEAF8 (old=0x0C0780D6 new=0x080EFABE, outside_base_text=True)
+  1fc92c: 12 00 20 16  	bnez	$17, 0x1fc978 <.text+0xfc978>
+  1fc930: 10 00 bf ff  	sd	$ra, 0x10($sp)
+  1fc934: be fa 0e 08  	j	0x3beaf8
+  1fc938: 00 00 00 00  	nop
+  1fc93c: 97 00 03 24  	addiu	$3, $zero, 0x97
+  1fc940: c0 0f 04 8e  	lw	$4, 0xfc0($16)
+
+[Hook #049] PC=0x001FE160 (BtlAct_TransformA+0x1B8) -> jal 0x003BFAB8 (old=0x0C073B64 new=0x0C0EFEAE, outside_base_text=True)
+  1fe158: 2d 20 20 02  	move	$4, $17
+  1fe15c: 2d 20 20 02  	move	$4, $17
+  1fe160: ae fe 0e 0c  	jal	0x3bfab8
+  1fe164: d8 12 25 8e  	lw	$5, 0x12d8($17)
+  1fe168: f6 58 07 0c  	jal	0x1d63d8 <.text+0xd63d8>
+  1fe16c: 00 00 24 8e  	lw	$4, 0x0($17)
+
+[Hook #050] PC=0x001FE75C (BtlAct_TransformC+0x13C) -> jal 0x003BFAB8 (old=0x0C073B64 new=0x0C0EFEAE, outside_base_text=True)
+  1fe754: 2d 20 00 02  	move	$4, $16
+  1fe758: 2d 20 00 02  	move	$4, $16
+  1fe75c: ae fe 0e 0c  	jal	0x3bfab8
+  1fe760: d8 12 05 8e  	lw	$5, 0x12d8($16)
+  1fe764: f6 58 07 0c  	jal	0x1d63d8 <.text+0xd63d8>
+  1fe768: 00 00 04 8e  	lw	$4, 0x0($16)
+
+[Hook #051] PC=0x001FEC04 (BtlAct_TransformD+0x2A4) -> jal 0x003BFAB8 (old=0x0C073B64 new=0x0C0EFEAE, outside_base_text=True)
+  1febfc: 2d 20 20 02  	move	$4, $17
+  1fec00: 2d 20 20 02  	move	$4, $17
+  1fec04: ae fe 0e 0c  	jal	0x3bfab8
+  1fec08: d8 12 25 8e  	lw	$5, 0x12d8($17)
+  1fec0c: f6 58 07 0c  	jal	0x1d63d8 <.text+0xd63d8>
+  1fec10: 00 00 24 8e  	lw	$4, 0x0($17)
+
+[Hook #052] PC=0x001FF000 (BtlAct_TransformE+0x1F8) -> jal 0x003BFAB8 (old=0x0C073B64 new=0x0C0EFEAE, outside_base_text=True)
+  1feff8: 2d 20 20 02  	move	$4, $17
+  1feffc: 2d 20 20 02  	move	$4, $17
+  1ff000: ae fe 0e 0c  	jal	0x3bfab8
+  1ff004: d8 12 25 8e  	lw	$5, 0x12d8($17)
+  1ff008: f6 58 07 0c  	jal	0x1d63d8 <.text+0xd63d8>
+  1ff00c: 00 00 24 8e  	lw	$4, 0x0($17)
+
+[Hook #053] PC=0x00200638 (BtlSkill_Apply+0x170) -> j 0x0801C938 (old=0x8E240E04 new=0x0A00724E, outside_base_text=True)
+  200630: 00 a2 fd 7f  	ext	$sp, $ra, 0x8, 0x15
+  200634: f4 be 65 5b  	<unknown>
+  200638: 4e 72 00 0a  	j	0x801c938
+  20063c: 00 00 00 00  	nop
+  200640: 01 00 84 24  	addiu	$4, $4, 0x1
+  200644: 04 00 00 10  	b	0x200658 <.text+0x100658>
+
+[Hook #054] PC=0x00200698 (BtlSkill_Apply+0x1D0) -> jal 0x003BF1C8 (old=0x000001CD new=0x0C0EFC72, outside_base_text=True)
+  200690: 80 30 05 00  	sll	$6, $5, 0x2
+  200694: 21 90 46 02  	addu	$18, $18, $6
+  200698: 72 fc 0e 0c  	jal	0x3bf1c8
+  20069c: 08 00 44 8e  	lw	$4, 0x8($18)
+  2006a0: 0a 28 02 00  	movz	$5, $zero, $2
+  2006a4: 00 00 25 ae  	sw	$5, 0x0($17)
+
+[Hook #055] PC=0x002006F8 (BtlSkill_Apply+0x230) -> jal 0x003BF1C8 (old=0x240500BB new=0x0C0EFC72, outside_base_text=True)
+  2006f0: 80 18 03 00  	sll	$3, $3, 0x2
+  2006f4: 21 20 03 02  	addu	$4, $16, $3
+  2006f8: 72 fc 0e 0c  	jal	0x3bf1c8
+  2006fc: 00 00 84 8c  	lw	$4, 0x0($4)
+  200700: f6 ff 40 10  	beqz	$2, 0x2006dc <.text+0x1006dc>
+  200704: 2d 10 40 02  	move	$2, $18
+
+[Hook #056] PC=0x00200708 (BtlSkill_Apply+0x240) -> j 0x002006AC (old=0x0220202D new=0x080801AB, outside_base_text=False)
+  200700: f6 ff 40 10  	beqz	$2, 0x2006dc <.text+0x1006dc>
+  200704: 2d 10 40 02  	move	$2, $18
+  200708: ab 01 08 08  	j	0x2006ac <.text+0x1006ac>
+  20070c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  200710: 80 18 03 00  	sll	$3, $3, 0x2
+  200714: 21 18 64 00  	addu	$3, $3, $4
+
+[Hook #057] PC=0x0020072C (BtlSkill_Apply+0x264) -> jal 0x003BF074 (old=0x12000011 new=0x0C0EFC1D, outside_base_text=True)
+  200724: 21 10 51 00  	addu	$2, $2, $17
+  200728: 80 10 02 00  	sll	$2, $2, 0x2
+  20072c: 1d fc 0e 0c  	jal	0x3bf074
+  200730: 21 20 43 00  	addu	$4, $2, $3
+  200734: ab 1e 0d 08  	j	0x347aac
+  200738: 2d 38 40 00  	move	$7, $2
+
+[Hook #058] PC=0x00200734 (BtlSkill_Apply+0x26C) -> j 0x00347AAC (old=0x00031080 new=0x080D1EAB, outside_base_text=True)
+  20072c: 1d fc 0e 0c  	jal	0x3bf074
+  200730: 21 20 43 00  	addu	$4, $2, $3
+  200734: ab 1e 0d 08  	j	0x347aac
+  200738: 2d 38 40 00  	move	$7, $2
+  20073c: 00 00 00 00  	nop
+  200740: b0 8b 01 00  	tge	$zero, $1, 0x22e
+
+[Hook #059] PC=0x0020091C (BtlSkill_Apply+0x454) -> jal 0x00200824 (old=0x0240402D new=0x0C080209, outside_base_text=False)
+  200914: 00 a8 04 34  	ori	$4, $zero, 0xa800
+  200918: 02 00 05 24  	addiu	$5, $zero, 0x2
+  20091c: 09 02 08 0c  	jal	0x200824 <.text+0x100824>
+  200920: 2d 30 00 02  	move	$6, $16
+  200924: 00 40 04 24  	addiu	$4, $zero, 0x4000
+  200928: 02 00 05 24  	addiu	$5, $zero, 0x2
+
+[Hook #060] PC=0x0020092C (BtlSkill_Apply+0x464) -> jal 0x00200824 (old=0x8FA20014 new=0x0C080209, outside_base_text=False)
+  200924: 00 40 04 24  	addiu	$4, $zero, 0x4000
+  200928: 02 00 05 24  	addiu	$5, $zero, 0x2
+  20092c: 09 02 08 0c  	jal	0x200824 <.text+0x100824>
+  200930: 10 00 06 26  	addiu	$6, $16, 0x10
+  200934: 00 50 04 24  	addiu	$4, $zero, 0x5000
+  200938: 03 00 05 24  	addiu	$5, $zero, 0x3
+
+[Hook #061] PC=0x0020093C (BtlSkill_Apply+0x474) -> jal 0x00200824 (old=0x0240402D new=0x0C080209, outside_base_text=False)
+  200934: 00 50 04 24  	addiu	$4, $zero, 0x5000
+  200938: 03 00 05 24  	addiu	$5, $zero, 0x3
+  20093c: 09 02 08 0c  	jal	0x200824 <.text+0x100824>
+  200940: 20 00 06 26  	addiu	$6, $16, 0x20
+  200944: a6 ab 04 0c  	jal	0x12ae98 <.text+0x2ae98>
+  200948: 2d 20 00 00  	move	$4, $zero
+
+[Hook #062] PC=0x00200BD4 (BtlAct_SkillBasic+0x74) -> jal 0x003BFBFC (old=0x0C080132 new=0x0C0EFEFF, outside_base_text=True)
+  200bcc: 02 00 42 32  	andi	$2, $18, 0x2
+  200bd0: 2d 20 00 02  	move	$4, $16
+  200bd4: ff fe 0e 0c  	jal	0x3bfbfc
+  200bd8: 2d 28 20 02  	move	$5, $17
+  200bdc: 02 00 42 32  	andi	$2, $18, 0x2
+  200be0: 09 00 40 10  	beqz	$2, 0x200c08 <.text+0x100c08>
+
+[Hook #063] PC=0x00200CC8 (BtlAct_SkillBasic+0x168) -> jal 0x003BFBFC (old=0x0C080132 new=0x0C0EFEFF, outside_base_text=True)
+  200cc0: 03 00 40 10  	beqz	$2, 0x200cd0 <.text+0x100cd0>
+  200cc4: 2d 20 00 02  	move	$4, $16
+  200cc8: ff fe 0e 0c  	jal	0x3bfbfc
+  200ccc: 2d 28 20 02  	move	$5, $17
+  200cd0: 2d 20 00 02  	move	$4, $16
+  200cd4: fa 6a 07 0c  	jal	0x1dabe8 <.text+0xdabe8>
+
+[Hook #064] PC=0x00200F7C (BtlAct_SkillTeleport+0x5C) -> jal 0x003BFBFC (old=0x0C080132 new=0x0C0EFEFF, outside_base_text=True)
+  200f74: 0e 00 05 24  	addiu	$5, $zero, 0xe
+  200f78: 2d 20 00 02  	move	$4, $16
+  200f7c: ff fe 0e 0c  	jal	0x3bfbfc
+  200f80: 2d 28 20 02  	move	$5, $17
+  200f84: 01 00 02 24  	addiu	$2, $zero, 0x1
+  200f88: 9c 00 42 56  	bnel	$18, $2, 0x2011fc <.text+0x1011fc>
+
+[Hook #065] PC=0x00201240 (BtlAct_SkillInstant+0x28) -> jal 0x003BFBFC (old=0x0C080132 new=0x0C0EFEFF, outside_base_text=True)
+  201238: 03 00 20 16  	bnez	$17, 0x201248 <.text+0x101248>
+  20123c: 2d 20 00 02  	move	$4, $16
+  201240: ff fe 0e 0c  	jal	0x3bfbfc
+  201244: 00 00 00 00  	nop
+  201248: 01 00 02 24  	addiu	$2, $zero, 0x1
+  20124c: 0e 00 22 56  	bnel	$17, $2, 0x201288 <.text+0x101288>
+
+[Hook #066] PC=0x002036D4 (BtlAct_QueueTransform+0xC4) -> jal 0x003BF0B4 (old=0xAE9012E8 new=0x0C0EFC2D, outside_base_text=True)
+  2036cc: e4 12 90 ae  	sw	$16, 0x12e4($20)
+  2036d0: e8 12 90 ae  	sw	$16, 0x12e8($20)
+  2036d4: 2d fc 0e 0c  	jal	0x3bf0b4
+  2036d8: 2d 28 a0 02  	move	$5, $21
+  2036dc: f4 12 82 ae  	sw	$2, 0x12f4($20)
+  2036e0: 00 01 23 2a  	slti	$3, $17, 0x100
+
+[Hook #067] PC=0x00203A8C (BtlAct_QueueFusion+0xDC) -> j 0x003BF194 (old=0x0200202D new=0x080EFC65, outside_base_text=True)
+  203a84: 0c 38 07 0c  	jal	0x1ce030 <.text+0xce030>
+  203a88: f8 12 12 ae  	sw	$18, 0x12f8($16)
+  203a8c: 65 fc 0e 08  	j	0x3bf194
+  203a90: 60 00 43 8c  	lw	$3, 0x60($2)
+  203a94: 6e 38 07 0c  	jal	0x1ce1b8 <.text+0xce1b8>
+  203a98: f4 12 03 ae  	sw	$3, 0x12f4($16)
+
+[Hook #068] PC=0x00203D0C (BtlAct_CanUseTechnique+0x2C) -> j 0x003BF71C (old=0x0C0770D2 new=0x080EFDC7, outside_base_text=True)
+  203d04: 38 00 60 10  	beqz	$3, 0x203de8 <.text+0x103de8>
+  203d08: 2d 88 80 00  	move	$17, $4
+  203d0c: c7 fd 0e 08  	j	0x3bf71c
+  203d10: 04 00 42 2a  	slti	$2, $18, 0x4
+  203d14: 34 00 40 14  	bnez	$2, 0x203de8 <.text+0x103de8>
+  203d18: 2d 10 00 00  	move	$2, $zero
+
+[Hook #069] PC=0x0020718C (BtlCharApi_GetMemberUnk60+0x1C) -> jal 0x001E118C (old=0x0C07386E new=0x0C078463, outside_base_text=False)
+  207184: 04 00 60 10  	beqz	$3, 0x207198 <.text+0x107198>
+  207188: 2d 20 60 00  	move	$4, $3
+  20718c: 63 84 07 0c  	jal	0x1e118c <.text+0xe118c>
+  207198: 00 00 bf df  	ld	$ra, 0x0($sp)
+
+[Hook #070] PC=0x0020C61C (BtlCtrl_GetChangePrompt+0x54) -> j 0x001D4D5C (old=0x0C076B1E new=0x08075357, outside_base_text=False)
+  20c614: 2d 10 00 00  	move	$2, $zero
+  20c618: 2d 20 00 02  	move	$4, $16
+  20c61c: 57 53 07 08  	j	0x1d4d5c <.text+0xd4d5c>
+  20c620: e7 00 05 24  	addiu	$5, $zero, 0xe7
+  20c624: 05 00 40 10  	beqz	$2, 0x20c63c <.text+0x10c63c>
+  20c628: 2d 20 00 02  	move	$4, $16
+
+[Hook #071] PC=0x0020E270 (BtlParam_GetSlotA8+0x20) -> j 0x00200780 (old=0x920200A8 new=0x080801E0, outside_base_text=False)
+  20e268: 40 80 10 00  	sll	$16, $16, 0x1
+  20e26c: 21 80 03 02  	addu	$16, $16, $3
+  20e270: e0 01 08 08  	j	0x200780 <.text+0x100780>
+  20e274: cc 00 02 86  	lh	$2, 0xcc($16)
+  20e278: 08 00 e0 03  	jr	$ra
+  20e27c: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+
+[Hook #072] PC=0x00211774 (BtlSuper_GetThrowChara+0x5C) -> j 0x002006AC (old=0x3C044000 new=0x080801AB, outside_base_text=False)
+  21176c: 21 80 50 00  	addu	$16, $2, $16
+  211770: 00 00 02 86  	lh	$2, 0x0($16)
+  211774: ab 01 08 08  	j	0x2006ac <.text+0x1006ac>
+  211778: 00 00 bf df  	ld	$ra, 0x0($sp)
+  21177c: 0c 00 43 8c  	lw	$3, 0xc($2)
+  211780: 24 18 64 00  	and	$3, $3, $4
+
+[Hook #073] PC=0x00211850 (BtlSuper_GetThrowCostume+0x90) -> j 0x002006AC (old=0x03E00008 new=0x080801AB, outside_base_text=False)
+  211848: 00 00 00 00  	nop
+  21184c: 08 02 42 90  	lbu	$2, 0x208($2)
+  211850: ab 01 08 08  	j	0x2006ac <.text+0x1006ac>
+  211854: 00 00 bf df  	ld	$ra, 0x0($sp)
+  211858: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  21185c: 00 00 b0 ff  	sd	$16, 0x0($sp)
+
+[Hook #074] PC=0x00211EA4 (BtlSuper_GetStagePlacement+0x2C) -> j 0x003BEBFC (old=0x0C04AB06 new=0x080EFAFF, outside_base_text=True)
+  211e9c: 20 00 b4 ff  	sd	$20, 0x20($sp)
+  211ea0: 28 00 bf ff  	sd	$ra, 0x28($sp)
+  211ea4: ff fa 0e 08  	j	0x3bebfc
+  211ea8: 2d a0 c0 00  	move	$20, $6
+  211eac: 2d 18 40 00  	move	$3, $2
+  211eb0: 80 10 10 00  	sll	$2, $16, 0x2
+
+[Hook #075] PC=0x0021F448 (HudGauge_ClearFaceTexMark+0x10) -> j 0x003BEF68 (old=0x00451021 new=0x080EFBDA, outside_base_text=True)
+  21f440: d8 a8 82 8f  	lw	$2, -0x5728($gp)
+  21f444: 21 10 45 00  	addu	$2, $2, $5
+  21f448: da fb 0e 08  	j	0x3bef68
+  21f44c: 08 00 42 8c  	lw	$2, 0x8($2)
+  21f450: 05 00 40 10  	beqz	$2, 0x21f468 <.text+0x11f468>
+  21f454: 00 00 00 00  	nop
+
+[Hook #076] PC=0x0021F4D8 (HudGauge_DrawFace+0x58) -> j 0x003BF5C8 (old=0x0C087D0E new=0x080EFD72, outside_base_text=True)
+  21f4d0: 3a 00 60 10  	beqz	$3, 0x21f5bc <.text+0x11f5bc>
+  21f4d4: 00 00 b0 df  	ld	$16, 0x0($sp)
+  21f4d8: 72 fd 0e 08  	j	0x3bf5c8
+  21f4dc: 2d 28 60 00  	move	$5, $3
+  21f4e0: 20 00 42 8e  	lw	$2, 0x20($18)
+  21f4e4: 35 00 40 10  	beqz	$2, 0x21f5bc <.text+0x11f5bc>
+
+[Hook #077] PC=0x002434A8 (BtlStage_GetChangeTarget+0x38) -> j 0x003BED6C (old=0x38840002 new=0x080EFB5B, outside_base_text=True)
+  2434a0: 0d 00 a2 80  	lb	$2, 0xd($5)
+  2434a4: 0f 00 02 24  	addiu	$2, $zero, 0xf
+  2434a8: 5b fb 0e 08  	j	0x3bed6c
+  2434ac: ff ff 03 24  	addiu	$3, $zero, -0x1
+  2434b0: 03 00 02 24  	addiu	$2, $zero, 0x3
+  2434b4: 0b 10 64 00  	movn	$2, $3, $4
+
+[Hook #078] PC=0x00249A7C (BtlObj_Setup+0x54) -> jal 0x003BF8AC (old=0x000001CD new=0x0C0EFE2B, outside_base_text=True)
+  249a74: 10 00 13 ae  	sw	$19, 0x10($16)
+  249a78: 2d 20 60 02  	move	$4, $19
+  249a7c: 2b fe 0e 0c  	jal	0x3bf8ac
+  249a80: 2d 28 00 02  	move	$5, $16
+  249a84: 14 00 04 8e  	lw	$4, 0x14($16)
+  249a88: 9b af 09 0c  	jal	0x26be6c <.text+0x16be6c>
+
+[Hook #079] PC=0x00249A88 (BtlObj_Setup+0x60) -> jal 0x0026BE6C (old=0xDFB10008 new=0x0C09AF9B, outside_base_text=False)
+  249a80: 2d 28 00 02  	move	$5, $16
+  249a84: 14 00 04 8e  	lw	$4, 0x14($16)
+  249a88: 9b af 09 0c  	jal	0x26be6c <.text+0x16be6c>
+  249a8c: 08 00 84 8c  	lw	$4, 0x8($4)
+  249a90: 0c 00 02 ae  	sw	$2, 0xc($16)
+  249a94: 2d 20 00 02  	move	$4, $16
+
+[Hook #080] PC=0x00249C78 (BtlObj_RequestCharaModel+0x18) -> jal 0x0026BDFC (old=0x00021040 new=0x0C09AF7F, outside_base_text=False)
+  249c70: 2d 20 a0 00  	move	$4, $5
+  249c74: 2d 28 c0 00  	move	$5, $6
+  249c78: 7f af 09 0c  	jal	0x26bdfc <.text+0x16bdfc>
+  249c7c: 2d 30 e0 00  	move	$6, $7
+  249c80: 2d 28 40 00  	move	$5, $2
+  249c84: 1e 14 06 34  	ori	$6, $zero, 0x141e
+
+[Hook #081] PC=0x00249CB4 (BtlObj_RequestCharaModel+0x54) -> j 0x003BF470 (old=0x08092DEA new=0x080EFD1C, outside_base_text=True)
+  249cac: a0 05 c6 24  	addiu	$6, $6, 0x5a0
+  249cb0: 01 00 04 24  	addiu	$4, $zero, 0x1
+  249cb4: 1c fd 0e 08  	j	0x3bf470
+  249cc0: 08 00 e0 03  	jr	$ra
+
+[Hook #082] PC=0x0024EB58 (BtlObjFace_Init+0x20) -> j 0x003BEF90 (old=0x0200202D new=0x080EFBE4, outside_base_text=True)
+  24eb50: 44 3a 09 0c  	jal	0x24e910 <.text+0x14e910>
+  24eb54: 34 00 86 8c  	lw	$6, 0x34($4)
+  24eb58: e4 fb 0e 08  	j	0x3bef90
+  24eb5c: 08 00 05 8e  	lw	$5, 0x8($16)
+  24eb60: 08 00 bf df  	ld	$ra, 0x8($sp)
+  24eb64: 00 00 b0 df  	ld	$16, 0x0($sp)
+
+[Hook #083] PC=0x0024F8F4 (BtlObj_GetFaceTexture+0x4C) -> j 0x003BF018 (old=0x1000000A new=0x080EFC06, outside_base_text=True)
+  24f8ec: 0b 00 80 10  	beqz	$4, 0x24f91c <.text+0x14f91c>
+  24f8f0: 00 00 00 00  	nop
+  24f8f4: 06 fc 0e 08  	j	0x3bf018
+  24f8f8: 10 00 82 8c  	lw	$2, 0x10($4)
+  24f8fc: 00 00 00 00  	nop
+  24f900: 10 00 23 8e  	lw	$3, 0x10($17)
+
+[Hook #084] PC=0x0024FBB0 (BtlObj_BindTables+0x160) -> jal 0x00200790 (old=0x0C093E88 new=0x0C0801E4, outside_base_text=False)
+  24fba8: 2d 20 40 02  	move	$4, $18
+  24fbac: 2d 28 00 00  	move	$5, $zero
+  24fbb0: e4 01 08 0c  	jal	0x200790 <.text+0x100790>
+  24fbb4: 2b 97 06 34  	ori	$6, $zero, 0x972b
+  24fbb8: 03 00 40 10  	beqz	$2, 0x24fbc8 <.text+0x14fbc8>
+  24fbbc: 2d 98 40 00  	move	$19, $2
+
+[Hook #085] PC=0x0024FBC0 (BtlObj_BindTables+0x170) -> j 0x003BF9A8 (old=0x1460FFF9 new=0x080EFE6A, outside_base_text=True)
+  24fbb8: 03 00 40 10  	beqz	$2, 0x24fbc8 <.text+0x14fbc8>
+  24fbbc: 2d 98 40 00  	move	$19, $2
+  24fbc0: 6a fe 0e 08  	j	0x3bf9a8
+  24fbc4: 2d 20 40 00  	move	$4, $2
+  24fbc8: 2d 80 00 00  	move	$16, $zero
+  24fbcc: d0 08 91 26  	addiu	$17, $20, 0x8d0
+
+[Hook #086] PC=0x0024FC2C (BtlObj_BindTables+0x1DC) -> jal 0x00200790 (old=0x0C093E88 new=0x0C0801E4, outside_base_text=False)
+  24fc24: 63 00 10 24  	addiu	$16, $zero, 0x63
+  24fc28: 01 00 05 24  	addiu	$5, $zero, 0x1
+  24fc2c: e4 01 08 0c  	jal	0x200790 <.text+0x100790>
+  24fc30: 3d 94 06 34  	ori	$6, $zero, 0x943d
+  24fc34: 31 96 06 34  	ori	$6, $zero, 0x9631
+  24fc38: 0d fd 0e 08  	j	0x3bf434
+
+[Hook #087] PC=0x0024FC38 (BtlObj_BindTables+0x1E8) -> j 0x003BF434 (old=0xAE8200A4 new=0x080EFD0D, outside_base_text=True)
+  24fc30: 3d 94 06 34  	ori	$6, $zero, 0x943d
+  24fc34: 31 96 06 34  	ori	$6, $zero, 0x9631
+  24fc38: 0d fd 0e 08  	j	0x3bf434
+  24fc3c: a4 00 82 ae  	sw	$2, 0xa4($20)
+  24fc40: 0b 00 40 10  	beqz	$2, 0x24fc70 <.text+0x14fc70>
+  24fc44: 00 00 00 00  	nop
+
+[Hook #088] PC=0x0024FCBC (BtlObj_BindTables+0x26C) -> j 0x003BEF48 (old=0x0C093E88 new=0x080EFBD2, outside_base_text=True)
+  24fcb4: 40 00 82 ae  	sw	$2, 0x40($20)
+  24fcb8: 2d 20 40 02  	move	$4, $18
+  24fcbc: d2 fb 0e 08  	j	0x3bef48
+  24fcc0: 2d 28 00 00  	move	$5, $zero
+  24fcc4: 05 00 40 10  	beqz	$2, 0x24fcdc <.text+0x14fcdc>
+  24fcc8: 38 00 82 ae  	sw	$2, 0x38($20)
+
+[Hook #089] PC=0x0024FCE4 (BtlObj_BindTables+0x294) -> jal 0x00200790 (old=0x24050016 new=0x0C0801E4, outside_base_text=False)
+  24fcdc: 2d 20 40 02  	move	$4, $18
+  24fce0: 2d 28 00 00  	move	$5, $zero
+  24fce4: e4 01 08 0c  	jal	0x200790 <.text+0x100790>
+  24fce8: 25 98 06 34  	ori	$6, $zero, 0x9825
+  24fcec: 16 00 40 10  	beqz	$2, 0x24fd48 <.text+0x14fd48>
+  24fcf0: 2d 20 40 02  	move	$4, $18
+
+[Hook #090] PC=0x0024FCF8 (BtlObj_BindTables+0x2A8) -> jal 0x003BEF14 (old=0x0240202D new=0x0C0EFBC5, outside_base_text=True)
+  24fcf0: 2d 20 40 02  	move	$4, $18
+  24fcf4: 2d 20 40 00  	move	$4, $2
+  24fcf8: c5 fb 0e 0c  	jal	0x3bef14
+  24fcfc: 02 00 05 24  	addiu	$5, $zero, 0x2
+  24fd00: 04 09 82 ae  	sw	$2, 0x904($20)
+  24fd04: 00 01 42 24  	addiu	$2, $2, 0x100
+
+[Hook #091] PC=0x0025D6E4 (ChrView_StepLoad+0xAC) -> jal 0x0011FE78 (old=0x0C09751A new=0x0C047F9E, outside_base_text=False)
+  25d6dc: 14 00 25 8e  	lw	$5, 0x14($17)
+  25d6e0: 10 00 24 8e  	lw	$4, 0x10($17)
+  25d6e4: 9e 7f 04 0c  	jal	0x11fe78 <.text+0x1fe78>
+  25d6e8: 18 00 26 8e  	lw	$6, 0x18($17)
+  25d6ec: 36 75 09 0c  	jal	0x25d4d8 <.text+0x15d4d8>
+  25d6f0: 2d 80 40 00  	move	$16, $2
+
+[Hook #092] PC=0x0025D76C (ChrView_StepLoad+0x134) -> jal 0x0026BF0C (old=0x0C0934E4 new=0x0C09AFC3, outside_base_text=False)
+  25d76c: c3 af 09 0c  	jal	0x26bf0c <.text+0x16bf0c>
+  25d770: 2d 20 20 02  	move	$4, $17
+  25d774: 20 00 24 8e  	lw	$4, 0x20($17)
+  25d778: ff fd 03 3c  	lui	$3, 0xfdff
+
+[Hook #093] PC=0x0025D7D8 (ChrView_StepLoad+0x1A0) -> jal 0x0026BF64 (old=0x0C0940C2 new=0x0C09AFD9, outside_base_text=False)
+  25d7d0: 20 00 24 8e  	lw	$4, 0x20($17)
+  25d7d4: 2d 28 00 00  	move	$5, $zero
+  25d7d8: d9 af 09 0c  	jal	0x26bf64 <.text+0x16bf64>
+  25d7dc: 2d 20 20 02  	move	$4, $17
+  25d7e0: 4e 75 09 0c  	jal	0x25d538 <.text+0x15d538>
+  25d7e4: 00 00 00 00  	nop
+
+[Hook #094] PC=0x0025DC84 (ChrView_Init+0x64) -> jal 0x00282230 (old=0x24020007 new=0x0C0A088C, outside_base_text=False)
+  25dc7c: 98 ae 82 af  	sw	$2, -0x5168($gp)
+  25dc80: 00 00 00 00  	nop
+  25dc84: 8c 08 0a 0c  	jal	0x282230 <.text+0x182230>
+  25dc88: 00 00 00 00  	nop
+  25dc8c: 0e 00 04 3c  	lui	$4, 0xe
+  25dc90: 40 00 05 24  	addiu	$5, $zero, 0x40
+
+[Hook #095] PC=0x0025DFC0 (Progress_ClearSession+0x90) -> j 0x00272134 (old=0x0000202D new=0x0809C84D, outside_base_text=False)
+  25dfb8: d4 07 84 24  	addiu	$4, $4, 0x7d4
+  25dfbc: 01 00 06 24  	addiu	$6, $zero, 0x1
+  25dfc0: 4d c8 09 08  	j	0x272134 <.text+0x172134>
+  25dfc4: 04 00 05 24  	addiu	$5, $zero, 0x4
+  25dfc8: 9c ae 82 8f  	lw	$2, -0x5164($gp)
+  25dfcc: ff ff a5 24  	addiu	$5, $5, -0x1
+
+[Hook #096] PC=0x0025EFB4 (ChrGrid_IsSelectable+0x1C) -> j 0x003BF2FC (old=0x14800002 new=0x080EFCBF, outside_base_text=True)
+  25efac: 00 00 43 8c  	lw	$3, 0x0($2)
+  25efb0: a2 00 64 28  	slti	$4, $3, 0xa2
+  25efb4: bf fc 0e 08  	j	0x3bf2fc
+  25efb8: 00 00 00 00  	nop
+  25efbc: 01 00 66 2c  	sltiu	$6, $3, 0x1
+  25efc0: 08 00 e0 03  	jr	$ra
+
+[Hook #097] PC=0x0025F034 (ChrGrid_MoveRight+0x6C) -> j 0x003BF320 (old=0x1060FFEC new=0x080EFCC8, outside_base_text=True)
+  25f02c: 00 00 42 8c  	lw	$2, 0x0($2)
+  25f030: a2 00 43 28  	slti	$3, $2, 0xa2
+  25f034: c8 fc 0e 08  	j	0x3bf320
+  25f038: 00 00 00 00  	nop
+  25f03c: 08 00 e0 03  	jr	$ra
+  25f040: 2d 10 60 01  	move	$2, $11
+
+[Hook #098] PC=0x0025F0BC (ChrGrid_MoveLeft+0x74) -> j 0x003BF344 (old=0x1040FFEC new=0x080EFCD1, outside_base_text=True)
+  25f0b4: 00 00 63 8c  	lw	$3, 0x0($3)
+  25f0b8: a2 00 62 28  	slti	$2, $3, 0xa2
+  25f0bc: d1 fc 0e 08  	j	0x3bf344
+  25f0c0: 00 00 00 00  	nop
+  25f0c4: 08 00 e0 03  	jr	$ra
+  25f0c8: 2d 10 80 01  	move	$2, $12
+
+[Hook #099] PC=0x0025F14C (ChrGrid_MoveDown+0x7C) -> j 0x003BF368 (old=0x54600008 new=0x080EFCDA, outside_base_text=True)
+  25f144: 00 00 42 8c  	lw	$2, 0x0($2)
+  25f148: a2 00 43 28  	slti	$3, $2, 0xa2
+  25f14c: da fc 0e 08  	j	0x3bf368
+  25f150: 00 00 00 00  	nop
+  25f154: 05 00 54 10  	beq	$2, $20, 0x25f16c <.text+0x15f16c>
+  25f158: 2d 20 40 02  	move	$4, $18
+
+[Hook #100] PC=0x0025F204 (ChrGrid_MoveUp+0x74) -> j 0x003BF38C (old=0x54600008 new=0x080EFCE3, outside_base_text=True)
+  25f1fc: 00 00 42 8c  	lw	$2, 0x0($2)
+  25f200: a2 00 43 28  	slti	$3, $2, 0xa2
+  25f204: e3 fc 0e 08  	j	0x3bf38c
+  25f208: 00 00 00 00  	nop
+  25f20c: 05 00 54 10  	beq	$2, $20, 0x25f224 <.text+0x15f224>
+  25f210: 2d 20 40 02  	move	$4, $18
+
+[Hook #101] PC=0x0025F284 (ChrGrid_NextForm+0x3C) -> j 0x003BF3B0 (old=0x1040FFF4 new=0x080EFCEC, outside_base_text=True)
+  25f27c: 00 00 62 8c  	lw	$2, 0x0($3)
+  25f280: a1 00 43 28  	slti	$3, $2, 0xa1
+  25f284: ec fc 0e 08  	j	0x3bf3b0
+  25f288: 00 00 00 00  	nop
+  25f28c: 08 00 e0 03  	jr	$ra
+  25f290: 00 00 00 00  	nop
+
+[Hook #102] PC=0x0025F2D8 (ChrGrid_PrevForm+0x40) -> j 0x003BF3D4 (old=0x5040FFF5 new=0x080EFCF5, outside_base_text=True)
+  25f2d0: 00 00 62 8c  	lw	$2, 0x0($3)
+  25f2d4: a1 00 43 28  	slti	$3, $2, 0xa1
+  25f2d8: f5 fc 0e 08  	j	0x3bf3d4
+  25f2dc: 00 00 00 00  	nop
+  25f2e0: 08 00 e0 03  	jr	$ra
+  25f2e4: 00 00 00 00  	nop
+
+[Hook #103] PC=0x0025F33C (ChrGrid_FixCursor+0x54) -> j 0x003BF3F8 (old=0x14600009 new=0x080EFCFE, outside_base_text=True)
+  25f334: 00 00 43 8c  	lw	$3, 0x0($2)
+  25f338: a1 00 62 28  	slti	$2, $3, 0xa1
+  25f33c: fe fc 0e 08  	j	0x3bf3f8
+  25f340: 00 00 00 00  	nop
+  25f344: f2 7b 09 0c  	jal	0x25efc8 <.text+0x15efc8>
+  25f348: 00 00 00 00  	nop
+
+[Hook #104] PC=0x0025F38C (StgGrid_IsSelectable+0xC) -> j 0x003BEC3C (old=0x03E00008 new=0x080EFB0F, outside_base_text=True)
+  25f384: 21 28 a4 00  	addu	$5, $5, $4
+  25f388: 00 00 a2 8c  	lw	$2, 0x0($5)
+  25f38c: 0f fb 0e 08  	j	0x3bec3c
+  25f390: 24 00 43 28  	slti	$3, $2, 0x24
+  25f394: 00 00 00 00  	nop
+  25f398: 40 10 06 00  	sll	$2, $6, 0x1
+
+[Hook #105] PC=0x0025F3EC (StgGrid_MoveRight+0x54) -> j 0x003BEC5C (old=0x1040FFF0 new=0x080EFB17, outside_base_text=True)
+  25f3e4: 00 00 62 8c  	lw	$2, 0x0($3)
+  25f3e8: 24 00 43 28  	slti	$3, $2, 0x24
+  25f3ec: 17 fb 0e 08  	j	0x3bec5c
+  25f3f0: 00 00 00 00  	nop
+  25f3f4: 08 00 e0 03  	jr	$ra
+  25f3f8: 00 00 00 00  	nop
+
+[Hook #106] PC=0x0025F444 (StgGrid_MoveLeft+0x44) -> j 0x003BEC80 (old=0x5040FFF4 new=0x080EFB20, outside_base_text=True)
+  25f43c: 00 00 62 8c  	lw	$2, 0x0($3)
+  25f440: 24 00 43 28  	slti	$3, $2, 0x24
+  25f444: 20 fb 0e 08  	j	0x3bec80
+  25f448: 00 00 00 00  	nop
+  25f44c: 08 00 e0 03  	jr	$ra
+  25f450: 00 00 00 00  	nop
+
+[Hook #107] PC=0x0025F4B4 (StgGrid_MoveRightWrap+0x5C) -> j 0x003BEC18 (old=0x5040FFF0 new=0x080EFB06, outside_base_text=True)
+  25f4ac: 00 00 62 8c  	lw	$2, 0x0($3)
+  25f4b0: 24 00 43 28  	slti	$3, $2, 0x24
+  25f4b4: 06 fb 0e 08  	j	0x3bec18
+  25f4b8: 00 00 00 00  	nop
+  25f4bc: 08 00 e0 03  	jr	$ra
+  25f4c0: 2d 10 20 01  	move	$2, $9
+
+[Hook #108] PC=0x0025F54C (StgGrid_MoveDown+0x84) -> j 0x003BECA4 (old=0x1060FFEA new=0x080EFB29, outside_base_text=True)
+  25f544: 00 00 43 8c  	lw	$3, 0x0($2)
+  25f548: 24 00 62 28  	slti	$2, $3, 0x24
+  25f54c: 29 fb 0e 08  	j	0x3beca4
+  25f550: 00 00 00 00  	nop
+  25f554: 00 00 b0 df  	ld	$16, 0x0($sp)
+  25f558: 08 00 b1 df  	ld	$17, 0x8($sp)
+
+[Hook #109] PC=0x0025F5EC (StgGrid_MoveUp+0x7C) -> j 0x003BECC8 (old=0x1060FFEC new=0x080EFB32, outside_base_text=True)
+  25f5e4: 00 00 43 8c  	lw	$3, 0x0($2)
+  25f5e8: 24 00 62 28  	slti	$2, $3, 0x24
+  25f5ec: 32 fb 0e 08  	j	0x3becc8
+  25f5f0: 00 00 00 00  	nop
+  25f5f4: 00 00 b0 df  	ld	$16, 0x0($sp)
+  25f5f8: 08 00 b1 df  	ld	$17, 0x8($sp)
+
+[Hook #110] PC=0x0025F794 (ChrGrid_Build+0x184) -> j 0x003BF668 (old=0x50400014 new=0x080EFD9A, outside_base_text=True)
+  25f78c: 3c 10 02 00  	dsll32	$2, $2, 0x0
+  25f790: 3f 10 02 00  	dsra32	$2, $2, 0x0
+  25f794: 9a fd 0e 08  	j	0x3bf668
+  25f798: 00 00 63 8d  	lw	$3, 0x0($11)
+  25f79c: 00 00 43 8d  	lw	$3, 0x0($10)
+  25f7a0: 00 00 64 8d  	lw	$4, 0x0($11)
+
+[Hook #111] PC=0x0025F9D4 (ChrGrid_Build+0x3C4) -> j 0x003BF2C0 (old=0x10400018 new=0x080EFCB0, outside_base_text=True)
+  25f9cc: 3c 10 02 00  	dsll32	$2, $2, 0x0
+  25f9d0: 3f 10 02 00  	dsra32	$2, $2, 0x0
+  25f9d4: b0 fc 0e 08  	j	0x3bf2c0
+  25f9d8: 00 00 00 00  	nop
+  25f9dc: c0 18 02 00  	sll	$3, $2, 0x3
+  25f9e0: 21 18 62 00  	addu	$3, $3, $2
+
+[Hook #112] PC=0x0025FD38 (StgGrid_ApplyUnlocks+0xE8) -> j 0x003BF770 (old=0x54400004 new=0x080EFDDC, outside_base_text=True)
+  25fd30: 3c 10 02 00  	dsll32	$2, $2, 0x0
+  25fd34: 3f 10 02 00  	dsra32	$2, $2, 0x0
+  25fd38: dc fd 0e 08  	j	0x3bf770
+  25fd3c: 00 00 00 00  	nop
+  25fd40: 00 00 aa ac  	sw	$10, 0x0($5)
+  25fd44: 00 00 e6 8c  	lw	$6, 0x0($7)
+
+[Hook #113] PC=0x00261664 (ChrTbl_IsRelated+0x14) -> jal 0x003BFB34 (old=0x1103000A new=0x0C0EFECD, outside_base_text=True)
+  26165c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  261660: 2d 80 80 00  	move	$16, $4
+  261664: cd fe 0e 0c  	jal	0x3bfb34
+  261668: 2d 88 a0 00  	move	$17, $5
+  26166c: 08 00 40 14  	bnez	$2, 0x261690 <.text+0x161690>
+  261670: 00 00 00 00  	nop
+
+[Hook #114] PC=0x00261674 (ChrTbl_IsRelated+0x24) -> jal 0x003BFB34 (old=0x00000000 new=0x0C0EFECD, outside_base_text=True)
+  26166c: 08 00 40 14  	bnez	$2, 0x261690 <.text+0x161690>
+  261670: 00 00 00 00  	nop
+  261674: cd fe 0e 0c  	jal	0x3bfb34
+  261678: 2d 20 20 02  	move	$4, $17
+  26167c: 2d 40 00 02  	move	$8, $16
+  261680: 2d 38 20 02  	move	$7, $17
+
+[Hook #115] PC=0x00261690 (ChrTbl_IsRelated+0x40) -> j 0x003BFB84 (old=0x03E00008 new=0x080EFEE1, outside_base_text=True)
+  261688: 03 00 40 10  	beqz	$2, 0x261698 <.text+0x161698>
+  26168c: ac ae 82 8f  	lw	$2, -0x5154($gp)
+  261690: e1 fe 0e 08  	j	0x3bfb84
+  261694: 2d 10 00 00  	move	$2, $zero
+  261698: 00 19 08 00  	sll	$3, $8, 0x4
+  26169c: 00 21 07 00  	sll	$4, $7, 0x4
+
+[Hook #116] PC=0x002616E0 (ChrTbl_IsRelated+0x90) -> j 0x003BFB84 (old=0x03E00008 new=0x080EFEE1, outside_base_text=True)
+  2616d8: 03 00 07 15  	bne	$8, $7, 0x2616e8 <.text+0x1616e8>
+  2616dc: 0c 00 84 24  	addiu	$4, $4, 0xc
+  2616e0: e1 fe 0e 08  	j	0x3bfb84
+  2616e4: 01 00 02 24  	addiu	$2, $zero, 0x1
+  2616e8: 20 00 22 25  	addiu	$2, $9, 0x20
+  2616ec: 01 00 29 25  	addiu	$9, $9, 0x1
+
+[Hook #117] PC=0x0026172C (ChrTbl_IsRelated+0xDC) -> j 0x003BFB84 (old=0x03E00008 new=0x080EFEE1, outside_base_text=True)
+  261724: f1 ff c0 54  	bnezl	$6, 0x2616ec <.text+0x1616ec>
+  261728: 20 00 22 25  	addiu	$2, $9, 0x20
+  26172c: e1 fe 0e 08  	j	0x3bfb84
+  261730: 2d 10 00 00  	move	$2, $zero
+  261734: 00 00 00 00  	nop
+  261738: 05 00 82 2c  	sltiu	$2, $4, 0x5
+
+[Hook #118] PC=0x00264AF8 (File_IsPartitionLoaded+0x8) -> jal 0x00200620 (old=0x0C09A7B8 new=0x0C080188, outside_base_text=False)
+  264af0: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  264af4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  264af8: 88 01 08 0c  	jal	0x200620 <.text+0x100620>
+  264afc: 00 00 00 00  	nop
+  264b00: 03 00 42 38  	xori	$2, $2, 0x3
+  264b04: 00 00 bf df  	ld	$ra, 0x0($sp)
+
+[Hook #119] PC=0x00264B40 (File_WaitPartition+0x28) -> jal 0x00200620 (old=0x0C09A7B8 new=0x0C080188, outside_base_text=False)
+  264b38: 52 b8 09 0c  	jal	0x26e148 <.text+0x16e148>
+  264b3c: 00 00 00 00  	nop
+  264b40: 88 01 08 0c  	jal	0x200620 <.text+0x100620>
+  264b44: 2d 20 00 02  	move	$4, $16
+  264b48: fb ff 51 14  	bne	$2, $17, 0x264b38 <.text+0x164b38>
+  264b4c: 01 00 02 24  	addiu	$2, $zero, 0x1
+
+[Hook #120] PC=0x00264BA4 (File_WaitPartitionTimeout+0x3C) -> jal 0x00200620 (old=0x0C09A7B8 new=0x0C080188, outside_base_text=False)
+  264b9c: 05 00 40 10  	beqz	$2, 0x264bb4 <.text+0x164bb4>
+  264ba0: 01 00 10 26  	addiu	$16, $16, 0x1
+  264ba4: 88 01 08 0c  	jal	0x200620 <.text+0x100620>
+  264ba8: 2d 20 20 02  	move	$4, $17
+  264bac: f8 ff 52 14  	bne	$2, $18, 0x264b90 <.text+0x164b90>
+  264bb0: 00 00 00 00  	nop
+
+[Hook #121] PC=0x00264BE4 (File_Init+0x14) -> j 0x00265534 (old=0x0809935C new=0x0809954D, outside_base_text=False)
+  264bdc: 00 00 00 00  	nop
+  264be0: 00 00 bf df  	ld	$ra, 0x0($sp)
+  264be4: 4d 95 09 08  	j	0x265534 <.text+0x165534>
+  264be8: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  264bec: 00 00 00 00  	nop
+  264bf0: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+
+[Hook #122] PC=0x00264D48 (File_InitAdx+0x158) -> jal 0x002004F4 (old=0x0C0992AE new=0x0C08013D, outside_base_text=False)
+  264d40: ed ff 43 06  	bgezl	$18, 0x264cf8 <.text+0x164cf8>
+  264d44: 04 00 04 8e  	lw	$4, 0x4($16)
+  264d48: 3d 01 08 0c  	jal	0x2004f4 <.text+0x1004f4>
+  264d4c: 2d 20 00 00  	move	$4, $zero
+  264d50: c6 92 09 0c  	jal	0x264b18 <.text+0x164b18>
+  264d54: 2d 20 00 00  	move	$4, $zero
+
+[Hook #123] PC=0x002654E4 (File_OpenById+0xC) -> jal 0x00100954 (old=0xFFBF0000 new=0x0C040255, outside_base_text=False)
+  2654dc: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  2654e0: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  2654e4: 55 02 04 0c  	jal	0x100954 <.text+0x954>
+  2654e8: 2d 80 80 00  	move	$16, $4
+  2654ec: 2d 20 40 00  	move	$4, $2
+  2654f0: 2d 28 00 02  	move	$5, $16
+
+[Hook #124] PC=0x002654F4 (File_OpenById+0x1C) -> jal 0x00100974 (old=0x0043300A new=0x0C04025D, outside_base_text=False)
+  2654ec: 2d 20 40 00  	move	$4, $2
+  2654f0: 2d 28 00 02  	move	$5, $16
+  2654f4: 5d 02 04 0c  	jal	0x100974 <.text+0x974>
+  2654f8: 2d 80 40 00  	move	$16, $2
+  2654fc: 2d 28 40 00  	move	$5, $2
+  265500: 2d 20 00 02  	move	$4, $16
+
+[Hook #125] PC=0x0026553C (File_StartAdxById+0x14) -> jal 0x002004F4 (old=0x24070001 new=0x0C08013D, outside_base_text=False)
+  265534: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  265538: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26553c: 3d 01 08 0c  	jal	0x2004f4 <.text+0x1004f4>
+  265540: 01 00 04 24  	addiu	$4, $zero, 0x1
+  265544: c6 92 09 0c  	jal	0x264b18 <.text+0x164b18>
+  265548: 01 00 04 24  	addiu	$4, $zero, 0x1
+
+[Hook #126] PC=0x0026554C (File_StartAdxById+0x24) -> jal 0x002004F4 (old=0x00A0302D new=0x0C08013D, outside_base_text=False)
+  265544: c6 92 09 0c  	jal	0x264b18 <.text+0x164b18>
+  265548: 01 00 04 24  	addiu	$4, $zero, 0x1
+  26554c: 3d 01 08 0c  	jal	0x2004f4 <.text+0x1004f4>
+  265550: 03 00 04 24  	addiu	$4, $zero, 0x3
+  265554: 00 00 bf df  	ld	$ra, 0x0($sp)
+  265558: 03 00 04 24  	addiu	$4, $zero, 0x3
+
+[Hook #127] PC=0x00265948 (Adx_Play+0xF8) -> j 0x0019BE34 (old=0x0809954A new=0x08066F8D, outside_base_text=False)
+  265940: 10 00 b2 df  	ld	$18, 0x10($sp)
+  265944: 20 00 bf df  	ld	$ra, 0x20($sp)
+  265948: 8d 6f 06 08  	j	0x19be34 <.text+0x9be34>
+  26594c: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  265950: 00 00 b0 df  	ld	$16, 0x0($sp)
+  265954: 08 00 b1 df  	ld	$17, 0x8($sp)
+
+[Hook #128] PC=0x00265A14 (Adx_PlayPaused+0x74) -> j 0x0019BE34 (old=0x0809954A new=0x08066F8D, outside_base_text=False)
+  265a0c: 08 00 b1 df  	ld	$17, 0x8($sp)
+  265a10: 18 00 bf df  	ld	$ra, 0x18($sp)
+  265a14: 8d 6f 06 08  	j	0x19be34 <.text+0x9be34>
+  265a18: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  265a1c: 00 00 00 00  	nop
+  265a20: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+
+[Hook #129] PC=0x0026BDC4 (adxf_GetNumFilesFromAfs+0x4) -> jal 0x0025D468 (old=0x27BDFFF0 new=0x0C09751A, outside_base_text=False)
+  26bdbc: 2d 10 40 02  	move	$2, $18
+  26bdc0: 2d 28 00 00  	move	$5, $zero
+  26bdc4: 1a 75 09 0c  	jal	0x25d468 <.text+0x15d468>
+  26bdc8: 2d 20 20 02  	move	$4, $17
+  26bdcc: 40 10 02 00  	sll	$2, $2, 0x1
+  26bdd0: 21 90 42 02  	addu	$18, $18, $2
+
+[Hook #130] PC=0x0026BDDC (adxf_GetNumFilesFromAfs+0x1C) -> j 0x0026BDB8 (old=0x0080802D new=0x0809AF6E, outside_base_text=False)
+  26bdd4: 01 00 31 26  	addiu	$17, $17, 0x1
+  26bdd8: 2a 18 30 02  	slt	$3, $17, $16
+  26bddc: 6e af 09 08  	j	0x26bdb8 <.text+0x16bdb8>
+  26bde0: 2d 10 40 02  	move	$2, $18
+  26bde4: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26bde8: 08 00 b0 df  	ld	$16, 0x8($sp)
+
+[Hook #131] PC=0x0026BE1C (adxf_GetNumFilesFromAfs+0x5C) -> jal 0x0020081C (old=0x27BD0010 new=0x0C080207, outside_base_text=False)
+  26be14: 2d 80 80 00  	move	$16, $4
+  26be18: 2d 88 a0 00  	move	$17, $5
+  26be1c: 07 02 08 0c  	jal	0x20081c <.text+0x10081c>
+  26be20: 2d 90 c0 00  	move	$18, $6
+  26be24: 2d 98 40 00  	move	$19, $2
+  26be28: 66 af 09 0c  	jal	0x26bd98 <.text+0x16bd98>
+
+[Hook #132] PC=0x0026BE28 (ADXF_SetOcbiSw+0x8) -> jal 0x0026BD98 (old=0xAC446240 new=0x0C09AF66, outside_base_text=False)
+  26be20: 2d 90 c0 00  	move	$18, $6
+  26be24: 2d 98 40 00  	move	$19, $2
+  26be28: 66 af 09 0c  	jal	0x26bd98 <.text+0x16bd98>
+  26be2c: 2d 20 00 02  	move	$4, $16
+  26be30: 21 98 62 02  	addu	$19, $19, $2
+  26be34: 06 00 40 12  	beqz	$18, 0x26be50 <.text+0x16be50>
+
+[Hook #133] PC=0x0026BE40 (ADXF_SetReqRdSct+0x10) -> jal 0x0025D468 (old=0xFFBF0010 new=0x0C09751A, outside_base_text=False)
+  26be38: 21 10 71 02  	addu	$2, $19, $17
+  26be3c: 2d 28 00 00  	move	$5, $zero
+  26be40: 1a 75 09 0c  	jal	0x25d468 <.text+0x15d468>
+  26be44: 2d 20 00 02  	move	$4, $16
+  26be48: 21 10 62 02  	addu	$2, $19, $2
+  26be4c: 21 10 51 00  	addu	$2, $2, $17
+
+[Hook #134] PC=0x0026BE84 (adxf_SetReqRdSct+0x14) -> jal 0x0020081C (old=0xDFBF0000 new=0x0C080207, outside_base_text=False)
+  26be7c: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  26be80: 20 00 b3 ff  	sd	$19, 0x20($sp)
+  26be84: 07 02 08 0c  	jal	0x20081c <.text+0x10081c>
+  26be88: 2d 80 80 00  	move	$16, $4
+  26be8c: 2d 88 40 00  	move	$17, $2
+  26be90: 2a 18 11 02  	slt	$3, $16, $17
+
+[Hook #135] PC=0x0026BEAC (ADXF_GetStatRead+0x4) -> jal 0x0026BD98 (old=0xFFB00000 new=0x0C09AF66, outside_base_text=False)
+  26bea4: 12 00 44 12  	beq	$18, $4, 0x26bef0 <.text+0x16bef0>
+  26bea8: ff ff 02 24  	addiu	$2, $zero, -0x1
+  26beac: 66 af 09 0c  	jal	0x26bd98 <.text+0x16bd98>
+  26beb0: 2d 20 40 02  	move	$4, $18
+  26beb4: 21 98 51 00  	addu	$19, $2, $17
+  26beb8: 0d 00 13 12  	beq	$16, $19, 0x26bef0 <.text+0x16bef0>
+
+[Hook #136] PC=0x0026BECC (ADXF_GetStatRead+0x24) -> jal 0x0025D468 (old=0xDFBF0008 new=0x0C09751A, outside_base_text=False)
+  26bec4: 08 00 60 10  	beqz	$3, 0x26bee8 <.text+0x16bee8>
+  26bec8: 2d 28 00 00  	move	$5, $zero
+  26becc: 1a 75 09 0c  	jal	0x25d468 <.text+0x15d468>
+  26bed0: 2d 20 40 02  	move	$4, $18
+  26bed4: 40 10 02 00  	sll	$2, $2, 0x1
+  26bed8: 21 98 62 02  	addu	$19, $19, $2
+
+[Hook #137] PC=0x0026BEE8 (adxf_GetStatRead+0x8) -> j 0x0026BEA0 (old=0x10800007 new=0x0809AFA8, outside_base_text=False)
+  26bee0: 03 00 60 14  	bnez	$3, 0x26bef0 <.text+0x16bef0>
+  26bee4: 2d 10 40 02  	move	$2, $18
+  26bee8: a8 af 09 08  	j	0x26bea0 <.text+0x16bea0>
+  26beec: 01 00 52 26  	addiu	$18, $18, 0x1
+  26bef0: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26bef4: 08 00 b0 df  	ld	$16, 0x8($sp)
+
+[Hook #138] PC=0x002719F4 (adxstmf_stat_exec+0x3DC) -> j 0x0036ADD4 (old=0x27BD0020 new=0x080DAB75, outside_base_text=True)
+  2719ec: 0a a0 a4 00  	movz	$20, $5, $4
+  2719f0: 10 00 04 24  	addiu	$4, $zero, 0x10
+  2719f4: 75 ab 0d 08  	j	0x36add4
+  2719f8: 03 00 15 24  	addiu	$21, $zero, 0x3
+  2719fc: 00 00 b0 ff  	sd	$16, 0x0($sp)
+  271a00: 08 00 bf ff  	sd	$ra, 0x8($sp)
+
+[Hook #139] PC=0x00282198 (PS2RNA_ClearOverflow) -> j 0x0036B15C (old=0x3C02002E new=0x080DAC57, outside_base_text=True)
+  282190: 7f 00 42 34  	ori	$2, $2, 0x7f
+  282194: 08 00 82 ac  	sw	$2, 0x8($4)
+  282198: 57 ac 0d 08  	j	0x36b15c
+  28219c: 01 00 31 26  	addiu	$17, $17, 0x1
+  2821a0: 08 b2 43 8c  	lw	$3, -0x4df8($2)
+  2821a4: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+
+[Hook #140] PC=0x00299780 (sceMpegAddCallback+0x19B0) -> jal 0x0029C380 (old=0x24020007 new=0x0C0A70E0, outside_base_text=False)
+  299778: 1c 00 40 06  	bltz	$18, 0x2997ec <.text+0x1997ec>
+  29977c: 2d 18 00 00  	move	$3, $zero
+  299780: e0 70 0a 0c  	jal	0x29c380 <.text+0x19c380>
+  299784: 18 0a 32 ae  	sw	$18, 0xa18($17)
+  299788: 15 00 40 14  	bnez	$2, 0x2997e0 <.text+0x1997e0>
+  29978c: 00 00 00 00  	nop
+
+[Hook #141] PC=0x00299798 (sceMpegAddCallback+0x19C8) -> jal 0x0029967C (old=0x00021638 new=0x0C0A659F, outside_base_text=False)
+  299790: f9 ff 00 10  	b	0x299778 <.text+0x199778>
+  299794: ff ff 52 26  	addiu	$18, $18, -0x1
+  299798: 9f 65 0a 0c  	jal	0x29967c <.text+0x19967c>
+  29979c: 00 00 00 00  	nop
+  2997a0: 0b 00 40 04  	bltz	$2, 0x2997d0 <.text+0x1997d0>
+  2997a4: 33 00 02 3c  	lui	$2, 0x33
+
+[Hook #142] PC=0x002997B8 (sceMpegAddCallback+0x19E8) -> jal 0x0029C380 (old=0x00C23824 new=0x0C0A70E0, outside_base_text=False)
+  2997b0: 10 00 40 10  	beqz	$2, 0x2997f4 <.text+0x1997f4>
+  2997b4: 00 00 00 00  	nop
+  2997b8: e0 70 0a 0c  	jal	0x29c380 <.text+0x19c380>
+  2997bc: 00 00 00 00  	nop
+  2997c0: 07 00 40 14  	bnez	$2, 0x2997e0 <.text+0x1997e0>
+  2997c4: 2d 10 00 00  	move	$2, $zero
+
+[Hook #143] PC=0x002997D0 (sceMpegAddCallback+0x1A00) -> jal 0x002996E0 (old=0x01A21024 new=0x0C0A65B8, outside_base_text=False)
+  2997c8: 08 00 00 10  	b	0x2997ec <.text+0x1997ec>
+  2997cc: 2d 18 00 00  	move	$3, $zero
+  2997d0: b8 65 0a 0c  	jal	0x2996e0 <.text+0x1996e0>
+  2997d4: 2d 20 20 02  	move	$4, $17
+  2997d8: 06 00 00 10  	b	0x2997f4 <.text+0x1997f4>
+  2997dc: 00 00 00 00  	nop
+
+[Hook #144] PC=0x00299814 (sceMpegAddCallback+0x1A44) -> j 0x003361A0 (old=0xDFB30030 new=0x080CD868, outside_base_text=True)
+  29980c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  299810: 18 00 b2 df  	ld	$18, 0x18($sp)
+  299814: 68 d8 0c 08  	j	0x3361a0
+  299818: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  29981c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  299820: 00 00 b0 df  	ld	$16, 0x0($sp)
+
+[Hook #145] PC=0x0029C388 (sceMpegAddStrCallback+0x138) -> jal 0x0029967C (old=0x2C82000A new=0x0C0A659F, outside_base_text=False)
+  29c380: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  29c384: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  29c388: 9f 65 0a 0c  	jal	0x29967c <.text+0x19967c>
+  29c38c: 00 00 00 00  	nop
+  29c390: 33 00 03 3c  	lui	$3, 0x33
+  29c394: 8c 39 63 84  	lh	$3, 0x398c($3)
+
+========================================================================
+DISCOVERED CODE CAVES
+========================================================================
+
+[Code Cave #001] 0x00100954..0x00100990 (60 bytes, section=.text)
+  Callers (2): EftBladeMgr_Init+0x170@0x0019BE50(jal), File_OpenById+0xC@0x002654E4(jal)
+  100954: 02 00 02 3c  	lui	$2, 0x2
+  100958: 2a 18 82 00  	slt	$3, $4, $2
+  10095c: 03 00 60 50  	beqzl	$3, 0x10096c <.text+0x96c>
+  100960: 03 00 02 24  	addiu	$2, $zero, 0x3
+  100964: 71 6f 06 08  	j	0x19bdc4 <.text+0x9bdc4>
+  100968: 00 00 00 00  	nop
+  10096c: 08 00 e0 03  	jr	$ra
+  100970: 00 00 00 00  	nop
+  100974: 03 00 06 24  	addiu	$6, $zero, 0x3
+  100978: 02 00 03 3c  	lui	$3, 0x2
+  10097c: 03 00 86 50  	beql	$4, $6, 0x10098c <.text+0x98c>
+  100980: 23 10 a3 00  	subu	$2, $5, $3
+  100984: 81 6f 06 08  	j	0x19be04 <.text+0x9be04>
+  100988: 00 00 00 00  	nop
+  10098c: 08 00 e0 03  	jr	$ra
+
+[Code Cave #002] 0x0011FE78..0x0011FE80 (8 bytes, section=.text)
+  Callers (1): ChrView_StepLoad+0xAC@0x0025D6E4(jal)
+  11fe78: 7f af 09 08  	j	0x26bdfc <.text+0x16bdfc>
+  11fe7c: 01 00 c6 30  	andi	$6, $6, 0x1
+
+[Code Cave #003] 0x0019BD88..0x0019C04C (708 bytes, section=.text)
+  Callers (3): BtlLoad_StepChara+0xE0@0x00127990(jal), BtlLoad_StepInitial+0xCC@0x00127D0C(jal), BtlLoad_StepInitial+0xFC@0x00127D3C(jal)
+  19bd88: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  19bd8c: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19bd90: 1c b0 85 8f  	lw	$5, -0x4fe4($gp)
+  19bd94: 08 16 a5 8c  	lw	$5, 0x1608($5)
+  19bd98: 01 00 a5 30  	andi	$5, $5, 0x1
+  19bd9c: 01 00 06 3c  	lui	$6, 0x1
+  19bda0: 01 00 02 3c  	lui	$2, 0x1
+  19bda4: 12 d0 c6 34  	ori	$6, $6, 0xd012
+  19bda8: 0c d1 42 34  	ori	$2, $2, 0xd10c
+  19bdac: 21 30 c4 00  	addu	$6, $6, $4
+  19bdb0: 21 10 44 00  	addu	$2, $2, $4
+  19bdb4: 0a 10 c5 00  	movz	$2, $6, $5
+  19bdb8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19bdbc: 08 00 e0 03  	jr	$ra
+  19bdc0: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  19bdc4: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  19bdc8: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19bdcc: 0a 00 80 18  	blez	$4, 0x19bdf8 <.text+0x9bdf8>
+  19bdd0: 2d 10 00 00  	move	$2, $zero
+  19bdd4: 48 0d 83 28  	slti	$3, $4, 0xd48
+  19bdd8: 07 00 60 14  	bnez	$3, 0x19bdf8 <.text+0x9bdf8>
+  19bddc: 01 00 02 24  	addiu	$2, $zero, 0x1
+  19bde0: 01 00 03 3c  	lui	$3, 0x1
+  19bde4: c0 0c 63 34  	ori	$3, $3, 0xcc0
+  19bde8: 2a 18 83 00  	slt	$3, $4, $3
+  19bdec: 02 00 60 14  	bnez	$3, 0x19bdf8 <.text+0x9bdf8>
+  19bdf0: 02 00 02 24  	addiu	$2, $zero, 0x2
+  19bdf4: 2d 10 00 00  	move	$2, $zero
+  19bdf8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19bdfc: 08 00 e0 03  	jr	$ra
+  19be00: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  19be04: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  19be08: 01 00 03 3c  	lui	$3, 0x1
+  19be0c: c0 0c 63 34  	ori	$3, $3, 0xcc0
+  19be10: 05 00 80 10  	beqz	$4, 0x19be28 <.text+0x9be28>
+  19be14: 23 10 a3 00  	subu	$2, $5, $3
+  19be18: 02 00 03 24  	addiu	$3, $zero, 0x2
+  19be1c: 02 00 83 10  	beq	$4, $3, 0x19be28 <.text+0x9be28>
+  19be20: b8 f2 a2 24  	addiu	$2, $5, -0xd48
+  19be24: ff ff a2 24  	addiu	$2, $5, -0x1
+  19be28: 00 00 00 00  	nop
+  19be2c: 08 00 e0 03  	jr	$ra
+  19be30: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  19be34: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  19be38: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19be3c: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  19be40: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  19be44: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  19be48: 2d 80 80 00  	move	$16, $4
+  19be4c: 2d 88 a0 00  	move	$17, $5
+  19be50: 55 02 04 0c  	jal	0x100954 <.text+0x954>
+  19be54: 2d 20 a0 00  	move	$4, $5
+  19be58: 2d 90 40 00  	move	$18, $2
+  19be5c: 2d 20 40 00  	move	$4, $2
+  19be60: 5d 02 04 0c  	jal	0x100974 <.text+0x974>
+  19be64: 2d 28 20 02  	move	$5, $17
+  19be68: 2d 20 00 02  	move	$4, $16
+  19be6c: 2d 28 40 02  	move	$5, $18
+  19be70: 2d 30 40 00  	move	$6, $2
+  19be74: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19be78: 08 00 b0 df  	ld	$16, 0x8($sp)
+  19be7c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  19be80: 18 00 b2 df  	ld	$18, 0x18($sp)
+  19be84: d0 d7 09 08  	j	0x275f40 <.text+0x175f40>
+  19be88: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  19be8c: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  19be90: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19be94: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  19be98: 98 0f 07 0c  	jal	0x1c3e60 <.text+0xc3e60>
+  19be9c: 2d 80 80 00  	move	$16, $4
+  19bea0: 14 38 07 0c  	jal	0x1ce050 <.text+0xce050>
+  19bea4: 2d 20 00 02  	move	$4, $16
+  19bea8: 2d 80 40 00  	move	$16, $2
+  19beac: 14 00 45 8c  	lw	$5, 0x14($2)
+  19beb0: 01 00 a4 24  	addiu	$4, $5, 0x1
+  19beb4: ec ff 05 24  	addiu	$5, $zero, -0x14
+  19beb8: 2e 70 07 0c  	jal	0x1dc0b8 <.text+0xdc0b8>
+  19bebc: 50 00 06 24  	addiu	$6, $zero, 0x50
+  19bec0: 14 00 02 ae  	sw	$2, 0x14($16)
+  19bec4: 50 00 04 8e  	lw	$4, 0x50($16)
+  19bec8: 4c 00 04 ae  	sw	$4, 0x4c($16)
+  19becc: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19bed0: 08 00 b0 df  	ld	$16, 0x8($sp)
+  19bed4: 08 00 e0 03  	jr	$ra
+  19bed8: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  19bedc: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  19bee0: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19bee4: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  19bee8: a4 80 07 0c  	jal	0x1e0290 <.text+0xe0290>
+  19beec: 2d 80 80 00  	move	$16, $4
+  19bef0: 5e 70 07 0c  	jal	0x1dc178 <.text+0xdc178>
+  19bef4: 00 00 04 24  	addiu	$4, $zero, 0x0
+  19bef8: 0c 00 50 14  	bne	$2, $16, 0x19bf2c <.text+0x9bf2c>
+  19befc: 88 0d 02 8e  	lw	$2, 0xd88($16)
+  19bf00: 03 00 43 28  	slti	$3, $2, 0x3
+  19bf04: 09 00 60 14  	bnez	$3, 0x19bf2c <.text+0x9bf2c>
+  19bf08: 00 00 10 24  	addiu	$16, $zero, 0x0
+  19bf0c: 5e 70 07 0c  	jal	0x1dc178 <.text+0xdc178>
+  19bf10: 2d 20 00 02  	move	$4, $16
+  19bf14: 2d 20 40 00  	move	$4, $2
+  19bf18: fa 6a 07 0c  	jal	0x1dabe8 <.text+0xdabe8>
+  19bf1c: 62 00 05 24  	addiu	$5, $zero, 0x62
+  19bf20: 01 00 02 2a  	slti	$2, $16, 0x1
+  19bf24: f9 ff 40 14  	bnez	$2, 0x19bf0c <.text+0x9bf0c>
+  19bf28: 01 00 10 26  	addiu	$16, $16, 0x1
+  19bf2c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19bf30: 08 00 b0 df  	ld	$16, 0x8($sp)
+  19bf34: 08 00 e0 03  	jr	$ra
+  19bf38: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  19bf3c: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  19bf40: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19bf44: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  19bf48: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  19bf4c: 2d 80 80 00  	move	$16, $4
+  19bf50: f8 04 08 0c  	jal	0x2013e0 <.text+0x1013e0>
+  19bf54: 2d 88 a0 00  	move	$17, $5
+  19bf58: 2d 20 00 02  	move	$4, $16
+  19bf5c: 74 53 07 0c  	jal	0x1d4dd0 <.text+0xd4dd0>
+  19bf60: 00 40 05 24  	addiu	$5, $zero, 0x4000
+  19bf64: 09 00 40 10  	beqz	$2, 0x19bf8c <.text+0x9bf8c>
+  19bf68: 2d 20 00 02  	move	$4, $16
+  19bf6c: 74 53 07 0c  	jal	0x1d4dd0 <.text+0xd4dd0>
+  19bf70: 01 00 05 24  	addiu	$5, $zero, 0x1
+  19bf74: 05 00 40 10  	beqz	$2, 0x19bf8c <.text+0x9bf8c>
+  19bf78: 2d 20 00 02  	move	$4, $16
+  19bf7c: a4 80 07 0c  	jal	0x1e0290 <.text+0xe0290>
+  19bf80: 43 00 05 24  	addiu	$5, $zero, 0x43
+  19bf84: c4 80 07 0c  	jal	0x1e0310 <.text+0xe0310>
+  19bf88: 2d 20 00 02  	move	$4, $16
+  19bf8c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19bf90: 08 00 b0 df  	ld	$16, 0x8($sp)
+  19bf94: 10 00 b1 df  	ld	$17, 0x10($sp)
+  19bf98: 08 00 e0 03  	jr	$ra
+  19bf9c: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  19bfa0: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  19bfa4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  19bfa8: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  19bfac: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  19bfb0: a4 80 07 0c  	jal	0x1e0290 <.text+0xe0290>
+  19bfb4: 2d 80 80 00  	move	$16, $4
+  19bfb8: 14 38 07 0c  	jal	0x1ce050 <.text+0xce050>
+  19bfbc: 2d 20 00 02  	move	$4, $16
+  19bfc0: a0 00 51 8c  	lw	$17, 0xa0($2)
+  19bfc4: 2d 20 00 02  	move	$4, $16
+  19bfc8: 50 c3 05 34  	ori	$5, $zero, 0xc350
+  19bfcc: 1a 00 b1 00  	div	$zero, $5, $17
+  19bfd0: 46 3b 07 0c  	jal	0x1ced18 <.text+0xced18>
+  19bfd4: 12 28 00 00  	mflo	$5
+  19bfd8: 00 00 04 8e  	lw	$4, 0x0($16)
+  19bfdc: 5e 70 07 0c  	jal	0x1dc178 <.text+0xdc178>
+  19bfe0: 01 00 84 38  	xori	$4, $4, 0x1
+  19bfe4: 2d 80 40 00  	move	$16, $2
+  19bfe8: 2d 20 00 02  	move	$4, $16
+  19bfec: 1e 6b 07 0c  	jal	0x1dac78 <.text+0xdac78>
+  19bff0: be 00 05 24  	addiu	$5, $zero, 0xbe
+  19bff4: 0d 00 40 14  	bnez	$2, 0x19c02c <.text+0x9c02c>
+  19bff8: 2d 20 00 02  	move	$4, $16
+  19bffc: 1e 6b 07 0c  	jal	0x1dac78 <.text+0xdac78>
+  19c000: 06 00 05 24  	addiu	$5, $zero, 0x6
+  19c004: 2d 20 00 02  	move	$4, $16
+  19c008: 06 00 40 14  	bnez	$2, 0x19c024 <.text+0x9c024>
+  19c00c: 40 9c 05 34  	ori	$5, $zero, 0x9c40
+  19c010: 6e 38 07 0c  	jal	0x1ce1b8 <.text+0xce1b8>
+  19c014: 2d 20 00 02  	move	$4, $16
+  19c018: 1c 00 43 8c  	lw	$3, 0x1c($2)
+  19c01c: 04 00 60 14  	bnez	$3, 0x19c030 <.text+0x9c030>
+  19c020: 40 9c 05 34  	ori	$5, $zero, 0x9c40
+  19c024: 1a 00 b1 00  	div	$zero, $5, $17
+  19c028: ae fe 0e 0c  	jal	0x3bfab8
+  19c02c: 12 28 00 00  	mflo	$5
+  19c030: 00 00 bf df  	ld	$ra, 0x0($sp)
+  19c034: 08 00 b0 df  	ld	$16, 0x8($sp)
+  19c038: 10 00 b1 df  	ld	$17, 0x10($sp)
+  19c03c: 08 00 e0 03  	jr	$ra
+  19c040: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  19c044: 90 9c 06 0c  	jal	0x1a7240 <.text+0xa7240>
+  19c048: 00 00 00 00  	nop
+
+[Code Cave #004] 0x001D4D5C..0x001D4D90 (52 bytes, section=.text)
+  Callers (1): BtlCtrl_GetChangePrompt+0x54@0x0020C61C(j)
+  1d4d5c: 1e 6b 07 0c  	jal	0x1dac78 <.text+0xdac78>
+  1d4d60: 3c 01 05 24  	addiu	$5, $zero, 0x13c
+  1d4d64: 05 00 40 10  	beqz	$2, 0x1d4d7c <.text+0xd4d7c>
+  1d4d68: 2d 20 00 02  	move	$4, $16
+  1d4d6c: 06 2d 08 0c  	jal	0x20b418 <.text+0x10b418>
+  1d4d70: 1e 00 05 24  	addiu	$5, $zero, 0x1e
+  1d4d74: 01 00 11 24  	addiu	$17, $zero, 0x1
+  1d4d78: 2d 90 40 00  	move	$18, $2
+  1d4d7c: 2d 20 00 02  	move	$4, $16
+  1d4d80: 1e 6b 07 0c  	jal	0x1dac78 <.text+0xdac78>
+  1d4d84: e7 00 05 24  	addiu	$5, $zero, 0xe7
+  1d4d88: 89 31 08 08  	j	0x20c624 <.text+0x10c624>
+  1d4d8c: 00 00 00 00  	nop
+
+[Code Cave #005] 0x001E1178..0x001E11C8 (80 bytes, section=.text)
+  Callers (1): BtlLoad_StepObject+0xCC@0x0012774C(jal)
+  1e1178: 32 00 03 3c  	lui	$3, 0x32
+  1e117c: 80 be 63 24  	addiu	$3, $3, -0x4180
+  1e1180: 28 00 65 8c  	lw	$5, 0x28($3)
+  1e1184: 70 94 09 08  	j	0x2651c0 <.text+0x1651c0>
+  1e1188: 00 50 06 34  	ori	$6, $zero, 0x5000
+  1e118c: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  1e1190: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  1e1194: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  1e1198: 6e 38 07 0c  	jal	0x1ce1b8 <.text+0xce1b8>
+  1e119c: 2d 80 80 00  	move	$16, $4
+  1e11a0: 20 00 42 8c  	lw	$2, 0x20($2)
+  1e11a4: 04 00 40 14  	bnez	$2, 0x1e11b8 <.text+0xe11b8>
+  1e11a8: 01 00 02 24  	addiu	$2, $zero, 0x1
+  1e11ac: 2d 20 00 02  	move	$4, $16
+  1e11b0: 32 3c 07 0c  	jal	0x1cf0c8 <.text+0xcf0c8>
+  1e11b4: 7a 00 05 24  	addiu	$5, $zero, 0x7a
+  1e11b8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  1e11bc: 08 00 b0 df  	ld	$16, 0x8($sp)
+  1e11c0: 08 00 e0 03  	jr	$ra
+  1e11c4: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+
+[Code Cave #006] 0x002004F4..0x00200640 (332 bytes, section=.text)
+  Callers (3): File_InitAdx+0x158@0x00264D48(jal), File_StartAdxById+0x14@0x0026553C(jal), File_StartAdxById+0x24@0x0026554C(jal)
+  2004f4: d0 ff bd 27  	addiu	$sp, $sp, -0x30
+  2004f8: 00 00 b4 ff  	sd	$20, 0x0($sp)
+  2004fc: 08 00 b3 ff  	sd	$19, 0x8($sp)
+  200500: 10 00 b0 ff  	sd	$16, 0x10($sp)
+  200504: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  200508: 20 00 b1 ff  	sd	$17, 0x20($sp)
+  20050c: 28 00 bf ff  	sd	$ra, 0x28($sp)
+  200510: 20 00 02 3c  	lui	$2, 0x20
+  200514: f0 04 44 ac  	sw	$4, 0x4f0($2)
+  200518: 80 a0 04 00  	sll	$20, $4, 0x2
+  20051c: c0 10 04 00  	sll	$2, $4, 0x3
+  200520: 21 10 54 00  	addu	$2, $2, $20
+  200524: 20 00 13 3c  	lui	$19, 0x20
+  200528: 4c 07 73 36  	ori	$19, $19, 0x74c
+  20052c: 21 98 62 02  	addu	$19, $19, $2
+  200530: 20 00 12 3c  	lui	$18, 0x20
+  200534: c8 04 52 36  	ori	$18, $18, 0x4c8
+  200538: 00 00 00 00  	nop
+  20053c: 2d 20 40 02  	move	$4, $18
+  200540: 01 00 05 24  	addiu	$5, $zero, 0x1
+  200544: 4c d7 0a 0c  	jal	0x2b5d30 <.text+0x1b5d30>
+  200548: 02 00 06 24  	addiu	$6, $zero, 0x2
+  20054c: fb ff 40 04  	bltz	$2, 0x20053c <.text+0x10053c>
+  200550: 00 00 00 00  	nop
+  200554: 2d 80 40 00  	move	$16, $2
+  200558: 20 00 02 3c  	lui	$2, 0x20
+  20055c: 21 88 82 02  	addu	$17, $20, $2
+  200560: 3c 07 31 8e  	lw	$17, 0x73c($17)
+  200564: 2d 20 00 02  	move	$4, $16
+  200568: 25 28 00 00  	move	$5, $zero
+  20056c: 4e d8 0a 0c  	jal	0x2b6138 <.text+0x1b6138>
+  200570: 02 00 06 24  	addiu	$6, $zero, 0x2
+  200574: 2d 90 40 00  	move	$18, $2
+  200578: 2d 10 20 02  	move	$2, $17
+  20057c: 2a 10 42 02  	slt	$2, $18, $2
+  200580: 1f 00 40 54  	bnezl	$2, 0x200600 <.text+0x100600>
+  200584: 2d 10 00 00  	move	$2, $zero
+  200588: 2d 10 20 02  	move	$2, $17
+  20058c: 04 00 63 8e  	lw	$3, 0x4($19)
+  200590: 21 10 43 00  	addu	$2, $2, $3
+  200594: 2a 10 42 02  	slt	$2, $18, $2
+  200598: 19 00 40 54  	bnezl	$2, 0x200600 <.text+0x100600>
+  20059c: 25 10 00 00  	move	$2, $zero
+  2005a0: 2d 20 00 02  	move	$4, $16
+  2005a4: 2d 28 20 02  	move	$5, $17
+  2005a8: 4e d8 0a 0c  	jal	0x2b6138 <.text+0x1b6138>
+  2005ac: 00 00 06 24  	addiu	$6, $zero, 0x0
+  2005b0: 98 c3 0a 0c  	jal	0x2b0e60 <.text+0x1b0e60>
+  2005b4: 2d 20 00 00  	move	$4, $zero
+  2005b8: 08 00 65 8e  	lw	$5, 0x8($19)
+  2005bc: 2e 00 02 3c  	lui	$2, 0x2e
+  2005c0: 40 5e 42 34  	ori	$2, $2, 0x5e40
+  2005c4: 21 10 54 00  	addu	$2, $2, $20
+  2005c8: 00 00 45 ac  	sw	$5, 0x0($2)
+  2005cc: 04 00 74 8e  	lw	$20, 0x4($19)
+  2005d0: 20 90 34 02  	add	$18, $17, $20
+  2005d4: 00 00 00 00  	nop
+  2005d8: 2d 20 00 02  	move	$4, $16
+  2005dc: de d8 0a 0c  	jal	0x2b6378 <.text+0x1b6378>
+  2005e0: 2d 30 80 02  	move	$6, $20
+  2005e4: fc ff 54 54  	bnel	$2, $20, 0x2005d8 <.text+0x1005d8>
+  2005e8: 08 00 65 8e  	lw	$5, 0x8($19)
+  2005ec: 98 c3 0a 0c  	jal	0x2b0e60 <.text+0x1b0e60>
+  2005f0: 02 00 04 24  	addiu	$4, $zero, 0x2
+  2005f4: f0 d7 0a 0c  	jal	0x2b5fc0 <.text+0x1b5fc0>
+  2005f8: 2d 20 00 02  	move	$4, $16
+  2005fc: 01 00 02 24  	addiu	$2, $zero, 0x1
+  200600: 00 00 b4 df  	ld	$20, 0x0($sp)
+  200604: 08 00 b3 df  	ld	$19, 0x8($sp)
+  200608: 10 00 b0 df  	ld	$16, 0x10($sp)
+  20060c: 18 00 b2 df  	ld	$18, 0x18($sp)
+  200610: 20 00 b1 df  	ld	$17, 0x20($sp)
+  200614: 28 00 bf df  	ld	$ra, 0x28($sp)
+  200618: 08 00 e0 03  	jr	$ra
+  20061c: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  200620: 08 00 e0 03  	jr	$ra
+  200624: 03 00 02 24  	addiu	$2, $zero, 0x3
+  200628: 0b 78 f2 be  	cache	0x12, 0x780b($23)
+  20062c: 80 52 09 d6  	ldc1	$f9, 0x5280($16)
+  200630: 00 a2 fd 7f  	ext	$sp, $ra, 0x8, 0x15
+  200634: f4 be 65 5b  	<unknown>
+  200638: 4e 72 00 0a  	j	0x801c938
+  20063c: 00 00 00 00  	nop
+
+[Code Cave #007] 0x002006AC..0x00200A6C (960 bytes, section=.text)
+  Callers (3): BtlSkill_Apply+0x240@0x00200708(j), BtlSuper_GetThrowChara+0x5C@0x00211774(j), BtlSuper_GetThrowCostume+0x90@0x00211850(j)
+  2006ac: 08 00 b0 df  	ld	$16, 0x8($sp)
+  2006b0: 10 00 b1 df  	ld	$17, 0x10($sp)
+  2006b4: 18 00 b2 df  	ld	$18, 0x18($sp)
+  2006b8: 08 00 e0 03  	jr	$ra
+  2006bc: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  2006c0: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  2006c4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  2006c8: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  2006cc: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  2006d0: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  2006d4: 2d 80 80 00  	move	$16, $4
+  2006d8: 2d 88 a0 00  	move	$17, $5
+  2006dc: 7a 53 09 0c  	jal	0x254de8 <.text+0x154de8>
+  2006e0: 2d 20 20 02  	move	$4, $17
+  2006e4: 2d 90 40 00  	move	$18, $2
+  2006e8: c0 18 02 00  	sll	$3, $2, 0x3
+  2006ec: 21 18 62 00  	addu	$3, $3, $2
+  2006f0: 80 18 03 00  	sll	$3, $3, 0x2
+  2006f4: 21 20 03 02  	addu	$4, $16, $3
+  2006f8: 72 fc 0e 0c  	jal	0x3bf1c8
+  2006fc: 00 00 84 8c  	lw	$4, 0x0($4)
+  200700: f6 ff 40 10  	beqz	$2, 0x2006dc <.text+0x1006dc>
+  200704: 2d 10 40 02  	move	$2, $18
+  200708: ab 01 08 08  	j	0x2006ac <.text+0x1006ac>
+  20070c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  200710: 80 18 03 00  	sll	$3, $3, 0x2
+  200714: 21 18 64 00  	addu	$3, $3, $4
+  200718: 60 05 63 8c  	lw	$3, 0x560($3)
+  20071c: 2d 88 40 00  	move	$17, $2
+  200720: c0 10 11 00  	sll	$2, $17, 0x3
+  200724: 21 10 51 00  	addu	$2, $2, $17
+  200728: 80 10 02 00  	sll	$2, $2, 0x2
+  20072c: 1d fc 0e 0c  	jal	0x3bf074
+  200730: 21 20 43 00  	addu	$4, $2, $3
+  200734: ab 1e 0d 08  	j	0x347aac
+  200738: 2d 38 40 00  	move	$7, $2
+  20073c: 00 00 00 00  	nop
+  200740: b0 8b 01 00  	tge	$zero, $1, 0x22e
+  200744: 60 a7 01 00  	<unknown>
+  200748: 90 a8 02 00  	<unknown>
+  20074c: b0 34 2f 00  	tge	$1, $15, 0xd2
+  200750: a8 8b 01 00  	<unknown>
+  200754: 00 00 00 00  	nop
+  200758: a0 34 2f 00  	<unknown>
+  20075c: a8 1b 00 00  	<unknown>
+  200760: 00 00 00 00  	nop
+  200764: 90 34 2f 00  	<unknown>
+  200768: 28 01 01 00  	<unknown>
+  20076c: 00 00 00 00  	nop
+  200770: 28 55 26 00  	<unknown>
+  200774: 7a eb 00 00  	dsrl	$sp, $zero, 0xd
+  200778: 00 00 00 00  	nop
+  20077c: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  200780: 00 00 bf df  	ld	$ra, 0x0($sp)
+  200784: 08 00 b0 df  	ld	$16, 0x8($sp)
+  200788: 08 00 e0 03  	jr	$ra
+  20078c: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  200790: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  200794: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  200798: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  20079c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  2007a0: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  2007a4: 20 00 03 24  	addiu	$3, $zero, 0x20
+  2007a8: 04 00 82 8c  	lw	$2, 0x4($4)
+  2007ac: 15 00 43 10  	beq	$2, $3, 0x200804 <.text+0x100804>
+  2007b0: 2d 10 00 00  	move	$2, $zero
+  2007b4: 34 00 90 8c  	lw	$16, 0x34($4)
+  2007b8: 03 00 03 2a  	slti	$3, $16, 0x3
+  2007bc: 11 00 60 10  	beqz	$3, 0x200804 <.text+0x100804>
+  2007c0: 2d 10 00 00  	move	$2, $zero
+  2007c4: 2d 88 a0 00  	move	$17, $5
+  2007d4: 32 00 02 3c  	lui	$2, 0x32
+  2007d8: 80 be 42 24  	addiu	$2, $2, -0x4180
+  2007dc: 00 19 11 00  	sll	$3, $17, 0x4
+  2007e0: 21 10 43 00  	addu	$2, $2, $3
+  2007e4: 0c 00 46 8c  	lw	$6, 0xc($2)
+  2007e8: 80 80 10 00  	sll	$16, $16, 0x2
+  2007ec: 21 10 50 00  	addu	$2, $2, $16
+  2007f0: 00 00 45 8c  	lw	$5, 0x0($2)
+  2007f4: 03 00 a0 10  	beqz	$5, 0x200804 <.text+0x100804>
+  2007f8: 2d 10 00 00  	move	$2, $zero
+  2007fc: 00 00 00 00  	nop
+  200800: 2d 10 a0 00  	move	$2, $5
+  200804: 00 00 bf df  	ld	$ra, 0x0($sp)
+  200808: 08 00 b0 df  	ld	$16, 0x8($sp)
+  20080c: 10 00 b1 df  	ld	$17, 0x10($sp)
+  200810: 18 00 b2 df  	ld	$18, 0x18($sp)
+  200814: 08 00 e0 03  	jr	$ra
+  200818: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  20081c: 08 00 e0 03  	jr	$ra
+  200820: 12 16 02 34  	ori	$2, $zero, 0x1612
+  200824: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  200828: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  20082c: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  200830: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  200834: 0c 00 c4 ac  	sw	$4, 0xc($6)
+  200838: 2d 80 a0 00  	move	$16, $5
+  20083c: 2d 88 c0 00  	move	$17, $6
+  200840: 40 00 05 24  	addiu	$5, $zero, 0x40
+  200844: 2d 30 00 00  	move	$6, $zero
+  200848: 36 55 09 0c  	jal	0x2554d8 <.text+0x1554d8>
+  20084c: 02 00 07 24  	addiu	$7, $zero, 0x2
+  200850: 80 20 10 00  	sll	$4, $16, 0x2
+  200854: fc ff 84 24  	addiu	$4, $4, -0x4
+  200858: 21 20 24 02  	addu	$4, $17, $4
+  20085c: 00 00 82 ac  	sw	$2, 0x0($4)
+  200860: ff ff 10 26  	addiu	$16, $16, -0x1
+  200864: f6 ff 00 16  	bnez	$16, 0x200840 <.text+0x100840>
+  200868: 0c 00 24 8e  	lw	$4, 0xc($17)
+  20086c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  200870: 08 00 b0 df  	ld	$16, 0x8($sp)
+  200874: 10 00 b1 df  	ld	$17, 0x10($sp)
+  200878: 08 00 e0 03  	jr	$ra
+  20087c: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  200880: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  200884: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  200888: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  20088c: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  200890: 42 55 09 0c  	jal	0x255508 <.text+0x155508>
+  200894: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  200898: 2d 88 00 00  	move	$17, $zero
+  20089c: 2d 90 00 00  	move	$18, $zero
+  2008a0: 32 00 10 3c  	lui	$16, 0x32
+  2008a4: 80 be 10 26  	addiu	$16, $16, -0x4180
+  2008a8: 00 00 04 8e  	lw	$4, 0x0($16)
+  2008ac: 04 00 80 10  	beqz	$4, 0x2008c0 <.text+0x1008c0>
+  2008b0: 04 00 10 26  	addiu	$16, $16, 0x4
+  2008b4: 42 55 09 0c  	jal	0x255508 <.text+0x155508>
+  2008b8: 00 00 00 00  	nop
+  2008bc: fc ff 00 ae  	sw	$zero, -0x4($16)
+  2008c0: 01 00 31 26  	addiu	$17, $17, 0x1
+  2008c4: 03 00 22 2a  	slti	$2, $17, 0x3
+  2008c8: f8 ff 40 14  	bnez	$2, 0x2008ac <.text+0x1008ac>
+  2008cc: 00 00 04 8e  	lw	$4, 0x0($16)
+  2008d0: 2d 88 00 00  	move	$17, $zero
+  2008d4: 04 00 10 26  	addiu	$16, $16, 0x4
+  2008d8: 01 00 52 26  	addiu	$18, $18, 0x1
+  2008dc: 05 00 42 2a  	slti	$2, $18, 0x5
+  2008e0: f2 ff 40 14  	bnez	$2, 0x2008ac <.text+0x1008ac>
+  2008e4: 00 00 04 8e  	lw	$4, 0x0($16)
+  2008e8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  2008ec: 08 00 b0 df  	ld	$16, 0x8($sp)
+  2008f0: 10 00 b1 df  	ld	$17, 0x10($sp)
+  2008f4: 18 00 b2 df  	ld	$18, 0x18($sp)
+  2008f8: 08 00 e0 03  	jr	$ra
+  2008fc: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  200900: 80 be 84 24  	addiu	$4, $4, -0x4180
+  200904: 2d 80 80 00  	move	$16, $4
+  200908: 2d 28 00 00  	move	$5, $zero
+  20090c: b3 a6 0a 0c  	jal	0x2a9acc <.text+0x1a9acc>
+  200910: 50 00 06 24  	addiu	$6, $zero, 0x50
+  200914: 00 a8 04 34  	ori	$4, $zero, 0xa800
+  200918: 02 00 05 24  	addiu	$5, $zero, 0x2
+  20091c: 09 02 08 0c  	jal	0x200824 <.text+0x100824>
+  200920: 2d 30 00 02  	move	$6, $16
+  200924: 00 40 04 24  	addiu	$4, $zero, 0x4000
+  200928: 02 00 05 24  	addiu	$5, $zero, 0x2
+  20092c: 09 02 08 0c  	jal	0x200824 <.text+0x100824>
+  200930: 10 00 06 26  	addiu	$6, $16, 0x10
+  200934: 00 50 04 24  	addiu	$4, $zero, 0x5000
+  200938: 03 00 05 24  	addiu	$5, $zero, 0x3
+  20093c: 09 02 08 0c  	jal	0x200824 <.text+0x100824>
+  200940: 20 00 06 26  	addiu	$6, $16, 0x20
+  200944: a6 ab 04 0c  	jal	0x12ae98 <.text+0x2ae98>
+  200948: 2d 20 00 00  	move	$4, $zero
+  20094c: 2d 88 40 00  	move	$17, $2
+  200950: a6 ab 04 0c  	jal	0x12ae98 <.text+0x2ae98>
+  200954: 01 00 04 24  	addiu	$4, $zero, 0x1
+  200958: 2d 90 40 00  	move	$18, $2
+  20095c: 36 10 13 34  	ori	$19, $zero, 0x1036
+  200960: 21 20 71 02  	addu	$4, $19, $17
+  200964: 00 00 05 8e  	lw	$5, 0x0($16)
+  200968: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  20096c: 00 a8 06 34  	ori	$6, $zero, 0xa800
+  200970: 21 20 72 02  	addu	$4, $19, $18
+  200974: 04 00 05 8e  	lw	$5, 0x4($16)
+  200978: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  20097c: 00 a8 06 34  	ori	$6, $zero, 0xa800
+  200980: 30 11 13 34  	ori	$19, $zero, 0x1130
+  200984: 21 20 71 02  	addu	$4, $19, $17
+  200988: 10 00 05 8e  	lw	$5, 0x10($16)
+  20098c: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  200990: 00 40 06 34  	ori	$6, $zero, 0x4000
+  200994: 21 20 72 02  	addu	$4, $19, $18
+  200998: 14 00 05 8e  	lw	$5, 0x14($16)
+  20099c: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  2009a0: 00 40 06 34  	ori	$6, $zero, 0x4000
+  2009a4: 24 13 13 34  	ori	$19, $zero, 0x1324
+  2009a8: 1c b0 83 8f  	lw	$3, -0x4fe4($gp)
+  2009ac: 08 16 62 8c  	lw	$2, 0x1608($3)
+  2009b0: 01 00 42 30  	andi	$2, $2, 0x1
+  2009b4: 2a 12 03 34  	ori	$3, $zero, 0x122a
+  2009b8: 0a 98 62 00  	movz	$19, $3, $2
+  2009bc: 21 20 71 02  	addu	$4, $19, $17
+  2009c0: 20 00 05 8e  	lw	$5, 0x20($16)
+  2009c4: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  2009c8: 00 50 06 34  	ori	$6, $zero, 0x5000
+  2009cc: 21 20 72 02  	addu	$4, $19, $18
+  2009d0: 24 00 05 8e  	lw	$5, 0x24($16)
+  2009d4: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  2009d8: 00 50 06 34  	ori	$6, $zero, 0x5000
+  2009dc: 9c ae 82 8f  	lw	$2, -0x5164($gp)
+  2009e0: ac ae 93 8f  	lw	$19, -0x5154($gp)
+  2009e4: 20 00 73 26  	addiu	$19, $19, 0x20
+  2009e8: 0d a0 04 08  	j	0x128034 <.text+0x28034>
+  2009ec: 2d 28 00 00  	move	$5, $zero
+  2009f0: 32 00 10 3c  	lui	$16, 0x32
+  2009f4: 80 be 10 26  	addiu	$16, $16, -0x4180
+  2009f8: 20 00 72 8e  	lw	$18, 0x20($19)
+  2009fc: 84 ac 04 0c  	jal	0x12b210 <.text+0x2b210>
+  200a00: 10 00 64 8e  	lw	$4, 0x10($19)
+  200a04: 80 88 02 00  	sll	$17, $2, 0x2
+  200a08: 21 80 11 02  	addu	$16, $16, $17
+  200a0c: 36 10 04 34  	ori	$4, $zero, 0x1036
+  200a10: 21 20 92 00  	addu	$4, $4, $18
+  200a14: 00 00 05 8e  	lw	$5, 0x0($16)
+  200a18: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  200a1c: 00 a8 06 34  	ori	$6, $zero, 0xa800
+  200a20: 30 11 04 34  	ori	$4, $zero, 0x1130
+  200a24: 21 20 92 00  	addu	$4, $4, $18
+  200a28: 10 00 05 8e  	lw	$5, 0x10($16)
+  200a2c: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  200a30: 00 40 06 34  	ori	$6, $zero, 0x4000
+  200a34: 24 13 04 34  	ori	$4, $zero, 0x1324
+  200a38: 1c b0 83 8f  	lw	$3, -0x4fe4($gp)
+  200a3c: 08 16 62 8c  	lw	$2, 0x1608($3)
+  200a40: 01 00 42 30  	andi	$2, $2, 0x1
+  200a44: 2a 12 03 34  	ori	$3, $zero, 0x122a
+  200a48: 0a 20 62 00  	movz	$4, $3, $2
+  200a4c: 21 20 92 00  	addu	$4, $4, $18
+  200a50: 20 00 05 8e  	lw	$5, 0x20($16)
+  200a54: 70 94 09 0c  	jal	0x2651c0 <.text+0x1651c0>
+  200a58: 00 50 06 34  	ori	$6, $zero, 0x5000
+  200a5c: b2 2f 08 0c  	jal	0x20bec8 <.text+0x10bec8>
+  200a60: 10 00 64 8e  	lw	$4, 0x10($19)
+  200a64: 78 9e 04 08  	j	0x1279e0 <.text+0x279e0>
+  200a68: 00 00 00 00  	nop
+
+[Code Cave #008] 0x00240940..0x00240970 (48 bytes, section=.text)
+  Callers (1): BtlLoad_StepStageChange+0x68@0x00127498(jal)
+  240940: bb 01 02 24  	addiu	$2, $zero, 0x1bb
+  240944: 70 a9 83 8f  	lw	$3, -0x5690($gp)
+  240948: 07 00 60 10  	beqz	$3, 0x240968 <.text+0x140968>
+  24094c: 00 00 00 00  	nop
+  240950: 04 00 64 8c  	lw	$4, 0x4($3)
+  240954: 04 00 80 10  	beqz	$4, 0x240968 <.text+0x140968>
+  240958: 00 00 00 00  	nop
+  24095c: 14 00 85 8c  	lw	$5, 0x14($4)
+  240960: 0c 00 a3 80  	lb	$3, 0xc($5)
+  240964: 21 10 43 00  	addu	$2, $2, $3
+  240968: 08 00 e0 03  	jr	$ra
+  24096c: 00 00 00 00  	nop
+
+[Code Cave #009] 0x0025D468..0x0025D498 (48 bytes, section=.text)
+  Callers (3): adxf_GetNumFilesFromAfs+0x4@0x0026BDC4(jal), ADXF_SetReqRdSct+0x10@0x0026BE40(jal), ADXF_GetStatRead+0x24@0x0026BECC(jal)
+  25d468: ac ae 82 8f  	lw	$2, -0x5154($gp)
+  25d46c: 0c 00 45 8c  	lw	$5, 0xc($2)
+  25d470: 04 00 a2 8c  	lw	$2, 0x4($5)
+  25d474: 82 10 02 00  	srl	$2, $2, 0x2
+  25d478: 80 10 02 00  	sll	$2, $2, 0x2
+  25d47c: 21 40 a2 00  	addu	$8, $5, $2
+  25d480: 00 31 04 00  	sll	$6, $4, 0x4
+  25d484: 23 18 c4 00  	subu	$3, $6, $4
+  25d488: 80 18 03 00  	sll	$3, $3, 0x2
+  25d48c: 21 18 03 01  	addu	$3, $8, $3
+  25d490: 08 00 e0 03  	jr	$ra
+  25d494: 28 00 62 94  	lhu	$2, 0x28($3)
+
+[Code Cave #010] 0x00265534..0x00265568 (52 bytes, section=.text)
+  Callers (1): File_Init+0x14@0x00264BE4(j)
+  265534: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  265538: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26553c: 3d 01 08 0c  	jal	0x2004f4 <.text+0x1004f4>
+  265540: 01 00 04 24  	addiu	$4, $zero, 0x1
+  265544: c6 92 09 0c  	jal	0x264b18 <.text+0x164b18>
+  265548: 01 00 04 24  	addiu	$4, $zero, 0x1
+  26554c: 3d 01 08 0c  	jal	0x2004f4 <.text+0x1004f4>
+  265550: 03 00 04 24  	addiu	$4, $zero, 0x3
+  265554: 00 00 bf df  	ld	$ra, 0x0($sp)
+  265558: 03 00 04 24  	addiu	$4, $zero, 0x3
+  26555c: c6 92 09 08  	j	0x264b18 <.text+0x164b18>
+  265560: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  265564: 2d 30 40 00  	move	$6, $2
+
+[Code Cave #011] 0x0026BCC0..0x0026BCC4 (4 bytes, section=.text)
+  Callers (1): BtlClash_UpdateC+0x198@0x001D96B0(jal)
+  26bcc0: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+
+[Code Cave #012] 0x0026BD98..0x0026C01C (644 bytes, section=.text)
+  Callers (2): ADXF_SetOcbiSw+0x8@0x0026BE28(jal), ADXF_GetStatRead+0x4@0x0026BEAC(jal)
+  26bd98: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  26bd9c: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26bda0: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  26bda4: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  26bda8: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  26bdac: 2d 80 80 00  	move	$16, $4
+  26bdb0: 2d 88 00 00  	move	$17, $zero
+  26bdb4: 2d 90 00 00  	move	$18, $zero
+  26bdb8: 0a 00 30 12  	beq	$17, $16, 0x26bde4 <.text+0x16bde4>
+  26bdbc: 2d 10 40 02  	move	$2, $18
+  26bdc0: 2d 28 00 00  	move	$5, $zero
+  26bdc4: 1a 75 09 0c  	jal	0x25d468 <.text+0x15d468>
+  26bdc8: 2d 20 20 02  	move	$4, $17
+  26bdcc: 40 10 02 00  	sll	$2, $2, 0x1
+  26bdd0: 21 90 42 02  	addu	$18, $18, $2
+  26bdd4: 01 00 31 26  	addiu	$17, $17, 0x1
+  26bdd8: 2a 18 30 02  	slt	$3, $17, $16
+  26bddc: 6e af 09 08  	j	0x26bdb8 <.text+0x16bdb8>
+  26bde0: 2d 10 40 02  	move	$2, $18
+  26bde4: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26bde8: 08 00 b0 df  	ld	$16, 0x8($sp)
+  26bdec: 10 00 b1 df  	ld	$17, 0x10($sp)
+  26bdf0: 18 00 b2 df  	ld	$18, 0x18($sp)
+  26bdf4: 08 00 e0 03  	jr	$ra
+  26bdf8: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  26bdfc: d0 ff bd 27  	addiu	$sp, $sp, -0x30
+  26be00: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26be04: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  26be08: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  26be0c: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  26be10: 20 00 b3 ff  	sd	$19, 0x20($sp)
+  26be14: 2d 80 80 00  	move	$16, $4
+  26be18: 2d 88 a0 00  	move	$17, $5
+  26be1c: 07 02 08 0c  	jal	0x20081c <.text+0x10081c>
+  26be20: 2d 90 c0 00  	move	$18, $6
+  26be24: 2d 98 40 00  	move	$19, $2
+  26be28: 66 af 09 0c  	jal	0x26bd98 <.text+0x16bd98>
+  26be2c: 2d 20 00 02  	move	$4, $16
+  26be30: 21 98 62 02  	addu	$19, $19, $2
+  26be34: 06 00 40 12  	beqz	$18, 0x26be50 <.text+0x16be50>
+  26be38: 21 10 71 02  	addu	$2, $19, $17
+  26be3c: 2d 28 00 00  	move	$5, $zero
+  26be40: 1a 75 09 0c  	jal	0x25d468 <.text+0x15d468>
+  26be44: 2d 20 00 02  	move	$4, $16
+  26be48: 21 10 62 02  	addu	$2, $19, $2
+  26be4c: 21 10 51 00  	addu	$2, $2, $17
+  26be50: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26be54: 08 00 b0 df  	ld	$16, 0x8($sp)
+  26be58: 10 00 b1 df  	ld	$17, 0x10($sp)
+  26be5c: 18 00 b2 df  	ld	$18, 0x18($sp)
+  26be60: 20 00 b3 df  	ld	$19, 0x20($sp)
+  26be64: 08 00 e0 03  	jr	$ra
+  26be68: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  26be6c: d0 ff bd 27  	addiu	$sp, $sp, -0x30
+  26be70: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26be74: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  26be78: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  26be7c: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  26be80: 20 00 b3 ff  	sd	$19, 0x20($sp)
+  26be84: 07 02 08 0c  	jal	0x20081c <.text+0x10081c>
+  26be88: 2d 80 80 00  	move	$16, $4
+  26be8c: 2d 88 40 00  	move	$17, $2
+  26be90: 2a 18 11 02  	slt	$3, $16, $17
+  26be94: 16 00 60 14  	bnez	$3, 0x26bef0 <.text+0x16bef0>
+  26be98: ff ff 02 24  	addiu	$2, $zero, -0x1
+  26be9c: 2d 90 00 00  	move	$18, $zero
+  26bea0: fa 00 04 24  	addiu	$4, $zero, 0xfa
+  26bea4: 12 00 44 12  	beq	$18, $4, 0x26bef0 <.text+0x16bef0>
+  26bea8: ff ff 02 24  	addiu	$2, $zero, -0x1
+  26beac: 66 af 09 0c  	jal	0x26bd98 <.text+0x16bd98>
+  26beb0: 2d 20 40 02  	move	$4, $18
+  26beb4: 21 98 51 00  	addu	$19, $2, $17
+  26beb8: 0d 00 13 12  	beq	$16, $19, 0x26bef0 <.text+0x16bef0>
+  26bebc: 2d 10 40 02  	move	$2, $18
+  26bec0: 2a 18 70 02  	slt	$3, $19, $16
+  26bec4: 08 00 60 10  	beqz	$3, 0x26bee8 <.text+0x16bee8>
+  26bec8: 2d 28 00 00  	move	$5, $zero
+  26becc: 1a 75 09 0c  	jal	0x25d468 <.text+0x15d468>
+  26bed0: 2d 20 40 02  	move	$4, $18
+  26bed4: 40 10 02 00  	sll	$2, $2, 0x1
+  26bed8: 21 98 62 02  	addu	$19, $19, $2
+  26bedc: 2a 18 13 02  	slt	$3, $16, $19
+  26bee0: 03 00 60 14  	bnez	$3, 0x26bef0 <.text+0x16bef0>
+  26bee4: 2d 10 40 02  	move	$2, $18
+  26bee8: a8 af 09 08  	j	0x26bea0 <.text+0x16bea0>
+  26beec: 01 00 52 26  	addiu	$18, $18, 0x1
+  26bef0: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26bef4: 08 00 b0 df  	ld	$16, 0x8($sp)
+  26bef8: 10 00 b1 df  	ld	$17, 0x10($sp)
+  26befc: 18 00 b2 df  	ld	$18, 0x18($sp)
+  26bf00: 20 00 b3 df  	ld	$19, 0x20($sp)
+  26bf04: 08 00 e0 03  	jr	$ra
+  26bf08: 30 00 bd 27  	addiu	$sp, $sp, 0x30
+  26bf0c: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  26bf10: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26bf14: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  26bf18: 2d 80 80 00  	move	$16, $4
+  26bf1c: 10 00 04 8e  	lw	$4, 0x10($16)
+  26bf20: 3c 0f 02 34  	ori	$2, $zero, 0xf3c
+  26bf24: 21 20 82 00  	addu	$4, $4, $2
+  26bf28: 3b 00 03 3c  	lui	$3, 0x3b
+  26bf2c: 54 48 63 24  	addiu	$3, $3, 0x4854
+  26bf30: 00 00 63 8c  	lw	$3, 0x0($3)
+  26bf34: 90 01 65 8c  	lw	$5, 0x190($3)
+  26bf38: 28 95 09 0c  	jal	0x2654a0 <.text+0x1654a0>
+  26bf3c: 00 48 06 24  	addiu	$6, $zero, 0x4800
+  26bf40: 20 00 04 8e  	lw	$4, 0x20($16)
+  26bf44: 02 00 06 24  	addiu	$6, $zero, 0x2
+  26bf48: 54 07 82 ac  	sw	$2, 0x754($4)
+  26bf4c: 98 ae 82 8f  	lw	$2, -0x5168($gp)
+  26bf50: 28 00 45 8c  	lw	$5, 0x28($2)
+  26bf54: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26bf58: 08 00 b0 df  	ld	$16, 0x8($sp)
+  26bf5c: e4 34 09 08  	j	0x24d390 <.text+0x14d390>
+  26bf60: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  26bf64: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  26bf68: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  26bf6c: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  26bf70: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  26bf74: 2d 80 80 00  	move	$16, $4
+  26bf78: 20 00 04 8e  	lw	$4, 0x20($16)
+  26bf7c: 2d 28 00 00  	move	$5, $zero
+  26bf80: c2 40 09 0c  	jal	0x250308 <.text+0x150308>
+  26bf84: 01 00 06 24  	addiu	$6, $zero, 0x1
+  26bf88: 04 00 11 24  	addiu	$17, $zero, 0x4
+  26bf8c: 18 00 03 8e  	lw	$3, 0x18($16)
+  26bf90: 06 18 23 02  	srlv	$3, $3, $17
+  26bf94: 01 00 63 30  	andi	$3, $3, 0x1
+  26bf98: 04 00 60 10  	beqz	$3, 0x26bfac <.text+0x16bfac>
+  26bf9c: 2d 28 20 02  	move	$5, $17
+  26bfa0: 20 00 04 8e  	lw	$4, 0x20($16)
+  26bfa4: c2 40 09 0c  	jal	0x250308 <.text+0x150308>
+  26bfa8: 01 00 06 24  	addiu	$6, $zero, 0x1
+  26bfac: 01 00 03 24  	addiu	$3, $zero, 0x1
+  26bfb0: f6 ff 23 16  	bne	$17, $3, 0x26bf8c <.text+0x16bf8c>
+  26bfb4: ff ff 31 26  	addiu	$17, $17, -0x1
+  26bfb8: 00 00 bf df  	ld	$ra, 0x0($sp)
+  26bfbc: 08 00 b0 df  	ld	$16, 0x8($sp)
+  26bfc0: 10 00 b1 df  	ld	$17, 0x10($sp)
+  26bfc4: 08 00 e0 03  	jr	$ra
+  26bfc8: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+  26bfcc: 33 00 02 3c  	lui	$2, 0x33
+  26bfd0: 88 39 42 8c  	lw	$2, 0x3988($2)
+  26bfd4: 00 08 43 30  	andi	$3, $2, 0x800
+  26bfd8: 01 00 08 34  	ori	$8, $zero, 0x1
+  26bfdc: 0b 30 03 01  	movn	$6, $8, $3
+  26bfe0: 00 40 43 30  	andi	$3, $2, 0x4000
+  26bfe4: 10 00 c8 34  	ori	$8, $6, 0x10
+  26bfe8: 0b 30 03 01  	movn	$6, $8, $3
+  26bfec: 00 80 43 30  	andi	$3, $2, 0x8000
+  26bff0: 04 00 c8 34  	ori	$8, $6, 0x4
+  26bff4: 0b 30 03 01  	movn	$6, $8, $3
+  26bff8: 01 00 09 3c  	lui	$9, 0x1
+  26bffc: 24 18 49 00  	and	$3, $2, $9
+  26c000: 02 00 c8 34  	ori	$8, $6, 0x2
+  26c004: 0b 30 03 01  	movn	$6, $8, $3
+  26c008: 02 00 09 3c  	lui	$9, 0x2
+  26c00c: 24 18 49 00  	and	$3, $2, $9
+  26c010: 08 00 c8 34  	ori	$8, $6, 0x8
+  26c014: 70 76 09 08  	j	0x25d9c0 <.text+0x15d9c0>
+  26c018: 0b 30 03 01  	movn	$6, $8, $3
+
+[Code Cave #013] 0x00272134..0x00272170 (60 bytes, section=.text)
+  Callers (1): Progress_ClearSession+0x90@0x0025DFC0(j)
+  272134: 18 00 04 24  	addiu	$4, $zero, 0x18
+  272138: 9c ae 82 8f  	lw	$2, -0x5164($gp)
+  27213c: 2c 06 44 ac  	sw	$4, 0x62c($2)
+  272140: f2 77 09 08  	j	0x25dfc8 <.text+0x15dfc8>
+  272144: 2d 20 00 00  	move	$4, $zero
+  272148: f8 ff 25 00  	<unknown>
+  27214c: 50 fe 25 00  	<unknown>
+  272150: 90 fe 25 00  	<unknown>
+  272154: d0 fe 25 00  	<unknown>
+  272158: 20 ff 25 00  	<unknown>
+  27215c: 70 ff 25 00  	tge	$1, $5, 0x3fd
+  272160: c8 ff 25 00  	<unknown>
+  272164: 30 c9 36 00  	tge	$1, $22, 0x324
+
+[Code Cave #014] 0x00282018..0x00282060 (72 bytes, section=.text)
+  Callers (2): BtlHit_ApplyHit+0x4B8@0x001CA008(jal), BtlMembers_UpdateQueuedDamage+0x284@0x001CF4A4(jal)
+  282018: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  28201c: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  282020: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  282024: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  282028: 2d 80 80 00  	move	$16, $4
+  28202c: 2d 88 a0 00  	move	$17, $5
+  282030: 1e 6b 07 0c  	jal	0x1dac78 <.text+0xdac78>
+  282034: be 00 05 24  	addiu	$5, $zero, 0xbe
+  282038: 04 00 40 14  	bnez	$2, 0x28204c <.text+0x18204c>
+  28203c: 2d 28 20 02  	move	$5, $17
+  282040: 2d 20 00 02  	move	$4, $16
+  282044: 10 3b 07 0c  	jal	0x1cec40 <.text+0xcec40>
+  282048: 2d 30 00 00  	move	$6, $zero
+  28204c: 00 00 bf df  	ld	$ra, 0x0($sp)
+  282050: 08 00 b0 df  	ld	$16, 0x8($sp)
+  282054: 10 00 b1 df  	ld	$17, 0x10($sp)
+  282058: 08 00 e0 03  	jr	$ra
+  28205c: 20 00 bd 27  	addiu	$sp, $sp, 0x20
+
+[Code Cave #015] 0x00282230..0x00282274 (68 bytes, section=.text)
+  Callers (1): ChrView_Init+0x64@0x0025DC84(jal)
+  282230: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  282234: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  282238: 00 48 04 24  	addiu	$4, $zero, 0x4800
+  28223c: 40 00 05 24  	addiu	$5, $zero, 0x40
+  282240: 2d 30 00 00  	move	$6, $zero
+  282244: 36 55 09 0c  	jal	0x2554d8 <.text+0x1554d8>
+  282248: 02 00 07 24  	addiu	$7, $zero, 0x2
+  28224c: 3b 00 04 3c  	lui	$4, 0x3b
+  282250: 54 48 84 24  	addiu	$4, $4, 0x4854
+  282254: 00 00 84 8c  	lw	$4, 0x0($4)
+  282258: 90 01 82 ac  	sw	$2, 0x190($4)
+  28225c: 98 ae 83 8f  	lw	$3, -0x5168($gp)
+  282260: 07 00 02 24  	addiu	$2, $zero, 0x7
+  282264: 28 00 62 ac  	sw	$2, 0x28($3)
+  282268: 00 00 bf df  	ld	$ra, 0x0($sp)
+  28226c: 08 00 e0 03  	jr	$ra
+  282270: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+
+[Code Cave #016] 0x0029967C..0x002997C4 (328 bytes, section=.text)
+  Callers (2): sceMpegAddCallback+0x19C8@0x00299798(jal), sceMpegAddStrCallback+0x138@0x0029C388(jal)
+  29967c: 30 00 03 3c  	lui	$3, 0x30
+  299680: 8c f2 62 8c  	lw	$2, -0xd74($3)
+  299684: 14 0a 48 8c  	lw	$8, 0xa14($2)
+  299688: 18 0a 49 8c  	lw	$9, 0xa18($2)
+  29968c: 00 29 09 00  	sll	$5, $9, 0x4
+  299690: 40 30 08 00  	sll	$6, $8, 0x1
+  299694: 21 40 a6 00  	addu	$8, $5, $6
+  299698: 29 00 02 3c  	lui	$2, 0x29
+  29969c: 2c 96 42 34  	ori	$2, $2, 0x962c
+  2996a0: 21 10 02 01  	addu	$2, $8, $2
+  2996a4: 08 00 e0 03  	jr	$ra
+  2996a8: 00 00 42 84  	lh	$2, 0x0($2)
+  2996ac: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  2996b0: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  2996b4: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  2996b8: 5a 24 09 0c  	jal	0x249168 <.text+0x149168>
+  2996bc: 2d 80 80 00  	move	$16, $4
+  2996c0: 30 00 44 8c  	lw	$4, 0x30($2)
+  2996c4: 02 00 05 24  	addiu	$5, $zero, 0x2
+  2996c8: 2d 30 00 02  	move	$6, $16
+  2996cc: ff ff 07 24  	addiu	$7, $zero, -0x1
+  2996d0: 00 00 bf df  	ld	$ra, 0x0($sp)
+  2996d4: 08 00 b0 df  	ld	$16, 0x8($sp)
+  2996d8: 86 28 04 08  	j	0x10a218 <.text+0xa218>
+  2996dc: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  2996e0: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  2996e4: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  2996e8: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  2996ec: 2d 80 80 00  	move	$16, $4
+  2996f0: 02 00 04 24  	addiu	$4, $zero, 0x2
+  2996f4: da 93 04 0c  	jal	0x124f68 <.text+0x24f68>
+  2996f8: 07 00 05 24  	addiu	$5, $zero, 0x7
+  2996fc: 29 00 03 3c  	lui	$3, 0x29
+  299700: 6c 96 63 34  	ori	$3, $3, 0x966c
+  299704: 18 0a 02 8e  	lw	$2, 0xa18($16)
+  299708: 80 10 02 00  	sll	$2, $2, 0x2
+  29970c: 21 10 62 00  	addu	$2, $3, $2
+  299710: 00 00 42 8c  	lw	$2, 0x0($2)
+  299714: 09 f8 40 00  	jalr	$2
+  299718: 00 00 00 00  	nop
+  29971c: 14 0a 00 ae  	sw	$zero, 0xa14($16)
+  299720: 18 0a 00 ae  	sw	$zero, 0xa18($16)
+  299724: 00 00 bf df  	ld	$ra, 0x0($sp)
+  299728: 08 00 b0 df  	ld	$16, 0x8($sp)
+  29972c: 08 00 e0 03  	jr	$ra
+  299730: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+  299734: e0 ff bd 27  	addiu	$sp, $sp, -0x20
+  299738: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  29973c: 08 00 b0 ff  	sd	$16, 0x8($sp)
+  299740: 10 00 b1 ff  	sd	$17, 0x10($sp)
+  299744: 18 00 b2 ff  	sd	$18, 0x18($sp)
+  299748: 2d 80 80 00  	move	$16, $4
+  29974c: 33 00 02 3c  	lui	$2, 0x33
+  299750: 88 39 45 8c  	lw	$5, 0x3988($2)
+  299754: 01 00 04 3c  	lui	$4, 0x1
+  299758: 00 40 84 34  	ori	$4, $4, 0x4000
+  29975c: 24 28 a4 00  	and	$5, $5, $4
+  299760: 27 00 a4 14  	bne	$5, $4, 0x299800 <.text+0x199800>
+  299764: 30 00 02 3c  	lui	$2, 0x30
+  299768: 8c f2 51 8c  	lw	$17, -0xd74($2)
+  29976c: 14 0a 23 8e  	lw	$3, 0xa14($17)
+  299770: 09 00 60 14  	bnez	$3, 0x299798 <.text+0x199798>
+  299774: 03 00 12 24  	addiu	$18, $zero, 0x3
+  299778: 1c 00 40 06  	bltz	$18, 0x2997ec <.text+0x1997ec>
+  29977c: 2d 18 00 00  	move	$3, $zero
+  299780: e0 70 0a 0c  	jal	0x29c380 <.text+0x19c380>
+  299784: 18 0a 32 ae  	sw	$18, 0xa18($17)
+  299788: 15 00 40 14  	bnez	$2, 0x2997e0 <.text+0x1997e0>
+  29978c: 00 00 00 00  	nop
+  299790: f9 ff 00 10  	b	0x299778 <.text+0x199778>
+  299794: ff ff 52 26  	addiu	$18, $18, -0x1
+  299798: 9f 65 0a 0c  	jal	0x29967c <.text+0x19967c>
+  29979c: 00 00 00 00  	nop
+  2997a0: 0b 00 40 04  	bltz	$2, 0x2997d0 <.text+0x1997d0>
+  2997a4: 33 00 02 3c  	lui	$2, 0x33
+  2997a8: 8c 39 42 8c  	lw	$2, 0x398c($2)
+  2997ac: 0f 0f 42 30  	andi	$2, $2, 0xf0f
+  2997b0: 10 00 40 10  	beqz	$2, 0x2997f4 <.text+0x1997f4>
+  2997b4: 00 00 00 00  	nop
+  2997b8: e0 70 0a 0c  	jal	0x29c380 <.text+0x19c380>
+  2997bc: 00 00 00 00  	nop
+  2997c0: 07 00 40 14  	bnez	$2, 0x2997e0 <.text+0x1997e0>
+
+[Code Cave #017] 0x0029C380..0x0029C3B8 (56 bytes, section=.text)
+  Callers (2): sceMpegAddCallback+0x19B0@0x00299780(jal), sceMpegAddCallback+0x19E8@0x002997B8(jal)
+  29c380: f0 ff bd 27  	addiu	$sp, $sp, -0x10
+  29c384: 00 00 bf ff  	sd	$ra, 0x0($sp)
+  29c388: 9f 65 0a 0c  	jal	0x29967c <.text+0x19967c>
+  29c38c: 00 00 00 00  	nop
+  29c390: 33 00 03 3c  	lui	$3, 0x33
+  29c394: 8c 39 63 84  	lh	$3, 0x398c($3)
+  29c398: ff 0f 63 30  	andi	$3, $3, 0xfff
+  29c39c: 26 40 62 00  	xor	$8, $3, $2
+  29c3a0: 2d 10 00 00  	move	$2, $zero
+  29c3a4: 01 00 03 24  	addiu	$3, $zero, 0x1
+  29c3a8: 0a 10 68 00  	movz	$2, $3, $8
+  29c3ac: 00 00 bf df  	ld	$ra, 0x0($sp)
+  29c3b0: 08 00 e0 03  	jr	$ra
+  29c3b4: 10 00 bd 27  	addiu	$sp, $sp, 0x10
+
+[Code Cave #018] 0x003361A0 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): sceMpegAddCallback+0x1A44@0x00299814(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #019] 0x00347AAC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlSkill_Apply+0x26C@0x00200734(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #020] 0x0036ADD4 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): adxstmf_stat_exec+0x3DC@0x002719F4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #021] 0x0036B15C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): PS2RNA_ClearOverflow@0x00282198(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #022] 0x003BE7E8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlHit_CheckClash+0x118@0x001C9128(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #023] 0x003BE8E8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlClash_UpdateC+0x1D4@0x001D96EC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #024] 0x003BE9A8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): EftStorm_Init+0x94@0x001479BC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #025] 0x003BEA0C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlMember_Init+0x88@0x00129AF0(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #026] 0x003BEA28 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlClash_UpdateC+0x13C@0x001D9654(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #027] 0x003BEA44 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_ClashExchangeHandler+0x348@0x001F51E0(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #028] 0x003BEA7C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlHit_CheckDodge+0x124@0x001C86A4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #029] 0x003BEAA0 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlHit_TestHit+0x11C@0x001C98DC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #030] 0x003BEAC8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_VanishStepHandler+0x394@0x001F28EC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #031] 0x003BEAF8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_Thrown+0x1C@0x001FC934(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #032] 0x003BEBFC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlSuper_GetStagePlacement+0x2C@0x00211EA4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #033] 0x003BEC18 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_MoveRightWrap+0x5C@0x0025F4B4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #034] 0x003BEC3C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_IsSelectable+0xC@0x0025F38C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #035] 0x003BEC5C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_MoveRight+0x54@0x0025F3EC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #036] 0x003BEC80 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_MoveLeft+0x44@0x0025F444(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #037] 0x003BECA4 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_MoveDown+0x84@0x0025F54C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #038] 0x003BECC8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_MoveUp+0x7C@0x0025F5EC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #039] 0x003BED6C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlStage_GetChangeTarget+0x38@0x002434A8(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #040] 0x003BEE20 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObjMdl_BindFiles+0xFC@0x001133F4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #041] 0x003BEE44 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObjMdl_BindFiles+0x154@0x0011344C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #042] 0x003BEE88 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlChar_PostScene+0x54@0x001C236C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #043] 0x003BEF14 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_BindTables+0x2A8@0x0024FCF8(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #044] 0x003BEF48 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_BindTables+0x26C@0x0024FCBC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #045] 0x003BEF68 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): HudGauge_ClearFaceTexMark+0x10@0x0021F448(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #046] 0x003BEF7C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlColl_ApplyRushHit+0x184@0x001CBEF4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #047] 0x003BEF90 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObjFace_Init+0x20@0x0024EB58(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #048] 0x003BEFAC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlColl_HitByBlast+0x394@0x001CB9C4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #049] 0x003BEFBC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlMember_LoadParams+0x48@0x001CDD88(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #050] 0x003BF018 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_GetFaceTexture+0x4C@0x0024F8F4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #051] 0x003BF04C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlChar_Reset+0x198@0x001C0460(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #052] 0x003BF074 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlSkill_Apply+0x264@0x0020072C(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #053] 0x003BF0B4 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_QueueTransform+0xC4@0x002036D4(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #054] 0x003BF184 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlPartner_HandleEvents+0x178@0x001D32E8(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #055] 0x003BF194 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_QueueFusion+0xDC@0x00203A8C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #056] 0x003BF1C8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (2): BtlSkill_Apply+0x1D0@0x00200698(jal), BtlSkill_Apply+0x230@0x002006F8(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #057] 0x003BF2C0 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_Build+0x3C4@0x0025F9D4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #058] 0x003BF2FC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_IsSelectable+0x1C@0x0025EFB4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #059] 0x003BF320 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_MoveRight+0x6C@0x0025F034(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #060] 0x003BF344 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_MoveLeft+0x74@0x0025F0BC(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #061] 0x003BF368 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_MoveDown+0x7C@0x0025F14C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #062] 0x003BF38C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_MoveUp+0x74@0x0025F204(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #063] 0x003BF3B0 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_NextForm+0x3C@0x0025F284(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #064] 0x003BF3D4 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_PrevForm+0x40@0x0025F2D8(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #065] 0x003BF3F8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_FixCursor+0x54@0x0025F33C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #066] 0x003BF434 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_BindTables+0x1E8@0x0024FC38(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #067] 0x003BF470 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_RequestCharaModel+0x54@0x00249CB4(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #068] 0x003BF5C8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): HudGauge_DrawFace+0x58@0x0021F4D8(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #069] 0x003BF668 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): ChrGrid_Build+0x184@0x0025F794(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #070] 0x003BF68C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BattleSide_IsCharaUsable+0x14@0x0012B504(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #071] 0x003BF71C (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_CanUseTechnique+0x2C@0x00203D0C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #072] 0x003BF770 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): StgGrid_ApplyUnlocks+0xE8@0x0025FD38(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #073] 0x003BF8AC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_Setup+0x54@0x00249A7C(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #074] 0x003BF9A8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlObj_BindTables+0x170@0x0024FBC0(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #075] 0x003BFA84 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlAct_UpdateGauges+0x248@0x001E1908(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #076] 0x003BFAB8 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (5): EftBladeMgr_Init+0x348@0x0019C028(jal), BtlAct_TransformA+0x1B8@0x001FE160(jal), BtlAct_TransformC+0x13C@0x001FE75C(jal), BtlAct_TransformD+0x2A4@0x001FEC04(jal), BtlAct_TransformE+0x1F8@0x001FF000(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #077] 0x003BFB34 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (2): ChrTbl_IsRelated+0x14@0x00261664(jal), ChrTbl_IsRelated+0x24@0x00261674(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #078] 0x003BFB84 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (3): ChrTbl_IsRelated+0x40@0x00261690(j), ChrTbl_IsRelated+0x90@0x002616E0(j), ChrTbl_IsRelated+0xDC@0x0026172C(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #079] 0x003BFBFC (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (4): BtlAct_SkillBasic+0x74@0x00200BD4(jal), BtlAct_SkillBasic+0x168@0x00200CC8(jal), BtlAct_SkillTeleport+0x5C@0x00200F7C(jal), BtlAct_SkillInstant+0x28@0x00201240(jal)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)
+
+[Code Cave #080] 0x0801C938 (external overlay / RAM target, section=(external_overlay_or_ram))
+  Callers (1): BtlSkill_Apply+0x170@0x00200638(j)
+  (Address lies outside main ELF PT_LOAD; inspect overlay binary e.g. BIN/DBZP.BIN or BIN/DBZ4.BIN)

@@ -1,0 +1,6386 @@
+{
+  "mod_source": "isos/SLUS_219.78.DBZBT4B14REV2ENG.iso",
+  "mod_elf": {
+    "name": "SLUS_219.78",
+    "size": 2115696,
+    "sha1": "0716ef8ba62e297eb0df5b352c0da1c474134735",
+    "entry": "0x00100008"
+  },
+  "detected_base": "BT3",
+  "comparisons": {
+    "BT3": {
+      "base_name": "SLUS_216.78",
+      "base_sha1": "6f9bafdbf1a908d9396a2e7a673dccc8ce4604b4",
+      "base_loaded_bytes": 2093358,
+      "mod_loaded_bytes": 2093358,
+      "overlap_bytes": 2093358,
+      "identical_bytes": 2086151,
+      "overall_identical_pct": 99.6557,
+      "overlap_identical_pct": 99.6557,
+      "sections": [
+        {
+          "section": ".text",
+          "vaddr": "0x00100000",
+          "base_size": 1832624,
+          "mod_overlap": 1832624,
+          "identical_bytes": 1825664,
+          "changed_bytes": 6960,
+          "identical_pct": 99.6202
+        },
+        {
+          "section": ".vutext",
+          "vaddr": "0x002BF6B0",
+          "base_size": 15568,
+          "mod_overlap": 15568,
+          "identical_bytes": 15568,
+          "changed_bytes": 0,
+          "identical_pct": 100.0
+        },
+        {
+          "section": ".text_nop",
+          "vaddr": "0x002C3380",
+          "base_size": 8,
+          "mod_overlap": 8,
+          "identical_bytes": 8,
+          "changed_bytes": 0,
+          "identical_pct": 100.0
+        },
+        {
+          "section": ".ctors",
+          "vaddr": "0x002C3388",
+          "base_size": 16,
+          "mod_overlap": 16,
+          "identical_bytes": 16,
+          "changed_bytes": 0,
+          "identical_pct": 100.0
+        },
+        {
+          "section": ".dtors",
+          "vaddr": "0x002C3398",
+          "base_size": 16,
+          "mod_overlap": 16,
+          "identical_bytes": 16,
+          "changed_bytes": 0,
+          "identical_pct": 100.0
+        },
+        {
+          "section": ".reginfo",
+          "vaddr": "0x002C33A8",
+          "base_size": 24,
+          "mod_overlap": 24,
+          "identical_bytes": 24,
+          "changed_bytes": 0,
+          "identical_pct": 100.0
+        },
+        {
+          "section": ".data",
+          "vaddr": "0x002C3400",
+          "base_size": 163668,
+          "mod_overlap": 163668,
+          "identical_bytes": 163658,
+          "changed_bytes": 10,
+          "identical_pct": 99.9939
+        },
+        {
+          "section": ".eh_frame",
+          "vaddr": "0x002EB358",
+          "base_size": 4,
+          "mod_overlap": 4,
+          "identical_bytes": 4,
+          "changed_bytes": 0,
+          "identical_pct": 100.0
+        },
+        {
+          "section": ".rodata",
+          "vaddr": "0x002EB380",
+          "base_size": 69374,
+          "mod_overlap": 69374,
+          "identical_bytes": 69154,
+          "changed_bytes": 220,
+          "identical_pct": 99.6829
+        },
+        {
+          "section": ".lit4",
+          "vaddr": "0x002FC280",
+          "base_size": 9632,
+          "mod_overlap": 9632,
+          "identical_bytes": 9617,
+          "changed_bytes": 15,
+          "identical_pct": 99.8443
+        },
+        {
+          "section": ".sdata",
+          "vaddr": "0x002FE880",
+          "base_size": 2286,
+          "mod_overlap": 2286,
+          "identical_bytes": 2284,
+          "changed_bytes": 2,
+          "identical_pct": 99.9125
+        }
+      ]
+    }
+  },
+  "dbzp_diff": {
+    "base_size": 563996,
+    "mod_size": 570836,
+    "identical_bytes": 561497,
+    "identical_pct": 98.364
+  },
+  "diff_blocks_count": 461,
+  "diff_blocks": [
+    {
+      "start_va": "0x00100954",
+      "end_va": "0x00100990",
+      "size": 60,
+      "section": ".text",
+      "symbol": "Dma_ResetBuffers+0x5C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00110B88",
+      "end_va": "0x00110BB8",
+      "size": 48,
+      "section": ".text",
+      "symbol": "ObjDraw_UploadTextures+0x2E8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00113214",
+      "end_va": "0x00113218",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlObjMdl_InitAlphaSlots+0x3C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001133F4",
+      "end_va": "0x001133FC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlObjMdl_BindFiles+0xFC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00113408",
+      "end_va": "0x0011340C",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlObjMdl_BindFiles+0x110",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00113448",
+      "end_va": "0x00113454",
+      "size": 12,
+      "section": ".text",
+      "symbol": "BtlObjMdl_BindFiles+0x150",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0011FE78",
+      "end_va": "0x0011FE80",
+      "size": 8,
+      "section": ".text",
+      "symbol": "IVec_Stub",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00126F61",
+      "end_va": "0x00126F63",
+      "size": 2,
+      "section": ".text",
+      "symbol": "Battle_ResetWork+0x49",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127354",
+      "end_va": "0x00127356",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepStageReload+0xA4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127360",
+      "end_va": "0x00127362",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepStageReload+0xB0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127384",
+      "end_va": "0x00127386",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepStageReload+0xD4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127498",
+      "end_va": "0x001274A4",
+      "size": 12,
+      "section": ".text",
+      "symbol": "BtlLoad_StepStageChange+0x68",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0012751C",
+      "end_va": "0x0012751E",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepStageChange+0xEC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127534",
+      "end_va": "0x00127536",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepStageChange+0x104",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001276F0",
+      "end_va": "0x001276F1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlLoad_StepObject+0x70",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001276FA",
+      "end_va": "0x0012775C",
+      "size": 98,
+      "section": ".text",
+      "symbol": "BtlLoad_StepObject+0x7A",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127918",
+      "end_va": "0x0012792F",
+      "size": 23,
+      "section": ".text",
+      "symbol": "BtlLoad_StepChara+0x68",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127970",
+      "end_va": "0x00127973",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlLoad_StepChara+0xC0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127978",
+      "end_va": "0x00127987",
+      "size": 15,
+      "section": ".text",
+      "symbol": "BtlLoad_StepChara+0xC8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0012798C",
+      "end_va": "0x001279B0",
+      "size": 36,
+      "section": ".text",
+      "symbol": "BtlLoad_StepChara+0xDC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001279D8",
+      "end_va": "0x001279DC",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlLoad_StepChara+0x128",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127A28",
+      "end_va": "0x00127A2A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepChara+0x178",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127CFC",
+      "end_va": "0x00127CFE",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0xBC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127D0C",
+      "end_va": "0x00127D28",
+      "size": 28,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0xCC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127D3C",
+      "end_va": "0x00127D58",
+      "size": 28,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0xFC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127FA8",
+      "end_va": "0x00127FAA",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0x368",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127FB8",
+      "end_va": "0x00127FBA",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0x378",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127FE8",
+      "end_va": "0x00127FEF",
+      "size": 7,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0x3A8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00127FFC",
+      "end_va": "0x00127FFE",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0x3BC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0012802C",
+      "end_va": "0x00128034",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlLoad_StepInitial+0x3EC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00128838",
+      "end_va": "0x0012883B",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlLoad_FreeAll+0xA8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00129AF0",
+      "end_va": "0x00129AF4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlMember_Init+0x88",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0012B504",
+      "end_va": "0x0012B508",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BattleSide_IsCharaUsable+0x14",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00130BF0",
+      "end_va": "0x00130BF1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "EftGfx_UpdateClipPlanes+0x48",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001479BC",
+      "end_va": "0x001479BF",
+      "size": 3,
+      "section": ".text",
+      "symbol": "EftStorm_Init+0x94",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019BD7C",
+      "end_va": "0x0019BD80",
+      "size": 4,
+      "section": ".text",
+      "symbol": "EftBladeMgr_Init+0x9C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019BD88",
+      "end_va": "0x0019C04C",
+      "size": 708,
+      "section": ".text",
+      "symbol": "EftBladeMgr_Init+0xA8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019C8E4",
+      "end_va": "0x0019C8E7",
+      "size": 3,
+      "section": ".text",
+      "symbol": "EftBlade_Update+0xE4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019C8EC",
+      "end_va": "0x0019C908",
+      "size": 28,
+      "section": ".text",
+      "symbol": "EftBlade_Update+0xEC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019C910",
+      "end_va": "0x0019C91C",
+      "size": 12,
+      "section": ".text",
+      "symbol": "EftBlade_Update+0x110",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019D230",
+      "end_va": "0x0019D233",
+      "size": 3,
+      "section": ".text",
+      "symbol": "EftBlade_FindDef+0x30",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0019D238",
+      "end_va": "0x0019D25C",
+      "size": 36,
+      "section": ".text",
+      "symbol": "EftBlade_FindDef+0x38",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001B6048",
+      "end_va": "0x001B6049",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAiStep_Unk14+0x40",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001B613C",
+      "end_va": "0x001B6150",
+      "size": 20,
+      "section": ".text",
+      "symbol": "BtlAiStep_Unk14+0x134",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C00C8",
+      "end_va": "0x001C00CC",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlChar_BindObject+0x70",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C0460",
+      "end_va": "0x001C046F",
+      "size": 15,
+      "section": ".text",
+      "symbol": "BtlChar_Reset+0x198",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C235C",
+      "end_va": "0x001C235E",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlChar_PostScene+0x44",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C236C",
+      "end_va": "0x001C2370",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlChar_PostScene+0x54",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C23E0",
+      "end_va": "0x001C23ED",
+      "size": 13,
+      "section": ".text",
+      "symbol": "BtlChar_PostScene+0xC8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C4CC0",
+      "end_va": "0x001C4CC4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrCam_GetOffset+0xC8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C4CD0",
+      "end_va": "0x001C4CD4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrCam_GetOffset+0xD8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C86A4",
+      "end_va": "0x001C86AC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlHit_CheckDodge+0x124",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C8738",
+      "end_va": "0x001C873A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlHit_CheckDodge+0x1B8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C9128",
+      "end_va": "0x001C9130",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlHit_CheckClash+0x118",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C9474",
+      "end_va": "0x001C9475",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlHit_CheckRush+0x21C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C9498",
+      "end_va": "0x001C949C",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlHit_CheckRush+0x240",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C94A8",
+      "end_va": "0x001C94AC",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlHit_CheckRush+0x250",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001C98DC",
+      "end_va": "0x001C98E4",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlHit_TestHit+0x11C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA008",
+      "end_va": "0x001CA010",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlHit_ApplyHit+0x4B8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA380",
+      "end_va": "0x001CA381",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlHit_ApplyHit+0x830",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA390",
+      "end_va": "0x001CA391",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlHit_ApplyHit+0x840",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA8B0",
+      "end_va": "0x001CA8B2",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlColl_StartThrow+0x1E0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA8B8",
+      "end_va": "0x001CA8BC",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlColl_StartThrow+0x1E8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA8DC",
+      "end_va": "0x001CA8DE",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlColl_StartThrow+0x20C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CA8E4",
+      "end_va": "0x001CA8E8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlColl_StartThrow+0x214",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CB9C4",
+      "end_va": "0x001CB9C8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlColl_HitByBlast+0x394",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CBEF4",
+      "end_va": "0x001CBEFC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlColl_ApplyRushHit+0x184",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CCB14",
+      "end_va": "0x001CCB18",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlColl_TryDodge+0x2F4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CDD88",
+      "end_va": "0x001CDD8C",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlMember_LoadParams+0x48",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001CF4A4",
+      "end_va": "0x001CF4A7",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlMembers_UpdateQueuedDamage+0x284",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D32E8",
+      "end_va": "0x001D32F4",
+      "size": 12,
+      "section": ".text",
+      "symbol": "BtlPartner_HandleEvents+0x178",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D3300",
+      "end_va": "0x001D3304",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlPartner_HandleEvents+0x190",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D3AD4",
+      "end_va": "0x001D3ADB",
+      "size": 7,
+      "section": ".text",
+      "symbol": "BtlPartner_SetFlag80+0x3C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D4CD0",
+      "end_va": "0x001D4CDC",
+      "size": 12,
+      "section": ".text",
+      "symbol": "BtlInput_Push",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D4D5C",
+      "end_va": "0x001D4D90",
+      "size": 52,
+      "section": ".text",
+      "symbol": "BtlInput_Pop+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D8FD0",
+      "end_va": "0x001D8FD1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlClash_UpdateA+0x180",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D9654",
+      "end_va": "0x001D965C",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlClash_UpdateC+0x13C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D96AC",
+      "end_va": "0x001D96C0",
+      "size": 20,
+      "section": ".text",
+      "symbol": "BtlClash_UpdateC+0x194",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001D96EC",
+      "end_va": "0x001D96F3",
+      "size": 7,
+      "section": ".text",
+      "symbol": "BtlClash_UpdateC+0x1D4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E00E0",
+      "end_va": "0x001E00E1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlMove_UpdateDefenseTimers+0x100",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E00E8",
+      "end_va": "0x001E00E9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlMove_UpdateDefenseTimers+0x108",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E012C",
+      "end_va": "0x001E012D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlMove_UpdateDefenseTimers+0x14C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E0EDC",
+      "end_va": "0x001E0EE0",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_PrepareAttack+0x174",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E1110",
+      "end_va": "0x001E11C8",
+      "size": 184,
+      "section": ".text",
+      "symbol": "BtlAct_SetFormRandom+0x18",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E13D8",
+      "end_va": "0x001E13DB",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_CheckForced+0x108",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E1908",
+      "end_va": "0x001E190C",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_UpdateGauges+0x248",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E2AFC",
+      "end_va": "0x001E2B00",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_Action04+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001E42A0",
+      "end_va": "0x001E42A4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_RushRapidHandler+0x358",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001EC078",
+      "end_va": "0x001EC07B",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_Action39+0x20",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001ECE90",
+      "end_va": "0x001ECE92",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_Action42+0x58",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001ED030",
+      "end_va": "0x001ED033",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_Action43+0x70",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001EEB6E",
+      "end_va": "0x001EEB6F",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_NeutralHandler+0x206",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001EEBD4",
+      "end_va": "0x001EEBD7",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_NeutralHandler+0x26C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F042A",
+      "end_va": "0x001F042C",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_AscendHandler+0x32",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F0672",
+      "end_va": "0x001F0674",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_DescendHandler+0x32",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F28EC",
+      "end_va": "0x001F28F0",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_VanishStepHandler+0x394",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F4920",
+      "end_va": "0x001F4922",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_ClashBlowsHandler+0x158",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F4934",
+      "end_va": "0x001F4935",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_ClashBlowsHandler+0x16C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F51E0",
+      "end_va": "0x001F51E8",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlAct_ClashExchangeHandler+0x348",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F52B0",
+      "end_va": "0x001F52B2",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_ClashExchangeHandler+0x418",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F52BC",
+      "end_va": "0x001F52BE",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_ClashExchangeHandler+0x424",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F55D4",
+      "end_va": "0x001F55D8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlSuper_RequestHitStop+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F6634",
+      "end_va": "0x001F6636",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_SuperBeamHandler+0x11C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F663C",
+      "end_va": "0x001F6640",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_SuperBeamHandler+0x124",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001F71B0",
+      "end_va": "0x001F71B7",
+      "size": 7,
+      "section": ".text",
+      "symbol": "BtlAct_SuperWarpBeamHandler+0x5F0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FB910",
+      "end_va": "0x001FB911",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_ClashStruggleHandler+0x2B0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FB9B8",
+      "end_va": "0x001FB9B9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_ClashStruggleHandler+0x358",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FB9D0",
+      "end_va": "0x001FB9D1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_ClashStruggleHandler+0x370",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FBAD8",
+      "end_va": "0x001FBADA",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlAct_ClashLostHandler+0x48",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FBAE0",
+      "end_va": "0x001FBAE4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_ClashLostHandler+0x50",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FC6BC",
+      "end_va": "0x001FC6BD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_Throw+0x124",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FC934",
+      "end_va": "0x001FC938",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_Thrown+0x1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FE160",
+      "end_va": "0x001FE163",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_TransformA+0x1B8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FE4CC",
+      "end_va": "0x001FE4D0",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_TransformB+0x174",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FE644",
+      "end_va": "0x001FE645",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_TransformC+0x24",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FE70C",
+      "end_va": "0x001FE70D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_TransformC+0xEC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FE75C",
+      "end_va": "0x001FE75F",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_TransformC+0x13C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FEC04",
+      "end_va": "0x001FEC07",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_TransformD+0x2A4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x001FF000",
+      "end_va": "0x001FF003",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_TransformE+0x1F8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002004C8",
+      "end_va": "0x00200640",
+      "size": 376,
+      "section": ".text",
+      "symbol": "BtlSkill_Apply",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00200660",
+      "end_va": "0x00200A6C",
+      "size": 1036,
+      "section": ".text",
+      "symbol": "BtlSkill_Apply+0x198",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00200BD4",
+      "end_va": "0x00200BD7",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_SkillBasic+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00200CC8",
+      "end_va": "0x00200CCB",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_SkillBasic+0x168",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00200F7C",
+      "end_va": "0x00200F7F",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_SkillTeleport+0x5C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00201240",
+      "end_va": "0x00201243",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlAct_SkillInstant+0x28",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00202CC4",
+      "end_va": "0x00202CC8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlDecide_Attack+0xEAC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002034B8",
+      "end_va": "0x002034B9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAct_CanTransform+0xF0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002036D0",
+      "end_va": "0x002036EF",
+      "size": 31,
+      "section": ".text",
+      "symbol": "BtlAct_QueueTransform+0xC0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00203A8C",
+      "end_va": "0x00203A91",
+      "size": 5,
+      "section": ".text",
+      "symbol": "BtlAct_QueueFusion+0xDC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00203AA8",
+      "end_va": "0x00203AD0",
+      "size": 40,
+      "section": ".text",
+      "symbol": "BtlAct_QueueFusion+0xF8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00203D0C",
+      "end_va": "0x00203D14",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlAct_CanUseTechnique+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00203FF8",
+      "end_va": "0x00203FFC",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlAct_CanUseSkill+0x48",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020718C",
+      "end_va": "0x0020718E",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlCharApi_GetMemberUnk60+0x1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00207194",
+      "end_va": "0x00207198",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlCharApi_GetMemberUnk60+0x24",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00207216",
+      "end_va": "0x00207270",
+      "size": 90,
+      "section": ".text",
+      "symbol": "BtlCharApi_IsAction103OrFlagA6+0x6",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020ABEC",
+      "end_va": "0x0020ABF1",
+      "size": 5,
+      "section": ".text",
+      "symbol": "BtlCtrl_Transform+0x8C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020AC00",
+      "end_va": "0x0020AC01",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlCtrl_Transform+0xA0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020AF28",
+      "end_va": "0x0020AF29",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlCtrl_UseTechnique+0xA0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020C61C",
+      "end_va": "0x0020C620",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlCtrl_GetChangePrompt+0x54",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020D31C",
+      "end_va": "0x0020D31D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAtk_ApplyAbilities+0x5C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020D354",
+      "end_va": "0x0020D355",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlAtk_ApplyAbilities+0x94",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020E098",
+      "end_va": "0x0020E0AC",
+      "size": 20,
+      "section": ".text",
+      "symbol": "BtlParam_GetFlags+0x8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020E1C8",
+      "end_va": "0x0020E1D0",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlParam_GetSlotCost+0x18",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020E254",
+      "end_va": "0x0020E259",
+      "size": 5,
+      "section": ".text",
+      "symbol": "BtlParam_GetSlotA8+0x4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020E268",
+      "end_va": "0x0020E278",
+      "size": 16,
+      "section": ".text",
+      "symbol": "BtlParam_GetSlotA8+0x18",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020E5E0",
+      "end_va": "0x0020E5E8",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlParam_GetType+0x20",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0020E5F4",
+      "end_va": "0x0020E5F6",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlParam_GetType+0x34",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021171C",
+      "end_va": "0x0021171D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlSuper_GetThrowChara+0x4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00211724",
+      "end_va": "0x0021172D",
+      "size": 9,
+      "section": ".text",
+      "symbol": "BtlSuper_GetThrowChara+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00211748",
+      "end_va": "0x0021177C",
+      "size": 52,
+      "section": ".text",
+      "symbol": "BtlSuper_GetThrowChara+0x30",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002117C4",
+      "end_va": "0x002117C5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlSuper_GetThrowCostume+0x4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002117CC",
+      "end_va": "0x00211858",
+      "size": 140,
+      "section": ".text",
+      "symbol": "BtlSuper_GetThrowCostume+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00211B78",
+      "end_va": "0x00211B79",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlSuper_GetDamage+0x88",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00211EA4",
+      "end_va": "0x00211EA8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlSuper_GetStagePlacement+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021C7E0",
+      "end_va": "0x0021C7E1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateHp+0x230",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021C940",
+      "end_va": "0x0021C941",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateHp+0x390",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E238",
+      "end_va": "0x0021E239",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateBlast+0x158",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E240",
+      "end_va": "0x0021E241",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateBlast+0x160",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E33C",
+      "end_va": "0x0021E33D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateBlast+0x25C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E344",
+      "end_va": "0x0021E345",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateBlast+0x264",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E430",
+      "end_va": "0x0021E431",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateBlast+0x350",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E438",
+      "end_va": "0x0021E43A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateBlast+0x358",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E85C",
+      "end_va": "0x0021E862",
+      "size": 6,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x344",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E888",
+      "end_va": "0x0021E889",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x370",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E894",
+      "end_va": "0x0021E895",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x37C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8A0",
+      "end_va": "0x0021E8A1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x388",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8AC",
+      "end_va": "0x0021E8AD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x394",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8B4",
+      "end_va": "0x0021E8B5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x39C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8BC",
+      "end_va": "0x0021E8BD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3A4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8DC",
+      "end_va": "0x0021E8DD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3C4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8E8",
+      "end_va": "0x0021E8E9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3D0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E8F4",
+      "end_va": "0x0021E8F5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3DC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E900",
+      "end_va": "0x0021E901",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3E8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E908",
+      "end_va": "0x0021E909",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3F0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021E910",
+      "end_va": "0x0021E911",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x3F8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EAA0",
+      "end_va": "0x0021EAA2",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x588",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EAA8",
+      "end_va": "0x0021EAAA",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x590",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EADC",
+      "end_va": "0x0021EADD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x5C4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EAE8",
+      "end_va": "0x0021EAE9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x5D0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EAF4",
+      "end_va": "0x0021EAF5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x5DC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB00",
+      "end_va": "0x0021EB01",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x5E8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB08",
+      "end_va": "0x0021EB09",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x5F0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB10",
+      "end_va": "0x0021EB11",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x5F8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB2C",
+      "end_va": "0x0021EB2D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x614",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB38",
+      "end_va": "0x0021EB39",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x620",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB44",
+      "end_va": "0x0021EB45",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x62C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB50",
+      "end_va": "0x0021EB51",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x638",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB58",
+      "end_va": "0x0021EB59",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x640",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EB60",
+      "end_va": "0x0021EB61",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x648",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EDA4",
+      "end_va": "0x0021EDAA",
+      "size": 6,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x88C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EDD0",
+      "end_va": "0x0021EDD1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x8B8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EDDC",
+      "end_va": "0x0021EDDD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x8C4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EDE8",
+      "end_va": "0x0021EDE9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x8D0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EDF4",
+      "end_va": "0x0021EDF5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x8DC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EDFC",
+      "end_va": "0x0021EDFD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x8E4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE04",
+      "end_va": "0x0021EE05",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x8EC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE24",
+      "end_va": "0x0021EE25",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x90C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE30",
+      "end_va": "0x0021EE31",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x918",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE3C",
+      "end_va": "0x0021EE3D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x924",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE48",
+      "end_va": "0x0021EE49",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x930",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE50",
+      "end_va": "0x0021EE51",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x938",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EE58",
+      "end_va": "0x0021EE59",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0x940",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EF5C",
+      "end_va": "0x0021EF5E",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xA44",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EF64",
+      "end_va": "0x0021EF66",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xA4C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EF9C",
+      "end_va": "0x0021EF9D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xA84",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFA8",
+      "end_va": "0x0021EFA9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xA90",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFB4",
+      "end_va": "0x0021EFB5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xA9C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFC0",
+      "end_va": "0x0021EFC1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAA8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFC8",
+      "end_va": "0x0021EFC9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAB0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFD0",
+      "end_va": "0x0021EFD1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAB8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFF0",
+      "end_va": "0x0021EFF1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAD8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021EFFC",
+      "end_va": "0x0021EFFD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAE4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F008",
+      "end_va": "0x0021F009",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAF0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F014",
+      "end_va": "0x0021F015",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xAFC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F01C",
+      "end_va": "0x0021F01D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xB04",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F024",
+      "end_va": "0x0021F025",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_UpdateStatIcons+0xB0C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F444",
+      "end_va": "0x0021F44C",
+      "size": 8,
+      "section": ".text",
+      "symbol": "HudGauge_ClearFaceTexMark+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F454",
+      "end_va": "0x0021F45C",
+      "size": 8,
+      "section": ".text",
+      "symbol": "HudGauge_ClearFaceTexMark+0x1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F470",
+      "end_va": "0x0021F471",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_ClearFaceTexMark+0x38",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F4D8",
+      "end_va": "0x0021F4DF",
+      "size": 7,
+      "section": ".text",
+      "symbol": "HudGauge_DrawFace+0x58",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021F9F8",
+      "end_va": "0x0021F9F9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_SetStatIcons+0x148",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0021FA00",
+      "end_va": "0x0021FA01",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_SetStatIcons+0x150",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022007C",
+      "end_va": "0x0022007D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x46C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002200DC",
+      "end_va": "0x002200DD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x4CC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002201FC",
+      "end_va": "0x002201FD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x5EC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022025C",
+      "end_va": "0x0022025D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x64C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220A80",
+      "end_va": "0x00220A81",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xE70",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220A88",
+      "end_va": "0x00220A89",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xE78",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220AE0",
+      "end_va": "0x00220AE1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xED0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220AE8",
+      "end_va": "0x00220AE9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xED8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220B40",
+      "end_va": "0x00220B41",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xF30",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220B48",
+      "end_va": "0x00220B4A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xF38",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220BA0",
+      "end_va": "0x00220BA1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xF90",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220BA8",
+      "end_va": "0x00220BAA",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xF98",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220BD4",
+      "end_va": "0x00220BD5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xFC4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220BE0",
+      "end_va": "0x00220BE1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xFD0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220BE8",
+      "end_va": "0x00220BE9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xFD8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220BF8",
+      "end_va": "0x00220BF9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0xFE8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C10",
+      "end_va": "0x00220C11",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1000",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C18",
+      "end_va": "0x00220C19",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1008",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C44",
+      "end_va": "0x00220C45",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1034",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C50",
+      "end_va": "0x00220C51",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1040",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C58",
+      "end_va": "0x00220C59",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1048",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C68",
+      "end_va": "0x00220C69",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1058",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C70",
+      "end_va": "0x00220C71",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1060",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C80",
+      "end_va": "0x00220C81",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1070",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220C88",
+      "end_va": "0x00220C89",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1078",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CB4",
+      "end_va": "0x00220CB5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10A4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CC0",
+      "end_va": "0x00220CC1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10B0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CC8",
+      "end_va": "0x00220CC9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10B8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CD8",
+      "end_va": "0x00220CD9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10C8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CE0",
+      "end_va": "0x00220CE1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10D0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CF0",
+      "end_va": "0x00220CF1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10E0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220CF8",
+      "end_va": "0x00220CF9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x10E8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D24",
+      "end_va": "0x00220D25",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1114",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D30",
+      "end_va": "0x00220D31",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1120",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D38",
+      "end_va": "0x00220D39",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1128",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D48",
+      "end_va": "0x00220D49",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1138",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D50",
+      "end_va": "0x00220D51",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1140",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D60",
+      "end_va": "0x00220D61",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1150",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D68",
+      "end_va": "0x00220D69",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1158",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D90",
+      "end_va": "0x00220D92",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1180",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220D98",
+      "end_va": "0x00220D9A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1188",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220DD0",
+      "end_va": "0x00220DD2",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x11C0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220DD8",
+      "end_va": "0x00220DDA",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x11C8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220DE0",
+      "end_va": "0x00220DE1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x11D0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220E10",
+      "end_va": "0x00220E12",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1200",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220E18",
+      "end_va": "0x00220E1A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1208",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220E20",
+      "end_va": "0x00220E21",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1210",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220E50",
+      "end_va": "0x00220E52",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1240",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220E58",
+      "end_va": "0x00220E5A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1248",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220E60",
+      "end_va": "0x00220E61",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1250",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220EDC",
+      "end_va": "0x00220EDD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x12CC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220EE4",
+      "end_va": "0x00220EE5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x12D4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F10",
+      "end_va": "0x00220F11",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1300",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F1C",
+      "end_va": "0x00220F1D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x130C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F24",
+      "end_va": "0x00220F25",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1314",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F34",
+      "end_va": "0x00220F35",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1324",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F4C",
+      "end_va": "0x00220F4D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x133C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F54",
+      "end_va": "0x00220F55",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1344",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F80",
+      "end_va": "0x00220F81",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1370",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F8C",
+      "end_va": "0x00220F8D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x137C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220F94",
+      "end_va": "0x00220F95",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1384",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220FA4",
+      "end_va": "0x00220FA5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1394",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220FAC",
+      "end_va": "0x00220FAD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x139C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220FBC",
+      "end_va": "0x00220FBD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x13AC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220FC4",
+      "end_va": "0x00220FC5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x13B4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220FF0",
+      "end_va": "0x00220FF1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x13E0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00220FFC",
+      "end_va": "0x00220FFD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x13EC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00221004",
+      "end_va": "0x00221005",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x13F4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00221014",
+      "end_va": "0x00221015",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1404",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022101C",
+      "end_va": "0x0022101D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x140C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022102C",
+      "end_va": "0x0022102D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x141C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00221034",
+      "end_va": "0x00221035",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1424",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00221060",
+      "end_va": "0x00221061",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1450",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022106C",
+      "end_va": "0x0022106D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x145C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00221074",
+      "end_va": "0x00221075",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1464",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00221084",
+      "end_va": "0x00221085",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1474",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022108C",
+      "end_va": "0x0022108D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x147C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022109C",
+      "end_va": "0x0022109D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x148C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002210A4",
+      "end_va": "0x002210A5",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1494",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002218A8",
+      "end_va": "0x002218A9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1C98",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002218B0",
+      "end_va": "0x002218B1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x1CA0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00222134",
+      "end_va": "0x00222135",
+      "size": 1,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x2524",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00222140",
+      "end_va": "0x00222142",
+      "size": 2,
+      "section": ".text",
+      "symbol": "HudGauge_Init+0x2530",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0022AB34",
+      "end_va": "0x0022AB40",
+      "size": 12,
+      "section": ".text",
+      "symbol": "HudNotice_GetVoiceBase+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0023D918",
+      "end_va": "0x0023D91A",
+      "size": 2,
+      "section": ".text",
+      "symbol": "DemoCam_Update+0x408",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0023D920",
+      "end_va": "0x0023D921",
+      "size": 1,
+      "section": ".text",
+      "symbol": "DemoCam_Update+0x410",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00240940",
+      "end_va": "0x00240970",
+      "size": 48,
+      "section": ".text",
+      "symbol": "StgDbg_FreeFile",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024349C",
+      "end_va": "0x002434AC",
+      "size": 16,
+      "section": ".text",
+      "symbol": "BtlStage_GetChangeTarget+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002440A4",
+      "end_va": "0x002440A8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "StgAmb_Start+0x1D4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00249A78",
+      "end_va": "0x00249AAC",
+      "size": 52,
+      "section": ".text",
+      "symbol": "BtlObj_Setup+0x50",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00249C64",
+      "end_va": "0x00249CAD",
+      "size": 73,
+      "section": ".text",
+      "symbol": "BtlObj_RequestCharaModel+0x4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00249CB4",
+      "end_va": "0x00249CBC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlObj_RequestCharaModel+0x54",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B578",
+      "end_va": "0x0024B579",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0x68",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B585",
+      "end_va": "0x0024B586",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0x75",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B5B0",
+      "end_va": "0x0024B5B1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0xA0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B5BD",
+      "end_va": "0x0024B5BE",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0xAD",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B5D8",
+      "end_va": "0x0024B5D9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0xC8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B614",
+      "end_va": "0x0024B615",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0x104",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B621",
+      "end_va": "0x0024B622",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0x111",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B654",
+      "end_va": "0x0024B655",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0x144",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024B661",
+      "end_va": "0x0024B662",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlRes_Init+0x151",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024BC44",
+      "end_va": "0x0024BC46",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlObjAnim_Retarget+0x5C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024BC4C",
+      "end_va": "0x0024BC4D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlObjAnim_Retarget+0x64",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024BC54",
+      "end_va": "0x0024BC56",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlObjAnim_Retarget+0x6C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024BC5C",
+      "end_va": "0x0024BC5D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlObjAnim_Retarget+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024BC78",
+      "end_va": "0x0024BC81",
+      "size": 9,
+      "section": ".text",
+      "symbol": "BtlObjAnim_Retarget+0x90",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024EB46",
+      "end_va": "0x0024EB47",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlObjFace_Init+0xE",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024EB58",
+      "end_va": "0x0024EB70",
+      "size": 24,
+      "section": ".text",
+      "symbol": "BtlObjFace_Init+0x20",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024F8EF",
+      "end_va": "0x0024F8FC",
+      "size": 13,
+      "section": ".text",
+      "symbol": "BtlObj_GetFaceTexture+0x47",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FBA4",
+      "end_va": "0x0024FBC8",
+      "size": 36,
+      "section": ".text",
+      "symbol": "BtlObj_BindTables+0x154",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FC28",
+      "end_va": "0x0024FC69",
+      "size": 65,
+      "section": ".text",
+      "symbol": "BtlObj_BindTables+0x1D8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FC6E",
+      "end_va": "0x0024FC70",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlObj_BindTables+0x21E",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FC7C",
+      "end_va": "0x0024FC7F",
+      "size": 3,
+      "section": ".text",
+      "symbol": "BtlObj_BindTables+0x22C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FCBC",
+      "end_va": "0x0024FCC4",
+      "size": 8,
+      "section": ".text",
+      "symbol": "BtlObj_BindTables+0x26C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FCE0",
+      "end_va": "0x0024FD70",
+      "size": 144,
+      "section": ".text",
+      "symbol": "BtlObj_BindTables+0x290",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0024FFE8",
+      "end_va": "0x00250044",
+      "size": 92,
+      "section": ".text",
+      "symbol": "BtlObj_BindCommonTables",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025004A",
+      "end_va": "0x002500B0",
+      "size": 102,
+      "section": ".text",
+      "symbol": "BtlObj_BindCommonTables+0x62",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00250180",
+      "end_va": "0x00250181",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlObj_SetColorMode+0x98",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025968C",
+      "end_va": "0x00259690",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlScript_GetVoiceFile+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025969C",
+      "end_va": "0x002596A0",
+      "size": 4,
+      "section": ".text",
+      "symbol": "BtlScript_GetVoiceFile+0x1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002596BC",
+      "end_va": "0x002596C5",
+      "size": 9,
+      "section": ".text",
+      "symbol": "BtlScript_GetVoiceFile+0x3C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025AA6C",
+      "end_va": "0x0025AA6D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlScriptCmd_LoadText+0x34",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025AA78",
+      "end_va": "0x0025AA79",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlScriptCmd_LoadText+0x40",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025AAC0",
+      "end_va": "0x0025AAC6",
+      "size": 6,
+      "section": ".text",
+      "symbol": "BtlScriptCmd_LoadFile8+0x20",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025ADDD",
+      "end_va": "0x0025ADDF",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BtlScriptCmd_PlayBgm+0x25",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025B5F8",
+      "end_va": "0x0025B5F9",
+      "size": 1,
+      "section": ".text",
+      "symbol": "BtlScriptCmd_Battle+0x40",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D468",
+      "end_va": "0x0025D498",
+      "size": 48,
+      "section": ".text",
+      "symbol": "ChrView_GetModelFile",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D4A4",
+      "end_va": "0x0025D4A8",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrView_GetCharaInfo+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D5F0",
+      "end_va": "0x0025D5F1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "ChrView_SetupCamera+0x78",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D60C",
+      "end_va": "0x0025D610",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrView_SetupCamera+0x94",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D6E4",
+      "end_va": "0x0025D6E7",
+      "size": 3,
+      "section": ".text",
+      "symbol": "ChrView_StepLoad+0xAC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D764",
+      "end_va": "0x0025D774",
+      "size": 16,
+      "section": ".text",
+      "symbol": "ChrView_StepLoad+0x12C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D7D8",
+      "end_va": "0x0025D7E0",
+      "size": 8,
+      "section": ".text",
+      "symbol": "ChrView_StepLoad+0x1A0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025D874",
+      "end_va": "0x0025D876",
+      "size": 2,
+      "section": ".text",
+      "symbol": "ChrView_StepLoadStage+0x24",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025DC80",
+      "end_va": "0x0025DC8D",
+      "size": 13,
+      "section": ".text",
+      "symbol": "ChrView_Init+0x60",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025DC95",
+      "end_va": "0x0025DC96",
+      "size": 1,
+      "section": ".text",
+      "symbol": "ChrView_Init+0x75",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025DCFC",
+      "end_va": "0x0025DCFD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "ChrView_Init+0xDC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025DFC0",
+      "end_va": "0x0025DFC4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "Progress_ClearSession+0x90",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025EFB4",
+      "end_va": "0x0025EFBC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "ChrGrid_IsSelectable+0x1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F034",
+      "end_va": "0x0025F038",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrGrid_MoveRight+0x6C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F0BC",
+      "end_va": "0x0025F0C0",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrGrid_MoveLeft+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F14C",
+      "end_va": "0x0025F154",
+      "size": 8,
+      "section": ".text",
+      "symbol": "ChrGrid_MoveDown+0x7C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F204",
+      "end_va": "0x0025F20C",
+      "size": 8,
+      "section": ".text",
+      "symbol": "ChrGrid_MoveUp+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F282",
+      "end_va": "0x0025F28C",
+      "size": 10,
+      "section": ".text",
+      "symbol": "ChrGrid_NextForm+0x3A",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F2D6",
+      "end_va": "0x0025F2E0",
+      "size": 10,
+      "section": ".text",
+      "symbol": "ChrGrid_PrevForm+0x3E",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F33A",
+      "end_va": "0x0025F343",
+      "size": 9,
+      "section": ".text",
+      "symbol": "ChrGrid_FixCursor+0x52",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F38C",
+      "end_va": "0x0025F393",
+      "size": 7,
+      "section": ".text",
+      "symbol": "StgGrid_IsSelectable+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F3EA",
+      "end_va": "0x0025F3F4",
+      "size": 10,
+      "section": ".text",
+      "symbol": "StgGrid_MoveRight+0x52",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F442",
+      "end_va": "0x0025F44C",
+      "size": 10,
+      "section": ".text",
+      "symbol": "StgGrid_MoveLeft+0x42",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F4B2",
+      "end_va": "0x0025F4BC",
+      "size": 10,
+      "section": ".text",
+      "symbol": "StgGrid_MoveRightWrap+0x5A",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F54A",
+      "end_va": "0x0025F554",
+      "size": 10,
+      "section": ".text",
+      "symbol": "StgGrid_MoveDown+0x82",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F5EA",
+      "end_va": "0x0025F5F4",
+      "size": 10,
+      "section": ".text",
+      "symbol": "StgGrid_MoveUp+0x7A",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F794",
+      "end_va": "0x0025F79B",
+      "size": 7,
+      "section": ".text",
+      "symbol": "ChrGrid_Build+0x184",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025F9D4",
+      "end_va": "0x0025F9DC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "ChrGrid_Build+0x3C4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025FD38",
+      "end_va": "0x0025FD40",
+      "size": 8,
+      "section": ".text",
+      "symbol": "StgGrid_ApplyUnlocks+0xE8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025FDC2",
+      "end_va": "0x0025FDC4",
+      "size": 2,
+      "section": ".text",
+      "symbol": "BgmList_ApplyUnlocks+0x62",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025FE2C",
+      "end_va": "0x0025FE2D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "TextBox_Init+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025FE3C",
+      "end_va": "0x0025FE3D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "TextBox_Init+0x3C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0025FE44",
+      "end_va": "0x0025FE46",
+      "size": 2,
+      "section": ".text",
+      "symbol": "TextBox_Init+0x44",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00261650",
+      "end_va": "0x00261684",
+      "size": 52,
+      "section": ".text",
+      "symbol": "ChrTbl_IsRelated",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0026168A",
+      "end_va": "0x00261694",
+      "size": 10,
+      "section": ".text",
+      "symbol": "ChrTbl_IsRelated+0x3A",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002616E0",
+      "end_va": "0x002616E4",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrTbl_IsRelated+0x90",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0026172C",
+      "end_va": "0x00261730",
+      "size": 4,
+      "section": ".text",
+      "symbol": "ChrTbl_IsRelated+0xDC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00261764",
+      "end_va": "0x0026176D",
+      "size": 9,
+      "section": ".text",
+      "symbol": "CpuLevel_FromSetting+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00261774",
+      "end_va": "0x00261775",
+      "size": 1,
+      "section": ".text",
+      "symbol": "CpuLevel_FromSetting+0x3C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0026177C",
+      "end_va": "0x00261781",
+      "size": 5,
+      "section": ".text",
+      "symbol": "CpuLevel_FromSetting+0x44",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00261894",
+      "end_va": "0x00261895",
+      "size": 1,
+      "section": ".text",
+      "symbol": "Demo_SetupBattle+0xA4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00261908",
+      "end_va": "0x00261909",
+      "size": 1,
+      "section": ".text",
+      "symbol": "Demo_SetupBattle+0x118",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0026191C",
+      "end_va": "0x0026191D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "Demo_SetupBattle+0x12C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00262924",
+      "end_va": "0x00262926",
+      "size": 2,
+      "section": ".text",
+      "symbol": "ShenScene_StepLoad+0x94",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264AD0",
+      "end_va": "0x00264AD8",
+      "size": 8,
+      "section": ".text",
+      "symbol": "File_LoadPartitionNw+0x18",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264AF8",
+      "end_va": "0x00264AFB",
+      "size": 3,
+      "section": ".text",
+      "symbol": "File_IsPartitionLoaded+0x8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264B40",
+      "end_va": "0x00264B43",
+      "size": 3,
+      "section": ".text",
+      "symbol": "File_WaitPartition+0x28",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264BA4",
+      "end_va": "0x00264BA7",
+      "size": 3,
+      "section": ".text",
+      "symbol": "File_WaitPartitionTimeout+0x3C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264BE4",
+      "end_va": "0x00264BE6",
+      "size": 2,
+      "section": ".text",
+      "symbol": "File_Init+0x14",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264C1C",
+      "end_va": "0x00264C1D",
+      "size": 1,
+      "section": ".text",
+      "symbol": "File_InitAdx+0x2C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264CB4",
+      "end_va": "0x00264CBC",
+      "size": 8,
+      "section": ".text",
+      "symbol": "File_InitAdx+0xC4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00264D48",
+      "end_va": "0x00264D4B",
+      "size": 3,
+      "section": ".text",
+      "symbol": "File_InitAdx+0x158",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002654DC",
+      "end_va": "0x00265510",
+      "size": 52,
+      "section": ".text",
+      "symbol": "File_OpenById+0x4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00265528",
+      "end_va": "0x00265567",
+      "size": 63,
+      "section": ".text",
+      "symbol": "File_StartAdxById",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00265948",
+      "end_va": "0x0026594B",
+      "size": 3,
+      "section": ".text",
+      "symbol": "Adx_Play+0xF8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00265A14",
+      "end_va": "0x00265A17",
+      "size": 3,
+      "section": ".text",
+      "symbol": "Adx_PlayPaused+0x74",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00265E6C",
+      "end_va": "0x00265E77",
+      "size": 11,
+      "section": ".text",
+      "symbol": "Voice_PlayCharaEx+0x34",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00265E84",
+      "end_va": "0x00265E8C",
+      "size": 8,
+      "section": ".text",
+      "symbol": "Voice_PlayCharaEx+0x4C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00266148",
+      "end_va": "0x00266149",
+      "size": 1,
+      "section": ".text",
+      "symbol": "Save_UnlockAll+0xC0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00266174",
+      "end_va": "0x00266179",
+      "size": 5,
+      "section": ".text",
+      "symbol": "Save_UnlockAll+0xEC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00266340",
+      "end_va": "0x00266368",
+      "size": 40,
+      "section": ".text",
+      "symbol": "Save_SetDefaults+0x98",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002664AC",
+      "end_va": "0x002664AD",
+      "size": 1,
+      "section": ".text",
+      "symbol": "Save_SetDefaults+0x204",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002664D4",
+      "end_va": "0x002664D9",
+      "size": 5,
+      "section": ".text",
+      "symbol": "Save_SetDefaults+0x22C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00269550",
+      "end_va": "0x0026988C",
+      "size": 828,
+      "section": ".text",
+      "symbol": "ADXF_LoadPartitionRangeNw",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0026BCC0",
+      "end_va": "0x0026BCC1",
+      "size": 1,
+      "section": ".text",
+      "symbol": "ADXF_GetNumFiles",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0026BCC6",
+      "end_va": "0x0026C01C",
+      "size": 854,
+      "section": ".text",
+      "symbol": "ADXF_GetNumFiles+0x6",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002719B0",
+      "end_va": "0x002719FC",
+      "size": 76,
+      "section": ".text",
+      "symbol": "adxstmf_stat_exec+0x398",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00272134",
+      "end_va": "0x00272170",
+      "size": 60,
+      "section": ".text",
+      "symbol": "adxstmf_stat_exec+0xB1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00282018",
+      "end_va": "0x00282060",
+      "size": 72,
+      "section": ".text",
+      "symbol": "PS2RNA_GetStartSmpl",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0028214C",
+      "end_va": "0x002821D8",
+      "size": 140,
+      "section": ".text",
+      "symbol": "PS2RNA_GetStartSmpl+0x134",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00282230",
+      "end_va": "0x00282274",
+      "size": 68,
+      "section": ".text",
+      "symbol": "PS2RNA_SetTotalNumSmpl",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0029962C",
+      "end_va": "0x002997C4",
+      "size": 408,
+      "section": ".text",
+      "symbol": "sceMpegAddCallback+0x185C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002997CA",
+      "end_va": "0x0029981C",
+      "size": 82,
+      "section": ".text",
+      "symbol": "sceMpegAddCallback+0x19FA",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x00299824",
+      "end_va": "0x00299830",
+      "size": 12,
+      "section": ".text",
+      "symbol": "sceMpegAddCallback+0x1A54",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x0029C380",
+      "end_va": "0x0029C3B8",
+      "size": 56,
+      "section": ".text",
+      "symbol": "sceMpegAddStrCallback+0x130",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002BD2CC",
+      "end_va": "0x002BD2CF",
+      "size": 3,
+      "section": ".text",
+      "symbol": "Shen_Main+0x9C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002C3488",
+      "end_va": "0x002C348A",
+      "size": 2,
+      "section": ".data",
+      "symbol": "gBattleTimeLimitTbl+0x8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002C703C",
+      "end_va": "0x002C703F",
+      "size": 3,
+      "section": ".data",
+      "symbol": "gAfsPartitionTbl+0x4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002C7054",
+      "end_va": "0x002C7056",
+      "size": 2,
+      "section": ".data",
+      "symbol": "gAfsPartitionTbl+0x1C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002E9C88",
+      "end_va": "0x002E9C8B",
+      "size": 3,
+      "section": ".data",
+      "symbol": "0x002E9C88 (after gAdxChannelGainTbl+0x22BA0)",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBC59",
+      "end_va": "0x002EBC5A",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x5B9",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBC78",
+      "end_va": "0x002EBC79",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x5D8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBC88",
+      "end_va": "0x002EBC89",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x5E8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBC94",
+      "end_va": "0x002EBC95",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x5F4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBCA4",
+      "end_va": "0x002EBCA5",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x604",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBCB9",
+      "end_va": "0x002EBCBA",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x619",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBCC0",
+      "end_va": "0x002EBCC1",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x620",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBD5B",
+      "end_va": "0x002EBD5C",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x6BB",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EBD7B",
+      "end_va": "0x002EBD7C",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gGfxLensCornerOfs+0x6DB",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EC302",
+      "end_va": "0x002EC303",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gVu0AxisZW+0x12",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EC312",
+      "end_va": "0x002EC313",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gVu0AxisZW+0x22",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EC322",
+      "end_va": "0x002EC323",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gVu0AxisZW+0x32",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EC332",
+      "end_va": "0x002EC333",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gVu0AxisZW+0x42",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EF340",
+      "end_va": "0x002EF345",
+      "size": 5,
+      "section": ".rodata",
+      "symbol": "gBtlSndBankMask+0xB0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002EF368",
+      "end_va": "0x002EF36D",
+      "size": 5,
+      "section": ".rodata",
+      "symbol": "gBtlSndBankMask+0xD8",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F0FD0",
+      "end_va": "0x002F10A7",
+      "size": 215,
+      "section": ".rodata",
+      "symbol": "gBtlSndBankMask+0x1D40",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F10B0",
+      "end_va": "0x002F10C3",
+      "size": 19,
+      "section": ".rodata",
+      "symbol": "gBtlSndBankMask+0x1E20",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F10D0",
+      "end_va": "0x002F10E3",
+      "size": 19,
+      "section": ".rodata",
+      "symbol": "gBtlSndBankMask+0x1E40",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F30B8",
+      "end_va": "0x002F30BB",
+      "size": 3,
+      "section": ".rodata",
+      "symbol": "gBtlClockTickMs+0x15E0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F3493",
+      "end_va": "0x002F3494",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gBtlClockTickMs+0x19BB",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F34A3",
+      "end_va": "0x002F34A4",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gBtlClockTickMs+0x19CB",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F34B3",
+      "end_va": "0x002F34B4",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gBtlClockTickMs+0x19DB",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F34C3",
+      "end_va": "0x002F34C4",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gFileDirName+0x3",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F34D8",
+      "end_va": "0x002F34D9",
+      "size": 1,
+      "section": ".rodata",
+      "symbol": "gFileDirName+0x18",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002F3890",
+      "end_va": "0x002F3893",
+      "size": 3,
+      "section": ".rodata",
+      "symbol": "gFileDirName+0x3D0",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FD04E",
+      "end_va": "0x002FD053",
+      "size": 5,
+      "section": ".lit4",
+      "symbol": "gVu0HalfPi+0xD26",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FD0D2",
+      "end_va": "0x002FD0D7",
+      "size": 5,
+      "section": ".lit4",
+      "symbol": "gVu0HalfPi+0xDAA",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FD0E6",
+      "end_va": "0x002FD0E7",
+      "size": 1,
+      "section": ".lit4",
+      "symbol": "gVu0HalfPi+0xDBE",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FDF6F",
+      "end_va": "0x002FDF78",
+      "size": 9,
+      "section": ".lit4",
+      "symbol": "gVu0HalfPi+0x1C47",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FE4CC",
+      "end_va": "0x002FE4CF",
+      "size": 3,
+      "section": ".lit4",
+      "symbol": "gVu0HalfPi+0x21A4",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FE594",
+      "end_va": "0x002FE597",
+      "size": 3,
+      "section": ".lit4",
+      "symbol": "gVu0HalfPi+0x226C",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FE94C",
+      "end_va": "0x002FE94D",
+      "size": 1,
+      "section": ".sdata",
+      "symbol": "gMcFlow+0xC",
+      "kind": "modified"
+    },
+    {
+      "start_va": "0x002FE954",
+      "end_va": "0x002FE955",
+      "size": 1,
+      "section": ".sdata",
+      "symbol": "gMcFlow+0x14",
+      "kind": "modified"
+    }
+  ],
+  "hooks": [
+    {
+      "pc": "0x00100964",
+      "mnemonic": "j",
+      "target_va": "0x0019BDC4",
+      "source_symbol": "Dma_GetUsedSize+0x4",
+      "outside_base_text": false,
+      "old_word": "0x8F84A628",
+      "new_word": "0x08066F71"
+    },
+    {
+      "pc": "0x00100984",
+      "mnemonic": "j",
+      "target_va": "0x0019BE04",
+      "source_symbol": "Dma_GetFreeSize+0x4",
+      "outside_base_text": false,
+      "old_word": "0xFFB00000",
+      "new_word": "0x08066F81"
+    },
+    {
+      "pc": "0x00110B94",
+      "mnemonic": "jal",
+      "target_va": "0x002996AC",
+      "source_symbol": "ObjDraw_UploadTextures+0x2F4",
+      "outside_base_text": false,
+      "old_word": "0x8C470060",
+      "new_word": "0x0C0A65AB"
+    },
+    {
+      "pc": "0x001133F4",
+      "mnemonic": "j",
+      "target_va": "0x003BEE20",
+      "source_symbol": "BtlObjMdl_BindFiles+0xFC",
+      "outside_base_text": true,
+      "old_word": "0x8E050004",
+      "new_word": "0x080EFB88"
+    },
+    {
+      "pc": "0x0011344C",
+      "mnemonic": "j",
+      "target_va": "0x003BEE44",
+      "source_symbol": "BtlObjMdl_BindFiles+0x154",
+      "outside_base_text": true,
+      "old_word": "0x0C04280A",
+      "new_word": "0x080EFB91"
+    },
+    {
+      "pc": "0x0011FE78",
+      "mnemonic": "j",
+      "target_va": "0x0026BDFC",
+      "source_symbol": "IVec_Stub",
+      "outside_base_text": false,
+      "old_word": "0x03E00008",
+      "new_word": "0x0809AF7F"
+    },
+    {
+      "pc": "0x00127498",
+      "mnemonic": "jal",
+      "target_va": "0x00240940",
+      "source_symbol": "BtlLoad_StepStageChange+0x68",
+      "outside_base_text": false,
+      "old_word": "0x54620002",
+      "new_word": "0x0C090250"
+    },
+    {
+      "pc": "0x001276FC",
+      "mnemonic": "jal",
+      "target_va": "0x0026BDFC",
+      "source_symbol": "BtlLoad_StepObject+0x7C",
+      "outside_base_text": false,
+      "old_word": "0x10400008",
+      "new_word": "0x0C09AF7F"
+    },
+    {
+      "pc": "0x0012774C",
+      "mnemonic": "jal",
+      "target_va": "0x001E1178",
+      "source_symbol": "BtlLoad_StepObject+0xCC",
+      "outside_base_text": false,
+      "old_word": "0x8E230008",
+      "new_word": "0x0C07845E"
+    },
+    {
+      "pc": "0x00127920",
+      "mnemonic": "jal",
+      "target_va": "0x0026BDFC",
+      "source_symbol": "BtlLoad_StepChara+0x70",
+      "outside_base_text": false,
+      "old_word": "0x8E620014",
+      "new_word": "0x0C09AF7F"
+    },
+    {
+      "pc": "0x00127990",
+      "mnemonic": "jal",
+      "target_va": "0x0019BD88",
+      "source_symbol": "BtlLoad_StepChara+0xE0",
+      "outside_base_text": false,
+      "old_word": "0x30420001",
+      "new_word": "0x0C066F62"
+    },
+    {
+      "pc": "0x001279D8",
+      "mnemonic": "j",
+      "target_va": "0x002009F0",
+      "source_symbol": "BtlLoad_StepChara+0x128",
+      "outside_base_text": false,
+      "old_word": "0x0C082FB2",
+      "new_word": "0x0808027C"
+    },
+    {
+      "pc": "0x00127D0C",
+      "mnemonic": "jal",
+      "target_va": "0x0019BD88",
+      "source_symbol": "BtlLoad_StepInitial+0xCC",
+      "outside_base_text": false,
+      "old_word": "0x8F85B01C",
+      "new_word": "0x0C066F62"
+    },
+    {
+      "pc": "0x00127D3C",
+      "mnemonic": "jal",
+      "target_va": "0x0019BD88",
+      "source_symbol": "BtlLoad_StepInitial+0xFC",
+      "outside_base_text": false,
+      "old_word": "0x8F85B01C",
+      "new_word": "0x0C066F62"
+    },
+    {
+      "pc": "0x0012802C",
+      "mnemonic": "j",
+      "target_va": "0x00200900",
+      "source_symbol": "BtlLoad_StepInitial+0x3EC",
+      "outside_base_text": false,
+      "old_word": "0x8F82AE9C",
+      "new_word": "0x08080240"
+    },
+    {
+      "pc": "0x00128838",
+      "mnemonic": "jal",
+      "target_va": "0x00200880",
+      "source_symbol": "BtlLoad_FreeAll+0xA8",
+      "outside_base_text": false,
+      "old_word": "0x0C095542",
+      "new_word": "0x0C080220"
+    },
+    {
+      "pc": "0x00129AF0",
+      "mnemonic": "j",
+      "target_va": "0x003BEA0C",
+      "source_symbol": "BtlMember_Init+0x88",
+      "outside_base_text": true,
+      "old_word": "0xAE120008",
+      "new_word": "0x080EFA83"
+    },
+    {
+      "pc": "0x0012B504",
+      "mnemonic": "j",
+      "target_va": "0x003BF68C",
+      "source_symbol": "BattleSide_IsCharaUsable+0x14",
+      "outside_base_text": true,
+      "old_word": "0x0C049BFC",
+      "new_word": "0x080EFDA3"
+    },
+    {
+      "pc": "0x001479BC",
+      "mnemonic": "j",
+      "target_va": "0x003BE9A8",
+      "source_symbol": "EftStorm_Init+0x94",
+      "outside_base_text": true,
+      "old_word": "0x080521B8",
+      "new_word": "0x080EFA6A"
+    },
+    {
+      "pc": "0x0019BE50",
+      "mnemonic": "jal",
+      "target_va": "0x00100954",
+      "source_symbol": "EftBladeMgr_Init+0x170",
+      "outside_base_text": false,
+      "old_word": "0x4600A306",
+      "new_word": "0x0C040255"
+    },
+    {
+      "pc": "0x0019BE60",
+      "mnemonic": "jal",
+      "target_va": "0x00100974",
+      "source_symbol": "EftBladeMgr_Init+0x180",
+      "outside_base_text": false,
+      "old_word": "0x4600ABC6",
+      "new_word": "0x0C04025D"
+    },
+    {
+      "pc": "0x0019C028",
+      "mnemonic": "jal",
+      "target_va": "0x003BFAB8",
+      "source_symbol": "EftBladeMgr_Init+0x348",
+      "outside_base_text": true,
+      "old_word": "0x4600A306",
+      "new_word": "0x0C0EFEAE"
+    },
+    {
+      "pc": "0x001C0460",
+      "mnemonic": "j",
+      "target_va": "0x003BF04C",
+      "source_symbol": "BtlChar_Reset+0x198",
+      "outside_base_text": true,
+      "old_word": "0x0260202D",
+      "new_word": "0x080EFC13"
+    },
+    {
+      "pc": "0x001C236C",
+      "mnemonic": "j",
+      "target_va": "0x003BEE88",
+      "source_symbol": "BtlChar_PostScene+0x54",
+      "outside_base_text": true,
+      "old_word": "0x0C07386E",
+      "new_word": "0x080EFBA2"
+    },
+    {
+      "pc": "0x001C86A4",
+      "mnemonic": "j",
+      "target_va": "0x003BEA7C",
+      "source_symbol": "BtlHit_CheckDodge+0x124",
+      "outside_base_text": true,
+      "old_word": "0x0C073B04",
+      "new_word": "0x080EFA9F"
+    },
+    {
+      "pc": "0x001C9128",
+      "mnemonic": "j",
+      "target_va": "0x003BE7E8",
+      "source_symbol": "BtlHit_CheckClash+0x118",
+      "outside_base_text": true,
+      "old_word": "0x12800013",
+      "new_word": "0x080EF9FA"
+    },
+    {
+      "pc": "0x001C98DC",
+      "mnemonic": "j",
+      "target_va": "0x003BEAA0",
+      "source_symbol": "BtlHit_TestHit+0x11C",
+      "outside_base_text": true,
+      "old_word": "0x0C076A74",
+      "new_word": "0x080EFAA8"
+    },
+    {
+      "pc": "0x001CA008",
+      "mnemonic": "jal",
+      "target_va": "0x00282018",
+      "source_symbol": "BtlHit_ApplyHit+0x4B8",
+      "outside_base_text": false,
+      "old_word": "0x0C073B10",
+      "new_word": "0x0C0A0806"
+    },
+    {
+      "pc": "0x001CA8B0",
+      "mnemonic": "jal",
+      "target_va": "0x001E118C",
+      "source_symbol": "BtlColl_StartThrow+0x1E0",
+      "outside_base_text": false,
+      "old_word": "0x0C07386E",
+      "new_word": "0x0C078463"
+    },
+    {
+      "pc": "0x001CA8DC",
+      "mnemonic": "jal",
+      "target_va": "0x001E118C",
+      "source_symbol": "BtlColl_StartThrow+0x20C",
+      "outside_base_text": false,
+      "old_word": "0x0C07386E",
+      "new_word": "0x0C078463"
+    },
+    {
+      "pc": "0x001CB9C4",
+      "mnemonic": "j",
+      "target_va": "0x003BEFAC",
+      "source_symbol": "BtlColl_HitByBlast+0x394",
+      "outside_base_text": true,
+      "old_word": "0x0220202D",
+      "new_word": "0x080EFBEB"
+    },
+    {
+      "pc": "0x001CBEF4",
+      "mnemonic": "j",
+      "target_va": "0x003BEF7C",
+      "source_symbol": "BtlColl_ApplyRushHit+0x184",
+      "outside_base_text": true,
+      "old_word": "0xC78D8F2C",
+      "new_word": "0x080EFBDF"
+    },
+    {
+      "pc": "0x001CDD88",
+      "mnemonic": "j",
+      "target_va": "0x003BEFBC",
+      "source_symbol": "BtlMember_LoadParams+0x48",
+      "outside_base_text": true,
+      "old_word": "0xAE000030",
+      "new_word": "0x080EFBEF"
+    },
+    {
+      "pc": "0x001CF4A4",
+      "mnemonic": "jal",
+      "target_va": "0x00282018",
+      "source_symbol": "BtlMembers_UpdateQueuedDamage+0x284",
+      "outside_base_text": false,
+      "old_word": "0x0C073B32",
+      "new_word": "0x0C0A0806"
+    },
+    {
+      "pc": "0x001D32E8",
+      "mnemonic": "j",
+      "target_va": "0x003BF184",
+      "source_symbol": "BtlPartner_HandleEvents+0x178",
+      "outside_base_text": true,
+      "old_word": "0x0220202D",
+      "new_word": "0x080EFC61"
+    },
+    {
+      "pc": "0x001D9654",
+      "mnemonic": "j",
+      "target_va": "0x003BEA28",
+      "source_symbol": "BtlClash_UpdateC+0x13C",
+      "outside_base_text": true,
+      "old_word": "0x54430004",
+      "new_word": "0x080EFA8A"
+    },
+    {
+      "pc": "0x001D96B0",
+      "mnemonic": "jal",
+      "target_va": "0x0026BCC0",
+      "source_symbol": "BtlClash_UpdateC+0x198",
+      "outside_base_text": false,
+      "old_word": "0x04400005",
+      "new_word": "0x0C09AF30"
+    },
+    {
+      "pc": "0x001D96EC",
+      "mnemonic": "j",
+      "target_va": "0x003BE8E8",
+      "source_symbol": "BtlClash_UpdateC+0x1D4",
+      "outside_base_text": true,
+      "old_word": "0x10620010",
+      "new_word": "0x080EFA3A"
+    },
+    {
+      "pc": "0x001E13D8",
+      "mnemonic": "jal",
+      "target_va": "0x0019BEDC",
+      "source_symbol": "BtlAct_CheckForced+0x108",
+      "outside_base_text": false,
+      "old_word": "0x0C0780A4",
+      "new_word": "0x0C066FB7"
+    },
+    {
+      "pc": "0x001E1908",
+      "mnemonic": "j",
+      "target_va": "0x003BFA84",
+      "source_symbol": "BtlAct_UpdateGauges+0x248",
+      "outside_base_text": true,
+      "old_word": "0x1040004B",
+      "new_word": "0x080EFEA1"
+    },
+    {
+      "pc": "0x001EC078",
+      "mnemonic": "jal",
+      "target_va": "0x0019BE8C",
+      "source_symbol": "BtlAct_Action39+0x20",
+      "outside_base_text": false,
+      "old_word": "0x0C070F98",
+      "new_word": "0x0C066FA3"
+    },
+    {
+      "pc": "0x001ED030",
+      "mnemonic": "jal",
+      "target_va": "0x0019BFA0",
+      "source_symbol": "BtlAct_Action43+0x70",
+      "outside_base_text": false,
+      "old_word": "0x0C0780A4",
+      "new_word": "0x0C066FE8"
+    },
+    {
+      "pc": "0x001EEBD4",
+      "mnemonic": "jal",
+      "target_va": "0x0019BF3C",
+      "source_symbol": "BtlAct_NeutralHandler+0x26C",
+      "outside_base_text": false,
+      "old_word": "0x0C0804F8",
+      "new_word": "0x0C066FCF"
+    },
+    {
+      "pc": "0x001F28EC",
+      "mnemonic": "j",
+      "target_va": "0x003BEAC8",
+      "source_symbol": "BtlAct_VanishStepHandler+0x394",
+      "outside_base_text": true,
+      "old_word": "0x0C084250",
+      "new_word": "0x080EFAB2"
+    },
+    {
+      "pc": "0x001F51E0",
+      "mnemonic": "j",
+      "target_va": "0x003BEA44",
+      "source_symbol": "BtlAct_ClashExchangeHandler+0x348",
+      "outside_base_text": true,
+      "old_word": "0x8E020964",
+      "new_word": "0x080EFA91"
+    },
+    {
+      "pc": "0x001F6634",
+      "mnemonic": "jal",
+      "target_va": "0x001E118C",
+      "source_symbol": "BtlAct_SuperBeamHandler+0x11C",
+      "outside_base_text": false,
+      "old_word": "0x0C07386E",
+      "new_word": "0x0C078463"
+    },
+    {
+      "pc": "0x001FBAD8",
+      "mnemonic": "jal",
+      "target_va": "0x001E118C",
+      "source_symbol": "BtlAct_ClashLostHandler+0x48",
+      "outside_base_text": false,
+      "old_word": "0x0C07386E",
+      "new_word": "0x0C078463"
+    },
+    {
+      "pc": "0x001FC934",
+      "mnemonic": "j",
+      "target_va": "0x003BEAF8",
+      "source_symbol": "BtlAct_Thrown+0x1C",
+      "outside_base_text": true,
+      "old_word": "0x0C0780D6",
+      "new_word": "0x080EFABE"
+    },
+    {
+      "pc": "0x001FE160",
+      "mnemonic": "jal",
+      "target_va": "0x003BFAB8",
+      "source_symbol": "BtlAct_TransformA+0x1B8",
+      "outside_base_text": true,
+      "old_word": "0x0C073B64",
+      "new_word": "0x0C0EFEAE"
+    },
+    {
+      "pc": "0x001FE75C",
+      "mnemonic": "jal",
+      "target_va": "0x003BFAB8",
+      "source_symbol": "BtlAct_TransformC+0x13C",
+      "outside_base_text": true,
+      "old_word": "0x0C073B64",
+      "new_word": "0x0C0EFEAE"
+    },
+    {
+      "pc": "0x001FEC04",
+      "mnemonic": "jal",
+      "target_va": "0x003BFAB8",
+      "source_symbol": "BtlAct_TransformD+0x2A4",
+      "outside_base_text": true,
+      "old_word": "0x0C073B64",
+      "new_word": "0x0C0EFEAE"
+    },
+    {
+      "pc": "0x001FF000",
+      "mnemonic": "jal",
+      "target_va": "0x003BFAB8",
+      "source_symbol": "BtlAct_TransformE+0x1F8",
+      "outside_base_text": true,
+      "old_word": "0x0C073B64",
+      "new_word": "0x0C0EFEAE"
+    },
+    {
+      "pc": "0x00200638",
+      "mnemonic": "j",
+      "target_va": "0x0801C938",
+      "source_symbol": "BtlSkill_Apply+0x170",
+      "outside_base_text": true,
+      "old_word": "0x8E240E04",
+      "new_word": "0x0A00724E"
+    },
+    {
+      "pc": "0x00200698",
+      "mnemonic": "jal",
+      "target_va": "0x003BF1C8",
+      "source_symbol": "BtlSkill_Apply+0x1D0",
+      "outside_base_text": true,
+      "old_word": "0x000001CD",
+      "new_word": "0x0C0EFC72"
+    },
+    {
+      "pc": "0x002006F8",
+      "mnemonic": "jal",
+      "target_va": "0x003BF1C8",
+      "source_symbol": "BtlSkill_Apply+0x230",
+      "outside_base_text": true,
+      "old_word": "0x240500BB",
+      "new_word": "0x0C0EFC72"
+    },
+    {
+      "pc": "0x00200708",
+      "mnemonic": "j",
+      "target_va": "0x002006AC",
+      "source_symbol": "BtlSkill_Apply+0x240",
+      "outside_base_text": false,
+      "old_word": "0x0220202D",
+      "new_word": "0x080801AB"
+    },
+    {
+      "pc": "0x0020072C",
+      "mnemonic": "jal",
+      "target_va": "0x003BF074",
+      "source_symbol": "BtlSkill_Apply+0x264",
+      "outside_base_text": true,
+      "old_word": "0x12000011",
+      "new_word": "0x0C0EFC1D"
+    },
+    {
+      "pc": "0x00200734",
+      "mnemonic": "j",
+      "target_va": "0x00347AAC",
+      "source_symbol": "BtlSkill_Apply+0x26C",
+      "outside_base_text": true,
+      "old_word": "0x00031080",
+      "new_word": "0x080D1EAB"
+    },
+    {
+      "pc": "0x0020091C",
+      "mnemonic": "jal",
+      "target_va": "0x00200824",
+      "source_symbol": "BtlSkill_Apply+0x454",
+      "outside_base_text": false,
+      "old_word": "0x0240402D",
+      "new_word": "0x0C080209"
+    },
+    {
+      "pc": "0x0020092C",
+      "mnemonic": "jal",
+      "target_va": "0x00200824",
+      "source_symbol": "BtlSkill_Apply+0x464",
+      "outside_base_text": false,
+      "old_word": "0x8FA20014",
+      "new_word": "0x0C080209"
+    },
+    {
+      "pc": "0x0020093C",
+      "mnemonic": "jal",
+      "target_va": "0x00200824",
+      "source_symbol": "BtlSkill_Apply+0x474",
+      "outside_base_text": false,
+      "old_word": "0x0240402D",
+      "new_word": "0x0C080209"
+    },
+    {
+      "pc": "0x00200BD4",
+      "mnemonic": "jal",
+      "target_va": "0x003BFBFC",
+      "source_symbol": "BtlAct_SkillBasic+0x74",
+      "outside_base_text": true,
+      "old_word": "0x0C080132",
+      "new_word": "0x0C0EFEFF"
+    },
+    {
+      "pc": "0x00200CC8",
+      "mnemonic": "jal",
+      "target_va": "0x003BFBFC",
+      "source_symbol": "BtlAct_SkillBasic+0x168",
+      "outside_base_text": true,
+      "old_word": "0x0C080132",
+      "new_word": "0x0C0EFEFF"
+    },
+    {
+      "pc": "0x00200F7C",
+      "mnemonic": "jal",
+      "target_va": "0x003BFBFC",
+      "source_symbol": "BtlAct_SkillTeleport+0x5C",
+      "outside_base_text": true,
+      "old_word": "0x0C080132",
+      "new_word": "0x0C0EFEFF"
+    },
+    {
+      "pc": "0x00201240",
+      "mnemonic": "jal",
+      "target_va": "0x003BFBFC",
+      "source_symbol": "BtlAct_SkillInstant+0x28",
+      "outside_base_text": true,
+      "old_word": "0x0C080132",
+      "new_word": "0x0C0EFEFF"
+    },
+    {
+      "pc": "0x002036D4",
+      "mnemonic": "jal",
+      "target_va": "0x003BF0B4",
+      "source_symbol": "BtlAct_QueueTransform+0xC4",
+      "outside_base_text": true,
+      "old_word": "0xAE9012E8",
+      "new_word": "0x0C0EFC2D"
+    },
+    {
+      "pc": "0x00203A8C",
+      "mnemonic": "j",
+      "target_va": "0x003BF194",
+      "source_symbol": "BtlAct_QueueFusion+0xDC",
+      "outside_base_text": true,
+      "old_word": "0x0200202D",
+      "new_word": "0x080EFC65"
+    },
+    {
+      "pc": "0x00203D0C",
+      "mnemonic": "j",
+      "target_va": "0x003BF71C",
+      "source_symbol": "BtlAct_CanUseTechnique+0x2C",
+      "outside_base_text": true,
+      "old_word": "0x0C0770D2",
+      "new_word": "0x080EFDC7"
+    },
+    {
+      "pc": "0x0020718C",
+      "mnemonic": "jal",
+      "target_va": "0x001E118C",
+      "source_symbol": "BtlCharApi_GetMemberUnk60+0x1C",
+      "outside_base_text": false,
+      "old_word": "0x0C07386E",
+      "new_word": "0x0C078463"
+    },
+    {
+      "pc": "0x0020C61C",
+      "mnemonic": "j",
+      "target_va": "0x001D4D5C",
+      "source_symbol": "BtlCtrl_GetChangePrompt+0x54",
+      "outside_base_text": false,
+      "old_word": "0x0C076B1E",
+      "new_word": "0x08075357"
+    },
+    {
+      "pc": "0x0020E270",
+      "mnemonic": "j",
+      "target_va": "0x00200780",
+      "source_symbol": "BtlParam_GetSlotA8+0x20",
+      "outside_base_text": false,
+      "old_word": "0x920200A8",
+      "new_word": "0x080801E0"
+    },
+    {
+      "pc": "0x00211774",
+      "mnemonic": "j",
+      "target_va": "0x002006AC",
+      "source_symbol": "BtlSuper_GetThrowChara+0x5C",
+      "outside_base_text": false,
+      "old_word": "0x3C044000",
+      "new_word": "0x080801AB"
+    },
+    {
+      "pc": "0x00211850",
+      "mnemonic": "j",
+      "target_va": "0x002006AC",
+      "source_symbol": "BtlSuper_GetThrowCostume+0x90",
+      "outside_base_text": false,
+      "old_word": "0x03E00008",
+      "new_word": "0x080801AB"
+    },
+    {
+      "pc": "0x00211EA4",
+      "mnemonic": "j",
+      "target_va": "0x003BEBFC",
+      "source_symbol": "BtlSuper_GetStagePlacement+0x2C",
+      "outside_base_text": true,
+      "old_word": "0x0C04AB06",
+      "new_word": "0x080EFAFF"
+    },
+    {
+      "pc": "0x0021F448",
+      "mnemonic": "j",
+      "target_va": "0x003BEF68",
+      "source_symbol": "HudGauge_ClearFaceTexMark+0x10",
+      "outside_base_text": true,
+      "old_word": "0x00451021",
+      "new_word": "0x080EFBDA"
+    },
+    {
+      "pc": "0x0021F4D8",
+      "mnemonic": "j",
+      "target_va": "0x003BF5C8",
+      "source_symbol": "HudGauge_DrawFace+0x58",
+      "outside_base_text": true,
+      "old_word": "0x0C087D0E",
+      "new_word": "0x080EFD72"
+    },
+    {
+      "pc": "0x002434A8",
+      "mnemonic": "j",
+      "target_va": "0x003BED6C",
+      "source_symbol": "BtlStage_GetChangeTarget+0x38",
+      "outside_base_text": true,
+      "old_word": "0x38840002",
+      "new_word": "0x080EFB5B"
+    },
+    {
+      "pc": "0x00249A7C",
+      "mnemonic": "jal",
+      "target_va": "0x003BF8AC",
+      "source_symbol": "BtlObj_Setup+0x54",
+      "outside_base_text": true,
+      "old_word": "0x000001CD",
+      "new_word": "0x0C0EFE2B"
+    },
+    {
+      "pc": "0x00249A88",
+      "mnemonic": "jal",
+      "target_va": "0x0026BE6C",
+      "source_symbol": "BtlObj_Setup+0x60",
+      "outside_base_text": false,
+      "old_word": "0xDFB10008",
+      "new_word": "0x0C09AF9B"
+    },
+    {
+      "pc": "0x00249C78",
+      "mnemonic": "jal",
+      "target_va": "0x0026BDFC",
+      "source_symbol": "BtlObj_RequestCharaModel+0x18",
+      "outside_base_text": false,
+      "old_word": "0x00021040",
+      "new_word": "0x0C09AF7F"
+    },
+    {
+      "pc": "0x00249CB4",
+      "mnemonic": "j",
+      "target_va": "0x003BF470",
+      "source_symbol": "BtlObj_RequestCharaModel+0x54",
+      "outside_base_text": true,
+      "old_word": "0x08092DEA",
+      "new_word": "0x080EFD1C"
+    },
+    {
+      "pc": "0x0024EB58",
+      "mnemonic": "j",
+      "target_va": "0x003BEF90",
+      "source_symbol": "BtlObjFace_Init+0x20",
+      "outside_base_text": true,
+      "old_word": "0x0200202D",
+      "new_word": "0x080EFBE4"
+    },
+    {
+      "pc": "0x0024F8F4",
+      "mnemonic": "j",
+      "target_va": "0x003BF018",
+      "source_symbol": "BtlObj_GetFaceTexture+0x4C",
+      "outside_base_text": true,
+      "old_word": "0x1000000A",
+      "new_word": "0x080EFC06"
+    },
+    {
+      "pc": "0x0024FBB0",
+      "mnemonic": "jal",
+      "target_va": "0x00200790",
+      "source_symbol": "BtlObj_BindTables+0x160",
+      "outside_base_text": false,
+      "old_word": "0x0C093E88",
+      "new_word": "0x0C0801E4"
+    },
+    {
+      "pc": "0x0024FBC0",
+      "mnemonic": "j",
+      "target_va": "0x003BF9A8",
+      "source_symbol": "BtlObj_BindTables+0x170",
+      "outside_base_text": true,
+      "old_word": "0x1460FFF9",
+      "new_word": "0x080EFE6A"
+    },
+    {
+      "pc": "0x0024FC2C",
+      "mnemonic": "jal",
+      "target_va": "0x00200790",
+      "source_symbol": "BtlObj_BindTables+0x1DC",
+      "outside_base_text": false,
+      "old_word": "0x0C093E88",
+      "new_word": "0x0C0801E4"
+    },
+    {
+      "pc": "0x0024FC38",
+      "mnemonic": "j",
+      "target_va": "0x003BF434",
+      "source_symbol": "BtlObj_BindTables+0x1E8",
+      "outside_base_text": true,
+      "old_word": "0xAE8200A4",
+      "new_word": "0x080EFD0D"
+    },
+    {
+      "pc": "0x0024FCBC",
+      "mnemonic": "j",
+      "target_va": "0x003BEF48",
+      "source_symbol": "BtlObj_BindTables+0x26C",
+      "outside_base_text": true,
+      "old_word": "0x0C093E88",
+      "new_word": "0x080EFBD2"
+    },
+    {
+      "pc": "0x0024FCE4",
+      "mnemonic": "jal",
+      "target_va": "0x00200790",
+      "source_symbol": "BtlObj_BindTables+0x294",
+      "outside_base_text": false,
+      "old_word": "0x24050016",
+      "new_word": "0x0C0801E4"
+    },
+    {
+      "pc": "0x0024FCF8",
+      "mnemonic": "jal",
+      "target_va": "0x003BEF14",
+      "source_symbol": "BtlObj_BindTables+0x2A8",
+      "outside_base_text": true,
+      "old_word": "0x0240202D",
+      "new_word": "0x0C0EFBC5"
+    },
+    {
+      "pc": "0x0025D6E4",
+      "mnemonic": "jal",
+      "target_va": "0x0011FE78",
+      "source_symbol": "ChrView_StepLoad+0xAC",
+      "outside_base_text": false,
+      "old_word": "0x0C09751A",
+      "new_word": "0x0C047F9E"
+    },
+    {
+      "pc": "0x0025D76C",
+      "mnemonic": "jal",
+      "target_va": "0x0026BF0C",
+      "source_symbol": "ChrView_StepLoad+0x134",
+      "outside_base_text": false,
+      "old_word": "0x0C0934E4",
+      "new_word": "0x0C09AFC3"
+    },
+    {
+      "pc": "0x0025D7D8",
+      "mnemonic": "jal",
+      "target_va": "0x0026BF64",
+      "source_symbol": "ChrView_StepLoad+0x1A0",
+      "outside_base_text": false,
+      "old_word": "0x0C0940C2",
+      "new_word": "0x0C09AFD9"
+    },
+    {
+      "pc": "0x0025DC84",
+      "mnemonic": "jal",
+      "target_va": "0x00282230",
+      "source_symbol": "ChrView_Init+0x64",
+      "outside_base_text": false,
+      "old_word": "0x24020007",
+      "new_word": "0x0C0A088C"
+    },
+    {
+      "pc": "0x0025DFC0",
+      "mnemonic": "j",
+      "target_va": "0x00272134",
+      "source_symbol": "Progress_ClearSession+0x90",
+      "outside_base_text": false,
+      "old_word": "0x0000202D",
+      "new_word": "0x0809C84D"
+    },
+    {
+      "pc": "0x0025EFB4",
+      "mnemonic": "j",
+      "target_va": "0x003BF2FC",
+      "source_symbol": "ChrGrid_IsSelectable+0x1C",
+      "outside_base_text": true,
+      "old_word": "0x14800002",
+      "new_word": "0x080EFCBF"
+    },
+    {
+      "pc": "0x0025F034",
+      "mnemonic": "j",
+      "target_va": "0x003BF320",
+      "source_symbol": "ChrGrid_MoveRight+0x6C",
+      "outside_base_text": true,
+      "old_word": "0x1060FFEC",
+      "new_word": "0x080EFCC8"
+    },
+    {
+      "pc": "0x0025F0BC",
+      "mnemonic": "j",
+      "target_va": "0x003BF344",
+      "source_symbol": "ChrGrid_MoveLeft+0x74",
+      "outside_base_text": true,
+      "old_word": "0x1040FFEC",
+      "new_word": "0x080EFCD1"
+    },
+    {
+      "pc": "0x0025F14C",
+      "mnemonic": "j",
+      "target_va": "0x003BF368",
+      "source_symbol": "ChrGrid_MoveDown+0x7C",
+      "outside_base_text": true,
+      "old_word": "0x54600008",
+      "new_word": "0x080EFCDA"
+    },
+    {
+      "pc": "0x0025F204",
+      "mnemonic": "j",
+      "target_va": "0x003BF38C",
+      "source_symbol": "ChrGrid_MoveUp+0x74",
+      "outside_base_text": true,
+      "old_word": "0x54600008",
+      "new_word": "0x080EFCE3"
+    },
+    {
+      "pc": "0x0025F284",
+      "mnemonic": "j",
+      "target_va": "0x003BF3B0",
+      "source_symbol": "ChrGrid_NextForm+0x3C",
+      "outside_base_text": true,
+      "old_word": "0x1040FFF4",
+      "new_word": "0x080EFCEC"
+    },
+    {
+      "pc": "0x0025F2D8",
+      "mnemonic": "j",
+      "target_va": "0x003BF3D4",
+      "source_symbol": "ChrGrid_PrevForm+0x40",
+      "outside_base_text": true,
+      "old_word": "0x5040FFF5",
+      "new_word": "0x080EFCF5"
+    },
+    {
+      "pc": "0x0025F33C",
+      "mnemonic": "j",
+      "target_va": "0x003BF3F8",
+      "source_symbol": "ChrGrid_FixCursor+0x54",
+      "outside_base_text": true,
+      "old_word": "0x14600009",
+      "new_word": "0x080EFCFE"
+    },
+    {
+      "pc": "0x0025F38C",
+      "mnemonic": "j",
+      "target_va": "0x003BEC3C",
+      "source_symbol": "StgGrid_IsSelectable+0xC",
+      "outside_base_text": true,
+      "old_word": "0x03E00008",
+      "new_word": "0x080EFB0F"
+    },
+    {
+      "pc": "0x0025F3EC",
+      "mnemonic": "j",
+      "target_va": "0x003BEC5C",
+      "source_symbol": "StgGrid_MoveRight+0x54",
+      "outside_base_text": true,
+      "old_word": "0x1040FFF0",
+      "new_word": "0x080EFB17"
+    },
+    {
+      "pc": "0x0025F444",
+      "mnemonic": "j",
+      "target_va": "0x003BEC80",
+      "source_symbol": "StgGrid_MoveLeft+0x44",
+      "outside_base_text": true,
+      "old_word": "0x5040FFF4",
+      "new_word": "0x080EFB20"
+    },
+    {
+      "pc": "0x0025F4B4",
+      "mnemonic": "j",
+      "target_va": "0x003BEC18",
+      "source_symbol": "StgGrid_MoveRightWrap+0x5C",
+      "outside_base_text": true,
+      "old_word": "0x5040FFF0",
+      "new_word": "0x080EFB06"
+    },
+    {
+      "pc": "0x0025F54C",
+      "mnemonic": "j",
+      "target_va": "0x003BECA4",
+      "source_symbol": "StgGrid_MoveDown+0x84",
+      "outside_base_text": true,
+      "old_word": "0x1060FFEA",
+      "new_word": "0x080EFB29"
+    },
+    {
+      "pc": "0x0025F5EC",
+      "mnemonic": "j",
+      "target_va": "0x003BECC8",
+      "source_symbol": "StgGrid_MoveUp+0x7C",
+      "outside_base_text": true,
+      "old_word": "0x1060FFEC",
+      "new_word": "0x080EFB32"
+    },
+    {
+      "pc": "0x0025F794",
+      "mnemonic": "j",
+      "target_va": "0x003BF668",
+      "source_symbol": "ChrGrid_Build+0x184",
+      "outside_base_text": true,
+      "old_word": "0x50400014",
+      "new_word": "0x080EFD9A"
+    },
+    {
+      "pc": "0x0025F9D4",
+      "mnemonic": "j",
+      "target_va": "0x003BF2C0",
+      "source_symbol": "ChrGrid_Build+0x3C4",
+      "outside_base_text": true,
+      "old_word": "0x10400018",
+      "new_word": "0x080EFCB0"
+    },
+    {
+      "pc": "0x0025FD38",
+      "mnemonic": "j",
+      "target_va": "0x003BF770",
+      "source_symbol": "StgGrid_ApplyUnlocks+0xE8",
+      "outside_base_text": true,
+      "old_word": "0x54400004",
+      "new_word": "0x080EFDDC"
+    },
+    {
+      "pc": "0x00261664",
+      "mnemonic": "jal",
+      "target_va": "0x003BFB34",
+      "source_symbol": "ChrTbl_IsRelated+0x14",
+      "outside_base_text": true,
+      "old_word": "0x1103000A",
+      "new_word": "0x0C0EFECD"
+    },
+    {
+      "pc": "0x00261674",
+      "mnemonic": "jal",
+      "target_va": "0x003BFB34",
+      "source_symbol": "ChrTbl_IsRelated+0x24",
+      "outside_base_text": true,
+      "old_word": "0x00000000",
+      "new_word": "0x0C0EFECD"
+    },
+    {
+      "pc": "0x00261690",
+      "mnemonic": "j",
+      "target_va": "0x003BFB84",
+      "source_symbol": "ChrTbl_IsRelated+0x40",
+      "outside_base_text": true,
+      "old_word": "0x03E00008",
+      "new_word": "0x080EFEE1"
+    },
+    {
+      "pc": "0x002616E0",
+      "mnemonic": "j",
+      "target_va": "0x003BFB84",
+      "source_symbol": "ChrTbl_IsRelated+0x90",
+      "outside_base_text": true,
+      "old_word": "0x03E00008",
+      "new_word": "0x080EFEE1"
+    },
+    {
+      "pc": "0x0026172C",
+      "mnemonic": "j",
+      "target_va": "0x003BFB84",
+      "source_symbol": "ChrTbl_IsRelated+0xDC",
+      "outside_base_text": true,
+      "old_word": "0x03E00008",
+      "new_word": "0x080EFEE1"
+    },
+    {
+      "pc": "0x00264AF8",
+      "mnemonic": "jal",
+      "target_va": "0x00200620",
+      "source_symbol": "File_IsPartitionLoaded+0x8",
+      "outside_base_text": false,
+      "old_word": "0x0C09A7B8",
+      "new_word": "0x0C080188"
+    },
+    {
+      "pc": "0x00264B40",
+      "mnemonic": "jal",
+      "target_va": "0x00200620",
+      "source_symbol": "File_WaitPartition+0x28",
+      "outside_base_text": false,
+      "old_word": "0x0C09A7B8",
+      "new_word": "0x0C080188"
+    },
+    {
+      "pc": "0x00264BA4",
+      "mnemonic": "jal",
+      "target_va": "0x00200620",
+      "source_symbol": "File_WaitPartitionTimeout+0x3C",
+      "outside_base_text": false,
+      "old_word": "0x0C09A7B8",
+      "new_word": "0x0C080188"
+    },
+    {
+      "pc": "0x00264BE4",
+      "mnemonic": "j",
+      "target_va": "0x00265534",
+      "source_symbol": "File_Init+0x14",
+      "outside_base_text": false,
+      "old_word": "0x0809935C",
+      "new_word": "0x0809954D"
+    },
+    {
+      "pc": "0x00264D48",
+      "mnemonic": "jal",
+      "target_va": "0x002004F4",
+      "source_symbol": "File_InitAdx+0x158",
+      "outside_base_text": false,
+      "old_word": "0x0C0992AE",
+      "new_word": "0x0C08013D"
+    },
+    {
+      "pc": "0x002654E4",
+      "mnemonic": "jal",
+      "target_va": "0x00100954",
+      "source_symbol": "File_OpenById+0xC",
+      "outside_base_text": false,
+      "old_word": "0xFFBF0000",
+      "new_word": "0x0C040255"
+    },
+    {
+      "pc": "0x002654F4",
+      "mnemonic": "jal",
+      "target_va": "0x00100974",
+      "source_symbol": "File_OpenById+0x1C",
+      "outside_base_text": false,
+      "old_word": "0x0043300A",
+      "new_word": "0x0C04025D"
+    },
+    {
+      "pc": "0x0026553C",
+      "mnemonic": "jal",
+      "target_va": "0x002004F4",
+      "source_symbol": "File_StartAdxById+0x14",
+      "outside_base_text": false,
+      "old_word": "0x24070001",
+      "new_word": "0x0C08013D"
+    },
+    {
+      "pc": "0x0026554C",
+      "mnemonic": "jal",
+      "target_va": "0x002004F4",
+      "source_symbol": "File_StartAdxById+0x24",
+      "outside_base_text": false,
+      "old_word": "0x00A0302D",
+      "new_word": "0x0C08013D"
+    },
+    {
+      "pc": "0x00265948",
+      "mnemonic": "j",
+      "target_va": "0x0019BE34",
+      "source_symbol": "Adx_Play+0xF8",
+      "outside_base_text": false,
+      "old_word": "0x0809954A",
+      "new_word": "0x08066F8D"
+    },
+    {
+      "pc": "0x00265A14",
+      "mnemonic": "j",
+      "target_va": "0x0019BE34",
+      "source_symbol": "Adx_PlayPaused+0x74",
+      "outside_base_text": false,
+      "old_word": "0x0809954A",
+      "new_word": "0x08066F8D"
+    },
+    {
+      "pc": "0x0026BDC4",
+      "mnemonic": "jal",
+      "target_va": "0x0025D468",
+      "source_symbol": "adxf_GetNumFilesFromAfs+0x4",
+      "outside_base_text": false,
+      "old_word": "0x27BDFFF0",
+      "new_word": "0x0C09751A"
+    },
+    {
+      "pc": "0x0026BDDC",
+      "mnemonic": "j",
+      "target_va": "0x0026BDB8",
+      "source_symbol": "adxf_GetNumFilesFromAfs+0x1C",
+      "outside_base_text": false,
+      "old_word": "0x0080802D",
+      "new_word": "0x0809AF6E"
+    },
+    {
+      "pc": "0x0026BE1C",
+      "mnemonic": "jal",
+      "target_va": "0x0020081C",
+      "source_symbol": "adxf_GetNumFilesFromAfs+0x5C",
+      "outside_base_text": false,
+      "old_word": "0x27BD0010",
+      "new_word": "0x0C080207"
+    },
+    {
+      "pc": "0x0026BE28",
+      "mnemonic": "jal",
+      "target_va": "0x0026BD98",
+      "source_symbol": "ADXF_SetOcbiSw+0x8",
+      "outside_base_text": false,
+      "old_word": "0xAC446240",
+      "new_word": "0x0C09AF66"
+    },
+    {
+      "pc": "0x0026BE40",
+      "mnemonic": "jal",
+      "target_va": "0x0025D468",
+      "source_symbol": "ADXF_SetReqRdSct+0x10",
+      "outside_base_text": false,
+      "old_word": "0xFFBF0010",
+      "new_word": "0x0C09751A"
+    },
+    {
+      "pc": "0x0026BE84",
+      "mnemonic": "jal",
+      "target_va": "0x0020081C",
+      "source_symbol": "adxf_SetReqRdSct+0x14",
+      "outside_base_text": false,
+      "old_word": "0xDFBF0000",
+      "new_word": "0x0C080207"
+    },
+    {
+      "pc": "0x0026BEAC",
+      "mnemonic": "jal",
+      "target_va": "0x0026BD98",
+      "source_symbol": "ADXF_GetStatRead+0x4",
+      "outside_base_text": false,
+      "old_word": "0xFFB00000",
+      "new_word": "0x0C09AF66"
+    },
+    {
+      "pc": "0x0026BECC",
+      "mnemonic": "jal",
+      "target_va": "0x0025D468",
+      "source_symbol": "ADXF_GetStatRead+0x24",
+      "outside_base_text": false,
+      "old_word": "0xDFBF0008",
+      "new_word": "0x0C09751A"
+    },
+    {
+      "pc": "0x0026BEE8",
+      "mnemonic": "j",
+      "target_va": "0x0026BEA0",
+      "source_symbol": "adxf_GetStatRead+0x8",
+      "outside_base_text": false,
+      "old_word": "0x10800007",
+      "new_word": "0x0809AFA8"
+    },
+    {
+      "pc": "0x002719F4",
+      "mnemonic": "j",
+      "target_va": "0x0036ADD4",
+      "source_symbol": "adxstmf_stat_exec+0x3DC",
+      "outside_base_text": true,
+      "old_word": "0x27BD0020",
+      "new_word": "0x080DAB75"
+    },
+    {
+      "pc": "0x00282198",
+      "mnemonic": "j",
+      "target_va": "0x0036B15C",
+      "source_symbol": "PS2RNA_ClearOverflow",
+      "outside_base_text": true,
+      "old_word": "0x3C02002E",
+      "new_word": "0x080DAC57"
+    },
+    {
+      "pc": "0x00299780",
+      "mnemonic": "jal",
+      "target_va": "0x0029C380",
+      "source_symbol": "sceMpegAddCallback+0x19B0",
+      "outside_base_text": false,
+      "old_word": "0x24020007",
+      "new_word": "0x0C0A70E0"
+    },
+    {
+      "pc": "0x00299798",
+      "mnemonic": "jal",
+      "target_va": "0x0029967C",
+      "source_symbol": "sceMpegAddCallback+0x19C8",
+      "outside_base_text": false,
+      "old_word": "0x00021638",
+      "new_word": "0x0C0A659F"
+    },
+    {
+      "pc": "0x002997B8",
+      "mnemonic": "jal",
+      "target_va": "0x0029C380",
+      "source_symbol": "sceMpegAddCallback+0x19E8",
+      "outside_base_text": false,
+      "old_word": "0x00C23824",
+      "new_word": "0x0C0A70E0"
+    },
+    {
+      "pc": "0x002997D0",
+      "mnemonic": "jal",
+      "target_va": "0x002996E0",
+      "source_symbol": "sceMpegAddCallback+0x1A00",
+      "outside_base_text": false,
+      "old_word": "0x01A21024",
+      "new_word": "0x0C0A65B8"
+    },
+    {
+      "pc": "0x00299814",
+      "mnemonic": "j",
+      "target_va": "0x003361A0",
+      "source_symbol": "sceMpegAddCallback+0x1A44",
+      "outside_base_text": true,
+      "old_word": "0xDFB30030",
+      "new_word": "0x080CD868"
+    },
+    {
+      "pc": "0x0029C388",
+      "mnemonic": "jal",
+      "target_va": "0x0029967C",
+      "source_symbol": "sceMpegAddStrCallback+0x138",
+      "outside_base_text": false,
+      "old_word": "0x2C82000A",
+      "new_word": "0x0C0A659F"
+    }
+  ],
+  "code_caves": [
+    {
+      "start_va": "0x00100954",
+      "end_va": "0x00100990",
+      "size": 60,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0019BE50",
+          "insn": "jal",
+          "symbol": "EftBladeMgr_Init+0x170"
+        },
+        {
+          "pc": "0x002654E4",
+          "insn": "jal",
+          "symbol": "File_OpenById+0xC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0011FE78",
+      "end_va": "0x0011FE80",
+      "size": 8,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0025D6E4",
+          "insn": "jal",
+          "symbol": "ChrView_StepLoad+0xAC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0019BD88",
+      "end_va": "0x0019C04C",
+      "size": 708,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00127990",
+          "insn": "jal",
+          "symbol": "BtlLoad_StepChara+0xE0"
+        },
+        {
+          "pc": "0x00127D0C",
+          "insn": "jal",
+          "symbol": "BtlLoad_StepInitial+0xCC"
+        },
+        {
+          "pc": "0x00127D3C",
+          "insn": "jal",
+          "symbol": "BtlLoad_StepInitial+0xFC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x001D4D5C",
+      "end_va": "0x001D4D90",
+      "size": 52,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0020C61C",
+          "insn": "j",
+          "symbol": "BtlCtrl_GetChangePrompt+0x54"
+        }
+      ]
+    },
+    {
+      "start_va": "0x001E1178",
+      "end_va": "0x001E11C8",
+      "size": 80,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0012774C",
+          "insn": "jal",
+          "symbol": "BtlLoad_StepObject+0xCC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x002004F4",
+      "end_va": "0x00200640",
+      "size": 332,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00264D48",
+          "insn": "jal",
+          "symbol": "File_InitAdx+0x158"
+        },
+        {
+          "pc": "0x0026553C",
+          "insn": "jal",
+          "symbol": "File_StartAdxById+0x14"
+        },
+        {
+          "pc": "0x0026554C",
+          "insn": "jal",
+          "symbol": "File_StartAdxById+0x24"
+        }
+      ]
+    },
+    {
+      "start_va": "0x002006AC",
+      "end_va": "0x00200A6C",
+      "size": 960,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00200708",
+          "insn": "j",
+          "symbol": "BtlSkill_Apply+0x240"
+        },
+        {
+          "pc": "0x00211774",
+          "insn": "j",
+          "symbol": "BtlSuper_GetThrowChara+0x5C"
+        },
+        {
+          "pc": "0x00211850",
+          "insn": "j",
+          "symbol": "BtlSuper_GetThrowCostume+0x90"
+        }
+      ]
+    },
+    {
+      "start_va": "0x00240940",
+      "end_va": "0x00240970",
+      "size": 48,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00127498",
+          "insn": "jal",
+          "symbol": "BtlLoad_StepStageChange+0x68"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0025D468",
+      "end_va": "0x0025D498",
+      "size": 48,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0026BDC4",
+          "insn": "jal",
+          "symbol": "adxf_GetNumFilesFromAfs+0x4"
+        },
+        {
+          "pc": "0x0026BE40",
+          "insn": "jal",
+          "symbol": "ADXF_SetReqRdSct+0x10"
+        },
+        {
+          "pc": "0x0026BECC",
+          "insn": "jal",
+          "symbol": "ADXF_GetStatRead+0x24"
+        }
+      ]
+    },
+    {
+      "start_va": "0x00265534",
+      "end_va": "0x00265568",
+      "size": 52,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00264BE4",
+          "insn": "j",
+          "symbol": "File_Init+0x14"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0026BCC0",
+      "end_va": "0x0026BCC4",
+      "size": 4,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x001D96B0",
+          "insn": "jal",
+          "symbol": "BtlClash_UpdateC+0x198"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0026BD98",
+      "end_va": "0x0026C01C",
+      "size": 644,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0026BE28",
+          "insn": "jal",
+          "symbol": "ADXF_SetOcbiSw+0x8"
+        },
+        {
+          "pc": "0x0026BEAC",
+          "insn": "jal",
+          "symbol": "ADXF_GetStatRead+0x4"
+        }
+      ]
+    },
+    {
+      "start_va": "0x00272134",
+      "end_va": "0x00272170",
+      "size": 60,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0025DFC0",
+          "insn": "j",
+          "symbol": "Progress_ClearSession+0x90"
+        }
+      ]
+    },
+    {
+      "start_va": "0x00282018",
+      "end_va": "0x00282060",
+      "size": 72,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x001CA008",
+          "insn": "jal",
+          "symbol": "BtlHit_ApplyHit+0x4B8"
+        },
+        {
+          "pc": "0x001CF4A4",
+          "insn": "jal",
+          "symbol": "BtlMembers_UpdateQueuedDamage+0x284"
+        }
+      ]
+    },
+    {
+      "start_va": "0x00282230",
+      "end_va": "0x00282274",
+      "size": 68,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x0025DC84",
+          "insn": "jal",
+          "symbol": "ChrView_Init+0x64"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0029967C",
+      "end_va": "0x002997C4",
+      "size": 328,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00299798",
+          "insn": "jal",
+          "symbol": "sceMpegAddCallback+0x19C8"
+        },
+        {
+          "pc": "0x0029C388",
+          "insn": "jal",
+          "symbol": "sceMpegAddStrCallback+0x138"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0029C380",
+      "end_va": "0x0029C3B8",
+      "size": 56,
+      "section": ".text",
+      "callers": [
+        {
+          "pc": "0x00299780",
+          "insn": "jal",
+          "symbol": "sceMpegAddCallback+0x19B0"
+        },
+        {
+          "pc": "0x002997B8",
+          "insn": "jal",
+          "symbol": "sceMpegAddCallback+0x19E8"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003361A0",
+      "end_va": "0x003361A0",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00299814",
+          "insn": "j",
+          "symbol": "sceMpegAddCallback+0x1A44"
+        }
+      ]
+    },
+    {
+      "start_va": "0x00347AAC",
+      "end_va": "0x00347AAC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00200734",
+          "insn": "j",
+          "symbol": "BtlSkill_Apply+0x26C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0036ADD4",
+      "end_va": "0x0036ADD4",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x002719F4",
+          "insn": "j",
+          "symbol": "adxstmf_stat_exec+0x3DC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0036B15C",
+      "end_va": "0x0036B15C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00282198",
+          "insn": "j",
+          "symbol": "PS2RNA_ClearOverflow"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BE7E8",
+      "end_va": "0x003BE7E8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001C9128",
+          "insn": "j",
+          "symbol": "BtlHit_CheckClash+0x118"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BE8E8",
+      "end_va": "0x003BE8E8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001D96EC",
+          "insn": "j",
+          "symbol": "BtlClash_UpdateC+0x1D4"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BE9A8",
+      "end_va": "0x003BE9A8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001479BC",
+          "insn": "j",
+          "symbol": "EftStorm_Init+0x94"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEA0C",
+      "end_va": "0x003BEA0C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00129AF0",
+          "insn": "j",
+          "symbol": "BtlMember_Init+0x88"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEA28",
+      "end_va": "0x003BEA28",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001D9654",
+          "insn": "j",
+          "symbol": "BtlClash_UpdateC+0x13C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEA44",
+      "end_va": "0x003BEA44",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001F51E0",
+          "insn": "j",
+          "symbol": "BtlAct_ClashExchangeHandler+0x348"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEA7C",
+      "end_va": "0x003BEA7C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001C86A4",
+          "insn": "j",
+          "symbol": "BtlHit_CheckDodge+0x124"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEAA0",
+      "end_va": "0x003BEAA0",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001C98DC",
+          "insn": "j",
+          "symbol": "BtlHit_TestHit+0x11C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEAC8",
+      "end_va": "0x003BEAC8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001F28EC",
+          "insn": "j",
+          "symbol": "BtlAct_VanishStepHandler+0x394"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEAF8",
+      "end_va": "0x003BEAF8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001FC934",
+          "insn": "j",
+          "symbol": "BtlAct_Thrown+0x1C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEBFC",
+      "end_va": "0x003BEBFC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00211EA4",
+          "insn": "j",
+          "symbol": "BtlSuper_GetStagePlacement+0x2C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEC18",
+      "end_va": "0x003BEC18",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F4B4",
+          "insn": "j",
+          "symbol": "StgGrid_MoveRightWrap+0x5C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEC3C",
+      "end_va": "0x003BEC3C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F38C",
+          "insn": "j",
+          "symbol": "StgGrid_IsSelectable+0xC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEC5C",
+      "end_va": "0x003BEC5C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F3EC",
+          "insn": "j",
+          "symbol": "StgGrid_MoveRight+0x54"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEC80",
+      "end_va": "0x003BEC80",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F444",
+          "insn": "j",
+          "symbol": "StgGrid_MoveLeft+0x44"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BECA4",
+      "end_va": "0x003BECA4",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F54C",
+          "insn": "j",
+          "symbol": "StgGrid_MoveDown+0x84"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BECC8",
+      "end_va": "0x003BECC8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F5EC",
+          "insn": "j",
+          "symbol": "StgGrid_MoveUp+0x7C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BED6C",
+      "end_va": "0x003BED6C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x002434A8",
+          "insn": "j",
+          "symbol": "BtlStage_GetChangeTarget+0x38"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEE20",
+      "end_va": "0x003BEE20",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001133F4",
+          "insn": "j",
+          "symbol": "BtlObjMdl_BindFiles+0xFC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEE44",
+      "end_va": "0x003BEE44",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0011344C",
+          "insn": "j",
+          "symbol": "BtlObjMdl_BindFiles+0x154"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEE88",
+      "end_va": "0x003BEE88",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001C236C",
+          "insn": "j",
+          "symbol": "BtlChar_PostScene+0x54"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEF14",
+      "end_va": "0x003BEF14",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0024FCF8",
+          "insn": "jal",
+          "symbol": "BtlObj_BindTables+0x2A8"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEF48",
+      "end_va": "0x003BEF48",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0024FCBC",
+          "insn": "j",
+          "symbol": "BtlObj_BindTables+0x26C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEF68",
+      "end_va": "0x003BEF68",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0021F448",
+          "insn": "j",
+          "symbol": "HudGauge_ClearFaceTexMark+0x10"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEF7C",
+      "end_va": "0x003BEF7C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001CBEF4",
+          "insn": "j",
+          "symbol": "BtlColl_ApplyRushHit+0x184"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEF90",
+      "end_va": "0x003BEF90",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0024EB58",
+          "insn": "j",
+          "symbol": "BtlObjFace_Init+0x20"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEFAC",
+      "end_va": "0x003BEFAC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001CB9C4",
+          "insn": "j",
+          "symbol": "BtlColl_HitByBlast+0x394"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BEFBC",
+      "end_va": "0x003BEFBC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001CDD88",
+          "insn": "j",
+          "symbol": "BtlMember_LoadParams+0x48"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF018",
+      "end_va": "0x003BF018",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0024F8F4",
+          "insn": "j",
+          "symbol": "BtlObj_GetFaceTexture+0x4C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF04C",
+      "end_va": "0x003BF04C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001C0460",
+          "insn": "j",
+          "symbol": "BtlChar_Reset+0x198"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF074",
+      "end_va": "0x003BF074",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0020072C",
+          "insn": "jal",
+          "symbol": "BtlSkill_Apply+0x264"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF0B4",
+      "end_va": "0x003BF0B4",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x002036D4",
+          "insn": "jal",
+          "symbol": "BtlAct_QueueTransform+0xC4"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF184",
+      "end_va": "0x003BF184",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001D32E8",
+          "insn": "j",
+          "symbol": "BtlPartner_HandleEvents+0x178"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF194",
+      "end_va": "0x003BF194",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00203A8C",
+          "insn": "j",
+          "symbol": "BtlAct_QueueFusion+0xDC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF1C8",
+      "end_va": "0x003BF1C8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00200698",
+          "insn": "jal",
+          "symbol": "BtlSkill_Apply+0x1D0"
+        },
+        {
+          "pc": "0x002006F8",
+          "insn": "jal",
+          "symbol": "BtlSkill_Apply+0x230"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF2C0",
+      "end_va": "0x003BF2C0",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F9D4",
+          "insn": "j",
+          "symbol": "ChrGrid_Build+0x3C4"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF2FC",
+      "end_va": "0x003BF2FC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025EFB4",
+          "insn": "j",
+          "symbol": "ChrGrid_IsSelectable+0x1C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF320",
+      "end_va": "0x003BF320",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F034",
+          "insn": "j",
+          "symbol": "ChrGrid_MoveRight+0x6C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF344",
+      "end_va": "0x003BF344",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F0BC",
+          "insn": "j",
+          "symbol": "ChrGrid_MoveLeft+0x74"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF368",
+      "end_va": "0x003BF368",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F14C",
+          "insn": "j",
+          "symbol": "ChrGrid_MoveDown+0x7C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF38C",
+      "end_va": "0x003BF38C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F204",
+          "insn": "j",
+          "symbol": "ChrGrid_MoveUp+0x74"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF3B0",
+      "end_va": "0x003BF3B0",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F284",
+          "insn": "j",
+          "symbol": "ChrGrid_NextForm+0x3C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF3D4",
+      "end_va": "0x003BF3D4",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F2D8",
+          "insn": "j",
+          "symbol": "ChrGrid_PrevForm+0x40"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF3F8",
+      "end_va": "0x003BF3F8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F33C",
+          "insn": "j",
+          "symbol": "ChrGrid_FixCursor+0x54"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF434",
+      "end_va": "0x003BF434",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0024FC38",
+          "insn": "j",
+          "symbol": "BtlObj_BindTables+0x1E8"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF470",
+      "end_va": "0x003BF470",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00249CB4",
+          "insn": "j",
+          "symbol": "BtlObj_RequestCharaModel+0x54"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF5C8",
+      "end_va": "0x003BF5C8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0021F4D8",
+          "insn": "j",
+          "symbol": "HudGauge_DrawFace+0x58"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF668",
+      "end_va": "0x003BF668",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025F794",
+          "insn": "j",
+          "symbol": "ChrGrid_Build+0x184"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF68C",
+      "end_va": "0x003BF68C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0012B504",
+          "insn": "j",
+          "symbol": "BattleSide_IsCharaUsable+0x14"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF71C",
+      "end_va": "0x003BF71C",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00203D0C",
+          "insn": "j",
+          "symbol": "BtlAct_CanUseTechnique+0x2C"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF770",
+      "end_va": "0x003BF770",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0025FD38",
+          "insn": "j",
+          "symbol": "StgGrid_ApplyUnlocks+0xE8"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF8AC",
+      "end_va": "0x003BF8AC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00249A7C",
+          "insn": "jal",
+          "symbol": "BtlObj_Setup+0x54"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BF9A8",
+      "end_va": "0x003BF9A8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0024FBC0",
+          "insn": "j",
+          "symbol": "BtlObj_BindTables+0x170"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BFA84",
+      "end_va": "0x003BFA84",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x001E1908",
+          "insn": "j",
+          "symbol": "BtlAct_UpdateGauges+0x248"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BFAB8",
+      "end_va": "0x003BFAB8",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x0019C028",
+          "insn": "jal",
+          "symbol": "EftBladeMgr_Init+0x348"
+        },
+        {
+          "pc": "0x001FE160",
+          "insn": "jal",
+          "symbol": "BtlAct_TransformA+0x1B8"
+        },
+        {
+          "pc": "0x001FE75C",
+          "insn": "jal",
+          "symbol": "BtlAct_TransformC+0x13C"
+        },
+        {
+          "pc": "0x001FEC04",
+          "insn": "jal",
+          "symbol": "BtlAct_TransformD+0x2A4"
+        },
+        {
+          "pc": "0x001FF000",
+          "insn": "jal",
+          "symbol": "BtlAct_TransformE+0x1F8"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BFB34",
+      "end_va": "0x003BFB34",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00261664",
+          "insn": "jal",
+          "symbol": "ChrTbl_IsRelated+0x14"
+        },
+        {
+          "pc": "0x00261674",
+          "insn": "jal",
+          "symbol": "ChrTbl_IsRelated+0x24"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BFB84",
+      "end_va": "0x003BFB84",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00261690",
+          "insn": "j",
+          "symbol": "ChrTbl_IsRelated+0x40"
+        },
+        {
+          "pc": "0x002616E0",
+          "insn": "j",
+          "symbol": "ChrTbl_IsRelated+0x90"
+        },
+        {
+          "pc": "0x0026172C",
+          "insn": "j",
+          "symbol": "ChrTbl_IsRelated+0xDC"
+        }
+      ]
+    },
+    {
+      "start_va": "0x003BFBFC",
+      "end_va": "0x003BFBFC",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00200BD4",
+          "insn": "jal",
+          "symbol": "BtlAct_SkillBasic+0x74"
+        },
+        {
+          "pc": "0x00200CC8",
+          "insn": "jal",
+          "symbol": "BtlAct_SkillBasic+0x168"
+        },
+        {
+          "pc": "0x00200F7C",
+          "insn": "jal",
+          "symbol": "BtlAct_SkillTeleport+0x5C"
+        },
+        {
+          "pc": "0x00201240",
+          "insn": "jal",
+          "symbol": "BtlAct_SkillInstant+0x28"
+        }
+      ]
+    },
+    {
+      "start_va": "0x0801C938",
+      "end_va": "0x0801C938",
+      "size": 0,
+      "section": "(external_overlay_or_ram)",
+      "callers": [
+        {
+          "pc": "0x00200638",
+          "insn": "j",
+          "symbol": "BtlSkill_Apply+0x170"
+        }
+      ]
+    }
+  ],
+  "mod_afs": [
+    {
+      "path": "DATA/PZS4US0.AFS",
+      "file_size": 1206654976,
+      "valid_afs": true,
+      "format_kind": "DBZ4-IDX",
+      "entry_count": 50503,
+      "non_empty_entries": 50503,
+      "total_payload_bytes": 1203824640,
+      "has_filename_dir": false,
+      "sample_names": []
+    },
+    {
+      "path": "DATA/PZS4US1.AFS",
+      "file_size": 2114934784,
+      "valid_afs": true,
+      "format_kind": "DBZ4-IDX",
+      "entry_count": 3400,
+      "non_empty_entries": 3400,
+      "total_payload_bytes": 2114742272,
+      "has_filename_dir": false,
+      "sample_names": []
+    },
+    {
+      "path": "DATA/PZS4US2.AFS",
+      "file_size": 1694922752,
+      "valid_afs": true,
+      "format_kind": "DBZ4-IDX",
+      "entry_count": 32775,
+      "non_empty_entries": 32775,
+      "total_payload_bytes": 1693083648,
+      "has_filename_dir": false,
+      "sample_names": []
+    },
+    {
+      "path": "DATA/PZS4US3.AFS",
+      "file_size": 681482240,
+      "valid_afs": true,
+      "format_kind": "DBZ4-IDX",
+      "entry_count": 30000,
+      "non_empty_entries": 30000,
+      "total_payload_bytes": 679798784,
+      "has_filename_dir": false,
+      "sample_names": []
+    }
+  ],
+  "base_afs": [
+    {
+      "path": "DATA/PZS3US0.AFS",
+      "file_size": 14336,
+      "valid_afs": true,
+      "format_kind": "CRI-AFS",
+      "entry_count": 1,
+      "non_empty_entries": 1,
+      "total_payload_bytes": 8608,
+      "has_filename_dir": true,
+      "sample_names": [
+        "boot_texture_PS2_.d"
+      ]
+    },
+    {
+      "path": "DATA/PZS3US1.AFS",
+      "file_size": 1462016000,
+      "valid_afs": true,
+      "format_kind": "CRI-AFS",
+      "entry_count": 3399,
+      "non_empty_entries": 3399,
+      "total_payload_bytes": 1458003568,
+      "has_filename_dir": true,
+      "sample_names": [
+        "debug_font_PS2_.db",
+        "res",
+        "reside",
+        "res",
+        "resi",
+        "Batt"
+      ]
+    },
+    {
+      "path": "DATA/PZS3US2.AFS",
+      "file_size": 1220337664,
+      "valid_afs": true,
+      "format_kind": "CRI-AFS",
+      "entry_count": 65201,
+      "non_empty_entries": 65201,
+      "total_payload_bytes": 1124389842,
+      "has_filename_dir": true,
+      "sample_names": [
+        "VIC-JP-B-",
+        "VIC-JP-B-",
+        "VIC-JP-B-",
+        "VIC-JP-B-",
+        "VIC-JP-B-",
+        "VIC-JP-B-"
+      ]
+    }
+  ]
+}
