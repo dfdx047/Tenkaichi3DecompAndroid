@@ -140,6 +140,8 @@ class EngineSettings(private val file: File) {
         const val FRAG_DEPTH = "frag_depth"       // precise depth (the fragment shader writes depth): 1 on, 0 off (faster)
         const val FAST_POSTFX = "fast_postfx"     // GPU Passada 2: 0.5x half-res glow/blur work buffers & fast bilinear (no 16-tap block filter)
         const val DRS = "drs"                     // GPU Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x)
+        const val UI_NATIVE_RES = "ui_native_res" // Phase 1: keep 2D HUD, menus & text at native screen resolution independent of 3D scale
+        const val SECOND_CONTROLLER = "second_controller" // Phase 2: Touch P1 + single physical gamepad as P2
         const val DYNAMIC_START = "dynamic_start" // GT3 Revisited: remembered stable DRS scale4 for instant smooth start
         const val SPU_FAST = "spu_fast"           // GT3 Revisited: low-end SPU2 nearest-sample interpolation (saves audio-thread CPU)
         const val ASTC = "astc"                   // texture packs kept as ASTC copies (textures_astc) where the GPU reads ASTC

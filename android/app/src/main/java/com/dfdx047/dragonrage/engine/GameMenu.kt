@@ -167,14 +167,14 @@ private class MenuValues(private val file: () -> EngineSettings) {
             "music", "effects", "voices", "stage_sounds", "music_follows_speed", "hud_layout", "menus_43", "side_bars",
             "menu_font_id", "battle_font_id", "text_font_id", "clash_square", "clash_square_x", "chat", "game_speed",
             "skip_logos", "skip_intro", "skip_copyright", "dr_lite", "astc", "adpf", "dr_sustained", "frame_skip",
-            "fast_postfx", "drs", "spu_fast",
+            "fast_postfx", "drs", "ui_native_res", "second_controller", "padslot_p1", "padslot_p2", "spu_fast",
             "remaster_preset", "remaster_style", "remaster_tex_hd", "remaster_aniso", "remaster_shadows",
             "remaster_night", "remaster_water", "remaster_wind", "remaster_skybox", "remaster_vfx",
             "remaster_destruct", "remaster_bloom", "remaster_cas", "remaster_maxpower_storm", "storm",
             "select_classic", "stage_select_classic", "hud_style", "dr_orient", "dr_gpu_preset", "unlock_done", "online", "in_battle", "fps", "net_spectators",
             "lobby_match", "lobby_owner", "spectating", "spec_view",
         )
-        val TEXT_KEYS = listOf("gpu", "device", "fonts_menu", "fonts_battle", "fonts_text", "lobby_code", "lobby_server", "spec_names", "mods_list")
+        val TEXT_KEYS = listOf("gpu", "device", "fonts_menu", "fonts_battle", "fonts_text", "lobby_code", "lobby_server", "spec_names", "mods_list", "pads_list")
     }
 }
 
@@ -378,15 +378,18 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
                 v.set("glow", spec.glow, fromPreset = true)
                 v.set("glare", spec.glare, fromPreset = true)
                 if (!GpuProfiles.keepsInterp(preset)) v.set("interp", spec.interp, fromPreset = true)
-                v.set("zero_fg", spec.zeroFg, fromPreset = true)
+                val safeZfg = if (gl) 0 else spec.zeroFg
+                v.set("zero_fg", safeZfg, fromPreset = true)
                 v.set("filter", spec.filter, fromPreset = true)
                 v.set("dr_lite", spec.lite, fromPreset = true)
                 v.set("tag_lite", spec.tagLite, fromPreset = true)
                 v.set("fast_postfx", spec.fastPostFx, fromPreset = true)
                 v.set("drs", spec.drs, fromPreset = true)
+                v.set("ui_native_res", 1, fromPreset = true)
+                v.set("frame_skip", spec.frameSkip, fromPreset = true)
                 v.set("spu_fast", spec.spuFast, fromPreset = true)
                 v.set(EngineSettings.GPU_PRESET, preset.ordinal, fromPreset = true)
-                (activity as? GameActivity)?.let { it.applyPreferredRefreshRate(it.pictureRate(v.get("interp", 0), spec.zeroFg), spec.zeroFg >= 2) }
+                (activity as? GameActivity)?.let { it.applyPreferredRefreshRate(it.pictureRate(v.get("interp", 0), safeZfg), safeZfg >= 2) }
             }
             SmallPillButton(l.t("Auto", "Auto", "Auto"), selected = activePreset == GpuProfiles.Preset.AUTO.ordinal) {
                 applyPreset(GpuProfiles.Preset.AUTO)
@@ -608,11 +611,18 @@ private fun VideoTab(activity: Activity, l: OverlayLang, v: MenuValues, gpu: Str
 
     CompactGroup(l.t("Picture", "Imagem", "Imagen")) {
         CompactChoice(
-            title = l.t("Resolution", "Resolução", "Resolución"),
+            title = l.t("3D Resolution", "Resolução 3D", "Resolución 3D"),
             options = scales.map { q -> (if (q % 4 == 0) "${q / 4}x" else "${q / 4.0}x") to q },
             selected = nearestScale,
-            subtitle = "${128 * s} × ${112 * s} · ${l.t("1x is lightest for weak GPUs.", "1x é o mais leve em GPUs fracas.", "1x es más ligero en GPUs débiles.")}",
+            subtitle = "${128 * s} × ${112 * s} · ${l.t("Scales 3D world only; HUD & menus stay native HD.", "Afeta apenas o 3D; HUD e menus ficam em HD nativo.", "Escala solo el 3D; HUD y menús siguen en HD nativo.")}",
         ) { v.set("scale4", it) }
+
+        CompactDivider()
+        CompactSwitch(
+            title = activity.getString(R.string.ui_native_res_title),
+            subtitle = activity.getString(R.string.ui_native_res_desc),
+            checked = v.get("ui_native_res", 1) != 0,
+        ) { v.set("ui_native_res", if (it) 1 else 0) }
 
         CompactDivider()
         val aspects = listOf(l.t("Screen", "Tela", "Pantalla") to 0, "1:1" to 1000, "16:10" to 1600, "16:9" to 1778, "20:9" to 2222, "21:9" to 2389, "32:9" to 3556)

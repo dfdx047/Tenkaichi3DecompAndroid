@@ -921,39 +921,23 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
 
     fun applyOnboardingHardware(isSnapdragon: Boolean) = viewModelScope.launch(Dispatchers.IO) {
         settingsMutex.withLock {
-            if (isSnapdragon) {
-                settings.setAll(
-                    mapOf(
-                        EngineSettings.RENDERER to Renderer.VULKAN,
-                        EngineSettings.SCALE to 2,
-                        EngineSettings.SCALE4 to 8,
-                        EngineSettings.ZERO_FG to 2,
-                        EngineSettings.ZERO_FG_PROFILE to 1, // Balanced
-                        EngineSettings.INTERP to 0,
-                        EngineSettings.FRAG_DEPTH to 0,
-                        EngineSettings.FAST_POSTFX to 1,
-                    ),
-                )
-                runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
-                diary.info("onboarding", "applied Snapdragon/Adreno defaults (Vulkan, 2x, ZeroFG 2x Balanced)")
-                say("Perfil Snapdragon (Adreno) aplicado: Vulkan + ZeroFG 2.0 Equilibrado.")
+            val gpu = _gpuName.value.ifBlank { Renderer.gpuName(paths) }
+            val hasCustom = drivers.selected(paths) != null
+            GpuProfiles.applyPreset(GpuProfiles.Preset.AUTO, gpu, settings)
+            val recRenderer = if (isSnapdragon) Renderer.AUTO else if (Renderer.isMali(gpu) && GpuProfiles.weakChip(gpu)) Renderer.OPENGL else Renderer.AUTO
+            settings.set(EngineSettings.RENDERER, recRenderer)
+            runCatching { Renderer.apply(settings, paths, hasCustomDriver = hasCustom) }
+            val usesGl = Renderer.gpuApi(recRenderer, gpu, hasCustomDriver = hasCustom) == 1
+            if (usesGl) {
+                settings.setAll(mapOf(EngineSettings.ZERO_FG to 0, EngineSettings.UI_NATIVE_RES to 1))
             } else {
-                settings.setAll(
-                    mapOf(
-                        EngineSettings.RENDERER to Renderer.OPENGL,
-                        EngineSettings.SCALE to 1,
-                        EngineSettings.SCALE4 to 4,
-                        EngineSettings.ZERO_FG to 0, // ZeroFG is Vulkan-only
-                        EngineSettings.INTERP to 0,
-                        EngineSettings.FRAG_DEPTH to 0,
-                        EngineSettings.FAST_POSTFX to 1,
-                    ),
-                )
-                runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
-                diary.info("onboarding", "applied Mali defaults (OpenGL ES, 1x, Fast Post-FX)")
-                say("Perfil Mali/Exynos aplicado: OpenGL ES estável + 1x + Fast Post-FX.")
+                settings.set(EngineSettings.UI_NATIVE_RES, 1)
             }
+            val matched = GpuProfiles.activePreset(gpu, settings.snapshot(), ignoreSaved = true)
+            settings.set(EngineSettings.GPU_PRESET, matched)
             _settings.value = settings.snapshot()
+            diary.info("onboarding", "applied Auto GPU profile for '$gpu' (isSnapdragon=$isSnapdragon, renderer=$recRenderer, gl=$usesGl)")
+            say(str(R.string.gpu_opt_done))
         }
     }
 
@@ -1140,6 +1124,8 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
             val gpu = _gpuName.value
             diary.info("settings", "applied GPU benchmark rec: renderer=${res.recommendedRenderer}, scale4=${res.recommendedScale4}, preset=${res.recommendedPreset}")
             GpuProfiles.applyPreset(res.recommendedPreset, gpu, settings)
+            val hasCustom = drivers.selected(paths) != null
+            val usesGl = Renderer.gpuApi(res.recommendedRenderer, gpu, hasCustomDriver = hasCustom) == 1
             val overrides = linkedMapOf(
                 EngineSettings.RENDERER to res.recommendedRenderer,
                 EngineSettings.SCALE4 to res.recommendedScale4,
@@ -1147,14 +1133,18 @@ class AppViewModel @JvmOverloads constructor(app: Application, val game: Game = 
                 EngineSettings.FAST_POSTFX to if (res.recommendedFastPostFx) 1 else 0,
                 EngineSettings.DRS to if (res.recommendedDrs) 1 else 0,
                 EngineSettings.LITE to if (res.recommendedLite) 1 else 0,
+                EngineSettings.UI_NATIVE_RES to 1,
                 EngineSettings.DYNAMIC_START to 0,
             )
+            if (usesGl) {
+                overrides[EngineSettings.ZERO_FG] = 0
+            }
             if (res.recommendedLite) {
                 overrides[EngineSettings.GLOW] = 0
                 overrides[EngineSettings.GLARE] = 0
             }
             settings.setAll(overrides)
-            runCatching { Renderer.apply(settings, paths, hasCustomDriver = drivers.selected(paths) != null) }
+            runCatching { Renderer.apply(settings, paths, hasCustomDriver = hasCustom) }
             val matched = GpuProfiles.activePreset(gpu, settings.snapshot(), ignoreSaved = true)
             settings.set(EngineSettings.GPU_PRESET, matched)
             _settings.value = settings.snapshot()

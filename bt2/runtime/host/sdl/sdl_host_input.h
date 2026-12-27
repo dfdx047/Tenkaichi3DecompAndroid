@@ -10,22 +10,46 @@
 
 class HostInput {
 public:
-    HostInput() {SDL_InitSubSystem(SDL_INIT_GAMEPAD);}
+    HostInput() {
+#ifdef __ANDROID__
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+#endif
+        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    }
     HostInput(const HostInput&)=delete;
     HostInput& operator=(const HostInput&)=delete;
     ~HostInput() {for(auto*& pad:pads_)if(pad)SDL_CloseGamepad(pad);SDL_QuitSubSystem(SDL_INIT_GAMEPAD);}
 
-    // The first connected gamepad (index 0) or the second (index 1, "Second controller"), otherwise a disconnected state.
+    // The first connected gamepad (index 0) or the second (index 1, "Second controller"), pinned by SDL_JoystickID so
+    // disconnect/reconnect never causes P1 and P2 to open the same controller.
     GamepadState gamepad(unsigned index=0) {
         const unsigned slot=index&1;
         auto*& pad_=pads_[slot];
-        if(pad_ && !SDL_GamepadConnected(pad_)) {SDL_CloseGamepad(pad_);pad_=nullptr;dig_l2_[slot]=dig_r2_[slot]=false;}
+        if(pad_ && !SDL_GamepadConnected(pad_)) {
+            SDL_CloseGamepad(pad_);
+            pad_=nullptr;
+            pad_ids_[slot]=0;
+            dig_l2_[slot]=dig_r2_[slot]=false;
+        }
         if(!pad_) {
+            autoMapGenericJoysticks();
             int count=0;
             if(SDL_JoystickID* ids=SDL_GetGamepads(&count)) {
-                if(count>int(slot)) {
-                    pad_=SDL_OpenGamepad(ids[slot]);
-                    setupDigitalTriggers(slot,ids[slot]);
+                const SDL_JoystickID other=pad_ids_[slot^1];
+                SDL_JoystickID pick=0;
+                for(int i=0;i<count;i++) {
+                    if(SDL_IsJoystickVirtual(ids[i]))continue;
+                    if(ids[i]==other)continue;
+                    pick=ids[i];
+                    break;
+                }
+                if(pick!=0) {
+                    pad_=SDL_OpenGamepad(pick);
+                    if(pad_) {
+                        pad_ids_[slot]=pick;
+                        setupDigitalTriggers(slot,pick);
+                    }
                 }
                 SDL_free(ids);
             }
@@ -68,8 +92,46 @@ public:
 private:
     static constexpr Sint16 trigger_threshold=30*32767/255;
     SDL_Gamepad* pads_[2]={nullptr,nullptr};
+    SDL_JoystickID pad_ids_[2]={0,0};
     bool dig_l2_[2]={false,false};
     bool dig_r2_[2]={false,false};
+
+    void autoMapGenericJoysticks() {
+        static SDL_JoystickID tried[16]={};
+        static int triedCount=0;
+        int nj=0;
+        SDL_JoystickID* js=SDL_GetJoysticks(&nj);
+        if(!js)return;
+        for(int j=0;j<nj;j++) {
+            if(SDL_IsGamepad(js[j]) || SDL_IsJoystickVirtual(js[j]))continue;
+            int s=0;
+            for(;s<triedCount && tried[s]!=js[j];s++) {}
+            if(s<triedCount)continue;
+            if(triedCount<16)tried[triedCount++]=js[j];
+            if(SDL_Joystick* raw=SDL_OpenJoystick(js[j])) {
+                static const char* const kButton[12]={"y","b","a","x","lefttrigger","righttrigger","leftshoulder","rightshoulder","back","start","leftstick","rightstick"};
+                static const char* const kAxis[4]={"leftx","lefty","rightx","righty"};
+                char guid[64],map[1024];
+                const char* name=SDL_GetJoystickName(raw);
+                const int buttons=SDL_GetNumJoystickButtons(raw),axes=SDL_GetNumJoystickAxes(raw);
+                int first=0;
+#ifdef __ANDROID__
+                if(buttons>20)first=20;
+#endif
+                SDL_GUIDToString(SDL_GetJoystickGUID(raw),guid,int(sizeof(guid)));
+                std::size_t used=std::size_t(SDL_snprintf(map,sizeof(map),"%s,%s,",guid,name&&name[0]?name:"Controller"));
+                for(int b=0;b<12 && first+b<buttons && used<sizeof(map);b++)
+                    used+=std::size_t(SDL_snprintf(map+used,sizeof(map)-used,"%s:b%d,",kButton[b],first+b));
+                if(SDL_GetNumJoystickHats(raw)>0 && used<sizeof(map))
+                    used+=std::size_t(SDL_snprintf(map+used,sizeof(map)-used,"dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"));
+                for(int b=0;b<4 && b<axes && used<sizeof(map);b++)
+                    used+=std::size_t(SDL_snprintf(map+used,sizeof(map)-used,"%s:a%d,",kAxis[b],b));
+                if(buttons-first>=4 && used<sizeof(map))SDL_AddGamepadMapping(map);
+                SDL_CloseJoystick(raw);
+            }
+        }
+        SDL_free(js);
+    }
 
     static bool mappingUses(const char* m,const char* input) {
         if(!m)return false;

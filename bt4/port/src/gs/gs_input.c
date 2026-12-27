@@ -218,6 +218,8 @@ static const struct { const char *name, *label; unsigned bit; int key; int pad; 
 };
 
 static int sKeys[4][PORT_ACTIONS], sPadBtn[4][PORT_PAD_BUTTONS], sPadSlot[4];
+static SDL_JoystickID sSlotId[4];
+static int sSecondController;
 static unsigned sQuickPress[4];
 static SDL_SpinLock sQuickPressLock;
 extern int gPortTboTyping;
@@ -291,7 +293,12 @@ static void load(void) {
         }
         for (a = 0; a < 2; a++) {
             snprintf(name, sizeof(name), "deadzone_p%d_%s", p + 1, a == 0 ? "ls" : "rs");
+#ifdef __ANDROID__
+            int dz = Port_Setting(name, 10);
+            sDeadzone[p][a] = range(dz < 0 ? 10 : dz, 0, PORT_DEADZONE_MAX);
+#else
             sDeadzone[p][a] = range(Port_Setting(name, -1), -1, PORT_DEADZONE_MAX);
+#endif
         }
         snprintf(name, sizeof(name), "target_stick_p%d", p + 1);
         sTargetStick[p] = Port_Setting(name, 0) != 0;
@@ -303,6 +310,8 @@ static void load(void) {
     sOverlayKey = Port_Setting("key_overlay", SDL_SCANCODE_F1);
     sOverlayPad = Port_Setting("pad_overlay", -1);
     sChatKey = Port_Setting("key_chat", SDL_SCANCODE_TAB);
+    sSecondController = Port_Setting("second_controller", 0) != 0;
+    sPadsStale = 1;
 }
 
 const char *PortInput_ActionLabel(int action) { return kActions[action].label; }
@@ -653,6 +662,7 @@ void PortInput_Save(void) {
     Port_SettingSave("key_overlay", sOverlayKey);
     Port_SettingSave("pad_overlay", sOverlayPad);
     Port_SettingSave("key_chat", sChatKey);
+    Port_SettingSave("second_controller", sSecondController);
     Port_SettingsWrite();
 }
 
@@ -944,21 +954,65 @@ static void pads_refresh(void) {
             }
         }
     }
-    if (sIdCount > 0 && (sPadSlot[0] < 0 || sPadSlot[0] >= sIdCount)) {
-        int best = 0, bestScore = -1;
-        for (i = 0; i < sIdCount; i++) {
-            for (k = 0; k < MAX_PADS; k++) {
-                if (sOpen[k].pad != NULL && sOpen[k].id == sIds[i]) {
-                    int sc = pad_quality_score(sOpen[k].pad);
-                    if (sc > bestScore) {
-                        bestScore = sc;
-                        best = i;
-                    }
-                    break;
+    /* Preserve pinned SDL_JoystickID -> slot assignments across disconnects/reconnects and handle Touch P1 + Pad P2. */
+    {
+        int p, shared = getenv("BT3_PAD_SHARED") != NULL;
+        for (p = 0; p < 4; p++) {
+            if (sSlotId[p] != 0) {
+                int found = -1;
+                for (i = 0; i < sIdCount; i++) {
+                    if (sIds[i] == sSlotId[p]) { found = i; break; }
+                }
+                if (found >= 0) {
+                    sPadSlot[p] = found;
+                } else {
+                    sSlotId[p] = 0;
                 }
             }
         }
-        sPadSlot[0] = best;
+        if (sSecondController && sIdCount == 1) {
+            sPadSlot[0] = -1;
+            sSlotId[0] = 0;
+            sPadSlot[1] = 0;
+            sSlotId[1] = sIds[0];
+        } else if (sIdCount > 0) {
+            if (sSecondController && sIdCount >= 2 && sPadSlot[0] < 0) {
+                sPadSlot[0] = 0;
+            }
+            if (sPadSlot[0] >= sIdCount) {
+                int best = -1, bestScore = -1;
+                for (i = 0; i < sIdCount; i++) {
+                    int taken = 0;
+                    for (p = 1; p < 4 && !shared; p++) {
+                        if (sPadSlot[p] == i) { taken = 1; break; }
+                    }
+                    if (taken) continue;
+                    for (k = 0; k < MAX_PADS; k++) {
+                        if (sOpen[k].pad != NULL && sOpen[k].id == sIds[i]) {
+                            int sc = pad_quality_score(sOpen[k].pad);
+                            if (sc > bestScore) { bestScore = sc; best = i; }
+                            break;
+                        }
+                    }
+                }
+                if (best < 0) best = 0;
+                sPadSlot[0] = best;
+            }
+            if (!shared && sIdCount >= 2 && sPadSlot[0] >= 0 && sPadSlot[1] == sPadSlot[0]) {
+                for (i = 0; i < sIdCount; i++) {
+                    if (i != sPadSlot[0]) { sPadSlot[1] = i; break; }
+                }
+            }
+            for (p = 0; p < 4; p++) {
+                if (sPadSlot[p] >= 0 && sPadSlot[p] < sIdCount) {
+                    sSlotId[p] = sIds[sPadSlot[p]];
+                } else {
+                    sSlotId[p] = 0;
+                }
+            }
+        } else {
+            for (p = 0; p < 4; p++) sSlotId[p] = 0;
+        }
     }
     if (calls < 400) {
         test_pad_axes();
@@ -1056,12 +1110,15 @@ static int trigger_pressed(SDL_Gamepad *g, int right) {
 
 static SDL_Gamepad *pad_of(int player) {
     int slot = sPadSlot[player], k;
+    SDL_JoystickID wantId;
     if(sSeatsActive) return pad_id(sSeats.device[player]);
     if (slot < 0 || slot >= sIdCount) {
-        if (player == 0 && sIdCount > 0) {
-            slot = 0;
-        } else {
-            return NULL;
+        return NULL;
+    }
+    wantId = sSlotId[player] != 0 ? sSlotId[player] : sIds[slot];
+    for (k = 0; k < MAX_PADS; k++) {
+        if (sOpen[k].pad != NULL && sOpen[k].id == wantId) {
+            return sOpen[k].pad;
         }
     }
     for (k = 0; k < MAX_PADS; k++) {
@@ -1070,6 +1127,33 @@ static SDL_Gamepad *pad_of(int player) {
         }
     }
     return NULL;
+}
+
+int PortInput_ConnectedPadsText(char *out, int size) {
+    int i, k, pos = 0;
+    if (out == NULL || size <= 0) return 0;
+    out[0] = '\0';
+    pthread_once(&sLoadOnce, load);
+    pads_refresh();
+    for (i = 0; i < sIdCount; i++) {
+        const char *nm = "Controller";
+        char clean[64];
+        int j = 0;
+        for (k = 0; k < MAX_PADS; k++) {
+            if (sOpen[k].pad != NULL && sOpen[k].id == sIds[i]) {
+                const char *gn = SDL_GetGamepadName(sOpen[k].pad);
+                if (gn != NULL && gn[0] != '\0') nm = gn;
+                break;
+            }
+        }
+        for (k = 0; nm[k] != '\0' && j + 1 < (int)sizeof(clean); k++) {
+            clean[j++] = (nm[k] == '|' || nm[k] == ':' || nm[k] == '\n' || nm[k] == '\r') ? ' ' : nm[k];
+        }
+        clean[j] = '\0';
+        pos += snprintf(out + pos, (size_t)(size - pos), "%s%d:%s", i > 0 ? "|" : "", i, clean);
+        if (pos >= size - 1) break;
+    }
+    return pos;
 }
 
 /* A mapping for a joystick SDL has none for, in the order of the PS2 controller's USB adapters and of most generic
@@ -1081,13 +1165,19 @@ static int generic_mapping(SDL_Joystick *js, char *out, size_t size) {
     static const char *const kAxis[4] = {"leftx", "lefty", "rightx", "righty"};
     char guid[64];
     const char *name = SDL_GetJoystickName(js);
-    int buttons = SDL_GetNumJoystickButtons(js), axes = SDL_GetNumJoystickAxes(js), b;
+    int buttons = SDL_GetNumJoystickButtons(js), axes = SDL_GetNumJoystickAxes(js), b, first = 0;
     size_t used;
+
+#ifdef __ANDROID__
+    if (buttons > 20) {
+        first = 20;
+    }
+#endif
 
     SDL_GUIDToString(SDL_GetJoystickGUID(js), guid, (int)sizeof(guid));
     used = (size_t)snprintf(out, size, "%s,%s,", guid, name != NULL && name[0] != '\0' ? name : "Controller");
-    for (b = 0; b < 12 && b < buttons && used < size; b++) {
-        used += (size_t)snprintf(out + used, size - used, "%s:b%d,", kButton[b], b);
+    for (b = 0; b < 12 && first + b < buttons && used < size; b++) {
+        used += (size_t)snprintf(out + used, size - used, "%s:b%d,", kButton[b], first + b);
     }
     if (SDL_GetNumJoystickHats(js) > 0 && used < size) {
         used += (size_t)snprintf(out + used, size - used, "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,");
@@ -1095,7 +1185,7 @@ static int generic_mapping(SDL_Joystick *js, char *out, size_t size) {
     for (b = 0; b < 4 && b < axes && used < size; b++) {
         used += (size_t)snprintf(out + used, size - used, "%s:a%d,", kAxis[b], b);
     }
-    return buttons >= 4 && used < size;
+    return buttons - first >= 4 && used < size;
 }
 
 /* The automatic set-up (the Controls page's button): every connected controller SDL does not know gets the PS2
@@ -1157,10 +1247,19 @@ int PortInput_AutoConfigure(int player, char *name, int size) {
     for (a = 0; a < PORT_PAD_BUTTONS; a++) {
         sPadBtn[player][a] = kActions[a].pad;
     }
-    if (chosen >= 0) {
+    if (chosen >= 0 && player >= 0 && player < 4) {
+        int o;
         sPadSlot[player] = chosen;
-        if (sPadSlot[1 - player] == chosen) { /* (the other player had it: the next one, or none) */
-            sPadSlot[1 - player] = chosen + 1 < n ? chosen + 1 : -1;
+        sSlotId[player] = 0;
+        for (o = 0; o < 4; o++) {
+            if (o != player && sPadSlot[o] == chosen) {
+                int alt = -1;
+                for (i = 0; i < n; i++) {
+                    if (i != chosen) { alt = i; break; }
+                }
+                sPadSlot[o] = alt;
+                sSlotId[o] = 0;
+            }
         }
     }
     sDeadzone[player][0] = sDeadzone[player][1] = 10;
@@ -1564,6 +1663,9 @@ static unsigned char game_byte(double v) {
 }
 
 static void stick_bytes(int deadzone, int x, int y, unsigned char *bx, unsigned char *by) {
+#ifdef __ANDROID__
+    if (deadzone < 0) deadzone = 10;
+#endif
     double fx = x < -32767 ? -1.0 : x / 32767.0, fy = y < -32767 ? -1.0 : y / 32767.0;
     double m = sqrt(fx * fx + fy * fy), d = deadzone / 100.0, out;
 
@@ -2045,14 +2147,22 @@ int Port_PadRead(int socket, unsigned char *data) {
         stick_bytes(sDeadzone[socket][0], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), &lx, &ly);
         stick_bytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
     }
-    /* Smart Player-1 active-controller latch: if P1's default slot is idle, latch onto whichever connected pad
-       actually presses a button or moves a stick (skipping P2's slot if P2 is distinct). */
-    if (socket == 0 && !sSeatsActive && !gPortInputCapture && !gPortOverlayOpen && !sSwallow &&
+    /* Smart Player-1 active-controller latch: ONLY when P1's assigned slot is missing or a dummy Consumer Control
+       endpoint (quality < 50), NEVER in Touch-P1+Pad-P2 mode, NEVER when P1 explicitly chose Touch-only (-1),
+       and NEVER stealing any slot owned by P2..P4! */
+    if (socket == 0 && !sSeatsActive && !sSecondController && sPadSlot[0] >= 0 &&
+        (g == NULL || pad_quality_score(g) < 50) &&
+        !gPortInputCapture && !gPortOverlayOpen && !sSwallow &&
         btn == 0 && lx == 0x80 && ly == 0x80 && rx == 0x80 && ry == 0x80 && sIdCount > 1) {
-        int slot, k;
+        int slot, k, p;
         for (slot = 0; slot < sIdCount; slot++) {
             SDL_Gamepad *alt = NULL;
-            if (slot == sPadSlot[0] || (sPadSlot[1] == slot && sIdCount > 2)) continue;
+            int ownedByOther = 0;
+            if (slot == sPadSlot[0]) continue;
+            for (p = 1; p < 4; p++) {
+                if (sPadSlot[p] == slot) { ownedByOther = 1; break; }
+            }
+            if (ownedByOther) continue;
             for (k = 0; k < MAX_PADS; k++) {
                 if (sOpen[k].pad != NULL && sOpen[k].id == sIds[slot]) { alt = sOpen[k].pad; break; }
             }
@@ -2071,7 +2181,7 @@ int Port_PadRead(int socket, unsigned char *data) {
             stick_bytes(sDeadzone[0][1], SDL_GetGamepadAxis(alt, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(alt, SDL_GAMEPAD_AXIS_RIGHTY), &arx, &ary);
             if (altBtn != 0 || abs((int)alx - 0x80) > 48 || abs((int)aly - 0x80) > 48) {
                 sPadSlot[0] = slot;
-                if (sPadSlot[1] == slot) sPadSlot[1] = (slot == 0) ? 1 : 0;
+                sSlotId[0] = sIds[slot];
                 btn = altBtn; lx = alx; ly = aly; rx = arx; ry = ary;
                 g = alt;
                 fprintf(stderr, "bt4: player 1 switched to active controller slot %d: %s\n",

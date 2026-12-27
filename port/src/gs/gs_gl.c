@@ -696,7 +696,9 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
     return 1;
 }
 
-static void tex_destroy(GsTex tex) { GLuint t = (GLuint)tex; glDeleteTextures(1, &t); }
+static void gl_ovl_ret_clear(void);
+static void gl_ovl_drop(void);
+static void tex_destroy(GsTex tex) { GLuint t = (GLuint)tex; gl_ovl_ret_clear(); glDeleteTextures(1, &t); }
 static int tex_slots_left(void) { return 1 << 20; }
 static GsTex white_tex(void) { return (GsTex)sWhite; }
 
@@ -733,6 +735,7 @@ static void scale_changed(void) {
     if (sGradeCopy != 0) { glDeleteTextures(1, &sGradeCopy); sGradeCopy = 0; }
     if (sGradeCopyFbo != 0) { glDeleteFramebuffers(1, &sGradeCopyFbo); sGradeCopyFbo = 0; }
     sGradeCopyW = sGradeCopyH = 0;
+    gl_ovl_drop();
     copies_create();
 }
 
@@ -1634,6 +1637,228 @@ static void gl_heartbeat(void) {
 }
 #endif
 
+static uint32_t gl_pipe_key(int p) {
+    return p >= 0 && p < sPipeCount ? sPipes[p].key : 0u;
+}
+
+/* Native-resolution UI/HUD overlay pass for OpenGL ES (Phase 1): replays 2D HUD/menus/text at full window
+   resolution into a native-res FBO (matching gs.vert's Y convention + supporting TEST.DATE & framebuffer fetch),
+   then blits onto FBO 0 with Y-flip. */
+static GLuint sGlOvlCol, sGlOvlAux, sGlOvlDateCopy;
+static GLuint sGlOvlFbo, sGlOvlFboColOnly, sGlOvlAuxFbo, sGlOvlDateCopyFbo;
+static int sGlOvlW, sGlOvlH;
+#define MAX_GL_RET_OVL 4096
+static GsDraw sGlRetOvlDraws[MAX_GL_RET_OVL];
+static uint32_t sGlRetOvlCount;
+static int sGlRetOvlTarget = -1, sGlRetOvlScale4 = 4, sGlRetOvlHasDate = 0;
+
+static void gl_ovl_ret_clear(void) {
+    sGlRetOvlCount = 0;
+    sGlRetOvlTarget = -1;
+}
+
+static void gl_ovl_drop(void) {
+    if (sGlOvlFbo != 0) { glDeleteFramebuffers(1, &sGlOvlFbo); sGlOvlFbo = 0; }
+    if (sGlOvlFboColOnly != 0) { glDeleteFramebuffers(1, &sGlOvlFboColOnly); sGlOvlFboColOnly = 0; }
+    if (sGlOvlAuxFbo != 0) { glDeleteFramebuffers(1, &sGlOvlAuxFbo); sGlOvlAuxFbo = 0; }
+    if (sGlOvlDateCopyFbo != 0) { glDeleteFramebuffers(1, &sGlOvlDateCopyFbo); sGlOvlDateCopyFbo = 0; }
+    if (sGlOvlCol != 0) { glDeleteTextures(1, &sGlOvlCol); sGlOvlCol = 0; }
+    if (sGlOvlAux != 0) { glDeleteTextures(1, &sGlOvlAux); sGlOvlAux = 0; }
+    if (sGlOvlDateCopy != 0) { glDeleteTextures(1, &sGlOvlDateCopy); sGlOvlDateCopy = 0; }
+    sGlOvlW = sGlOvlH = 0;
+    gl_ovl_ret_clear();
+}
+
+static int gl_ovl_ensure(int w, int h, int needDate) {
+    GLenum one[1] = {GL_COLOR_ATTACHMENT0};
+    GLenum two[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    if (w <= 0 || h <= 0) { return 0; }
+    if (sGlOvlFboColOnly != 0 && sGlOvlW == w && sGlOvlH == h && (!needDate || (sGlOvlFbo != 0 && (sHasFetch || sGlOvlDateCopyFbo != 0)))) {
+        return 1;
+    }
+    if (sGlOvlW != w || sGlOvlH != h) {
+        int keepCnt = (int)sGlRetOvlCount, keepTgt = sGlRetOvlTarget;
+        gl_ovl_drop();
+        sGlRetOvlCount = (uint32_t)keepCnt;
+        sGlRetOvlTarget = keepTgt;
+    }
+    if (sGlOvlCol == 0) {
+        glGenTextures(1, &sGlOvlCol);
+        glBindTexture(GL_TEXTURE_2D, sGlOvlCol);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glGenFramebuffers(1, &sGlOvlFboColOnly);
+        glBindFramebuffer(GL_FRAMEBUFFER, sGlOvlFboColOnly);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sGlOvlCol, 0);
+        glDrawBuffers(1, one);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            gl_ovl_drop();
+            return 0;
+        }
+    }
+    if (needDate && sGlOvlAux == 0) {
+        glGenTextures(1, &sGlOvlAux);
+        glBindTexture(GL_TEXTURE_2D, sGlOvlAux);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glGenFramebuffers(1, &sGlOvlFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, sGlOvlFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sGlOvlCol, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, sGlOvlAux, 0);
+        glDrawBuffers(2, two);
+        glGenFramebuffers(1, &sGlOvlAuxFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, sGlOvlAuxFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sGlOvlAux, 0);
+        glDrawBuffers(1, one);
+        if (!sHasFetch) {
+            glGenTextures(1, &sGlOvlDateCopy);
+            glBindTexture(GL_TEXTURE_2D, sGlOvlDateCopy);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glGenFramebuffers(1, &sGlOvlDateCopyFbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, sGlOvlDateCopyFbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sGlOvlDateCopy, 0);
+            glDrawBuffers(1, one);
+        }
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    sGlOvlW = w;
+    sGlOvlH = h;
+    return 1;
+}
+
+static int gl_overlay_draw(uint32_t n, int target) {
+    const GsDraw *d = &gsDraws[n];
+    if (target < 0 || d->vu || d->target != target || !GsDraw_InOverlay(n)) {
+        return 0;
+    }
+    return d->native == 0 || d->native == 5;
+}
+
+static void gl_overlay_replay_ret(int best) {
+    extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
+    int sw = 0, sh = 0, dx, dy, w, h, useDate;
+    float recScale, kx, ky;
+    uint32_t n;
+    struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu, lastFu;
+    int haveFu = 0;
+
+    if (best < 0 || sGlRetOvlCount == 0 || sGlRetOvlTarget != best || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        return;
+    }
+    SDL_GetWindowSizeInPixels(sWindow, &sw, &sh);
+    dx = gUiPresentX;
+    w = gUiPresentW;
+    h = gUiPresentH;
+    dy = sh - gUiPresentY - h;
+    if (sw <= 0 || sh <= 0 || w <= 0 || h <= 0) {
+        return;
+    }
+    useDate = sGlRetOvlHasDate;
+    if (!gl_ovl_ensure(w, h, useDate)) {
+        return;
+    }
+    recScale = (float)sGlRetOvlScale4 * 0.25f;
+    if (recScale < 0.25f) { recScale = 1.0f; }
+    kx = (float)w / 512.0f;
+    ky = (float)h / 448.0f;
+
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glReadBuffer(GL_BACK);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sGlOvlFboColOnly);
+    glBlitFramebuffer(dx, dy, dx + w, dy + h, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, useDate ? sGlOvlFbo : sGlOvlFboColOnly);
+    if (useDate) {
+        static const GLfloat zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glClearBufferfv(GL_COLOR, 1, zero);
+    }
+    glViewport(0, 0, (GLsizei)(1024.0f * kx + 0.5f), (GLsizei)(1024.0f * ky + 0.5f));
+    glEnable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDepthMask(GL_FALSE);
+    glBindVertexArray(sVaoGs);
+    sCurVao = sVaoGs;
+    sCurPipe = -1;
+    sCurProgram = 0;
+    sCurTex0 = sCurTex1 = sCurTex2 = 0;
+    sCurSamp0 = sCurSamp1 = -1;
+    haveScissor = 0;
+    lastBlendc = -1.0f;
+
+    for (n = 0; n < sGlRetOvlCount; n++) {
+        const GsDraw *d = &sGlRetOvlDraws[n];
+        int sc[4];
+        float x0, y0, x1, y1;
+        if (d->native == 5) {
+            if (sHasFetch || !useDate || sGlOvlDateCopyFbo == 0) {
+                continue;
+            }
+            glDisable(GL_SCISSOR_TEST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, sGlOvlAuxFbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sGlOvlDateCopyFbo);
+            glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_FRAMEBUFFER, sGlOvlFbo);
+            glEnable(GL_SCISSOR_TEST);
+            haveScissor = 0;
+            continue;
+        }
+        sWantFetch = sHasFetch && useDate && d->misc[1] != 0.0f;
+        set_pipe(d->pipeline);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glDepthMask(GL_FALSE);
+        memset(&fu, 0, sizeof(fu));
+        memcpy(fu.mode, d->mode, sizeof(fu.mode));
+        memcpy(fu.misc, d->misc, sizeof(fu.misc));
+        memcpy(fu.rect, d->rect, sizeof(fu.rect));
+        memcpy(fu.orig, d->orig, sizeof(fu.orig));
+        if (fu.misc[3] != 0.0f) {
+            fu.misc[3] = (fu.misc[3] > 0.0f ? 1.0f : -1.0f) * kx;
+        }
+        fu.extra[0] = gsZMax;
+        fu.extra[1] = (sPipes[d->pipeline].key & (1u << 9)) ? 1.0f : 0.0f;
+        if (!haveFu || memcmp(&fu, &lastFu, sizeof(fu)) != 0) {
+            set_params(&fu, sizeof(fu));
+            memcpy(&lastFu, &fu, sizeof(fu));
+            haveFu = 1;
+        }
+        set_textures((GLuint)d->tex, d->sampler, useDate && !sHasFetch ? sGlOvlDateCopy : sDateCopy, 6, 0, 6);
+        if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
+        x0 = (float)d->scissor[0] / recScale * kx;
+        y0 = (float)d->scissor[1] / recScale * ky;
+        x1 = (float)(d->scissor[0] + d->scissor[2]) / recScale * kx;
+        y1 = (float)(d->scissor[1] + d->scissor[3]) / recScale * ky;
+        if (x0 < 0.0f) x0 = 0.0f;
+        if (y0 < 0.0f) y0 = 0.0f;
+        if (x1 > (float)w) x1 = (float)w;
+        if (y1 > (float)h) y1 = (float)h;
+        if (x1 <= x0 || y1 <= y0) { continue; }
+        sc[0] = (int)x0;
+        sc[1] = (int)y0;
+        sc[2] = (int)(x1 + 0.999f) - sc[0];
+        sc[3] = (int)(y1 + 0.999f) - sc[1];
+        set_scissor(sc);
+        glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)d->count);
+    }
+    if (glInvalidateFramebuffer_ != NULL && useDate) {
+        GLenum inv = GL_COLOR_ATTACHMENT1;
+        glInvalidateFramebuffer_(GL_FRAMEBUFFER, 1, &inv);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sGlOvlFboColOnly);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glBlitFramebuffer(0, h, w, 0, dx, dy, dx + w, dy + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 /* While the game is paused (the settings window open, plat_stub.c): the last picture again with the window on it, and
    the window's events. 0: not this renderer, or nothing shown yet (the game goes on). */
 int GsGl_PauseFrame(void) {
@@ -1642,6 +1867,7 @@ int GsGl_PauseFrame(void) {
     }
     GsGpu_PollEvents();
     present_picture(sLastBest);
+    gl_overlay_replay_ret(sLastBest);
     Ui_DrawGL();
     SDL_GL_SwapWindow(sWindow);
     SDL_Delay(8); /* (nothing moves behind the window: about 100 pictures a second are plenty, and spare the battery) */
@@ -1923,9 +2149,45 @@ static void frame_end(void) {
         if (_ni > 0) { glInvalidateFramebuffer_(GL_FRAMEBUFFER, _ni, _inv); } \
     } \
 } while (0)
+    int ovlTarget = -1, ovlHasDate = 0;
+    if (gsDrawCount > 0) {
+        ovlTarget = gGsMainFbp >= 0 ? GsDraw_TargetGet((uint32_t)gGsMainFbp, 0) : -1;
+        GsDraw_PrepareNativeUi(ovlTarget, gl_pipe_key);
+        if (ovlTarget >= 0 && (gsOverlayCount > 0 || gsOverlayOn) && gsVertCount > 0) {
+            uint32_t cnt = 0;
+            int ok = 1;
+            for (n = 0; n < gsDrawCount; n++) {
+                if (gl_overlay_draw(n, ovlTarget)) {
+                    if (gsDraws[n].native == 5 || (!gsDraws[n].native && gsDraws[n].misc[1] != 0.0f)) {
+                        ovlHasDate = 1;
+                    }
+                    if (cnt >= MAX_GL_RET_OVL) {
+                        ok = 0;
+                        break;
+                    }
+                    sGlRetOvlDraws[cnt++] = gsDraws[n];
+                }
+            }
+            if (ok && cnt > 0) {
+                sGlRetOvlCount = cnt;
+                sGlRetOvlTarget = ovlTarget;
+                sGlRetOvlScale4 = gsScale4;
+                sGlRetOvlHasDate = ovlHasDate;
+            } else {
+                ovlTarget = -1;
+                gl_ovl_ret_clear();
+            }
+        } else {
+            ovlTarget = -1;
+            gl_ovl_ret_clear();
+        }
+    }
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
         int shadowStart;
+        if (ovlTarget >= 0 && gl_overlay_draw(n, ovlTarget)) {
+            continue;
+        }
         if (d->native >= 100) {
             if (sFbTex[d->native - 100] == 0) { continue; }
             glDisable(GL_SCISSOR_TEST); /* glBlitFramebuffer honours the scissor test: the copy must be whole */
@@ -2218,6 +2480,7 @@ static void frame_end(void) {
         sLastBest = best; /* (shown again while the game is paused: GsGl_PauseFrame) */
     }
     present_picture(best);
+    gl_overlay_replay_ret(best);
     {   /* Z Warriors' photo of the model (gs_photo.cpp), without the overlay on it */
         extern int GsPhoto_GLWanted(void);
         extern void GsPhoto_GLGive(const uint8_t *bottomUp, int w, int h, int rx, int ry, int rw, int rh);
@@ -2331,6 +2594,7 @@ static void frame_end(void) {
     gsVuIdxCount = 0;
     gsVuUniCount = 0;
     gsDrawCount = 0;
+    GsDraw_OverlayReset();
     gsAnchor = 0;
     gsSkipped = 0;
     gsNative = 0;

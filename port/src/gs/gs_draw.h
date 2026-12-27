@@ -114,6 +114,15 @@ typedef struct GsDraw {
    clears the counters for the next frame. */
 extern GsDraw *gsDraws;
 extern uint32_t gsDrawCount;
+#define GS_OVERLAY_MAX 16
+extern uint32_t gsOverlayFrom[GS_OVERLAY_MAX], gsOverlayTo[GS_OVERLAY_MAX];
+extern int gsOverlayCount, gsOverlayOn;
+extern uint32_t gsMergeFloor;
+extern int gsBattleHudStart;
+extern int gGsUiNativeRes;
+void GsDraw_OverlayReset(void);
+int GsDraw_InOverlay(uint32_t n);
+void GsDraw_PrepareNativeUi(int ovlTarget, uint32_t (*pipeKeyFn)(int));
 extern Vtx *gsVerts;            /* MAX_VERTS of them, malloc'd in GsGpu_Init */
 extern uint32_t gsVertCount;
 extern float *gsVuVerts;        /* 12 floats per vertex, as the vertex programs get them */
@@ -144,6 +153,7 @@ extern int gGsDrs;              /* Passada 2: optional Dynamic Resolution Scalin
 extern uint32_t gGsMergedDraws; /* Passada 2: draws coalesced per frame */
 void GsGpu_DrsTick(double frameMs);
 void GsGpu_DrsFlush(void);
+void GsGpu_DrsSet(int on);
 int GsAdpf_ThermalLevel(void);
 /* created / spent since the front end last cleared them (gs_core.c's slow-frame report) */
 extern unsigned gGpuNewTex, gGpuNewTexPixels, gGpuNewPipes;

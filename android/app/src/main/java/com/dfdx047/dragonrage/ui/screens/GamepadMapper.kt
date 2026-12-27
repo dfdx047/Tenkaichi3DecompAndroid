@@ -216,14 +216,27 @@ object GamepadMap {
         return null
     }
 
-    fun connectedPads(): List<String> = InputDevice.getDeviceIds().toList().mapNotNull { id ->
-        val d = InputDevice.getDevice(id) ?: return@mapNotNull null
-        if (d.isVirtual) return@mapNotNull null
-        val src = d.sources
-        val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-            (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-        if (!isPad) null else d.name.ifBlank { "Gamepad #$id" }
-    }.distinct()
+    fun connectedPads(): List<String> {
+        val raw = InputDevice.getDeviceIds().toList().mapNotNull { id ->
+            val d = InputDevice.getDevice(id) ?: return@mapNotNull null
+            if (d.isVirtual) return@mapNotNull null
+            val src = d.sources
+            val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+            if (!isPad) null else d.name.ifBlank { "Gamepad #$id" }
+        }
+        val totals = raw.groupingBy { it }.eachCount()
+        val seen = HashMap<String, Int>()
+        return raw.map { name ->
+            if ((totals[name] ?: 0) > 1) {
+                val n = (seen[name] ?: 0) + 1
+                seen[name] = n
+                "$name #$n"
+            } else {
+                name
+            }
+        }
+    }
 }
 
 @Composable
@@ -353,9 +366,55 @@ private fun PhysicalGamepadBody(
 ) {
     var player by remember { mutableIntStateOf(1) }
     var capturing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var livePads by remember { mutableStateOf(GamepadMap.connectedPads()) }
     val lang = LocalContext.current.resources.configuration.locales[0].language
     fun lt(en: String, pt: String, es: String) = when (lang) { "pt" -> pt; "es" -> es; else -> en }
     fun settingKey(action: String) = "pad_p${player}_$action"
+
+    // Local 2P assignment (BT3 / BTBR / BT4): Touch P1 + Pad P2 toggle & live P1/P2 physical device slots
+    if (!bt2) {
+        val touchP1PadP2 = get(com.dfdx047.dragonrage.data.EngineSettings.SECOND_CONTROLLER, 0) != 0
+        ToggleRow(
+            lt("Touch P1 + Controller as P2", "Touch P1 + Controle como P2", "Táctil P1 + Control como P2"),
+            lt(
+                "With 1 physical gamepad, P1 plays on touch and the gamepad controls P2. With 2 gamepads, both play natively.",
+                "Com 1 controle físico, o P1 usa o Touch na tela e o controle comanda o P2. Com 2 controles, ambos jogam normalmente.",
+                "Con 1 control físico, P1 usa el táctil y el control maneja a P2. Con 2 controles, ambos juegan normalmente.",
+            ),
+            touchP1PadP2,
+        ) { on -> set(com.dfdx047.dragonrage.data.EngineSettings.SECOND_CONTROLLER, if (on) 1 else 0) }
+        val slotKey = "padslot_p$player"
+        val curSlot = get(slotKey, player - 1)
+        val slotOptions = buildList {
+            add(lt("Touch / None", "Touch / Nenhum", "Táctil / Ninguno") to -1)
+            val count = maxOf(livePads.size, 2)
+            for (idx in 0 until count) {
+                val nm = livePads.getOrNull(idx)?.take(18) ?: lt("Pad #${idx + 1}", "Controle #${idx + 1}", "Control #${idx + 1}")
+                add(nm to idx)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                lt("P$player Device Slot", "Controle do P$player", "Control de P$player"),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { livePads = GamepadMap.connectedPads() }) {
+                Text(lt("Refresh", "Atualizar", "Actualizar"), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        ChipRow(options = slotOptions, selected = curSlot, onSelect = { chosen ->
+            set(slotKey, chosen)
+            if (chosen >= 0 && player in 1..2) {
+                val otherKey = if (player == 1) "padslot_p2" else "padslot_p1"
+                if (get(otherKey, if (player == 1) 1 else 0) == chosen) {
+                    set(otherKey, if (chosen == 0) 1 else 0)
+                }
+            }
+        })
+        HorizontalDivider()
+    }
 
     // Player selector: P1 & P2 local multiplayer (+ P3/P4 for BT3/BT4 Tag Team)
     val playerChips = (1..maxPlayers).map { "P$it" to it }
@@ -433,23 +492,23 @@ private fun PhysicalGamepadBody(
 
     HorizontalDivider()
 
-    // Deadzones
-    val dzL = get("deadzone_p${player}_ls", -1)
+    // Deadzones (default 10% radial deadzone so resting sticks output exact 0x80)
+    val dzL = get("deadzone_p${player}_ls", 10).let { if (it < 0) 10 else it }
     StepSlider(
         label = stringResource(R.string.pad_mapper_dz_l),
-        format = { if (it < 0) "Original" else "${it * 5}%" },
-        value = if (dzL < 0) -1 else (dzL / 5).coerceIn(0, 10),
-        range = -1..10,
-    ) { set("deadzone_p${player}_ls", if (it < 0) -1 else it * 5) }
+        format = { "${it * 5}%" },
+        value = (dzL / 5).coerceIn(0, 10),
+        range = 0..10,
+    ) { set("deadzone_p${player}_ls", it * 5) }
 
     if (!bt2) {
-        val dzR = get("deadzone_p${player}_rs", -1)
+        val dzR = get("deadzone_p${player}_rs", 10).let { if (it < 0) 10 else it }
         StepSlider(
             label = stringResource(R.string.pad_mapper_dz_r),
-            format = { if (it < 0) "Original" else "${it * 5}%" },
-            value = if (dzR < 0) -1 else (dzR / 5).coerceIn(0, 10),
-            range = -1..10,
-        ) { set("deadzone_p${player}_rs", if (it < 0) -1 else it * 5) }
+            format = { "${it * 5}%" },
+            value = (dzR / 5).coerceIn(0, 10),
+            range = 0..10,
+        ) { set("deadzone_p${player}_rs", it * 5) }
 
         val vibOn = get("vibration_p$player", 1) != 0
         val vibStr = get("vibration_p${player}_strength", 100)
@@ -471,9 +530,9 @@ private fun PhysicalGamepadBody(
     OutlinedButton(
         onClick = {
             GamepadMap.ACTIONS.forEach { a -> set(settingKey(a.key), a.defaultCode) }
-            set("deadzone_p${player}_ls", -1)
+            set("deadzone_p${player}_ls", 10)
             if (!bt2) {
-                set("deadzone_p${player}_rs", -1)
+                set("deadzone_p${player}_rs", 10)
                 set("vibration_p$player", 1)
                 set("vibration_p${player}_strength", 100)
             }

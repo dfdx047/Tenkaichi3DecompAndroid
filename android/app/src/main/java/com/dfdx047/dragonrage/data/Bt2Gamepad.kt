@@ -22,9 +22,11 @@ class Bt2Gamepad(paths: GamePaths) {
             s[k1]?.let { out["pad_p1_${act.key}"] = fromBt2Name(it) }
             s[k2]?.let { out["pad_p2_${act.key}"] = fromBt2Name(it) }
         }
-        // Deadzone in BT2 is 0..80 (byte units out of 128), expose as 0..50% matching BT3/BT4 slider
-        s["deadzone"]?.toIntOrNull()?.let { out["deadzone_p1_ls"] = (it * 100 / 128).coerceIn(0, 50) }
-        s["deadzone_p2"]?.toIntOrNull()?.let { out["deadzone_p2_ls"] = (it * 100 / 128).coerceIn(0, 50) }
+        // Deadzone in BT2 is 0..80 (byte units out of 128), expose as 0..50% matching BT3/BT4 slider (default 10%)
+        val dz1 = s["deadzone"]?.toIntOrNull()?.let { (it * 100 / 128).coerceIn(0, 50) } ?: 10
+        val dz2 = s["deadzone_p2"]?.toIntOrNull()?.let { (it * 100 / 128).coerceIn(0, 50) } ?: 10
+        out["deadzone_p1_ls"] = dz1
+        out["deadzone_p2_ls"] = dz2
         // Fast-forward hotkey stored in BT2 settings
         s["fast_forward_button"]?.let { out["hk_fast"] = fromBt2Name(it) }
         // Overlay / launcher hotkeys stored in bt2/user/android
@@ -45,11 +47,11 @@ class Bt2Gamepad(paths: GamePaths) {
                 write(settingsFile, mapOf("button_p2_$action" to toBt2Name(value)))
             }
             key == "deadzone_p1_ls" || key == "deadzone_p1_rs" -> {
-                val dz = if (value < 0) 24 else (value * 128 / 100).coerceIn(0, 80)
+                val dz = ((if (value < 0) 10 else value) * 128 / 100).coerceIn(0, 80)
                 write(settingsFile, mapOf("deadzone" to dz.toString()))
             }
             key == "deadzone_p2_ls" || key == "deadzone_p2_rs" -> {
-                val dz = if (value < 0) 24 else (value * 128 / 100).coerceIn(0, 80)
+                val dz = ((if (value < 0) 10 else value) * 128 / 100).coerceIn(0, 80)
                 write(settingsFile, mapOf("deadzone_p2" to dz.toString()))
             }
             key == "hk_fast" -> {

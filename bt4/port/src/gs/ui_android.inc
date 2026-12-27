@@ -13,6 +13,8 @@ extern "C" void GsGpu_InterpReset(void); /* gs_draw.c: smooth motion counts its 
 extern "C" int gGsFragDepth; // gs_draw.c: draws may write depth from the fragment shader (precise depth)
 extern "C" int gGsFastPostFx; // gs_draw.c: Passada 2 half-res glow/blur work buffers
 extern "C" int gGsDrs;        // gs_draw.c: Passada 2 dynamic resolution scaling
+extern "C" int gGsUiNativeRes; // Phase 1: native-resolution 2D HUD, menus & text
+extern "C" void GsGpu_DrsSet(int on);
 
 static int sLang = -1; // 0 English, 1 Portuguese, 2 Spanish
 
@@ -1019,6 +1021,10 @@ static void nm_snapshot(void) {
     nm_put("storm", gDrRemaster.maxpower_storm);
     nm_put("fast_postfx", Port_Setting("fast_postfx", 0) != 0);
     nm_put("drs", Port_Setting("drs", 0) != 0);
+    nm_put("ui_native_res", gGsUiNativeRes != 0);
+    nm_put("second_controller", Port_Setting("second_controller", 0) != 0);
+    nm_put("padslot_p1", Port_Setting("padslot_p1", 0));
+    nm_put("padslot_p2", Port_Setting("padslot_p2", 1));
     nm_put("spu_fast", Port_Setting("spu_fast", 0) != 0);
     nm_put("unlock_done", gPortUnlockDone != 0);
     nm_put("online", Port_NetActive() != 0 || (Port_TagNetwork() && !Port_TagLocalBattle())); /* (as mods.c: the drawer's speed hides) */
@@ -1072,6 +1078,7 @@ static void nm_apply(const char *key, int value) {
     else if (strcmp(key, "fx_off") == 0) { v.fxOff = value; }
     else if (strcmp(key, "tag_lite") == 0) { v.tagLite = value; }
     else if (strcmp(key, "glow") == 0) { v.glow = value; }
+    else if (strcmp(key, "glare") == 0) { v.glare = value; }
     else if (strcmp(key, "music") == 0) { v.music = value; }
     else if (strcmp(key, "effects") == 0) { v.effects = value; }
     else if (strcmp(key, "voices") == 0) { v.voices = value; }
@@ -1152,15 +1159,17 @@ static void nm_apply(const char *key, int value) {
         gGsFastPostFx = value != 0;
         save_setting("fast_postfx", gGsFastPostFx);
     } else if (strcmp(key, "drs") == 0) {
-        gGsDrs = value != 0;
-        save_setting("drs", gGsDrs);
+        GsGpu_DrsSet(value != 0);
+    } else if (strcmp(key, "ui_native_res") == 0) {
+        gGsUiNativeRes = value != 0;
+        save_setting("ui_native_res", gGsUiNativeRes);
     } else if (strcmp(key, "spu_fast") == 0) {
         save_setting("spu_fast", value != 0 ? 1 : 0);
     } else if (strcmp(key, "skip_logos") == 0 || strcmp(key, "skip_intro") == 0 || strcmp(key, "skip_copyright") == 0 ||
                strcmp(key, "dr_lite") == 0 || strcmp(key, "astc") == 0 || strcmp(key, "adpf") == 0 ||
                strcmp(key, "dr_sustained") == 0 || strcmp(key, "select_classic") == 0 ||
                strcmp(key, "stage_select_classic") == 0 || strcmp(key, "hud_style") == 0 || strcmp(key, "dr_orient") == 0 ||
-               strcmp(key, "dr_gpu_preset") == 0 || strcmp(key, "glare") == 0) {
+               strcmp(key, "dr_gpu_preset") == 0) {
         save_setting(key, value);
     } else if (strncmp(key, "mod_en_", 7) == 0) {
         int idx = atoi(key + 7);
@@ -1187,7 +1196,8 @@ static void nm_apply(const char *key, int value) {
             }
             Mods_Unlock();
         }
-    } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
+    } else if (strncmp(key, "pad_p", 5) == 0 || strncmp(key, "padslot_p", 9) == 0 ||
+               strcmp(key, "second_controller") == 0 || strncmp(key, "deadzone_p", 10) == 0 ||
                strncmp(key, "vibration_p", 11) == 0 || strcmp(key, "pad_overlay") == 0 ||
                strncmp(key, "hk_", 3) == 0) {
         save_setting(key, value);
@@ -1334,6 +1344,10 @@ static void nm_clean_field(char *dst, size_t cap, const char *src) {
 }
 
 int Ui_NmText(const char *key, char *out, int size) {
+    if (strcmp(key, "pads_list") == 0) {
+        extern int PortInput_ConnectedPadsText(char *out, int size);
+        return PortInput_ConnectedPadsText(out, size);
+    }
     if (strcmp(key, "mods_list") == 0) {
         if (out == NULL || size <= 0) return 0;
         out[0] = '\0';

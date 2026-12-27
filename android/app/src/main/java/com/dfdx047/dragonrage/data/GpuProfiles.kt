@@ -38,10 +38,10 @@ object GpuProfiles {
     private val rules = listOf(
         // Qualcomm Adreno
         Rule("adreno.*x1", 0, 0, 4),
-        Rule("adreno", 300, 499, 0), Rule("adreno", 500, 512, 0), Rule("adreno", 530, 530, 1), Rule("adreno", 540, 540, 2),
-        Rule("adreno", 600, 612, 0), Rule("adreno", 613, 620, 1), Rule("adreno", 630, 630, 2), Rule("adreno", 640, 644, 2),
-        Rule("adreno", 650, 669, 3), Rule("adreno", 680, 699, 3), Rule("adreno", 702, 712, 1), Rule("adreno", 720, 729, 2),
-        Rule("adreno", 730, 739, 3), Rule("adreno", 740, 799, 4), Rule("adreno", 800, 899, 4),
+        Rule("adreno", 300, 499, 0), Rule("adreno", 500, 512, 0), Rule("adreno", 513, 539, 1), Rule("adreno", 540, 599, 2),
+        Rule("adreno", 600, 612, 0), Rule("adreno", 613, 629, 1), Rule("adreno", 630, 649, 2),
+        Rule("adreno", 650, 699, 3), Rule("adreno", 700, 719, 1), Rule("adreno", 720, 729, 2),
+        Rule("adreno", 730, 739, 3), Rule("adreno", 740, 999, 4),
         // Arm Mali (Midgard, Bifrost, Valhall, 5th gen) and Immortalis
         // (Mali-G310, G510 and G620, and the Mali G1 line, had no rule: those phones got no profile and started at the
         // engine's 2x with everything on. Placed by their family, as the rest: G310 with the G57, G510 with the G68,
@@ -72,13 +72,16 @@ object GpuProfiles {
     /** The tier of a GPU by its name; -1 when it is not known. */
     fun tierOf(gpu: String): Int {
         val n = gpu.lowercase().replace("(tm)", "").replace(Regex("\\s+"), " ").trim()
-        val number = Regex("""\b(\d{2,4})\b""").find(n)?.groupValues?.get(1)?.toIntOrNull()
+        // Extract the model number AFTER the GPU family token (so "Turnip 24.3.0 Adreno 740" picks 740, not 24).
+        val familyNum = Regex("""(?:adreno|xclipse|maleoon)[^0-9]*(\d{3,4})\b""").find(n)?.groupValues?.get(1)?.toIntOrNull()
+        val number = familyNum
+            ?: Regex("""\b(\d{3,4})\b""").find(n)?.groupValues?.get(1)?.toIntOrNull()
             ?: Regex("""(\d{3})""").find(n)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         for (r in rules) {
             if (!Regex(r.family).containsMatchIn(n)) continue
             if (r.from == 0 && r.to == 0 || number in r.from..r.to) {
                 var t = r.tier
-                if (n.startsWith("mali")) {
+                if (n.contains("mali")) {
                     val cores = maliCores(gpu)
                     if (cores in 1..2 && t > 0) t--
                     if (cores >= 10 && t < 4) t++
@@ -98,11 +101,12 @@ object GpuProfiles {
         return !(Regex("mali-g57(?!\\d)").containsMatchIn(n) && maliCores(gpu) !in 1..2)
     }
 
-    /** Low/mid mobile GPUs (Adreno 600-619 / SD665, Mali-G57, Mali-G52, Mali-G68) that benefit strongly from Fast Post-FX. */
+    /** Low/mid mobile GPUs (Adreno 600-619 / SD665, Mali-G57, Mali-G52, Mali-G68, Mali Tier 3) that benefit strongly from Fast Post-FX. */
     fun wantsFastPostFx(gpu: String): Boolean {
         val t = tierOf(gpu)
         if (t in 0..1) return true
         val n = gpu.lowercase()
+        if (n.contains("mali") && t <= 3) return true
         return n.contains("mali-g57") || Regex("adreno.*6(0\\d|1\\d)").containsMatchIn(n)
     }
 
@@ -148,10 +152,11 @@ object GpuProfiles {
         Preset.AUTO -> {
             val p = profile(gpu) ?: Profile(gpu, 1, scale4 = 4, interp = 0, zeroFg = 0, fragDepth = 0, frameSkip = 0, fxOffAdd = 16 or 32, filter = 0, fastPostFx = true)
             val glowVal = if (p.lite) 0 else if (p.tier <= 1) 30 else EngineSettings.GLOW_DEFAULT
+            val autoZfg = if (Renderer.gpuApi(Renderer.AUTO, gpu) == 1) 0 else p.zeroFg
             PresetSpec(
                 scale4 = p.scale4,
                 interp = p.interp,
-                zeroFg = p.zeroFg,
+                zeroFg = autoZfg,
                 fragDepth = p.fragDepth,
                 fxOff = p.fxOffAdd,
                 glow = glowVal,
@@ -176,16 +181,15 @@ object GpuProfiles {
             fastPostFx = if (wantsFastPostFx(gpu)) 1 else 0, drs = 0,
         )
         Preset.QUALITY -> PresetSpec(
-            // Passada 2 + ZeroFG v1.3: 3x (or 2x on Tier <=2) at 60 FPS via ZeroFG optical flow + Early-Z + Fast Post-FX
-            // (eliminates Adreno 650 3D-interp GPU hangs in high-pass BTBR arenas while delivering full 60 FPS!).
-            scale4 = if (tierOf(gpu) >= 3) 12 else 8, interp = 0, zeroFg = 2, fragDepth = 0,
+            // Passada 2 + ZeroFG v1.3: 3x (or 2x on Tier <=2) at 60 FPS via ZeroFG optical flow on Vulkan + Early-Z + Fast Post-FX.
+            scale4 = if (tierOf(gpu) >= 3) 12 else 8,
+            interp = if (Renderer.gpuApi(Renderer.AUTO, gpu) == 1) 1 else 0,
+            zeroFg = if (Renderer.gpuApi(Renderer.AUTO, gpu) == 1) 0 else 2,
+            fragDepth = 0,
             fxOff = 0, glow = 60, glare = 60, filter = 0, lite = 0, tagLite = 0,
             fastPostFx = 1, drs = 0,
         )
         Preset.LOW_END_60 -> PresetSpec(
-            // Passada 2 Auto Profile "60 FPS Low-End (Adreno 600-619 / SD665 & Mali-G57)":
-            // 1.0x base with optional DRS 0.75x-1.0x, 60 FPS smooth motion, Fast Post-FX 0.5x glow/blur,
-            // frag_depth off (Early-Z), low-end SPU2 interpolation, anime outlines & shading preserved cleanly.
             scale4 = 4, interp = 1, zeroFg = 0, fragDepth = 0,
             fxOff = 32, glow = 30, glare = 30, filter = 0, lite = 0, tagLite = 1,
             fastPostFx = 1, drs = 1, spuFast = 1,
@@ -205,6 +209,7 @@ object GpuProfiles {
         val curFragDepth = map[EngineSettings.FRAG_DEPTH] ?: 0
         val curFxOff = map[EngineSettings.FX_OFF] ?: 0
         val curGlow = map[EngineSettings.GLOW] ?: EngineSettings.GLOW_DEFAULT
+        val curGlare = map[EngineSettings.GLARE] ?: curGlow
         val curFilter = map[EngineSettings.FILTER] ?: 0
         val curLite = if ((map[EngineSettings.LITE] ?: 0) != 0) 1 else 0
         val curFastPost = if ((map[EngineSettings.FAST_POSTFX] ?: 0) != 0) 1 else 0
@@ -215,6 +220,7 @@ object GpuProfiles {
             curFragDepth == spec.fragDepth &&
             curFxOff == spec.fxOff &&
             curGlow == spec.glow &&
+            curGlare == spec.glare &&
             curFilter == spec.filter &&
             curLite == spec.lite &&
             curFastPost == spec.fastPostFx &&
@@ -247,8 +253,15 @@ object GpuProfiles {
             val n = gpu.lowercase().replace(Regex("\\s+"), " ")
             val fast = p.fastPostFx || wantsFastPostFx(gpu)
             val weak = weakChip(gpu)
-            (measured.firstOrNull { n.contains(it.first) }?.let { p.copy(scale4 = it.second) } ?: p)
-                .copy(lite = weak, fastPostFx = fast, drs = false, frameSkip = if (weak) 1 else p.frameSkip)
+            val measuredScale = measured.firstOrNull { n.contains(it.first) }?.second
+            val base = if (measuredScale != null) {
+                // Mali-G57 MC4 (RG Cube): keeps 1.5x + anime outlines intact (only disables heavy distance/motion blur).
+                p.copy(scale4 = measuredScale, tier = maxOf(p.tier, 1), fxOffAdd = 16 or 32)
+            } else {
+                p
+            }
+            val safeZfg = if (Renderer.gpuApi(Renderer.AUTO, gpu) == 1) 0 else base.zeroFg
+            base.copy(zeroFg = safeZfg, lite = weak, fastPostFx = fast, drs = false, frameSkip = if (weak) 1 else base.frameSkip)
         }
     }
 
@@ -265,6 +278,7 @@ object GpuProfiles {
             EngineSettings.FILTER to p.filter,
             EngineSettings.FAST_POSTFX to if (p.fastPostFx) 1 else 0,
             EngineSettings.DRS to if (p.drs) 1 else 0,
+            EngineSettings.UI_NATIVE_RES to 1,
             EngineSettings.DYNAMIC_START to 0,
             EngineSettings.SPU_FAST to if (p.tier <= 1) 1 else 0,
             EngineSettings.LITE to if (p.lite) 1 else 0,
@@ -298,6 +312,7 @@ object GpuProfiles {
             EngineSettings.TAG_LITE to spec.tagLite,
             EngineSettings.FAST_POSTFX to spec.fastPostFx,
             EngineSettings.DRS to spec.drs,
+            EngineSettings.UI_NATIVE_RES to 1,
             EngineSettings.DYNAMIC_START to 0,
             EngineSettings.SPU_FAST to spec.spuFast,
             EngineSettings.FRAME_SKIP to spec.frameSkip,

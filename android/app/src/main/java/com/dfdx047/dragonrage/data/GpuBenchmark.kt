@@ -194,11 +194,8 @@ void main() {
             }
             val fastPost = avgMs > 3.5 || GpuProfiles.wantsFastPostFx(gpuName) || (knownProfile?.fastPostFx == true)
             val useDrs = preset == GpuProfiles.Preset.LOW_END_60
-            // Vulkan is faster on Adreno, Xclipse, and modern Mali with our tile/auxless/area opts;
-            // keep OpenGL ES recommendation only on known weak Mali-G52 / Midgard chips if Vulkan is slower.
-            val lower = gpuName.lowercase()
-            val preferGl = isMali && (lower.contains("g52") || lower.contains("g31") || lower.contains("mali-t"))
-            val recRenderer = if (preferGl) Renderer.OPENGL else Renderer.VULKAN
+            // Keep Renderer.AUTO so Renderer.gpuApi() respects safe per-GPU defaults (e.g. PowerVR / weak Mali / Adreno).
+            val recRenderer = Renderer.AUTO
             // Respect known measured cap if chip is known weak
             val finalScale4 = if (knownProfile != null && knownProfile.lite && scale4 > 4) 4 else scale4
             Result(
@@ -226,10 +223,12 @@ void main() {
             gpuName = gpuName.ifBlank { "?" },
             avgFrameMs = 0.0,
             score = 0,
-            recommendedRenderer = if (Renderer.isMali(gpuName)) Renderer.OPENGL else Renderer.VULKAN,
-            recommendedScale4 = p?.scale4 ?: 6,
-            recommendedPreset = if (p?.lite == true) GpuProfiles.Preset.ULTRA_LITE else GpuProfiles.Preset.BALANCED,
+            recommendedRenderer = Renderer.AUTO,
+            recommendedScale4 = p?.scale4 ?: 4,
+            recommendedPreset = if (p?.lite == true) GpuProfiles.Preset.ULTRA_LITE else GpuProfiles.Preset.AUTO,
             recommendedLite = p?.lite == true,
+            recommendedFastPostFx = p?.fastPostFx ?: true,
+            recommendedDrs = false,
             error = err,
         )
     }

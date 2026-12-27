@@ -488,10 +488,19 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
 #define DEAD_TEX 2048
 static struct { SDL_GPUTexture *tex; unsigned frame; } sDeadTex[DEAD_TEX];
 static unsigned sDeadHead, sDeadTail;
+static void ovl_aux_drop(void);
+static void ovl_ret_clear(void);
 static void dead_tex_release(int all) {
+    int released = 0;
     while (sDeadTail != sDeadHead && (all || sDeadTex[sDeadTail % DEAD_TEX].frame + 2 <= gGsFrame)) {
         SDL_ReleaseGPUTexture(sDev, sDeadTex[sDeadTail % DEAD_TEX].tex);
         sDeadTail++;
+        released = 1;
+    }
+    if (all) {
+        ovl_aux_drop();
+    } else if (released) {
+        ovl_ret_clear();
     }
 }
 static void tex_destroy(GsTex tex) {
@@ -534,6 +543,7 @@ static void scale_changed(void) {
     if (sZfgOut != NULL) { SDL_ReleaseGPUTexture(sDev, sZfgOut); sZfgOut = NULL; }
     sZfgW = sZfgH = 0;
     sZfgReady = 0;
+    ovl_aux_drop();
     copies_create();
 }
 
@@ -768,6 +778,10 @@ static int pipeline_create(uint32_t key, int remember) {
         ci.depth_stencil_state.enable_stencil_test = false;
         ci.target_info.has_depth_stencil_target = false;
     }
+    if (key & (1u << 31)) { /* native swapchain UI/HUD overlay (bit 31: swapchain format; bit 29: 1 vs 2 targets) */
+        cds[0].format = SDL_GetGPUSwapchainTextureFormat(sDev, sWindow);
+        cds[0].blend_state.color_write_mask = (SDL_GPUColorComponentFlags)(wmask & ~(uint32_t)SDL_GPU_COLORCOMPONENT_A);
+    }
     if (fx) {
         ci.vertex_shader = sFxVs;
         ci.fragment_shader = sDclutFs;
@@ -885,6 +899,251 @@ static int pipe_no_aux_target(int i) {
         sNoAuxTargetOf[i] = v >= 0 && sPipes[v].key == want && sPipes[v].p != NULL ? v + 1 : i + 1;
     }
     return sNoAuxTargetOf[i] - 1;
+}
+
+/* Native-resolution swapchain UI/HUD overlay pipelines (bit 31 = swapchain target 0 format, bit 28 = no depth,
+   bit 29 = 1 target when no DATE aux is needed, or 2 targets {swap, sOvlAux} when battle HUD uses TEST.DATE). */
+static int sOverlayOf[MAX_PIPES];
+static int sOverlayAuxOf[MAX_PIPES];
+static SDL_GPUTexture *sOvlAux, *sOvlDateCopy;
+static Uint32 sOvlW, sOvlH;
+#define MAX_RET_OVL 4096
+static GsDraw sRetOvlDraws[MAX_RET_OVL];
+static uint32_t sRetOvlCount, sRetOvlFitV;
+static int sRetOvlTarget = -1, sRetOvlScale4 = 4, sRetOvlHasDate = 0;
+
+static uint32_t vk_pipe_key(int p) {
+    return p >= 0 && p < sPipeCount ? sPipes[p].key : 0u;
+}
+
+static void ovl_ret_clear(void) {
+    sRetOvlCount = 0;
+    sRetOvlTarget = -1;
+}
+
+static void ovl_aux_drop(void) {
+    if (sDev != NULL) {
+        if (sOvlAux != NULL) { SDL_ReleaseGPUTexture(sDev, sOvlAux); sOvlAux = NULL; }
+        if (sOvlDateCopy != NULL) { SDL_ReleaseGPUTexture(sDev, sOvlDateCopy); sOvlDateCopy = NULL; }
+    }
+    sOvlW = sOvlH = 0;
+    sRetOvlCount = 0;
+    sRetOvlTarget = -1;
+}
+
+static int ovl_aux_ensure(Uint32 sw, Uint32 sh) {
+    SDL_GPUTextureCreateInfo ci;
+    if (sDev == NULL || sw == 0 || sh == 0) {
+        return 0;
+    }
+    if (sOvlAux != NULL && sOvlDateCopy != NULL && sOvlW == sw && sOvlH == sh) {
+        return 1;
+    }
+    if (sOvlAux != NULL) { SDL_ReleaseGPUTexture(sDev, sOvlAux); sOvlAux = NULL; }
+    if (sOvlDateCopy != NULL) { SDL_ReleaseGPUTexture(sDev, sOvlDateCopy); sOvlDateCopy = NULL; }
+    SDL_zero(ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    ci.width = sw;
+    ci.height = sh;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    sOvlAux = SDL_CreateGPUTexture(sDev, &ci);
+    sOvlDateCopy = SDL_CreateGPUTexture(sDev, &ci);
+    if (sOvlAux == NULL || sOvlDateCopy == NULL) {
+        if (sOvlAux != NULL) { SDL_ReleaseGPUTexture(sDev, sOvlAux); sOvlAux = NULL; }
+        if (sOvlDateCopy != NULL) { SDL_ReleaseGPUTexture(sDev, sOvlDateCopy); sOvlDateCopy = NULL; }
+        sOvlW = sOvlH = 0;
+        return 0;
+    }
+    sOvlW = sw;
+    sOvlH = sh;
+    return 1;
+}
+
+static int pipe_overlay(int i, int withAux) {
+    int *cache = withAux ? sOverlayAuxOf : sOverlayOf;
+    if (i < 0 || i >= MAX_PIPES || i >= sPipeCount) {
+        return -1;
+    }
+    if (cache[i] == 0) {
+        uint32_t want = (sPipes[i].key & ~((1u << 24) | (1u << 26) | (1u << 29))) | (1u << 28) | (1u << 31);
+        int v;
+        if (!withAux) {
+            want |= (1u << 29);
+        }
+        for (v = 0; v < sPipeCount && sPipes[v].key != want; v++) {
+        }
+        if (v == sPipeCount) {
+            v = pipeline_create(want, 0);
+        }
+        cache[i] = v >= 0 && v < sPipeCount && sPipes[v].key == want && sPipes[v].p != NULL ? v + 1 : -1;
+    }
+    return cache[i];
+}
+
+static int overlay_draw(uint32_t n, int target, int withAux) {
+    const GsDraw *d = &gsDraws[n];
+    if (target < 0 || d->vu || d->target != target || !GsDraw_InOverlay(n)) {
+        return 0;
+    }
+    if (d->native == 5) {
+        return 1;
+    }
+    if (d->native != 0) {
+        return 0;
+    }
+    return pipe_overlay(d->pipeline, withAux) > 0;
+}
+
+static void overlay_replay_ret(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *swap, Uint32 sw, Uint32 sh, int best) {
+    SDL_GPURenderPass *pass = NULL;
+    SDL_GPUTexture *lastTex = NULL;
+    int lastPipe = -1, lastSampler = -1;
+    float lastBlend = -1.0f;
+    float recScale, kx, ky;
+    int useAux, auxCleared = 0;
+    uint32_t n;
+
+    if (best < 0 || sRetOvlCount == 0 || sRetOvlTarget != best || sVbuf == NULL || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        return;
+    }
+    recScale = (float)sRetOvlScale4 * 0.25f;
+    if (recScale < 0.25f) { recScale = 1.0f; }
+    kx = (float)gUiPresentW / 512.0f;
+    ky = (float)gUiPresentH / 448.0f;
+    useAux = sRetOvlHasDate && ovl_aux_ensure(sw, sh);
+
+    for (n = 0; n < sRetOvlCount; n++) {
+        const GsDraw *d = &sRetOvlDraws[n];
+        struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu;
+        SDL_FColor bc;
+        SDL_Rect r;
+        float x0, y0, x1, y1;
+        int pi;
+
+        if (d->native == 5) {
+            SDL_GPUCopyPass *cp;
+            SDL_GPUTextureLocation from, to;
+            Uint32 cx = (Uint32)(gUiPresentX < 0 ? 0 : gUiPresentX);
+            Uint32 cy = (Uint32)(gUiPresentY < 0 ? 0 : gUiPresentY);
+            Uint32 cw = (Uint32)gUiPresentW, ch = (Uint32)gUiPresentH;
+            if (!useAux || !auxCleared) {
+                continue;
+            }
+            if (cx >= sw || cy >= sh) { continue; }
+            if (cx + cw > sw) { cw = sw - cx; }
+            if (cy + ch > sh) { ch = sh - cy; }
+            if (cw == 0 || ch == 0) { continue; }
+            if (pass != NULL) {
+                SDL_EndGPURenderPass(pass);
+                pass = NULL;
+                lastPipe = lastSampler = -1;
+                lastTex = NULL;
+                lastBlend = -1.0f;
+            }
+            cp = SDL_BeginGPUCopyPass(cmd);
+            SDL_zero(from);
+            SDL_zero(to);
+            from.texture = sOvlAux;
+            to.texture = sOvlDateCopy;
+            from.x = to.x = cx;
+            from.y = to.y = cy;
+            SDL_CopyGPUTextureToTexture(cp, &from, &to, cw, ch, 1, false);
+            SDL_EndGPUCopyPass(cp);
+            continue;
+        }
+        if (d->first + d->count > sRetOvlFitV) {
+            continue;
+        }
+        pi = pipe_overlay(d->pipeline, useAux) - 1;
+        if (pi < 0 || pi >= sPipeCount || sPipes[pi].p == NULL) {
+            continue;
+        }
+        if (pass == NULL) {
+            SDL_GPUColorTargetInfo cts[2];
+            SDL_GPUViewport vp;
+            SDL_GPUBufferBinding vb;
+            SDL_zero(cts);
+            cts[0].texture = swap;
+            cts[0].load_op = SDL_GPU_LOADOP_LOAD;
+            cts[0].store_op = SDL_GPU_STOREOP_STORE;
+            if (useAux) {
+                cts[1].texture = sOvlAux;
+                cts[1].load_op = auxCleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+                cts[1].store_op = SDL_GPU_STOREOP_STORE;
+                auxCleared = 1;
+            }
+            pass = SDL_BeginGPURenderPass(cmd, cts, useAux ? 2 : 1, NULL);
+            sPassN++;
+            vp.x = (float)gUiPresentX;
+            vp.y = (float)gUiPresentY;
+            vp.w = 1024.0f * kx;
+            vp.h = 1024.0f * ky;
+            vp.min_depth = 0.0f;
+            vp.max_depth = 1.0f;
+            SDL_SetGPUViewport(pass, &vp);
+            vb.buffer = sVbuf;
+            vb.offset = 0;
+            SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+            lastPipe = lastSampler = -1;
+            lastTex = NULL;
+            lastBlend = -1.0f;
+        }
+        if (pi != lastPipe) {
+            SDL_BindGPUGraphicsPipeline(pass, sPipes[pi].p);
+            lastPipe = pi;
+        }
+        if ((SDL_GPUTexture *)(uintptr_t)d->tex != lastTex || (int)d->sampler != lastSampler) {
+            SDL_GPUTextureSamplerBinding two[2];
+            lastTex = (SDL_GPUTexture *)(uintptr_t)d->tex;
+            lastSampler = (int)d->sampler;
+            two[0].texture = lastTex;
+            two[0].sampler = sSamplers[d->sampler];
+            two[1].texture = useAux ? sOvlDateCopy : sDateCopy;
+            two[1].sampler = sSamplers[6];
+            SDL_BindGPUFragmentSamplers(pass, 0, two, 2);
+        }
+        memset(&fu, 0, sizeof(fu));
+        memcpy(fu.mode, d->mode, sizeof(fu.mode));
+        memcpy(fu.misc, d->misc, sizeof(fu.misc));
+        memcpy(fu.rect, d->rect, sizeof(fu.rect));
+        memcpy(fu.orig, d->orig, sizeof(fu.orig));
+        if (fu.misc[3] != 0.0f) {
+            fu.misc[3] = (fu.misc[3] > 0.0f ? 1.0f : -1.0f) * kx;
+        }
+        fu.extra[0] = gsZMax;
+        fu.extra[1] = (sPipes[d->pipeline].key & (1u << 9)) ? 1.0f : 0.0f;
+        SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
+        if (d->blendc != lastBlend) {
+            bc.r = bc.g = bc.b = bc.a = d->blendc;
+            SDL_SetGPUBlendConstants(pass, bc);
+            lastBlend = d->blendc;
+        }
+        x0 = (float)gUiPresentX + (float)d->scissor[0] / recScale * kx;
+        y0 = (float)gUiPresentY + (float)d->scissor[1] / recScale * ky;
+        x1 = (float)gUiPresentX + (float)(d->scissor[0] + d->scissor[2]) / recScale * kx;
+        y1 = (float)gUiPresentY + (float)(d->scissor[1] + d->scissor[3]) / recScale * ky;
+        if (x0 < (float)gUiPresentX) x0 = (float)gUiPresentX;
+        if (y0 < (float)gUiPresentY) y0 = (float)gUiPresentY;
+        if (x1 > (float)(gUiPresentX + gUiPresentW)) x1 = (float)(gUiPresentX + gUiPresentW);
+        if (y1 > (float)(gUiPresentY + gUiPresentH)) y1 = (float)(gUiPresentY + gUiPresentH);
+        if (x1 > (float)sw) x1 = (float)sw;
+        if (y1 > (float)sh) y1 = (float)sh;
+        if (x1 <= x0 || y1 <= y0) {
+            continue;
+        }
+        r.x = (int)x0;
+        r.y = (int)y0;
+        r.w = (int)(x1 + 0.999f) - r.x;
+        r.h = (int)(y1 + 0.999f) - r.y;
+        SDL_SetGPUScissor(pass, &r);
+        SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0);
+    }
+    if (pass != NULL) {
+        SDL_EndGPURenderPass(pass);
+    }
 }
 
 /* How a finished picture reaches the display. on = 0: without waiting for it (MAILBOX: no tearing, no wait; else
@@ -1016,6 +1275,9 @@ static void init_failed(void) {
         sPipeCount = 0;
         memset(sDepthlessOf, 0, sizeof(sDepthlessOf));
         memset(sNoAuxTargetOf, 0, sizeof(sNoAuxTargetOf));
+        memset(sOverlayOf, 0, sizeof(sOverlayOf));
+        memset(sOverlayAuxOf, 0, sizeof(sOverlayAuxOf));
+        ovl_aux_drop();
         DROP(SDL_ReleaseGPUGraphicsPipeline, sOutlinePipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sKeyPipe);
         DROP(SDL_ReleaseGPUGraphicsPipeline, sGradePipe);
@@ -2161,6 +2423,7 @@ int GsGpu_ZeroFgShow(float phase, int cut) {
         } else {
             zfg_present_pass(cmd, swap, sw, sh, phase, cut);
         }
+        overlay_replay_ret(cmd, swap, sw, sh, sLastShown);
         Ui_Draw(cmd, swap);
     }
     if (!SDL_SubmitGPUCommandBuffer(cmd)) {
@@ -2202,6 +2465,7 @@ int GsGpu_PauseFrame(void) {
             gpu_lost_check(); /* (a lost chip here too: the paused picture would otherwise freeze the game) */
         } else if (swap != NULL) {
             show_target(cmd, sLastShown, swap, sw, sh);
+            overlay_replay_ret(cmd, swap, sw, sh, sLastShown);
             Ui_Draw(cmd, swap);
         }
     }
@@ -2892,6 +3156,46 @@ static void vk_frame_end(void) {
             }
         }
     }
+    int ovlTarget = -1, ovlHasDate = 0;
+    if (gsDrawCount > 0) {
+        ovlTarget = gGsMainFbp >= 0 ? GsDraw_TargetGet((uint32_t)gGsMainFbp, 0) : -1;
+        GsDraw_PrepareNativeUi(ovlTarget, vk_pipe_key);
+        if (ovlTarget >= 0 && (gsOverlayCount > 0 || gsOverlayOn) && gsVertCount > 0) {
+            uint32_t cnt = 0;
+            int ok = 1;
+            for (n = 0; n < gsDrawCount; n++) {
+                if (GsDraw_InOverlay(n) && gsDraws[n].target == ovlTarget && !gsDraws[n].vu) {
+                    if (gsDraws[n].native == 5 || (!gsDraws[n].native && gsDraws[n].misc[1] != 0.0f)) {
+                        ovlHasDate = 1;
+                    }
+                }
+            }
+            for (n = 0; n < gsDrawCount; n++) {
+                if (overlay_draw(n, ovlTarget, ovlHasDate)) {
+                    if (cnt >= MAX_RET_OVL) {
+                        ok = 0;
+                        break;
+                    }
+                    sRetOvlDraws[cnt++] = gsDraws[n];
+                }
+            }
+            if (ok && cnt > 0) {
+                sRetOvlCount = cnt;
+                sRetOvlTarget = ovlTarget;
+                sRetOvlScale4 = gsScale4;
+                sRetOvlHasDate = ovlHasDate;
+                sRetOvlFitV = fitV;
+            } else {
+                ovlTarget = -1;
+                sRetOvlCount = 0;
+                sRetOvlTarget = -1;
+            }
+        } else {
+            ovlTarget = -1;
+            sRetOvlCount = 0;
+            sRetOvlTarget = -1;
+        }
+    }
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
         SDL_GPUBufferBinding vb;
@@ -2900,6 +3204,9 @@ static void vk_frame_end(void) {
         struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu;
         int shadowStart;
 
+        if (ovlTarget >= 0 && overlay_draw(n, ovlTarget, ovlHasDate)) {
+            continue;
+        }
         if (d->target < 0 || d->target >= gsTargetCount || sTgCol[d->target] == NULL || sTgAux[d->target] == NULL || sTgDep[d->target] == NULL) {
             continue;
         }
@@ -3671,6 +3978,7 @@ static void vk_frame_end(void) {
         sPresentRect[1] = (float)gUiPresentY;
         sPresentRect[2] = (float)gUiPresentW;
         sPresentRect[3] = (float)gUiPresentH;
+        overlay_replay_ret(cmd, swap, sw, sh, best);
         Ui_Draw(cmd, swap);
         sCaptureFrame = GsCapture_Encode(sDev, cmd, &bl, sw, sh, SDL_GetGPUSwapchainTextureFormat(sDev, sWindow)); /* (the screenshot / the recording) */
         GsCapture_Overlay(sDev, cmd, swap, sw, sh, SDL_GetGPUSwapchainTextureFormat(sDev, sWindow));
@@ -3718,6 +4026,7 @@ static void vk_frame_end(void) {
                 tex = SDL_CreateGPUTexture(sDev, &ci);
                 c2 = SDL_AcquireGPUCommandBuffer(sDev);
                 show_target(c2, best, tex, sw, sh);
+                overlay_replay_ret(c2, tex, sw, sh, best);
                 Ui_DrawAgain(c2, tex);
                 SDL_zero(ti);
                 ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
@@ -3954,6 +4263,7 @@ static void vk_frame_end(void) {
     gsVuIdxCount = 0;
     gsVuUniCount = 0;
     gsDrawCount = 0;
+    GsDraw_OverlayReset();
     gsAnchor = 0;
     {
         extern int gsWhole2D, gsChipUp;

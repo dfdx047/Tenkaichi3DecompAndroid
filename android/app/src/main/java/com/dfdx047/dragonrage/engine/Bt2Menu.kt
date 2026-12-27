@@ -435,6 +435,13 @@ private fun Bt2PerformanceTab(
             }
 
             CompactDivider()
+            CompactSwitch(
+                title = activity.getString(R.string.ui_native_res_title),
+                subtitle = activity.getString(R.string.ui_native_res_desc),
+                checked = r.uiNativeRes,
+            ) { saveR(r.copy(uiNativeRes = it)) }
+
+            CompactDivider()
             CompactChoice(
                 title = l.t("Present mode", "Apresentação", "Presentación"),
                 options = listOf(l.t("Auto", "Auto", "Auto") to 0, "FIFO" to 1, "Mailbox" to 2, "Immediate" to 3),
@@ -630,8 +637,10 @@ private fun Bt2ControlsTab(
             title = activity.getString(R.string.bt2_second_controller),
             subtitle = activity.getString(R.string.bt2_second_controller_text),
             checked = v.secondController,
-            restartLabel = l.restartLabel,
-        ) { saveV(v.copy(secondController = it)) }
+        ) {
+            saveV(v.copy(secondController = it))
+            Bt2Bridge.reloadSettings()
+        }
         CompactDivider()
         CompactAction(
             title = l.t("Remap P1/P2 & Hotkeys", "Mapear P1/P2 e Atalhos", "Mapear P1/P2 y Atajos"),

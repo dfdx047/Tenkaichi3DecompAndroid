@@ -518,7 +518,7 @@ int main(int argc, char** argv) {
                 player = std::make_unique<PlayerSession>(settings_path, viewer, *host_input, runtime.audio_mixer, pacer.get());
                 player->online = std::getenv("BT2_NET") != nullptr || std::getenv("BT2_ONLINE_PLUGIN") != nullptr;
                 runtime.on_pad_input = [] { return player->padInput(); };
-                if (player->settings.second_controller) runtime.on_pad2_input = [] { return player->pad2Input(); }; // Port 2 connected.
+                runtime.on_pad2_input = [] { return player->pad2Input(); }; // Port 2 always active for 2P local & live second_controller toggle.
             }
             // BT2_INPUT_RECORD=<path>: every field's controller (buttons and sticks, 6 bytes) as it reached the game;
             // BT2_INPUT_REPLAY=<path>: such a file played in place of the live controller, then nothing pressed (the

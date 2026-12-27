@@ -81,8 +81,23 @@ void Gs_HoldFrame(void) {
     }
     last = now;
     for (i = 0; i < gsTargetCount; i++) { targetDraws[i] = gsTargets[i].draws; }
-    gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
-    sBackend->frameEnd();
+    {
+        extern uint64_t gDrawStartNs;
+        uint64_t savedStart = gDrawStartNs;
+        int savedOvlCnt = gsOverlayCount, savedOvlOn = gsOverlayOn, savedHudStart = gsBattleHudStart;
+        uint32_t savedFloor = gsMergeFloor;
+        uint32_t savedFrom[GS_OVERLAY_MAX], savedTo[GS_OVERLAY_MAX];
+        memcpy(savedFrom, gsOverlayFrom, sizeof(savedFrom));
+        memcpy(savedTo, gsOverlayTo, sizeof(savedTo));
+        gDrawStartNs = 0;
+        gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
+        gsOverlayCount = 0; gsOverlayOn = 0; gsMergeFloor = 0; gsBattleHudStart = -1;
+        sBackend->frameEnd();
+        gDrawStartNs = savedStart;
+        gsOverlayCount = savedOvlCnt; gsOverlayOn = savedOvlOn; gsMergeFloor = savedFloor; gsBattleHudStart = savedHudStart;
+        memcpy(gsOverlayFrom, savedFrom, sizeof(savedFrom));
+        memcpy(gsOverlayTo, savedTo, sizeof(savedTo));
+    }
     gsDrawCount = draws;
     gsVertCount = verts;
     gsVuVertCount = vuVerts;
@@ -1985,14 +2000,16 @@ int gGsFragDepth = 1; /* 0: no draw writes depth from the fragment shader (Andro
 #endif
 int gGsFastPostFx = 0; /* Passada 2: 0.5x half-res glow/blur work buffers & fast bilinear (no 16-tap block filter) */
 int gGsDrs = 0;        /* Passada 2: optional Dynamic Resolution Scaling (0.75x..1.0x) */
+int gGsUiNativeRes = 1; /* Phase 1: render 2D HUD, menus & text at native swapchain resolution independent of 3D scale */
 uint32_t gGsMergedDraws = 0;
 static int sDrsBaseScale4 = 0;
 static int sDrsLastSaved = 0;
 static int sDrsWasInFight = 0;
+static int sDrsResetPending = 0;
 
 void GsGpu_DrsFlush(void) {
     extern void Port_SettingSave(const char *name, int value), Port_SettingsWrite(void);
-    if (!gGsDrs || sDrsBaseScale4 < 4 || gsScale4 < 3 || gsScale4 > sDrsBaseScale4) {
+    if (!gGsDrs || sDrsBaseScale4 < 4 || sScreenCap4 || sScreenFloor4 || gsScale4 < 3 || gsScale4 > sDrsBaseScale4) {
         return;
     }
     if (gsScale4 != sDrsLastSaved) {
@@ -2003,6 +2020,24 @@ void GsGpu_DrsFlush(void) {
     }
 }
 
+void GsGpu_DrsSet(int on) {
+    extern void Port_SettingSave(const char *name, int value), Port_SettingsWrite(void);
+    int en = on != 0;
+    gGsDrs = en;
+    sDrsResetPending = 1;
+    Port_SettingSave("drs", en);
+    if (!en) {
+        sDrsLastSaved = 0;
+        Port_SettingSave("dynamic_start", 0);
+        if (sDrsBaseScale4 >= 2 && !sScreenCap4 && !sScreenFloor4 && gsScale4 != sDrsBaseScale4) {
+            gsPendingScale4 = sDrsBaseScale4;
+        }
+    } else if (sDrsBaseScale4 < 2) {
+        sDrsBaseScale4 = sScreenCap4 || sScreenFloor4 ? sUserScale4 : (gsPendingScale4 ? gsPendingScale4 : gsScale4);
+    }
+    Port_SettingsWrite();
+}
+
 void GsGpu_DrsTick(double workMs) {
     extern int gPortInMenus;
     extern int gsInterp;
@@ -2011,7 +2046,12 @@ void GsGpu_DrsTick(double workMs) {
     extern int Port_PaceBehindUs(void);
     static double avgWorkMs = 8.0;
     static int highCnt = 0, lowCnt = 0, cooldown = 0;
-    if (!gGsDrs || sDrsBaseScale4 < 4) {
+    if (sDrsResetPending) {
+        avgWorkMs = 8.0;
+        highCnt = lowCnt = cooldown = 0;
+        sDrsResetPending = 0;
+    }
+    if (!gGsDrs || sDrsBaseScale4 < 4 || sScreenCap4 || sScreenFloor4) {
         highCnt = lowCnt = 0;
         return;
     }
@@ -2585,10 +2625,98 @@ void Port_WallMesh(const void *key, int second, int culled, const float *screen,
     pthread_mutex_unlock(&sWallLock);
 }
 
+uint32_t gsOverlayFrom[GS_OVERLAY_MAX], gsOverlayTo[GS_OVERLAY_MAX];
+int gsOverlayCount, gsOverlayOn;
+uint32_t gsMergeFloor;
+int gsBattleHudStart = -1;
+
+void GsDraw_OverlayReset(void) {
+    gsOverlayCount = 0;
+    gsMergeFloor = 0;
+    gsBattleHudStart = -1;
+    gsOverlayFrom[0] = 0;
+}
+
+int GsDraw_InOverlay(uint32_t n) {
+    int k;
+    for (k = 0; k < gsOverlayCount; k++) {
+        if (n >= gsOverlayFrom[k] && n < gsOverlayTo[k]) {
+            return 1;
+        }
+    }
+    return gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX && n >= gsOverlayFrom[gsOverlayCount];
+}
+
+void GsDraw_PrepareNativeUi(int ovlTarget, uint32_t (*pipeKeyFn)(int)) {
+    extern int gPortInMenus;
+    uint32_t i, floorIdx, tailStart;
+    int hasVu = 0, hasNonNative = 0;
+
+    if (!gGsUiNativeRes) {
+        gsOverlayCount = 0;
+        gsOverlayOn = 0;
+        return;
+    }
+    if (ovlTarget < 0 || gsDrawCount == 0 || pipeKeyFn == NULL) {
+        return;
+    }
+    if (gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX) {
+        gsOverlayTo[gsOverlayCount++] = gsDrawCount;
+        gsOverlayOn = 0;
+    }
+    for (i = 0; i < gsDrawCount; i++) {
+        if (gsDraws[i].vu != 0) {
+            hasVu = 1;
+            break;
+        }
+    }
+    if (!gPortInMenus) {
+        if (gsBattleHudStart >= 0 && (uint32_t)gsBattleHudStart < gsDrawCount) {
+            floorIdx = (uint32_t)gsBattleHudStart;
+        } else if (!hasVu) {
+            floorIdx = 1u;
+        } else {
+            return;
+        }
+    } else {
+        floorIdx = 1u;
+    }
+    tailStart = gsDrawCount;
+    for (i = gsDrawCount; i > floorIdx; i--) {
+        const GsDraw *d = &gsDraws[i - 1];
+        if (d->target != ovlTarget || d->vu != 0 || d->wall != 0 || d->tex_is_target != 0 ||
+            (d->native != 0 && d->native != 5)) {
+            break;
+        }
+        if (!d->native) {
+            uint32_t k = pipeKeyFn(d->pipeline);
+            if (((k >> 10) & 3) != 1 || (k & (1u << 24)) != 0) {
+                break;
+            }
+            if (i - 1 == 0 && d->mode[0] == 0 && d->count == 6 && d->scissor[0] == 0 && d->scissor[1] == 0) {
+                break;
+            }
+            hasNonNative = 1;
+        }
+        tailStart = i - 1;
+    }
+    if (hasNonNative && tailStart < gsDrawCount && gsOverlayCount < GS_OVERLAY_MAX) {
+        /* Trim leading native 5 markers that have no preceding overlay alpha write */
+        while (tailStart < gsDrawCount && gsDraws[tailStart].native == 5) {
+            tailStart++;
+        }
+        if (tailStart < gsDrawCount) {
+            gsOverlayFrom[gsOverlayCount] = tailStart;
+            gsOverlayTo[gsOverlayCount] = gsDrawCount;
+            gsOverlayCount++;
+        }
+    }
+}
+
 /* Two draws can be merged into one call when everything they need is the same. `scissor` is compared as
    four ints (the scissor a draw has recorded). */
 static int same_state(const GsDraw *a, const GsDraw *b) {
-    return !a->native && a->vu == b->vu && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
+    return !a->native && (uint32_t)(a - gsDraws) >= gsMergeFloor && a->vu == b->vu && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
            memcmp(a->mode, b->mode, sizeof(a->mode)) == 0 && a->misc[0] == b->misc[0] && a->misc[1] == b->misc[1] &&
            a->misc[2] == b->misc[2] && a->misc[3] == b->misc[3] && a->blendc == b->blendc &&
            memcmp(a->rect, b->rect, sizeof(a->rect)) == 0 && memcmp(a->orig, b->orig, sizeof(a->orig)) == 0 &&
@@ -3484,10 +3612,26 @@ void GsGpu_Native(int effect) {
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
         return;
     }
+    if (effect == 0x66 || effect == 0x67) {
+        if (effect == 0x66 && !gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX) {
+            gsOverlayFrom[gsOverlayCount] = gsDrawCount;
+            gsOverlayOn = 1;
+            gsMergeFloor = gsDrawCount;
+        } else if (effect == 0x67 && gsOverlayOn) {
+            gsOverlayTo[gsOverlayCount++] = gsDrawCount;
+            gsOverlayOn = 0;
+            gsMergeFloor = gsDrawCount;
+        }
+        return;
+    }
     if (effect == 0x70) { /* the fight's HUD begins (src/battle/hud_0.c): the picture graded first, once a frame */
         sInBattleHud = 1;
         wind_add();
         grade_add();
+        if (gsBattleHudStart < 0) {
+            gsBattleHudStart = (int)gsDrawCount;
+            gsMergeFloor = gsDrawCount;
+        }
         return;
     }
     if (effect >= 0x72 && effect <= 0x77) {
@@ -3772,7 +3916,9 @@ void GsGpu_GetSettings(PortVideo *v) {
     if (sTagLite < 0) { /* (not read yet, before the first fight: any setting changed then wrote "off" over the launcher's choice) */
         sTagLite = Port_Setting("tag_lite", 0) != 0;
     }
-    v->scale4 = sScreenCap4 || sScreenFloor4 ? sUserScale4 : gsPendingScale4 ? gsPendingScale4 : gsScale4;
+    v->scale4 = gGsDrs && sDrsBaseScale4 >= 2 && !sScreenCap4 && !sScreenFloor4
+                    ? sDrsBaseScale4
+                    : (sScreenCap4 || sScreenFloor4 ? sUserScale4 : gsPendingScale4 ? gsPendingScale4 : gsScale4);
     v->aspectMilli = sAspectAuto ? 0 : Port_AspectMilli(); /* (0: the screen's own shape, Android) */
     v->fullscreen = sFullscreen;
     v->fxOff = (int)gsFxOff;
@@ -3802,13 +3948,16 @@ void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
     if (v->scale4 != now.scale4) {
-        int q = v->scale4 < 2 ? 2 : v->scale4 > 32 ? 32 : v->scale4;
+        int userQ = v->scale4 < 2 ? 2 : v->scale4 > 32 ? 32 : v->scale4;
+        int q = userQ;
         if (sScreenCap4 || sScreenFloor4) { /* (on the online screens: kept for after them, drawn there within cap and floor) */
-            sUserScale4 = q;
-            q = screen_scale_bound(q);
+            sUserScale4 = userQ;
+            q = screen_scale_bound(userQ);
         }
-        sDrsBaseScale4 = q;
+        sDrsBaseScale4 = userQ;
         sDrsLastSaved = 0;
+        sDrsResetPending = 1;
+        Port_SettingSave("dynamic_start", 0);
         gsPendingScale4 = q; /* applied between two frames */
     }
     if (v->aspectMilli != now.aspectMilli) {
@@ -3860,7 +4009,9 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingSave("smooth_2d", sSmooth2d);
     Port_SettingSave("texture_pack", sTexPackOn);
     {   /* "scale4" in quarters; "scale" the whole multiplier, for the launcher of an earlier version */
-        int q = sScreenCap4 || sScreenFloor4 ? sUserScale4 : gsPendingScale4 ? gsPendingScale4 : gsScale4; /* (the player's own) */
+        int q = gGsDrs && sDrsBaseScale4 >= 2 && !sScreenCap4 && !sScreenFloor4
+                    ? sDrsBaseScale4
+                    : (sScreenCap4 || sScreenFloor4 ? sUserScale4 : gsPendingScale4 ? gsPendingScale4 : gsScale4); /* (the player's own) */
         Port_SettingSave("scale4", q);
         Port_SettingSave("scale", (q + 2) / 4);
     }
@@ -3926,6 +4077,9 @@ int GsDraw_ScreenScaleFloorGet(void) {
 }
 void GsDraw_ScreenScaleFloor(int floor4) {
     int had = sScreenCap4 || sScreenFloor4;
+    if (gGsUiNativeRes && floor4 > 0) {
+        floor4 = 0; /* Phase 1: UI/menus already render at native swapchain resolution; never bump 3D scale */
+    }
 #ifdef __ANDROID__
     if (floor4 > 0) {
         int lite = Port_Setting("dr_lite", 0) != 0;
@@ -3963,6 +4117,7 @@ int GsGpu_Init(void) {
     gsPendingScale4 = 0;
     gGsFastPostFx = getenv("BT3_FAST_POSTFX") != NULL ? atoi(getenv("BT3_FAST_POSTFX")) != 0 : Port_Setting("fast_postfx", 0) != 0;
     gGsDrs = getenv("BT3_DRS") != NULL ? atoi(getenv("BT3_DRS")) != 0 : Port_Setting("drs", 0) != 0;
+    gGsUiNativeRes = getenv("BT3_UI_NATIVE") != NULL ? atoi(getenv("BT3_UI_NATIVE")) != 0 : Port_Setting("ui_native_res", 1) != 0;
     sDrsBaseScale4 = gsScale4;
     if (gGsDrs && sDrsBaseScale4 >= 4) {
         int minS4 = (sDrsBaseScale4 * 3 + 2) / 4;
@@ -4103,7 +4258,15 @@ static unsigned sInterpLastBlank;
 static uint64_t sInterpTickNs = 33366700ull; /* how long the tick being shown lasts */
 static unsigned gInterpTicks;
 static uint64_t sInterpBlendShown, sInterpBlendTook; /* when the in-between picture was handed to the screen; how long replaying its list took */
-static struct { uint32_t verts, vuVerts, vuIdx, vuUni, draws; int anchor; unsigned skipped, native; unsigned tdraws[MAX_TARGETS]; } sInterpSaved;
+static struct {
+    uint32_t verts, vuVerts, vuIdx, vuUni, draws;
+    int anchor;
+    unsigned skipped, native;
+    unsigned tdraws[MAX_TARGETS];
+    int ovlCount, ovlOn, hudStart;
+    uint32_t mergeFloor;
+    uint32_t ovlFrom[GS_OVERLAY_MAX], ovlTo[GS_OVERLAY_MAX];
+} sInterpSaved;
 unsigned gInterpShown, gInterpSkipped; /* in-between pictures shown / left out since the start */
 static unsigned gInterpCuts, gInterpStatic, gInterpNotMutual;
 static unsigned gInterpFollowed, gInterpThrough; /* ticks left without in-between pictures because the camera's way crossed the scenery */
@@ -6291,6 +6454,12 @@ static void interp_counts_restore(void) {
     gsAnchor = sInterpSaved.anchor;
     gsSkipped = sInterpSaved.skipped;
     gsNative = sInterpSaved.native;
+    gsOverlayCount = sInterpSaved.ovlCount;
+    gsOverlayOn = sInterpSaved.ovlOn;
+    gsBattleHudStart = sInterpSaved.hudStart;
+    gsMergeFloor = sInterpSaved.mergeFloor;
+    memcpy(gsOverlayFrom, sInterpSaved.ovlFrom, sizeof(gsOverlayFrom));
+    memcpy(gsOverlayTo, sInterpSaved.ovlTo, sizeof(gsOverlayTo));
     for (i = 0; i < gsTargetCount && i < MAX_TARGETS; i++) {
         gsTargets[i].draws = sInterpSaved.tdraws[i];
     }
@@ -6370,6 +6539,9 @@ static void interp_cost(uint64_t ns) {
 /* Shows picture `step` of the tick's sInterpSteps: the list replayed `step / steps` of the way from the previous
    tick; the last one is the tick itself. The recorded list has to be in place (interp_counts_restore). */
 static void interp_show(int step) {
+    if (step >= 2) {
+        gDrawStartNs = SDL_GetTicksNS(); /* Phase 3: exclude VBlank sleep between interp steps from DRS workMs */
+    }
     if (sInterpRepeat) {
         /* A tick the in-between pictures could not be made for (a camera cut, a new scene): its own picture again, at
            the moments they would have been shown. The same picture as before (the eye sees the cut either way), but
@@ -6406,7 +6578,7 @@ static void interp_show(int step) {
             sBackend->frameEnd();
             interp_cost(gpu_now() - t0);
         } else {
-            gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; /* (as the back end leaves them) */
+            gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; GsDraw_OverlayReset(); /* (as the back end leaves them) */
         }
         interp_wall_restore();
         gsVuUni = real;
@@ -6441,7 +6613,7 @@ static int interp_show_next(void) {
         sInterpRepeat = 0;
         interp_counts_restore();
         interp_remember();
-        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
+        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; GsDraw_OverlayReset();
         return 0;
     }
     interp_counts_restore();
@@ -6736,7 +6908,7 @@ void GsGpu_FrameEnd(void) {
         }
         sInterpPrevCount = 0;
         sInterpPrevPrimCount = 0;
-        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
+        gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0; GsDraw_OverlayReset();
         skip_decide();
         return;
     }
@@ -6816,6 +6988,12 @@ void GsGpu_FrameEnd(void) {
             sInterpSaved.anchor = gsAnchor;
             sInterpSaved.skipped = gsSkipped;
             sInterpSaved.native = gsNative;
+            sInterpSaved.ovlCount = gsOverlayCount;
+            sInterpSaved.ovlOn = gsOverlayOn;
+            sInterpSaved.hudStart = gsBattleHudStart;
+            sInterpSaved.mergeFloor = gsMergeFloor;
+            memcpy(sInterpSaved.ovlFrom, gsOverlayFrom, sizeof(gsOverlayFrom));
+            memcpy(sInterpSaved.ovlTo, gsOverlayTo, sizeof(gsOverlayTo));
             for (i = 0; i < gsTargetCount && i < MAX_TARGETS; i++) {
                 sInterpSaved.tdraws[i] = gsTargets[i].draws;
             }
@@ -6865,6 +7043,12 @@ void GsGpu_FrameEnd(void) {
                 sInterpSaved.anchor = gsAnchor;
                 sInterpSaved.skipped = gsSkipped;
                 sInterpSaved.native = gsNative;
+                sInterpSaved.ovlCount = gsOverlayCount;
+                sInterpSaved.ovlOn = gsOverlayOn;
+                sInterpSaved.hudStart = gsBattleHudStart;
+                sInterpSaved.mergeFloor = gsMergeFloor;
+                memcpy(sInterpSaved.ovlFrom, gsOverlayFrom, sizeof(gsOverlayFrom));
+                memcpy(sInterpSaved.ovlTo, gsOverlayTo, sizeof(gsOverlayTo));
                 for (i = 0; i < gsTargetCount && i < MAX_TARGETS; i++) {
                     sInterpSaved.tdraws[i] = gsTargets[i].draws;
                 }

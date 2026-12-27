@@ -27,6 +27,7 @@ class Bt2Renderer(paths: GamePaths) {
         val fxOff: Int = 0,           // bits: 1 outline, 2 see-through tint, 4 depth tint, 8 glare and glow, 16 distance blur, 32 movement blur
         val glow: Int = 60,           // percent
         val smooth2d: Boolean = true,
+        val uiNativeRes: Boolean = true, // "ui_native_res": keep 2D HUD, menus & text at native screen resolution
         val openGl: Boolean = false,  // "gpu_api" 1: BT3's renderer's OpenGL ES back end (offered for Mali GPUs; Vulkan is the default)
         val renderThread: Boolean = true, // "render_thread" in <root>/bt2/user/android: the GIF packets on a thread of their own (Vulkan)
         val preset: Int = -1,         // "dr_gpu_preset": 0 auto, 1 ultra light, 2 balanced, 3 quality, -1 custom
@@ -44,6 +45,7 @@ class Bt2Renderer(paths: GamePaths) {
             zeroFg = n("zero_fg", d.zeroFg).let { if (it == 2 || it == 3 || it == 4) it else 0 },
             present = n("present", d.present),
             fxOff = n("fx_off", d.fxOff), glow = n("glow", d.glow), smooth2d = n("smooth_2d", 1) != 0,
+            uiNativeRes = n("ui_native_res", 1) != 0,
             openGl = n("gpu_api", 0) == 1,
             preset = n("dr_gpu_preset", d.preset),
         )
@@ -57,6 +59,7 @@ class Bt2Renderer(paths: GamePaths) {
             "scale4" to v.scale4.toString(), "filter" to v.filter.toString(), "frame_skip" to "0",
             "frag_depth" to bit(v.preciseDepth), "interp" to smooth.toString(), "zero_fg" to zfg.toString(), "present" to v.present.toString(),
             "fx_off" to v.fxOff.toString(), "glow" to v.glow.toString(), "smooth_2d" to bit(v.smooth2d),
+            "ui_native_res" to bit(v.uiNativeRes),
             "gpu_api" to bit(v.openGl), "dr_gpu_preset" to v.preset.toString(),
         ))
     }

@@ -159,6 +159,7 @@ fun GraphicsScreen(vm: AppViewModel) {
                 }
                 benchResult?.let { res ->
                     Button(
+                        enabled = !benchRunning,
                         onClick = { vm.applyBenchmarkRecommendation(res) },
                         modifier = Modifier.gamepadFocusRing(),
                     ) {
@@ -169,7 +170,11 @@ fun GraphicsScreen(vm: AppViewModel) {
                 }
             }
             benchResult?.let { res ->
-                val apiLabel = if (res.recommendedRenderer == Renderer.OPENGL) "OpenGL ES 3.2" else "Vulkan"
+                val apiLabel = when (res.recommendedRenderer) {
+                    Renderer.OPENGL -> "OpenGL ES 3.2"
+                    Renderer.VULKAN -> "Vulkan"
+                    else -> if (Renderer.gpuApi(Renderer.AUTO, res.gpuName) == 1) "Auto (OpenGL ES)" else "Auto (Vulkan)"
+                }
                 val scaleLabel = if (res.recommendedScale4 % 4 == 0) "${res.recommendedScale4 / 4}x" else "${res.recommendedScale4 / 4.0}x"
                 val presetLabel = when (res.recommendedPreset) {
                     GpuProfiles.Preset.ULTRA_LITE -> lt("Ultra Light", "Ultra Leve", "Ultra Ligero")
@@ -511,12 +516,23 @@ fun GraphicsScreen(vm: AppViewModel) {
                 format = { i -> steps[i].let { "${if (it % 4 == 0) (it / 4).toString() else (it / 4.0).toString()}x · ${128 * it}×${112 * it}" } },
                 value = at, range = 0..steps.lastIndex,
                 onChange = { i ->
-                    vm.setting(EngineSettings.SCALE4, steps[i])
-                    vm.setting(EngineSettings.SCALE, (steps[i] + 2) / 4)
-                    vm.setting(EngineSettings.DYNAMIC_START, 0)
+                    vm.settingsBatch(
+                        mapOf(
+                            EngineSettings.SCALE4 to steps[i],
+                            EngineSettings.SCALE to (steps[i] + 2) / 4,
+                            EngineSettings.DYNAMIC_START to 0,
+                        ),
+                    )
                 },
             )
             Hint(stringResource(R.string.help_resolution), stringResource(R.string.resolution))
+            ToggleRow(
+                stringResource(R.string.ui_native_res_title),
+                stringResource(R.string.ui_native_res_desc),
+                get(EngineSettings.UI_NATIVE_RES, 1) != 0,
+            ) {
+                vm.setting(EngineSettings.UI_NATIVE_RES, if (it) 1 else 0)
+            }
             Text(stringResource(R.string.screen_filter), style = MaterialTheme.typography.titleSmall)
             ChipRow(
                 options = listOf(

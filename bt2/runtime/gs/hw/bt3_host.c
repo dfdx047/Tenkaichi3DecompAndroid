@@ -256,7 +256,17 @@ uint32_t TboText_Version(uint32_t id) { return Bt2MenuItem_Version(id - TBO_TEXT
    blended by the picture's alpha times `alpha` / 0x80. The GS's registers are given back as the game left them. */
 uint64_t Bt2Hw_LastFrame(void) { return gGs.frame[0]; } /* FRAME_1 as the game left it */
 void Bt2Hw_OverlaySprite(int fbp, int fbw, int psm, int width, int height, uint32_t slot, float x0, float y0, float x1, float y1, int alpha) {
+    extern int gGsUiNativeRes;
+    extern void GsDraw_OverlayReset(void);
+    extern uint32_t gsOverlayFrom[], gsOverlayTo[], gsDrawCount, gsMergeFloor;
+    extern int gsOverlayCount, gsOverlayOn;
     GsState kept = gGs;
+    int ovlMark = !gsOverlayOn && gsOverlayCount < 16;
+    if (ovlMark) {
+        gsOverlayFrom[gsOverlayCount] = gsDrawCount;
+        gsOverlayOn = 1;
+        gsMergeFloor = gsDrawCount;
+    }
     const uint64_t tex0 = (uint64_t)1 << 14 | (uint64_t)TBO_PSM << 20 | (uint64_t)10 << 26 | (uint64_t)10 << 30 | (uint64_t)1 << 34 |
                           (uint64_t)(TBO_TEXT_BASE + slot) << 37;
     union { float f; uint32_t u; } s0 = {0.0f}, s1 = {1.0f}, q = {1.0f};
@@ -278,6 +288,11 @@ void Bt2Hw_OverlaySprite(int fbp, int fbw, int psm, int width, int height, uint3
     Gs_RegWrite(0x05, (uint64_t)(uint32_t)(x0 * 16.0f) | (uint64_t)(uint32_t)(y0 * 16.0f) << 16);
     Gs_RegWrite(0x02, s1.u | (uint64_t)s1.u << 32);
     Gs_RegWrite(0x05, (uint64_t)(uint32_t)(x1 * 16.0f) | (uint64_t)(uint32_t)(y1 * 16.0f) << 16);
+    if (ovlMark && gsOverlayOn) {
+        gsOverlayTo[gsOverlayCount++] = gsDrawCount;
+        gsOverlayOn = 0;
+        gsMergeFloor = gsDrawCount;
+    }
     gGs = kept;
 }
 
@@ -317,7 +332,7 @@ static volatile int sReloadAsked;
 void Bt2Hw_RequestReload(void) { sReloadAsked = 1; }
 
 void Bt2Hw_ApplySettingsIfAsked(void) {
-    extern int gsInterp, gsZeroFg, gGsFragDepth;
+    extern int gsInterp, gsZeroFg, gGsFragDepth, gGsUiNativeRes;
     extern void GsGpu_PresentSet(int mode);
     PortVideo v;
     if (!sReloadAsked) {
@@ -345,6 +360,7 @@ void Bt2Hw_ApplySettingsIfAsked(void) {
         if (gsZeroFg >= 2) gsInterp = 0;
     }
     gGsFragDepth = Port_Setting("frag_depth", gGsFragDepth);
+    gGsUiNativeRes = Port_Setting("ui_native_res", 1) != 0;
     { extern int gBt2CelShade; gBt2CelShade = Port_Setting("cel_shade", 1); }
     GsGpu_PresentSet(Port_Setting("present", 0));
     fprintf(stderr, "BT3 renderer: settings now: scale %d/4, filter %d, effects off %d, glow %d%%, frame skip %d, smooth motion %d, zero_fg %d, precise depth %d\n",

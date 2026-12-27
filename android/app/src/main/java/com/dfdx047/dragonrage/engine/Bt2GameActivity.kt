@@ -145,9 +145,11 @@ class Bt2GameActivity : GameActivity() {
     }
 
     /** The screen's picture at [percent] of the surface's size: the engine draws into a smaller swapchain, which the
-     *  display enlarges (its swapchain follows the window's size). */
+     *  display enlarges (its swapchain follows the window's size). With the Fast (bt3) renderer, 3D resolution is
+     *  controlled independently via scale4 while keeping the swapchain at native resolution for crisp HD HUD/menus. */
     fun applyOutputScale(percent: Int) {
         val surface = mSurface ?: return
+        val keepNative = Bt2Renderer(paths).load().bt3
         surface.post {
             // (SDL adds the view with wrap_content: a fixed size would shrink the view itself, the picture in a corner)
             surface.layoutParams?.let {
@@ -159,7 +161,7 @@ class Bt2GameActivity : GameActivity() {
             }
             val w = surface.width
             val h = surface.height
-            if (percent >= 100 || w <= 0 || h <= 0) surface.holder.setSizeFromLayout()
+            if (keepNative || percent >= 100 || w <= 0 || h <= 0) surface.holder.setSizeFromLayout()
             else surface.holder.setFixedSize(w * percent / 100, h * percent / 100)
         }
     }

@@ -108,7 +108,7 @@ open class GameActivity : SDLActivity() {
     private var achievementToastView: ComposeView? = null
     private val achievementToastOwner by lazy { OverlayLifecycleOwner() }
     private val perfOverlay by lazy { UnifiedPerfOverlay(this, padGame) { readPerfFpsSample() } }
-    private var comboHeld = 0 // START (1) and SELECT (2) held on a controller
+    private val comboHeldByDevice = HashMap<Int, Int>() // START (1) and SELECT (2) held per controller deviceId
     private var touchHiddenByHotkey = false
     private var speedBeforeFast = 100 // what the fast-forward hotkey goes back to (onToggleFastHotkey)
     private var speedByHotkey = 0 // what the hotkey set last (the engine writes its settings file later: gameSpeedNow)
@@ -154,7 +154,7 @@ open class GameActivity : SDLActivity() {
     fun onOverlayClosed() {
         stopDrawerAxisRepeat()
         cachedHotkeys = null
-        comboHeld = 0
+        comboHeldByDevice.clear()
         restoreSurfaceFocus()
     }
 
@@ -642,7 +642,7 @@ open class GameActivity : SDLActivity() {
         }
         pad?.let { it.config = store.load() }
         cachedHotkeys = null
-        comboHeld = 0
+        comboHeldByDevice.clear()
         if (menu?.isShown != true && !overlayOpen) restoreSurfaceFocus()
         handler.post(watchMenu)
         runCatching {
@@ -846,9 +846,26 @@ open class GameActivity : SDLActivity() {
         PadSkin.NINTENDO -> R.string.skin_nintendo
     }
 
+    /** True when Touch P1 + single physical controller as P2 mode is active (Touch P1 must stay visible!). */
+    private fun isTouchP1PadP2Active(): Boolean {
+        val padCount = com.dfdx047.dragonrage.ui.screens.GamepadMap.connectedPads().size
+        if (padCount >= 2) return false
+        return if (usesGameMenu()) {
+            MenuBridge.get(EngineSettings.SECOND_CONTROLLER, -1).let {
+                if (it >= 0) it != 0 else runCatching { EngineSettings(paths.settings).get(EngineSettings.SECOND_CONTROLLER, 0) != 0 }.getOrDefault(false)
+            } || MenuBridge.get("padslot_p1", 0) == -1
+        } else {
+            runCatching { com.dfdx047.dragonrage.data.Bt2Settings(paths).load().secondController }.getOrDefault(false)
+        }
+    }
+
     /** A physical controller in use: the on-screen one hides (automatic mode) until the screen is touched again. */
     private fun padUsed() {
         val v = pad ?: return
+        if (isTouchP1PadP2Active()) {
+            v.hiddenForPad = false
+            return
+        }
         if (v.config.mode == TouchMode.AUTO && !v.editing) v.hiddenForPad = true
     }
 
@@ -896,6 +913,7 @@ open class GameActivity : SDLActivity() {
 
     private fun fromController(source: Int): Boolean =
         (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
             (source and InputDevice.SOURCE_CLASS_JOYSTICK) != 0
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -1255,6 +1273,11 @@ open class GameActivity : SDLActivity() {
     private fun hotkeys(): Map<String, Int> = cachedHotkeys ?: loadHotkeyMap().also { cachedHotkeys = it }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Drop Android synthetic fallback keys from controllers (e.g. DPAD/ENTER fallbacks that would leak to P1 keyboard).
+        if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0 &&
+            (fromController(event.source) || SDLControllerManager.isDeviceSDLJoystick(event.deviceId))) {
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (pad?.editing == true) {
                 if (event.action == KeyEvent.ACTION_UP) {
@@ -1275,10 +1298,13 @@ open class GameActivity : SDLActivity() {
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START || event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
-            // START + SELECT always opens AND closes the new compact side drawer (BT3, BT4, and BT2).
+            // START + SELECT on the SAME controller opens AND closes the compact side drawer (P1 START + P2 SELECT won't collide).
             val bit = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START) 1 else 2
-            comboHeld = if (event.action == KeyEvent.ACTION_DOWN) comboHeld or bit else comboHeld and bit.inv()
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && comboHeld == 3) {
+            val prev = comboHeldByDevice[event.deviceId] ?: 0
+            val cur = if (event.action == KeyEvent.ACTION_DOWN) prev or bit else prev and bit.inv()
+            if (cur == 0) comboHeldByDevice.remove(event.deviceId) else comboHeldByDevice[event.deviceId] = cur
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && cur == 3) {
+                comboHeldByDevice.remove(event.deviceId)
                 // Release both buttons in SDL before opening/closing so SDL never sees a stuck held START/SELECT.
                 releaseButtonsInSdl(event.deviceId, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT)
                 if (!isSideDrawerShown()) overlayController.onGamepadInput(event.device)

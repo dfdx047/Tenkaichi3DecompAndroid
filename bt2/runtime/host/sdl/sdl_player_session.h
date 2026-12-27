@@ -77,7 +77,8 @@ public:
     PadInput pad2Input() {
         if(!window_.focused())return {};
         const auto second=input_.gamepad(1);
-        return mapInput(settings.mapping2,second.connected?second:input_.gamepad(),[](std::uint8_t){return false;});
+        if(!second.connected && !settings.second_controller)return {};
+        return mapInput(settings.mapping2,second.connected?second:input_.gamepad(0),[](std::uint8_t){return false;});
     }
     // Each picture shown: counted for the frame rate (written to the log while fast forward or the
     // frame rate display is on, as there is no text on the picture yet).

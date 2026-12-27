@@ -157,7 +157,9 @@
     <string name="settings_title">Ajustes</string>
     <string name="settings_sub">Valem na próxima vez que o jogo abrir</string>
     <string name="video">Vídeo</string>
-    <string name="resolution">Resolução interna</string>
+    <string name="resolution">Resolução 3D interna</string>
+    <string name="ui_native_res_title">HUD e Menus sempre em HD Nativo</string>
+    <string name="ui_native_res_desc">Mantém barras de vida, retratos, menus e textos nítidos na resolução nativa da tela mesmo com o 3D em 0.5x–1x.</string>
     <string name="resolution_hint">1x é a resolução do PS2. Em celulares e portáteis, 2x ou 3x costuma ser o ponto ideal; em GPUs mais fracas (Mali, Adreno 6xx), experimente 1.25x a 1.75x.</string>
     <string name="screen_filter">Filtro de tela</string>
     <string name="filter_bilinear">Bilinear</string>

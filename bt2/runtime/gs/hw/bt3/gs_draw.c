@@ -1174,10 +1174,74 @@ void Port_WallMesh(const void *key, int second, int culled, const float *screen,
     }
 }
 
+int gGsUiNativeRes = 1;
+uint32_t gsOverlayFrom[GS_OVERLAY_MAX], gsOverlayTo[GS_OVERLAY_MAX];
+int gsOverlayCount, gsOverlayOn;
+uint32_t gsMergeFloor;
+
+void GsDraw_OverlayReset(void) {
+    gsOverlayCount = 0;
+    gsMergeFloor = 0;
+    gsOverlayFrom[0] = 0;
+}
+
+int GsDraw_InOverlay(uint32_t n) {
+    int k;
+    for (k = 0; k < gsOverlayCount; k++) {
+        if (n >= gsOverlayFrom[k] && n < gsOverlayTo[k]) {
+            return 1;
+        }
+    }
+    return gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX && n >= gsOverlayFrom[gsOverlayCount];
+}
+
+void GsDraw_PrepareNativeUi(int ovlTarget, uint32_t (*pipeKeyFn)(int)) {
+    uint32_t i, tailStart;
+    int hasNonNative = 0;
+    if (!gGsUiNativeRes) {
+        gsOverlayCount = 0;
+        gsOverlayOn = 0;
+        return;
+    }
+    if (ovlTarget < 0 || gsDrawCount == 0 || pipeKeyFn == NULL) {
+        return;
+    }
+    if (gsOverlayOn && gsOverlayCount < GS_OVERLAY_MAX) {
+        gsOverlayTo[gsOverlayCount++] = gsDrawCount;
+        gsOverlayOn = 0;
+    }
+    tailStart = gsDrawCount;
+    for (i = gsDrawCount; i > 1u; i--) {
+        const GsDraw *d = &gsDraws[i - 1];
+        if (d->target != ovlTarget || d->vu != 0 || d->wall != 0 || d->tex_is_target != 0 ||
+            (d->native != 0 && d->native != 5)) {
+            break;
+        }
+        if (!d->native) {
+            uint32_t k = pipeKeyFn(d->pipeline);
+            if (((k >> 10) & 3) != 1 || ((k >> 12) & 1) != 0 || (k & (1u << 24)) != 0) {
+                break;
+            }
+            hasNonNative = 1;
+        }
+        tailStart = i - 1;
+    }
+    if (hasNonNative && tailStart < gsDrawCount && gsOverlayCount < GS_OVERLAY_MAX) {
+        while (tailStart < gsDrawCount && gsDraws[tailStart].native == 5) {
+            tailStart++;
+        }
+        if (tailStart < gsDrawCount) {
+            gsOverlayFrom[gsOverlayCount] = tailStart;
+            gsOverlayTo[gsOverlayCount] = gsDrawCount;
+            gsOverlayCount++;
+        }
+    }
+}
+
 /* Two draws can be merged into one call when everything they need is the same. `scissor` is compared as
    four ints (the scissor a draw has recorded). */
 static int same_state(const GsDraw *a, const GsDraw *b) {
-    return !a->native && a->vu == b->vu && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
+    return !a->native && (uint32_t)(a - gsDraws) >= gsMergeFloor && a->vu == b->vu && a->wall == b->wall && a->target == b->target && a->tex == b->tex && a->sampler == b->sampler && a->pipeline == b->pipeline &&
            memcmp(a->mode, b->mode, sizeof(a->mode)) == 0 && a->misc[0] == b->misc[0] && a->misc[1] == b->misc[1] &&
            a->misc[2] == b->misc[2] && a->misc[3] == b->misc[3] && a->blendc == b->blendc &&
            memcmp(a->rect, b->rect, sizeof(a->rect)) == 0 && memcmp(a->orig, b->orig, sizeof(a->orig)) == 0 &&
@@ -2279,6 +2343,7 @@ int GsGpu_Init(void) {
     }
     gsScale4 = gsScale4 < 2 ? 2 : gsScale4 > 32 ? 32 : gsScale4;
     gsPendingScale4 = 0;
+    gGsUiNativeRes = getenv("BT3_UI_NATIVE") != NULL ? atoi(getenv("BT3_UI_NATIVE")) != 0 : Port_Setting("ui_native_res", 1) != 0;
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);
     gsVuIdx = malloc(MAX_VU_IDX * sizeof(uint32_t));
