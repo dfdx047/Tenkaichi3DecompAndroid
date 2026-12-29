@@ -238,6 +238,13 @@ open class GameActivity : SDLActivity() {
         handler.post {
             val root = mLayout ?: (window?.decorView as? ViewGroup) ?: return@post
             achievementToastView?.let { old -> runCatching { (old.parent as? ViewGroup)?.removeView(old) } }
+            // Compose asks the window's root for the lifecycle, not this view: without it on the decor view, an achievement
+            // unlocked before any menu had been opened closed the game.
+            window.decorView.apply {
+                setViewTreeLifecycleOwner(achievementToastOwner)
+                setViewTreeSavedStateRegistryOwner(achievementToastOwner)
+                setViewTreeViewModelStoreOwner(achievementToastOwner)
+            }
             val cv = ComposeView(this).apply {
                 setViewTreeLifecycleOwner(achievementToastOwner)
                 setViewTreeSavedStateRegistryOwner(achievementToastOwner)

@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include "common.h"
 #include "menu/menu_a.h"
 #include "menu/port_charsel.h"
@@ -453,7 +454,9 @@ static void Cs_Title(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align) {
 static void Cs_Tex(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, s32 u0, s32 v0, s32 u1, s32 v1, s32 grey, s32 alpha) {
     CsSprite list[2];
 
-    if (res == NULL || res->tex == NULL) {
+    /* A texture list that was made ready points past itself. A cell past the chips' list (a Z Warriors cell, an id over 249)
+       names a block nobody prepared, its pointer still a small offset: drawing it closed the game (Sprite_DrawList). */
+    if (res == NULL || res->tex == NULL || (uintptr_t)res->tex < (uintptr_t)res || (uintptr_t)res->tex - (uintptr_t)res > 0x400000) {
         return;
     }
     list[0].flags = LOAD_SPR_DRAW;

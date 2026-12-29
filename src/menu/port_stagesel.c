@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include "common.h"
 #include "menu/menu_a.h"
 #include "menu/menu_d.h"
@@ -547,6 +548,12 @@ static s32 Ss_IsoAsk(s32 stage) {
     return 1;
 }
 
+/* A picture's texture list that was made ready points past itself. One nobody prepared keeps whatever bytes were there
+   (0x53484254 in a log), and reading through it closed the game on this screen (PortStageSel_Draw). */
+static s32 Ss_TexReady(const void *res, const void *tex) {
+    return tex != NULL && (uintptr_t)tex >= (uintptr_t)res && (uintptr_t)tex - (uintptr_t)res <= 0x400000;
+}
+
 /* Draw UV subrect [u0..u1] x [v0..v1] of an ISO stage MTexRes (8 tiles of 128x256 forming 512x512, or 1-tile extra BTBR preview). */
 static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
     f32 su0 = u0 * 512.0f, sv0 = v0 * 512.0f, su1 = u1 * 512.0f, sv1 = v1 * 512.0f;
@@ -557,7 +564,7 @@ static void Ss_IsoDrawRect(MTexRes *pic, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0,
     if (pic == NULL || du <= 0.001f || dv <= 0.001f || x1 <= x0 || y1 <= y0) {
         return;
     }
-    if (*(u32 *)pic < 8 && pic->tex != NULL) {
+    if (*(u32 *)pic < 8 && Ss_TexReady(pic, pic->tex)) {
         u64 tex0 = *(u64 *)(pic->tex + 0x30);
         f32 tw = (f32)(1 << (s32)((tex0 >> 26) & 0xF));
         f32 th = (f32)(1 << (s32)((tex0 >> 30) & 0xF));
@@ -854,7 +861,7 @@ static void Ss_FaceDraw(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, f32 a0, f3
     u64 tex0;
     s32 w, h;
 
-    if (res == NULL || res->tex == NULL || alpha <= 0 || x1 <= x0 || y1 <= y0) {
+    if (res == NULL || !Ss_TexReady(res, res->tex) || alpha <= 0 || x1 <= x0 || y1 <= y0) {
         return;
     }
     tex0 = *(u64 *)(res->tex + 0x30);
@@ -880,7 +887,7 @@ static void Ss_FaceDraw(MTexRes *res, f32 x0, f32 y0, f32 x1, f32 y1, f32 a0, f3
 static f32 Ss_FaceAspect(MTexRes *res) { /* width over height */
     u64 tex0;
 
-    if (res == NULL || res->tex == NULL) {
+    if (res == NULL || !Ss_TexReady(res, res->tex)) {
         return 0.5f;
     }
     tex0 = *(u64 *)(res->tex + 0x30);

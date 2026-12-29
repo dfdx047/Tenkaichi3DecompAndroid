@@ -25,7 +25,11 @@ object LastRun {
     /** What the lines of a log say of how the run ended (apart from the files it is read from, so it can be tried on its own). */
     internal fun diagnose(lines: List<String>): Report? {
         fun find(vararg keys: String) = lines.lastOrNull { l -> keys.any { l.contains(it) } }
-        find("The game's data comes from your own disc image", "not the unmodified USA release", "damaged file", "was not found", "cannot be read from the game data")?.let {
+        // (a warrior that cannot be made says "was not found" too, and the game goes on: not a way the run ended)
+        lines.lastOrNull { l ->
+            !l.contains("bt3: warrior ") && listOf("The game's data comes from your own disc image", "not the unmodified USA release",
+                "damaged file", "was not found", "cannot be read from the game data").any { l.contains(it) }
+        }?.let {
             val i = lines.indexOf(it)
             val reason = (if (it.contains("comes from your own disc image") && i > 0) lines[i - 1] else it).substringAfter("bt3: ").trim()
             return Report(Problem.DATA, reason)
