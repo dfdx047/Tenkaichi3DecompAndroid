@@ -155,6 +155,13 @@ void Gsc_StepTask(GscTask *task) {
     run = 1;
     do {
         cmd = task->pc;
+#ifdef PORT
+        /* A task with no program ends here: reading its first word closed the game in a fight (two logs, Gsc_StepTask). */
+        if (cmd == NULL) {
+            Gsc_FreeTask(task);
+            break;
+        }
+#endif
         type = *cmd & 0xF;
         switch (type) {
         case GSC_WORD_END:

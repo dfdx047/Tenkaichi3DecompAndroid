@@ -1,6 +1,9 @@
 extern int TagBattle_Active(void);
 #include "common.h"
 #include "sys/heap.h"
+#ifdef PORT
+#include <stdio.h>
+#endif
 extern int printf(const char *, ...);
 extern void exit(int);
 
@@ -283,6 +286,23 @@ void *Heap_Alloc(s32 size, u32 align, s32 fromTail, s32 heap) {
     if (block != NULL) {
         data = (void *)block->data;
     }
+#ifdef PORT
+    /* The game's heap is full: the port's memory instead of no memory (Heap_Free knows its blocks). The game writes into what it
+       asked for without looking, so a NULL here was a crash: the stage and the ordering table of the selects' viewer (StgModel_
+       InitStage, Ot_InitLayers). Only then: whatever fits the heap stays in it, as the saved states of online play expect. */
+    if (data == NULL && size > 0 && align <= 0x40) {
+        extern unsigned Port_GameBigAlloc(int size);
+        extern s32 Heap_GetFreeSize(void);
+        static int told;
+
+        data = (void *)Port_GameBigAlloc(size);
+        if (told < 16) {
+            told++;
+            fprintf(stderr, "bt4: game heap: no room for %d bytes (%d free in all); %s\n", (int)size, (int)Heap_GetFreeSize(),
+                   data != NULL ? "the port's memory instead" : "the port's memory is full too");
+        }
+    }
+#endif
     return data;
 }
 

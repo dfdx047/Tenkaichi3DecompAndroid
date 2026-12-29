@@ -1626,6 +1626,19 @@ void BtlObjHit_BuildVolumes(BobjObj *obj) {
     for (i = 0; i < BOBJ_ATK_NODE_MAX; i++) {
         if ((1 << i) & hit->nodeMask) {
             part = BtlObj_GetNodeByCode(obj, i);
+#ifdef PORT
+            /* A move borrowed by a body without that part (a modded fighter, BTBR): as BT4 does, a weapon's volume goes on the
+               hand that would carry it, and a part that isn't there has no volume (reading its matrix closed the game). */
+            if (part == NULL && (i == 13 || i == 14)) {
+                const s32 hand = i == 13 ? 8 : 11;
+                if (!(hit->nodeMask & (1 << hand))) {
+                    part = BtlObj_GetNodeByCode(obj, hand);
+                }
+            }
+            if (part == NULL) {
+                continue;
+            }
+#endif
             if (hit->sphere == 1) {
                 offset.x = hit->x;
                 offset.y = hit->y;

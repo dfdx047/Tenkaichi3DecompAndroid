@@ -2198,6 +2198,20 @@ void ChrView_PortInitAsync(void) {
     Job_Push((Job *)job);
 }
 
+/* The backdrop's file is there and looks like one: StgModel_InitStage reads its header without looking, and a viewer without it
+   closed the game (the stage not loaded). Loaded again, the plain room's, when it isn't; 0 while that can't be done either. */
+static s32 ChrView_PortStageThere(void) {
+    ChrViewCommon *res = (ChrViewCommon *)gCommonRes->unk20;
+    const u32 *file = res->stage;
+
+    if (file != NULL && file[1] != 0 && file[1] < 0x1000000) {
+        return 1;
+    }
+    fprintf(stderr, "bt3: select: the viewer's stage was not loaded (%s); reading the plain one\n", file == NULL ? "no buffer" : "bad header");
+    res->stage = File_LoadSync(CHRVIEW_FILE_STAGE, NULL, 0);
+    return res->stage != NULL;
+}
+
 /* 1 once the backdrop is in and the viewer is set up (it then does the rest of what ChrView_Init does after its
    load); 0 while it is still being read. */
 s32 ChrView_PortInitDone(void) {
@@ -2208,6 +2222,9 @@ s32 ChrView_PortInitDone(void) {
         return 1;
     }
     if (Job_Run()) {
+        return 0;
+    }
+    if (!ChrView_PortStageThere()) {
         return 0;
     }
     {
