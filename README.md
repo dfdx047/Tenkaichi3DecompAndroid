@@ -152,6 +152,10 @@ cd android && ./gradlew assembleRelease # Requires JDK 17+ and Android SDK (comp
 - **Art:** **MarshallPunk** (announcer), **pluantoine** (button icons, CC BY 4.0).
 - **GPU Drivers & Open-Source Libraries:** [Mr. Purple](https://github.com/MrPurple666/purple-turnip), [StevenMXZ](https://github.com/StevenMXZ/Adreno-Tools-Drivers), [K11MCH1](https://github.com/K11MCH1/AdrenoToolsDrivers), [libadrenotools](https://github.com/bylaws/libadrenotools) (BSD-2-Clause), **paraLLEl-GS**, [SDL3](https://libsdl.org) (zlib), [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (MIT), [Snapdragon Game Super Resolution](https://github.com/SnapdragonStudios/snapdragon-gsr) (BSD-3-Clause), [Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) (Apache-2.0), and [Dear ImGui](https://github.com/ocornut/imgui) (MIT).
 
+## How to Credit
+
+If you fork, redistribute, or reuse code authored by **DFD (dfdx047)** from this repository, keep [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT), [NOTICE](NOTICE), the copyright/SPDX headers in files authored by **DFD (dfdx047)**, and the attribution in the **About** screen (AGPLv3 **Section 7(b)** additional term for DFD (dfdx047)'s contributions only — see [NOTICE](NOTICE)), crediting **DFD (dfdx047)** ([https://github.com/dfdx047/Tenkaichi3DecompAndroid](https://github.com/dfdx047/Tenkaichi3DecompAndroid)) alongside **z3xox** (`Tenkaichi3Decomp`), **Regulus CiberSec**, and all contributors.
+
 ## Licence & Legal
 
 The PC port layer (`port/` excluding `port/third_party/`) is licensed under the [GNU Affero General Public License v3](LICENSE) (earlier commits remain under [MIT](LICENSE-MIT)). Dragon Rage is distributed under AGPL-3.0 with full source; Android launcher files (`android/`) are also offered under MIT. Third-party libraries retain their own licences.

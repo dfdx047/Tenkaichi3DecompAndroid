@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # dia_final.sh <tag>: the closing route of 2026-11-05 on the RP5 (sd480p profile held by tools/device-profile.sh), the 4 modes
 # in a row with the APK that is installed: BT3 (dia_smoke.sh: the recorded fight, its checksums against the merges', and a
 # Dragon Net lobby), the Tag Team 5 against 5 (COM x COM), BT4 (bt4route.sh, the renderer of the device's settings) and BT2

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt2route.sh <out folder> <name>: the BT2 route on the RP5 (2026-11-05, docs/registro.md 09:29): the app's "Jogar BT2", title,
 # New Game, play without saving, Main Menu > Dueling > COM VS COM > Single Battle, the selection by cross, the fight
 # (Wasteland) to its end. A screenshot at each scene; mid-fight the CPU of each thread of :game_bt2 (top -H) and the clocks.

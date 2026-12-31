@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # lowend.sh on <gpu MHz> | off | show: the Cube as a Mali-G52 MC1 phone (1 GPU core at that clock, only the four A55 at 1.846 GHz)
 D=192.168.1.183:5555; M=/sys/class/misc/mali0/device; G=/sys/class/devfreq/23140000.gpu; C=/sys/devices/system/cpu
 case $1 in

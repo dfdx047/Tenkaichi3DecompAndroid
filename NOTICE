@@ -1,0 +1,41 @@
+Tenkaichi3DecompAndroid (Dragon Rage)
+Copyright (c) 2026 DFD (dfdx047) — Android port, launcher & Dragon Rage additions
+Repository: https://github.com/dfdx047/Tenkaichi3DecompAndroid
+
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0; see LICENSE),
+with upstream MIT-licensed portions under LICENSE-MIT.
+
+================================================================================
+Additional Terms under AGPLv3 Section 7(b) (DFD (dfdx047) contributions only)
+================================================================================
+
+Pursuant to Section 7(b) of the GNU Affero General Public License version 3,
+the following additional requirement applies ONLY to the code and contributions
+authored by DFD (dfdx047) in this repository:
+
+  Redistributions and modified versions must preserve reasonable legal notices
+  and author attributions for DFD (dfdx047) — including copyright/SPDX headers
+  in the source files authored by DFD (dfdx047) and the author/project
+  attribution displayed in the application's "About" ("Sobre") screen.
+
+This Section 7(b) requirement applies strictly to DFD (dfdx047)'s own original
+contributions and does NOT add restrictions to, nor alter the licenses of,
+Tenkaichi3Decomp (`z3xox`), Regulus CiberSec, or any third-party components.
+
+================================================================================
+Upstream & Third-Party Credits
+================================================================================
+
+Forked from:
+- Tenkaichi3Decomp by z3xox (https://github.com/z3xox/Tenkaichi3Decomp) — AGPL-3.0 / LICENSE-MIT
+
+Contributors & Community Projects:
+- Regulus CiberSec (BT2 Recomp, Dragon Net Online)
+- Androidxxt01, jllacchua, victorgonl, tehmufti & contributors (Tag Team Mod),
+  Team BT4 (Budokai Tenkaichi 4 mod), MarshallPunk, pluantoine
+
+Vendored Third-Party Libraries (`third_party/`, `bt4/port/third_party/`, etc.):
+- libchdr, lzma, unrar, zstd, Dear ImGui, SDL, and Node.js packages in
+  `port/matchmaking-node/node_modules/` retain their original licenses.
+
+No copyrighted game assets from Dragon Ball Z: Budokai Tenkaichi are included.

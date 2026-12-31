@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # quick.sh <dev> <tag> [part...]: the 1.0 quick checks (2026-11-08) on one device (rp5 | cube | xiaomi), with the APK installed
 # and the device's own settings (only meter=1 and the select are set). Parts (all when none is named):
 #   bt3     the recorded COM vs COM fight (fight4.rec: menu, selection, fight, victory), the new select, state checksums

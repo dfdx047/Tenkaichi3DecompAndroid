@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """
 Single Source of Truth synchronizer & validator for DragonRage Online i18n (EN / PT-BR / ES).
 1. Updates android/app/src/main/res/values{,-pt,-es}/strings.xml with all Android UI & TBO Online keys.

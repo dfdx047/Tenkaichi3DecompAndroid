@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """bt4stats.py <name_log.txt> [<name_threads.txt>]: where BT4's time goes, from a bt4route.sh run.
 From the log: the fight's updates a second ([logicrate], the 5 s lines over 5 a second), the pictures a second
 ([fps] GAME=) and the game code's share of each picture (guest_ms: the recompiled EE code, VU0 macro included) against

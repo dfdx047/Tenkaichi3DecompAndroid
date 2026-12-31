@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt3route.sh <out folder> <name> <secs> <settings> [env lines...]: BT3 (or the Tag Team's test fight) on the RP5 with
 # these settings (bt3_settings.txt) and env lines (bt3_env.txt), for <secs> s; mid-way, the CPU of each thread (top -H)
 # and the clocks; at the end a picture, the log, and bench.py's summary of it (where each picture's time goes).

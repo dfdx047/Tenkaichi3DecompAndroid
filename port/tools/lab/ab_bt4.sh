@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # ab_bt4.sh <a.apk> <b.apk> <rounds>: BT4's Dragon Rage renderer on the weak profile, the two versions in turn, same session
 cd "$(dirname "$0")"; export OUT=$HOME/DragonRageRefs/ab/logs; mkdir -p "$OUT"
 C=192.168.1.183:5555

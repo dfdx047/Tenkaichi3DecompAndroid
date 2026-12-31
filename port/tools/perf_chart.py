@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """The README's before/after charts, as SVG files with their own light and dark colours, in the three languages.
 
     python3 port/tools/perf_chart.py          # writes docs/images/1.0/perf_speed_<lang>.svg and perf_draw_<lang>.svg

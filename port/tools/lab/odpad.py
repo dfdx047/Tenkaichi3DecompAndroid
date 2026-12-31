@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Presses the Odin 2 Mini's built-in controller (evdev "Xbox Wireless Controller", root) from the PC, so the game gets
 real gamepad events (not the keyboard). One adb call per sequence.
   odpad.py "cross:150 wait:500 down right:80 l2:300 lsup:600 r1+triangle:600 ..."   (ms after the colon: how long it is

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # auto_rp5.sh <ver>: BT4 with no renderer chosen on a device that holds ARMSX2's (it must stay), then BT3 with a read that fails
 cd "$(dirname "$0")"; V=$1; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs; mkdir -p "$BENCH_OUT"
 S=192.168.1.89:5555; B=/sdcard/Android/data/com.dfdx047.dragonrage/files/bt4

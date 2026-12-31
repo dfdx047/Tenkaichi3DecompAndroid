@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """res.py <file> show            : list conflict hunks (index, line, sizes)
    res.py <file> <idx> ours|theirs|both|theirs+ours : resolve hunk idx
    res.py <file> <idx> text <path> : replace hunk idx with the contents of <path>"""

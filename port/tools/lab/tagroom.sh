@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # tagroom.sh: BT3 with the Tag Team on, both devices: the RP5 opens an online room, the Cube goes to "Join a room"
 cd "$(dirname "$0")"; C=192.168.1.183:5555; R=192.168.1.89:5555; F=/sdcard/Android/data/com.dfdx047.dragonrage/files
 for s in $C $R; do adb -s $s shell am force-stop com.dfdx047.dragonrage; python3 -c "import lab; lab.settings_set('$s',['dr_tag_team=1'])"; adb -s $s shell am start -n com.dfdx047.dragonrage/.PlayShortcutActivity >/dev/null; done

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # series_low.sh <version dir>: the Cube as a G52 MC1: BT3 recorded fight; then back to normal
 cd "$(dirname "$0")"; V=$1; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs; mkdir -p "$BENCH_OUT"
 B="python3 bench.py cube"; SER=192.168.1.183:5555; F=/sdcard/Android/data/com.dfdx047.dragonrage/files

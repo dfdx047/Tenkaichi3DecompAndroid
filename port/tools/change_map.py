@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Makes docs/changes/by-file.md: for each file, the commits that touched it, newest first, with date, author, lines and
 message, and the link to the area of docs/changes/ that explains it.
 

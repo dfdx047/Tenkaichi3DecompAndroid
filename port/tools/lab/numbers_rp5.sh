@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # numbers_rp5.sh <ver>: the RP5's numbers of a version: BT3 pixels and speed at 2x, BT4 both renderers, then held to 2 big + 4 small processors (BT3_TEST_CPUS, no GPU ceiling without root)
 cd "$(dirname "$0")"; V=$1; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs; mkdir -p "$BENCH_OUT"
 S=192.168.1.89:5555

@@ -157,3 +157,7 @@ cd android && ./gradlew assembleRelease # Requiere JDK 17+ y Android SDK (compil
 El código del port de PC (`port/` excepto `port/third_party/`) está licenciado bajo la [GNU Affero General Public License v3](LICENSE) (los commits anteriores siguen bajo [MIT](LICENSE-MIT)). Dragon Rage se distribuye bajo AGPL-3.0 con su código fuente completo; los archivos propios del launcher Android (`android/`) también se ofrecen bajo MIT. Las bibliotecas de terceros conservan sus propias licencias.
 
 Este proyecto no está afiliado ni respaldado por los desarrolladores, editores o titulares de derechos originales de los juegos. Existe para preservación, estudio e interoperabilidad y no distribuye ningún archivo de juego. Dragon Ball y todos los nombres relacionados pertenecen a sus respectivos propietarios. Necesitás tu propia copia legal de cada juego.
+
+## Cómo dar crédito
+
+Si haces fork, redistribuyes o reutilizas código escrito por **DFD (dfdx047)** en este repositorio, conserva [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT), [NOTICE](NOTICE), los encabezados de copyright/SPDX en los archivos de autoría de **DFD (dfdx047)** y la atribución en la pantalla **Acerca de** (término adicional de la **Sección 7(b)** de la AGPLv3 solo para la parte de DFD (dfdx047) — consulta [NOTICE](NOTICE)), acreditando a **DFD (dfdx047)** ([https://github.com/dfdx047/Tenkaichi3DecompAndroid](https://github.com/dfdx047/Tenkaichi3DecompAndroid)) junto con **z3xox** (`Tenkaichi3Decomp`), **Regulus CiberSec** y todos los colaboradores.

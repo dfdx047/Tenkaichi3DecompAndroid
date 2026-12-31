@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """The six pictures of the "Toque Pro" guide for the changelog and the README (docs/images/touch-pro/*.png), drawn
 here as the app draws them (android/.../ui/screens/TouchGuide.kt): thumbs, rings and arrows, nothing of the game.
   python3 -I port/tools/touch_guide_images.py

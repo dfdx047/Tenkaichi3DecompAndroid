@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 /* DragonRage Complete Remaster Core (Fase 1..5): implementation shared across BT3, BTBR, and BT4. */
 #include "gs_remaster.h"
 #include <math.h>

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt2run.sh <rp5|cube> <seconds between pictures> <pictures> "<pad script>": BT2 with that script, pictures in logs/f<n>.png
 D=$1; [ $D = rp5 ] && SER=192.168.1.89:5555 || SER=192.168.1.183:5555
 F=/sdcard/Android/data/com.dfdx047.dragonrage/files; T=$(mktemp)

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # series_lowend.sh <tag>: BT3 (recorded fight) and BT4 (duel) on the Cube as it is set up now (lowend.sh)
 cd "$(dirname "$0")"; T=$1; S=192.168.1.183:5555
 C="fx_off=0 interp=0 meter=1 present=0 texture_pack=0"

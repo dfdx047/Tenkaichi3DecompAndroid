@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Cross-file ABI check of the Android build (BT3_KEEP=1 keeps the .ll files): a function declared in one file with
 other argument types than its definition. On AArch64 a 16-byte aligned struct passed by value takes an even register
 pair, a 4-byte aligned one does not, so such a mismatch moves every later argument (the beam-clash crash). Prints

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 #version 450
 // AMD FidelityFX Super Resolution 1, first pass (EASU: the edge-adaptive upscale) of the game's picture to the size
 // it is shown at. ffx/ffx_a.h and ffx/ffx_fsr1.h are AMD's (MIT, ffx/LICENSE-FidelityFX-FSR.txt); the constants

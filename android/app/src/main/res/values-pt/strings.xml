@@ -271,7 +271,7 @@
     <string name="progress_downloading">Baixando… %1$s</string>
     <string name="err_https_only">Só links https são aceitos.</string>
     <string name="err_download_not_zip">Esse link não entregou um .zip (pode ser uma página da web).</string>
-    <string name="about_author">por dfdx047</string>
+    <string name="about_author">por DFD (dfdx047)</string>
     <string name="about_team">Dragon Rage: dfdx047. BT2 Recomp, Dragon Net Online: Regulus CiberSec. Port de PC, Tenkaichi3Decomp: z3xox. Com Androidxxt01, jllacchua e victorgonl. Tag Team Mod: tehmufti e contribuidores. Mod Budokai Tenkaichi 4: Team BT4. Arte: MarshallPunk, pluantoine.</string>
     <string name="licences">Licenças</string>
     <string name="github_repo">Repositório no GitHub</string>

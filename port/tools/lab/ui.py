@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """UI helper: ui.py <dev> dump | tap <text or desc substring> | tapxy x y | key <KEYCODE> | text <s> | shot <file>"""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
 DEVS = {"cube": "192.168.1.184:5555", "rp5": "192.168.1.89:5555", "xiaomi": "192.168.1.136:5555"}

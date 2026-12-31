@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 #version 450
 // The game's picture onto the screen, with the filter the user chose (gs_gpu.c, show_target):
 //   0 bilinear, 1 sharp bilinear (whole source pixels, only their edges blended), 2 FXAA (edges smoothed at the
