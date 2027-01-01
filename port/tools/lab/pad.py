@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Presses the RG Cube's built-in controller (evdev, root) from the PC.
    pad.py cross [ms]  |  pad.py seq "cross:150 wait:500 down right:80 ..."  |  pad.py shot out.png
 """

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt4fight.sh <serial> <name> [env lines...]: BT4 from the launcher to a spectator duel, then 60 s of fight; log in logs/bt4_<name>.txt
 S=$1; N=$2; shift 2
 B=/sdcard/Android/data/com.dfdx047.dragonrage/files/bt4

@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """waitfor.py <ref.png> <press> <tries>: press a button until the Cube's screen looks like ref (mean diff < 18)."""
 import io, subprocess, sys, time
 import numpy as np

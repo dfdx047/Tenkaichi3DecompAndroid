@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # dia_smoke.sh <tag> [secs]: the check after each change on the RP5: BT3 opens and fights (the recorded COM vs COM
 # fight, bench.py), then Dragon Net connects (BT3_LOBBY=lobby: a lobby made through the service, its code in the log).
 # The fight writes the state checksums (BT3_HASH) to hash.txt: compare_hash.py / the fight columns between builds.

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # numbers_armsx2.sh <ver> <cube|rp5>: BT4 with ARMSX2's renderer (normal, then the weak profile); the log must not say it fell back
 cd "$(dirname "$0")"; V=$1; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs; mkdir -p "$BENCH_OUT"
 if [ "$2" = cube ]; then S=192.168.1.183:5555; else S=192.168.1.89:5555; fi

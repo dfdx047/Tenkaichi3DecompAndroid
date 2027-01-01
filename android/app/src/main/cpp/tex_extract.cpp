@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 /*
  * Native ARM64 NEON + Hardware CRC32 multi-threaded texture pack extractor for DragonRage.
  * Supports:

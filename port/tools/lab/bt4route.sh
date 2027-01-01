@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt4route.sh <out folder> <name> [env lines...]: the BT4 route on the RP5 (the keys of bt4fight.sh): title, menu,
 # selection, a COM-against-COM fight to its end. A screenshot at each scene; with BT4_GS_DUMP=<device folder> among
 # the env lines, a PCSX2 GS dump (.gs.zst, 300 vsyncs) of each scene too (bt4_main.cpp: gsdump_now.txt). Mid-fight,

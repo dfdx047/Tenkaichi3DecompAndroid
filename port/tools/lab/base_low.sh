@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # base_low.sh: 0.9.0 on the weak profile, BT3 and BT4 (both renderers), beside the 1.0's numbers; then the test APK back
 cd "$(dirname "$0")"; V=0.9.0b; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs; mkdir -p "$BENCH_OUT"
 S=192.168.1.183:5555; F=/sdcard/Android/data/com.dfdx047.dragonrage/files

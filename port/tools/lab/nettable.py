@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """A table for BT3_NET_SCRIPT: 36 bytes per blank (pad 1, pad 2), the buttons pressed at random. nettable.py <out> <blanks> <seed>"""
 import random, sys
 out, blanks, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])

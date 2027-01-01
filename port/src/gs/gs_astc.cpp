@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 // Texture packs in ASTC for phone GPUs (Android): Mali, Adreno and the others read ASTC natively but not DXT, so a
 // pack's .dds replacements are unpacked to plain 32-bit pixels when they load (gs_draw.c), four times the memory of
 // DXT and the bandwidth with it. This keeps an ASTC 4x4 copy of each replacement (8 bits a pixel, like DXT5) in

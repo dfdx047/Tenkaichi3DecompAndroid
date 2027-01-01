@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 /* DragonRage Complete Remaster Core (Fase 1..5):
  *   - Semantic draw-call classification (CHAR_3D, STAGE_3D, WATER, SKY, VFX_ENERGY, HUD_2D)
  *   - Cached procedural Anime HD Texture Upscaler (2x Anime / 4x Ultra) with 100% Texture Pack priority & LRU cap

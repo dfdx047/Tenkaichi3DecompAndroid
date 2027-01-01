@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # dia_lobby.sh <tag>: only the Dragon Net part of dia_smoke.sh (a lobby made through the service, its code in the log).
 cd "$(dirname "$0")"; T=$1
 R=192.168.1.89:5555; F=/sdcard/Android/data/com.dfdx047.dragonrage/files

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # tagtoggle.sh <out folder>: the Tag Team switch of the launcher (dr_tag_team), both ways, on the RP5: BT3 opened by the
 # app as a player would, the main menu, SELECT; a picture of each (on: the Tag Team's modes; off: the menu as it was).
 cd "$(dirname "$0")"; O=$1; mkdir -p "$O"; R=192.168.1.89:5555; F=/sdcard/Android/data/com.dfdx047.dragonrage/files

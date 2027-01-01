@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # tagoff.sh <ver> <cube|rp5> <scale> : the fight with BT3_TAG_TEAM=0, its pictures kept
 cd "$(dirname "$0")"; export BENCH_OUT=$HOME/DragonRageRefs/$1/logs; DEV=$2; SC=$3
 [ $DEV = rp5 ] && S=192.168.1.89:5555 || S=192.168.1.183:5555

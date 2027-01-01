@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """fightcmp.py a/hash.txt b/hash.txt: do two runs of the same recorded fight (BT3_HASH) simulate the same fight?
 Compares the fight's own values (the third column: hp, positions, clock, random state) blank by blank, from the
 first blank of the fight in each run, so a different loading time before it does not count. The whole-state

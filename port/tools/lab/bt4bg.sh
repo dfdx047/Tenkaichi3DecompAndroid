@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt4bg.sh <out folder> <name> [times]: known bug #12 on the RP5: with BT4 running (after bt4route.sh's selection, or
 # any scene), the app to the background (HOME) and back from the recent apps, <times> times (default 4), a picture after
 # each return; then the surface lines of the log (bt4gsx: surface gone, VK: Surface lost, NATIVE_WINDOW_IN_USE, crashes).

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # series_bt4_cube.sh <version>: BT4 on the Cube, both renderers, as it is and as a G52 MC1
 cd "$(dirname "$0")"; V=$1; S=192.168.1.183:5555; O=$HOME/DragonRageRefs/$V/logs
 for r in 1:armsx2 0:dr; do n=${r%%:*}; t=${r#*:}

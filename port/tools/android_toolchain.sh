@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # Sets up what port/tools/android.py needs, in port/build/android-toolchain (or $BT3_TOOLCHAIN):
 #   llvm/            upstream LLVM 21 (clang, llc, lld, libclang) from the LLVM project's release on GitHub
 #   clang-bindings/  libclang's Python module, for port/tools/ptr32.py (from the same release's clang sources)

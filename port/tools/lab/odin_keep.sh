@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # odin_keep.sh (runs on the Odin as root, started by odin.sh): holds a fixed clock profile.
 # Each value is checked on its own and written only when it differs, five times a second (the perf HAL puts its game boost back every 10 s); what was undone is logged with the time.
 # The values come from /data/local/tmp/odin_profile (one "path value" per line, in write order).

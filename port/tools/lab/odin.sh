@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # odin.sh on <A510 kHz> <A715/A710 kHz> <X3 kHz | off> <GPU MHz> [DDR kHz] [L3 kHz] [LLCC kHz] | restore | show
 #   The Odin 2 Mini (USB, 9cf62eef) held to fixed clocks for repeatable weak-device numbers: each cluster's min and max
 #   set to the same frequency (no governor drift), the X3 capped or taken offline, the GPU at one power level.

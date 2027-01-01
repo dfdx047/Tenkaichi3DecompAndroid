@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # finals.sh: the rest of the battery on the final build: GL and Lite on each device, BT4 on GL, BT4 at 60 on the RP5
 cd "$(dirname "$0")"; V=1.0n; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs
 C="fx_off=0 frame_skip=0 interp=0 meter=1 present=0 frag_depth=0 smooth_2d=0 filter=0 dr_lite=0 dr_renderer=1"

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 #version 450
 // Specialized FP16 (mediump) fast-path fragment shader for 3D modulated textured draws
 // without discard, frag-depth, sprite grid snapping, FBA, or >0x80 pre-multiply.

@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Runs the recorded COM vs COM fight with several configurations and summarises the fight part of each log.
   bench.py <dev> <name> "<settings k=v ...>" "<env K=V ...>" [secs]     one run
   bench.py summary <log> ...                                          summaries of logs

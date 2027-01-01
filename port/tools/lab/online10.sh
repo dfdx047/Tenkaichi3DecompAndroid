@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # online10.sh <ver> [secs]: direct session Cube <-> RP5 with random input (BT3_NET_SCRIPT), both sides' logs in <ver>/logs. The Cube's networking restriction is lifted and put back.
 cd "$(dirname "$0")"; V=$1; T=${2:-600}; O=$HOME/DragonRageRefs/$V/logs; mkdir -p "$O"
 C=192.168.1.183:5555; R=192.168.1.89:5555; RIP=192.168.1.89; F=/sdcard/Android/data/com.dfdx047.dragonrage/files; PORT=7777

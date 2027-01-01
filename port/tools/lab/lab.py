@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Device lab helper.
   lab.py <dev> set key=val ...        edit bt3_settings.txt (bt4: prefix path with bt4/ via --bt4)
   lab.py <dev> env K=V ...            write bt3_env.txt (replaces it); `env` alone deletes it

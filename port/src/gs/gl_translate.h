@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 /* Shader translation for the OpenGL back end (gs_gl.c): Vulkan GLSL 450 -> GL 3.3 core, or GLSL ES 3.20 (Android).
    A header of its own so that port/tools can run the same translation outside the game and check the result. */
 #ifndef GL_TRANSLATE_H

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # finals2.sh: BT3 GL on the RP5, BT4 Dragon Rage on GL on both (dr_renderer=2 gpu_api=1: GL is really used)
 cd "$(dirname "$0")"; export BENCH_OUT=$HOME/DragonRageRefs/1.0n/logs
 K="fx_off=0 frame_skip=0 interp=0 meter=1 present=0 frag_depth=0 smooth_2d=0 filter=0 dr_lite=0 dr_renderer=2 gpu_api=1"

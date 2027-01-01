@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # bt4cube.sh <name> [settings k=v ...] : the Cube from the launcher (no BT4 save) to a spectator duel; log in logs/bt4_cube_<name>.txt
 C=192.168.1.183:5555; N=$1; shift
 B=/sdcard/Android/data/com.dfdx047.dragonrage/files/bt4

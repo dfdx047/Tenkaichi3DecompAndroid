@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 """Compare two folders of BT3_SHOT pictures (gpu_NNNNN.ppm), frame by frame, in pixels.
 
   ppmcmp.py <folder a> <folder b>

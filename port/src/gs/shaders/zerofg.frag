@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 DFD (dfdx047)
+// Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 #version 450
 // ZeroFG v1.3 Ultra-Fast GPU Optical-Flow Frame Generation for DragonRage (Vulkan / SDL3 GPU).
 // Optimized for locked 60-120 FPS at 2x-2.5x on Adreno 650 (SD865), Mali-G615, and Adreno 610:

@@ -1,4 +1,8 @@
 #!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 DFD (dfdx047)
+# Additional terms under AGPLv3 Section 7(b) apply to DFD (dfdx047) contributions; see NOTICE.
+
 # series_base.sh <version dir>: the reference runs on one device. Usage: DEV=cube|rp5
 cd "$(dirname "$0")"; V=$1; DEV=$2; export BENCH_OUT=$HOME/DragonRageRefs/$V/logs; mkdir -p "$BENCH_OUT"
 B="python3 bench.py $DEV"
